@@ -16501,17 +16501,17 @@ fn whole(#0 parts: Array[(Part, Array[u8])]) {
   let #6 written: Array[Array[u8]] = flat_map[(Part, Array[u8]), Array[u8], ()](#0, fn(#5 part: (Part, Array[u8])) Array[Array[u8]].of(to_bytes(start(#4, #5.0)), #5.1))
   (content_type(#4), flatten[u8](push[Array[u8]](#6, to_bytes(finish(#4)))))
 }
-fn get[X: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) on[X, E] by {#0}(Method.Get { }, #0, #1)
-fn post[X: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) on[X, E] by {#0}(Method.Post { }, #0, #1)
-fn put[X: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) on[X, E] by {#0}(Method.Put { }, #0, #1)
-fn patch[X: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) on[X, E] by {#0}(Method.Patch { }, #0, #1)
-fn delete[X: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) on[X, E] by {#0}(Method.Delete { }, #0, #1)
-fn on[X: Display, E](#0 method: Method, #1 path: String, #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) Route[E] { method: Option[Method].Some { _0: #0 }, path: Path.Steps { _0: steps(#1) }, body: Body.Whole { most: most_of_body() }, answer: answering[X, E] by {#0}(#2) }
-fn all[X: Display, E](#0 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], E)) {
-  let #1 record: Route[E] = on[X, E] by {#0}(Method.Get { }, "/*path", #0)
+fn get[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Get { }, #0, #1)
+fn post[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Post { }, #0, #1)
+fn put[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Put { }, #0, #1)
+fn patch[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Patch { }, #0, #1)
+fn delete[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Delete { }, #0, #1)
+fn on[X: Display, Y: Display, Z: Display, E](#0 method: Method, #1 path: String, #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) Route[E] { method: Option[Method].Some { _0: #0 }, path: Path.Steps { _0: steps(#1) }, body: Body.Whole { most: most_of_body() }, answer: answering[X, Y, Z, E] by {#0, #1, #2}(#2) }
+fn all[X: Display, Y: Display, Z: Display, E](#0 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) {
+  let #1 record: Route[E] = on[X, Y, Z, E] by {#0, #1, #2}(Method.Get { }, "/*path", #0)
   Route[E] { method: Option[Method].None { }, path: #1.path, body: #1.body, answer: #1.answer }
 }
-fn files[E](#0 path: String, #1 folder: String) get[HttpError, (E, Files, HttpParts)] by {impl Display for HttpError}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[HttpError], E, Files, HttpParts) {
+fn files[E](#0 path: String, #1 folder: String) get[HttpError, Never, Never, (E, Files, HttpParts)] by {impl Display for HttpError, impl Display for Never, impl Display for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[HttpError], Fail[Never], E, Files, HttpParts) {
   let #3 below: Request = Request { url: join("/", encoded(#2)), method: #2.method, headers: #2.headers, body: #2.body, follows_redirects: #2.follows_redirects, parts: #2.parts }
   page(#1, #3)
 })
@@ -16519,13 +16519,15 @@ fn encoded(#0 request: Request) match find[(String, String), ()](#0.parts, fn(#1
   Some{_0: (_, #2 rest: String)} => join(map[String, String, ()](split(#2, "/"), encode_segment), "/")
   _ => return ""
 }
-fn answering[X: Display, E](#0 answer: fn(Request) -> Response does (Fail[Refusal], E, Fail[X])) fn(#1 request: Request) does (E, Fail[String]) {
-  let #4 answered: Result[Result[Response, X], Refusal] = try #2 handler: Fail[Refusal] try #3 handler: Fail[X] #0(#1) with #2, #3
-  match #4 {
-    Ok{_0: Ok{_0: #5 response: Response}} => #5
-    Ok{_0: Err{_0: #6 problem: X}} => perform Fail[String].raise(join(display[X] by {#0}(#6)))
-    Err{_0: #7 refusal: Refusal} => refused(#7)
-  }
+fn answering[X: Display, Y: Display, Z: Display, E](#0 answer: fn(Request) -> Response does (E, Fail[Refusal], Fail[X], Fail[Y], Fail[Z])) fn(#1 request: Request) does (E, Fail[String]) handle #0(#1) with #3, #5, #7, #9 {
+  #3 handler: Fail[Refusal]
+    raise(#2 refusal: Refusal) => refused(#2)
+  #5 handler: Fail[X]
+    raise(#4 problem: X) => perform Fail[String].raise(join(display[X] by {#0}(#4)))
+  #7 handler: Fail[Y]
+    raise(#6 problem: Y) => perform Fail[String].raise(join(display[Y] by {#1}(#6)))
+  #9 handler: Fail[Z]
+    raise(#8 problem: Z) => perform Fail[String].raise(join(display[Z] by {#2}(#8)))
 }
 fn steps(#0 path: String) match strip_prefix(#0, "/") {
   Some{_0: #1 rest: String} => {
@@ -16593,14 +16595,14 @@ fn group[E](#0 path: String, #1 routes: Array[Route[E]]) {
     Unmatched{} => #3
   })
 }
-fn around[X: Display, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[String])) -> Response does (Fail[Refusal], Fail[X], F)) map[Route[E], Route[F], ()](#0, fn(#2 route: Route[E]) Route[F] { method: #2.method, path: #2.path, body: #2.body, answer: answering[X, F] by {#0}(fn(#3 request: Request) does (Fail[Refusal], Fail[X], F) #1(#3, fn() does (E, Fail[String]) #2.answer(#3))) })
-fn around_all[X: Display, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[String])) -> Response does (Fail[Refusal], Fail[X], F)) {
+fn around[X: Display, Y: Display, Z: Display, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[String])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) map[Route[E], Route[F], ()](#0, fn(#2 route: Route[E]) Route[F] { method: #2.method, path: #2.path, body: #2.body, answer: answering[X, Y, Z, F] by {#0, #1, #2}(fn(#3 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F) #1(#3, fn() does (E, Fail[String]) #2.answer(#3))) })
+fn around_all[X: Display, Y: Display, Z: Display, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[String])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) {
   let #3 has_one: Bool = any[Route[E], ()](#0, fn(#2 route: Route[E]) impl Eq for Path.eq(#2.path, Path.Unmatched { }))
   let #4 all: Array[Route[E]] = match #3 {
     true => #0
     false => push[Route[E]](#0, unmatched_route[E]())
   }
-  around[X, E, F] by {#0}(#4, #1)
+  around[X, Y, Z, E, F] by {#0, #1, #2}(#4, #1)
 }
 fn list[E](#0 routes: Array[Route[E]]) {
   check[E](#0)
@@ -19038,7 +19040,7 @@ fn routes[E](#0 links: Links, #1 most: usize) {
     Err{_0: _} => #0.address
   }
   let #6 answering: fn(Request) -> Response does (Objects, Clock) = fn(#5 request: Request) does (Objects, Clock) answer(#0, #5)
-  Array[Route[(E, Objects, Clock)]].of(get[Never, (E, Objects, Clock)] by {impl Display for Never}(#4, #6), at_most[(E, Objects, Clock)](put[Never, (E, Objects, Clock)] by {impl Display for Never}(#4, #6), #1))
+  Array[Route[(E, Objects, Clock)]].of(get[Never, Never, Never, (E, Objects, Clock)] by {impl Display for Never, impl Display for Never, impl Display for Never}(#4, #6), at_most[(E, Objects, Clock)](put[Never, Never, Never, (E, Objects, Clock)] by {impl Display for Never, impl Display for Never, impl Display for Never}(#4, #6), #1))
 }
 fn answer(#0 links: Links, #1 request: Request) does (Clock, Objects) match purpose_of(#0, #1) {
   Some{_0: #2 purpose: Purpose} => match try #3 handler: Fail[ObjectError] done(#1, #2) with #3 {
@@ -31377,13 +31379,13 @@ fn routes[X: Display, E](#0 plan: SignIn, #1 path: String, #2 body: fn(Request, 
     true => Method.Post { }
     false => Method.Get { }
   }
-  Array[Route[(E, OAuth, Clock, Random)]].of(get[X, (E, OAuth, Clock, Random)] by {#0}(#1, fn(#8 request: Request) does (Fail[Refusal], Fail[X], E, OAuth, Clock, Random) {
+  Array[Route[(E, OAuth, Clock, Random)]].of(get[X, Never, Never, (E, OAuth, Clock, Random)] by {#0, impl Display for Never, impl Display for Never}(#1, fn(#8 request: Request) does (Fail[Refusal], Fail[X], Fail[Never], E, OAuth, Clock, Random) {
     let #9 to: String = unwrap_or[String](query(#8, "to"), "/")
     match try #10 handler: Fail[OAuthError] start(#0, #8, #9) with #10 {
       Ok{_0: #11 answer: Response} => #11
       Err{_0: #12 problem: OAuthError} => #2(#8, Result[SignedIn, OAuthError].Err { _0: #12 })
     }
-  }), on[X, (E, OAuth, Clock, Random)] by {#0}(#7, #6, fn(#13 request: Request) does (Fail[Refusal], Fail[X], E, OAuth, Clock, Random) finish[(Fail[X], E)](#0, #13, fn(#14 found: Result[SignedIn, OAuthError]) does (Fail[Refusal], Fail[X], E) #2(#13, #14))))
+  }), on[X, Never, Never, (E, OAuth, Clock, Random)] by {#0, impl Display for Never, impl Display for Never}(#7, #6, fn(#13 request: Request) does (Fail[Refusal], Fail[X], Fail[Never], E, OAuth, Clock, Random) finish[(Fail[X], E)](#0, #13, fn(#14 found: Result[SignedIn, OAuthError]) does (Fail[Refusal], Fail[X], E) #2(#13, #14))))
 }
 fn refusal(#0 error: OAuthError) match #0 {
   Cancelled{} => refusal(403u16, "you did not agree to sign in")

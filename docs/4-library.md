@@ -6500,46 +6500,47 @@ Works only in native programs.
 
 ```ml
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
-/// another failure an answer with status 500, whose text goes to the people who run the server.
-fn get[X: Display, E](
+/// each other failure an answer with status 500, whose text goes to the people who run the server.
+/// Up to three kinds of them fit.
+fn get[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Post` at `path`, as `get` does for `Get`.
-fn post[X: Display, E](
+fn post[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Put` at `path`, as `get` does for `Get`.
-fn put[X: Display, E](
+fn put[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Patch` at `path`, as `get` does for `Get`.
-fn patch[X: Display, E](
+fn patch[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Delete` at `path`, as `get` does for `Get`.
-fn delete[X: Display, E](
+fn delete[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `method` at `path`, as `get` does for `Get`.
-fn on[X: Display, E](
+fn on[X: Display, Y: Display, Z: Display, E](
   method: Method,
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers every request that no other route answers, whatever its method and path.
-fn all[X: Display, E](
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+fn all[X: Display, Y: Display, Z: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Get` below `path` with the files in `folder`, as `static.page` does: with their types,
@@ -6555,22 +6556,26 @@ fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
 /// `orders() |> route.around(fn(request, next) { with signed_in(request)  next() })`
 ///
 /// The body of a request was read before, unless the route reads it in parts.
-fn around[X: Display, E, F](
+fn around[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Route[F]]
 
 /// `around` for what goes around a whole server, such as a log: also around the answers that it gives
 /// on its own, which are 404, 405, and those to `Options`.
-fn around_all[X: Display, E, F](
+fn around_all[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Route[F]]

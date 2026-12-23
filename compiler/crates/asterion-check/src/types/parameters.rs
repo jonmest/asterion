@@ -2,7 +2,7 @@
 
 use asterion_diag::{Diagnostics, Report};
 use asterion_resolve::{
-    Located, ParamId, Primitive, Row, Signature, SignatureKind, TypeId, TypeRef,
+    Generic, Located, ParamId, Primitive, Row, Signature, SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -132,7 +132,8 @@ pub(crate) fn origin(
     context: &Context<'_>,
 ) -> Origin {
     if is_only_in_effects(signature, parameter) || is_failure(signature, parameter, context) {
-        Origin::OfEffect { name, of }
+        let like = first_alike(signature, parameter, context);
+        Origin::OfEffect { name, of, like }
     } else {
         Origin::Generic { name, of }
     }
@@ -168,6 +169,59 @@ fn is_only_in_effects(signature: &Signature, parameter: ParamId) -> bool {
         matches!(used, TypeRef::Param(used) | TypeRef::Associated(used, _) if *used == parameter)
     });
     in_effects > 0 && uses.count() == in_effects
+}
+
+/// The first type parameter that nothing in the signature tells apart from this one, if there is
+/// another one: both are only failures, in the same rows, and need the same traits, as `X` and `Y` in
+/// `fn on[X: Display, Y: Display](answer: fn() -> Response does (Fail[X], Fail[Y]))`.
+// [EFF-51]
+fn first_alike(signature: &Signature, parameter: ParamId, context: &Context<'_>) -> Option<Symbol> {
+    let own = signature.generics.get(parameter.position())?;
+    let rows = failing_rows(signature, parameter, context)?;
+    let is_like = |(position, other): &(usize, &Generic)| {
+        other.bounds.len() == own.bounds.len()
+            && other.bounds.iter().all(|bound| {
+                let mut bounds = own.bounds.iter();
+                bound.bindings.is_empty() && bounds.any(|own| own.of == bound.of)
+            })
+            && failing_rows(signature, ParamId::new(*position), context).as_ref() == Some(&rows)
+    };
+    let mut alike = signature.generics.iter().enumerate().filter(is_like);
+    let first = alike.next()?;
+    alike.next().map(|_| first.1.name)
+}
+
+/// The rows in the types of the parameters of a function that have `Fail` with a type parameter.
+/// `None` if it is used in another way as well.
+fn failing_rows(
+    signature: &Signature,
+    parameter: ParamId,
+    context: &Context<'_>,
+) -> Option<Vec<TypeId>> {
+    if !is_only_in_effects(signature, parameter) {
+        return None;
+    }
+    let mut rows = Vec::new();
+    let mut found = 0;
+    for (id, ty) in signature.types.iter() {
+        let row = if let TypeRef::Function(function) = &ty.content {
+            &function.effects
+        } else if let TypeRef::Row(row) = &ty.content {
+            row
+        } else {
+            continue;
+        };
+        let failures = row.effects.iter();
+        let failures = failures.filter(|effect| context.fail() == Some(effect.effect));
+        let mut errors = failures.flat_map(|effect| &effect.arguments);
+        if errors.any(|error| signature.types[*error].content == TypeRef::Param(parameter)) {
+            rows.push(id);
+            found += 1;
+        }
+    }
+    let uses = signature.types.iter();
+    let uses = uses.filter(|(_, ty)| ty.content == TypeRef::Param(parameter));
+    (found > 0 && uses.count() == found).then_some(rows)
 }
 
 /// Whether a parameter of a function is a function that can fail with the type parameter, as

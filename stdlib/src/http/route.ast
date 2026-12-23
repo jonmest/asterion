@@ -14,51 +14,52 @@ import std/http with HttpParts, Method, Refusal, Request, Response, Route, Step
 import std/http/static
 
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
-/// another failure an answer with status 500, whose text goes to the people who run the server.
-pub fn get[X: Display, E](
+/// each other failure an answer with status 500, whose text goes to the people who run the server.
+/// Up to three kinds of them fit.
+pub fn get[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   on(Get, path, answer)
 }
 
 /// Answers `Post` at `path`, as `get` does for `Get`.
-pub fn post[X: Display, E](
+pub fn post[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   on(Post, path, answer)
 }
 
 /// Answers `Put` at `path`, as `get` does for `Get`.
-pub fn put[X: Display, E](
+pub fn put[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   on(Put, path, answer)
 }
 
 /// Answers `Patch` at `path`, as `get` does for `Get`.
-pub fn patch[X: Display, E](
+pub fn patch[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   on(Patch, path, answer)
 }
 
 /// Answers `Delete` at `path`, as `get` does for `Get`.
-pub fn delete[X: Display, E](
+pub fn delete[X: Display, Y: Display, Z: Display, E](
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   on(Delete, path, answer)
 }
 
 /// Answers `method` at `path`, as `get` does for `Get`.
-pub fn on[X: Display, E](
+pub fn on[X: Display, Y: Display, Z: Display, E](
   method: Method,
   path: String,
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   Route {
     method: Some(method),
@@ -69,8 +70,8 @@ pub fn on[X: Display, E](
 }
 
 /// Answers every request that no other route answers, whatever its method and path.
-pub fn all[X: Display, E](
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+pub fn all[X: Display, Y: Display, Z: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   { on(Get, "/*path", answer) with method: None }
 }
@@ -90,16 +91,16 @@ fn encoded(request: Request) -> String {
   rest.split("/").map(http.encode_segment).join("/")
 }
 
-/// The function of a route: `answer`, whose refusals are answers and whose failure is a text.
-fn answering[X: Display, E](
-  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
+/// The function of a route: `answer`, whose refusals are answers and whose other failures are texts.
+fn answering[X: Display, Y: Display, Z: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> fn(Request) -> Response does (Fail[String], E) {
   fn(request) {
-    let answered: Result[Result[Response, X], Refusal] = attempt { attempt { answer(request)? }? }
-    match answered {
-      Ok(Ok(response)) => response
-      Ok(Err(problem)) => Fail.raise("${problem}")
-      Err(refusal) => http.refused(refusal)
+    handle answer(request)? {
+      Fail[Refusal].raise(refusal) => http.refused(refusal)
+      Fail[X].raise(problem) => Fail.raise("${problem}")
+      Fail[Y].raise(problem) => Fail.raise("${problem}")
+      Fail[Z].raise(problem) => Fail.raise("${problem}")
     }
   }
 }
@@ -168,11 +169,13 @@ pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
 /// `orders() |> route.around(fn(request, next) { with signed_in(request)  next() })`
 ///
 /// The body of a request was read before, unless the route reads it in parts.
-pub fn around[X: Display, E, F](
+pub fn around[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Route[F]] {
@@ -186,11 +189,13 @@ pub fn around[X: Display, E, F](
 
 /// `around` for what goes around a whole server, such as a log: also around the answers that it gives
 /// on its own, which are 404, 405, and those to `Options`.
-pub fn around_all[X: Display, E, F](
+pub fn around_all[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[String], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Route[F]] {

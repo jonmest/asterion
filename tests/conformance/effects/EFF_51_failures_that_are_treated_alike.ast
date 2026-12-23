@@ -1,0 +1,66 @@
+// A function takes several failures that its signature does not tell apart, and nobody has to say
+// which one is which.
+
+type Refusal = { status: i32 }
+
+type Route[E] = { answer: fn() -> i32 does (Fail[String], E) }
+
+effect Log {
+  fn write(text: String) -> Unit
+}
+
+fn on[X: Display, Y: Display, E](
+  answer: kept fn() -> i32 does (Fail[Refusal], Fail[X], Fail[Y], E),
+) -> Route[E] {
+  Route {
+    answer: fn() {
+      handle answer()? {
+        Fail[Refusal].raise(refusal) => refusal.status
+        Fail[X].raise(problem) => Fail.raise("${problem}")
+        Fail[Y].raise(problem) => Fail.raise("${problem}")
+      }
+    },
+  }
+}
+
+fn none() -> i32 { 200 }
+
+fn one(at: i32) -> i32 does Log, Fail[Refusal] {
+  Log.write("one")
+  if at == 0 { Fail.raise(Refusal { status: 404 }) }
+  at
+}
+
+fn three(at: i32) -> i32 does Log, Fail[i64], Fail[Refusal], Fail[Bool] {
+  if at == 1 { Fail.raise(true) }
+  if at == 2 { Fail.raise(7_i64) }
+  one(at)?
+}
+
+fn asked(route: Route[Log]) -> Result[i32, String] {
+  handle (route.answer)() {
+    Log.write(_) => resume(())
+  }
+}
+
+test "as many failures as there is room for, or fewer" {
+  assert(asked(on(none)) == Ok(200))
+  assert(asked(on(fn() one(0)?)) == Ok(404))
+  assert(asked(on(fn() three(0)?)) == Ok(404))
+  assert(asked(on(fn() three(1)?)) == Err("true"))
+  assert(asked(on(fn() three(2)?)) == Err("7"))
+  assert(asked(on(fn() three(3)?)) == Ok(3))
+}
+
+test "one failure that is called twice is one" {
+  let twice = on(fn() {
+    let first = three(3)?
+    first + three(4)?
+  })
+  assert(asked(twice) == Ok(7))
+}
+
+test "a failure of the caller goes through" {
+  let routes: Array[Route[Log]] = [on(none), on(fn() three(1)?), on { three(5)? }]
+  assert(routes.map(asked) == [Ok(200), Err("true"), Ok(5)])
+}
