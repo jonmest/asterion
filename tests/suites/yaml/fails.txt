@@ -1,0 +1,155 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+-1 in YAML -- writes "a": -1.0\n, which not every reader takes for -1
+0 in YAML -- writes "a": 0.0\n, which not every reader takes for 0
+1000000000000000 in YAML -- writes "a": 1000000000000000.0\n, which not every reader takes for 1000000000000000
+1e300 in YAML -- writes "a": 1e300\n, which not every reader takes for 1e300
+26DV -- is refused: line 6, column 3: a name cannot have an anchor or a tag
+27NA -- is refused: line 1, column 1: directives are not supported
+2CMS -- is taken, as ["this is invalid: x"]
+2EBW -- gives "a!\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~: safe ?foo: safe question mark :foo: safe colon.., not {"-foo":"safe dash",":foo":"safe colon","?foo":"safe question mark","a!\"#$%&'()*+,-./09:;..
+2G84/02 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+2G84/03 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+2JQS -- is refused: line 1, column 1: the name of a setting is missing
+2LFX -- is refused: line 1, column 1: directives are not supported
+2SXE -- is refused: line 1, column 1: a name cannot have an anchor or a tag
+2XXW -- is refused: line 4, column 1: a value after `---` on the same line is not supported
+35KP -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+4FJ6 -- is refused: line 1, column 19: expected `,` or `]` in a flow list
+4Q9F -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+5LLU -- is taken, as [{"block scalar":"\u000a\u000a\u000ainvalid\u000a"}]
+5TYM -- is refused: line 1, column 1: directives are not supported
+5U3A -- is taken, as [{"key":"- a - b"}]
+5WE3 -- is refused: line 1, column 1: complex names are not supported
+5e-324 in YAML -- writes "a": 5e-324\n, which not every reader takes for 5e-324
+652Z -- is refused: line 1, column 3: complex names are not supported
+6BCT -- is refused: line 3, column 3: there is more text after the value
+6BFJ -- is refused: line 2, column 1: there is more text after the value
+6CA3 -- is refused: line 1, column 1: a tab cannot be the indent of a line
+6CK3 -- is refused: line 1, column 1: directives are not supported
+6FWR -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+6JQW -- is refused: line 2, column 1: a value after `---` on the same line is not supported
+6LVF -- is refused: line 1, column 1: directives are not supported
+6VJK -- gives "Sammy Sosa completed another fine season with great stats.\u000a  63 Home Runs\u000a  0.2.., not "Sammy Sosa completed another fine season with great stats.\n\n  63 Home Runs\n  0.288 Bat..
+6ZKB -- is refused: line 1, column 1: directives are not supported
+74H7 -- is refused: line 1, column 1: a name cannot have an anchor or a tag
+753E -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+7BMT -- is refused: line 3, column 3: a name cannot have an anchor or a tag
+7FWL -- is refused: line 1, column 1: a name cannot have an anchor or a tag
+7T8X -- gives "\u000afolded line\u000anext line\u000a  * bullet\u000a  * list\u000a  * lines\u000alast l.., not "\nfolded line\nnext line\n  * bullet\n\n  * list\n  * lines\n\nlast line\n"
+7W2P -- is refused: line 1, column 1: complex names are not supported
+8080 in YAML -- writes "a": 8080.0\n, which not every reader takes for 8080
+87E4 -- is refused: line 1, column 25: expected `,` or `]` in a flow list
+8KB6 -- is refused: line 2, column 14: expected `:` after a name in a flow map
+8UDB -- gives ["double quoted","single quoted","plain text",["nested"],"single: pair"], not ["double quoted","single quoted","plain text",["nested"],{"single":"pair"}]
+8XDJ -- is taken, as [{"key":"word1 word2"}]
+9007199254740991 in YAML -- writes "a": 9007199254740991.0\n, which not every reader takes for 9007199254740991
+93WF -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+96L6 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+9BXH -- is refused: line 2, column 16: expected `:` after a name in a flow map
+9C9N -- is taken, as [{"flow":["a","b","c"]}]
+9DXL -- is refused: line 1, column 1: directives are not supported
+9JBA -- is taken, as [["a","b","c"]]
+9KAX -- is refused: line 2, column 1: there is more text after the value
+9MMW -- is refused: line 2, column 14: expected `,` or `]` in a flow list
+9MQT/00 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+A2M4 -- is refused: line 1, column 1: complex names are not supported
+AZW3 -- gives ["bla\"keks: foo",{"bla]keks":"foo"}], not [{"bla\"keks":"foo"},{"bla]keks":"foo"}]
+B3HG -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+BEC7 -- is refused: line 1, column 1: directives are not supported
+BF9H -- is taken, as [{"plain":"a b c"}]
+BS4K -- is taken, as ["word1 word2"]
+C4HZ -- is refused: line 2, column 1: there is more text after the value
+CC74 -- is refused: line 1, column 1: directives are not supported
+CN3R -- is refused: line 1, column 23: a name cannot have an anchor or a tag
+CT4Q -- gives ["? foo bar : baz"], not [{"foo bar":"baz"}]
+DE56/00 -- gives "1 trailing tab", not "1 trailing\t tab"
+DE56/01 -- gives "2 trailing tab", not "2 trailing\t tab"
+DE56/02 -- gives "3 trailingtab", not "3 trailing\t tab"
+DE56/03 -- gives "4 trailingtab", not "4 trailing\t tab"
+DK3J -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+DK4H -- is taken, as [["key : value"]]
+DK95/00 -- is refused: line 2, column 2: a tab cannot be the indent of a line
+DK95/07 -- is refused: line 1, column 1: directives are not supported
+DWX9 -- gives "\u000a\u000aliteral\u000a\u000a\u000atext\u000a", not "\n\nliteral\n \n\ntext\n"
+E76Z -- is refused: line 1, column 1: a name cannot have an anchor or a tag
+EB22 -- is taken, as ["scalar1 %YAML 1.2","scalar2"]
+EW3V -- is taken, as [{"k1":"v1 k2: v2"}]
+FP8R -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+FTA2 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+G5U8 -- is taken, as [[["-","-"]]]
+GH63 -- is refused: line 1, column 1: complex names are not supported
+H2RW -- gives {"foo":1.0,"bar":2.0,"text":"a\u000a\u000ab\u000a\u000ac\u000a\u000ad\u000a"}, not {"bar":2,"foo":1,"text":"a\n  \nb\n\nc\n\nd\n"}
+HMQ5 -- is refused: line 1, column 1: a name cannot have an anchor or a tag
+HU3P -- is taken, as [{"key":"word1 word2 no: key"}]
+J7PZ -- is refused: line 8, column 1: a value after `---` on the same line is not supported
+JEF9/02 -- gives [""], not ["\n"]
+JTV5 -- is refused: line 1, column 1: complex names are not supported
+K54U -- gives "---\u0009scalar", not "scalar"
+K858 -- does not end
+KSS4 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+L24T/00 -- gives {"foo":"x\u000a"}, not {"foo":"x\n \n"}
+L24T/01 -- gives {"foo":"x\u000a"}, not {"foo":"x\n \n"}
+L383 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+L94M -- is refused: line 1, column 1: complex names are not supported
+L9U5 -- gives {"implicit block key":["implicit flow key : value"]}, not {"implicit block key":[{"implicit flow key":"value"}]}
+LQZ7 -- is refused: line 1, column 25: expected `,` or `]` in a flow list
+M7A3 -- does not end
+MJS9 -- gives "foo \u000a\u0009 bar\u000abaz\u000a", not "foo \n\n\t bar\n\nbaz\n"
+MUS6/02 -- is refused: line 1, column 1: directives are not supported
+MUS6/03 -- is refused: line 1, column 1: directives are not supported
+MUS6/04 -- is refused: line 1, column 1: directives are not supported
+MUS6/05 -- is refused: line 1, column 1: directives are not supported
+MUS6/06 -- is refused: line 1, column 1: directives are not supported
+NHX8 -- is refused: line 1, column 1: the name of a setting is missing
+NJ66 -- gives [{"single line":"value"},{"multi\u000a  line":"value"}], not [{"single line":"value"},{"multi line":"value"}]
+NKF9 -- is refused: line 2, column 1: the name of a setting is missing
+P76L -- is refused: line 1, column 1: directives are not supported
+PW8X -- is refused: line 4, column 3: a name cannot have an anchor or a tag
+Q5MG -- is refused: line 1, column 1: a tab cannot be the indent of a line
+QF4Y -- gives ["foo: bar"], not [{"foo":"bar"}]
+R4YG -- gives ["detected\u000a","\u000a\u000a# detected\u000a"," explicit\u000a","\u000adetected\u000a"], not ["detected\n","\n\n# detected\n"," explicit\n","\t\ndetected\n"]
+RR7F -- is refused: line 2, column 1: there is more text after the value
+RTP8 -- is refused: line 1, column 1: directives are not supported
+RZP5 -- is refused: line 7, column 1: there is more text after the value
+S3PD -- is refused: line 2, column 1: the name of a setting is missing
+S98Z -- is taken, as [{"empty block scalar":"\u000a\u000a\u000a# comment\u000a"}]
+S9E8 -- is refused: line 5, column 3: complex names are not supported
+SBG9 -- is refused: line 1, column 15: expected `:` after a name in a flow map
+SKE5 -- is refused: line 4, column 1: there is more text after the value
+SM9W/01 -- is refused: line 1, column 1: the name of a setting is missing
+SR86 -- is taken, as [{"key1":"value","key2":"value"}]
+SU5Z -- is taken, as [{"key":"value"}]
+SY6V -- is taken, as ["- sequence entry"]
+T26H -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+T5N4 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+T833 -- is taken, as [{"foo":"1 bar: 2"}]
+U3C3 -- is refused: line 2, column 1: there is more than one document in this YAML text
+U3XV -- is refused: line 3, column 3: a name cannot have an anchor or a tag
+UGM3 -- is refused: line 1, column 1: a value after `---` on the same line is not supported
+UKK6/00 -- is refused: line 1, column 2: the name of a setting is missing
+UT92 -- gives [{"matches\u000a%":20.0},null], not [{"matches %":20},null]
+VJP3/00 -- is taken, as [{"k":{"k":"v"}}]
+W4TN -- is refused: line 1, column 1: directives are not supported
+W9L4 -- is taken, as [{"block scalar":"\u000amore spaces at the beginning\u000aare invalid\u000a"}]
+X38W -- is refused: line 1, column 3: a name cannot have an anchor or a tag
+X4QW -- is taken, as [{"block":"scalar\u000a"}]
+X8DW -- is refused: line 2, column 1: complex names are not supported
+XW4D -- is refused: line 7, column 1: there is more text after the value
+Y79Y/000 -- does not end
+Y79Y/001 -- does not end
+Y79Y/003 -- is taken, as [[["foo","foo"]]]
+Y79Y/004 -- is taken, as ["-\u0009-"]
+Y79Y/005 -- is taken, as [[[null]]]
+Y79Y/010 -- gives "-\u0009-1", not [-1]
+YJV2 -- is taken, as [["-"]]
+Z9M4 -- is refused: line 1, column 1: directives are not supported
+ZCZ6 -- is taken, as [{"a":"b: c: d"}]
+ZH7C -- is refused: line 1, column 1: a name cannot have an anchor or a tag
+ZWK4 -- is refused: line 3, column 1: there is more text after the value
+file with a comment after an apostrophe -- gives {"name":"it's # a comment","port":8080.0}, not {"name":"it's","port":8080}
+file with a mark of the byte order -- gives {"\ufeffname":"it's","port":8080.0}, not {"name":"it's","port":8080}
+scalar 0b11 -- gives {"a":3.0}, not {"a":"0b11"}
+scalar 9007199254740993 -- gives {"a":"9007199254740993"}, not {"a":9007199254740993}
+scalar 9223372036854775807 -- gives {"a":"9223372036854775807"}, not {"a":9223372036854775807}
+text a\0\u{7}\u{7f}\u{85}\u{a0}\u{2028}\u{feff}b in YAML -- writes "a": "a\u0000\u0007\u{7f}\u{85}\u{a0}\u{2028}\u{feff}b"\n
