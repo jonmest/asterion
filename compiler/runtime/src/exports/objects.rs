@@ -28,6 +28,11 @@ pub(crate) extern "C" fn ast_share(object: u64) {
     objects::share(object);
 }
 
+pub(crate) extern "C" fn ast_cell_swap(cell: u64, value: u64) -> u64 {
+    objects::retain(value);
+    objects::swap_field(cell, 0, value)
+}
+
 pub(crate) extern "C" fn ast_make_static(object: u64) {
     objects::make_static(object);
 }

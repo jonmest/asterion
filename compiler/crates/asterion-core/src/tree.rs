@@ -2,6 +2,8 @@
 //!
 //! Everything is evaluated in the order in which it is listed (EXP-03). Code has no places (ARC-03).
 
+use std::fmt::{self, Display, Formatter};
+
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
 use crate::built_in::{Arithmetic, BuiltIn, Comparison};
@@ -326,7 +328,12 @@ pub enum Expr {
     Resume(ExprId),
     /// Runs this code when the block ends, however it ends except by a panic (EXP-33). The code that
     /// was deferred last runs first. This is only the value of a step whose pattern is `Any`.
-    Defer(ExprId),
+    Defer {
+        /// The code.
+        value: ExprId,
+        /// What happens if a handler further out stops the code, as a failure in it does.
+        stopped: Stopped,
+    },
     /// Catches a failure. The result is `Ok` or `Err` (EFF-19).
     Try {
         /// The handler, whose type is the effect that it catches. Only the code in `value` uses it.
@@ -357,6 +364,25 @@ pub enum Expr {
     Return(ExprId),
     /// Stops the program with a message.
     Panic(ExprId),
+}
+
+/// What happens if a handler further out stops deferred code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stopped {
+    /// The program panics (EXP-36).
+    Panic,
+    /// Only the deferred code ends, and what ended the block goes on: closing a stream after a loop
+    /// that did not come to its end (EXP-61).
+    Ends,
+}
+
+impl Display for Stopped {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Panic => "",
+            Self::Ends => " (which a handler can stop)",
+        })
+    }
 }
 
 /// The effects of a call, and who handles them.

@@ -29,7 +29,7 @@ pub use traits::{
 };
 pub use tree::{
     Arm, Body, Clause, Effects, Expr, ExprId, Failure, Field, Function, Handler, Literal, LoopId,
-    PatternId, Program, Return, Start, Step, Test, Variable, VariableId,
+    PatternId, Program, Return, Start, Step, Stopped, Test, Variable, VariableId,
 };
 pub use ty::{
     Associated, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float, FunctionType,

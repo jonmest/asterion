@@ -3,7 +3,7 @@
 //! A block with deferred code keeps a list of functions, and adds one when it reaches a `defer`.
 //! The runtime calls them in `finally`, so it does not matter how the block ends.
 
-use asterion_core::{Body, Expr, ExprId, Step};
+use asterion_core::{Body, Expr, ExprId, Step, Stopped};
 use asterion_span::UnorderedMap;
 
 use crate::code::loops::Around;
@@ -15,7 +15,7 @@ use crate::names::Names;
 /// Gives a name to the list of each block that needs one.
 pub(crate) fn name_lists(body: &Body, names: &mut Names) -> UnorderedMap<ExprId, String> {
     let mut lists = UnorderedMap::default();
-    let is_defer = |step: &Step| matches!(body.expressions[step.value], Expr::Defer(_));
+    let is_defer = |step: &Step| matches!(body.expressions[step.value], Expr::Defer { .. });
     for (id, expr) in body.expressions.iter() {
         if let Expr::Block { steps, .. } = expr
             && steps.iter().any(is_defer)
@@ -45,13 +45,17 @@ impl Code<'_> {
         let (space, inside) = (statements::indent(depth), statements::indent(depth + 1));
         let branch = self.branch();
         let has_waiting = steps.iter().any(|step| {
-            matches!(self.body.expressions[step.value], Expr::Defer(value) if self.yields.contains(value, branch))
+            matches!(self.body.expressions[step.value], Expr::Defer { value, .. } if self.yields.contains(value, branch))
         });
         let write = || {
             let mut text = String::new();
             for step in steps {
-                if let Expr::Defer(value) = self.body.expressions[step.value] {
+                if let Expr::Defer { value, stopped } = self.body.expressions[step.value] {
                     let run = self.deferred_action(value, branch, depth + 1);
+                    let run = match stopped {
+                        Stopped::Panic => run,
+                        Stopped::Ends => format!("$.ending({run})"),
+                    };
                     let statement = format!("{inside}{list}.push({run});\n");
                     text.push_str(&statement);
                 } else {

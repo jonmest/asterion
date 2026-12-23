@@ -27,6 +27,9 @@ pub enum BuiltIn {
     ZoneOffset,
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
+    /// Puts a value into a cell of `std/core/stream` and gives the one that was there, in one step:
+    /// no other task sees the cell between the two (PRG-121).
+    CellSwap,
     /// Notes that the program came to the point with this number, an `i64`, in the list of
     /// [`Program::points`](crate::Program) (CMD-03).
     Reached,
@@ -194,6 +197,7 @@ impl BuiltIn {
             Self::ZoneIsKnown,
             Self::ZoneOffset,
             Self::TestSeed,
+            Self::CellSwap,
             Self::CharCode,
             Self::CharFromCode,
             Self::CharIsLetter,
@@ -248,6 +252,7 @@ impl BuiltIn {
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
+            Self::CellSwap => "cell_swap".to_owned(),
             Self::Reached => "reached".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),

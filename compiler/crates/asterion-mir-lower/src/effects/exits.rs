@@ -5,7 +5,7 @@
 //! `handle`. After such a call, the code checks the signal: it ends the `handle` in this function
 //! whose token it is, or passes it on to the caller. Deferred code runs on the way (EXP-33).
 
-use asterion_core::{ExprId, Ty};
+use asterion_core::{ExprId, Stopped, Ty};
 
 use crate::code::function::Lowering;
 use crate::effects::Left;
@@ -27,6 +27,8 @@ pub(crate) enum Exit {
     /// The start of deferred code, which no handler further out can stop (EXP-36), with the stop that
     /// it runs for, if one does.
     Barrier(Option<Stopping>),
+    /// Deferred code that a stop ends without going further (EXP-61), and the label of its block.
+    Ends(LabelId),
     /// A `handle` whose code ran on a fiber, and left it with one of these signals.
     Leave(Vec<Left>),
 }
@@ -35,6 +37,8 @@ pub(crate) enum Exit {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Deferred {
     pub(crate) code: ExprId,
+    /// What a stop does that would leave the code.
+    pub(crate) stopped: Stopped,
     /// In a program that answers requests: where a panic after the `defer` goes.
     pub(crate) landing: Option<Landing>,
 }
@@ -87,6 +91,11 @@ impl Lowering<'_, '_> {
                 }
                 Exit::Barrier(_) => {
                     return self.leave_barrier(position, Stopping { value, signal });
+                }
+                Exit::Ends(label) => {
+                    self.let_go_of(Stopping { value, signal })?;
+                    self.emit(Statement::Break(*label));
+                    return Ok(());
                 }
                 Exit::Leave(leaving) => self.leave_through(value, signal, leaving)?,
                 Exit::Loop(_) => {}

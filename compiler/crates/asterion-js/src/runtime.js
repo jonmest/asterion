@@ -223,6 +223,29 @@ const $ = (() => {
     return dual(wrapped, (...values) => marker(...bound, ...values));
   };
 
+  // Deferred code that a handler further out can stop. What ended the block then goes on.
+  const ending = (run) => {
+    const end = (error) => {
+      if (!(error instanceof Stop)) throw error;
+    };
+    if (run[waits] !== undefined) {
+      return waiting(function* () {
+        try {
+          yield* call(run);
+        } catch (error) {
+          end(error);
+        }
+      });
+    }
+    return () => {
+      try {
+        run();
+      } catch (error) {
+        end(error);
+      }
+    };
+  };
+
   const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
 
   // Text as it is written in Asterion.
@@ -539,6 +562,7 @@ const $ = (() => {
     write_note: (text) => console.error("%s", text),
     handle,
     cleanUp,
+    ending,
     rethrow,
     waiting,
     dual,
@@ -565,6 +589,13 @@ const $ = (() => {
       const marked = { ...handlers };
       marked[mark] = marked;
       return marked;
+    },
+
+    // Puts a value into a cell of `std/core/stream` and gives the one that was there.
+    cell_swap: (cell, value) => {
+      const before = cell.value;
+      cell.value = value;
+      return before;
     },
 
     // The text of several effects, in which their order does not matter.
