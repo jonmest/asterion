@@ -28,13 +28,19 @@ type Search = { owner: String, after: Option[String] } deriving (Decode)
 
 fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[DynamoError] {
   let link: NewLink = request.read_json()
-  if link.code.is_empty() || link.days < 1 || link.days > 3650 {
-    return http.refuse(422, "a link needs a code and from 1 to 3650 days")
+  if link.days < 1 || link.days > 3650 {
+    return http.refuse(422, "a link lasts from 1 to 3650 days")
   }
+
+  let Ok(path) = try url.path([link.code]) else {
+    return http.refuse(422, "a link needs a code that can be in an address")
+  }
+
   if !links.add(link) {
     return http.refuse(409, "the code `${link.code}` is taken")
   }
-  http.response(201, url.path([link.code]))
+
+  http.response(201, path)
 }
 
 fn main() {

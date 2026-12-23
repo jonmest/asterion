@@ -52,7 +52,7 @@ fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
 }
 ```
 
-`url.path(["books", title])` of `std/http/url` puts a text from outside into an address. `resilience.retry` of `std/resilience` tries again, with `resilience.for_http` to decide when.
+`url.path(["books", title])` of `std/http/url` puts a text from outside into an address, and fails with `BadUrl` for one that would lead elsewhere: an empty one, `.`, and `..`. `resilience.retry` of `std/resilience` tries again, with `resilience.for_http` to decide when.
 
 ## Answering Requests
 A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:

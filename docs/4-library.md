@@ -5632,7 +5632,8 @@ fn with_header(client: Client, name: String, value: String) -> Client
 fn with_bearer(client: Client, token: String) -> Client
 
 /// The request as the client sends it: with the address in front of its path, and the headers. A URL
-/// of another server fails with `BadUrl`, so that nobody else gets the headers.
+/// of another server fails with `BadUrl`, so that nobody else gets the headers, and so does a path
+/// with a step `.` or `..`, which a text from outside can have.
 fn prepared(client: Client, request: Request) -> Request does Fail[HttpError]
 
 /// Sends a request, whose URL is a path below the address of the client, and gives its answer,
@@ -6127,8 +6128,12 @@ pub type UrlError =
 
 ```ml
 /// The path with these steps, each escaped, so that no text can lead somewhere else:
-/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`.
-fn path(steps: Array[String]) -> String
+/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`. Fails with `BadUrl` if a step is empty, `.`,
+/// or `..`: those lead to another folder, and nothing that can be written in their place does not.
+fn path(steps: Array[String]) -> String does Fail[HttpError]
+
+/// The path of a URL as it is written in one, with `%` codes: `/a/b%20c/` for `["a", "b c", ""]`.
+fn path_text(url: local Url) -> String
 
 /// Reads a URL. Steps of dots in its path are followed, as a browser does.
 fn parse(text: String) -> Url does Fail[UrlError]
@@ -6137,8 +6142,8 @@ fn parse(text: String) -> Url does Fail[UrlError]
 /// path next to that of the page, or only `?` and a query or `#` and a fragment.
 fn join(url: Url, to: String) -> Url does Fail[UrlError]
 
-/// The URL with more steps at the end of its path, each escaped.
-fn below(url: Url, steps: Array[String]) -> Url
+/// The URL with more steps at the end of its path, each escaped. Fails as `path` does.
+fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 
 /// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
 /// left out, and an array is its name several times.

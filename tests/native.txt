@@ -262,6 +262,7 @@ programs/PRG_67_yaml_syntax.ast
 programs/PRG_67_toml.ast
 programs/PRG_67_toml_cases.ast
 programs/PRG_65_cache.ast
+programs/PRG_63_steps_that_lead_up.ast
 programs/PRG_64_resilience.ast
 programs/PRG_42_exit_codes.ast
 programs/PRG_53_paths.ast

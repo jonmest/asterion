@@ -48,7 +48,7 @@ fn seal(links: Links, text: String) -> String {
 /// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
 pub fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, Clock, E)]] {
   let path = match try url.parse(links.address) {
-    Ok(address) => url.path(address.path)
+    Ok(address) => url.path_text(address)
     Err(_) => links.address
   }
   let answering = fn(request) answer(links, request)

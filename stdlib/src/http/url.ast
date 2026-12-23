@@ -1,6 +1,6 @@
 /// URLs as values: read, put together, and written with everything escaped that has to be.
 
-import std/http
+import std/http with HttpError
 import std/http/fields
 import std/json with Decode, DecodeError, Encode, Json, Shape
 
@@ -65,7 +65,7 @@ impl Display for Url {
       "?${http.encode_query(self.query)}"
     }
     let fragment = self.fragment.map(fn(text) "#${http.encode_segment(text)}").unwrap_or("")
-    "${self.scheme}://${self.host}${port}${path(self.path)}${query}${fragment}"
+    "${self.scheme}://${self.host}${port}${path_text(self)}${query}${fragment}"
   }
 }
 
@@ -85,17 +85,32 @@ impl Decode for Url {
 }
 
 /// The path with these steps, each escaped, so that no text can lead somewhere else:
-/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`.
-pub fn path(steps: Array[String]) -> String {
-  // A step of dots means another folder, also when its dots are escaped.
-  let written = steps.map(fn(step) {
-    if step == "." || step == ".." {
-      "%2E".repeat(step.byte_len())
-    } else {
-      http.encode_segment(step)
-    }
-  })
-  "/${written.join("/")}"
+/// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`. Fails with `BadUrl` if a step is empty, `.`,
+/// or `..`: those lead to another folder, and nothing that can be written in their place does not.
+pub fn path(steps: Array[String]) -> String does Fail[HttpError] {
+  let path = written(steps)
+  if steps.any(fn(step) step.is_empty() || is_dots(step)) {
+    Fail.raise(HttpError { url: path, problem: BadUrl })
+  }
+  path
+}
+
+/// The path of a URL as it is written in one, with `%` codes: `/a/b%20c/` for `["a", "b c", ""]`.
+pub fn path_text(url: local Url) -> String { written(url.path) }
+
+fn written(steps: local Array[String]) -> String {
+  "/${steps.map(http.encode_segment).join("/")}"
+}
+
+/// Whether a step of a path, without `%` codes, leads to this folder or the one above it.
+fn is_dots(step: String) -> Bool { step == "." || step == ".." }
+
+/// Whether a path has a step that leads to another folder for a browser or a server, also if its dots
+/// are `%` codes, it is after a `\\`, or a line end is in it, which many leave out.
+pub(pkg) fn leads_up(path: String) -> Bool {
+  let path = path.split("?")[0].split("#")[0].replace("\\", "/")
+  let path = ["\n", "\r", "\t"].fold(path, fn(path, end) path.replace(end, ""))
+  path.split("/").any(fn(step) is_dots(http.decode_segment(step)))
 }
 
 /// Reads a URL. Steps of dots in its path are followed, as a browser does.
@@ -193,11 +208,12 @@ pub fn join(url: Url, to: String) -> Url does Fail[UrlError] {
     url.path.take(url.path.len().max(1) - 1).push("")
   }
 
-  parse("${server}${path(folder)}${to}")
+  parse("${server}${written(folder)}${to}")
 }
 
-/// The URL with more steps at the end of its path, each escaped.
-pub fn below(url: Url, steps: Array[String]) -> Url {
+/// The URL with more steps at the end of its path, each escaped. Fails as `path` does.
+pub fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError] {
+  let _ = path(steps)
   let before = if url.path.last() == Some("") {
     url.path.take(url.path.len() - 1)
   } else {
