@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::modules::{self, Kind, Module};
+use crate::modules::{self, Item, Kind, Module};
 use crate::search::Found;
 
 /// How long a line of a list may be.
@@ -48,16 +48,24 @@ pub fn page(found: &Found<'_>) -> String {
                 if !section.text.is_empty() {
                     out.push('\n');
                 }
-                let items = section.items.into_iter();
-                let items: Vec<_> = items.map(|item| Found::Item(module, item)).collect();
-                out.push_str(&indented(&list(&items), "  "));
+                add_items(&mut out, module, section.items);
             }
         }
         Found::Item(module, item) => {
             write!(out, "{}{place}\n\n{}\n", module.path, item.code).ok();
             add_text(&mut out, &item.comment);
+            let functions = module.functions_of(item);
+            // The first paragraph says what the type is, as its own comment does.
+            let more = functions.iter().filter_map(|group| group.text.split_once("\n\n"));
+            for (_, more) in more {
+                add_text(&mut out, more);
+            }
             if !item.traits.is_empty() {
                 write!(out, "\nTraits: {}\n", item.traits.join(", ")).ok();
+            }
+            if let Some(functions) = functions {
+                write!(out, "\nFunctions\n").ok();
+                add_items(&mut out, module, functions.items);
             }
         }
         Found::Member(module, item, member) => {
@@ -69,6 +77,13 @@ pub fn page(found: &Found<'_>) -> String {
         }
     }
     out
+}
+
+/// Adds a line for each declaration.
+fn add_items(out: &mut String, module: &Module, items: Vec<&Item>) {
+    let items = items.into_iter().map(|item| Found::Item(module, item));
+    let items: Vec<_> = items.collect();
+    out.push_str(&indented(&list(&items), "  "));
 }
 
 /// Adds a comment after an empty line, if there is one. Its code is indented instead of marked.
