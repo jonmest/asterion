@@ -43,6 +43,8 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `http/requests.json` | RFC 9112 and RFC 9110 | Our own list of raw requests, with those that smuggle a second one. The known collections are under the GPL or are programs |
 | `crypto/wycheproof`, `tokens/wycheproof` | github.com/C2SP/wycheproof, Apache-2.0 | One file for each algorithm that the library has, and those for JSON Web Signatures and keys |
 | `crypto/argon2` | github.com/P-H-C/phc-winner-argon2, CC0 or Apache-2.0 | `src/test.c`, whose calls for Argon2id the harness reads |
+| `proto/protobuf` | github.com/protocolbuffers/protobuf 21.12, BSD-3-Clause | The two files with the messages of the conformance tests |
+| `proto/cases.txt` | The conformance tests of the same version | Their runner is a program in C++, so `proto/make.py` wrote down what it sends, and what the package for Python answers, which passes all 2,017 cases with bytes and JSON. The text format is left out, because the library does not have it |
 
 h2spec 2.6.0 (github.com/summerwind/h2spec, MIT) is a program and not a list of cases, so it is not in the repository: `just h2spec` loads it, checks its digest, and runs it. Its three cases that depend on who is faster are named in `web/http2.rs`.
 

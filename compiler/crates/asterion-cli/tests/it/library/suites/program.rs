@@ -50,6 +50,12 @@ pub(crate) fn build(suite: &str, target: Target) -> PathBuf {
 
 /// The same for a test that uses the program of another suite.
 pub(crate) fn build_for(test: &str, suite: &str, target: Target) -> PathBuf {
+    let place = write(test, suite, target);
+    compile(&place, target)
+}
+
+/// Writes the program into a package of its own.
+pub(crate) fn write(test: &str, suite: &str, target: Target) -> PathBuf {
     let place = folder::empty(&format!("suite_{test}_{}", target.name()));
     let shared = upstream::files("shared").into_iter();
     let shared = shared.map(|name| (format!("shared/{name}"), name));
@@ -67,13 +73,26 @@ pub(crate) fn build_for(test: &str, suite: &str, target: Target) -> PathBuf {
         let content = upstream::text(&from);
         folder::write(&place.join("src").join(to), &content);
     }
+    place
+}
+
+/// Makes the modules for the `.proto` files of a package.
+pub(crate) fn make_messages(place: &Path) {
+    folder::write(
+        &place.join("asterion.toml"),
+        "[package]\nname = \"suite\"\n",
+    );
+    let made = program::asterion(&["proto", place.to_str().unwrap()]);
+    let errors = String::from_utf8_lossy(&made.stderr);
+    assert!(made.status.success(), "{errors}");
+}
+
+/// Builds the package in a folder.
+pub(crate) fn compile(place: &Path, target: Target) -> PathBuf {
     let path = place.to_str().unwrap();
     let built = program::asterion(&["build", "--target", target.name(), path]);
     let errors = String::from_utf8_lossy(&built.stderr);
-    assert!(
-        built.status.success(),
-        "{suite} does not compile:\n{errors}"
-    );
+    assert!(built.status.success(), "{path} does not compile:\n{errors}");
     match target {
         Target::Native => place.join("dist/main"),
         Target::Browser => place.join("dist/main.js"),
