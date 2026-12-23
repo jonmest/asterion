@@ -11900,8 +11900,9 @@ fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 /// Whether the two sets have no elements in common.
 fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 
-/// Changes each element, keeping the first of any results that are equal by `Ord`.
-fn map[T, B: Ord, E](set: local Set[T], change: fn(T) -> B does E) -> Set[B] does E
+/// What `change` gives for each element, in order. It is an array, so that equal results are all there,
+/// as in the sum of `items.map(fn(item) item.price)`. `Set.from_array` makes a set of them.
+fn map[T, B, E](set: local Set[T], change: fn(T) -> B does E) -> Array[B] does E
 
 /// Keeps the elements for which `condition` is true, in order.
 fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E

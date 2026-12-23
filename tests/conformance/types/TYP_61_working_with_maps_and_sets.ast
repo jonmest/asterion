@@ -526,17 +526,18 @@ test "merging maps with a combining function" {
   assert(failed == Err("boom"))
 }
 
-test "mapping a set visits elements in order and keeps the first equal result" {
+test "mapping a set visits elements in order and keeps every result" {
   let empty: Set[UnorderedKey] = Set.new()
-  let mapped_empty: Set[i32] = empty.map(fn(item) item.id)
+  let mapped_empty: Array[i32] = empty.map(fn(item) item.id)
   assert(mapped_empty.is_empty())
 
   let set = Set.from_array([1, 2, 3, 4])
   let doubled = set.map(fn(n) n * 2)
-  assert(doubled.to_array() == [2, 4, 6, 8])
+  assert(doubled == [2, 4, 6, 8])
 
-  let collapsed = set.map(fn(n) TagKey { key: n / 2, tag: "${n}" })
-  assert(collapsed.to_array().map(fn(t) t.tag) == ["1", "2", "4"])
+  // Equal results are all there, so that a sum over them is right.
+  let halves = set.map(fn(n) n / 2)
+  assert(halves == [0, 1, 1, 2] && halves.sum() == Some(4))
 
   let mut step = 0
   let mut order_seen: Array[(i32, i32)] = []
@@ -553,7 +554,7 @@ test "mapping a set visits elements in order and keeps the first equal result" {
   }
 
   assert(order_seen == [(1, 1), (2, 2), (3, 3), (4, 4)])
-  assert(with_effect.to_array() == [2, 4, 6, 8])
+  assert(with_effect == [2, 4, 6, 8])
 
   let failed = try set.map(fn(n) {
     if n == 3 { Fail.raise("bad") }
