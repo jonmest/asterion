@@ -64,6 +64,10 @@ impl Checker<'_, '_> {
                 }
             }
         }
+        // What the module has itself comes before a trait of the prelude with the same name.
+        if found.iter().any(|of| !self.context.is_hidden(*of)) {
+            found.retain(|of| !self.context.is_hidden(*of));
+        }
         let first = member(*found.first()?, name, &self.context)?;
         if found.len() == 1 {
             return Some(Ok(first.item));

@@ -270,13 +270,18 @@ impl Names<'_> {
     }
 
     /// Whether the module `from` can write the name of the trait `of` (EXP-39): it declares or
-    /// imports it, it is in the prelude, or an imported module makes a qualified name possible.
+    /// imports it, it is in the prelude, also if something else hides its name, or an imported
+    /// module makes a qualified name possible.
     #[must_use]
     pub fn can_name_trait(&self, of: ItemId, from: FileId) -> bool {
         let Some(item) = self.program.item(of) else {
             return false;
         };
-        if self.find(item.id.name) == Some(Definition::Trait(of)) {
+        let is_it = |found| found == Some(Definition::Trait(of));
+        // One of the prelude is there also if the module has something else with its name.
+        let in_prelude =
+            || item.visibility != Visibility::Private && is_it(self.find_in_prelude(item.id.name));
+        if is_it(self.find(item.id.name)) || in_prelude() {
             return true;
         }
         let modules = self.program.modules;
