@@ -238,17 +238,29 @@ A whole number is an `i32` and one with a point is an `f64`, unless its place as
 ```ml
 let count: i32 = 7
 count.to_f64() / 2.0   // 3.5
-count.to_i64()   // 7
+count.to_u8()   // 7
 let many: i64 = 5000000000
 many.try_to_i32()   // None
 i32.parse("12")?   // 12
 7 / 2   // 3
+-7 % 5   // -2
+(-7).modulo(5)   // 3
 3.max(4)   // 4
 2.pow(10)   // 1024
 2.5.to_fixed(2)   // "2.50"
+2.345.round(places: 2)   // 2.35
+[1, 2, 3].sum()   // 6
 ```
 
-`to_` converts if every value fits, and `try_to_` gives an `Option` if one may not. A result that does not fit and a division by zero stop the program. With numbers from outside, use `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
+`to_i32()` stops the program if the number does not fit, as a sum that does not fit and a division by zero do. With numbers from outside, use `try_to_i32()`, `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
+
+One function works for every type of number. `Integer` stands for whole numbers, `Float` for `f32` and `f64`, and `Numeric` for both:
+
+```ml
+fn digits[N: Integer](number: N) -> i32 {
+  if number / 10 == 0 { 1 } else { digits(number / 10) + 1 }
+}
+```
 
 Money is a `Decimal`, which is exact. The compiler checks a number that is written in the program:
 
@@ -256,7 +268,7 @@ Money is a `Decimal`, which is exact. The compiler checks a number that is writt
 import std/core/decimal with Decimal
 
 decimal"0.1" + decimal"0.2" == decimal"0.3"   // true
-Decimal.parse("84.50")?.divide(Decimal.new(4), 2)   // Some(21.13)
+Decimal.parse("84.50")?.divide(Decimal.new(4), 2)   // Some(decimal"21.13")
 decimal"1.5".to_fixed(2)   // "1.50"
 ```
 

@@ -2,8 +2,8 @@
 //! list, in an `Option`, and as a key.
 
 import std/clock with Duration, Time
-import std/date as dates with Date, DateTime, TimeOfDay
 import std/core/decimal with Decimal
+import std/date as dates with Date, DateTime, TimeOfDay
 import std/http/url with Url
 import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map

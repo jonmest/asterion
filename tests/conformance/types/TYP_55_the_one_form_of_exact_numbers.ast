@@ -19,7 +19,7 @@ test "the text is the shortest one" {
   assert("${exact("1.50")}" == "1.5" && "${exact("-0.050")}" == "-0.05")
   assert("${exact("100")}" == "100" && "${Decimal.zero()}" == "0" && "${exact("-0")}" == "0")
   assert("${Decimal.new(-12)}" == "-12" && Decimal.new(7) == exact("7"))
-  assert("${Decimal.new(-9_223_372_036_854_775_808)}" == "-9223372036854775808")
+  assert("${Decimal.new(-9_223_372_036_854_775_808i64)}" == "-9223372036854775808")
 }
 
 test "text with a number of decimal places" {

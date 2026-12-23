@@ -1,8 +1,8 @@
 //! Tests with inputs that the computer makes up: `[MOD-25]`.
 
 import std/clock with Duration, Time
-import std/date with Date
 import std/core/decimal with Decimal
+import std/date with Date
 import std/map with Map
 import std/property with Arbitrary, Choices, forall
 import std/set with Set
@@ -187,5 +187,5 @@ test "values of the types of the library" {
   forall(fn(all: (f32, Result[Unit, Char], List[Bool])) { assert(all.1 == all.1) })
 
   let simplest = assert_panics { forall(fn(_: (Date, Time, Decimal)) panic("no")) }
-  assert(input(simplest) == "(1970-01-01, 1970-01-01T00:00:00.000Z, 0)")
+  assert(input(simplest) == "(1970-01-01, 1970-01-01T00:00:00.000Z, decimal\"0\")")
 }

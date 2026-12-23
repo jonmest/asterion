@@ -1,9 +1,9 @@
 //! A field of CSV can be each type of the library that has a text.
 
 import std/clock with Duration, Time
+import std/core/decimal with Decimal
 import std/csv with CsvError
 import std/date with Date, DateTime, TimeOfDay
-import std/core/decimal with Decimal
 import std/uuid with Uuid
 
 type Line = {
@@ -31,7 +31,7 @@ test "each type is read from its text" {
   let line = read("tea,a,12.5,2026-12-18T19:31:52Z,1h30m,2026-12-22,09:30,2026-12-22T09:30,")
   assert(
     line
-      == "Line { item: \"tea\", mark: 'a', price: 12.5, sold: 2026-12-18T19:31:52.000Z, every: 1h 30m, day: 2026-12-22, start: 09:30:00, shown: 2026-12-22T09:30:00, id: None }",
+      == "Line { item: \"tea\", mark: 'a', price: decimal\"12.5\", sold: 2026-12-18T19:31:52.000Z, every: 1h 30m, day: 2026-12-22, start: 09:30:00, shown: 2026-12-22T09:30:00, id: None }",
   )
 }
 

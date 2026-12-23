@@ -19,9 +19,7 @@ test "a shift by the width or more is None" {
 
 test "usize has the width of 53 bits" {
   let size: usize = 1
-  assert(
-    size.try_shift_left(52) == Some(4503599627370496) && size.try_shift_left(53) == None,
-  )
+  assert(size.try_shift_left(52) == Some(4503599627370496) && size.try_shift_left(53) == None)
   assert(size.try_shift_right(53) == None && size.try_shift_right(0) == Some(1))
 }
 

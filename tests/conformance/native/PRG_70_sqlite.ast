@@ -1,7 +1,7 @@
 import std/clock with Time
+import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/date with Date, DateError, DateTime, TimeOfDay
-import std/core/decimal with Decimal
 import std/json with Json
 import std/sqlite
 import std/uuid with Uuid

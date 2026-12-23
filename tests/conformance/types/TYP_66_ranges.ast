@@ -1,7 +1,7 @@
 import std/testing with assert_panics
 
-fn collected[T: Step](range: Range[T]) -> Array[T] {
-  let mut numbers: Array[T] = []
+fn collected[N: Integer](range: Range[N]) -> Array[N] {
+  let mut numbers: Array[N] = []
   for number in range { numbers = numbers.push(number) }
   numbers
 }

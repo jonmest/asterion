@@ -1,7 +1,7 @@
 import std/clock with Time
+import std/core/decimal with Decimal
 import std/database with Column, Database, DatabaseError, Migration, Query, Rows, ToPart, sql
 import std/database/types with Cell, FromColumn, Value
-import std/core/decimal with Decimal
 import std/uuid
 import std/zone with Zone
 
@@ -126,10 +126,10 @@ test "a number is read only from a type that always fits, or checked" {
   assert(unsigned == Err("-1 does not fit `usize`"))
 
   let price: Result[Decimal, String] = read(Exact("12.50"), "numeric")
-  assert(price.debug() == "Ok(12.5)")
+  assert(price.debug() == "Ok(decimal\"12.5\")")
 
   let whole: Result[Decimal, String] = read(Whole(3), "int4")
-  assert(whole.debug() == "Ok(3)")
+  assert(whole.debug() == "Ok(decimal\"3\")")
 
   let half: Result[f64, String] = read(Exact("0.5"), "numeric")
   assert(half == Err("`f64` cannot be read from `numeric`"))
