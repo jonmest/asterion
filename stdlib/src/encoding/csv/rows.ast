@@ -1,0 +1,162 @@
+/// Rows of CSV with their texts, and `CsvRow`, for columns that are known only while the program runs.
+
+import std/core/stream with Stream
+import std/encoding/csv/scan with Marks, Open, field_start, goes_on, marks, row, row_start
+import std/encoding/error with DecodeError, at_position
+import std/encoding/inner/document with Window, all_of, reading
+import std/encoding/inner/parts with Step, pieces
+import std/encoding/inner/units with Position, end
+
+/// One row, with the names of the columns if the text has them.
+/// also: Record, StringRecord
+pub(pkg) opaque type CsvRow = {
+  line: usize,
+  names: Array[String],
+  values: Array[String],
+} deriving (Eq, Debug)
+
+/// The line of the text on which the row begins, counted from 1.
+pub fn line(row: local CsvRow) -> usize { row.line }
+
+/// The fields in their order.
+/// also: fields, columns
+pub fn values(row: local CsvRow) -> Array[String] { row.values }
+
+/// The field of the column with a name: the first one if there are several, and `None` if there is
+/// none.
+/// also: field
+pub fn get(row: local CsvRow, column: local String) -> Option[String] {
+  row.names.position(fn(name) name == column).and_then(fn(at) row.values.get(at))
+}
+
+/// What a reader has read of the header.
+pub(pkg) type Header =
+  /// The first row will be the header.
+  | Awaited
+  /// The names of the columns, and where the header is. There are none in a text without one.
+  | Known(Array[String], Position)
+
+/// A row with its place in the window.
+pub(pkg) type Placed = { names: Array[String], texts: Array[String], at: usize }
+
+/// Finds the next row after `at`, and reads the header before the first one.
+pub(pkg) fn next_row(
+  window: Window,
+  at: usize,
+  header: Header,
+  is_last: Bool,
+  marks: Marks,
+) -> Step[Header, Open, Placed] does Fail[DecodeError] {
+  let { text, .. } = window
+  let start = row_start(text, at)
+
+  if text.unit(start) == end {
+    return if is_last {
+      Over
+    } else {
+      More { at: start, state: header, open: None }
+    }
+  }
+
+  let open = if is_last { None } else { goes_on(text, start, Start, marks) }
+  if open.is_some() { return More { at: start, state: header, open } }
+
+  let { texts, end } = reading(window, fn(text) row(text, start, marks)?)?
+  match header {
+    Awaited => next_row(window, end, Known(texts, window.position(start)), is_last, marks)?
+
+    Known(names, _) => {
+      if !names.is_empty() && texts.len() != names.len() {
+        let extra = if texts.len() > names.len() { names.len() } else { 0 }
+        let place = reading(window, fn(text) field_start(text, start, marks, extra)?)?
+        Fail.raise(at_position(
+          window.position(place),
+          "the row has ${fields(texts.len())}, and the header has ${names.len()}",
+        ))
+      }
+      Found { value: Placed { names, texts, at: start }, end, state: header }
+    }
+  }
+}
+
+/// A number of fields, for a message.
+pub(pkg) fn fields(count: usize) -> String {
+  if count == 1 { "1 field" } else { "${count} fields" }
+}
+
+/// The rows of a text, whose fields are read by name: `row.get("price")`. To read them into a type
+/// of the program, use `decode`.
+///
+/// ```ml
+/// import std/encoding/csv
+///
+/// let rows = csv.parse("item;price\ntea;4,50\n", separator: ';')?
+/// assert(rows[0].get("price") == Some("4,50"))
+/// ```
+/// also: reader, DictReader
+pub(pkg) fn parse(
+  text: local String,
+  separator: Char = ',',
+  header: Bool = true,
+) -> Array[CsvRow] does Fail[DecodeError] {
+  let window = all_of(text)
+  let marks = marks(separator)
+  let mut rows: Array[CsvRow] = []
+  let mut names = before(header)
+  let mut at: usize = 0
+
+  // The line is counted on, because counting from the start for each row takes long.
+  let mut line: usize = 1
+  let mut counted: usize = 0
+
+  while let Found { value, end, state } = next_row(window, at, names, true, marks)? {
+    line += window.text.breaks(counted, value.at)
+    counted = value.at
+    rows = rows.push(CsvRow { line, names: value.names, values: value.texts })
+    names = state
+    at = end
+  }
+
+  rows
+}
+
+/// What a reader knows of the header before the first row.
+pub(pkg) fn before(header: Bool) -> Header {
+  if header {
+    Awaited
+  } else {
+    Known([], Position { line: 1, column: 1 })
+  }
+}
+
+/// The rows of a text that comes in parts and need not fit into the memory, such as that of
+/// `Files.parts`. A row of more than `most_bytes` is a mistake.
+/// also: iter, reader
+pub(pkg) fn parse_stream[E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  most_bytes: usize = 16777216,
+) -> Stream[CsvRow, (Fail[DecodeError], E)] {
+  let marks = marks(separator)
+  pieces(
+    bytes,
+    most_bytes,
+    before(header),
+    fn(window, at, header, is_last) {
+      match next_row(window, at, header, is_last, marks)? {
+        Found { value, end, state } => {
+          let line = window.base.line + window.text.breaks(0, value.at)
+          Found {
+            value: CsvRow { line, names: value.names, values: value.texts },
+            end,
+            state,
+          }
+        }
+        More { at, state, open } => More { at, state, open }
+        Over => Over
+      }
+    },
+    fn(text, open) goes_on(text, 0, open, marks),
+  )
+}
