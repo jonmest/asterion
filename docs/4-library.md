@@ -11848,7 +11848,7 @@ variant for each operation, a handler that turns each operation into a call, and
 that turns a call back into the operation. This module does the rest: the requests, the answers,
 and the problems of the way between the two programs.
 
-- `Stream[T]`, an opaque type. Values of type `T` that come one after another, the result of an operation that gives many values over time (PRG-24). The service makes one from a channel with `stream`, and the caller reads it with `next`. Traits: `Debug`.
+- `Feed[T]`, an opaque type. What an operation gives that has many values over time (PRG-24), as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
 - `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -11863,11 +11863,11 @@ pub type Api = {
 // Traits: Eq, Debug
 
 /// What the code of the service gave for one call: the result of the operation, the failure that
-/// its type declares (EFF-44), or the values of an operation that gives a `Stream` (PRG-24).
+/// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
 pub type Answer =
   | Value(Json)
   | Refusal(Json)
-  | Values(Stream[Json])
+  | Values(Feed[Json])
   deriving (Debug)
 // Traits: Eq, Debug
 
@@ -11952,10 +11952,10 @@ pub effect Caller {
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
+/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
 /// and which operations only read.
 pub trait Call {
-  /// Whether the operation of the call gives a `Stream` (PRG-24).
+  /// Whether the operation of the call gives a `Feed` (PRG-24).
   fn gives_stream(local self) -> Bool { false }
   /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
   /// (PRG-21).
@@ -12000,25 +12000,21 @@ fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
 /// The result or the failure in the answer to an operation that can fail.
 fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
 
-/// The stream of the values of a channel, for the handler of an operation that gives a `Stream`.
-/// The stream ends when the channel is closed and empty. When the caller goes away, the channel is
-/// closed, so a task that sends to it gets `Closed`, and a subscription of a `Publisher` ends.
-fn stream[T](channel: Channel[T]) -> Stream[T]
+/// The feed of the values of a stream, for the handler of an operation that gives a `Feed`. When the
+/// caller goes away, the stream is closed: that of a channel closes the channel, so a task that
+/// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+fn new[T](values: Stream[T, Async]) -> Feed[T]
 
-/// The answer with the values of `stream`, for an operation that gives a `Stream`.
-fn reply_stream[T: Encode](stream: Stream[T]) -> Answer
+/// The values as a stream, for one loop, which waits for each. It fails with `Unreachable` when the
+/// connection breaks, and with `Unreadable` for a value that the API does not know. When the loop
+/// ends, the service sees the caller go away.
+fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]
 
-/// The stream in the answer to an operation that gives a `Stream`.
-fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem]
+/// The answer with the values of `feed`, for an operation that gives a `Feed`.
+fn reply_feed[T: Encode](feed: Feed[T]) -> Answer
 
-/// The next value of `stream`, after waiting for it, or `None` once the service has ended the
-/// stream. Raises `Unreachable` when the connection breaks, and `Unreadable` for a value that is
-/// not one of the stream.
-fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem]
-
-/// Ends the use of `stream` before its end, so the service sees the caller go away. Using it
-/// afterwards, or closing it twice, is a panic for a stream of a response.
-fn close[T](stream: Stream[T]) -> Unit does Http, Async
+/// The feed in the answer to an operation that gives a `Feed`.
+fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem]
 
 /// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
 /// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
@@ -12084,7 +12080,7 @@ fn route[C: Decode + Call, E](
   serve: kept fn(C) -> Answer does (Caller, E),
 ) -> Route[E]
 
-/// `route` for an API that has operations that give a `Stream`, as `answer_in_parts` answers them.
+/// `route` for an API that has operations that give a `Feed`, as `answer_in_parts` answers them.
 fn route_in_parts[C: Decode + Call, E](
   api: Api,
   serve: kept fn(C) -> Answer does (Caller, E),
@@ -12119,7 +12115,7 @@ fn answer_within_from[C: Decode + Call, E](
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E
 
-/// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
+/// `answer` for a service whose API has operations that give a `Feed`: the values of such a call
 /// are sent one after another, as the events of one long response (PRG-24).
 fn answer_in_parts[C: Decode + Call, E](
   api: Api,
@@ -12139,7 +12135,7 @@ fn answer_in_parts_from[C: Decode + Call, E](
 fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
-/// `Stream`, the answer has the stream, whose values are read as they come.
+/// `Feed`, the answer has the feed, whose values are read as they come.
 fn send[C: Encode + Call](
   api: Api,
   address: String,
@@ -12152,7 +12148,7 @@ fn waiting_time() -> Duration
 
 /// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
 /// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Stream`, the limit is for the start of the answer, not for its values.
+/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
 fn send_within[C: Encode + Call](
   api: Api,
   address: String,
@@ -12188,9 +12184,9 @@ fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Stream[T] does R,
-  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> Stream[T] does R,
+    fn() -> Feed[T] does R,
+  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> Feed[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg)
 

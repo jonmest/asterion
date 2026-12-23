@@ -8,13 +8,13 @@ import std/clock with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
-import std/remote with Api, CallProblem, Stream
+import std/remote with Api, CallProblem, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
   fn add(title: String) -> Unit
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -22,7 +22,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
     Notes.add(title) => resume(news.publish(Change { title }))
-    Notes.changes() => resume(remote.stream(news.subscribe(8)))
+    Notes.changes() => resume(Feed.new(news.subscribe(8).stream()))
   }
 }
 
@@ -41,13 +41,10 @@ fn read(address: String) -> Array[String] does Http, Async, Fail[CallProblem] {
     Notes.add("tea")
     Notes.add("cake")
     let mut titles: Array[String] = []
-    for _ in 0..2 {
-      match changes.next()? {
-        Some(change) => titles = titles.push(change.title)
-        None => titles = titles.push("the end")
-      }
+    for change in changes.values()? {
+      titles = titles.push(change.title)
+      if titles.len() == 2 { break }
     }
-    changes.close()
     titles
   }?
 }

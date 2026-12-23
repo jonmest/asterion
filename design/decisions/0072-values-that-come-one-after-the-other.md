@@ -25,6 +25,8 @@ The library had seven ways to give many values one after the other: a `Stream` i
 
 **A channel is gone through as `channel.stream()`** (`[EFF-23]`), so a `break` closes it, and the tasks that send get `Closed`.
 
+**An operation of an API gives a `Feed[T]`** (`[PRG-24]`). It was a `Stream` of `std/remote`. The two sides read it with different effects, which a `Stream` has in its type: the service waits for a channel, and the caller asks `Http` and can fail. `Feed.new(stream)` makes one, and `feed.values()` gives the stream of the caller.
+
 **`Files.lines(path)` keeps its `Files`** although the function only makes a stream, because the effect is in the type of the result (`[EXP-62]`).
 
 ## Costs

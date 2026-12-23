@@ -1,6 +1,6 @@
 /// What the page can ask of the service of the projects board, and the checks that both do.
 
-import std/remote with Api, Stream, Versioned
+import std/remote with Api, Feed, Versioned
 
 /// The name of an account: 1 to 40 characters, without spaces around it.
 pub opaque type Name = String deriving (Eq, Debug, Display, Encode, Decode(name))
@@ -118,7 +118,7 @@ pub effect Board {
   fn delete(id: i32) -> Unit does Fail[ProjectProblem]
 
   /// Every change of the projects from now on, as it happens.
-  fn changes() -> Stream[Versioned[Change]]
+  fn changes() -> Feed[Versioned[Change]]
 } deriving (Remote(me, provider, projects))
 
 /// Where the service answers calls of `Board`.

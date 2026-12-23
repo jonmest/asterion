@@ -13,7 +13,7 @@
 import std/decimal with Decimal
 import std/json
 import std/number with ParseError
-import std/remote with Api, Stream, Versioned
+import std/remote with Api, Feed, Versioned
 
 /// Which way an order goes.
 pub type Side =
@@ -392,7 +392,7 @@ pub effect Exchange {
   fn stats() -> Versioned[Stats]
 
   /// Every change from now on, in order, while the stream is open.
-  fn changes() -> Stream[Versioned[Change]]
+  fn changes() -> Feed[Versioned[Change]]
 } deriving (Remote(book, orders, tape, account, stats))
 
 /// Where the exchange service answers calls of `Exchange`. The version changes with every change

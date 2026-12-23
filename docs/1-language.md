@@ -963,6 +963,45 @@ async.simulate { total(4) }   // 10
 
 `send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
 
+### Streams
+Values that come one after the other are a `Stream`, wherever they come from: the lines of a file, the changes of a folder, the values of a channel. A `for` loop reads one, runs its block, and reads the next one. When the loop ends, also with `break`, `return`, or a failure, it closes the stream, so no file and no connection stays open.
+
+The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` reads files and can fail. Then a `?` stands after it in the loop, for what goes wrong at any value:
+
+```ml
+import std/core/stream with Stream
+import std/files with FileError, Files
+
+/// The names in a list of any size, which has a name in each line.
+fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
+  Files.lines(path).map(fn(line) line.trim()).filter(fn(name) !name.is_empty())
+}
+
+fn main() {
+  Files.save_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
+  for name in names("guests.txt")? {
+    print_line("Hello, ${name}!")
+    if name == "Linus" { break }
+  }
+  print_line(names("guests.txt").take(1).to_array()?.debug())
+}
+```
+
+Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
+
+A stream of your own has three parts: what opens it, what gives the next value, and what closes it. One that is calculated remembers something from value to value:
+
+```ml
+import std/core/stream with Stream
+
+let countdown: Stream[i32, ()] = Stream.unfold(
+  3,
+  fn(left) if left == 0 { None } else { Some((left, left - 1)) },
+  fn(_) (),
+)
+countdown.to_array()   // Some([3, 2, 1])
+```
+
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page is made of. They are in `std/page` and the modules below it, which [a page of their own](6-pages.md) lists.
 
@@ -1203,7 +1242,7 @@ In a browser, each request of a page has a `request-id`, which the text names an
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
-An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
 
 <!-- from: examples/notes_api/src/routes.ast -->
 ```ml
@@ -1226,7 +1265,7 @@ handle body() {
 }
 ```
 
-The handler of `Notes` answers `Notes.changes()` with `resume(remote.stream(Changes.subscribe()))`.
+The handler of `Notes` answers `Notes.changes()` with `resume(Feed.new(Changes.subscribe().stream()))`. A program that is no page goes through the changes with `for change in Notes.changes().values()? { ... }`.
 
 The page says which stream its data follows where it loads the data, with `live` of `std/page/data`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 

@@ -65,7 +65,7 @@ fn is_api(function: &ast::Fn) -> bool {
     named && no_parameters && gives_api && function.generics().is_none()
 }
 
-/// Whether the API has an operation that gives a `Stream`, which decides how `receive` answers.
+/// Whether the API has an operation that gives a `Feed`, which decides how `receive` answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Streams {
     Some,
@@ -158,7 +158,7 @@ impl Writer {
             "/// The request for the stream that `ask` asks for, and the function that makes a \
              message of each thing that a page hears on it, as `remote.listen` gives them, \
              written by `deriving (Remote)`.\n{}fn listen[{value}, {message}](\n  ask: kept fn() \
-             -> remote.Stream[{value}] does {effect},\n  message: kept \
+             -> remote.Feed[{value}] does {effect},\n  message: kept \
              fn(remote.Heard[{value}]) -> {message},\n) -> (http.Request, fn(remote.Event) -> \
              {message}) {{\n  remote.listen(api(), {effect}.through, ask, message)\n}}\n\n",
             self.visibility

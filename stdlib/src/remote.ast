@@ -5,8 +5,9 @@
 /// that turns a call back into the operation. This module does the rest: the requests, the answers,
 /// and the problems of the way between the two programs.
 
-import std/async with Async, Channel
+import std/async with Async
 import std/clock with Duration
+import std/core/stream with Stream
 import std/http with
   HasHeaders, Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
 import std/http/events
@@ -22,38 +23,35 @@ pub type Api = {
 } deriving (Eq, Debug)
 
 /// What the code of the service gave for one call: the result of the operation, the failure that
-/// its type declares (EFF-44), or the values of an operation that gives a `Stream` (PRG-24).
+/// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
 pub type Answer =
   | Value(Json)
   | Refusal(Json)
-  | Values(Stream[Json])
+  | Values(Feed[Json])
   deriving (Debug)
 
-/// Values of type `T` that come one after another, the result of an operation that gives many
-/// values over time (PRG-24). The service makes one from a channel with `stream`, and the caller
-/// reads it with `next`.
-pub opaque type Stream[T] =
-  /// The values of a channel of this program.
-  | Local(Channel[T])
+/// What an operation gives that has many values over time (PRG-24), as `fn changes() -> Feed[Change]`.
+/// The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values
+/// with `for change in Notes.changes().values()? { .. }`.
+/// also: Subscription, EventSource
+pub opaque type Feed[T] =
+  /// The values of a stream of this program.
+  | Own(Stream[T, Async])
   /// Values in JSON, and how one of them is read.
   | Read { source: Source, decode: fn(Json) -> Result[T, String] }
 
-/// Where the JSON values of a stream come from.
+/// Where the JSON values of a feed come from.
 type Source =
-  /// A function of this program, as for a call that `serve` answers in the same process. `stop`
-  /// ends the stream early.
-  | Pulled {
-    pull: fn() -> Option[Json] does Async,
-    stop: fn() -> Unit does Async,
-  }
+  /// A stream of this program, as for a call that `serve` answers in the same process.
+  | Pulled(Stream[Json, Async])
   /// The events of the body of a response.
   | Body(http.Stream)
 
-impl[T] Debug for Stream[T] {
+impl[T] Debug for Feed[T] {
   fn debug(local self) -> String {
     match self {
-      Read { source: Body(body), decode: _ } => "Stream(response ${body.number()})"
-      _ => "Stream"
+      Read { source: Body(body), decode: _ } => "Feed(response ${body.number()})"
+      _ => "Feed"
     }
   }
 }
@@ -167,10 +165,10 @@ pub fn cookie(name: local String) -> Option[String] does Caller {
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
+/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
 /// and which operations only read.
 pub trait Call {
-  /// Whether the operation of the call gives a `Stream` (PRG-24).
+  /// Whether the operation of the call gives a `Feed` (PRG-24).
   fn gives_stream(local self) -> Bool { false }
   /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
   /// (PRG-21).
@@ -221,102 +219,71 @@ pub fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[C
   }
 }
 
-/// The stream of the values of a channel, for the handler of an operation that gives a `Stream`.
-/// The stream ends when the channel is closed and empty. When the caller goes away, the channel is
-/// closed, so a task that sends to it gets `Closed`, and a subscription of a `Publisher` ends.
-pub fn stream[T](channel: Channel[T]) -> Stream[T] { Local(channel) }
+/// The feed of the values of a stream, for the handler of an operation that gives a `Feed`. When the
+/// caller goes away, the stream is closed: that of a channel closes the channel, so a task that
+/// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+pub fn new[T](values: Stream[T, Async]) -> Feed[T] { Own(values) }
 
-/// The answer with the values of `stream`, for an operation that gives a `Stream`.
-pub fn reply_stream[T: Encode](stream: Stream[T]) -> Answer {
-  match stream {
-    Local(channel) => {
-      let pull = fn() channel.receive().map(fn(value) value.encode())
-      Values(Read {
-        source: Pulled { pull, stop: fn() channel.close() },
-        decode: fn(json) Ok(json),
-      })
-    }
+/// The values as a stream, for one loop, which waits for each. It fails with `Unreachable` when the
+/// connection breaks, and with `Unreadable` for a value that the API does not know. When the loop
+/// ends, the service sees the caller go away.
+pub fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])] {
+  match feed {
+    Own(values) => Stream.new(fn() (), fn(_) values.next(), fn(_) values.close())
 
-    Read { source, decode } => {
-      Values(Read {
-        source,
-        decode: fn(json) decode(json).map(fn(value) value.encode()),
-      })
-    }
-  }
-}
-
-/// A stream without values.
-fn nothing() -> Stream[Json] {
-  Read {
-    source: Pulled { pull: fn() None, stop: fn() () },
-    decode: fn(json) Ok(json),
-  }
-}
-
-/// The stream in the answer to an operation that gives a `Stream`.
-pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
-  match answer {
-    Values(Read { source, decode }) => {
-      let read = fn(json) {
-        match decode(json) {
-          Ok(inner) => T.decode(inner).map_err(fn(error) error.display())
-          Err(reason) => Err(reason)
-        }
-      }
-      Read { source, decode: read }
-    }
-
-    Values(Local(channel)) => Read {
-      source: Pulled { pull: fn() channel.receive(), stop: fn() channel.close() },
-      decode: fn(json) T.decode(json).map_err(fn(error) error.display()),
-    }
-
-    Value(_) | Refusal(_) => {
-      Fail.raise(Unreadable("the service gave one value where the operation gives a stream"))
-    }
-  }
-}
-
-/// The next value of `stream`, after waiting for it, or `None` once the service has ended the
-/// stream. Raises `Unreachable` when the connection breaks, and `Unreadable` for a value that is
-/// not one of the stream.
-pub fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem] {
-  match stream {
-    Local(channel) => channel.receive()
-
-    Read { source, decode } => {
-      let json = match source {
-        Pulled { pull, stop: _ } => pull()
-        Body(body) => match events.next(body) {
-          Ok(None) => None
-          Ok(Some(event)) => match json.parse(event.data) {
-            Ok(json) => Some(json)
-            Err(error) => Fail.raise(Unreadable(error.display()))
-          }
-          Err(Broke(error)) => Fail.raise(Unreachable(error.display()))
-          Err(error) => Fail.raise(Unreadable(error.display()))
-        }
-      }
-
-      match json {
+    Read { source: Pulled(values), decode } => Stream.new(
+      fn() (),
+      fn(_) match values.next() {
+        Some(json) => Some(decode(json).map_err(Unreadable)?)
         None => None
-        Some(json) => match decode(json) {
-          Ok(value) => Some(value)
-          Err(reason) => Fail.raise(Unreadable(reason))
-        }
-      }
+      },
+      fn(_) values.close(),
+    )
+
+    Read { source: Body(body), decode } => {
+      Stream.new(fn() (), fn(_) next_event(body, decode)?, fn(_) Http.close(body))
     }
   }
 }
 
-/// Ends the use of `stream` before its end, so the service sees the caller go away. Using it
-/// afterwards, or closing it twice, is a panic for a stream of a response.
-pub fn close[T](stream: Stream[T]) -> Unit does Http, Async {
-  match stream {
-    Local(channel) => channel.close()
-    Read { source: Pulled { pull: _, stop }, decode: _ } => stop()
-    Read { source: Body(body), decode: _ } => Http.close(body)
+/// The value in the next event of a response, or `None` once the service has ended it.
+fn next_event[T](
+  body: http.Stream,
+  decode: fn(Json) -> Result[T, String],
+) -> Option[T] does Http, Async, Fail[CallProblem] {
+  let event = match events.next(body) {
+    Ok(Some(event)) => event
+    Ok(None) => return None
+    Err(Broke(error)) => Fail.raise(Unreachable(error.display()))
+    Err(error) => Fail.raise(Unreadable(error.display()))
+  }
+  let value = json.parse(event.data).map_err(fn(error) Unreadable(error.display()))?
+  Some(decode(value).map_err(Unreadable)?)
+}
+
+/// The answer with the values of `feed`, for an operation that gives a `Feed`.
+pub fn reply_feed[T: Encode](feed: Feed[T]) -> Answer {
+  match feed {
+    Own(values) => Values(Own(values.map(fn(value) value.encode())))
+    Read { source, decode } => Values(Read {
+      source,
+      decode: fn(json) decode(json).map(fn(value) value.encode()),
+    })
+  }
+}
+
+/// The feed in the answer to an operation that gives a `Feed`.
+pub fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem] {
+  let read = fn(json) T.decode(json).map_err(fn(error) error.display())
+  match answer {
+    Values(Own(values)) => Read { source: Pulled(values), decode: read }
+    Values(Read { source, decode }) => Read {
+      source,
+      decode: fn(json) decode(json).and_then(read),
+    }
+    Value(_) | Refusal(_) => {
+      Fail.raise(Unreadable("the service gave one value where the operation gives a feed"))
+    }
   }
 }
 
@@ -660,7 +627,7 @@ pub fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C] {
 /// How the service answers a call: with one whole response, or with the values of a stream.
 type Reply =
   | Whole(Response)
-  | Events(Stream[Json])
+  | Events(Feed[Json])
 
 /// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve`
 /// with `Caller` handled for this request.
@@ -779,7 +746,7 @@ pub fn route[C: Decode + Call, E](
   calls(api, fn(request) answer(api, request, serve))
 }
 
-/// `route` for an API that has operations that give a `Stream`, as `answer_in_parts` answers them.
+/// `route` for an API that has operations that give a `Feed`, as `answer_in_parts` answers them.
 pub fn route_in_parts[C: Decode + Call, E](
   api: Api,
   serve: kept fn(C) -> Answer does (Caller, E),
@@ -852,7 +819,7 @@ fn not_in_parts(api: Api) -> Response {
   versioned(api, problem(501, text))
 }
 
-/// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
+/// `answer` for a service whose API has operations that give a `Feed`: the values of such a call
 /// are sent one after another, as the events of one long response (PRG-24).
 pub fn answer_in_parts[C: Decode + Call, E](
   api: Api,
@@ -872,7 +839,7 @@ pub fn answer_in_parts_from[C: Decode + Call, E](
   match respond(api, origins, request, serve) {
     None => None
     Some(Whole(response)) => Some(response)
-    Some(Events(stream)) => Some(send_events(api, stream))
+    Some(Events(feed)) => Some(send_events(api, feed))
   }
 }
 
@@ -886,21 +853,22 @@ fn event_text(json: Json) -> String { events.json(json).written() }
 
 /// Sends the values of `stream` as the events of the answer to the request of this task. The
 /// stream is closed however the answer ends, as when the caller goes away.
-fn send_events(api: Api, stream: Stream[Json]) -> Response does Http, HttpParts, Async {
+fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Async {
   let headers = event_headers(api)
   let sent = http.response_stream(200, headers, fn(out) {
-    defer close(stream)
-    write_events(out, stream)?
+    let values = feed.values()
+    defer { let _ = values.close() }
+    write_events(out, values)?
   })
   sent.unwrap_or(Response { status: 200, headers, body: [] })
 }
 
 fn write_events(
   out: Writer,
-  stream: Stream[Json],
+  values: Stream[Json, (Http, Async, Fail[CallProblem])],
 ) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
-  let next_event = fn() next(stream)?.map(fn(json) events.json(json))
-  // What the stream reads broke off, so this answer breaks off too, and the caller learns it.
+  let next_event = fn() values.next()?.map(fn(json) events.json(json))
+  // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
   let broken = fn(problem: CallProblem) HttpError { url: "", problem: NoAnswer(problem.display()) }
   let sent: Result[Unit, CallProblem] = attempt { events.send_from(out, next_event)? }?
   sent.map_err(broken)?
@@ -996,7 +964,7 @@ fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError] {
 }
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
-/// `Stream`, the answer has the stream, whose values are read as they come.
+/// `Feed`, the answer has the feed, whose values are read as they come.
 pub fn send[C: Encode + Call](
   api: Api,
   address: String,
@@ -1024,7 +992,7 @@ pub fn waiting_time() -> Duration { Duration.seconds(30) }
 
 /// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
 /// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Stream`, the limit is for the start of the answer, not for its values.
+/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
 pub fn send_within[C: Encode + Call](
   api: Api,
   address: String,
@@ -1119,12 +1087,12 @@ pub fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Stream[T] does R,
-  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> Stream[T] does R,
+    fn() -> Feed[T] does R,
+  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> Feed[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg) {
-  let found: Result[Result[Stream[T], CallProblem], Sent[C]] = attempt {
+  let found: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
     attempt { through(fn(call) Fail.raise(Sent { call }), ask)? }?
   }
 
@@ -1133,8 +1101,8 @@ pub fn listen[C: Encode + Call, T, R, Msg](
     Ok(_) => panic("the body of `listen` makes no call")
   }
 
-  let replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = attempt {
-    attempt { through(fn(_) Values(nothing()), ask)? }?
+  let replayed: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
+    attempt { through(fn(_) Values(Own(Stream.from_items([]))), ask)? }?
   }
 
   let decode = fn(json: Json) -> Result[T, String] {
@@ -1207,14 +1175,18 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
 
 /// One answer of `api_service` that waits to be read: the bytes that are left of it, and the stream
 /// whose events come after them.
-type Open = { number: i32, bytes: Array[u8], events: Option[Stream[Json]] }
+type Open = { number: i32, bytes: Array[u8], events: Option[Stream[Json, Async]] }
 
-/// The JSON values of a stream of this program, without `Http`.
-fn pull_here(stream: Stream[Json]) -> Option[Json] does Async {
-  match stream {
-    Local(channel) => channel.receive()
-    Read { source: Pulled { pull, stop: _ }, decode } => pull().and_then(fn(json) decode(json).ok())
-    Read { source: Body(_), decode: _ } => None
+/// The JSON values of a feed of this program, without `Http`. One that cannot be read ends them.
+fn values_here(feed: Feed[Json]) -> Stream[Json, Async] {
+  match feed {
+    Own(values) => values
+    Read { source: Pulled(values), decode } => Stream.new(
+      fn() (),
+      fn(_) values.next().and_then(fn(json) decode(json).ok()),
+      fn(_) values.close(),
+    )
+    Read { source: Body(_), decode: _ } => Stream.from_items([])
   }
 }
 
@@ -1237,9 +1209,9 @@ pub fn api_service[C: Decode + Call, T, E](
       let (head, events) = match respond(api, [], request, serve) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)
-        Some(Events(stream)) => (
+        Some(Events(feed)) => (
           Response { status: 200, headers: event_headers(api), body: [] },
-          Some(stream),
+          Some(values_here(feed)),
         )
       }
 
@@ -1255,7 +1227,7 @@ pub fn api_service[C: Decode + Call, T, E](
 
       // Other tasks can open and close streams while this one waits for a value.
       let bytes = match (entry.bytes.is_empty(), entry.events) {
-        (true, Some(events)) => match pull_here(events) {
+        (true, Some(events)) => match events.next() {
           Some(json) => event_text(json).to_bytes()
           None => []
         }
@@ -1280,11 +1252,7 @@ pub fn api_service[C: Decode + Call, T, E](
 
         Some(at) => {
           match open[at].events {
-            Some(events) => match events {
-              Local(channel) => channel.close()
-              Read { source: Pulled { pull: _, stop }, decode: _ } => stop()
-              Read { source: Body(_), decode: _ } => ()
-            }
+            Some(events) => events.close()
             None => ()
           }
           open = open.filter(fn(entry) entry.number != number)

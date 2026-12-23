@@ -5,7 +5,7 @@ import std/clock with Clock
 import std/crypto/password
 import std/http with Http, HttpParts, Request, Response
 import std/random with Random
-import std/remote with Caller, Versioned
+import std/remote with Caller, Feed, Versioned
 import std/session with Session, SignedIn
 
 import board_api with AccountProblem, Board
@@ -98,7 +98,7 @@ fn serving[T, E](
       resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
     }
 
-    Board.changes() => resume(remote.stream(Store.subscribe(signed_in().id)))
+    Board.changes() => resume(Feed.new(Store.subscribe(signed_in().id).stream()))
   }
 }
 

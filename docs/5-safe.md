@@ -45,8 +45,10 @@ A panic of code that the program wrote prints its message, and then the file and
 | `random.pick(items)` | none: it gives `Option` | no check is needed |
 | `task.wait()` for a task that `task.cancel()` stopped | `waited on a task that was cancelled` | None: the program cancelled the task itself. Send what is needed before through a channel |
 | `async.map(items, change, at_once: 0)` and `async.first([])` | `\`async.map\` needs at least one task at once`, `\`async.first\` needs at least one body` | None: check the number or the array |
+| `stream.next()` while another task waits in `next` of the same stream | `two tasks use one stream at the same time` with what to do | None: read it in one task, which can send the values to others through a channel |
+| `stream.chunks(0)`, `bytes.lines(most_bytes: 0)`, and `Files.parts(path, size: 0)` | the message says what is needed at least | None: check the number |
 | Running out of array space, memory, random bytes from the system, or stack | `the array is too large`, `there is no memory left`, `the program ran out of memory`, `cannot get random bytes...`, `the program ran out of stack` | No function can prevent these; bound the input and recursion (`[EXP-48]`). JSON reading has a depth limit of 128 (`[TYP-42]`) |
-| Using a `Files` handle, `Net` connection, `Http` stream or server, `HttpParts` writer, or `remote` stream after it ended, closing or stopping it twice, answering a request twice, or calling `response_stream` for a request that is answered already | the message says which use is a panic; a closed `remote` stream says `the stream was closed` | None: these are bugs in the program's own use of a handle that it made |
+| Using a `Files` handle, `Net` connection, `Http` stream or server, or `HttpParts` writer after it ended, closing or stopping it twice, answering a request twice, or calling `response_stream` for a request that is answered already | the message says which use is a panic | None: these are bugs in the program's own use of a handle that it made |
 | A value from foreign code whose form does not match its type | a mismatch is a panic (`[FFI-02]`) | Read it with a type that implements `Decode`, which fails with `Fail[DecodeError]` instead |
 
 ## Examples

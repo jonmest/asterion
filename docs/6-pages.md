@@ -524,7 +524,7 @@ pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
 
 /// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
 pub type Listening[C, R] = fn(
-  kept fn() -> remote.Stream[C] does R,
+  kept fn() -> remote.Feed[C] does R,
   kept fn(Heard[C]) -> Heard[C],
 ) -> (Request, fn(remote.Event) -> Heard[C])
 
@@ -548,7 +548,7 @@ pub type Load[T] =
 /// The stream of an operation of an API that gives one: `listen(Notes.listen) { Notes.changes() }`.
 fn listen[C, R](
   listening: Listening[C, R],
-  body: kept fn() -> remote.Stream[C] does R,
+  body: kept fn() -> remote.Feed[C] does R,
 ) -> Listen[C]
 
 /// The data that `body` asks the service of `exchange` for, as `load(Notes.exchange) {

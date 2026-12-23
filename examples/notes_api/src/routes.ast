@@ -3,7 +3,7 @@
 
 import std/async with Async, Channel, Publisher
 import std/http with Http, HttpParts, Method, Request, Response
-import std/remote with Versioned
+import std/remote with Feed, Versioned
 
 import forms
 import importer
@@ -145,7 +145,7 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
       resume(Versioned { version, value: current_stats() })
     }
 
-    Notes.changes() => resume(remote.stream(Changes.subscribe()))
+    Notes.changes() => resume(Feed.new(Changes.subscribe().stream()))
   }
 }
 
