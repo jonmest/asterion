@@ -31,7 +31,7 @@ test "the length of time from midnight" {
 }
 
 test "what is no time of day" {
-  for text in ["24:00", "09:60", "23:59:60", "25:00:00", "09:30:61"] {
+  for text in ["24:00", "09:60", "23:59:60", "09:30:60", "25:00:00", "09:30:61"] {
     assert(problem(text) == Some(OutOfRange))
   }
 
@@ -65,8 +65,10 @@ test "a date and a time of day together" {
     assert(LocalDateTime.parse(text)? == shown)
   }
 
-  // The second that the clocks of the world wait is the first one of the next day.
-  assert(LocalDateTime.parse("2016-12-31T23:59:60")? == date"2017-01-01".at(TimeOfDay.midnight()))
+  // Only a moment can be in the second that the clocks of the world wait.
+  let leap = LocalDateTime.parse("2016-12-31T23:59:60")
+  assert(leap.map_err(fn(error) error.problem) == Err(OutOfRange))
+
   for text in [
     "2026-12-22T09:30Z",
     "2026-12-22",

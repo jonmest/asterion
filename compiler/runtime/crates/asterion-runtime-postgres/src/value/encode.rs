@@ -71,7 +71,7 @@ fn described(value: &Value) -> &'static str {
         Value::Unread => "a value that was not read",
         Value::Day(_) => "a `Date`",
         Value::Hours(_) => "a `TimeOfDay`",
-        Value::Shown { .. } => "a `DateTime`",
+        Value::Shown { .. } => "a `LocalDateTime`",
     }
 }
 

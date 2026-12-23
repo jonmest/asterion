@@ -28,7 +28,7 @@ pub fn new(hour: i32, minute: i32, second: i32 = 0) -> TimeOfDay does Fail[TimeE
 }
 
 /// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.25`. Digits after the microseconds
-/// are dropped.
+/// are dropped, and the second 60 of a leap second is out of range.
 pub fn parse(text: String) -> TimeOfDay does Fail[TimeError] {
   match (attempt { read(text.chars())? }) {
     Ok(time) => time
@@ -39,7 +39,7 @@ pub fn parse(text: String) -> TimeOfDay does Fail[TimeError] {
 fn read(characters: local Array[Char]) -> TimeOfDay does Fail[TimeProblem] {
   let (micros, end) = reading.clock_or_minutes(characters, 0)?
   if end != characters.len() { Fail.raise(NotRead) }
-  checked(micros).ok_or(OutOfRange)?
+  TimeOfDay(micros)
 }
 
 fn form() -> String { "a time of day such as `09:30:00`" }

@@ -164,6 +164,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/time/reading", include_str!("../../../../../stdlib/src/time/reading.ast")),
     ("std/time/time", include_str!("../../../../../stdlib/src/time/time.ast")),
     ("std/time/time_of_day", include_str!("../../../../../stdlib/src/time/time_of_day.ast")),
+    ("std/time/weeks", include_str!("../../../../../stdlib/src/time/weeks.ast")),
     ("std/time/zone", include_str!("../../../../../stdlib/src/time/zone.ast")),
     ("std/toml", include_str!("../../../../../stdlib/src/toml.ast")),
     ("std/trace", include_str!("../../../../../stdlib/src/trace.ast")),

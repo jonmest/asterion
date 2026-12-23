@@ -2,13 +2,13 @@
 
 use std::fs::{self, FileType, Metadata};
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
-use std::time::UNIX_EPOCH;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
 
 use super::paths;
 use super::permissions::PERMISSIONS;
+use crate::machine::clock;
 use crate::results;
 
 /// The variants of `Kind`, in their order.
@@ -71,10 +71,7 @@ pub(super) struct Facts {
 impl Facts {
     pub(super) fn of(found: &Metadata) -> Facts {
         let kind = Kind::of(found.file_type());
-        let created = found.created().ok().and_then(|time| {
-            let since = time.duration_since(UNIX_EPOCH).ok()?;
-            i64::try_from(since.as_micros()).ok()
-        });
+        let created = found.created().ok().map(clock::micros);
         Facts {
             kind,
             // That of a folder is the size of its list, which says nothing about what is in it.

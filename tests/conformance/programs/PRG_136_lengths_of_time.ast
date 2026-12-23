@@ -39,6 +39,22 @@ test "calculating" {
   assert(duration"1s".max(pause) == duration"1s" && duration"1s".clamp(pause, pause) == pause)
 }
 
+test "equal parts" {
+  assert(
+    duration"1h".divided_by(8) == duration"7m 30s" && duration"5us".divided_by(2) == duration"2us",
+  )
+
+  assert(
+    longest().divided_by(1) == longest()
+      && duration"1us".divided_by(9223372036854775807) == Duration.zero(),
+  )
+
+  for count in [0i64, -1] {
+    let message = assert_panics { let _ = duration"1s".divided_by(count) }
+    assert(message == "a length of time has no ${count} parts")
+  }
+}
+
 test "what does not fit is `None`, or a panic" {
   let one = Duration.micros(1)
   assert(longest().try_add(Duration.zero()) == Some(longest()) && longest().try_add(one) == None)
@@ -124,6 +140,10 @@ test "a length of time is read" {
   assert(read("2d4h3m1s5ms6us") == Some(187381005006))
   assert(read("1.05s") == Some(1050000) && read("1.05ms") == Some(1050))
   assert(read("5m 250ms") == Some(300250000))
+  assert(read("9223372036854775807us") == Some(9223372036854775807))
+  // Go, Java, and the JSON of protobuf write billionths of a second.
+  assert(read("1.234567891s") == Some(1234567) && read("PT0.0000009S") == Some(0))
+  assert(read("1.2345678ms") == Some(1234))
 }
 
 test "the form of ISO 8601" {
@@ -160,9 +180,8 @@ test "other text is not a length of time" {
     "1.5h",
     "1.s",
     ".5s",
-    "1.0000005s",
-    "1.0005ms",
     "1.5us",
+    "1.0000005h",
     "1 h",
     "1H",
     "1,5s",
@@ -182,6 +201,7 @@ test "other text is not a length of time" {
     "PT1D",
     "-PT1S",
     "pt1s",
+    "PT1H 30M",
   ] {
     assert(read(text) == None)
   }
@@ -189,8 +209,13 @@ test "other text is not a length of time" {
   let expected = "`5` is not a length of time such as `1h 30m` or `1.5s`"
   assert(Duration.parse("5").map_err(fn(error) "${error}") == Err(expected))
 
-  let far = Duration.parse("9223372036854775d")
-  assert(far.map_err(fn(error) error.problem) == Err(OutOfRange))
+  for text in [
+    "9223372036854775d",
+    "9223372036854775808us",
+    "PT99999999999999999999S",
+  ] {
+    assert(Duration.parse(text).map_err(fn(error) error.problem) == Err(OutOfRange))
+  }
 }
 
 /// A setting whose usual value is a length of time.

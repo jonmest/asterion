@@ -645,17 +645,23 @@ pub let wrappers_file: proto.File = proto.file(
 
 /// The moment as a `Time`, which has microseconds and no less.
 pub fn time(timestamp: local Timestamp) -> Time {
-  let micros = (timestamp.nanos / 1000).to_i64()
-  Time.from_unix_micros(timestamp.seconds.saturating_mul(1000000).saturating_add(micros))
+  let (seconds, micros) = (timestamp.seconds, (timestamp.nanos / 1000).to_i64())
+  // The first moment that a `Time` holds is within a second, so that one is counted from its end.
+  Time.from_unix_micros(if seconds < 0 {
+    (seconds + 1).saturating_mul(1000000).saturating_add(micros - 1000000)
+  } else {
+    seconds.saturating_mul(1000000).saturating_add(micros)
+  })
 }
 
 /// A `Time` as a message.
 pub fn timestamp(time: local Time) -> Timestamp {
-  let seconds = time.to_unix_seconds()
-  let nanos = (time.to_unix_micros() - seconds * 1000000) * 1000
+  // The start of its second can be before the first moment that a `Time` holds.
+  let rest = time.to_unix_micros() % 1000000
+  let of_second = if rest < 0 { rest + 1000000 } else { rest }
   { Timestamp.empty() with
-    seconds,
-    nanos: nanos.try_to_i32().unwrap_or(0),
+    seconds: time.to_unix_seconds(),
+    nanos: (of_second * 1000).try_to_i32().unwrap_or(0),
   }
 }
 

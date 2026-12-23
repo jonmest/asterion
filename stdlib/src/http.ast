@@ -910,7 +910,7 @@ fn cookie_text(cookie: Cookie) -> String {
   }
 
   if let Some(lives) = cookie.lives {
-    parts = parts.push("Max-Age=${lives.to_millis() / 1000}")
+    parts = parts.push("Max-Age=${lives.to_seconds()}")
   }
 
   parts = parts.push(match cookie.same_site {

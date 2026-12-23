@@ -12,8 +12,13 @@ use super::zones;
 /// What says which zone the machine has, if the variable `TZ` does not.
 const LOCAL_TIME: &str = "/etc/localtime";
 
-/// When the program first asked for the time that passed.
-static FIRST: LazyLock<Duration> = LazyLock::new(since_boot);
+/// When the program started.
+static STARTED: LazyLock<Duration> = LazyLock::new(since_boot);
+
+/// Starts the clock of [`elapsed`].
+pub fn start() {
+    LazyLock::force(&STARTED);
+}
 
 /// The moment of the call, as the word that a `Time` is.
 #[must_use]
@@ -21,12 +26,12 @@ pub fn now() -> u64 {
     micros(SystemTime::now()).cast_unsigned()
 }
 
-/// The time since the first call, as the word that a `Duration` is.
+/// The time since [`start`], as the word that a `Duration` is.
 #[must_use]
 pub fn elapsed() -> u64 {
-    // The first call starts the clock, so that is done before it is looked at.
-    let first = *FIRST;
-    let elapsed = since_boot().saturating_sub(first);
+    // Without `start`, this call starts the clock, so that is done before it is looked at.
+    let started = *STARTED;
+    let elapsed = since_boot().saturating_sub(started);
     let elapsed = i64::try_from(elapsed.as_micros());
     elapsed.unwrap_or(i64::MAX).cast_unsigned()
 }
@@ -113,11 +118,12 @@ fn zone_of(said: &Said) -> ZoneName {
         let name = name.strip_prefix("posix/").unwrap_or(name);
         Some(name.to_owned()).filter(|name| zones::has(name))
     };
-    let variable = said.variable.as_deref().unwrap_or_default();
-    let variable = variable.strip_prefix(':').unwrap_or(variable);
-    if !variable.is_empty() {
+    if let Some(variable) = &said.variable {
+        let variable = variable.strip_prefix(':').unwrap_or(variable);
         return match in_folder(variable) {
             Some(name) => ZoneName::Known(name),
+            // As for every other program of the system.
+            None if variable.is_empty() => ZoneName::Known("UTC".to_owned()),
             None => known(variable),
         };
     }
@@ -182,6 +188,12 @@ mod tests {
         assert_eq!(zone(link, "", ""), stockholm);
         assert_eq!(zone("Asia/Tokyo", link, ""), known("Asia/Tokyo"));
         assert_eq!(zone("CET-1CEST", link, ""), unknown("CET-1CEST"));
+        let empty = Said {
+            variable: Some(String::new()),
+            local_time: Some(link.to_owned()),
+            name: None,
+        };
+        assert_eq!(zone_of(&empty), known("UTC"));
         let copied = zone("", "/etc/localtime", "");
         assert_eq!(copied, unknown("/etc/localtime"));
     }

@@ -369,7 +369,7 @@ pub fn sign_url(
       ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
       ("X-Amz-Credential", "${keys.id}/${place}"),
       ("X-Amz-Date", moment(time)),
-      ("X-Amz-Expires", "${length.to_millis() / 1000}"),
+      ("X-Amz-Expires", "${length.to_seconds()}"),
       ("X-Amz-SignedHeaders", names_of(signed_headers(request))),
     ].concat(session),
   )

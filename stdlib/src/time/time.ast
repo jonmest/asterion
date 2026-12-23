@@ -108,7 +108,7 @@ pub fn try_minus(time: local Time, duration: local Duration) -> Option[Time] {
 /// This is for moments that mean something outside of the program, such as when an order came. How long
 /// some code takes is `Clock.elapsed() - start`, because somebody can set the clock of the machine
 /// meanwhile.
-/// also: duration_since
+/// also: duration_since, sub
 pub fn since(later: local Time, earlier: local Time) -> Duration {
   if earlier >= later { return Duration.zero() }
   // Two moments at opposite ends are further apart than the longest `Duration`.
@@ -219,7 +219,7 @@ pub fn parse_http_date(text: String) -> Time does Fail[TimeError] {
 fn moment(characters: local Array[Char]) -> Time does Fail[TimeProblem] {
   let (days, at) = reading.date(characters, 0)?
   let at = reading.one_of(characters, at, "Tt")?
-  let (of_day, at) = reading.clock(characters, at)?
+  let (of_day, at) = reading.clock(characters, at, 60)?
 
   let (offset, end) = if characters.get(at) == Some('z') {
     (0, at + 1)

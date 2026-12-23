@@ -269,7 +269,7 @@ fn micros_of_unit(number: &str, size: i64) -> Option<i64> {
         Some(_) => return None,
         None => (number, "0"),
     };
-    let whole: i64 = whole.parse().ok().filter(|_| whole.len() <= 18)?;
+    let whole: i64 = whole.parse().ok()?;
     let part: i64 = format!("{part:0<places$}").parse().ok()?;
     whole.checked_mul(size)?.checked_add(part)
 }

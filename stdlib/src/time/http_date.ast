@@ -76,7 +76,7 @@ fn month_after(
 /// A space and a time of day without a fraction.
 fn clock_after(characters: local Array[Char], start: usize) -> (i64, usize) does Fail[TimeProblem] {
   let at = reading.text(characters, start, " ")?
-  let (micros, end) = reading.clock(characters, at)?
+  let (micros, end) = reading.clock(characters, at, 60)?
   if end != at + 8 { Fail.raise(NotRead) }
   (micros, end)
 }

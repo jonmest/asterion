@@ -136,6 +136,7 @@ test "a pattern that cannot do what it is used for is a mistake in the program" 
   assert(assert_panics(fn() noon(day).format(Pattern.rfc3339())).contains("without a zone"))
   let short = pattern"${Day}.${Month}."
   assert(assert_panics(fn() Date.parse_as("22.12.", short)).contains("needs a year"))
+  assert(assert_panics(fn() Date.parse_as("in another form", short)).contains("needs a year"))
   let half = pattern"${Year}-${Month}-${Day} ${Hour12}"
   assert(assert_panics(fn() Date.parse_as("2026-12-22 9", half)).contains("needs `AmPm`"))
 }

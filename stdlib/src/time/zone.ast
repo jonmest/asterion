@@ -104,7 +104,7 @@ pub(pkg) fn moments_of(zone: local Zone, shown: i64) -> Array[i64] {
   for near in [before(shown), shown, after(shown)] {
     let offset = zone.offset_at(near)
     let moment = later(shown, -offset)
-    if zone.offset_at(moment) == offset && !found.contains(moment) {
+    if !found.contains(moment) && zone.offset_at(moment) == offset {
       found = found.push(moment)
     }
   }

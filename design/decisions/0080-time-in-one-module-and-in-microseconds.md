@@ -21,6 +21,7 @@ One `i64` of microseconds is what the databases have that programs store times i
 - **Timers count microseconds, too,** so a simulation adds two pauses of 600 microseconds to 1.2 milliseconds. A real pause still ends at a millisecond, and never too early.
 
 ## The clock for measuring
+- **It counts from the start of the program** on both targets, so what a program writes at its end is how long it ran.
 - **`Clock.elapsed()` gives a `Duration`,** and not a number of nanoseconds. A type of its own for a moment of this clock, as `Instant` in Rust, would keep people from comparing two programs, but it needs a name, a module, and functions, for the one line `Clock.elapsed() - start`.
 - **It goes on while the machine sleeps** (`CLOCK_BOOTTIME`). Go and Rust use the one that stands still then. But a lock in Redis ends while a laptop is closed, and a program that wakes up has to know that. A limit of time around work can therefore be up when the machine wakes, which is right for what waits for others. Timers use the other clock, so they come later and never too early.
 - **In a page, `performance.now()` counts on from `Date.now()`,** and what comes out is always in the millisecond that `Date.now()` says. So the clock has the exactness of the browser, and follows it if somebody sets it.
@@ -29,12 +30,13 @@ One `i64` of microseconds is what the databases have that programs store times i
 - **One import has everything,** and what one does stands behind the value: `time.to_local(zone)`, `date.format(pattern)`. The files inside follow from what needs what. Four functions go through the index, because the compiler looks for them there: `to_local`, `at`, `start_of_day`, and `offset_seconds`.
 - **`DateTime` is `LocalDateTime`.** In most languages a "date time" is a moment, and two services in two zones that stored ours stored different things.
 - **A `Time` has no `hour()`.** It was the hour in UTC, and nothing at the call said so.
-- **Four tags,** `time"..."`, `date"..."`, `duration"..."`, and `pattern"..."`. The first one has the name of the module, so every import of `std/time` has it already. Its cost: where a variable is called `time`, the tag cannot be used, as with every name that a variable hides.
+- **Four tags,** `time"..."`, `date"..."`, `duration"..."`, and `pattern"..."`. The first one has the name of the module, so every import of `std/time` has it already. People call variables `time`, `date`, `duration`, and `pattern` as well, and so `date < date"2027-01-31"` was an error. A variable does not hide a tag any more (`[EXP-29]`): what stands directly before a text is almost never a variable.
 - **The zone of the machine is in `Clock`,** because a page needs it most, and `Env` is only for native programs. Decision 0046 left it out because a service should not depend on it, which is still right.
 - **The hour that is there twice, or not at all, has a parameter with a name,** `to_time(zone, at_change: Later)`, with the three choices that `Temporal` has. Its fourth, to refuse, is `to_times`, which gives all moments.
 - **`to_http_date` and `parse_http_date` are functions and no pattern.** `format.http()` wrote `GMT` after the hour of whatever zone it got.
 - **A year of two digits** is the one in which the day of the week is right. RFC 9110 says how to do it with the present time. Both give the same for every right date, and this one needs no clock.
 - **`Zone.all()`** is what a page with a choice of zones needs, and only the target has the list.
+- **`divided_by`** is there because the library itself divided the microseconds in two places. `/` would need two operands of one type.
 - **What the first design did not have:** `try_times`, `try_from_unix_seconds`, and `try_from_unix_millis` for numbers from outside, because fewer of them fit now; `to_unix_seconds`, which nine places of the library calculated by hand, four of them wrongly before 1970; `first_of_week`, `quarter`, `first_of_quarter`, `on_or_after`, `on_or_before`, `Date.from_week`, `to_iso`.
 
 ## Ranges of days

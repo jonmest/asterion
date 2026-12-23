@@ -8528,13 +8528,20 @@ pub type Keep =
   /// Until a little before the end of the token that it has: a fifth of its life, and at most a
   /// minute.
   | UntilEnd
-  /// The same, but an answer from after this moment, because an API did not take the token.
-  | After(Time)
+  /// The same, but an answer that was asked for after this one, as its `asked_at` says, because an API
+  /// did not take its token.
+  | After(Duration)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What a provider answered, and when.
-pub type Answer = { json: Json, at: Time } deriving (Eq)
+/// What a provider answered.
+pub type Answer = {
+  json: Json,
+  /// When it was asked, from which on the times in the answer are counted.
+  at: Time,
+  /// The same as `Clock.elapsed` counts, to measure how old the answer is.
+  asked_at: Duration,
+} deriving (Eq)
 // Traits: Eq, Debug
 ```
 
@@ -8897,8 +8904,8 @@ time.
 Works only in native programs.
 
 ```ml
-/// A value, when it was made, and until when it is good.
-pub type Held[V] = { value: V, made: Time, until: Time } deriving (Eq, Debug)
+/// A value, when it was made, and until when it is good, both as `Clock.elapsed` counts.
+pub type Held[V] = { value: V, made: Duration, until: Duration } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What is kept under a name.
@@ -8916,7 +8923,7 @@ pub type Entry[V, X] = {
 /// Where answers are kept. `X` is what can go wrong when one is made.
 pub effect Shelf[V, X] {
   /// What is kept under `name`, which is nothing at first.
-  fn entry(name: String, now: Time) -> Entry[V, X]
+  fn entry(name: String, now: Duration) -> Entry[V, X]
   /// Keeps what came out of a try.
   fn place(name: String, entry: Entry[V, X]) -> Unit
 }
@@ -8935,7 +8942,7 @@ fn in_memory[V, X, T, E](
 /// get its value, or its failure. If that task is cancelled, the next one makes the value.
 fn get[V, X, E](
   name: String,
-  is_right: fn(Held[V], Time) -> Bool,
+  is_right: fn(Held[V], Duration) -> Bool,
   make: fn(Option[Held[V]]) -> (V, Duration) does (Fail[X], E),
 ) -> V does Shelf[V, X], Async, Clock, Fail[X], E
 ```
@@ -12776,14 +12783,14 @@ fn reminder(zone: Zone) -> String does Clock {
 }
 ```
 
-| Type | What it is |
-|---|---|
-| `Time` | A moment, the same everywhere on earth |
-| `Duration` | A length of time |
-| `Date` | A day in a calendar |
-| `TimeOfDay` | What a clock shows |
-| `LocalDateTime` | Both together, as they are shown somewhere |
-| `Zone` | What the clocks of a region show at each moment |
+| Type | What it is | How to get to the others |
+|---|---|---|
+| `Time` | A moment, the same everywhere on earth | `time.to_local(zone)`, `later.since(earlier)` |
+| `Duration` | A length of time | `time.plus(duration)`, `duration.times(3)` |
+| `Date` | A day in a calendar | `date.at(time_of_day)`, `date.start_of_day(zone)` |
+| `TimeOfDay` | What a clock shows | `time_of_day.to_duration()` |
+| `LocalDateTime` | Both together, as they are shown somewhere | `shown.date`, `shown.time`, `shown.to_time(zone)` |
+| `Zone` | What the clocks of a region show at each moment | `zone.offset_seconds(time)` |
 
 ### Functions of `Clock`
 
@@ -12812,11 +12819,7 @@ fn today(zone: local Zone) -> Date does Clock
 /// assert(Date.new(2027, 2, 29).is_err())
 /// ```
 fn new(year: i32, month: i32, day: i32) -> Date does Fail[TimeError]
-```
 
-### Functions of `Week`
-
-```ml
 /// The date in a week of ISO 8601.
 ///
 /// ```ml
@@ -12825,11 +12828,7 @@ fn new(year: i32, month: i32, day: i32) -> Date does Fail[TimeError]
 /// assert(Date.from_week(Week { year: 2027, number: 5 }, day: Friday)? == date"2027-02-05")
 /// ```
 fn from_week(week: Week, day: Weekday = Monday) -> Date does Fail[TimeError]
-```
 
-### Functions of `Date`
-
-```ml
 /// Reads a date such as `2027-01-31`.
 fn parse(text: String) -> Date does Fail[TimeError]
 
@@ -12879,7 +12878,7 @@ fn week(date: local Date) -> Week
 /// The date this many days later, or earlier if the number is negative. Panics if it is more than
 /// 292,277 years from 1970.
 ///
-/// Also known as `add_days`.
+/// Also known as `add_days`, `add`.
 fn plus_days(date: local Date, count: i64) -> Date
 
 /// The same day this many months later, or earlier if the number is negative. A month without that day
@@ -12951,7 +12950,7 @@ fn on_or_before(date: local Date, day: Weekday) -> Date
 
 /// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
 ///
-/// Also known as `days_between`, `days_until`.
+/// Also known as `days_between`, `days_until`, `sub`.
 fn days_since(later: local Date, earlier: local Date) -> i64
 
 /// The number of whole years from `earlier` to `later`, such as the age of a person, which is negative
@@ -13041,6 +13040,8 @@ fn try_sub(duration: local Duration, other: local Duration) -> Option[Duration]
 
 /// The length of time this many times. Panics if the number is negative or the result does not fit;
 /// `try_times` gives `None` instead.
+///
+/// Also known as `mul`.
 fn times(duration: local Duration, count: i64) -> Duration
 
 /// `times`, or `None` if the number is negative or the result does not fit.
@@ -13053,6 +13054,18 @@ fn times(duration: local Duration, count: i64) -> Duration
 /// assert(duration"1s".try_times(seconds) == None)
 /// ```
 fn try_times(duration: local Duration, count: i64) -> Option[Duration]
+
+/// One of `count` equal parts, without the rest of the last microsecond. Panics if `count` is not
+/// positive.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h".divided_by(8) == duration"7m 30s")
+/// ```
+///
+/// Also known as `div`, `split`.
+fn divided_by(duration: local Duration, count: i64) -> Duration
 
 /// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
 /// 0. So a person does not see the microseconds of what was measured.
@@ -13079,7 +13092,8 @@ fn to_iso(duration: local Duration) -> String
 
 /// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
 /// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
-/// between them. Seconds can have six digits after a point, and milliseconds three.
+/// between them. Seconds and milliseconds can have digits after a point, and those after the
+/// microseconds are dropped.
 ///
 /// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
 /// have no fixed length: `date.plus_months(1)` counts those.
@@ -13201,7 +13215,7 @@ fn try_minus(time: local Time, duration: local Duration) -> Option[Time]
 /// some code takes is `Clock.elapsed() - start`, because somebody can set the clock of the machine
 /// meanwhile.
 ///
-/// Also known as `duration_since`.
+/// Also known as `duration_since`, `sub`.
 fn since(later: local Time, earlier: local Time) -> Duration
 
 /// The text of a moment in the form of a pattern, as the calendars and clocks of a zone show it.
@@ -13259,7 +13273,7 @@ fn parse_http_date(text: String) -> Time does Fail[TimeError]
 fn new(hour: i32, minute: i32, second: i32 = 0) -> TimeOfDay does Fail[TimeError]
 
 /// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.25`. Digits after the microseconds
-/// are dropped.
+/// are dropped, and the second 60 of a leap second is out of range.
 fn parse(text: String) -> TimeOfDay does Fail[TimeError]
 
 /// The start of a day on the clocks, `00:00:00`.
@@ -13344,29 +13358,10 @@ pub effect Clock {
 
   /// The zone of the machine, or of the browser, to show times as the clock of its user does: the one
   /// that the variable `TZ` names, or else the one that the system is set to, or UTC if there is none.
-  /// Fails if that is no name of a zone, such as `CET-1CEST`.
+  /// Fails if that is no name of a zone, such as `CET-1CEST`, or if the browser does not know it.
   /// also: local_zone, system_default
   fn zone() -> Zone does Fail[TimeError]
 }
-
-/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
-/// of January can be in the last week of the year before.
-pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// A day of the week. The week starts with Monday, as in ISO 8601.
-///
-/// Also known as `DayOfWeek`.
-pub type Weekday =
-  | Monday
-  | Tuesday
-  | Wednesday
-  | Thursday
-  | Friday
-  | Saturday
-  | Sunday
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
 
 /// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
 pub type DurationParts = {
@@ -13478,6 +13473,25 @@ pub type DatePart =
   | Offset
   deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
+/// of January can be in the last week of the year before.
+pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// A day of the week. The week starts with Monday, as in ISO 8601.
+///
+/// Also known as `DayOfWeek`.
+pub type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
 
 /// Which moment is meant where the clocks of a zone change.
 pub type AtChange =

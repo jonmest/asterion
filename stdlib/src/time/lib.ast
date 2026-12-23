@@ -12,18 +12,18 @@
 /// }
 /// ```
 ///
-/// | Type | What it is |
-/// |---|---|
-/// | `Time` | A moment, the same everywhere on earth |
-/// | `Duration` | A length of time |
-/// | `Date` | A day in a calendar |
-/// | `TimeOfDay` | What a clock shows |
-/// | `LocalDateTime` | Both together, as they are shown somewhere |
-/// | `Zone` | What the clocks of a region show at each moment |
+/// | Type | What it is | How to get to the others |
+/// |---|---|---|
+/// | `Time` | A moment, the same everywhere on earth | `time.to_local(zone)`, `later.since(earlier)` |
+/// | `Duration` | A length of time | `time.plus(duration)`, `duration.times(3)` |
+/// | `Date` | A day in a calendar | `date.at(time_of_day)`, `date.start_of_day(zone)` |
+/// | `TimeOfDay` | What a clock shows | `time_of_day.to_duration()` |
+/// | `LocalDateTime` | Both together, as they are shown somewhere | `shown.date`, `shown.time`, `shown.to_time(zone)` |
+/// | `Zone` | What the clocks of a region show at each moment | `zone.offset_seconds(time)` |
 
 pub import std/time/clock with Clock, clock_at
 
-pub import std/time/date with Date, Week, Weekday, date
+pub import std/time/date with Date, date
 
 pub import std/time/duration with Duration, DurationParts, duration
 
@@ -36,5 +36,7 @@ pub import std/time/pattern with DatePart, Pattern, pattern
 pub import std/time/time with Time, offset_seconds, time
 
 pub import std/time/time_of_day with TimeOfDay
+
+pub import std/time/weeks with Week, Weekday
 
 pub import std/time/zone with AtChange, Zone

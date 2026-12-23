@@ -46,9 +46,7 @@ fn read(characters: local Array[Char]) -> LocalDateTime does Fail[TimeProblem] {
   let (days, at) = reading.date(characters, 0)?
   let (micros, end) = reading.clock_or_minutes(characters, reading.one_of(characters, at, "T")?)?
   if end != characters.len() { Fail.raise(NotRead) }
-  // The second 60 of the last minute is the first one of the next day.
-  let days = days + micros / 86400000000
-  of_parts(date.checked(days).ok_or(OutOfRange)?, micros % 86400000000)
+  of_parts(date.checked(days).ok_or(OutOfRange)?, micros)
 }
 
 /// Reads a date and a time of day in the form of a pattern. Panics if the pattern has no year, month, or

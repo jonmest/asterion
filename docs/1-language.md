@@ -568,7 +568,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 |---|---|
 | `Files` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
-| `Clock` | `with clock.at(time)` |
+| `Clock` | `with time.clock_at(moment)` |
 | `Random` | `with random.seeded(7)` |
 | `Async` | `async.simulate { ... }`, in which waiting takes no time |
 | `Http` | `http.answered(answer) { ... }`, with your own answers |

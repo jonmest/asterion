@@ -168,7 +168,7 @@ fn refused(stored: local Map[String, Stored], key: String, only: Condition) -> O
 fn link(purpose: Purpose, lasting: Duration) -> Link {
   let url = fn(key: String, query: Array[(String, String)]) {
     let path = key.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
-    let query = http.encode_query(query.push(("lasting", "${lasting.to_millis() / 1000}")))
+    let query = http.encode_query(query.push(("lasting", "${lasting.to_seconds()}")))
     "https://objects.example/${path}?${query}"
   }
 

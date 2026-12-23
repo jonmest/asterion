@@ -560,7 +560,18 @@ const $ = (() => {
     Clock: {
       now: clockNow,
       elapsed: () => BigInt(Math.floor(performance.now() * 1000)),
-      zone: () => ok(Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC"),
+      zone: () => {
+        const name = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+        try {
+          // A browser that does not know its zone calls it `Etc/Unknown`, which it does not take.
+          new Intl.DateTimeFormat("en", { timeZone: name });
+          return ok(name);
+        } catch {
+          // What `Zone.parse` says about it.
+          const form = "a time zone such as `Europe/Stockholm`";
+          return { tag: "Err", _0: { text: name, form, problem: { tag: "NotRead" } } };
+        }
+      },
     },
     Random: { bytes: randomBytes },
     IO: {},
@@ -1566,9 +1577,12 @@ const $ = (() => {
   // Time zones, from the database of the browser (PRG-58). A format of it is slow to make, so each
   // zone keeps its own.
   const zoneFormats = new Map();
+  // How the database writes names. A browser takes one in any letters, and only for some of them it says
+  // how they are written, so this finds `us/eastern` and `US/EASTERN`.
+  const ZONE_NAME = /^(?!ETC|.*(?!CHAT)[A-Z]{4})[A-Z][^/]*(?:\/[A-Z][^/]*)*$/;
   const zoneFormat = (name) => {
     const known = zoneFormats.get(name);
-    if (known !== undefined || !/^[A-Za-z]/.test(name)) return known;
+    if (known !== undefined || !ZONE_NAME.test(name)) return known;
     const parts = ["year", "month", "day", "hour", "minute", "second"];
     const options = Object.fromEntries(parts.map((part) => [part, "numeric"]));
     let format;
@@ -1582,19 +1596,20 @@ const $ = (() => {
     } catch {
       return undefined;
     }
-    // A browser takes a name in any letters, but only the one of the database counts.
     const found = format.resolvedOptions().timeZone;
     if (found !== name && found.toLowerCase() === name.toLowerCase()) return undefined;
     zoneFormats.set(name, format);
     return format;
   };
-  // The last second that a `Date` can hold in every zone.
+  // The last second that a `Date` can hold in every zone. Times after it are looked up in an earlier
+  // year of the same form: the calendar, with its days of the week, is the same again after 400 years.
   const LAST_SECOND = 8_640_000_000_000n - 86_400n;
+  const SECONDS_OF_400_YEARS = 146_097n * 86_400n;
   const zoneOffset = (name, seconds) => {
     const format = zoneFormat(name);
     if (format === undefined) return 0n;
-    let at = seconds > LAST_SECOND ? LAST_SECOND : seconds;
-    if (at < -LAST_SECOND) at = -LAST_SECOND;
+    let at = seconds < -LAST_SECOND ? -LAST_SECOND : seconds;
+    if (at > LAST_SECOND) at -= ((at - LAST_SECOND) / SECONDS_OF_400_YEARS + 1n) * SECONDS_OF_400_YEARS;
     const start = Number(at) * 1000;
     const part = {};
     for (const { type, value } of format.formatToParts(start)) part[type] = value;
@@ -1878,7 +1893,10 @@ const $ = (() => {
   const scheduleTimer = (scheduler, micros, fire) => {
     const delay = micros < 0n ? 0n : micros;
     if (scheduler.isSim) {
-      const entry = { due: scheduler.now + delay, seq: scheduler.nextSeq, cancelled: false, fire };
+      // The clock stops at the longest `Duration`.
+      const latest = 2n ** 63n - 1n;
+      const due = delay > latest - scheduler.now ? latest : scheduler.now + delay;
+      const entry = { due, seq: scheduler.nextSeq, cancelled: false, fire };
       scheduler.nextSeq += 1;
       heapPush(scheduler.timers, entry);
       return () => {

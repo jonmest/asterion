@@ -32,7 +32,7 @@ pub(pkg) effect Clock {
 
   /// The zone of the machine, or of the browser, to show times as the clock of its user does: the one
   /// that the variable `TZ` names, or else the one that the system is set to, or UTC if there is none.
-  /// Fails if that is no name of a zone, such as `CET-1CEST`.
+  /// Fails if that is no name of a zone, such as `CET-1CEST`, or if the browser does not know it.
   /// also: local_zone, system_default
   fn zone() -> Zone does Fail[TimeError]
 }

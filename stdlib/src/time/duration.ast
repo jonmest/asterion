@@ -155,6 +155,7 @@ pub fn try_sub(duration: local Duration, other: local Duration) -> Option[Durati
 
 /// The length of time this many times. Panics if the number is negative or the result does not fit;
 /// `try_times` gives `None` instead.
+/// also: mul
 pub fn times(duration: local Duration, count: i64) -> Duration {
   of_unit(count, duration.to_micros())
 }
@@ -174,6 +175,20 @@ pub fn try_times(duration: local Duration, count: i64) -> Option[Duration] {
   } else {
     duration.to_micros().checked_mul(count).map(Duration)
   }
+}
+
+/// One of `count` equal parts, without the rest of the last microsecond. Panics if `count` is not
+/// positive.
+/// also: div, split
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h".divided_by(8) == duration"7m 30s")
+/// ```
+pub fn divided_by(duration: local Duration, count: i64) -> Duration {
+  if count <= 0 { panic("a length of time has no ${count} parts") }
+  Duration(duration.to_micros() / count)
 }
 
 /// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
@@ -255,7 +270,8 @@ fn with_fraction(whole: i64, fraction: i64, places: usize) -> String {
 
 /// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
 /// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
-/// between them. Seconds can have six digits after a point, and milliseconds three.
+/// between them. Seconds and milliseconds can have digits after a point, and those after the
+/// microseconds are dropped.
 ///
 /// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
 /// have no fixed length: `date.plus_months(1)` counts those.
@@ -267,7 +283,7 @@ fn with_fraction(whole: i64, fraction: i64, places: usize) -> String {
 /// assert("${Duration.parse("90m")?}" == "1h 30m")
 /// ```
 pub fn parse(text: String) -> Duration does Fail[TimeError] {
-  let read = if text.starts_with("P") {
+  let read = if text.starts_with("P") && !text.contains(" ") {
     attempt { iso(text)? }
   } else {
     attempt { units(text)? }
@@ -337,7 +353,7 @@ fn counted(
 ) -> Option[(i64, usize)] does Fail[TimeProblem] {
   if start == characters.len() { return None }
 
-  let (whole, after) = reading.number(characters, start, 1, 18)?
+  let (whole, after) = reading.number(characters, start, 1, characters.len())?
   let (fraction, of_unit) = reading.fraction(characters, after)?
   let end = of_unit + unit.byte_len()
   let is_unit = end <= characters.len() && String.from_chars(characters.slice(of_unit, end)) == unit
@@ -346,10 +362,8 @@ fn counted(
     return None
   }
 
-  // The point and the digits after it.
-  let places = of_unit - after
-  let most = if size == 1000000 { 7 } else { if size == 1000 { 4 } else { 0 } }
-  if places > most { Fail.raise(NotRead) }
+  let can_have_fraction = size == 1000000 || size == 1000
+  if of_unit > after && !can_have_fraction { Fail.raise(NotRead) }
 
   let micros = whole.checked_mul(size).and_then(fn(micros) {
     micros.checked_add(fraction * size / 1000000)

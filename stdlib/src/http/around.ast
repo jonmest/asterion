@@ -100,7 +100,7 @@ pub fn cors[E](request: Request, cors: Cors, body: fn() -> Response does E) -> R
         },
         Header {
           name: "access-control-max-age",
-          value: "${cors.lives.to_millis() / 1000}",
+          value: "${cors.lives.to_seconds()}",
         },
       ]),
       fn() http.empty(204),

@@ -3,10 +3,10 @@
 /// time.
 
 import std/async with Async, Lock
-import std/time with Clock, Duration, Time
+import std/time with Clock, Duration
 
-/// A value, when it was made, and until when it is good.
-pub type Held[V] = { value: V, made: Time, until: Time } deriving (Eq, Debug)
+/// A value, when it was made, and until when it is good, both as `Clock.elapsed` counts.
+pub type Held[V] = { value: V, made: Duration, until: Duration } deriving (Eq, Debug)
 
 /// What is kept under a name.
 pub type Entry[V, X] = {
@@ -22,7 +22,7 @@ pub type Entry[V, X] = {
 /// Where answers are kept. `X` is what can go wrong when one is made.
 pub effect Shelf[V, X] {
   /// What is kept under `name`, which is nothing at first.
-  fn entry(name: String, now: Time) -> Entry[V, X]
+  fn entry(name: String, now: Duration) -> Entry[V, X]
   /// Keeps what came out of a try.
   fn place(name: String, entry: Entry[V, X]) -> Unit
 }
@@ -67,16 +67,16 @@ pub fn in_memory[V, X, T, E](
 /// get its value, or its failure. If that task is cancelled, the next one makes the value.
 pub fn get[V, X, E](
   name: String,
-  is_right: fn(Held[V], Time) -> Bool,
+  is_right: fn(Held[V], Duration) -> Bool,
   make: fn(Option[Held[V]]) -> (V, Duration) does (Fail[X], E),
 ) -> V does Shelf[V, X], Async, Clock, Fail[X], E {
-  let right = fn(entry: Entry[V, X], now: Time) entry.held.filter(fn(held) is_right(held, now))
-  let start = Clock.now()
+  let right = fn(entry: Entry[V, X], now: Duration) entry.held.filter(fn(held) is_right(held, now))
+  let start = Clock.elapsed()
   let before = Shelf.entry(name, start)
   if let Some(held) = right(before, start) { return held.value }
 
   async.alone(before.lock) {
-    let now = Clock.now()
+    let now = Clock.elapsed()
     let entry = Shelf.entry(name, now)
     let is_new = entry.tries != before.tries
 
@@ -88,11 +88,11 @@ pub fn get[V, X, E](
         let tries = entry.tries.wrapping_add(1)
         match make(entry.held) {
           Ok((value, life)) => {
-            let made = Clock.now()
+            let made = Clock.elapsed()
             let held = Held {
               value,
               made,
-              until: made.try_plus(life).unwrap_or(made),
+              until: made.try_add(life).unwrap_or(made),
             }
             Shelf.place(name, { entry with tries: tries, held: Some(held), problem: None })
             value

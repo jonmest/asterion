@@ -33,6 +33,8 @@ test "a zone has its name in the database" {
     "",
     "Europe/Atlantis",
     "europe/stockholm",
+    "us/eastern",
+    "US/EASTERN",
     "+01:00",
     "../UTC",
     "Europe",

@@ -4,7 +4,7 @@
 import std/time/calendar
 import std/time/error with TimeProblem
 
-/// A number of `least` to `most` digits, of which there are at most 18.
+/// A number of `least` to `most` digits.
 pub(pkg) fn number(
   characters: local Array[Char],
   start: usize,
@@ -15,10 +15,12 @@ pub(pkg) fn number(
   let mut number: i64 = 0
 
   while at < characters.len() && at < start + most {
-    match characters[at].to_digit() {
-      Some(digit) => number = number * 10 + digit.to_i64()
-      None => break
+    let Some(digit) = characters[at].to_digit() else { break }
+    let digit = digit.to_i64()
+    if number > (9223372036854775807 - digit) / 10 {
+      Fail.raise(OutOfRange)
     }
+    number = number * 10 + digit
     at += 1
   }
 
@@ -110,26 +112,33 @@ pub(pkg) fn date(
   (calendar.days_of(year, month, day), at)
 }
 
-/// The microseconds since midnight of a time of day with seconds, such as `09:30:00.25`. The second 60,
-/// which there is when the clocks of the world wait for the earth, is the first one of the next minute.
+/// The microseconds since midnight of a time of day with seconds, such as `09:30:00.25`, up to the
+/// second `last`. The second 60, which a moment has when the clocks of the world wait for the earth, is
+/// the first one of the next minute.
 pub(pkg) fn clock(
   characters: local Array[Char],
   start: usize,
+  last: i64,
 ) -> (i64, usize) does Fail[TimeProblem] {
   let (hour, at) = number(characters, start, 2, 2)?
   let (minute, at) = number(characters, one_of(characters, at, ":")?, 2, 2)?
   let (second, at) = number(characters, one_of(characters, at, ":")?, 2, 2)?
   let (micros, at) = fraction(characters, at)?
-  if hour > 23 || minute > 59 || second > 60 { Fail.raise(OutOfRange) }
+  if hour > 23 || minute > 59 || second > last {
+    Fail.raise(OutOfRange)
+  }
   (((hour * 60 + minute) * 60 + second) * 1000000 + micros, at)
 }
 
-/// `clock`, also without the seconds, as the fields of forms in a page send it.
+/// `clock` for a clock on the wall, which has no second 60, also without the seconds, as the fields of
+/// forms in a page send it.
 pub(pkg) fn clock_or_minutes(
   characters: local Array[Char],
   start: usize,
 ) -> (i64, usize) does Fail[TimeProblem] {
-  if characters.len() != start + 5 { return clock(characters, start)? }
+  if characters.len() != start + 5 {
+    return clock(characters, start, 59)?
+  }
   let (hour, at) = number(characters, start, 2, 2)?
   let (minute, at) = number(characters, one_of(characters, at, ":")?, 2, 2)?
   if hour > 23 || minute > 59 { Fail.raise(OutOfRange) }

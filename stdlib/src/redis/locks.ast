@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/redis with Redis, RedisError, script
-import std/time with Clock, Duration
+import std/time with Clock, Duration, duration
 
 /// Why code did not run under a lock, or not to its end.
 pub type LockError =
@@ -118,7 +118,7 @@ fn keep(
   ends: Duration,
   since: Duration,
 ) -> Unit does Redis, Async, Clock, Fail[LockError] {
-  let third = Duration.millis((ends.to_millis() / 3).max(1))
+  let third = ends.divided_by(3).max(duration"1ms")
   let mut kept_at = since
 
   while true {

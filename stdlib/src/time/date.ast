@@ -6,6 +6,7 @@ import std/time/error with TimeError, TimeProblem
 import std/time/pattern with Pattern, Shown
 import std/time/pattern_reading
 import std/time/reading
+import std/time/weeks with Week, Weekday
 
 /// A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it
 /// starts at another one in each zone.
@@ -20,34 +21,6 @@ import std/time/reading
 /// assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2])
 /// ```
 pub(pkg) opaque type Date = i64 deriving (Eq, Ord)
-
-/// A day of the week. The week starts with Monday, as in ISO 8601.
-/// also: DayOfWeek
-pub(pkg) type Weekday =
-  | Monday
-  | Tuesday
-  | Wednesday
-  | Thursday
-  | Friday
-  | Saturday
-  | Sunday
-  deriving (Eq, Ord, Debug)
-
-/// The name in English, such as `Monday`.
-impl Display for Weekday {
-  fn display(self) -> String { self.debug() }
-}
-
-/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
-/// of January can be in the last week of the year before.
-pub(pkg) type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
-
-/// `2027-W05`
-impl Display for Week {
-  fn display(self) -> String {
-    "${calendar.year_text(self.year.to_i64())}-W${calendar.two(self.number.to_i64())}"
-  }
-}
 
 /// The date in a text of the program, such as `date"2027-01-31"`. The compiler checks it, so it cannot
 /// fail. `Date.parse` reads a date from outside, and `Date.new` makes one from numbers.
@@ -85,7 +58,7 @@ pub fn from_week(week: Week, day: Weekday = Monday) -> Date does Fail[TimeError]
   // The 4th of January is in the first week of each year.
   let fourth = calendar.days_of(week.year.to_i64(), 1, 4)
   let first = fourth - calendar.weekday_of(fourth)
-  let found = checked(first + (week.number.to_i64() - 1) * 7 + number_of(day))
+  let found = checked(first + (week.number.to_i64() - 1) * 7 + day.number())
 
   match found {
     Some(date) if date.week() == week => date
@@ -153,15 +126,7 @@ pub fn quarter(date: local Date) -> i32 { (date.month() + 2) / 3 }
 /// The day of the week.
 /// also: day_of_week
 pub fn weekday(date: local Date) -> Weekday {
-  match calendar.weekday_of(date.to_days()) {
-    0 => Monday
-    1 => Tuesday
-    2 => Wednesday
-    3 => Thursday
-    4 => Friday
-    5 => Saturday
-    _ => Sunday
-  }
+  weeks.weekday(calendar.weekday_of(date.to_days()))
 }
 
 /// The week of ISO 8601.
@@ -179,7 +144,7 @@ pub fn week(date: local Date) -> Week {
 
 /// The date this many days later, or earlier if the number is negative. Panics if it is more than
 /// 292,277 years from 1970.
-/// also: add_days
+/// also: add_days, add
 pub fn plus_days(date: local Date, count: i64) -> Date {
   in_range(date.to_days().checked_add(count).and_then(checked))
 }
@@ -249,7 +214,7 @@ pub fn first_of_quarter(date: local Date) -> Date {
 /// ```
 pub fn on_or_after(date: local Date, day: Weekday) -> Date {
   let days = date.to_days()
-  date.plus_days(floor_rem(number_of(day) - calendar.weekday_of(days), 7))
+  date.plus_days(floor_rem(day.number() - calendar.weekday_of(days), 7))
 }
 
 /// The date itself if it is this day of the week, or the last one before it that is.
@@ -263,11 +228,11 @@ pub fn on_or_after(date: local Date, day: Weekday) -> Date {
 /// ```
 pub fn on_or_before(date: local Date, day: Weekday) -> Date {
   let days = date.to_days()
-  date.plus_days(-floor_rem(calendar.weekday_of(days) - number_of(day), 7))
+  date.plus_days(-floor_rem(calendar.weekday_of(days) - day.number(), 7))
 }
 
 /// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
-/// also: days_between, days_until
+/// also: days_between, days_until, sub
 pub fn days_since(later: local Date, earlier: local Date) -> i64 {
   later.to_days() - earlier.to_days()
 }
@@ -324,19 +289,6 @@ pub(pkg) fn checked(days: i64) -> Option[Date] {
 
 fn in_range(date: Option[Date]) -> Date {
   date.expect("the date is out of range")
-}
-
-/// 0 for Monday, to 6.
-fn number_of(day: Weekday) -> i64 {
-  match day {
-    Monday => 0
-    Tuesday => 1
-    Wednesday => 2
-    Thursday => 3
-    Friday => 4
-    Saturday => 5
-    Sunday => 6
-  }
 }
 
 /// A part of a date, all of which fit.

@@ -353,7 +353,7 @@ impl FromColumn for LocalDateTime {
         Ok(shown) => shown
         Err(_) => Fail.raise("`${text}` is not a date with a time")
       }
-      _ => unfit(cell, "DateTime")
+      _ => unfit(cell, "LocalDateTime")
     }
   }
 }

@@ -123,7 +123,7 @@ impl[T: ToParts] ToParts for Array[T] {
   fn to_parts(self) -> Array[Array[u8]] { T.array_to_parts(self) }
 }
 
-/// A time of day as Redis takes it: the milliseconds since the start of 1970.
+/// A moment as Redis takes it: the milliseconds since the start of 1970.
 impl ToParts for Time {
   fn to_parts(self) -> Array[Array[u8]] {
     self.to_unix_millis().to_parts()
