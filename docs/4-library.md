@@ -1880,7 +1880,8 @@ fn new[N: Integer](number: N) -> Decimal
 fn from_f64(number: f64) -> Option[Decimal]
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
-/// spaces, and there are digits on both sides of a `.`.
+/// spaces, and there are digits on both sides of a `.`. There is no limit for their count, and the
+/// time of `*` and `divide` grows with its square: refuse long texts from strangers before.
 ///
 /// Also known as `from_string`, `from_str`.
 fn parse(text: local String) -> Decimal does Fail[NumberError]
