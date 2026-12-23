@@ -21,16 +21,16 @@ import std/files with Files
 import std/json
 import std/log with Log
 import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route, Tls
+import std/net/http/static
 import std/net/http/observed
 import std/oauth with OAuth
 import std/random with Random
 import std/remote with Versioned
 import std/session with Session
 
-import board_api with Change
+import board_api with Change, api
 import elsewhere with Provider
 import routes
-import site
 import store with Store, Stored
 
 /// The keys for TLS, if both files are named.
@@ -41,12 +41,9 @@ fn keys() -> Option[Tls] does Env {
   }
 }
 
-/// The API, and the files of the page for every other path.
-fn answer(folder: String, request: Request) -> Response does App, Fail[String] {
-  match routes.answer(request)? {
-    Some(response) => response
-    None => site.answer(folder, request).map_err(fn(error) "${error}")?
-  }
+/// The answer to a call of the API.
+fn answer(request: Request) -> Response does App, Fail[String] {
+  routes.answer(request)?.unwrap_or(http.text("there is no such call", status: 404))
 }
 
 /// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
@@ -84,7 +81,10 @@ fn main() {
   let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
   Console.print_line("the board is at ${scheme}://${address}")
 
-  let board = [Route.all(fn(request) answer(folder, request)?)].concat(elsewhere.routes(plan))
+  // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
+  let calls = "${api().path}/*call"
+  let own = [Route.get(calls, answer), Route.post(calls, answer), static.files("/", folder)]
+  let board = own.concat(elsewhere.routes(plan))
   let board = Route.around_all(board, fn(request, next) {
     with store.sessions?
     with session.stored(sessions, request)
