@@ -124,7 +124,7 @@ fn failing[T](
   let done: Result[T, FileError] = try body()
   match done {
     Ok(value) => value
-    Err(FileError { problem: NotFound, .. }) => Fail.raise(NotFound(key))
+    Err(FileError { problem: NotFound | NoFolder, .. }) => Fail.raise(NotFound(key))
     Err(FileError { problem: NotAllowed, path, .. }) =>
       Fail.raise(NotAllowed("`${path}` cannot be used"))
     Err(error) => Fail.raise(Rejected { code: "FileError", message: "${error}" })

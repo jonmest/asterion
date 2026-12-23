@@ -1,15 +1,100 @@
 // Which paths fit which patterns. A test of the runtime library reads the same list, because it has
 // the patterns for single names once more.
 
-import std/packed
 import std/paths
 import std/paths/pattern
 
-let cases: String = packed.text("PRG_113_patterns.txt")
+/// `yes` or `no`, a path, and a pattern.
+let cases: Array[String] = [
+  "yes a.md *.md",
+  "no a.txt *.md",
+  "yes a *",
+  "yes abc a*",
+  "yes abc *c",
+  "yes abc a*c",
+  "yes ac a*c",
+  "no abd a*c",
+  "yes aXbXc a*b*c",
+  "no aXbX a*b*c",
+  "yes aaab *ab",
+  "yes a.tar.gz *.gz",
+  "yes a.tar.gz *.*",
+  "no a *.*",
+  "yes a ?",
+  "no ab ?",
+  "yes é ?",
+  "yes ab ??",
+  "no a ??",
+  "yes a1 a[0-9]",
+  "no ax a[0-9]",
+  "yes ax a[!0-9]",
+  "no a5 a[!0-9]",
+  "yes b [abc]",
+  "yes - [a-]",
+  "yes ] []]",
+  "no a []]",
+  "yes [a [a",
+  "yes a[b a[[]b",
+  "yes a*b a[*]b",
+  "no aXb a[*]b",
+  "yes a? a[?]",
+  "yes z [a-cx-z]",
+  "no d [a-cx-z]",
+  "no .git *",
+  "no .git ?git",
+  "no .git [.]git",
+  "yes .git .git",
+  "yes .git .*",
+  "no A a",
+  "yes a *a*",
+  "yes a ***",
+  "yes a.md {a,b}.md",
+  "yes b.md {a,b}.md",
+  "no c.md {a,b}.md",
+  "yes a.jpeg *.{jpg,jpeg,png}",
+  "yes ab a{,b}",
+  "yes a a{,b}",
+  "yes ad {a{b,c,d},x}",
+  "yes x {a{b,c},x}",
+  "no a {a{b,c},x}",
+  "yes {a {a",
+  "yes a} a}",
+  "yes src/a.md src/*.md",
+  "no src/in/a.md src/*.md",
+  "no a.md src/*.md",
+  "yes src/a.md src/**/*.md",
+  "yes src/in/a.md src/**/*.md",
+  "yes src/in/er/a.md src/**/*.md",
+  "no src/a.txt src/**/*.md",
+  "yes a.md **/*.md",
+  "yes in/a.md **/*.md",
+  "no .git/a.md **/*.md",
+  "no in/.a.md **/*.md",
+  "yes .git/a.md .git/**",
+  "yes a **",
+  "yes a/b/c **",
+  "yes a/b/c a/**",
+  "no a a/**",
+  "yes a/b/c a/**/c",
+  "yes a/c a/**/c",
+  "yes a/b/c/d **/b/**",
+  "no a/c/d **/b/**",
+  "yes a/x/b/y/c a/**/b/**/c",
+  "no a/x/y/c a/**/b/**/c",
+  "yes src/a.c {src,test}/*.c",
+  "yes test/a.c {src,test}/*.c",
+  "yes src/x/a.c {src/x,test}/*.c",
+  "yes ./src/a.md src/*.md",
+  "yes src/a.md ./src/*.md",
+  "yes /etc/hosts /etc/*",
+  "no etc/hosts /etc/*",
+  "no /etc/hosts etc/*",
+  "yes a/b a//b",
+]
 
 test "paths fit the patterns of the list" {
   let mut count = 0
-  for line in cases.lines().filter(fn(line) !line.starts_with("#")) {
+  for line in cases {
     match line.split(" ") {
       [answer, place, pattern] => {
         if paths.matches(place, pattern) != (answer == "yes") { panic(line) }

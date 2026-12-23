@@ -155,9 +155,12 @@ mod tests {
     #[test]
     fn names_fit_the_patterns_that_they_fit_in_the_library() {
         let cases =
-            include_str!("../../../../../../tests/conformance/programs/PRG_113_patterns.txt");
+            include_str!("../../../../../../tests/conformance/programs/PRG_113_patterns.ast");
         let mut count = 0;
-        let lines = cases.lines().filter(|line| !line.starts_with('#'));
+        let lines = cases
+            .lines()
+            .filter_map(|line| line.strip_prefix("  \"")?.strip_suffix("\","));
+        let lines = lines.filter(|line| line.starts_with("yes ") || line.starts_with("no "));
         for line in lines {
             let parts: Vec<&str> = line.split(' ').collect();
             let [answer, name, pattern] = parts[..] else {

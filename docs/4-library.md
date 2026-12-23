@@ -9955,7 +9955,7 @@ fn inside(folder: String, path: String) -> Option[String]
 /// Also known as `glob`, `fnmatch`.
 fn matches(path: String, pattern: String) -> Bool
 
-/// The path as text for people: `caf\\xe9` for a name with the byte `e9`, which is not UTF-8.
+/// The path as text for people: `r\xe9` for a name with the byte `e9`, which is not UTF-8.
 fn shown(path: String) -> String
 
 /// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
