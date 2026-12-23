@@ -5,7 +5,6 @@ mod api;
 mod dev;
 mod foreign;
 pub(crate) mod helpers;
-mod indexes;
 mod library;
 mod limits;
 mod lsp;
