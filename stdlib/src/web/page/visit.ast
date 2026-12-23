@@ -29,12 +29,13 @@ import std/json with Encode
 import std/remote with CallProblem, Heard, Versioned
 import std/web/page/data with Changes, listened
 import std/web/page/inner/effects with ChosenFile, Event, key_of
-import std/web/page/inner/find with Spot, Use
+import std/web/page/inner/find with Spot
 import std/web/page/inner/flow
 import std/web/page/inner/keys
 import std/web/page/inner/pretend with Pretended
 import std/web/page/inner/session with Order, Session
 import std/web/page/inner/tree
+import std/web/page/inner/wanted
 import std/web/page/routes with PageRoute
 
 /// A page in a test.
@@ -151,7 +152,11 @@ fn done(visit: Visit, order: Order) -> Visit does Http {
 
     Return { .. } => { visit with focus: None }
     Leave(address) => { visit with left_for: Some(address) }
-    Focus(label) => moved(visit, Some(nearest(visit, label)))
+
+    Focus(label) => moved(
+      visit,
+      Some(wanted.nearest(spots(visit), focused_spot(visit), label)),
+    )
 
     FocusField(place) => {
       let field = spots(visit).find(fn(spot) find.place_of(spot.node) == Some(place))
@@ -186,79 +191,12 @@ fn happened(visit: Visit, event: Event) -> Visit does Http {
   }
 }
 
-/// The elements that can be used in one of the ways `uses`, in the row `row` if it has a name.
-fn usable(visit: Visit, row: String, uses: Array[Use]) -> Array[Spot] {
-  let all = spots(visit)
-  if row.is_empty() { return find.usable(all, uses) }
-
-  let is_there = all.any(fn(spot) find.key_of(spot.node) == Some(row))
-  if !is_there {
-    let keys = all.filter_map(fn(spot) find.key_of(spot.node))
-    panic("the page has no row `${row}`: ${listed(keys)}")
-  }
-  let inside = all.filter(fn(spot) spot.within.any(fn(node) find.key_of(node) == Some(row)))
-  find.usable(inside, uses)
-}
-
-fn listed(names: Array[String]) -> String {
-  if names.is_empty() { return "it has none" }
-  "it has ${names.map(fn(name) "`${name}`").join(", ")}"
-}
-
-/// The one element that is called `label` and can be used. A message calls it `what`.
-fn wanted(visit: Visit, row: String, uses: Array[Use], label: String, what: String) -> Spot {
-  let all = spots(visit)
-  let some = usable(visit, row, uses)
-
-  match find.called(all, some, label) {
-    [only] if find.is_off(only.node) => panic("the ${what} `${label}` cannot be used now")
-    [only] => only
-
-    [] => {
-      let place = if row.is_empty() { "the page" } else { "the row `${row}`" }
-      let names = some.map(fn(spot) find.best_name(all, spot))
-      panic("${place} has no ${what} `${label}`: ${listed(names)}")
-    }
-
-    several => {
-      let rows = several.map(fn(spot) find.row_of(spot).unwrap_or("(no row)"))
-      panic("the page has the ${what} `${label}` ${several.len()} times: name its row with `in_row:`, one of ${rows.join(", ")}")
-    }
-  }
-}
-
-fn everything() -> Array[Use] {
-  [Typed, Ticked, Chosen, Filled, Pressed, Followed]
-}
-
 /// The element with the focus, if it is still on the page.
 fn focused_spot(visit: Visit) -> Option[Spot] {
   let Some(focus) = visit.focus else { return None }
   let all = spots(visit)
-  find.called(all, find.usable(all, everything()), focus.label).find(fn(spot) {
+  find.called(all, find.usable(all, wanted.everything()), focus.label).find(fn(spot) {
     find.row_of(spot) == focus.row
-  })
-}
-
-/// The element `label` that `focus` means: the one that shares most elements around it with what has
-/// the focus now.
-fn nearest(visit: Visit, label: String) -> Spot {
-  let all = spots(visit)
-  let some = find.usable(all, [Typed, Ticked, Chosen, Filled, Pressed])
-  let named = find.called(all, some, label)
-
-  let Some(first) = named.first() else {
-    let names = some.map(fn(spot) find.best_name(all, spot))
-    return panic("the page has no field or button `${label}` for the focus: ${listed(names)}")
-  }
-
-  let Some(from) = focused_spot(visit) else { return first }
-  named.fold(first, fn(best, spot) {
-    if find.shared(from, spot) > find.shared(from, best) {
-      spot
-    } else {
-      best
-    }
   })
 }
 
@@ -296,8 +234,15 @@ fn used(
 /// several rows of a list have one, `in_row` is the key of the row.
 pub fn click(page: Visit, label: String, in_row: String = "") -> Visit does Http {
   let target = fn(page: Visit) {
-    wanted(page, in_row, [Pressed, Ticked, Followed], label, "button or link")
+    wanted.only(
+      spots(page),
+      in_row,
+      [Pressed, Ticked, Followed],
+      label,
+      "button or link",
+    )
   }
+
   used(page, target, fn(spot) match find.use_of(spot.node) {
     Some(Followed) if find.click_of(spot.node).is_none() => {
       [Event.Go(tree.value_of(spot.node, "href").unwrap_or(""))]
@@ -309,20 +254,20 @@ pub fn click(page: Visit, label: String, in_row: String = "") -> Visit does Http
 /// The page after `text` was typed into the field `label`, in place of what was in it. A field is
 /// found by the text of its label, or else by its `aria-label`, `placeholder`, or `name`.
 pub fn type_into(page: Visit, label: String, text: String, in_row: String = "") -> Visit does Http {
-  let target = fn(page: Visit) wanted(page, in_row, [Typed], label, "field")
+  let target = fn(page: Visit) wanted.only(spots(page), in_row, [Typed], label, "field")
   used(page, target, fn(spot) find.input_events(spot, text))
 }
 
 /// The page after a person chose `option` in the choice `label`.
 pub fn choose(page: Visit, label: String, option: String, in_row: String = "") -> Visit does Http {
-  let target = fn(page: Visit) wanted(page, in_row, [Chosen], label, "choice")
+  let target = fn(page: Visit) wanted.only(spots(page), in_row, [Chosen], label, "choice")
   used(page, target, fn(spot) {
     let options = tree.children(spot.node)
     match options.find(fn(node) tree.text_of([node]) == option) {
       Some(node) => find.input_events(spot, tree.value_of(node, "value").unwrap_or(option))
       None => {
         let names = options.map(fn(node) tree.text_of([node]))
-        panic("the choice `${label}` has no `${option}`: ${listed(names)}")
+        panic("the choice `${label}` has no `${option}`: ${wanted.listed(names)}")
       }
     }
   })
@@ -346,7 +291,7 @@ pub fn choose_files(
   let with_files = { page with page: { page.page with files: bytes } }
 
   let target = fn(page: Visit) {
-    let spot = wanted(page, in_row, [Filled], label, "field for files")
+    let spot = wanted.only(spots(page), in_row, [Filled], label, "field for files")
     if files.len() > 1 && tree.value_of(spot.node, "multiple").is_none() {
       panic("the field `${label}` takes one file, because it is without `several: true`")
     }
@@ -387,7 +332,7 @@ pub fn press(page: Visit, key: String) -> Visit does Http {
   match (heard, key, from) {
     (Some(event), _, _) if !(use_ == Some(Typed) && keys.is_letter(key)) => happened(page, event)
     (_, "Escape", _) if !closes.is_empty() => happened(page, closes[closes.len() - 1])
-    (_, "Tab", _) => moved(page, Some(next_of(page, from)))
+    (_, "Tab", _) => moved(page, Some(wanted.next(spots(page), from)))
 
     (_, "Enter", Some(spot)) if use_ == Some(Pressed) || use_ == Some(Followed) => {
       page.click(find.best_name(all, spot), in_row: find.row_of(spot).unwrap_or(""))
@@ -402,16 +347,6 @@ pub fn press(page: Visit, key: String) -> Visit does Http {
       panic("nothing hears the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
     }
   }
-}
-
-/// The field, button, or link after `from`, or the first one after the last.
-fn next_of(visit: Visit, from: Option[Spot]) -> Spot {
-  let able = usable(visit, "", everything()).filter(fn(spot) {
-    tree.value_of(spot.node, "disabled").is_none()
-  })
-  let position = from.and_then(fn(from) able.position(fn(spot) spot.path == from.path))
-  let after = position.and_then(fn(position) able.get(position + 1)).or(able.first())
-  after.expect("a field or a button on the page")
 }
 
 /// The page after the button of the browser that goes back.
@@ -486,7 +421,7 @@ pub fn click_until_call(
   label: String,
   answers: Array[Result[Response, HttpError]] = [],
 ) -> (Visit, Option[Request]) {
-  let events = find.click_events(wanted(page, "", [Pressed], label, "button"))
+  let events = find.click_events(wanted.only(spots(page), "", [Pressed], label, "button"))
   let [Act { key, overlap, run }] = events else {
     return panic("the button `${label}` does not run code of its own")
   }

@@ -44,10 +44,9 @@ pub fn pages[E](
   answer: kept fn(Request) -> Option[Response] does E,
 ) -> Array[Route[(Files, HttpParts, E)]] {
   let first = fn(request: Request) -> Response does Files, HttpParts, Fail[HttpError], E {
-    let file = static.page(folder, { request with url: "/index.html", method: Get, headers: [] })?
-    match file.text() {
-      Ok(index) if file.status == 200 => first_page(app, request, index, answer)
-      _ => http.response(404, "there is no index.html: build the page first")
+    match files.read_text("${folder}/index.html") {
+      Ok(index) => first_page(app, request, index, answer)
+      Err(_) => http.response(404, "there is no index.html: build the page first")
     }
   }
 

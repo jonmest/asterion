@@ -1,0 +1,89 @@
+/// What a page has of one load, and how an answer or a change makes the next of it.
+
+import std/json with Json
+import std/remote with CallProblem, Heard, Versioned
+import std/web/page/inner/effects with Got, LoadState, Question, Updates, key_of
+
+/// What there is of a load before it was asked for.
+pub(pkg) fn no_load() -> LoadState {
+  LoadState {
+    asked: "",
+    round: 0,
+    value: None,
+    value_of: "",
+    problem: None,
+    versions: remote.live(),
+  }
+}
+
+/// The load after the answer to `wanted` came.
+pub(pkg) fn after_answer(
+  load: LoadState,
+  wanted: Question,
+  got: Result[Got, CallProblem],
+) -> LoadState {
+  let got = match got {
+    Ok(got) => got
+    Err(problem) => return { load with problem: Some(problem) }
+  }
+
+  let request = key_of(wanted.request)
+  let fresh = { load with value: Some(got.value), value_of: request, problem: None }
+  let (Some(version), Some(follow)) = (got.version, wanted.follows) else { return fresh }
+
+  // With another request, the versions of the value before say nothing about this one.
+  match remote.loaded(load.versions, version) {
+    (versions, Fresh(later)) => match after_all(got.value, later, follow.apply) {
+      Some(value) => { fresh with value: Some(value), versions }
+      None => { fresh with versions: remote.live(), round: load.round + 1 }
+    }
+    (_, Stale) if load.value_of == request => { load with problem: None }
+    (_, Stale) => { fresh with versions: remote.live(), round: load.round + 1 }
+  }
+}
+
+/// `value` after `changes`, or `None` if one of them needs a new load.
+fn after_all(
+  value: Json,
+  changes: Array[Json],
+  apply: fn(Json, Json) -> Option[Json],
+) -> Option[Json] {
+  changes.fold(Some(value), fn(value, change) value.and_then(fn(value) apply(value, change)))
+}
+
+/// The load after something was heard on the stream that it follows.
+pub(pkg) fn after_change(
+  load: LoadState,
+  apply: fn(Json, Json) -> Option[Json],
+  heard: Heard[Versioned[Json]],
+) -> LoadState {
+  let anew = { load with versions: remote.live(), round: load.round + 1 }
+  match heard {
+    Opened => anew
+    Ended | Lost(_) => { load with versions: remote.live() }
+
+    Next(change) => {
+      let (versions, now) = remote.changed(load.versions, change)
+      match load.value {
+        None => { load with versions }
+        Some(value) => match after_all(value, now, apply) {
+          Some(value) => { load with value: Some(value), versions }
+          None => anew
+        }
+      }
+    }
+  }
+}
+
+/// Whether the page hears a stream after it heard `heard`.
+pub(pkg) fn after_hearing(updates: Updates, heard: Heard[Versioned[Json]]) -> Updates {
+  match heard {
+    Opened => Listening
+    Next(_) => updates
+    Ended => Paused(None)
+    Lost(problem) => match problem {
+      OtherVersion { .. } => Stopped(problem)
+      _ => Paused(Some(problem))
+    }
+  }
+}

@@ -33,7 +33,10 @@ pub(pkg) fn element_name(name: String) -> String {
   let is_letter = fn(one: Char) one >= 'a' && one <= 'z' || one >= 'A' && one <= 'Z'
   let is_name = name.chars().first().map(is_letter).unwrap_or(false)
     && name.chars().all(fn(one) is_letter(one) || one >= '0' && one <= '9' || one == '-')
-  if !is_name { panic("an element cannot have the name ${name.debug()}") }
+
+  if !is_name {
+    panic("an element cannot have the name ${name.debug()}")
+  }
 
   match name.to_lower() {
     "script" | "style" | "base" | "noscript" | "plaintext" | "xmp" | "noembed" | "noframes" => {

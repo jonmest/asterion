@@ -174,7 +174,7 @@ pub effect Drawing {
   fn part_of_address(name: String) -> Option[String]
 
   /// What a link to `address` is for this app.
-  fn target(address: String) -> Target
+  fn target(address: String) -> LinkTarget
 
   /// How many fields of drafts were drawn so far.
   fn count_draft_fields() -> usize
@@ -208,7 +208,7 @@ pub effect Reading {
 pub type Run = kept fn() -> Unit does Action
 
 /// What a link leads to.
-pub type Target =
+pub type LinkTarget =
   /// The page that is shown.
   | Here
   /// Another page of the app.

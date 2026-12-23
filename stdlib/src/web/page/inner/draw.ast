@@ -3,7 +3,7 @@
 import std/map with Map
 import std/set with Set
 import std/web/page/inner/effects with
-  Action, Attribute, Drawing, Question, Target, attribute_of, wanted_of
+  Action, Attribute, Drawing, LinkTarget, Question, attribute_of, wanted_of
 import std/web/page/inner/tree with Html
 
 /// What a draw gave.
@@ -37,7 +37,7 @@ pub(pkg) type Around = {
 
   /// The parts of the address that the pattern of its route names.
   parts: Array[(String, String)],
-  target: fn(String) -> Target,
+  target: fn(String) -> LinkTarget,
 
   /// The keys of the events whose code runs.
   running: Array[String],

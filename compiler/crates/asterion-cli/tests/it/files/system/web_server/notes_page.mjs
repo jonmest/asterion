@@ -27,7 +27,7 @@ const stopAll = () => {
 process.on("exit", stopAll);
 
 // Whether the script of a page has taken over its elements, as an expression.
-const HEARS = "[...document.querySelectorAll('button, form')].some((node) => node.onclick !== null || node.onsubmit !== null)";
+const HEARS = "document.getElementById('app').asterionNodes !== undefined";
 const step = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(1)}s ${text}`);
 const check = (holds, what) => {
   if (!holds) throw new Error(`does not hold: ${what}`);
@@ -146,7 +146,8 @@ async function openTab(devtools, name) {
   tab.titles = () => tab.run(`return h.rows().map((row) => row.querySelector("h2")?.textContent)`);
   tab.text = () => tab.run(`return document.body.innerText`);
   tab.type = (scope, label, value) => tab.run(`h.type(h.field(${scope}, ${JSON.stringify(label)}), ${JSON.stringify(value)}); return 1`);
-  tab.click = (scope, label) => tab.run(`h.button(${scope}, ${JSON.stringify(label)}).click(); return 1`);
+  // The page is drawn a moment after an event, so a button can still be on its way.
+  tab.click = (scope, label) => until(() => tab.run(`h.button(${scope}, ${JSON.stringify(label)}).click(); return 1`), `the button ${label}`);
   tab.send = send;
   tab.close = () => socket.close();
   return tab;
@@ -165,7 +166,7 @@ const HELPERS = `{
   form: () => [...document.querySelectorAll("section")].find((s) => s.querySelector("h2")?.textContent === "New note"),
   after: (text) => {
     const next = h.label(h.form(), text)?.nextElementSibling;
-    return next?.classList.contains("error") ? next.textContent : null;
+    return next?.classList.contains("problem") ? next.textContent : null;
   },
   rows: () => [...document.querySelectorAll("li")],
   link: (scope, text) => [...scope.querySelectorAll("a")].find((a) => a.textContent.trim() === text),
@@ -216,9 +217,9 @@ async function main() {
     await until(async () => (await a.titles()).includes(title), `${title} in A`);
   }
 
-  await b.run(`h.type(document.querySelector("input.search"), "tea"); return 1`);
+  await b.run(`h.type(h.field(document, "Search"), "tea"); return 1`);
   await until(async () => same(await b.titles(), ["Green tea", "Tea"]), "the search in B");
-  await b.run(`h.type(document.querySelector("input.search"), ""); return 1`);
+  await b.run(`h.type(h.field(document, "Search"), ""); return 1`);
   await until(async () => (await b.titles()).length === 3, "the whole list in B");
   step("search: B finds the two notes with tea");
 
@@ -249,9 +250,9 @@ async function main() {
 
   // A search whose list is held on its way while another search is typed: the newer one wins.
   await a.send("Fetch.enable", { patterns: [{ urlPattern: "*query=%22tea%22*", requestStage: "Request" }] });
-  await a.run(`h.type(document.querySelector("input.search"), "tea"); return 1`);
+  await a.run(`h.type(h.field(document, "Search"), "tea"); return 1`);
   const held = await until(() => a.paused.find((paused) => paused.request.url.includes("%22tea%22")), "the held list");
-  await a.run(`h.type(document.querySelector("input.search"), "coffee"); return 1`);
+  await a.run(`h.type(h.field(document, "Search"), "coffee"); return 1`);
   await until(async () => same(await a.titles(), ["Black coffee"]), "the newer search in A");
   // The page may have stopped the held request already, and then there is nothing to let through.
   const letThrough = await a.send("Fetch.continueRequest", { requestId: held.requestId }).then(() => "let through", (error) => `not let through: ${error.message}`);
@@ -261,7 +262,7 @@ async function main() {
   check(same(after, ["Black coffee"]), `the held answer changed nothing: ${JSON.stringify(after)}`);
   const cancelled = a.failed.filter((failed) => failed.canceled).length;
   step(`search while a list is on its way: the list for "coffee" stays ${JSON.stringify(after)} while the list for "tea" was held; the held one: ${letThrough}; ${cancelled} request cancelled by the page`);
-  await a.run(`h.type(document.querySelector("input.search"), ""); return 1`);
+  await a.run(`h.type(h.field(document, "Search"), ""); return 1`);
   await until(async () => (await a.titles()).length === 3, "the whole list in A again");
 
   // The first page from the server, and how the script takes it over: the script is held while
@@ -270,6 +271,8 @@ async function main() {
   await c.send("Fetch.enable", { patterns: [{ urlPattern: "*dist/main.js*", requestStage: "Request" }] });
   await c.send("Page.navigate", { url: `${base}/` });
   const script = await until(() => c.paused.find((paused) => paused.request.url.includes("main.js")), "the held script of C");
+  // Chrome asks for the script before it has read the rest of the page.
+  await until(() => c.run(`return h.rows().length > 0`), "the notes of the first page");
   const written = await c.titles();
   check(same(written, await a.titles()), `the first page has the notes: ${JSON.stringify(written)}`);
   check(await c.run(`return !(${HEARS})`), "no script ran yet in C");
@@ -325,13 +328,13 @@ async function main() {
   await until(async () => (await a.titles()).length === 4, "the list in A again");
 
   await stop(service);
-  await until(async () => (await a.text()).includes("cannot be reached") && (await b.text()).includes("cannot be reached"), "both tabs say that the service is gone", 5000);
-  step("the service stops: both tabs say that it cannot be reached");
+  await until(async () => (await a.text()).includes("Live updates start again") && (await b.text()).includes("Live updates start again"), "both tabs say that they hear nothing", 5000);
+  step("the service stops: both tabs say that live updates start again later");
   service = startService();
   await until(serviceIsUp, "the service again");
   await fetch(`${base}/api/notes/add`, { method: "POST", body: JSON.stringify({ input: { title: "After", text: "" } }) });
   for (const tab of [a, b]) {
-    await until(async () => (await tab.titles()).includes("After") && !(await tab.text()).includes("cannot be reached"), `${tab.name} listens again`, 6000);
+    await until(async () => (await tab.titles()).includes("After") && !(await tab.text()).includes("Live updates"), `${tab.name} listens again`, 6000);
   }
   step("the service starts again: both tabs listen again and show a note added meanwhile");
 

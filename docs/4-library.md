@@ -5779,7 +5779,7 @@ let who = "<script>alert(1)</script>"
 assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
 ```
 
-A page that does something in the browser is made with `std/page`.
+A page that does something in the browser is made with `std/web/page`.
 
 - `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
 - `Part`, an opaque type. What stands in a `${}` of `html"..."`. Traits: `Eq`, `Debug`.
