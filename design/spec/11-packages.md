@@ -41,14 +41,9 @@
     | `std/compress` | `native` |
     | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
-    | `std/crypto/aead` | `native` |
-    | `std/crypto/agreement` | `native` |
-    | `std/crypto/digest` | `native` |
-    | `std/crypto/key_set` | `native` |
+    | `std/crypto/jwt` | `native` |
     | `std/crypto/keys` | `native` |
-    | `std/crypto/password` | `native` |
-    | `std/crypto/signature` | `native` |
-    | `std/crypto/token` | `native` |
+    | `std/crypto/passwords` | `native` |
     | `std/csv/table` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
@@ -58,7 +53,6 @@
     | `std/files/memory` | `native` |
     | `std/files/trees` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
-    | `std/inspect` | `native` |
     | `std/http/around` | `native` |
     | `std/http/route` | `native` |
     | `std/http/static` | `native` |
@@ -86,6 +80,7 @@
     | `std/oauth/sign_in` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |
+    | `std/observe/inspect` | `native` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/redis` | `native` |

@@ -1,0 +1,165 @@
+/// The type `PrivateKey` of `std/crypto/keys`. Its functions are called with the type or a value
+/// before the dot, as `PrivateKey.new(Ed25519)` and `key.sign(..)`, without another import.
+
+import std/crypto/key with KeyError
+import std/crypto/keys/der
+import std/crypto/keys/kind as kinds with KeyKind, Scheme
+import std/crypto/keys/pem
+import std/crypto/keys/public with PublicKey
+import std/random with Random
+
+extern "intrinsic" {
+  fn crypto_public_key(kind: local String, private: local Array[u8]) -> Option[Array[u8]] does ()
+
+  fn crypto_sign(
+    algorithm: local String,
+    private: local Array[u8],
+    public: local Array[u8],
+    bytes: local Array[u8],
+  ) -> Option[Array[u8]] does ()
+
+  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
+}
+
+/// The secret half of a pair of keys. It never shows itself: its `Debug` has only its kind, it has no
+/// `Encode`, and its memory is overwritten when it is freed.
+/// also: SigningKey, KeyPair
+pub(pkg) opaque type PrivateKey = { bytes: Array[u8], public: PublicKey }
+
+/// The kind, and never the key itself.
+impl Debug for PrivateKey {
+  fn debug(self) -> String {
+    "PrivateKey(${self.public.kind().debug()}, hidden)"
+  }
+}
+
+/// A new random key. Panics for `Rsa`, which only other programs make:
+/// `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` prints one for `from_pem`.
+/// also: generate, random
+pub fn new(kind: KeyKind) -> PrivateKey does Random {
+  let length = match kind {
+    Ed25519 | P256 => 32
+    P384 => 48
+    Rsa => panic("a new RSA key comes from `openssl genpkey -algorithm RSA`, and `PrivateKey.from_pem` reads it")
+  }
+
+  // On the curves of NIST, a few of all numbers are not keys.
+  for _ in 0..100 {
+    if let Some(key) = from_bytes(kind, Random.bytes(length)) { return key }
+  }
+  panic("the handler of `Random` gives no bytes that are a key")
+}
+
+/// What the key was made with.
+pub fn kind(key: local PrivateKey) -> KeyKind { key.public.kind() }
+
+/// The other half of the pair, for those who check signatures.
+pub fn public_key(key: PrivateKey) -> PublicKey { key.public }
+
+/// The signature of `bytes`, which shows that who has the key has seen them. Without `scheme`, it is
+/// `EdDsa` for `Ed25519`, `EcDsaDer` for `P256` and `P384`, and `RsaPkcs1(Sha256)` for `Rsa`, as most
+/// other programs have it. Panics for a scheme of another kind of key, and for one with `Sha1`.
+///
+/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
+/// because bytes that somebody can guess would give the key away.
+pub fn sign(
+  key: local PrivateKey,
+  bytes: local Array[u8],
+  scheme: Option[Scheme] = None,
+) -> Array[u8] does Random {
+  let kind = key.public.kind()
+  let scheme = scheme.unwrap_or(kind.usual())
+  let made = kind.algorithm(scheme).and_then(fn(algorithm) {
+    crypto_sign(algorithm, key.bytes, key.public.to_bytes(), bytes)
+  })
+  match made {
+    Some(signature) => signature
+    None => panic("a key of the kind `${kind.debug()}` does not sign with `${scheme.debug()}`")
+  }
+}
+
+/// The key in a file with `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`, without a password.
+/// also: parse, load
+pub fn from_pem(text: local String) -> PrivateKey does Fail[KeyError] {
+  from_der(pem.read(text, "PRIVATE KEY")?)?
+}
+
+/// The key as a file with `PRIVATE KEY`, which OpenSSL and most others read.
+pub fn to_pem(key: local PrivateKey) -> String {
+  pem.write("PRIVATE KEY", to_der(key))
+}
+
+/// The key in the bytes of such a file: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and
+/// `P384`.
+pub fn from_der(bytes: local Array[u8]) -> PrivateKey does Fail[KeyError] {
+  read(bytes).ok_or(pem.damaged())?
+}
+
+fn read(bytes: local Array[u8]) -> Option[PrivateKey] {
+  let items = der.list_of(bytes)
+  if items.len() < 3 { return None }
+
+  match (items[1].tag, items[2].tag) {
+    // The list with the identifier, and the key as bytes.
+    (48, 4) => {
+      let content = items[2].content
+      match der.identified(items[1].whole) {
+        Some(Rsa) => from_bytes(Rsa, content)
+        Some(P256) => of_curve(P256, content)
+        Some(P384) => of_curve(P384, content)
+        Some(Ed25519) => match der.items_in(content) {
+          [key] if key.tag == der.bytes_tag => from_bytes(Ed25519, key.content)
+          _ => None
+        }
+        None => None
+      }
+    }
+
+    // The key as bytes, and its curve.
+    (4, 160) => {
+      let kind = [KeyKind.P256, P384].find(fn(kind) der.curve(kind) == items[2].content)
+      kind.and_then(fn(kind) of_curve(kind, bytes))
+    }
+
+    // Only numbers.
+    (2, 2) => from_bytes(Rsa, bytes)
+    _ => None
+  }
+}
+
+/// A private key in the form of SEC 1. If it has the public key as well, that must be the right one.
+fn of_curve(kind: KeyKind, bytes: local Array[u8]) -> Option[PrivateKey] {
+  let items = der.list_of(bytes)
+  if items.len() < 2 || items[1].tag != der.bytes_tag { return None }
+  from_bytes(kind, items[1].content).filter(fn(key) {
+    let public = der.item(der.bits_tag, [0].concat(key.public.to_bytes()))
+    items.skip(2).all(fn(given) given.tag != der.public_tag || given.content == public)
+  })
+}
+
+/// The bytes of a file with the key (PKCS#8).
+pub fn to_der(key: local PrivateKey) -> Array[u8] {
+  let kind = key.public.kind()
+  let inside = match kind {
+    Ed25519 => der.item(der.bytes_tag, key.bytes)
+    P256 | P384 => {
+      let public = der.item(der.bits_tag, [0].concat(key.public.to_bytes()))
+      let private = der.number([1]).concat(der.item(der.bytes_tag, key.bytes))
+      der.item(der.list_tag, private.concat(der.item(der.public_tag, public)))
+    }
+    Rsa => crypto_hide(key.bytes)
+  }
+  let start = der.number([0]).concat(der.identifier(kind))
+  der.item(der.list_tag, start.concat(der.item(der.bytes_tag, inside)))
+}
+
+/// A key from its plain bytes: 32 for `Ed25519` and `P256`, 48 for `P384`, and the DER of PKCS#1 for
+/// `Rsa`. `None` if they are not a key of this kind.
+pub fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PrivateKey] {
+  let public = crypto_public_key(kind.name(), bytes)
+  let public = public.and_then(fn(public) PublicKey.from_bytes(kind, public))
+  public.map(fn(public) PrivateKey { bytes: crypto_hide(bytes), public })
+}
+
+/// The plain bytes, as `from_bytes` reads them.
+pub fn to_bytes(key: local PrivateKey) -> Array[u8] { crypto_hide(key.bytes) }

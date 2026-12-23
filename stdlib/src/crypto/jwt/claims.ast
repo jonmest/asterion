@@ -1,0 +1,148 @@
+/// The type `Claims` of `std/crypto/jwt`, and its JSON.
+
+import std/clock with Clock, Duration, Time
+import std/json with Json
+
+/// What a token says.
+pub(pkg) type Claims = {
+  /// Who it is about (`sub`).
+  subject: Option[String],
+
+  /// Who made it (`iss`). `sign` fills it in with the issuer of its key.
+  issuer: Option[String],
+
+  /// Who it is for (`aud`).
+  audience: Array[String],
+
+  /// When it ends (`exp`), in whole seconds.
+  expires: Option[Time],
+
+  /// When it begins (`nbf`).
+  not_before: Option[Time],
+
+  /// When it was made (`iat`).
+  issued: Option[Time],
+
+  /// Its own name (`jti`).
+  id: Option[String],
+
+  /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
+  /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
+  /// a field of its own above, and a name that was there before.
+  more: Array[(String, Json)],
+} deriving (Eq, Debug)
+
+/// Claims about `subject` for the service `audience`, from now until `lives` is over, to change with
+/// `with`. Whoever has the token can use it until then, and can read all of it, so it ends soon and
+/// holds no secret.
+pub fn new(subject: String, audience: String, lives: Duration) -> Claims does Clock {
+  let now = Clock.now()
+  Claims {
+    subject: Some(subject),
+    issuer: None,
+    audience: [audience],
+    expires: Some(now.plus(lives)),
+    not_before: None,
+    issued: Some(now),
+    id: None,
+    more: [],
+  }
+}
+
+/// The names of the claims that have a field of their own.
+let registered: Array[String] = ["sub", "iss", "aud", "exp", "nbf", "iat", "jti"]
+
+/// Claims as JSON.
+pub(pkg) fn written(claims: Claims) -> Json {
+  let mut fields: Array[(String, Json)] = []
+  for (name, value) in [("sub", claims.subject), ("iss", claims.issuer), ("jti", claims.id)] {
+    if let Some(text) = value {
+      fields = fields.push((name, Json.Text(text)))
+    }
+  }
+
+  match claims.audience {
+    [] => ()
+    [one] => { fields = fields.push(("aud", Json.Text(one))) }
+    all => {
+      fields = fields.push(("aud", Json.List(all.map(fn(one) Json.Text(one)))))
+    }
+  }
+
+  let times = [
+    ("exp", claims.expires),
+    ("nbf", claims.not_before),
+    ("iat", claims.issued),
+  ]
+
+  for (name, value) in times {
+    if let Some(time) = value {
+      let millis = time.unix_millis()
+      let seconds = (millis - (millis % 1000 + 1000) % 1000) / 1000
+      fields = fields.push((name, Json.Number(seconds.round_to_f64())))
+    }
+  }
+
+  let mut names = registered
+  for (name, value) in claims.more {
+    if !names.contains(name) {
+      names = names.push(name)
+      fields = fields.push((name, value))
+    }
+  }
+
+  Json.Object(fields)
+}
+
+/// The claims in a JSON object, or `None` if one does not have its form.
+pub(pkg) fn read(object: Json) -> Option[Claims] {
+  attempt { read_all(object)? }.ok()
+}
+
+fn read_all(object: Json) -> Claims does Fail[Unit] {
+  let text = fn(name: String) match json.field(object, name) {
+    Some(Text(text)) => Some(text)
+    Some(_) => Fail.raise(())
+    None => None
+  }
+
+  let time = fn(name: String) match json.field(object, name) {
+    // The largest one is in the year 9999.
+    Some(Number(seconds)) if seconds >= 0.0 && seconds < 253402300800.0 =>
+      Some(Time.from_unix_millis((seconds * 1000.0).floor().try_to_i64().ok_or(())?))
+    Some(_) => Fail.raise(())
+    None => None
+  }
+
+  let audience = match json.field(object, "aud") {
+    Some(Text(one)) => [one]
+    Some(List(all)) => all.map(fn(one) match one {
+      Text(text) => text
+      _ => Fail.raise(())
+    })?
+    Some(_) => Fail.raise(())
+    None => []
+  }
+
+  let more = match object {
+    Object(fields) => fields.filter(fn(field) !registered.contains(field.0))
+    _ => []
+  }
+
+  for (_, value) in more {
+    if let Number(number) = value {
+      if number.abs() >= 9007199254740992.0 { Fail.raise(()) }
+    }
+  }
+
+  Claims {
+    subject: text("sub")?,
+    issuer: text("iss")?,
+    audience,
+    expires: time("exp")?,
+    not_before: time("nbf")?,
+    issued: time("iat")?,
+    id: text("jti")?,
+    more,
+  }
+}

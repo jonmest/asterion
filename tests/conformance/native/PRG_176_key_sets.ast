@@ -1,0 +1,164 @@
+//! Sets of public keys as JSON: the examples of RFC 7517 and RFC 8037, keys that are for something
+//! else, and keys that are written and read again.
+
+import std/clock with Duration, Time
+import std/crypto/encoding with base64_url
+import std/crypto/jwt with Claims, TokenError, TokenKey
+import std/crypto/keys with PrivateKey, PublicKey
+import std/json with Json
+import std/random with Random
+
+fn read(text: String) -> Array[TokenKey] {
+  TokenKey.from_json(json.parse(text).expect("JSON"), "https://a.test")
+}
+
+/// The algorithm and the name of each key, as they are written again.
+fn names(keys: Array[TokenKey]) -> Array[String] {
+  let written = TokenKey.to_json(keys).field("keys").and_then(json.as_list).unwrap_or([])
+  written.map(fn(key) {
+    let text = fn(name: String) key.field(name).and_then(json.as_text)
+    (text("alg").unwrap_or("none"), text("kid")).debug()
+  })
+}
+
+test "the keys of the RFCs, and nothing that does not check a signature" {
+  let set = """
+  {"keys":[
+    {"kty":"EC","crv":"P-256","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",
+     "y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM","use":"enc","kid":"1"},
+    {"kty":"EC","crv":"P-256","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",
+     "y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM","kid":"2"},
+    {"kty":"RSA","n":"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+     "e":"AQAB","alg":"RS256","kid":"2011-04-29"},
+    {"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"},
+    {"kty":"oct","k":"AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ","kid":"secret"},
+    {"kty":"EC","crv":"P-256","x":"AA","y":"AA"},
+    {"kty":"RSA"}, 7
+  ]}
+  """
+
+  assert(names(read(set)) == [
+    "(\"ES256\", Some(\"2\"))",
+    "(\"RS256\", Some(\"2011-04-29\"))",
+    "(\"EdDSA\", None)",
+  ])
+
+  for nothing in ["{}", "[]", "{\"keys\":7}"] {
+    assert(read(nothing).is_empty())
+  }
+}
+
+/// The point of a key of the kind P-256 with more fields.
+fn with_fields(more: String) -> Array[String] {
+  let key = "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4\",\"y\":\"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM\"${more}}"
+  names(read("{\"keys\":[${key}]}"))
+}
+
+test "a key that says it is for something else checks no token" {
+  for more in [
+    "",
+    ",\"use\":\"sig\"",
+    ",\"key_ops\":[\"verify\"]",
+    ",\"key_ops\":[\"sign\",\"verify\"]",
+    ",\"alg\":\"ES256\"",
+  ] {
+    assert(with_fields(more).len() == 1)
+  }
+
+  for more in [
+    ",\"use\":\"enc\"",
+    ",\"use\":7",
+    ",\"key_ops\":[\"encrypt\"]",
+    ",\"key_ops\":[]",
+    ",\"key_ops\":\"verify\"",
+    ",\"alg\":\"ES384\"",
+    ",\"alg\":\"RS256\"",
+    ",\"alg\":\"ECDH-ES\"",
+    ",\"alg\":\"none\"",
+  ] {
+    assert(with_fields(more).is_empty())
+  }
+}
+
+test "a key whose private half can be calculated is none" {
+  // Its remainders by the primes that tell such keys are all 1.
+  let weak = weak_modulus()
+  assert(PublicKey.from_rsa(weak, [1, 0, 1]) == None)
+  assert(PublicKey.from_rsa(weak.set(255, weak[255].wrapping_add(2)), [1, 0, 1]).is_some())
+}
+
+/// A number of 256 bytes that leaves 1 when it is divided by each of the primes.
+fn weak_modulus() -> Array[u8] {
+  // The product of the primes, a times so large that the number is long enough, and 1.
+  let primes = [11, 13, 17, 19, 37, 53, 61, 71, 73, 79, 97, 103, 107, 109, 127, 151, 157]
+  let mut bytes: Array[u8] = [200].concat(Array.repeat(0, 235))
+  for prime in primes { bytes = times(bytes, prime) }
+  let bytes = bytes.skip(bytes.position(fn(byte) byte != 0).unwrap_or(0))
+  bytes.concat(Array.repeat(0, 256 - bytes.len())).set(255, 1)
+}
+
+/// A number in bytes, the first one first, times a small one.
+fn times(bytes: Array[u8], factor: u32) -> Array[u8] {
+  let mut left: u32 = 0
+  let mut result: Array[u8] = []
+  for byte in bytes.reverse() {
+    left += byte.to_u32() * factor
+    result = result.push((left % 256).try_to_u8().unwrap_or(0))
+    left /= 256
+  }
+  while left > 0 {
+    result = result.push((left % 256).try_to_u8().unwrap_or(0))
+    left /= 256
+  }
+  result.reverse()
+}
+
+/// Keys whose bytes count up, at a second after the start of 1970.
+fn counted[T](body: fn() -> T does Random) -> T {
+  let mut next: u8 = 0
+  handle body() {
+    Random.bytes(count) => {
+      let mut bytes: Array[u8] = []
+      while bytes.len() < count {
+        next = next.wrapping_add(1)
+        bytes = bytes.push(next)
+      }
+      resume(bytes)
+    }
+  }
+}
+
+test "a key that is written and read checks what its other half signs, for its own issuer" {
+  counted {
+    for private in [PrivateKey.new(Ed25519), PrivateKey.new(P256), PrivateKey.new(P384)] {
+      let signer = TokenKey.signing(private, "https://a.test", id: Some("one"))
+      let set = TokenKey.to_json([signer])
+      assert(names([signer]).len() == 1 && !set.to_text().contains("\"d\""))
+
+      let check = fn(issuer: String) -> Result[Claims, TokenError] {
+        clock.at(Time.from_unix_millis(1000)) {
+          let token = jwt.sign(Claims.new("7", "shop", Duration.seconds(9)), signer)
+          jwt.check(token, TokenKey.from_json(set, issuer), "shop")
+        }
+      }
+      assert(check("https://a.test").is_ok())
+      assert(check("https://b.test") == Err(WrongIssuer))
+    }
+  }
+}
+
+test "a secret that both sides have is not published" {
+  let key = TokenKey.shared("a secret with thirty-two letters".to_bytes(), "https://a.test")?
+  assert(TokenKey.to_json([key]).to_text() == "{\"keys\":[]}")
+}
+
+test "an RSA key keeps its numbers, and an algorithm of its own" {
+  let modulus = [200].concat("7".repeat(255).to_bytes())
+  let key = PublicKey.from_rsa(modulus, [1, 0, 1]).expect("a key")
+  let set = TokenKey.to_json([TokenKey.checking(key, "https://a.test")])
+  assert(set.to_text().contains("\"n\":\"${base64_url(modulus)}\",\"e\":\"AQAB\""))
+
+  let text = set.to_text().replace("RS256", "PS384")
+  assert(names(read(text)) == ["(\"PS384\", None)"])
+  assert(names(read(text.replace("PS384", "RS1"))) == [])
+}

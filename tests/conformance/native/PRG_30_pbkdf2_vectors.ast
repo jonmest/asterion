@@ -2,9 +2,9 @@
 //! the password, the salt, the rounds, the length of the key, and the key.
 
 import std/async
-import std/crypto with from_hex
-import std/crypto/digest with Hash
-import std/crypto/password
+import std/crypto with Hash
+import std/crypto/encoding with from_hex
+import std/crypto/passwords with PasswordMethod
 
 test "PBKDF2 makes the keys of Project Wycheproof" {
   for row in rows() {
@@ -13,15 +13,15 @@ test "PBKDF2 makes the keys of Project Wycheproof" {
       _ => panic("a row has the wrong length")
     }
 
-    let method = password.Method.Pbkdf2 {
+    let method = PasswordMethod.Pbkdf2 {
       hash: hash(name),
       rounds: u32.parse(rounds).unwrap_or(0),
     }
 
     let text = String.from_bytes(bytes(secret)).unwrap_or("")
     let length = usize.parse(length).unwrap_or(0)
-    let made = async.simulate { password.key(text, bytes(salt), method, length) }
-    assert(made == Some(bytes(key)))
+    let made = async.simulate { passwords.key(text, bytes(salt), length, method: Some(method)) }
+    assert(made == bytes(key))
   }
 }
 

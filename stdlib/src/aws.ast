@@ -2,7 +2,8 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/crypto/digest with hex, hmac_sha256, sha256
+import std/crypto with digest, hmac
+import std/crypto/encoding with hex
 import std/env with Env
 import std/http with Http, Request
 import std/json with Json
@@ -324,7 +325,7 @@ pub fn sign(
   service: local String,
   time: Time,
 ) -> Request {
-  let body = hex(sha256(request.body))
+  let body = hex(digest(Sha256, request.body))
   let dated = request.without_redirects().with_header("x-amz-date", moment(time))
 
   let dated = match keys.session {
@@ -376,7 +377,7 @@ pub fn sign_url(
 
   let mark = if request.url.contains("?") { "&" } else { "?" }
   let url = "${request.url}${mark}${query}"
-  let body = if service == "s3" { "UNSIGNED-PAYLOAD" } else { hex(sha256([])) }
+  let body = if service == "s3" { "UNSIGNED-PAYLOAD" } else { hex(digest(Sha256, [])) }
   let (_, signature) = signature({ request with url: url }, keys, place, service, time, body)
   "${url}&X-Amz-Signature=${signature}"
 }
@@ -428,11 +429,11 @@ fn signature(
 
   let (path, query) = path_and_query(request.url, service)
   let whole = "${request.method}\n${path}\n${query}\n${lines}\n${names}\n${body}"
-  let text = "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex(sha256(whole.to_bytes()))}"
+  let text = "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex(digest(Sha256, whole.to_bytes()))}"
   let steps = scope.split("/").push(text)
 
   let signature = steps.fold("AWS4${keys.secret}".to_bytes(), fn(key, step) {
-    hmac_sha256(key, step.to_bytes())
+    hmac(Sha256, key, step.to_bytes())
   })
 
   (names, hex(signature))

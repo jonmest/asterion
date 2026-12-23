@@ -25,14 +25,15 @@
 /// ```
 
 import std/clock with Clock, Duration, Time
-import std/crypto with Key, base64_url, from_base64_url
+import std/crypto with Key, digest, hmac, is_same
+import std/crypto/encoding with base64_url, from_base64_url, hex
 import std/http with Cookie, Header, Refusal, Request, Response, SameSite
 import std/json with Decode, Encode
 import std/random with Random
 
 /// How sessions are kept. `settings` makes one, to change with `with`.
 pub type Settings = {
-  /// The secret of the service, as `crypto.key_from_text` reads it.
+  /// The secret of the service, as `Key.parse` reads it.
   key: Key,
 
   /// Keys that were used before, whose sessions still count.
@@ -228,26 +229,26 @@ pub fn stored[T: Encode + Decode, E](
       let found = if cookie.byte_len() > 100 {
         None
       } else {
-        SessionStore.find(digest(cookie))
+        SessionStore.find(name_of(cookie))
       }
       resume(found.map(fn(record) Inside { id: cookie, record }))
     }
 
     Place.write({ id, record }, change) => {
       match change {
-        Started => SessionStore.add(digest(id), record)
-        Changed => SessionStore.change(digest(id), record.value)
-        Used => SessionStore.renew(digest(id), record.used, record.ends)
+        Started => SessionStore.add(name_of(id), record)
+        Changed => SessionStore.change(name_of(id), record.value)
+        Used => SessionStore.renew(name_of(id), record.used, record.ends)
       }
       resume(id)
     }
 
-    Place.delete(id) => resume(SessionStore.delete(digest(id)))
+    Place.delete(id) => resume(SessionStore.delete(name_of(id)))
   }
 }
 
-fn digest(id: String) -> String {
-  crypto.hex(crypto.sha256(id.to_bytes()))
+fn name_of(id: String) -> String {
+  hex(digest(Sha256, id.to_bytes()))
 }
 
 fn cookie_name(settings: Settings) -> String {
@@ -313,7 +314,7 @@ fn run[T: Encode + Decode, E](
   let visitor_name = "${name}-visitor"
   let mut visitor = request.cookie(visitor_name).filter(fn(id) id.byte_len() == 43)
   let mut new_visitor: Option[Cookie] = None
-  let form_key = settings.key.derive("std/session form").key_to_bytes()
+  let form_key = settings.key.derive("std/session form").to_bytes()
 
   let answer = fn() handle body() {
     Session.current() => resume(session.and_then(fn(inside) signed_in(inside)))
@@ -365,7 +366,7 @@ fn run[T: Encode + Decode, E](
       let bytes = from_base64_url(text).unwrap_or([])
       let mask = bytes.take(16)
       resume(match session.map(fn(inside) inside.id).or(visitor) {
-        Some(id) => crypto.is_same(bytes.skip(16), mark(form_key, mask, id))
+        Some(id) => is_same(bytes.skip(16), mark(form_key, mask, id))
         None => false
       })
     }
@@ -406,11 +407,11 @@ fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
 fn signed_in[T: Decode](inside: Inside) -> Option[SignedIn[T]] {
   let { person, value, started, .. } = inside.record
   let read = json.decode_text(value).ok()
-  read.map(fn(value) SignedIn { person, value, started, id: digest(inside.id) })
+  read.map(fn(value) SignedIn { person, value, started, id: name_of(inside.id) })
 }
 
 fn mark(key: Array[u8], mask: Array[u8], id: String) -> Array[u8] {
-  crypto.hmac_sha256(key, mask.concat(id.to_bytes()))
+  hmac(Sha256, key, mask.concat(id.to_bytes()))
 }
 
 /// Runs `body` with a store of at most `most` sessions in memory. When it is full, the one that ends

@@ -1,0 +1,136 @@
+/// Sets of public keys as JSON (RFC 7517), as those who sign tokens publish them.
+
+import std/crypto/encoding with base64_url, from_base64_url
+import std/crypto/keys/kind with KeyKind, Scheme
+import std/crypto/keys/public with PublicKey
+import std/json with Json
+
+/// The most keys that `read` takes from a set.
+let most_keys: usize = 100
+
+/// A key of a set. `scheme` is there for RSA only, because every other kind has one.
+pub(pkg) type SetKey = {
+  key: PublicKey,
+  id: Option[String],
+  issuer: Option[String],
+  scheme: Option[Scheme],
+}
+
+/// The keys of a set that check signatures.
+pub(pkg) fn read(set: Json) -> Array[SetKey] {
+  let Some(List(keys)) = json.field(set, "keys") else { return [] }
+  keys.take(most_keys).filter_map(read_one)
+}
+
+fn text(key: Json, name: String) -> Option[String] {
+  match json.field(key, name) {
+    Some(Text(text)) => Some(text)
+    _ => None
+  }
+}
+
+fn read_one(key: Json) -> Option[SetKey] {
+  if !is_for_checking(key) { return None }
+  let public = public_key(key).unwrap_or(None)
+  let public = match public {
+    Some(public) => public
+    None => return None
+  }
+
+  let name = text(key, "alg")
+  let scheme = match (public.kind(), name) {
+    (Rsa, name) => match rsa_scheme(name.unwrap_or("RS256")) {
+      None => return None
+      scheme => scheme
+    }
+    // `Ed25519` is the name of RFC 9864 for the same algorithm.
+    (Ed25519, None | Some("EdDSA") | Some("Ed25519")) => None
+    (P256, None | Some("ES256")) => None
+    (P384, None | Some("ES384")) => None
+    _ => return None
+  }
+
+  // An issuer with a part to fill in, as `{tenantid}`, says nothing of one issuer.
+  let issuer = text(key, "issuer").filter(fn(issuer) !issuer.contains("{"))
+  Some(SetKey { key: public, id: text(key, "kid"), issuer, scheme })
+}
+
+/// Whether nothing in the key says that it is for something else than checking signatures.
+fn is_for_checking(key: Json) -> Bool {
+  let is_for_signatures = match json.field(key, "use") {
+    None => true
+    Some(name) => name == Json.Text("sig")
+  }
+  let can_verify = match json.field(key, "key_ops") {
+    None => true
+    Some(List(uses)) => uses.contains(Json.Text("verify"))
+    Some(_) => false
+  }
+  is_for_signatures && can_verify
+}
+
+fn rsa_scheme(name: String) -> Option[Scheme] {
+  match name {
+    "RS256" => Some(RsaPkcs1(Sha256))
+    "RS384" => Some(RsaPkcs1(Sha384))
+    "RS512" => Some(RsaPkcs1(Sha512))
+    "PS256" => Some(RsaPss(Sha256))
+    "PS384" => Some(RsaPss(Sha384))
+    "PS512" => Some(RsaPss(Sha512))
+    _ => None
+  }
+}
+
+fn public_key(key: Json) -> Option[PublicKey] does Fail[Unit] {
+  let bytes = fn(name: String) {
+    text(key, name).and_then(fn(text) from_base64_url(text)).ok_or(())?
+  }
+
+  let point = fn(kind: KeyKind) {
+    let start: Array[u8] = [4]
+    PublicKey.from_bytes(kind, start.concat(bytes("x")?).concat(bytes("y")?))
+  }
+
+  match (text(key, "kty").unwrap_or(""), text(key, "crv").unwrap_or("")) {
+    ("RSA", _) => PublicKey.from_rsa(bytes("n")?, bytes("e")?)
+    ("EC", "P-256") => point(P256)?
+    ("EC", "P-384") => point(P384)?
+    ("OKP", "Ed25519") => PublicKey.from_bytes(Ed25519, bytes("x")?)
+    _ => None
+  }
+}
+
+/// A set of these keys, each with the name of its algorithm.
+pub(pkg) fn write(keys: Array[(String, SetKey)]) -> Json {
+  Json.Object([("keys", Json.List(keys.map(fn(key) write_one(key.0, key.1))))])
+}
+
+fn write_one(algorithm: String, found: SetKey) -> Json {
+  let key = found.key
+  let (kind, numbers) = match key.kind() {
+    Ed25519 => ("OKP", [("crv", "Ed25519"), ("x", base64_url(key.to_bytes()))])
+    P256 => ("EC", point_of("P-256", key))
+    P384 => ("EC", point_of("P-384", key))
+    Rsa => {
+      let (modulus, exponent) = key.rsa_numbers().expect("an RSA key has two numbers")
+      ("RSA", [("n", base64_url(modulus)), ("e", base64_url(exponent))])
+    }
+  }
+
+  let about = [("kty", kind), ("use", "sig"), ("alg", algorithm)]
+  let id = match found.id {
+    Some(id) => [("kid", id)]
+    None => []
+  }
+  Json.Object(about.concat(id).concat(numbers).map(fn(field) (field.0, Json.Text(field.1))))
+}
+
+fn point_of(curve: String, key: PublicKey) -> Array[(String, String)] {
+  let point = key.to_bytes().skip(1)
+  let half = point.len() / 2
+  [
+    ("crv", curve),
+    ("x", base64_url(point.take(half))),
+    ("y", base64_url(point.skip(half))),
+  ]
+}

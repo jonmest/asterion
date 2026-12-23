@@ -1,0 +1,104 @@
+/// What all kinds of metrics have in common, and the effect that changes them.
+
+/// What is measured, as Prometheus describes it.
+pub(pkg) opaque type Metric = {
+  name: String,
+  help: String,
+  labels: Array[String],
+  kind: MetricKind,
+} deriving (Eq)
+
+pub(pkg) type MetricKind =
+  | Counting
+  | Measuring
+  /// With the upper ends of the ranges, in order.
+  | Sorting(Array[f64])
+  deriving (Eq)
+
+/// A change of a number.
+pub(pkg) type MetricChange =
+  /// The number is this much larger, or smaller if it is negative.
+  | Added(f64)
+  /// The number is this one now.
+  | Set(f64)
+  /// A histogram has one value more.
+  | Observed(f64)
+  deriving (Eq, Debug)
+
+/// The numbers of a program, wherever its handler keeps them.
+/// also: Registry, Meter
+pub(pkg) effect Metrics {
+  /// Changes the number of `metric` that has these values as its labels. `counter.count()` and the
+  /// functions like it call it.
+  fn change(metric: Metric, labels: Array[String], change: MetricChange) -> Unit
+
+  /// All numbers so far in the text format of Prometheus, for `GET /metrics`. A number is there from
+  /// its first change on, so one that should be there as 0 is counted once with `by: 0.0`.
+  fn text() -> String
+}
+
+/// The name of a metric.
+pub fn name(metric: local Metric) -> String { metric.name }
+
+/// What it says about itself.
+pub(pkg) fn help(metric: local Metric) -> String { metric.help }
+
+/// The names of its labels.
+pub fn labels(metric: local Metric) -> Array[String] { metric.labels.skip(0) }
+
+pub(pkg) fn kind(metric: local Metric) -> MetricKind { metric.kind }
+
+/// The ends of names that Prometheus gives a meaning. A counter ends with the first one, and nothing
+/// else with any of them, because a histogram `size` has the numbers `size_count` and `size_sum`.
+let taken: Array[String] = ["_total", "_count", "_sum", "_bucket", "_info", "_created"]
+
+/// A metric, or a panic if Prometheus would not take its names.
+pub(pkg) fn described(
+  name: String,
+  help: String,
+  labels: Array[String],
+  kind: MetricKind,
+) -> Metric {
+  for name in [name].concat(labels) {
+    if !is_name(name) {
+      panic("`${name}` cannot name a metric or a label: that takes letters of English, digits, and `_`")
+    }
+  }
+
+  if kind == Counting && !name.ends_with("_total") {
+    panic("`${name}` is a counter, so its name ends with `_total`")
+  }
+  if kind != Counting && taken.any(fn(end) name.ends_with(end)) {
+    panic("`${name}` is no counter, so its name cannot end like this: Prometheus takes it for a part of another metric")
+  }
+
+  for label in labels {
+    if label.starts_with("__") || label == "le" || label == "quantile" {
+      panic("`${name}` cannot have the label `${label}`, which Prometheus uses itself")
+    }
+  }
+
+  Metric { name, help, labels, kind }
+}
+
+fn is_name(name: String) -> Bool {
+  let fits = fn(character: Char) {
+    character.is_ascii_letter() || character.is_digit() || character == '_'
+  }
+  match name.chars().first() {
+    Some(first) => !first.is_digit() && name.chars().all(fits)
+    None => false
+  }
+}
+
+/// Changes a metric, or panics if the number of labels is wrong.
+pub(pkg) fn changed(
+  metric: Metric,
+  labels: Array[String],
+  change: MetricChange,
+) -> Unit does Metrics {
+  if labels.len() != metric.labels.len() {
+    panic("`${metric.name}` has ${metric.labels.len()} labels and was given ${labels.len()} values")
+  }
+  Metrics.change(metric, labels, change)
+}

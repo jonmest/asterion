@@ -1,7 +1,6 @@
-/// Digests of bytes with an algorithm that the program chooses, and the same with a secret key
-/// (HMAC), at once or in parts.
+/// Digests of bytes, at once and in parts, the same with a secret (HMAC), and comparing them.
 
-import std/crypto/encoding
+import std/core/stream with Stream
 
 extern "intrinsic" {
   fn crypto_digest(algorithm: local String, bytes: local Array[u8]) -> Array[u8] does ()
@@ -12,18 +11,14 @@ extern "intrinsic" {
     bytes: local Array[u8],
   ) -> Array[u8] does ()
 
-  fn crypto_digest_start(
-    algorithm: local String,
-    key: local Array[u8],
-    has_key: Bool,
-  ) -> Held does ()
-
+  fn crypto_digest_start(algorithm: local String) -> Held does ()
   fn crypto_digest_add(digest: local Held, bytes: local Array[u8]) -> Held does ()
   fn crypto_digest_end(digest: local Held) -> Array[u8] does ()
+  fn crypto_same(bytes: local Array[u8], others: local Array[u8]) -> Bool does ()
 }
 
-/// An algorithm for digests.
-pub type Hash =
+/// What makes a digest.
+pub(pkg) type Hash =
   /// 32 bytes. The usual one.
   | Sha256
   /// 48 bytes.
@@ -36,7 +31,7 @@ pub type Hash =
   deriving (Eq, Debug)
 
 /// Its name, such as `sha256`.
-pub fn name(hash: Hash) -> String {
+pub(pkg) fn name(hash: Hash) -> String {
   match hash {
     Sha256 => "sha256"
     Sha384 => "sha384"
@@ -46,7 +41,7 @@ pub fn name(hash: Hash) -> String {
 }
 
 /// How many bytes its digests have.
-pub fn length(hash: Hash) -> usize {
+pub(pkg) fn length(hash: Hash) -> usize {
   match hash {
     Sha256 => 32
     Sha384 => 48
@@ -55,59 +50,52 @@ pub fn length(hash: Hash) -> usize {
   }
 }
 
-/// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
-pub fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8] {
+/// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
+/// it is not for passwords, which `std/crypto/passwords` is for.
+/// also: sha256, sha512, sha1, checksum
+pub(pkg) fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8] {
   crypto_digest(name(hash), bytes)
 }
 
-/// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
-/// make it. Compare it with `is_same`.
-pub fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
+/// The digest of bytes that come in parts, such as those of a large file, of which only one part is
+/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
+pub(pkg) fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E {
+  let mut unfinished = start(hash)
+  for part in bytes { unfinished = add(unfinished, part) }
+  finish(unfinished)
+}
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length: a digest that only who has
+/// the key can make, as for the signature of a webhook. Compare it with `is_same`.
+/// also: hmac_sha256, mac
+pub(pkg) fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
   crypto_hmac(name(hash), key, bytes)
+}
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret. It can say how long the secret is.
+/// also: constant_time_eq, timing_safe_equal, compare_digest
+pub(pkg) fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool {
+  crypto_same(bytes, others)
 }
 
 /// What the runtime library has of a digest.
 type Held = { number: i32 }
 
-/// A digest whose bytes come in parts, such as those of a large file.
-pub opaque type Unfinished = { held: Held }
+/// A digest whose bytes come in parts, for the modules of the library that get them by calls.
+pub(pkg) opaque type Unfinished = { held: Held }
 
 /// A digest without bytes, for `add` and then `finish`.
-pub fn start(hash: Hash) -> Unfinished {
-  Unfinished { held: crypto_digest_start(name(hash), [], false) }
+pub(pkg) fn start(hash: Hash) -> Unfinished {
+  Unfinished { held: crypto_digest_start(name(hash)) }
 }
 
-/// The same for the HMAC with the secret `key`.
-pub fn start_hmac(hash: Hash, key: local Array[u8]) -> Unfinished {
-  Unfinished { held: crypto_digest_start(name(hash), key, true) }
-}
-
-/// The digest with more bytes. `digest` stays as it is, so one start can have several ends.
-pub fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished {
+/// The digest with more bytes. `digest` stays as it is.
+pub(pkg) fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished {
   Unfinished { held: crypto_digest_add(digest.held, bytes) }
 }
 
 /// The digest of all the bytes, the same as if they had come at once.
-pub fn finish(digest: local Unfinished) -> Array[u8] {
+pub(pkg) fn finish(digest: local Unfinished) -> Array[u8] {
   crypto_digest_end(digest.held)
 }
-
-/// The 32 bytes that SHA-256 makes of `bytes`.
-pub fn sha256(bytes: local Array[u8]) -> Array[u8] {
-  of(Sha256, bytes)
-}
-
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
-/// webhook. Compare them with `is_same`.
-pub fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
-  hmac(Sha256, key, bytes)
-}
-
-/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
-/// about the first ones.
-pub fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool {
-  encoding.is_same(digest, other)
-}
-
-/// Bytes as hexadecimal digits in small letters, two for each.
-pub fn hex(bytes: local Array[u8]) -> String { encoding.hex(bytes) }

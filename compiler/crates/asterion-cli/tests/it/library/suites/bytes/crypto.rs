@@ -13,11 +13,9 @@ const MOST_ROUNDS: u64 = 100_000;
 
 fn suite() -> Suite {
     let mut cases = Vec::new();
-    for file in ["aes_gcm", "chacha20_poly1305"] {
-        each(file, |name, group, test| {
-            cases.extend(hidden(name, group, test));
-        });
-    }
+    each("aes_gcm", |name, group, test| {
+        cases.extend(hidden(name, group, test));
+    });
     for (file, scheme) in [
         ("ecdsa_secp256r1_sha256_p1363", "p256"),
         ("ecdsa_secp384r1_sha384_p1363", "p384"),
@@ -37,24 +35,6 @@ fn suite() -> Suite {
     each("hmac_sha256", |name, group, test| {
         cases.push(tag(name, group, test));
     });
-    each("hkdf_sha256", |name, _, test| {
-        let size = number(test, "size").to_string().into_bytes();
-        let fields = [
-            bytes(test, "ikm"),
-            bytes(test, "salt"),
-            bytes(test, "info"),
-            size,
-        ];
-        cases.push(case(name, "hkdf", &fields, right(test, text(test, "okm"))));
-    });
-    for (file, kind) in [("x25519", "x25519"), ("ecdh_secp256r1_ecpoint", "p256")] {
-        each(file, |name, _, test| {
-            let private = of_length(bytes(test, "private"), 32);
-            let fields = [private, bytes(test, "public")];
-            let right = right(test, text(test, "shared"));
-            cases.push(case(name, &format!("agree {kind}"), &fields, right));
-        });
-    }
     each("pbkdf2_hmacsha256", |name, _, test| {
         cases.extend(slow_key(name, test));
     });
@@ -94,20 +74,6 @@ fn bytes(value: &Value, name: &str) -> Vec<u8> {
         .collect()
 }
 
-/// A number as this many bytes: the suite has some with a zero in front, or without one.
-fn of_length(bytes: Vec<u8>, length: usize) -> Vec<u8> {
-    let start = bytes
-        .iter()
-        .position(|byte| *byte != 0)
-        .unwrap_or(bytes.len());
-    if bytes.len() == length {
-        return bytes;
-    }
-    let mut all = vec![0; length.saturating_sub(bytes.len() - start)];
-    all.extend(&bytes[start..]);
-    all
-}
-
 /// `acceptable` is what the suite leaves to each library.
 fn right(test: &Value, text_if_valid: &str) -> Right {
     match text(test, "result") {
@@ -125,20 +91,15 @@ fn case(name: &str, operation: &str, fields: &[Vec<u8>], right: Right) -> Case {
     }
 }
 
-/// Bytes that are hidden and opened again.
+/// Bytes that are hidden and opened again, as far as a `Key` does it: with 32 bytes, a nonce of 12,
+/// and a text that is bound. The tests of the runtime library have all cases for keys of 32 bytes.
 fn hidden(name: &str, group: &Value, test: &Value) -> Vec<Case> {
-    let kind = match (name.starts_with("aes"), number(group, "keySize")) {
-        (true, 128) => "AES-128",
-        (true, 256) => "AES-256",
-        (true, _) => return Vec::new(),
-        (false, _) => "ChaCha",
-    };
-    let name = match number(group, "ivSize") {
-        96 => name.to_owned(),
-        size => format!("{name}, nonce of {size} bits"),
-    };
-    let first = [bytes(test, "key"), bytes(test, "iv"), bytes(test, "aad")];
-    let made = format!("{}{}", text(test, "ct"), text(test, "tag"));
+    let bound = bytes(test, "aad");
+    let sizes = (number(group, "keySize"), number(group, "ivSize"));
+    if sizes != (256, 96) || str::from_utf8(&bound).is_err() {
+        return Vec::new();
+    }
+    let first = [bytes(test, "key"), bytes(test, "iv"), bound];
     let or_none = |digits: &str| {
         if digits.is_empty() {
             "-".to_owned()
@@ -149,21 +110,11 @@ fn hidden(name: &str, group: &Value, test: &Value) -> Vec<Case> {
     let whole = [bytes(test, "ct"), bytes(test, "tag")].concat();
     let opened = right(test, &or_none(text(test, "msg")));
     let open = [first.as_slice(), &[whole]].concat();
-    let mut cases = vec![case(
-        &format!("{name}, open"),
-        &format!("open {kind}"),
-        &open,
-        opened,
-    )];
+    let mut cases = vec![case(&format!("{name}, open"), "open", &open, opened)];
     if text(test, "result") == "valid" {
         let seal = [first.as_slice(), &[bytes(test, "msg")]].concat();
-        let made = Right::Text(or_none(&made));
-        cases.push(case(
-            &format!("{name}, seal"),
-            &format!("seal {kind}"),
-            &seal,
-            made,
-        ));
+        let made = format!("{}{}", text(test, "ct"), text(test, "tag"));
+        cases.push(case(&format!("{name}, seal"), "seal", &seal, Right::Text(made)));
     }
     cases
 }

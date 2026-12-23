@@ -1,23 +1,20 @@
-//! Spans of a program: how they belong together, how they reach another service, and what is sent
-//! to a collector. The tests play the collector.
+//! Spans of a program: how they belong together, and how a place in a trace is written.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
-import std/http with Http, HttpError, Request, Response
-import std/log with Entry, Log
-import std/random with Random
-import std/trace with Span, Trace
+import std/clock with Duration, Time
+import std/observe/log with Field
+import std/observe/trace with Span, SpanContext, Trace
 
 fn work() -> i32 does Trace {
-  with trace.span("work", [log.field("item", "tea")])
-  let count = trace.span("count", []) { 2 }
-  trace.span("send", []) { count + 1 }
+  with trace.span("work", fields: [Field.new("item", "tea")])
+  let count = trace.span("count") { 2 }
+  trace.span("send", kind: Producer) { count + 1 }
 }
 
 fn shape(span: Span) -> (String, String, Option[String]) {
   (
     span.name,
-    span.place.span.skip(14),
+    span.context.span.skip(14),
     span.parent.map(fn(parent) parent.skip(14)),
   )
 }
@@ -31,16 +28,17 @@ test "a span belongs to the one around it, and all to one trace" {
     ("work", "01", None),
   ]
   assert(spans.map(shape) == expected)
-  assert(spans.all(fn(span) span.place.trace == spans[0].place.trace && !span.has_failed))
-  assert(spans[2].fields == [log.field("item", "tea")])
+  assert(spans.all(fn(span) span.context.trace == spans[0].context.trace && !span.has_failed))
+  assert(spans[2].fields == [Field.new("item", "tea")])
+  assert(spans.map(fn(span) span.kind) == [Internal, Producer, Internal])
 }
 
 test "a span that a failure leaves has failed, and tasks belong to the span around them" {
   let (result, spans) = async.simulate {
     trace.collected {
-      trace.span("all", []) {
+      trace.span("all") {
         with scope = async.scope
-        let task = scope.spawn { trace.span("task", []) { Async.sleep(Duration.seconds(1)) } }
+        let task = scope.spawn { trace.span("task") { Async.sleep(Duration.seconds(1)) } }
         task.wait()
         if spans_fail() { Fail.raise("no disk") }
       }
@@ -54,193 +52,67 @@ test "a span that a failure leaves has failed, and tasks belong to the span arou
 
 fn spans_fail() -> Bool { true }
 
-/// Answers requests of the program, and gives those that it sent with its result.
-fn against[T, E](
-  answer: fn(Request) -> Result[u16, HttpError] does E,
-  body: fn() -> T does (Http, E),
-) -> (T, Array[Request]) does E {
-  let mut asked: Array[Request] = []
-  let result = handle body() {
-    Http.open(request) => {
-      asked = asked.push(request)
-      resume(answer(request).map(fn(status) http.stream(1, status, [])))
-    }
-    Http.read(_, _) => resume(Ok([]))
-    Http.close(_) => resume(())
-  }
-  (result, asked)
+test "code can ask where it is, and nobody has to keep the spans" {
+  let place = fn() trace.span("work") { Trace.current().map(fn(context) context.span.skip(14)) }
+  assert(trace.collected(place).0 == Some("01"))
+  assert(trace.ignored(place) == None)
 }
 
-let caller: String = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-
-/// A service that asks another one for each request.
-fn service(request: Request) -> Response does Trace, Http {
-  with trace.request(request)
-  with trace.passed_on
-  let answer = http.get("http://stock/left")
-  http.response(if answer.is_ok() { 200 } else { 503 }, "")
-}
-
-fn asking(header: String) -> Request {
-  http.request(Get, "/orders/7?key=abc").with_header("traceparent", header)
-}
-
-test "the trace of the caller goes on through a service to the next one" {
-  let ((_, asked), spans) = trace.collected {
-    against(fn(_) Ok(200), fn() service(asking(caller)))
-  }
-  let span = spans[0]
-  assert(spans.len() == 1 && span.name == "GET /orders/7" && span.kind == Server)
-  assert(span.place.trace == "4bf92f3577b34da6a3ce929d0e0e4736")
-  assert(span.parent == Some("00f067aa0ba902b7"))
-  assert(span.fields.last() == Some(log.field("http.response.status_code", 200)))
-  let passed = "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000001-01"
-  assert(http.header(asked[0], "traceparent") == Some(passed))
-}
-
-test "a header that has another form starts a new trace" {
-  for header in [
-    "",
-    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7",
-    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-02",
-    "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-    "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01",
-    "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
-  ] {
-    let (_, spans) = trace.collected { against(fn(_) Ok(200), fn() service(asking(header))) }
-    assert(spans[0].parent == None)
-  }
-}
-
-test "a program that keeps no spans still passes the trace of its caller on" {
-  let (_, asked) = trace.ignored { against(fn(_) Ok(200), fn() service(asking(caller))) }
-  assert(http.header(asked[0], "traceparent") == Some(caller))
-  let (_, asked) = trace.ignored {
-    against(fn(_) Ok(200), fn() service(http.request(Get, "/")))
-  }
-  assert(http.header(asked[0], "traceparent") == None)
-}
-
-/// Runs `body` with a clock that goes a millisecond on at each look, and with random bytes that
-/// are all 7.
-fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
-  let mut looks: i64 = 0
-  with async.simulate
-
+/// A handler that keeps no trace, as one that sends only a part of them.
+fn dropped[T, E](body: fn() -> T does (Trace, E)) -> T does E {
+  let context = SpanContext.parse("00-${"a".repeat(32)}-${"b".repeat(16)}-00").expect("a place")
   handle body() {
-    Clock.now() => {
-      looks = looks + 1
-      resume(Time.from_unix_millis(1766000000000 + looks))
-    }
-    Clock.elapsed_nanos() => resume(0)
-    Random.bytes(count) => {
-      let mut bytes: Array[u8] = []
-      for _ in 0..count { bytes = bytes.push(7) }
-      resume(bytes)
-    }
+    Trace.current() => resume(None)
+    Trace.begin(None) => resume(Some((context, Time.from_unix_millis(0), 0)))
+    Trace.begin(Some(_)) => resume(None)
+    Trace.end(_) => panic("nobody keeps this span")
   }
 }
 
-fn url() -> String { "http://127.0.0.1:4318/v1/traces" }
-
-/// The texts of what `body` sent to a collector that gives these answers, and its log.
-fn sent(
-  answer: fn(Request) -> Result[u16, HttpError] does (Async, Clock, Random, Log),
-  body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
-) -> (Array[String], Array[Entry]) {
-  let (((), asked), entries) = simulated {
-    log.collected { against(answer) { trace.sent_to(url(), "orders", body) } }
-  }
-  assert(asked.all(fn(request) request.method == Post && request.url == url()))
-  (
-    asked.map(fn(request) String.from_bytes(request.body).unwrap_or("")),
-    entries,
-  )
+test "the spans of a trace that is not kept go to nobody, and its place says so" {
+  let found = dropped { trace.span("a") { trace.span("b") { Trace.current() } } }
+  assert(found.map(fn(context) context.is_kept) == Some(false))
 }
 
-test "spans are sent as OTLP in JSON" {
-  let (texts, entries) = sent(fn(_) Ok(200)) {
-    let fields = [
-      log.field("item", "tea"),
-      log.field("count", 2),
-      log.field("share", 0.5),
-    ]
-    let _ = trace.span("place", fields.push(log.field("tags", ["a", "b"]))) { Fail.raise(1) }
+let trace_id: String = "4bf92f3577b34da6a3ce929d0e0e4736"
+
+let span_id: String = "00f067aa0ba902b7"
+
+test "a place is read and written as W3C Trace Context has it" {
+  let text = "00-${trace_id}-${span_id}-01"
+  let context = SpanContext.parse(text, state: "congo=t61rcWkgMzE").expect("a place")
+  let expected = SpanContext {
+    trace: trace_id,
+    span: span_id,
+    is_kept: true,
+    state: "congo=t61rcWkgMzE",
   }
+  assert(context == expected && context.to_text() == text)
 
-  let attributes = [
-    "{\"key\":\"item\",\"value\":{\"stringValue\":\"tea\"}}",
-    "{\"key\":\"count\",\"value\":{\"intValue\":\"2\"}}",
-    "{\"key\":\"share\",\"value\":{\"doubleValue\":0.5}}",
-    "{\"key\":\"tags\",\"value\":{\"stringValue\":\"[\\\"a\\\",\\\"b\\\"]\"}}",
-  ].join(",")
+  let kept = fn(flags: String) SpanContext.parse("00-${trace_id}-${span_id}-${flags}")
+  let is_kept = fn(flags: String) kept(flags).map(fn(context) context.is_kept)
+  assert(is_kept("00") == Some(false) && is_kept("02") == Some(false))
+  assert(is_kept("03") == Some(true) && is_kept("ff") == Some(true))
 
-  let resource =
-    "{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"orders\"}}]}"
-  let span = [
-    "{\"traceId\":\"${"07".repeat(16)}\",\"spanId\":\"${"07".repeat(8)}\",\"name\":\"place\"",
-    "\"kind\":1,\"startTimeUnixNano\":\"1766000000001000000\"",
-    "\"endTimeUnixNano\":\"1766000000002000000\",\"attributes\":[${attributes}]",
-    "\"status\":{\"code\":2}}",
-  ].join(",")
-
-  let scope = "{\"scope\":{\"name\":\"asterion\"},\"spans\":[${span}]}"
-  assert(texts == ["{\"resourceSpans\":[{\"resource\":${resource},\"scopeSpans\":[${scope}]}]}"])
-  assert(entries == [])
+  // A later version may have more.
+  assert(SpanContext.parse("01-${trace_id}-${span_id}-01-what").is_some())
+  assert(SpanContext.parse(" ${text} ").is_some())
 }
 
-test "spans go together once a second, and none is sent for a trace that the caller does not keep" {
-  let (texts, _) = sent(fn(_) Ok(200)) {
-    for name in ["one", "two"] { trace.span(name, []) { () } }
-    Async.sleep(Duration.millis(1500))
-    trace.span("three", []) { () }
-    let ignored = asking("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")
-    let _ = trace.request(ignored) { http.response(200, "") }
+test "another form is no place" {
+  for text in [
+    "",
+    "-",
+    "00-${trace_id}-${span_id}",
+    "00-${trace_id}-${span_id}-01-02",
+    "ff-${trace_id}-${span_id}-01",
+    "00-${trace_id.to_upper()}-${span_id}-01",
+    "00-${"0".repeat(32)}-${span_id}-01",
+    "00-${trace_id}-${"0".repeat(16)}-01",
+    "00-${trace_id}0-${span_id}-01",
+    "00-${trace_id}-${span_id}-1",
+    "00-${trace_id}-${span_id}-0g",
+  ] {
+    assert(SpanContext.parse(text) == None)
   }
-
-  let names = texts.map(
-    fn(text) ["one", "two", "three", "GET"].filter(fn(name) {
-      text.contains("\"name\":\"${name}")
-    }),
-  )
-
-  assert(names == [["one", "two"], ["three"]])
-}
-
-test "a collector that does not answer is in the log once, and again when it works" {
-  let mut count = 0
-  let (_, entries) = sent(
-    fn(_) {
-      count = count + 1
-      if count == 1 {
-        Err(HttpError { url: url(), problem: Refused("no") })
-      } else if count == 2 {
-        Async.sleep(Duration.seconds(60))
-        Ok(200)
-      } else {
-        Ok(if count == 3 { 500 } else { 200 })
-      }
-    },
-  ) {
-    for _ in 0..30 {
-      trace.span("one", []) { () }
-      Async.sleep(Duration.seconds(1))
-    }
-  }
-
-  assert(entries.map(fn(entry) entry.message) == [
-    "traces cannot be sent and are lost",
-    "traces are sent again",
-  ])
-
-  assert(entries[0].level == Warning)
-}
-
-test "spans that have no room are lost, and the log says how many" {
-  let (texts, entries) = sent(fn(_) Ok(200)) {
-    for _ in 0..10003 { trace.span("one", []) { () } }
-  }
-  assert(texts.len() == 1 && texts[0].split("\"spanId\"").len() == 10001)
-  assert(entries.len() == 1 && entries[0].level == Warning)
-  assert(entries[0].fields == [log.field("lost", 3), log.field("most", 10000)])
 }

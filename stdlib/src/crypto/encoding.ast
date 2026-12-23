@@ -1,17 +1,5 @@
-/// Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of
-/// `std/crypto` works in a page as well.
-
-/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
-/// so it is the way to compare what someone sent with a secret.
-/// also: constant_time_eq, timing_safe_equal
-pub fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool {
-  // The bits that are different, without a branch that depends on them.
-  let mut different: u8 = 0
-  for (left, right) in bytes.zip(others) {
-    different = different.bit_or(left.bit_xor(right))
-  }
-  different == 0 && bytes.len() == others.len()
-}
+/// Bytes as text, in hexadecimal digits and in base64. This part of `std/crypto` works in a page as
+/// well.
 
 /// Bytes as hexadecimal digits in small letters, two for each.
 /// also: to_hex, encode_hex

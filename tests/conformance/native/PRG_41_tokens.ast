@@ -1,30 +1,27 @@
 //! Signed tokens: the examples of RFC 7515, tokens that OpenSSL signed, and tokens that are made here.
 //! The keys are the ones of `PRG_39_key_files.ast`.
 
-import std/clock with Duration, Time
-import std/crypto with base64_url, from_base64_url
-import std/crypto/digest with Hash
-import std/crypto/keys
-import std/crypto/signature with Scheme
-import std/crypto/token with CheckingKey, Claims, Rules, SigningKey, TokenError
+import std/clock with Clock, Duration, Time
+import std/crypto with Hash, KeyError, hmac
+import std/crypto/encoding with base64_url, from_base64_url
+import std/crypto/jwt with Claims, TokenError, TokenKey
+import std/crypto/keys with PrivateKey, PublicKey, Scheme
 import std/json with Json
 import std/random with Random
+import std/testing with assert_panics
 
-/// Checks `text` at a time in seconds since 1970.
-fn checked(
-  text: String,
-  key: CheckingKey,
-  rules: Rules,
-  seconds: i64,
-) -> Result[Claims, TokenError] {
-  clock.at(time(seconds), fn() token.check(text, [key], rules))
+/// Checks `text` at a time in seconds since 1970, without a tolerance.
+fn checked(text: String, key: TokenKey, seconds: i64) -> Result[Claims, TokenError] {
+  at(seconds) { jwt.check(text, [key], "api", leeway: Duration.seconds(0)) }
+}
+
+fn at[T, E](seconds: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  clock.at(time(seconds), body)
 }
 
 fn time(seconds: i64) -> Time {
   Time.from_unix_millis(seconds * 1000)
 }
-
-fn board() -> Rules { token.rules(audience: "api") }
 
 /// `Random` whose bytes count up.
 fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {
@@ -41,57 +38,84 @@ fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {
   }
 }
 
-fn public(pem: String, rsa: Option[Scheme] = None) -> CheckingKey {
-  let key = keys.public_from_pem(pem).expect("a public key cannot be read")
-  token.checking_key(key, "board", rsa: rsa).expect("a key without an algorithm")
+fn public(pem: String, scheme: Option[Scheme] = None) -> TokenKey {
+  let key = PublicKey.from_pem(pem).expect("a public key cannot be read")
+  TokenKey.checking(key, "board", scheme:)
 }
 
-fn secret() -> SigningKey {
-  token.shared_key("a secret with thirty-two letters".to_bytes()).expect("a short secret")
+let words: String = "a secret with thirty-two letters"
+
+fn secret(id: Option[String] = None) -> TokenKey { shared(words, "board", id:) }
+
+fn shared(words: String, issuer: String, id: Option[String] = None) -> TokenKey {
+  TokenKey.shared(words.to_bytes(), issuer, id:).expect("a short secret")
 }
 
 /// A token with this header and these claims, signed with HS256 and this secret.
 fn forged(header: String, claims: String, secret: Array[u8]) -> String {
   let text = "${base64_url(header.to_bytes())}.${base64_url(claims.to_bytes())}"
-  "${text}.${base64_url(digest.hmac_sha256(secret, text.to_bytes()))}"
+  "${text}.${base64_url(hmac(Sha256, secret, text.to_bytes()))}"
 }
 
-/// Claims that `board()` takes at the time 1500.
-fn good() -> String {
-  "{\"iss\":\"board\",\"aud\":\"api\",\"exp\":2000}"
+/// Claims that `checked` takes at the time 1500.
+let good: String = "{\"iss\":\"board\",\"aud\":\"api\",\"exp\":2000}"
+
+/// Claims about Ada from 1000 to 2000.
+fn ada() -> Claims {
+  at(1000) { Claims.new("ada", "api", Duration.seconds(1000)) }
 }
 
-test "the examples of RFC 7515 for HS256 and ES256" {
+fn signed(claims: Claims, key: TokenKey, kind: String = "JWT") -> String {
+  counted { jwt.sign(claims, key, kind:) }
+}
+
+test "claims are about somebody, for a service, and end" {
+  let claims = ada()
+  assert(claims.subject == Some("ada") && claims.audience == ["api"] && claims.issuer == None)
+  assert(claims.issued == Some(time(1000)) && claims.expires == Some(time(2000)))
+}
+
+test "a token that is made with little passes the check" {
+  let text = signed(ada(), secret())
+  let made = at(1500) { jwt.check(text, [secret()], "api")? }?
+  assert(made == { ada() with issuer: Some("board") })
+}
+
+test "the examples of RFC 7515 for HS256 and ES256 are genuine" {
   let claims =
     "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
-  let secret = from_base64_url("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow")
-  let shared = token.shared_key(secret.unwrap_or([])).expect("a short secret")
-  let rules = { board() with audience: None }
-  let first =
-    "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.${claims}.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-  let made = checked(first, token.checking(shared, "joe"), rules, 1300819379)
-  assert(made.map(fn(claims) claims.issuer) == Ok(Some("joe")))
-
-  assert(
-    made.map(fn(claims) claims.more) == Ok([("http://example.com/is_root", Json.Boolean(true))]),
-  )
-
   let half = fn(text: String) from_base64_url(text).unwrap_or([])
+  let first = TokenKey.shared(
+    half("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow"),
+    "joe",
+  )?
   let across = half("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU")
   let up = half("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0")
+  let point = PublicKey.from_bytes(P256, [4].concat(across).concat(up)).expect("a point")
 
-  let key = keys.public_from_bytes(P256, [4].concat(across).concat(up)).and_then(fn(key) {
-    token.checking_key(key, "joe")
-  })
+  let rows = [
+    (
+      "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.${claims}.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      first,
+    ),
+    (
+      "eyJhbGciOiJFUzI1NiJ9.${claims}.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q",
+      TokenKey.checking(point, "joe"),
+    ),
+  ]
 
-  let second = "eyJhbGciOiJFUzI1NiJ9.${claims}.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
-  assert(checked(second, key.expect("a key cannot be read"), rules, 1300819379) == made)
+  // They have no audience, which is found after everything else.
+  for (text, key) in rows {
+    assert(checked(text, key, 1300819379) == Err(WrongAudience))
+    assert(checked(text, key, 1300819380) == Err(Expired(time(1300819380))))
+    assert(checked("${text.take(70)}A${text.skip(71)}", key, 1300819379) == Err(NotGenuine))
+  }
 }
 
 test "tokens of OpenSSL are read, each only with its own algorithm" {
   let rows = [
     (rs256_token(), public(rsa())),
-    (ps384_token(), public(rsa(), rsa: Some(RsaPss(Sha384)))),
+    (ps384_token(), public(rsa(), scheme: Some(RsaPss(Sha384)))),
     (es256_token(), public(p256())),
     (es384_token(), public(p384())),
     (eddsa_token(), public(ed25519())),
@@ -99,7 +123,7 @@ test "tokens of OpenSSL are read, each only with its own algorithm" {
 
   for (number, (text, _)) in rows.enumerate() {
     for (other, (_, key)) in rows.enumerate() {
-      let made = checked(text, key, board(), 1500)
+      let made = checked(text, key, 1500)
       if number == other {
         assert(made.map(fn(claims) claims.subject) == Ok(Some("ada")))
         assert(made.map(fn(claims) claims.audience) == Ok(["api", "web"]))
@@ -112,150 +136,133 @@ test "tokens of OpenSSL are read, each only with its own algorithm" {
 }
 
 test "a token comes back as it was made, with every kind of key" {
-  counted {
-    let secret = "a secret with sixty-four letters, which is enough for each of them".to_bytes()
-    let mut made: Array[Option[SigningKey]] = []
+  let secret = "a secret with sixty-four letters, which is enough for each of them".to_bytes()
+  let shared = [Hash.Sha256, Sha384, Sha512].map(fn(hash) {
+    TokenKey.shared(secret, "board", hash:)?
+  })?
+  let pairs = counted {
+    [PrivateKey.new(Ed25519), PrivateKey.new(P256), PrivateKey.new(P384)]
+  }
 
-    for hash in [Hash.Sha256, Sha384, Sha512] {
-      made = made.push(token.shared_key(secret, hash: hash))
-    }
+  let claims = { ada() with
+    issuer: Some("board"),
+    audience: ["web", "api"],
+    not_before: Some(time(1000)),
+    issued: Some(time(999)),
+    id: Some("t1"),
+    more: [("role", Json.Text("admin")), ("age", Json.Number(36.0))],
+  }
 
-    for key in [keys.new_ed25519(), keys.new_p256(), keys.new_p384()] {
-      made = made.push(token.signing_key(key))
-    }
+  for key in shared.concat(pairs.map(fn(key) TokenKey.signing(key, "board"))) {
+    assert(checked(signed(claims, key), key, 1500) == Ok(claims))
+    assert(key.debug().contains("hidden"))
+  }
 
-    let claims = { token.claims("ada", time(2000)) with
-      issuer: Some("board"),
-      audience: ["web", "api"],
-      not_before: Some(time(1000)),
-      issued: Some(time(999)),
-      id: Some("t1"),
-      more: [("role", Json.Text("admin")), ("age", Json.Number(36.0))],
-    }
-
-    for key in made {
-      let key = key.expect("a key without an algorithm")
-      let text = token.sign(claims, key)
-      assert(checked(text, token.checking(key, "board"), board(), 1500) == Ok(claims))
-      assert(token.read_without_checking(text).map(fn(read) read.1) == Some(claims))
-      assert(
-        key.debug().contains("hidden") && token.checking(key, "board").debug().contains("hidden"),
-      )
-    }
+  // Others get only the public half.
+  for key in pairs {
+    let text = signed(claims, TokenKey.signing(key, "board"))
+    let theirs = TokenKey.checking(key.public_key(), "board")
+    assert(checked(text, theirs, 1500) == Ok(claims))
+    let message = assert_panics { signed(claims, theirs) }
+    assert(message.contains("only checks"))
   }
 }
 
+test "RFC 9864 calls EdDSA by the name of its curve" {
+  let key = counted { PrivateKey.new(Ed25519) }
+  let head = base64_url("{\"alg\":\"Ed25519\"}".to_bytes())
+  let text = "${head}.${base64_url(good.to_bytes())}"
+  let made = "${text}.${base64_url(counted { key.sign(text.to_bytes()) })}"
+  assert(checked(made, TokenKey.signing(key, "board"), 1500).is_ok())
+}
+
 test "a genuine token says why it is refused" {
-  let make = fn(claims: Claims) counted { token.sign(claims, secret()) }
-  let key = token.checking(secret(), "board")
-
-  let claims = { token.claims("ada", time(2000)) with
-    issuer: Some("board"),
-    audience: ["api"],
-    not_before: Some(time(1000)),
+  let claims = { ada() with not_before: Some(time(1000)) }
+  let refused = fn(claims: Claims, seconds: i64) {
+    checked(signed(claims, secret()), secret(), seconds).err()
   }
-
-  let refused = fn(claims: Claims, seconds: i64) checked(make(claims), key, board(), seconds).err()
   assert(refused(claims, 1000) == None && refused(claims, 1999) == None)
   assert(refused(claims, 2000) == Some(Expired(time(2000))))
   assert(refused(claims, 999) == Some(NotYetValid(time(1000))))
   assert(refused({ claims with expires: None }, 1500) == Some(NoEnd))
   assert(refused({ claims with audience: ["web"] }, 1500) == Some(WrongAudience))
   assert(refused({ claims with audience: [] }, 1500) == Some(WrongAudience))
-  assert(refused({ claims with issuer: Some("other") }, 1500) == Some(WrongIssuer))
-  assert(refused({ claims with issuer: None }, 1500) == Some(WrongIssuer))
 
   // A token that is not genuine says nothing about its times.
-  let changed = "${make(claims).take(60)}A"
-  assert(checked(changed, key, board(), 9999) == Err(NotGenuine))
+  let changed = "${signed(claims, secret()).take(60)}A"
+  assert(checked(changed, secret(), 9999) == Err(NotGenuine))
 }
 
-test "the program can ask for less" {
-  let claims = { token.claims("ada", time(2000)) with not_before: Some(time(1000)) }
-  let text = counted { token.sign(claims, secret()) }
-  let own = token.checking(secret(), "board")
-  let key = token.of_any_issuer(own)
-  let any = { board() with audience: None }
-  assert(checked(text, own, any, 1500) == Err(WrongIssuer))
-  assert(checked(text, key, any, 1500) == Ok(claims))
+test "clocks may differ by a minute, or by what the program says" {
+  let text = signed({ ada() with not_before: Some(time(1000)) }, secret())
+  let found = fn(seconds: i64) at(seconds) { jwt.check(text, [secret()], "api").err() }
+  assert(found(2059) == None && found(940) == None)
+  assert(found(2060) == Some(Expired(time(2000))) && found(939) == Some(NotYetValid(time(1000))))
+  assert(checked(text, secret(), 2000).is_err())
+}
 
-  let late = { any with leeway: Duration.seconds(30) }
-  assert(
-    checked(text, key, late, 2029) == Ok(claims) && checked(text, key, late, 970) == Ok(claims),
-  )
+test "a token without an end is taken only if the program asks for it" {
+  let endless = signed({ ada() with expires: None }, secret())
+  assert(at(9999) { jwt.check(endless, [secret()], "api").err() } == Some(NoEnd))
+  let taken = at(9999) { jwt.check(endless, [secret()], "api", needs_end: false) }
+  assert(taken.is_ok())
 
-  assert(checked(text, key, late, 2030) == Err(Expired(time(2000))))
-
-  let always = { any with times: false }
-  assert(checked(text, key, always, 9999) == Ok(claims))
-
-  let endless = counted { token.sign({ claims with expires: None }, secret()) }
-  assert(checked(endless, key, always, 9999) == Err(NoEnd))
-  assert(checked(endless, key, { always with needs_end: false }, 9999).is_ok())
+  // An end that is there still counts.
+  let ended = signed(ada(), secret())
+  let found = at(9999) { jwt.check(ended, [secret()], "api", needs_end: false) }
+  assert(found == Err(Expired(time(2000))))
 }
 
 test "a token cannot choose that it needs no signature" {
-  let key = public(rsa())
   for name in ["none", "None", "NONE", "nOnE", ""] {
     let header = base64_url("{\"alg\":\"${name}\"}".to_bytes())
-    let text = "${header}.${base64_url(good().to_bytes())}"
+    let text = "${header}.${base64_url(good.to_bytes())}"
     for end in [".", "", ".AA", ".."] {
-      assert(checked("${text}${end}", key, board(), 1500) == Err(NotGenuine))
-      assert(
-        checked("${text}${end}", token.checking(secret(), "board"), board(), 1500)
-          == Err(NotGenuine),
-      )
+      assert(checked("${text}${end}", public(rsa()), 1500) == Err(NotGenuine))
+      assert(checked("${text}${end}", secret(), 1500) == Err(NotGenuine))
     }
   }
 }
 
 test "a public key is no secret for HMAC" {
-  let key = keys.public_from_pem(rsa()).expect("a public key cannot be read")
+  let key = PublicKey.from_pem(rsa())?
   let forms = [
     rsa().to_bytes(),
     rsa().trim().to_bytes(),
-    keys.public_to_pem(key).to_bytes(),
-    keys.public_to_der(key),
-    keys.public_to_bytes(key),
+    key.to_pem().to_bytes(),
+    key.to_der(),
+    key.to_bytes(),
   ]
 
   for form in forms {
     for name in ["HS256", "RS256"] {
-      let text = forged("{\"alg\":\"${name}\",\"typ\":\"JWT\"}", good(), form)
-      assert(checked(text, public(rsa()), board(), 1500) == Err(NotGenuine))
+      let text = forged("{\"alg\":\"${name}\",\"typ\":\"JWT\"}", good, form)
+      assert(checked(text, public(rsa()), 1500) == Err(NotGenuine))
     }
   }
 }
 
 test "a token does not bring its own key, and says nothing that is not understood" {
-  let own = "a secret with thirty-two letters".to_bytes()
-  let key = token.checking(secret(), "board")
-
+  let own = words.to_bytes()
   let say = fn(more: String) {
-    checked(
-      forged("{\"alg\":\"HS256\"${more}}", good(), own),
-      key,
-      board(),
-      1500,
-    ).err()
+    checked(forged("{\"alg\":\"HS256\"${more}}", good, own), secret(), 1500).err()
   }
-
   assert(say("") == None && say(",\"typ\":\"JWT\"") == None)
   assert(say(",\"crit\":[\"exp\"]") == Some(NotGenuine))
 
   let other = "another secret of thirty-two too".to_bytes()
   let jwk = ",\"jwk\":{\"kty\":\"oct\",\"k\":\"${base64_url(other)}\"}"
-  let text = forged("{\"alg\":\"HS256\"${jwk}}", good(), other)
-  assert(checked(text, key, board(), 1500) == Err(NotGenuine))
+  let text = forged("{\"alg\":\"HS256\"${jwk}}", good, other)
+  assert(checked(text, secret(), 1500) == Err(NotGenuine))
 
   // The same secret, but another digest than that of the key.
-  assert(checked(forged("{\"alg\":\"HS512\"}", good(), own), key, board(), 1500) == Err(NotGenuine))
+  assert(checked(forged("{\"alg\":\"HS512\"}", good, own), secret(), 1500) == Err(NotGenuine))
 }
 
 test "a signature of zeros, and one in another form, are not right" {
   let start = es256_token().split(".").take(2).join(".")
   let zeros = "A".repeat(86)
-  assert(checked("${start}.${zeros}", public(p256()), board(), 1500) == Err(NotGenuine))
+  assert(checked("${start}.${zeros}", public(p256()), 1500) == Err(NotGenuine))
 
   for text in [
     "",
@@ -266,70 +273,53 @@ test "a signature of zeros, and one in another form, are not right" {
     "${es256_token()}.",
     " ${es256_token()}",
   ] {
-    assert(checked(text, public(p256()), board(), 1500) == Err(NotGenuine))
+    assert(checked(text, public(p256()), 1500) == Err(NotGenuine))
   }
 }
 
 test "a key speaks only for its own issuer" {
-  let other =
-    token.shared_key("another secret of thirty-two too".to_bytes()).expect("a short secret")
-  let keys = [token.checking(secret(), "board"), token.checking(other, "other")]
+  let other = shared("another secret of thirty-two too", "other")
+  let keys = [secret(), other]
 
-  let found = fn(issuer: String, key: SigningKey) counted {
-    let claims = token.claims("ada", time(2000))
-    let text = token.sign({ claims with issuer: Some(issuer), audience: ["api"] }, key)
-    let found: Result[Claims, TokenError] =
-      clock.at(time(1500), fn() token.check(text, keys, board()))
-    found.err()
-  }
+  let found = fn(text: String) at(1500) { jwt.check(text, keys, "api").err() }
+  assert(found(signed(ada(), secret())) == None && found(signed(ada(), other)) == None)
 
-  assert(found("board", secret()) == None && found("other", other) == None)
-  assert(found("board", other) == Some(WrongIssuer))
-  assert(found("other", secret()) == Some(WrongIssuer))
+  // Somebody who has the key of `other`, and says to be `board`.
+  let forged = forged("{\"alg\":\"HS256\"}", good, "another secret of thirty-two too".to_bytes())
+  assert(found(forged) == Some(WrongIssuer))
+
+  // This program does not make such a token.
+  let message = assert_panics { signed({ ada() with issuer: Some("board") }, other) }
+  assert(message.contains("another issuer than the key"))
 }
 
 test "a token for one use is not taken for another" {
-  let claims = { token.claims("ada", time(2000)) with
-    issuer: Some("board"),
-    audience: ["api"],
+  let found = fn(text: String, key: TokenKey, kind: String) {
+    at(1500) { jwt.check(text, [key], "api", kind:).err() }
   }
-
-  let made = fn(kind: String) counted { token.sign(claims, secret(), kind: kind) }
-  let key = token.checking(secret(), "board")
-  let refresh = { board() with kind: "refresh+jwt" }
-  assert(checked(made("refresh+jwt"), key, refresh, 1500).is_ok())
-  assert(checked(made("application/Refresh+JWT"), key, refresh, 1500).is_ok())
-  assert(checked(made("refresh+jwt"), key, board(), 1500) == Err(WrongKind))
-  assert(checked(made("jwt"), key, refresh, 1500) == Err(WrongKind))
-  assert(checked(made("jwt"), key, board(), 1500).is_ok())
+  let made = fn(kind: String) signed(ada(), secret(), kind:)
+  assert(found(made("refresh+jwt"), secret(), "refresh+jwt") == None)
+  assert(found(made("application/Refresh+JWT"), secret(), "refresh+jwt") == None)
+  assert(found(made("refresh+jwt"), secret(), "JWT") == Some(WrongKind))
+  assert(found(made("jwt"), secret(), "refresh+jwt") == Some(WrongKind))
+  assert(found(made("jwt"), secret(), "JWT") == None)
 
   // The one of ES256 does not say what it is for.
-  assert(checked(es256_token(), public(p256()), refresh, 1500) == Err(WrongKind))
+  assert(found(es256_token(), public(p256()), "refresh+jwt") == Some(WrongKind))
 }
 
 test "a claim that is there twice is written once" {
-  let claims = { token.claims("ada", time(2000)) with
-    issuer: Some("board"),
-    audience: ["api"],
-    more: [
-      ("role", Json.Text("a")),
-      ("role", Json.Text("b")),
-      ("exp", Json.Number(1.0)),
-    ],
-  }
-
-  let made = checked(
-    counted { token.sign(claims, secret()) },
-    token.checking(secret(), "board"),
-    board(),
-    1500,
-  )
-
-  assert(made == Ok({ claims with more: [("role", Json.Text("a"))] }))
+  let more = [
+    ("role", Json.Text("a")),
+    ("role", Json.Text("b")),
+    ("exp", Json.Number(1.0)),
+  ]
+  let made = checked(signed({ ada() with more }, secret()), secret(), 1500)
+  assert(made.map(fn(claims) claims.more) == Ok([("role", Json.Text("a"))]))
+  assert(made.map(fn(claims) claims.expires) == Ok(Some(time(2000))))
 }
 
 test "claims that do not have their form" {
-  let own = "a secret with thirty-two letters".to_bytes()
   for claims in [
     "[]",
     "tea",
@@ -341,45 +331,41 @@ test "claims that do not have their form" {
     "{\"exp\":2000,\"user\":9007199254740993}",
     "{\"exp\":2000,\"iss\":[\"board\"]}",
   ] {
-    let text = forged("{\"alg\":\"HS256\"}", claims, own)
-    assert(checked(text, token.checking(secret(), "board"), board(), 1500) == Err(Unreadable))
+    let text = forged("{\"alg\":\"HS256\"}", claims, words.to_bytes())
+    assert(checked(text, secret(), 1500) == Err(Unreadable))
   }
 }
 
-test "the name of a key says which one to check with" {
-  let first = token.named(secret(), "a")
-  let text = counted {
-    let claims = token.claims("ada", time(2000))
-    token.sign({ claims with issuer: Some("board"), audience: ["api"] }, first)
-  }
+test "the name of a key says which one to check with, so a key can change" {
+  let old = secret(id: Some("a"))
+  let new = shared("another secret of thirty-two too", "board", id: Some("b"))
+  let text = signed(ada(), old)
 
-  let header = token.read_without_checking(text).map(fn(read) read.0)
-  assert(header.and_then(fn(header) json.field(header, "kid")) == Some(Json.Text("a")))
+  let header = text.split(".")[0]
+  let header = from_base64_url(header).and_then(fn(bytes) String.from_bytes(bytes))
+  assert(header == Some("{\"alg\":\"HS256\",\"typ\":\"JWT\",\"kid\":\"a\"}"))
 
-  let same = token.checking(secret(), "board")
-  assert(checked(text, token.checking(first, "board"), board(), 1500).is_ok())
-  assert(checked(text, same, board(), 1500).is_ok())
-  assert(checked(text, token.checking_named(same, "b"), board(), 1500) == Err(NotGenuine))
-
-  let several = [
-    public(rsa()),
-    token.checking_named(same, "b"),
-    token.checking(first, "board"),
-  ]
-
-  let found = clock.at(time(1500), fn() token.check(text, several, board()))
+  assert(checked(text, old, 1500).is_ok() && checked(text, secret(), 1500).is_ok())
+  assert(checked(text, secret(id: Some("b")), 1500) == Err(NotGenuine))
+  let found = at(1500) { jwt.check(text, [public(rsa()), new, old], "api") }
   assert(found.is_ok())
 }
 
-test "keys that tokens have no algorithm for" {
-  assert(token.shared_key("short".to_bytes()).is_none())
-  assert(token.shared_key("short".to_bytes(), allow_short: true).is_some())
-  assert(token.shared_key("a secret with thirty-two letters".to_bytes(), hash: Sha512).is_none())
-  assert(token.shared_key("a secret with thirty-two letters".to_bytes(), hash: Sha1).is_none())
-  counted { assert(token.signing_key(keys.new_x25519()).is_none()) }
-  let key = keys.public_from_pem(rsa()).expect("a public key cannot be read")
-  assert(token.checking_key(key, "board", rsa: Some(EdDsa)).is_none())
-  assert(token.checking_key(key, "board", rsa: Some(RsaPss(Sha1))).is_none())
+test "a secret that somebody could guess is no key, and SHA-1 is for none" {
+  let why = fn(words: String, hash: Hash) {
+    TokenKey.shared(words.to_bytes(), "board", hash:).err()
+  }
+  let short = KeyError.TooShort { bytes: 5, least: 32 }
+  assert(why("short", Sha256) == Some(short))
+  assert("${short}" == "this is 5 bytes, and a secret for this needs at least 32")
+  assert(why(words, Sha512) == Some(TooShort { bytes: 32, least: 64 }))
+  assert(assert_panics { why(words, Sha1) }.contains("SHA-1"))
+
+  for scheme in [Scheme.EdDsa, EcDsaFixed, RsaPss(Sha1)] {
+    let message = assert_panics { public(rsa(), scheme: Some(scheme)) }
+    assert(message.contains("a key of the kind `Rsa`"))
+  }
+  assert(assert_panics { public(p256(), scheme: Some(EcDsaDer)) }.contains("EcDsaDer"))
 }
 
 fn rs256_token() -> String {

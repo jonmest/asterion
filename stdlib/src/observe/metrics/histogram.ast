@@ -1,0 +1,34 @@
+/// The type `Histogram` of `std/observe/metrics`.
+
+import std/observe/metrics/metric with Metric, Metrics
+
+/// How often values were in each of several ranges, such as the times of requests, so that Prometheus
+/// can say how long the slowest hundredth took.
+/// also: Summary, Timer, Distribution
+pub(pkg) opaque type Histogram = { of: Metric }
+
+/// A histogram, with the upper ends of its ranges, such as `[0.1, 0.5, 1.0]`. One more range has all
+/// larger values. The ends of other programs that measure the same are the ones to take, because only
+/// then can the numbers be added. Panics if a name is not allowed, or if the ends do not grow.
+pub fn new(
+  name: String,
+  help: String,
+  ends: Array[f64],
+  labels: Array[String] = [],
+) -> Histogram {
+  let grow = (1..ends.len()).all(fn(position) ends[position - 1] < ends[position])
+  if !grow || !ends.all(fn(end) end.is_finite()) {
+    panic("the ends of the ranges of the histogram `${name}` are not numbers that grow")
+  }
+  Histogram { of: metric.described(name, help, labels, Sorting(ends)) }
+}
+
+/// Puts `number` into its range. Panics if there are more or fewer values than labels.
+/// also: record
+pub fn observe(
+  histogram: Histogram,
+  number: f64,
+  labels: Array[String] = [],
+) -> Unit does Metrics {
+  metric.changed(histogram.of, labels, Observed(number))
+}

@@ -1,0 +1,130 @@
+//! `Key` of `std/crypto`, where nothing is left to choose.
+
+import std/crypto with Key, KeyError
+import std/crypto/encoding with base64, base64_url, from_hex, hex
+import std/json with DecodeError
+import std/observe/log with Field
+import std/random with Random
+
+/// `Random` whose bytes count up from 1.
+fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {
+  let mut next: u8 = 0
+  handle body() {
+    Random.bytes(count) => {
+      let mut bytes: Array[u8] = []
+      while bytes.len() < count {
+        next = next.wrapping_add(1)
+        bytes = bytes.push(next)
+      }
+      resume(bytes)
+    }
+  }
+}
+
+test "what is sealed comes back with the same key and the same bound text only" {
+  counted {
+    let key = Key.new()
+    let clear = "a letter".to_bytes()
+    let sealed = key.seal(clear, bound: "customer 7")
+
+    // The version, the nonce, the letter, and the bytes that protect it.
+    assert(sealed.len() == 1 + 12 + clear.len() + 16 && sealed[0] == 1)
+    assert(key.open(sealed, bound: "customer 7") == Some(clear))
+    assert(key.open(sealed, bound: "customer 8") == None)
+    assert(key.open(sealed) == None)
+    assert(Key.new().open(sealed, bound: "customer 7") == None)
+    assert(key.seal(clear, bound: "customer 7") != sealed)
+    assert(key.open(key.seal([])) == Some([]))
+  }
+}
+
+test "a changed or a shorter text does not open" {
+  counted {
+    let key = Key.new()
+    let sealed = key.seal("tea".to_bytes())
+    for position in 0..sealed.len() {
+      let changed = sealed.set(position, sealed[position].wrapping_add(1))
+      assert(key.open(changed) == None)
+      assert(key.open(sealed.take(position)) == None)
+    }
+    assert(key.open([]) == None && key.open(sealed.push(0)) == None)
+  }
+}
+
+/// The sealed bytes are the version, the nonce, and what AES-256-GCM makes. The key, the nonce, the
+/// bound bytes, the text, and the result are those of a case of Project Wycheproof.
+test "a sealed text is AES-256-GCM as others have it" {
+  let bytes = fn(digits: String) from_hex(digits).expect("hexadecimal digits")
+  let secret = bytes("80ba3192c803ce965ea371d5ff073cf0f43b6a2ab576b208426e11409c09b9b0")
+  let key = Key.from_bytes(secret).expect("a key")
+  let nonce = bytes("4da5bf8dfd5852c1ea12379d")
+
+  let sealed = handle key.seal([]) { Random.bytes(_) => resume(nonce) }
+  assert(sealed == [1].concat(nonce).concat(bytes("4771a7c404a472966cea8f73c8bfe17a")))
+}
+
+test "keys are text and back" {
+  counted {
+    let key = Key.new()
+    let again = Key.parse("${key.to_text()}\n")?
+    assert(again.open(key.seal("tea".to_bytes())) == Some("tea".to_bytes()))
+    assert(Key.from_bytes(key.to_bytes()).map(fn(key) key.to_text()) == Some(key.to_text()))
+    assert(Key.from_bytes(key.to_bytes().take(31)).is_none())
+    assert(Key.from_bytes([]).is_none())
+  }?
+}
+
+type Settings = { name: String, key: Key } deriving (Debug)
+
+test "a key shows itself in no text, no log, and no failed test" {
+  counted {
+    let settings = Settings { name: "shop", key: Key.new() }
+    assert(settings.debug() == "Settings { name: \"shop\", key: Key(hidden) }")
+    let shown = Field.new("settings", settings).debug()
+    assert(shown == "settings={\"name\":\"shop\",\"key\":\"Key(hidden)\"}")
+  }
+}
+
+/// A setting that is a key.
+type Config = { key: Key } deriving (Decode)
+
+fn why(text: String) -> String {
+  match Key.parse(text) {
+    Ok(_) => "a key"
+    Err(error) => "${error}"
+  }
+}
+
+test "a key is read in each form of base64, and another text says what is wrong" {
+  let bytes = "~~~???~~~???~~~???~~~???~~~???~~".to_bytes()
+  let written = [
+    base64(bytes),
+    base64_url(bytes),
+    "${base64_url(bytes)}=\n",
+  ]
+  assert(written[0] != written[1])
+
+  for text in written {
+    assert(Key.parse(text)?.to_bytes() == bytes)
+    let config: Config = json.decode_text("{\"key\":\"${text.trim()}\"}")?
+    assert(config.key.to_bytes() == bytes)
+  }
+
+  assert(why(base64(bytes.take(24))) == "this is 24 bytes, and a key has 32")
+  assert(why("AA==") == "this is 1 byte, and a key has 32")
+  assert(why("") == "this is 0 bytes, and a key has 32")
+  assert(why("not a key") == "this is not base64: a key is 32 bytes in base64")
+  assert(why("${written[0]}=") == "this is not base64: a key is 32 bytes in base64")
+
+  let wrong: Result[Config, DecodeError] = json.decode_text("{\"key\":\"c2VjcmV0\"}")
+  assert(
+    wrong.map_err(fn(error) "${error}").err() == Some("key: this is 6 bytes, and a key has 32"),
+  )
+}
+
+test "each purpose has its own key, always the same one" {
+  let key = Key.parse("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")?
+  let made = fn(purpose: String) hex(key.derive(purpose).to_bytes())
+  assert(made("cookies") == made("cookies") && made("cookies") != made("mail"))
+  assert(made("cookies") == "b42c8b2f94d7d6a37111908e9c2e504d8c24cfeb12f80aa1f936bdf99e4b6857")
+}

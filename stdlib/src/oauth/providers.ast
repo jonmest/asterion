@@ -1,8 +1,8 @@
 /// The providers that many programs use, for `oauth.app`, each with what is special about it. Every
 /// other one that follows OpenID Connect is `openid(issuer)`.
 
+import std/crypto/jwt with TokenKey
 import std/crypto/keys with PrivateKey
-import std/crypto/token
 import std/oauth with Addresses, App, Provider
 
 /// A provider that follows OpenID Connect, by its issuer: the address below which it has
@@ -88,17 +88,12 @@ pub fn apple() -> Provider {
 }
 
 /// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file
-/// that Apple gives once, read with `keys.private_from_pem`, and its id. `None` if it is a key of
+/// that Apple gives once, read with `PrivateKey.from_pem`, and its id. `None` if it is a key of
 /// another kind than Apple has.
 pub fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App] {
-  if keys.private_kind(key) != P256 { return None }
-  token.signing_key(key).map(fn(key) {
-    App {
-      provider: apple(),
-      id,
-      proof: SignedForTeam(team, token.named(key, key_id)),
-    }
-  })
+  if key.kind() != P256 { return None }
+  let signing = TokenKey.signing(key, team, id: Some(key_id))
+  Some(App { provider: apple(), id, proof: SignedForTeam(signing) })
 }
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`.

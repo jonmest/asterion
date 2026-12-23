@@ -1,0 +1,139 @@
+/// DER, in which the files of keys are written: pieces that have a tag, a length, and a content.
+
+import std/crypto/keys/kind with KeyKind
+
+extern "intrinsic" {
+  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
+}
+
+/// The tags of the pieces that keys consist of.
+pub(pkg) let number_tag: u8 = 2
+
+pub(pkg) let bits_tag: u8 = 3
+
+pub(pkg) let bytes_tag: u8 = 4
+
+pub(pkg) let list_tag: u8 = 48
+
+/// The parts of a key in the form of SEC 1 that can be missing: its curve, and its public key.
+pub(pkg) let curve_tag: u8 = 160
+
+pub(pkg) let public_tag: u8 = 161
+
+/// A piece: what it is, its content, and both together with the length between them.
+pub(pkg) type Item = { tag: u8, content: Array[u8], whole: Array[u8] }
+
+/// The pieces inside of the one list that `bytes` are. It is empty for anything else.
+pub(pkg) fn list_of(bytes: local Array[u8]) -> Array[Item] {
+  match items_in(bytes) {
+    [item] if item.tag == list_tag => items_in(item.content)
+    _ => []
+  }
+}
+
+/// The pieces that `bytes` consist of. It is empty if they do not have this form.
+pub(pkg) fn items_in(bytes: local Array[u8]) -> Array[Item] {
+  match read_items(bytes) {
+    Ok(items) => items
+    Err(_) => []
+  }
+}
+
+/// The length of a piece is one byte below 128, or else 128 and the number of its bytes, and then
+/// these. It has to be written as short as possible, so that each key has one form.
+fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
+  let mut items: Array[Item] = []
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let tag = bytes[at]
+    let first = bytes.get(at + 1).ok_or(())?.to_usize()
+    let more = if first < 128 { 0 } else { first - 128 }
+    if first == 128 || more > 3 { Fail.raise(()) }
+
+    let mut length = if more == 0 { first } else { 0 }
+    for next in bytes.checked_slice(at + 2, at + 2 + more).ok_or(())? {
+      length = length * 256 + next.to_usize()
+    }
+
+    let start = at + 2 + more
+    if more != length_after(length) { Fail.raise(()) }
+
+    // A piece can be a private key.
+    let content = crypto_hide(bytes.checked_slice(start, start + length).ok_or(())?)
+    items = items.push(Item { tag, content, whole: crypto_hide(bytes.slice(at, start + length)) })
+    at = start + length
+  }
+
+  items
+}
+
+/// How many bytes the length needs after its first one.
+fn length_after(length: usize) -> usize {
+  if length < 128 {
+    0
+  } else if length < 256 {
+    1
+  } else if length < 65536 {
+    2
+  } else {
+    3
+  }
+}
+
+/// A piece with this tag and content. Keys have less than 16 MiB, which is the most that it can write.
+pub(pkg) fn item(tag: u8, content: local Array[u8]) -> Array[u8] {
+  let length = content.len()
+  let low = fn(value: usize) (value % 256).try_to_u8().unwrap_or(0)
+  let start = match length_after(length) {
+    0 => [tag, low(length)]
+    1 => [tag, 129, low(length)]
+    2 => [tag, 130, low(length / 256), low(length)]
+    _ => [tag, 131, low(length / 65536), low(length / 256), low(length)]
+  }
+  crypto_hide(start.concat(content))
+}
+
+/// A number that is not negative, from its bytes, the first one first.
+pub(pkg) fn number(bytes: local Array[u8]) -> Array[u8] {
+  let zeros = bytes.position(fn(byte) byte != 0).unwrap_or(bytes.len())
+  let rest = bytes.skip(zeros)
+  item(number_tag, if rest.get(0).unwrap_or(128) >= 128 {
+    [0].concat(rest)
+  } else {
+    rest
+  })
+}
+
+/// The bytes of such a number, without the zero that says that it is not negative.
+pub(pkg) fn number_in(item: local Item) -> Array[u8] {
+  item.content.skip(if item.content.get(0) == Some(0) { 1 } else { 0 })
+}
+
+/// What DER says about a kind: the numbers of the algorithm and of its curve.
+pub(pkg) fn identifier(kind: KeyKind) -> Array[u8] {
+  let curve_key: Array[u8] = [6, 7, 42, 134, 72, 206, 61, 2, 1]
+  let content: Array[u8] = match kind {
+    Ed25519 => [6, 3, 43, 101, 112]
+    P256 | P384 => curve_key.concat(curve(kind))
+    Rsa => [6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 1, 5, 0]
+  }
+  item(list_tag, content)
+}
+
+/// The number of a curve of NIST.
+pub(pkg) fn curve(kind: KeyKind) -> Array[u8] {
+  match kind {
+    P256 => [6, 8, 42, 134, 72, 206, 61, 3, 1, 7]
+    P384 => [6, 5, 43, 129, 4, 0, 34]
+    Ed25519 | Rsa => []
+  }
+}
+
+/// The kind with this identifier.
+pub(pkg) fn identified(identifiers: local Array[u8]) -> Option[KeyKind] {
+  for kind in [KeyKind.Ed25519, P256, P384, Rsa] {
+    if identifier(kind) == identifiers { return Some(kind) }
+  }
+  None
+}

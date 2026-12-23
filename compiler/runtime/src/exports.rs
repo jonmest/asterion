@@ -40,7 +40,7 @@ pub(crate) use compress::{
     ast_compress_take,
 };
 pub(crate) use crypto::{
-    ast_crypto_agree, ast_crypto_digest, ast_crypto_digest_add, ast_crypto_digest_end,
+    ast_crypto_digest, ast_crypto_digest_add, ast_crypto_digest_end,
     ast_crypto_digest_start, ast_crypto_hide, ast_crypto_hkdf, ast_crypto_hmac, ast_crypto_open,
     ast_crypto_public_key, ast_crypto_same, ast_crypto_seal, ast_crypto_sign, ast_crypto_slow_key,
     ast_crypto_verify,

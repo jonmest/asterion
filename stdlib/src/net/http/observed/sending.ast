@@ -1,0 +1,314 @@
+/// Sending spans to a collector, as OTLP over HTTP with JSON.
+
+import std/async with Async, Channel
+import std/clock with Clock, Duration, Time
+import std/crypto/encoding with hex
+import std/duration
+import std/http with Header, Http, HttpError, Response
+import std/json with Json
+import std/observe/log with Field, Log
+import std/observe/trace with Span, SpanContext, Trace
+import std/random with Random
+
+/// How often spans are sent, and the longest time between two tries while the collector is away.
+let pause: Duration = duration"1s"
+
+let longest_pause: Duration = duration"30s"
+
+/// How long sending may take.
+let patience: Duration = duration"5s"
+
+/// How many spans wait to be sent at most, and how many go together.
+let most_waiting: usize = 10000
+
+let most_together: usize = 1000
+
+/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
+/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
+/// `service` is the name of the program there, and `headers` go with each request, as for the key of a
+/// service that asks for one. The spans that are left are sent when `body` ends or is stopped.
+///
+/// `part` is how many of all traces are kept, from 0 to 1. Whoever starts a trace decides: the traces of
+/// a caller are kept if the caller keeps them, so all programs keep the same ones.
+///
+/// While the collector is away, 10000 spans wait for it, and it is asked less and less often, at least
+/// twice a minute. More spans are lost. The program goes on in any case: the log has a warning when it
+/// starts, and an entry with the number of the lost spans when it is over.
+/// also: exporter, otlp, opentelemetry
+pub(pkg) fn traces_sent[T, E](
+  url: String,
+  service: String,
+  part: f64 = 1.0,
+  headers: Array[Header] = [],
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Http, Async, Clock, Random, Log, E {
+  if !(part >= 0.0 && part <= 1.0) {
+    panic("the part of the traces to keep is from 0 to 1, and not ${part}")
+  }
+
+  with waiting_spans
+  with scope = async.scope
+
+  let is_over: Channel[Unit] = scope.channel(1)
+  scope.start(fn() send_often(Collector { url, service, headers }, is_over))
+  defer is_over.close()
+
+  handle body() {
+    Trace.current() => resume(None)
+    Trace.begin(parent) => {
+      resume(match parent {
+        Some(parent) if !parent.is_kept => None
+        Some(parent) => {
+          let span = hex(Random.bytes(8))
+          Some(({ parent with span }, Clock.now(), Clock.elapsed_nanos()))
+        }
+        None => Some((new_trace(part), Clock.now(), Clock.elapsed_nanos()))
+      })
+    }
+    Trace.end(span) => {
+      Waiting.add(Finished { span, took: Clock.elapsed_nanos() - span.begun })
+      resume(())
+    }
+  }
+}
+
+/// The start of a trace. The last 7 bytes of its ID say whether it is kept, as OpenTelemetry has it.
+fn new_trace(part: f64) -> SpanContext does Random {
+  let id = Random.bytes(16)
+  let chance = id.skip(9).reverse().fold(0.0, fn(sum, byte) (sum + byte.to_f64()) / 256.0)
+  SpanContext {
+    trace: hex(id),
+    span: hex(Random.bytes(8)),
+    is_kept: chance >= 1.0 - part,
+    state: "",
+  }
+}
+
+/// Where the spans go.
+type Collector = { url: String, service: String, headers: Array[Header] }
+
+/// A span with its length in nanoseconds.
+type Finished = { span: Span, took: i64 }
+
+/// The spans that wait to be sent.
+effect Waiting {
+  fn add(finished: Finished) -> Unit
+  /// The oldest ones, which then wait no more.
+  fn take() -> Array[Finished]
+  /// Puts spans back that could not be sent.
+  fn give_back(spans: Array[Finished]) -> Unit
+  /// How many had no room since the last time that somebody asked.
+  fn count_lost() -> usize
+}
+
+fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
+  // The oldest one first, and the ones after them with the newest one first.
+  let mut oldest: Array[Finished] = []
+  let mut newest: List[Finished] = []
+  let mut count: usize = 0
+  let mut lost: usize = 0
+
+  handle body() {
+    Waiting.add(finished) => {
+      if count < most_waiting {
+        newest = [finished, ..newest]
+        count += 1
+      } else {
+        lost += 1
+      }
+      resume(())
+    }
+
+    Waiting.take() => {
+      let all = oldest.concat(newest.reverse().to_array())
+      let taken = all.take(most_together)
+      oldest = all.skip(most_together)
+      newest = []
+      count = oldest.len()
+      resume(taken)
+    }
+
+    Waiting.give_back(spans) => {
+      let kept = spans.take(most_waiting - count)
+      lost += spans.len() - kept.len()
+      oldest = kept.concat(oldest)
+      count += kept.len()
+      resume(())
+    }
+
+    Waiting.count_lost() => {
+      let before = lost
+      lost = 0
+      resume(before)
+    }
+  }
+}
+
+/// What became of the last spans that were sent.
+type State = {
+  /// Why the collector did not take them, or `None` if it did.
+  problem: Option[String],
+  /// How long to wait until the next try.
+  wait: Duration,
+  /// How many spans were lost since the collector went away.
+  lost: usize,
+}
+
+/// Sends the spans that wait, again and again, until `is_over` is closed, and then the last ones.
+fn send_often(
+  collector: Collector,
+  is_over: Channel[Unit],
+) -> Unit does Waiting, Http, Async, Log {
+  let mut state = State { problem: None, wait: pause, lost: 0 }
+  defer {
+    let _ = async.timeout(patience, fn() send_all(collector, state))
+  }
+  while async.timeout(state.wait, fn() is_over.receive()) == None {
+    state = send_all(collector, state)
+  }
+}
+
+/// Sends all that waits, some at a time, until something goes wrong.
+fn send_all(collector: Collector, before: State) -> State does Waiting, Http, Async, Log {
+  let mut state = before
+  while true {
+    let spans = Waiting.take()
+    let lost = Waiting.count_lost()
+
+    if spans.is_empty() { return state }
+    match send(collector, spans) {
+      Taken => {
+        if state.problem.is_some() || lost > 0 { say_again(state.lost + lost) }
+        state = State { problem: None, wait: pause, lost: 0 }
+      }
+
+      // The same spans would be refused again.
+      Refused(problem) => {
+        say_away(state, problem)
+        let lost = state.lost + lost + spans.len()
+        return State { problem: Some(problem), wait: pause, lost }
+      }
+
+      Away(problem) => {
+        Waiting.give_back(spans)
+        say_away(state, problem)
+        let wait = (state.wait + state.wait).min(longest_pause)
+        return State { problem: Some(problem), wait, lost: state.lost + lost }
+      }
+    }
+  }
+  state
+}
+
+/// The log hears once that spans cannot be sent, and once that it is over.
+fn say_away(before: State, problem: String) -> Unit does Log {
+  if before.problem.is_none() {
+    log.warning("traces cannot be sent", fields: [Field.new("problem", problem)])
+  }
+}
+
+fn say_again(lost: usize) -> Unit does Log {
+  if lost > 0 {
+    log.warning("traces are sent again, and some are lost", fields: [Field.new("lost", lost)])
+  } else {
+    log.info("traces are sent again")
+  }
+}
+
+/// What the collector did with some spans.
+type Outcome =
+  | Taken
+  /// It does not want them, and will not later.
+  | Refused(String)
+  /// It is not there now, or has too much to do.
+  | Away(String)
+
+fn send(collector: Collector, spans: Array[Finished]) -> Outcome does Http, Async {
+  let { url, service, headers } = collector
+  let request = http.request(Post, url)
+    .with_header("content-type", "application/json")
+    .with_text(spans_json(service, spans).to_text())
+  let request = headers.fold(request, fn(request, header) {
+    request.with_header(header.name, header.value)
+  })
+
+  let sent: Option[Result[Response, HttpError]] = async.timeout(patience, fn() http.send(request))
+  match sent {
+    Some(Ok(response)) if response.is_ok() => Taken
+    Some(Ok(response)) => {
+      let problem = "`${url}` answered with status ${response.status}"
+      if [429, 502, 503, 504].contains(response.status) { Away(problem) } else { Refused(problem) }
+    }
+    Some(Err(error)) => Away("${error}")
+    None => Away("`${url}` did not answer in ${patience}")
+  }
+}
+
+/// The body of a request with spans, as OTLP has it in JSON.
+fn spans_json(service: String, spans: Array[Finished]) -> Json {
+  let named = attribute("service.name", Text(service))
+  let resource = Json.Object([("attributes", List([named]))])
+  let scope = Json.Object([("name", Text("asterion"))])
+  let of_scope = Json.Object([("scope", scope), ("spans", List(spans.map(span_json)))])
+  let of_resource = Json.Object([("resource", resource), ("scopeSpans", List([of_scope]))])
+  Object([("resourceSpans", List([of_resource]))])
+}
+
+fn span_json(finished: Finished) -> Json {
+  let { span, took } = finished
+  let kind = match span.kind {
+    Internal => 1.0
+    Server => 2.0
+    Client => 3.0
+    Producer => 4.0
+    Consumer => 5.0
+  }
+
+  let attributes = span.fields.map(fn(field) attribute(field.name(), log.json_of(field.value())))
+  let mut fields = [
+    ("traceId", Json.Text(span.context.trace)),
+    ("spanId", Text(span.context.span)),
+    ("name", Text(span.name)),
+    ("kind", Number(kind)),
+    ("startTimeUnixNano", nanos(span.start, 0)),
+    ("endTimeUnixNano", nanos(span.start, took)),
+    ("attributes", List(attributes)),
+  ]
+
+  if let Some(parent) = span.parent {
+    fields = fields.push(("parentSpanId", Text(parent)))
+  }
+
+  if !span.context.state.is_empty() {
+    fields = fields.push(("traceState", Text(span.context.state)))
+  }
+
+  if span.has_failed {
+    fields = fields.push(("status", Object([("code", Number(2.0))])))
+  }
+
+  Object(fields)
+}
+
+/// A time and nanoseconds after it, in nanoseconds since the start of 1970.
+fn nanos(time: Time, after: i64) -> Json {
+  Text("${time.unix_millis() * 1000000 + after}")
+}
+
+fn attribute(name: String, value: Json) -> Json {
+  Object([("key", Text(name)), ("value", typed(value))])
+}
+
+/// A value with its type. An object is its JSON as text, because attributes have none.
+fn typed(value: Json) -> Json {
+  let (name, value) = match value {
+    Text(_) => ("stringValue", value)
+    Boolean(_) => ("boolValue", value)
+    Number(number) if number == number.trunc() && number.abs() < 1000000000000000.0 =>
+      ("intValue", Text(value.to_text()))
+    Number(_) => ("doubleValue", value)
+    List(items) => ("arrayValue", Object([("values", List(items.map(typed)))]))
+    Null | Object(_) => ("stringValue", Text(value.to_text()))
+  }
+  Object([(name, value)])
+}

@@ -1,0 +1,144 @@
+/// The type `PublicKey` of `std/crypto/keys`. Its functions are called with the type or a value before
+/// the dot, as `PublicKey.from_pem(..)` and `key.verify(..)`, without another import.
+
+import std/crypto/encoding with base64_url
+import std/crypto/key with KeyError
+import std/crypto/keys/der
+import std/crypto/keys/kind as kinds with KeyKind, Scheme
+import std/crypto/keys/pem
+
+extern "intrinsic" {
+  fn crypto_verify(
+    algorithm: local String,
+    public: local Array[u8],
+    bytes: local Array[u8],
+    signature: local Array[u8],
+  ) -> Bool does ()
+}
+
+/// The half of a pair of keys that everyone can have. It checks signatures.
+/// also: VerifyingKey
+pub(pkg) opaque type PublicKey = { kind: KeyKind, bytes: Array[u8] } deriving (Eq)
+
+impl Debug for PublicKey {
+  fn debug(self) -> String {
+    "PublicKey(${self.kind.debug()}, ${base64_url(self.bytes)})"
+  }
+}
+
+/// What the key was made with.
+pub fn kind(key: local PublicKey) -> KeyKind { key.kind }
+
+/// Whether `signature` was made of `bytes` with the other half of `key`. Without `scheme` it is the
+/// one of `PrivateKey.sign`. A scheme for another kind of key is `false`.
+pub fn verify(
+  key: local PublicKey,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+  scheme: Option[Scheme] = None,
+) -> Bool {
+  match key.kind.algorithm(scheme.unwrap_or(key.kind.usual())) {
+    Some(algorithm) => crypto_verify(algorithm, key.bytes, bytes, signature)
+    None => false
+  }
+}
+
+/// The key in a file with `PUBLIC KEY` or `RSA PUBLIC KEY`.
+/// also: parse, load
+pub fn from_pem(text: local String) -> PublicKey does Fail[KeyError] {
+  from_der(pem.read(text, "PUBLIC KEY")?)?
+}
+
+/// The key as a file with `PUBLIC KEY`, which OpenSSL and most others read.
+pub fn to_pem(key: local PublicKey) -> String {
+  pem.write("PUBLIC KEY", to_der(key))
+}
+
+/// The key in the bytes of such a file (SubjectPublicKeyInfo, or PKCS#1 for RSA).
+pub fn from_der(bytes: local Array[u8]) -> PublicKey does Fail[KeyError] {
+  let found = match der.list_of(bytes) {
+    [kind, key] if kind.tag == der.list_tag
+      && key.tag == der.bits_tag
+      && key.content.get(0) == Some(0) => {
+      let bytes = key.content.skip(1)
+      if der.identified(kind.whole) == Some(Rsa) && is_weak(bytes) {
+        Fail.raise(NotAKey("this RSA key comes from a chip whose keys can be calculated (CVE-2017-15361): make another one"))
+      }
+      der.identified(kind.whole).and_then(fn(kind) from_bytes(kind, bytes))
+    }
+    _ => from_bytes(Rsa, bytes)
+  }
+  found.ok_or(pem.damaged())?
+}
+
+/// The bytes of a file with the key (SubjectPublicKeyInfo).
+pub fn to_der(key: local PublicKey) -> Array[u8] {
+  let bits = der.item(der.bits_tag, [0].concat(key.bytes))
+  der.item(der.list_tag, der.identifier(key.kind).concat(bits))
+}
+
+/// A key from its plain bytes: 32 for `Ed25519`, the point with the byte 4 in front for `P256` (65
+/// bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if they do not have this
+/// form.
+pub fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PublicKey] {
+  let fits = match kind {
+    Ed25519 => bytes.len() == 32
+    P256 => bytes.len() == 65 && bytes[0] == 4
+    P384 => bytes.len() == 97 && bytes[0] == 4
+    Rsa => match numbers(bytes) {
+      Some((modulus, _)) => modulus.len() >= 256 && modulus.len() <= 1024 && !is_weak(bytes)
+      None => false
+    }
+  }
+  if fits { Some(PublicKey { kind, bytes: bytes.skip(0) }) } else { None }
+}
+
+/// The plain bytes, as `from_bytes` reads them.
+pub fn to_bytes(key: local PublicKey) -> Array[u8] { key.bytes.skip(0) }
+
+/// An RSA key from its two numbers, the first byte first, as other formats have them.
+pub fn from_rsa(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey] {
+  from_bytes(Rsa, der.item(der.list_tag, der.number(modulus).concat(der.number(exponent))))
+}
+
+/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
+pub fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])] {
+  if key.kind == Rsa { numbers(key.bytes) } else { None }
+}
+
+/// The modulus and the exponent in the DER of PKCS#1.
+fn numbers(bytes: local Array[u8]) -> Option[(Array[u8], Array[u8])] {
+  match der.list_of(bytes) {
+    [modulus, exponent] if modulus.tag == der.number_tag && exponent.tag == der.number_tag => {
+      Some((der.number_in(modulus), der.number_in(exponent)))
+    }
+    _ => None
+  }
+}
+
+/// Prime numbers that tell the keys of a certain chip from all others.
+let telling: Array[usize] = [
+  11, 13, 17, 19, 37, 53, 61, 71, 73, 79, 97, 103, 107, 109, 127, 151, 157,
+]
+
+/// Whether an RSA key was made by the library of a chip that took too few numbers for it (ROCA,
+/// CVE-2017-15361). For each of the primes, its modulus leaves a remainder that is a power of 65537.
+/// One of many thousand million other keys does so by chance.
+fn is_weak(bytes: local Array[u8]) -> Bool {
+  let Some((modulus, _)) = numbers(bytes) else { return false }
+  telling.all(fn(prime) {
+    let mut left: usize = 0
+    for byte in modulus { left = (left * 256 + byte.to_usize()) % prime }
+    is_power(left, prime)
+  })
+}
+
+/// Whether a number is a power of 65537 when only the remainders by `prime` count.
+fn is_power(number: usize, prime: usize) -> Bool {
+  let mut power: usize = 1
+  for _ in 0..prime {
+    if power == number { return true }
+    power = power * 65537 % prime
+  }
+  false
+}

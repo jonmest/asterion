@@ -15,10 +15,10 @@
 
 import std/async with Async
 import std/clock with Clock, Duration
-import std/crypto with base64_url, from_base64
-import std/crypto/key_set
+import std/crypto with digest
+import std/crypto/encoding with base64_url, from_base64
+import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
-import std/crypto/token with SigningKey
 import std/http with Http, HttpParts, Request, Response
 import std/http/url
 import std/json with Json
@@ -174,26 +174,23 @@ pub fn token_for(
   audience: String,
   scopes: Array[String],
 ) -> String does Clock, Random {
-  let claims = { token.claims(subject, Clock.now().plus(there.lives)) with
-    issuer: Some(there.app.provider.issuer),
-    audience: [audience],
-    issued: Some(Clock.now()),
+  let claims = { Claims.new(subject, audience, there.lives) with
     more: [
       ("client_id", Json.Text(there.app.id)),
       ("scope", Json.Text(scopes.join(" "))),
     ],
   }
-  token.sign(claims, signing_key(), kind: "at+jwt")
+  jwt.sign(claims, signing_key(there), kind: "at+jwt")
 }
 
 fn private_key() -> PrivateKey {
-  let bytes = crypto.sha256("the key of a provider for tests".to_bytes())
-  keys.private_from_bytes(P256, bytes).expect("these bytes are a key")
+  let bytes = digest(Sha256, "the key of a provider for tests".to_bytes())
+  PrivateKey.from_bytes(P256, bytes).expect("these bytes are a key")
 }
 
-/// The key of the provider, for tokens that a test makes itself.
-pub fn signing_key() -> SigningKey {
-  token.signing_key(private_key()).expect("a key of this kind signs").named("pretend")
+/// The key of `there`, for tokens that a test makes itself.
+pub fn signing_key(there: Pretend) -> TokenKey {
+  TokenKey.signing(private_key(), there.app.provider.issuer, id: Some("pretend"))
 }
 
 fn addresses(there: Pretend) -> Addresses {
@@ -235,8 +232,7 @@ fn answer_to(there: Pretend, request: Request) -> Response does Work {
       http.decode_query(request.url.split_once("?").unwrap_or(("", "")).1),
     )
   } else if is_at(place.keys) {
-    let public = keys.public_key(private_key())
-    http.json(200, key_set.write([("pretend", public)]))
+    http.json(200, TokenKey.to_json([signing_key(there)]))
   } else if is_at(place.user) || address == "${place.user.unwrap_or("")}/emails" {
     user(there, request, is_list: !is_at(place.user))
   } else if !proves(there, request, body) {
@@ -354,15 +350,12 @@ fn proves(there: Pretend, request: Request, body: Array[(String, String)]) -> Bo
     }
 
     Signed(key) => {
-      let known = [token.checking(key, app.id)]
       let audience = addresses(there).tokens.unwrap_or("")
-      token.check(value(body, "client_assertion"), known, token.rules(audience)).is_ok()
+      jwt.check(value(body, "client_assertion"), [key], audience).is_ok()
     }
 
-    SignedForTeam(team, key) => {
-      let known = [token.checking(key, team)]
-      let rules = token.rules(app.provider.issuer)
-      token.check(value(body, "client_secret"), known, rules).is_ok()
+    SignedForTeam(key) => {
+      jwt.check(value(body, "client_secret"), [key], app.provider.issuer).is_ok()
     }
   }
 }
@@ -402,7 +395,7 @@ fn tokens(there: Pretend, body: Array[(String, String)]) -> Response does Work {
   // Each counts only once.
   Desk.drop(ticket)
 
-  let digest = base64_url(crypto.sha256(value(body, "code_verifier").to_bytes()))
+  let digest = base64_url(digest(Sha256, value(body, "code_verifier").to_bytes()))
   let is_right = match (grant.use, value(body, "grant_type")) {
     (ForCode, "authorization_code") => {
       grant.challenge == digest && grant.back == value(body, "redirect_uri")
@@ -467,14 +460,8 @@ fn id_token(there: Pretend, grant: Grant) -> String does Clock, Random {
     [("nonce", Json.Text(grant.nonce))]
   }
 
-  let claims = { token.claims(grant.subject, Clock.now().plus(there.lives)) with
-    issuer: Some(there.app.provider.issuer),
-    audience: [there.app.id],
-    issued: Some(Clock.now()),
-    more: more.concat(nonce),
-  }
-
-  token.sign(claims, signing_key())
+  let claims = Claims.new(grant.subject, there.app.id, there.lives)
+  jwt.sign({ claims with more: more.concat(nonce) }, signing_key(there))
 }
 
 fn claims_of(person: Person) -> Array[(String, Json)] {

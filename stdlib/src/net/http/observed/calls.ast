@@ -1,0 +1,90 @@
+/// The requests that a program sends, in numbers and traces.
+
+import std/clock with Clock
+import std/http with Http, HttpError, Request, Stream
+import std/http/url with Url
+import std/net/http/observed/names with ends
+import std/observe/log with Field
+import std/observe/metrics with Histogram, Metrics
+import std/observe/trace with Ended, Trace
+
+let durations: Histogram = Histogram.new(
+  "http_client_request_duration_seconds",
+  "The time from sending a request to the head of its answer.",
+  ends,
+  labels: ["http_request_method", "server_address", "http_response_status_code"],
+)
+
+/// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
+/// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
+/// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
+/// of the address is left out, because it often has a secret.
+pub(pkg) fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E {
+  handle body() {
+    Http.open(request) => resume(open_traced(request))
+    Http.read(stream, count) => resume(Http.read(stream, count))
+    Http.close(stream) => resume(Http.close(stream))
+  }
+}
+
+fn open_traced(request: Request) -> Result[Stream, HttpError] does Http, Trace {
+  let fields = [
+    Field.new("http.request.method", "${request.method}"),
+    Field.new("server.address", server_of(request)),
+    Field.new("url.full", request.url.split("?")[0]),
+  ]
+
+  with trace.span_of("${request.method}", Client, fields, Trace.current())
+  let answer = Http.open(match Trace.current() {
+    Some(context) => {
+      let request = request.with_header("traceparent", context.to_text())
+      if context.state.is_empty() {
+        request
+      } else {
+        request.with_header("tracestate", context.state)
+      }
+    }
+    None => request
+  })
+
+  let ended = match answer {
+    Ok(stream) => Ended {
+      fields: [Field.new("http.response.status_code", stream.status())],
+      has_failed: stream.status() >= 400,
+    }
+    Err(error) => Ended { fields: [Field.new("error.message", "${error}")], has_failed: true }
+  }
+  (answer, ended)
+}
+
+/// Runs `body`, and measures each request that it sends with `Http`: the histogram
+/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, and
+/// `http_response_status_code`, which is empty for a request without an answer.
+pub(pkg) fn calls_measured[T, E](
+  body: fn() -> T does (Http, E),
+) -> T does Http, Metrics, Clock, E {
+  handle body() {
+    Http.open(request) => {
+      let start = Clock.elapsed_nanos()
+      let answer = Http.open(request)
+      let status = match answer {
+        Ok(stream) => "${stream.status()}"
+        Err(_) => ""
+      }
+      let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
+      let labels = ["${request.method}", server_of(request), status]
+      durations.observe(seconds, labels:)
+      resume(answer)
+    }
+    Http.read(stream, count) => resume(Http.read(stream, count))
+    Http.close(stream) => resume(Http.close(stream))
+  }
+}
+
+/// The name of the server that a request goes to.
+fn server_of(request: Request) -> String {
+  match Url.parse(request.url) {
+    Ok(url) => url.host
+    Err(_) => ""
+  }
+}

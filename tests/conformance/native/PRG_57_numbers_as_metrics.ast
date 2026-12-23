@@ -1,19 +1,18 @@
 //! `Inspect` with handlers of a program, and the numbers of the runtime library among those of
-//! `std/metrics`.
+//! `std/observe/metrics`.
 
 import std/clock with Duration
-import std/http with Response
-import std/inspect with DatabaseNumbers, Inspect, InspectError, Numbers
-import std/metrics
+import std/observe/inspect with DatabaseUsage, Inspect, InspectError, Usage
+import std/observe/metrics with Metrics
 
-let some: Numbers = Numbers {
+let some: Usage = Usage {
   memory: 4096,
   tasks: 3,
   threads: 5,
   busy: 2,
   files: 9,
   connections: 4,
-  databases: [DatabaseNumbers {
+  databases: [DatabaseUsage {
     address: "db:5432/shop",
     connections: 6,
     busy: 5,
@@ -27,7 +26,7 @@ fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
   handle body() {
     Inspect.tasks() => resume("no tasks")
 
-    Inspect.processor(time) => {
+    Inspect.cpu_profile(time) => {
       let millis = time.to_millis()
       if millis == 0 {
         resume(Err(InspectError.Busy))
@@ -36,23 +35,15 @@ fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
       }
     }
 
-    Inspect.memory() => resume([])
-    Inspect.numbers() => resume(some)
+    Inspect.memory_profile() => resume([])
+    Inspect.usage() => resume(some)
   }
 }
-
-fn text(response: Response) -> String {
-  match response.text() {
-    Ok(text) => text
-    Err(problem) => panic("${problem}")
-  }
-}
-
 test "measure puts every number on the page of the metrics" {
   let page = metrics.in_memory {
     fixed {
       inspect.measure()
-      text(metrics.page())
+      Metrics.text()
     }
   }
 
@@ -72,9 +63,9 @@ test "measure puts every number on the page of the metrics" {
 }
 
 test "a handler of the program takes the place of the system" {
-  let given = fixed { (Inspect.tasks(), Inspect.processor(Duration.seconds(1))) }
+  let given = fixed { (Inspect.tasks(), Inspect.cpu_profile(Duration.seconds(1))) }
   assert(given == ("no tasks", Ok([1, 2])))
-  let refused = fixed { Inspect.processor(Duration.millis(0)) }
+  let refused = fixed { Inspect.cpu_profile(Duration.millis(0)) }
   assert(refused == Err(InspectError.Busy))
 }
 

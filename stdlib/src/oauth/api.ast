@@ -31,7 +31,9 @@
 /// `Bearer.access()` who asks.
 
 import std/clock with Clock, Duration
-import std/crypto/token with Claims, Rules
+import std/crypto/jwt with Claims
+import std/crypto/jwt/token with read_without_checking
+import std/duration
 import std/http with Refusal, Request, Response
 import std/http/around
 import std/json with Json
@@ -141,12 +143,11 @@ fn refuse(status: u16, code: String, words: String) -> Never does Fail[Refusal] 
 }
 
 fn with_keys(guard: Guard, text: String) -> Access does OAuth, Clock, Fail[OAuthError] {
-  let kind = match token.read_without_checking(text) {
+  let kind = match read_without_checking(text) {
     Some((header, _)) if json.field(header, "typ").map(is_access) == Some(true) => "at+jwt"
     _ => "JWT"
   }
-  let rules = { token.rules(guard.audience) with kind: kind, leeway: guard.leeway }
-  let claims = check(guard.provider, text, rules)?
+  let claims = check(guard.provider, text, guard.audience, kind:, leeway: guard.leeway)?
   access_from(claims.subject, claims.more)?
 }
 
@@ -157,21 +158,23 @@ fn is_access(kind: Json) -> Bool {
   }
 }
 
-/// What a token of `provider` says, after its signature, its issuer, and `rules` were checked with
-/// the keys of the provider. It is what `checked` and `sign_in` do, for a token that came another way.
+/// What a token of `provider` says, after `jwt.check` checked it with the keys of the provider. It is
+/// what `checked` and `sign_in` do, for a token that came another way.
 pub fn check(
   provider: Provider,
   text: String,
-  rules: Rules,
+  audience: String,
+  kind: String = "JWT",
+  leeway: Duration = duration"60s",
 ) -> Claims does OAuth, Clock, Fail[OAuthError] {
-  let read = token.read_without_checking(text).ok_or(OAuthError.BadToken(NotGenuine))?
+  let read = read_without_checking(text).ok_or(OAuthError.BadToken(NotGenuine))?
   let name = match json.field(read.0, "kid") {
     Some(Text(name)) => Some(name)
     _ => None
   }
 
   let keys = OAuth.keys(provider, name)?
-  let claims = token.check(text, keys, rules).map_err(OAuthError.BadToken)?
+  let claims = jwt.check(text, keys, audience, kind:, leeway:).map_err(OAuthError.BadToken)?
 
   let tenant = match field(claims.more, "tid") {
     Some(Text(tenant)) => tenant

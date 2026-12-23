@@ -4,7 +4,7 @@
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Source
 import std/clock with Clock, Duration, Time
-import std/crypto
+import std/crypto/encoding with base64, from_base64
 import std/decimal with Decimal
 import std/env with Env
 import std/http with Http, HttpError
@@ -1610,12 +1610,12 @@ fn to_json(attribute: Attribute) -> Json {
     Boolean(value) => ("BOOL", Json.Boolean(value))
     Number(digits) => ("N", Json.Text(digits))
     Text(text) => ("S", Json.Text(text))
-    Binary(bytes) => ("B", Json.Text(crypto.base64(bytes)))
+    Binary(bytes) => ("B", Json.Text(base64(bytes)))
     List(items) => ("L", Json.List(items.map(to_json)))
     Object(_) => ("M", item_json(attribute))
     TextSet(items) => ("SS", texts(items))
     NumberSet(items) => ("NS", texts(items))
-    BinarySet(items) => ("BS", texts(items.map(fn(bytes) crypto.base64(bytes))))
+    BinarySet(items) => ("BS", texts(items.map(fn(bytes) base64(bytes))))
   }
 
   Json.Object([(kind, value)])
@@ -1623,7 +1623,7 @@ fn to_json(attribute: Attribute) -> Json {
 
 /// The bytes that text in base64 stands for.
 fn bytes_of(text: local String) -> Array[u8] {
-  crypto.from_base64(text).unwrap_or([])
+  from_base64(text).unwrap_or([])
 }
 
 /// Reads what `to_json` writes. DynamoDB sends nothing else, so another form is read as `Null`.

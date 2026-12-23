@@ -1,0 +1,137 @@
+/// The requests of a service in logs, numbers, and traces.
+
+import std/clock with Clock
+import std/http with Refusal, Request, Response
+import std/net/http/observed/names with ends
+import std/observe/log with Field, Log
+import std/observe/metrics with Gauge, Histogram, Metrics
+import std/observe/trace with Ended, SpanContext, Trace
+import std/remote
+
+/// Answers a request with `body`, and writes one entry `request` about it with the fields `method`,
+/// `path` without the query, `status`, and `millis`, the time that `body` took. Its level is `Error`
+/// from status 500 on, and `Info` otherwise.
+///
+/// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
+/// or else a number of this program.
+///
+/// If `body` fails, the entry has status 500 and the text of the failure in the field `failure`, and
+/// the failure goes on. If `body` is stopped, as when the caller went away, the entry is
+/// `request stopped`, without a status.
+/// also: access_log, logger
+pub(pkg) fn logged[X: Display, E](
+  request: Request,
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
+) -> Response does Log, Clock, Fail[X], E {
+  let start = Clock.elapsed_nanos()
+  let id = remote.request_id(request).unwrap_or("${start}")
+  with log.fields([Field.new("request_id", id)])
+
+  let mut ending: Option[Ending] = None
+  defer write_request(request, start, ending)
+
+  let answered: Result[Response, X] = http.or_refused(body)
+  match answered {
+    Ok(response) => {
+      ending = Some(Ending { status: response.status, failure: None })
+      response
+    }
+    Err(problem) => {
+      ending = Some(Ending { status: 500, failure: Some("${problem}") })
+      Fail.raise(problem)
+    }
+  }
+}
+
+/// How the work for a request ended.
+type Ending = { status: u16, failure: Option[String] }
+
+/// Writes the entry about a request, which was stopped if it has no ending. `start` is in
+/// nanoseconds.
+fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
+  let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
+  let asked = [
+    Field.new("method", "${request.method}"),
+    Field.new("path", http.path(request)),
+  ]
+
+  let Some({ status, failure }) = ending else {
+    return log.info("request stopped", fields: asked.push(Field.new("millis", millis)))
+  }
+
+  let fields = asked.concat([Field.new("status", status), Field.new("millis", millis)])
+  let fields = match failure {
+    Some(text) => fields.push(Field.new("failure", text))
+    None => fields
+  }
+  if status >= 500 { log.error("request", fields:) } else { log.info("request", fields:) }
+}
+
+/// The time from a request to its answer.
+let durations: Histogram = Histogram.new(
+  "http_server_request_duration_seconds",
+  "The time from a whole request to its answer.",
+  ends,
+  labels: ["http_request_method", "http_response_status_code"],
+)
+
+let active: Gauge = Gauge.new(
+  "http_server_active_requests",
+  "The requests that are being answered.",
+  labels: ["http_request_method"],
+)
+
+/// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
+/// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
+/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as status 500
+/// and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
+pub(pkg) fn measured[X, E](
+  request: Request,
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
+) -> Response does Metrics, Clock, Fail[X], E {
+  let method = "${request.method}"
+  let start = Clock.elapsed_nanos()
+  let finished = fn(status: u16) {
+    let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
+    durations.observe(seconds, labels: [method, "${status}"])
+  }
+
+  active.move_by(1.0, labels: [method])
+  defer active.move_by(-1.0, labels: [method])
+
+  let answered: Result[Response, X] = http.or_refused(body)
+  match answered {
+    Ok(response) => {
+      finished(response.status)
+      response
+    }
+    Err(problem) => {
+      finished(500)
+      Fail.raise(problem)
+    }
+  }
+}
+
+/// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
+/// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
+/// belongs to a trace. The span has failed if `body` fails, or answers with a status from 500 on.
+pub(pkg) fn traced[E](
+  request: Request,
+  body: fn() -> Response does (Trace, Log, E),
+) -> Response does Trace, Log, E {
+  let state = http.header(request, "tracestate").unwrap_or("")
+  let parent = http.header(request, "traceparent").and_then(fn(text) SpanContext.parse(text, state:))
+  let fields = [
+    Field.new("http.request.method", "${request.method}"),
+    Field.new("url.path", http.path(request)),
+  ]
+
+  with trace.span_of("${request.method}", Server, fields, parent)
+  let place = match Trace.current() {
+    Some(context) => [Field.new("trace_id", context.trace)]
+    None => []
+  }
+  let response = log.fields(place, body)
+  let status = Field.new("http.response.status_code", response.status)
+  (response, Ended { fields: [status], has_failed: response.status >= 500 })
+}

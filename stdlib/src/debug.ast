@@ -1,4 +1,4 @@
-/// The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
+/// The value that `Debug` shows as data, of which `std/observe/log` makes the JSON of a log.
 ///
 /// The type has the variants of `Json`, and is not `Json` itself, because every program has the
 /// prelude, and would have all of `std/json` with it.

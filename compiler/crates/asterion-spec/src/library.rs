@@ -93,7 +93,7 @@ pub mod paths {
         I32 = "std/i32";
         I64 = "std/i64";
         I8 = "std/i8";
-        INSPECT = "std/inspect";
+        INSPECT = "std/observe/inspect";
         JSON = "std/json";
         KAFKA = "std/kafka";
         LIST = "std/list";

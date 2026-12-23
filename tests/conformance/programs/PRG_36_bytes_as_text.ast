@@ -1,4 +1,4 @@
-//! The parts of `std/crypto` that a page has too: bytes as text, and comparing them.
+//! The part of `std/crypto` that a page has too: bytes as text.
 
 import std/crypto/encoding
 
@@ -54,11 +54,6 @@ test "hexadecimal digits, small and capital" {
   for text in ["0", "0g", "0x00", " 00"] {
     assert(encoding.from_hex(text) == None)
   }
-}
-
-test "bytes are the same only if every one is" {
-  assert(encoding.is_same([1, 2, 3], [1, 2, 3]) && encoding.is_same([], []))
-  assert(!encoding.is_same([1, 2, 3], [1, 2, 4]) && !encoding.is_same([1, 2, 3], [1, 2]))
 }
 
 test "a large array becomes text and comes back" {

@@ -1,0 +1,19 @@
+/// Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
+/// secrets. `std/crypto/passwords` keeps passwords, `std/crypto/jwt` makes signed tokens, and
+/// `std/crypto/keys` signs with a pair of keys.
+///
+/// ```ml
+/// import std/crypto with Key
+/// import std/random with Random
+///
+/// fn main() -> Unit does Random, Console {
+///   let key = Key.new()
+///   let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
+///   assert(key.open(sealed, bound: "customer 7") == Some("a letter".to_bytes()))
+///   assert(key.open(sealed, bound: "customer 8") == None)
+/// }
+/// ```
+
+pub import std/crypto/digest with Hash, digest, digest_stream, hmac, is_same
+
+pub import std/crypto/key with Key, KeyError, OpenError
