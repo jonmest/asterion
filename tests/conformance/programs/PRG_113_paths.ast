@@ -44,7 +44,7 @@ test "a path from outside stays in the folder" {
 }
 
 test "a name that is not UTF-8 is shown to people" {
-  let odd = "a/caf\u{0}e9.txt"
-  assert(paths.shown(odd) == "a/caf\\xe9.txt" && paths.shown("a/é") == "a/é")
-  assert(paths.stem(odd) == "caf\u{0}e9" && paths.matches(odd, "a/*.txt"))
+  let odd = "a/r\u{0}e9.txt"
+  assert(paths.shown(odd) == "a/r\\xe9.txt" && paths.shown("a/é") == "a/é")
+  assert(paths.stem(odd) == "r\u{0}e9" && paths.matches(odd, "a/*.txt"))
 }

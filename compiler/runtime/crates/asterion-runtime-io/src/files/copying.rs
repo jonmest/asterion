@@ -16,6 +16,7 @@ use super::permissions::Access;
 use super::problems::{self, Failed, FileProblem};
 use super::tree::{self, Folder, Identity, Named, text_array};
 use super::{names, opened, replacing};
+use crate::results;
 
 /// How many folders inside each other are copied. Every one of them is open, and the stack of a
 /// thread has room for so many.
@@ -43,7 +44,7 @@ pub fn copy_file(from: u64, to: u64, keep_dates: u64) -> Pair {
         let target = Place::of(format!("copy `{from}` to"), &to)?;
         copy_one(&source, &target, dates)
     };
-    problems::wait(work, paths::nothing)
+    problems::wait(work, |()| results::ok_number(0))
 }
 
 /// Which dates a copy has.
@@ -98,7 +99,7 @@ pub fn copy_tree(from: u64, to: u64, links: u64, leave_out: u64) -> Pair {
         };
         copying.start(&source, &target)
     };
-    problems::wait(work, paths::nothing)
+    problems::wait(work, |()| results::ok_number(0))
 }
 
 /// A folder with all that is in it, while it is copied.

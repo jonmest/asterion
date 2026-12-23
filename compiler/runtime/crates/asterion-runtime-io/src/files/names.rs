@@ -142,8 +142,8 @@ mod tests {
     // [PRG-53]
     #[test]
     fn every_name_has_one_text_that_leads_back_to_it() {
-        let name = OsStr::from_bytes(b"caf\xe9 \xff\xfe.txt");
-        assert_eq!(text(name), "caf\0e9 \0ff\0fe.txt");
+        let name = OsStr::from_bytes(b"r\xe9 \xff\xfe.txt");
+        assert_eq!(text(name), "r\0e9 \0ff\0fe.txt");
         assert_eq!(path(&text(name)), Some(PathBuf::from(name)));
         assert_eq!(path("a/b"), Some(PathBuf::from("a/b")));
         for wrong in ["a\0", "a\x002f", "\x002e\x002e", "\0c3\0a9", "\0FF", "\0é"] {
@@ -157,7 +157,8 @@ mod tests {
         let cases =
             include_str!("../../../../../../tests/conformance/programs/PRG_113_patterns.txt");
         let mut count = 0;
-        for line in cases.lines().filter(|line| !line.starts_with('#')) {
+        let lines = cases.lines().filter(|line| !line.starts_with('#'));
+        for line in lines {
             let parts: Vec<&str> = line.split(' ').collect();
             let [answer, name, pattern] = parts[..] else {
                 panic!("{line}")

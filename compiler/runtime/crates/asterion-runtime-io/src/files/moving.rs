@@ -12,6 +12,7 @@ use asterion_runtime_values::text;
 use super::paths::{self, Place};
 use super::problems::{self, Failed, FileProblem};
 use super::{names, permissions, replacing};
+use crate::results;
 
 /// `Files.move(from, to)`.
 #[must_use]
@@ -24,7 +25,7 @@ pub fn move_to(from: u64, to: u64) -> Pair {
         };
         moved(&way)
     };
-    problems::wait(work, paths::nothing)
+    problems::wait(work, |()| results::ok_number(0))
 }
 
 /// From where something moves, and to where.

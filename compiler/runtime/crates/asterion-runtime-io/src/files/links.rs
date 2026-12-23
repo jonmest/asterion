@@ -20,7 +20,7 @@ pub fn create_link(path: u64, to: u64) -> Pair {
         let target = Place::of("create a link to", &to)?;
         symlink(&target.path, &place.path).map_err(|error| place.not_made(&error))
     };
-    problems::wait(work, paths::nothing)
+    problems::wait(work, |()| results::ok_number(0))
 }
 
 /// `Files.create_hard_link(path, to)`.
@@ -38,7 +38,7 @@ pub fn create_hard_link(path: u64, to: u64) -> Pair {
         }
         fs::hard_link(&target.path, &place.path).map_err(|error| place.not_made(&error))
     };
-    problems::wait(work, paths::nothing)
+    problems::wait(work, |()| results::ok_number(0))
 }
 
 /// `Files.read_link(path)`.
