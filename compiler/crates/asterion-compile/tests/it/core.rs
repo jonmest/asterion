@@ -187,6 +187,45 @@ fn passed() -> fn(i32) -> i32 does Store { Store.load }
     ));
 }
 
+// [TYP-70]
+#[test]
+fn a_function_of_a_trait_is_made_for_each_implementation_and_type_of_number() {
+    let compilation = program::compile(
+        "
+pub fn total(numbers: Array[u8], words: Array[String]) -> usize {
+  let joined = words.fold(\"\", fn(all, word) \"${all}${word}\")
+  numbers.fold(joined.byte_len(), fn(all, number) all + number.to_usize())
+}
+pub fn squares(end: i64) -> i64 { (0..end).fold(0, fn(all, number) all + number * number) }
+pub fn any[I: Iter[Item = i32]](items: local I) -> i32 { items.fold(0, fn(all, item) all + item) }
+",
+    );
+    let core = compilation.program.unwrap().to_string();
+    let made = |name: &str| core.matches(&format!("\nfn {name}[")).count();
+    // One for all arrays, one for the ranges of `i64`, and one that asks the evidence.
+    assert_eq!(made("impl Iter for Array[T].fold"), 1);
+    assert_eq!(made("impl Iter for Range[i64].fold"), 1);
+    assert_eq!(made("Iter.fold"), 1);
+}
+
+// [EXP-07], [TYP-70]
+#[test]
+fn a_function_of_iter_does_not_keep_the_array_that_changes_in_a_loop() {
+    let compilation = program::compile(
+        "
+pub fn firsts(items: Array[i32]) -> Array[i32] {
+  let mut found: Array[i32] = []
+  for item in items {
+    if !found.any(fn(other) other == item) { found = found.push(item) }
+  }
+  found
+}
+",
+    );
+    // It would be warned about if each step copied the array.
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+}
+
 // [EXP-07]
 #[test]
 fn arrays_that_only_one_variable_has_change_in_place() {

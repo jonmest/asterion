@@ -8,10 +8,463 @@ This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit 
 What every module can use without importing it. It also has the effect `Console` and the
 functions `print` and `print_line` of `std/console`.
 
-- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
-- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+### Functions of `Ordering`
 
 ```ml
+/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
+/// then by another.
+///
+/// ```ml
+/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
+/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
+/// ```
+fn then(order: Ordering, next: Ordering) -> Ordering
+```
+
+### Functions of `Range`
+
+```ml
+/// The same numbers from the last one to the first.
+///
+/// ```ml
+/// assert((0..3).reverse().to_array() == [2, 1, 0])
+/// ```
+///
+/// Also known as `rev`, `reversed`, `backwards`.
+fn reverse[T](range: Range[T]) -> Range[T]
+```
+
+### Functions of `Step`
+
+```ml
+/// The first number, and every `count`th one after it. Panics if `count` is 0.
+///
+/// ```ml
+/// assert((0..10).step_by(4).to_array() == [0, 4, 8])
+/// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
+/// ```
+///
+/// Also known as `step`, `by`, `every`.
+fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
+
+/// Whether `number` is one of the numbers.
+///
+/// ```ml
+/// assert((1..=6).contains(6))
+/// assert(!(0..10).step_by(2).contains(3))
+/// ```
+fn contains[T: Step](range: local Range[T], number: T) -> Bool
+```
+
+### More
+
+- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
+
+```ml
+/// Types whose values can be equal. `==` and `!=` call it.
+///
+/// Also known as `Equatable`, `PartialEq`.
+pub trait Eq {
+  fn eq(local self, other: local Self) -> Bool
+}
+
+/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it. Only `compare` has to be
+/// written for a type, and `deriving (Ord)` does that.
+///
+/// Also known as `Comparable`, `PartialOrd`.
+pub trait Ord: Eq {
+  fn compare(local self, other: local Self) -> Ordering
+
+  /// The larger one of the two, or `other` if they are equal.
+  ///
+  /// ```ml
+  /// assert(3.max(4) == 4)
+  /// ```
+  fn max(self, other: Self) -> Self {
+    if self > other { self } else { other }
+  }
+
+  /// The smaller one of the two, or `other` if they are equal.
+  fn min(self, other: Self) -> Self {
+    if self < other { self } else { other }
+  }
+
+  /// The value itself if it is between `low` and `high`, and otherwise the one that it is beyond.
+  /// Panics if `low` is larger than `high`; `checked_clamp` gives `None` instead.
+  /// also: limit, coerce_in
+  ///
+  /// ```ml
+  /// assert(12.clamp(0, 10) == 10)
+  /// ```
+  fn clamp(self, low: Self, high: Self) -> Self {
+    if low > high {
+      panic("the low end of `clamp` is larger than the high one")
+    }
+    if self < low {
+      low
+    } else if self > high {
+      high
+    } else {
+      self
+    }
+  }
+
+  /// `clamp`, or `None` if `low` is larger than `high`.
+  fn checked_clamp(self, low: Self, high: Self) -> Option[Self] {
+    if low > high { None } else { Some(self.clamp(low, high)) }
+  }
+}
+
+/// How two values compare.
+pub type Ordering =
+  | Less
+  | Equal
+  | Greater
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Debug
+
+/// Types for whole numbers.
+///
+/// ```ml
+/// fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
+///   let mut sum = N.zero()
+///   for number in numbers {
+///     match sum.checked_add(number) {
+///       Some(more) => sum = more
+///       None => return None
+///     }
+///   }
+///   Some(sum)
+/// }
+///
+/// assert(sum([1, 2, 3]) == Some(6))
+/// assert(sum([4294967295u32, 1]) == None)
+/// ```
+///
+/// Also known as `Num`, `Int`, `BinaryInteger`.
+pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
+  fn zero() -> Self
+  fn one() -> Self
+
+  /// The smallest value of the type, such as -2147483648 for `i32` and 0 for `u32`.
+  /// also: MIN, MIN_VALUE, min_value
+  fn smallest() -> Self
+
+  /// The largest value of the type, such as 2147483647 for `i32`.
+  /// also: MAX, MAX_VALUE, max_value
+  fn largest() -> Self
+
+  /// The sum without the bits that do not fit the type.
+  fn wrapping_add(self, other: Self) -> Self
+
+  /// The difference without the bits that do not fit the type.
+  fn wrapping_sub(self, other: Self) -> Self
+
+  /// The product without the bits that do not fit the type.
+  fn wrapping_mul(self, other: Self) -> Self
+
+  fn bit_and(self, other: Self) -> Self
+  fn bit_or(self, other: Self) -> Self
+  fn bit_xor(self, other: Self) -> Self
+  fn bit_not(self) -> Self
+
+  /// The sum, or `None` if it does not fit.
+  fn checked_add(self, other: Self) -> Option[Self] {
+    let fits = if other < Self.zero() {
+      self >= Self.smallest() - other
+    } else {
+      self <= Self.largest() - other
+    }
+    if fits { Some(self + other) } else { None }
+  }
+
+  /// The difference, or `None` if it does not fit.
+  fn checked_sub(self, other: Self) -> Option[Self] {
+    let fits = if other < Self.zero() {
+      self <= Self.largest() + other
+    } else {
+      self >= Self.smallest() + other
+    }
+    if fits { Some(self - other) } else { None }
+  }
+
+  /// The product, or `None` if it does not fit.
+  fn checked_mul(self, other: Self) -> Option[Self] {
+    let zero = Self.zero()
+    if self == zero || other == zero { return Some(zero) }
+
+    // The product is below 0 if only one of the two is.
+    let fits = if (self < zero) == (other < zero) {
+      if self > zero {
+        self <= Self.largest() / other
+      } else {
+        self >= Self.largest() / other
+      }
+    } else if self > zero {
+      other >= Self.smallest() / self
+    } else {
+      self >= Self.smallest() / other
+    }
+
+    if fits { Some(self * other) } else { None }
+  }
+
+  /// The quotient, or `None` if `other` is zero, or if the result does not fit.
+  fn checked_div(self, other: Self) -> Option[Self] {
+    let zero = Self.zero()
+    // Only the smallest number of a type with a sign has no other half: -128 of `i8` divided by -1.
+    let is_minus_one = other < zero && other + Self.one() == zero
+    if other == zero || (is_minus_one && self == Self.smallest()) {
+      None
+    } else {
+      Some(self / other)
+    }
+  }
+
+  /// The remainder, or `None` if `other` is zero.
+  fn checked_rem(self, other: Self) -> Option[Self] {
+    if other == Self.zero() { None } else { Some(self % other) }
+  }
+
+  /// The sum, or the end of the type that it is beyond.
+  fn saturating_add(self, other: Self) -> Self {
+    match self.checked_add(other) {
+      Some(sum) => sum
+      None => if other < Self.zero() { Self.smallest() } else { Self.largest() }
+    }
+  }
+
+  /// The difference, or the end of the type that it is beyond.
+  fn saturating_sub(self, other: Self) -> Self {
+    match self.checked_sub(other) {
+      Some(difference) => difference
+      None => if other < Self.zero() { Self.largest() } else { Self.smallest() }
+    }
+  }
+
+  /// The product, or the end of the type that it is beyond.
+  fn saturating_mul(self, other: Self) -> Self {
+    match self.checked_mul(other) {
+      Some(product) => product
+      None => if (self < Self.zero()) == (other < Self.zero()) {
+        Self.largest()
+      } else {
+        Self.smallest()
+      }
+    }
+  }
+
+  /// The number raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow`
+  /// gives `None` instead.
+  ///
+  /// ```ml
+  /// assert(2.pow(10) == 1024)
+  /// ```
+  fn pow(self, exponent: u32) -> Self {
+    let mut result = Self.one()
+    let mut base = self
+    let mut remaining = exponent
+    while remaining > 0 {
+      if remaining % 2 == 1 { result = result * base }
+      remaining /= 2
+      if remaining > 0 { base = base * base }
+    }
+    result
+  }
+
+  /// The number raised to `exponent`, or `None` if a result does not fit.
+  fn checked_pow(self, exponent: u32) -> Option[Self] {
+    let mut result = Self.one()
+    let mut base = self
+    let mut remaining = exponent
+
+    while remaining > 0 {
+      if remaining % 2 == 1 {
+        match result.checked_mul(base) {
+          Some(product) => result = product
+          None => return None
+        }
+      }
+
+      remaining /= 2
+      if remaining > 0 {
+        match base.checked_mul(base) {
+          Some(square) => base = square
+          None => return None
+        }
+      }
+    }
+
+    Some(result)
+  }
+}
+
+/// Types that `for` can go through. Only `start` and `next` have to be written for a type. All other
+/// functions need nothing else, and each goes through the elements in their order.
+pub trait Iter {
+  type Item
+  type State
+
+  /// Where a loop begins.
+  fn start(local self) -> Self.State
+
+  /// The next element and the state after it, or `None` at the end.
+  fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
+
+  /// An array of the elements.
+  ///
+  /// ```ml
+  /// assert((0..3).to_array() == [0, 1, 2])
+  /// ```
+  fn to_array(local self) -> Array[Self.Item] {
+    // Nobody else has `result` before it is returned, so it can grow in place.
+    let mut result: Array[Self.Item] = array_from_list([])
+    for item in self { result = array_grow(result, item) }
+    result
+  }
+
+  /// An array of what `change` gives for each element.
+  /// also: select, collect
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
+  /// ```
+  fn map[B, E](local self, change: fn(Self.Item) -> B does E) -> Array[B] does E {
+    let mut result: Array[B] = array_from_list([])
+    for item in self { result = array_grow(result, change(item)) }
+    result
+  }
+
+  /// An array of the elements for which `condition` is true.
+  /// also: where, retain
+  ///
+  /// ```ml
+  /// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
+  /// ```
+  fn filter[E](local self, condition: fn(Self.Item) -> Bool does E) -> Array[Self.Item] does E {
+    let mut result: Array[Self.Item] = array_from_list([])
+    for item in self {
+      if condition(item) {
+        result = array_grow(result, item)
+      }
+    }
+    result
+  }
+
+  /// An array of the values that `change` gives as `Some`.
+  /// also: compact_map, map_not_null
+  ///
+  /// ```ml
+  /// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
+  /// ```
+  fn filter_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Array[B] does E {
+    let mut result: Array[B] = array_from_list([])
+    for item in self {
+      if let Some(value) = change(item) {
+        result = array_grow(result, value)
+      }
+    }
+    result
+  }
+
+  /// Changes each element into an array, and joins the results in order.
+  /// also: concat_map
+  ///
+  /// ```ml
+  /// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
+  /// ```
+  fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E {
+    let mut result: Array[B] = array_from_list([])
+    for item in self {
+      for value in change(item) { result = array_grow(result, value) }
+    }
+    result
+  }
+
+  /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// also: reduce, foldl, inject, aggregate
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
+  /// ```
+  fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E {
+    let mut result = start
+    for item in self { result = combine(result, item) }
+    result
+  }
+
+  /// The first element for which `condition` is true, or `None` if none fits.
+  ///
+  /// ```ml
+  /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
+  /// ```
+  fn find[E](local self, condition: fn(Self.Item) -> Bool does E) -> Option[Self.Item] does E {
+    for item in self {
+      if condition(item) { return Some(item) }
+    }
+    None
+  }
+
+  /// The first value that `change` gives as `Some`, or `None`.
+  ///
+  /// ```ml
+  /// assert(["x", "3"].find_map(fn(text) i32.parse(text).ok()) == Some(3))
+  /// ```
+  fn find_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Option[B] does E {
+    for item in self {
+      if let Some(value) = change(item) { return Some(value) }
+    }
+    None
+  }
+
+  /// Whether `condition` is true for at least one element.
+  /// also: some, exists
+  ///
+  /// ```ml
+  /// fn is_prime(number: i32) -> Bool {
+  ///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
+  /// }
+  /// ```
+  fn any[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E {
+    for item in self {
+      if condition(item) { return true }
+    }
+    false
+  }
+
+  /// Whether `condition` is true for every element.
+  /// also: every
+  fn all[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E {
+    for item in self {
+      if !condition(item) { return false }
+    }
+    true
+  }
+
+  /// How many elements make `condition` true.
+  fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E {
+    let mut total: usize = 0
+    for item in self {
+      if condition(item) { total += 1 }
+    }
+    total
+  }
+}
+
+/// Whole numbers, which ranges can count.
+pub trait Step: Ord {
+  /// The number after this one.
+  fn number_after(self) -> Self
+  /// The number before this one.
+  fn number_before(self) -> Self
+  /// How many numbers of the type are smaller.
+  fn place_of_number(self) -> u64
+  /// The number that this many numbers of the type are smaller than.
+  fn number_at(place: u64) -> Self
+}
+
 /// A value that may be missing.
 ///
 /// Also known as `Optional`, `Maybe`, `Nullable`.
@@ -21,7 +474,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
+// Traits: Eq, Ord, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -33,28 +486,6 @@ pub type Result[T, E] =
   | Err(E)
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Arbitrary
-
-/// How two values compare.
-pub type Ordering =
-  | Less
-  | Equal
-  | Greater
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Debug
-
-/// Types whose values can be equal. `==` and `!=` call it.
-///
-/// Also known as `Equatable`, `PartialEq`.
-pub trait Eq {
-  fn eq(local self, other: local Self) -> Bool
-}
-
-/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
-///
-/// Also known as `Comparable`, `PartialOrd`.
-pub trait Ord: Eq {
-  fn compare(local self, other: local Self) -> Ordering
-}
 
 /// Types whose values can be added. `+` calls it.
 pub trait Add {
@@ -102,16 +533,6 @@ pub trait Debug {
   fn debug_parts(local self) -> debug.DebugParts { Text(self.debug()) }
 }
 
-/// Types that `for` can go through.
-pub trait Iter {
-  type Item
-  type State
-  /// Where a loop begins.
-  fn start(self) -> Self.State
-  /// The next element and the state after it, or `None` at the end.
-  fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
-}
-
 /// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
 /// the failure on.
 pub effect Fail[E] {
@@ -121,18 +542,6 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
-
-/// Whole numbers, which ranges can count.
-pub trait Step: Ord {
-  /// The number after this one.
-  fn number_after(self) -> Self
-  /// The number before this one.
-  fn number_before(self) -> Self
-  /// How many numbers of the type are smaller.
-  fn place_of_number(self) -> u64
-  /// The number that this many numbers of the type are smaller than.
-  fn number_at(place: u64) -> Self
-}
 
 /// Whole numbers whose values can be added with a check for overflow.
 pub trait CheckedAdd {
@@ -290,13 +699,6 @@ fn first[T](items: local Array[T]) -> Option[T]
 /// Also known as `back`, `peek`.
 fn last[T](items: local Array[T]) -> Option[T]
 
-/// The first element for which `condition` is true, or `None` if none fits.
-///
-/// ```ml
-/// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
-/// ```
-fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[T] does E
-
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
 ///
@@ -310,19 +712,6 @@ fn position[T, E](
   condition: fn(T) -> Bool does E,
 ) -> Option[usize] does E
 
-/// Whether `condition` is true for at least one element.
-///
-/// Also known as `some`, `exists`.
-fn any[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// Whether `condition` is true for every element.
-///
-/// Also known as `every`.
-fn all[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// How many elements make `condition` true.
-fn count[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> usize does E
-
 /// Whether `item` is one of the elements.
 ///
 /// Also known as `includes`, `has`.
@@ -335,43 +724,6 @@ fn min[T: Ord](items: local Array[T]) -> Option[T]
 /// The largest element, or `None` if the array is empty. If several are equal, it gives the first
 /// one.
 fn max[T: Ord](items: local Array[T]) -> Option[T]
-
-/// Changes each element.
-///
-/// ```ml
-/// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
-/// ```
-fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B] does E
-
-/// Keeps the elements for which `condition` is true.
-///
-/// ```ml
-/// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
-/// ```
-///
-/// Also known as `where`, `retain`.
-fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// Changes each element into an array, and joins the results in order.
-///
-/// ```ml
-/// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
-/// ```
-///
-/// Also known as `concat_map`.
-fn flat_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Array[B] does E,
-) -> Array[B] does E
-
-/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-///
-/// ```ml
-/// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
-/// ```
-///
-/// Also known as `reduce`, `foldl`, `inject`, `aggregate`.
-fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
 /// elements differ.
@@ -548,26 +900,6 @@ fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Arr
 
 /// A list with the same elements.
 fn to_list[T](items: local Array[T]) -> List[T]
-
-/// The first value that `change` gives as `Some`, or `None` if it never does.
-///
-/// Also known as `map_first`.
-fn find_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Option[B] does E
-
-/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-///
-/// ```ml
-/// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
-/// ```
-///
-/// Also known as `compact_map`, `map_not_null`.
-fn filter_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Array[B] does E
 
 /// An array with the elements of each inner array, in order.
 ///
@@ -3283,21 +3615,6 @@ fn try_to_u32(value: f32) -> Option[u32]
 fn try_to_u64(value: f32) -> Option[u64]
 
 fn try_to_usize(value: f32) -> Option[usize]
-
-/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn max(value: f32, other: f32) -> f32
-
-/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn min(value: f32, other: f32) -> f32
-
-/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`; `checked_clamp` gives `None` instead.
-fn clamp(value: f32, low: f32, high: f32) -> f32
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: f32, low: f32, high: f32) -> Option[f32]
 ```
 
 ## `std/f64`
@@ -3412,21 +3729,6 @@ fn try_to_u32(value: f64) -> Option[u32]
 fn try_to_u64(value: f64) -> Option[u64]
 
 fn try_to_usize(value: f64) -> Option[usize]
-
-/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn max(value: f64, other: f64) -> f64
-
-/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
-/// other number.
-fn min(value: f64, other: f64) -> f64
-
-/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`; `checked_clamp` gives `None` instead.
-fn clamp(value: f64, low: f64, high: f64) -> f64
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
@@ -6896,19 +7198,6 @@ fn checked_shift_left(value: i16, count: usize) -> Option[i16]
 /// `shift_right`, or `None` if `count` is 16 or more, the width of `i16`.
 fn checked_shift_right(value: i16, count: usize) -> Option[i16]
 
-/// The larger of `value` and `other`.
-fn max(value: i16, other: i16) -> i16
-
-/// The smaller of `value` and `other`.
-fn min(value: i16, other: i16) -> i16
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i16, low: i16, high: i16) -> i16
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i16, low: i16, high: i16) -> Option[i16]
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 fn abs(value: i16) -> i16
@@ -6935,16 +7224,6 @@ Functions for `i32`.
 ///
 /// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> i32 does Fail[ParseError]
-
-/// The smallest value of the type, -2147483648.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i32
-
-/// The largest value of the type, 2147483647.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i32
 
 /// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
 ///
@@ -6981,43 +7260,11 @@ fn try_to_u64(value: i32) -> Option[u64]
 
 fn try_to_usize(value: i32) -> Option[usize]
 
-fn checked_add(value: i32, other: i32) -> Option[i32]
-
-fn checked_sub(value: i32, other: i32) -> Option[i32]
-
-fn checked_mul(value: i32, other: i32) -> Option[i32]
-
 fn checked_neg(value: i32) -> Option[i32]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i32, other: i32) -> Option[i32]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i32, other: i32) -> Option[i32]
-
-fn saturating_add(value: i32, other: i32) -> i32
-
-fn saturating_sub(value: i32, other: i32) -> i32
-
-fn saturating_mul(value: i32, other: i32) -> i32
 
 fn saturating_neg(value: i32) -> i32
 
-fn wrapping_add(value: i32, other: i32) -> i32
-
-fn wrapping_sub(value: i32, other: i32) -> i32
-
-fn wrapping_mul(value: i32, other: i32) -> i32
-
 fn wrapping_neg(value: i32) -> i32
-
-fn bit_and(value: i32, other: i32) -> i32
-
-fn bit_or(value: i32, other: i32) -> i32
-
-fn bit_xor(value: i32, other: i32) -> i32
-
-fn bit_not(value: i32) -> i32
 
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
@@ -7033,19 +7280,6 @@ fn checked_shift_left(value: i32, count: usize) -> Option[i32]
 /// `shift_right`, or `None` if `count` is 32 or more, the width of `i32`.
 fn checked_shift_right(value: i32, count: usize) -> Option[i32]
 
-/// The larger of `value` and `other`.
-fn max(value: i32, other: i32) -> i32
-
-/// The smaller of `value` and `other`.
-fn min(value: i32, other: i32) -> i32
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i32, low: i32, high: i32) -> i32
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i32, low: i32, high: i32) -> Option[i32]
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 fn abs(value: i32) -> i32
@@ -7055,13 +7289,6 @@ fn checked_abs(value: i32) -> Option[i32]
 
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 fn signum(value: i32) -> i32
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i32, exponent: u32) -> i32
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i32, exponent: u32) -> Option[i32]
 ```
 
 ## `std/i64`
@@ -7165,19 +7392,6 @@ fn checked_shift_left(value: i64, count: usize) -> Option[i64]
 
 /// `shift_right`, or `None` if `count` is 64 or more, the width of `i64`.
 fn checked_shift_right(value: i64, count: usize) -> Option[i64]
-
-/// The larger of `value` and `other`.
-fn max(value: i64, other: i64) -> i64
-
-/// The smaller of `value` and `other`.
-fn min(value: i64, other: i64) -> i64
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i64, low: i64, high: i64) -> i64
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i64, low: i64, high: i64) -> Option[i64]
 
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
@@ -7298,19 +7512,6 @@ fn checked_shift_left(value: i8, count: usize) -> Option[i8]
 
 /// `shift_right`, or `None` if `count` is 8 or more, the width of `i8`.
 fn checked_shift_right(value: i8, count: usize) -> Option[i8]
-
-/// The larger of `value` and `other`.
-fn max(value: i8, other: i8) -> i8
-
-/// The smaller of `value` and `other`.
-fn min(value: i8, other: i8) -> i8
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: i8, low: i8, high: i8) -> i8
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: i8, low: i8, high: i8) -> Option[i8]
 
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
@@ -7838,7 +8039,7 @@ fn in_memory[T, E](
 ## `std/list`
 Linked lists.
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`, `Arbitrary`.
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// The number of elements.
@@ -8161,7 +8362,7 @@ Maps, which keep values by their keys.
 The entries are kept in a balanced tree, so finding, adding, and removing a key take
 logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty map.
@@ -9868,21 +10069,6 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
-## `std/ordering`
-Functions for `Ordering`, which says how two values compare.
-
-```ml
-/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
-/// then by another.
-///
-/// ```ml
-/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
-/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
-/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
-/// ```
-fn then(order: Ordering, next: Ordering) -> Ordering
-```
-
 ## `std/packed`
 Files that are read when a program is built, and that the program then carries inside itself.
 Their paths start at the folder of the modules of the package, `src`, and are literals.
@@ -10878,68 +11064,6 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 ///
 /// Also known as `with_seed`.
 fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
-```
-
-## `std/range`
-Functions for ranges, such as `0..10`. A loop over a range makes no array, also not when the range
-goes backwards or leaves numbers out.
-
-```ml
-/// The same numbers from the last one to the first.
-///
-/// ```ml
-/// assert((0..3).reverse().to_array() == [2, 1, 0])
-/// ```
-///
-/// Also known as `rev`, `reversed`, `backwards`.
-fn reverse[T](range: Range[T]) -> Range[T]
-
-/// The first number, and every `count`th one after it. Panics if `count` is 0.
-///
-/// ```ml
-/// assert((0..10).step_by(4).to_array() == [0, 4, 8])
-/// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
-/// ```
-///
-/// Also known as `step`, `by`, `every`.
-fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
-
-/// Whether `number` is one of the numbers.
-///
-/// ```ml
-/// assert((1..=6).contains(6))
-/// assert(!(0..10).step_by(2).contains(3))
-/// ```
-fn contains[T: Step](range: Range[T], number: T) -> Bool
-
-/// An array of what `change` gives for each number.
-///
-/// ```ml
-/// assert((1..=3).map(fn(number) number * number) == [1, 4, 9])
-/// ```
-fn map[T: Step, R, E](range: Range[T], change: fn(T) -> R does E) -> Array[R] does E
-
-/// An array of the numbers for which `condition` is true.
-fn filter[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// Whether `condition` is true for at least one number.
-///
-/// ```ml
-/// fn is_prime(number: i32) -> Bool {
-///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
-/// }
-/// ```
-fn any[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// Whether `condition` is true for every number.
-fn all[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// An array of the numbers.
-///
-/// ```ml
-/// assert((0..3).to_array() == [0, 1, 2])
-/// ```
-fn to_array[T: Step](range: Range[T]) -> Array[T]
 ```
 
 ## `std/redis`
@@ -12561,7 +12685,7 @@ Sets, which keep values without repeats.
 A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
 visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty set.
@@ -13262,19 +13386,6 @@ fn checked_shift_left(value: u16, count: usize) -> Option[u16]
 /// `shift_right`, or `None` if `count` is 16 or more, the width of `u16`.
 fn checked_shift_right(value: u16, count: usize) -> Option[u16]
 
-/// The larger of `value` and `other`.
-fn max(value: u16, other: u16) -> u16
-
-/// The smaller of `value` and `other`.
-fn min(value: u16, other: u16) -> u16
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u16, low: u16, high: u16) -> u16
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u16, low: u16, high: u16) -> Option[u16]
-
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.
 fn pow(value: u16, exponent: u32) -> u16
@@ -13291,16 +13402,6 @@ Functions for `u32`.
 ///
 /// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> u32 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u32
-
-/// The largest value of the type, 4294967295.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u32
 
 /// The number in hexadecimal digits, with small letters: 255 is `ff`.
 ///
@@ -13333,38 +13434,6 @@ fn try_to_u8(value: u32) -> Option[u8]
 
 fn try_to_u16(value: u32) -> Option[u16]
 
-fn checked_add(value: u32, other: u32) -> Option[u32]
-
-fn checked_sub(value: u32, other: u32) -> Option[u32]
-
-fn checked_mul(value: u32, other: u32) -> Option[u32]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u32, other: u32) -> Option[u32]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u32, other: u32) -> Option[u32]
-
-fn saturating_add(value: u32, other: u32) -> u32
-
-fn saturating_sub(value: u32, other: u32) -> u32
-
-fn saturating_mul(value: u32, other: u32) -> u32
-
-fn wrapping_add(value: u32, other: u32) -> u32
-
-fn wrapping_sub(value: u32, other: u32) -> u32
-
-fn wrapping_mul(value: u32, other: u32) -> u32
-
-fn bit_and(value: u32, other: u32) -> u32
-
-fn bit_or(value: u32, other: u32) -> u32
-
-fn bit_xor(value: u32, other: u32) -> u32
-
-fn bit_not(value: u32) -> u32
-
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: u32, count: usize) -> u32
@@ -13378,26 +13447,6 @@ fn checked_shift_left(value: u32, count: usize) -> Option[u32]
 
 /// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
 fn checked_shift_right(value: u32, count: usize) -> Option[u32]
-
-/// The larger of `value` and `other`.
-fn max(value: u32, other: u32) -> u32
-
-/// The smaller of `value` and `other`.
-fn min(value: u32, other: u32) -> u32
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u32, low: u32, high: u32) -> u32
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u32, low: u32, high: u32) -> Option[u32]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u32, exponent: u32) -> u32
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u32, exponent: u32) -> Option[u32]
 ```
 
 ## `std/u64`
@@ -13495,19 +13544,6 @@ fn checked_shift_left(value: u64, count: usize) -> Option[u64]
 
 /// `shift_right`, or `None` if `count` is 64 or more, the width of `u64`.
 fn checked_shift_right(value: u64, count: usize) -> Option[u64]
-
-/// The larger of `value` and `other`.
-fn max(value: u64, other: u64) -> u64
-
-/// The smaller of `value` and `other`.
-fn min(value: u64, other: u64) -> u64
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u64, low: u64, high: u64) -> u64
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u64, low: u64, high: u64) -> Option[u64]
 
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.
@@ -13613,19 +13649,6 @@ fn checked_shift_left(value: u8, count: usize) -> Option[u8]
 /// `shift_right`, or `None` if `count` is 8 or more, the width of `u8`.
 fn checked_shift_right(value: u8, count: usize) -> Option[u8]
 
-/// The larger of `value` and `other`.
-fn max(value: u8, other: u8) -> u8
-
-/// The smaller of `value` and `other`.
-fn min(value: u8, other: u8) -> u8
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: u8, low: u8, high: u8) -> u8
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: u8, low: u8, high: u8) -> Option[u8]
-
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.
 fn pow(value: u8, exponent: u32) -> u8
@@ -13729,19 +13752,6 @@ fn checked_shift_left(value: usize, count: usize) -> Option[usize]
 
 /// `shift_right`, or `None` if `count` is 53 or more, the width of `usize`.
 fn checked_shift_right(value: usize, count: usize) -> Option[usize]
-
-/// The larger of `value` and `other`.
-fn max(value: usize, other: usize) -> usize
-
-/// The smaller of `value` and `other`.
-fn min(value: usize, other: usize) -> usize
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-fn clamp(value: usize, low: usize, high: usize) -> usize
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-fn checked_clamp(value: usize, low: usize, high: usize) -> Option[usize]
 
 /// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
 /// `None` instead.

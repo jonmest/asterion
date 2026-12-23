@@ -160,17 +160,13 @@ impl<'program> Context<'program> {
         Some(item)
     }
 
-    /// The function that an operator for ranges calls. Only the prelude can use its name.
+    /// The function that an operator for ranges calls. Only its module can use its name.
     pub(crate) fn range(&self, operator: BinaryOperator) -> Option<ItemId> {
-        let name = if operator == BinaryOperator::RangeInclusive {
-            "range_with_end"
+        self.item_of(if operator == BinaryOperator::RangeInclusive {
+            names::RANGE_WITH_END
         } else {
-            "range"
-        };
-        if let Definition::Function(item) = self.in_prelude(name)? {
-            return Some(item);
-        }
-        None
+            names::RANGE_WITHOUT_END
+        })
     }
 
     /// The effect of functions that can fail (EFF-17).

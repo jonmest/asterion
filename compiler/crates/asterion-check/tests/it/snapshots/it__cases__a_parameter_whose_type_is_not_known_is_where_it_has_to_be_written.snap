@@ -23,4 +23,5 @@ fn a() -> i32 { let fs = [fn(x) x.max(5)]; fs.map(fn(f) f(1)).len().try_to_i32()
 fn b() -> i32 { let f = if true { fn(x) x.max(5) } else { fn(x: i32) x }; f(1) }
 fn c() -> i32 { let f = { let g = fn(x) x.max(5); g }; f(1) }
 fn d() -> i32 { let f = fn(x) x.max(5); let _ = f; f("a") }
-=> main:4 error[EXP-39] `x.max(5)`: there is no function `max` for the type `String`
+=> main:4 error[TYP-15] `x.max(5)`: this should be `i32`, but is `String` (this is the result of the closure)
+=> main:4 error[TYP-15] `5`: `other` of `max` should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`)

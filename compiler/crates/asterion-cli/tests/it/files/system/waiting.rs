@@ -266,7 +266,10 @@ fn main() -> Unit does Async, Console {
 }
 "#;
     let (code, printed) = build_and_run("system_unused_waiting_handler", source);
-    assert!(code.contains("$map([1, 2], $find, "), "{code}");
+    assert!(
+        code.contains("$impl_Iter_for_Array_T_map([1, 2], $find, "),
+        "{code}"
+    );
     assert!(!code.contains("$.pair"), "{code}");
     assert!(!code.contains("$.dual"), "{code}");
     assert_eq!(printed, "disk p1,p2\n");

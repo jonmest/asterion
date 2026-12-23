@@ -269,7 +269,7 @@ impl Walk<'_> {
         let Some(expression) = self.span(code, function) else {
             return;
         };
-        let Some(range) = scan::last_identifier(self.source, expression, found.name) else {
+        let Some(range) = scan::last_identifier(self.source, expression, found.called()) else {
             return;
         };
         self.library_call(code, id, found, range);
@@ -291,7 +291,7 @@ impl Walk<'_> {
         };
         let end = usize::from(call.end());
         let start = usize::from(receiver.end());
-        let Some(range) = scan::after_dot(self.source, start, end, found.name) else {
+        let Some(range) = scan::after_dot(self.source, start, end, found.called()) else {
             return;
         };
         self.library_call(code, id, found, range);

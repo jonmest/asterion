@@ -50,21 +50,6 @@ pub fn last[T](items: local Array[T]) -> Option[T] {
   if items.len() > 0 { Some(items[items.len() - 1]) } else { None }
 }
 
-/// The first element for which `condition` is true, or `None` if none fits.
-///
-/// ```ml
-/// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
-/// ```
-pub fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[T] does E {
-  let mut index = 0
-  while index < items.len() {
-    let item = items[index]
-    if condition(item) { return Some(item) }
-    index += 1
-  }
-  None
-}
-
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
 /// also: index_of, find_index
@@ -82,39 +67,6 @@ pub fn position[T, E](
     index += 1
   }
   None
-}
-
-/// Whether `condition` is true for at least one element.
-/// also: some, exists
-pub fn any[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E {
-  let mut index = 0
-  while index < items.len() {
-    if condition(items[index]) { return true }
-    index += 1
-  }
-  false
-}
-
-/// Whether `condition` is true for every element.
-/// also: every
-pub fn all[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E {
-  let mut index = 0
-  while index < items.len() {
-    if !condition(items[index]) { return false }
-    index += 1
-  }
-  true
-}
-
-/// How many elements make `condition` true.
-pub fn count[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> usize does E {
-  let mut total: usize = 0
-  let mut index = 0
-  while index < items.len() {
-    if condition(items[index]) { total += 1 }
-    index += 1
-  }
-  total
 }
 
 /// Whether `item` is one of the elements.
@@ -154,83 +106,6 @@ pub fn max[T: Ord](items: local Array[T]) -> Option[T] {
     index += 1
   }
   Some(best)
-}
-
-/// Changes each element.
-///
-/// ```ml
-/// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
-/// ```
-pub fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B] does E {
-  // Nobody else has `result` before it is returned, so it can grow in place.
-  let mut result: Array[B] = array_from_list([])
-  let mut position = 0
-  while position < items.len() {
-    result = array_grow(result, change(items[position]))
-    position += 1
-  }
-  result
-}
-
-/// Keeps the elements for which `condition` is true.
-/// also: where, retain
-///
-/// ```ml
-/// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
-/// ```
-pub fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
-  let mut result: Array[T] = array_from_list([])
-  let mut position = 0
-  while position < items.len() {
-    let item = items[position]
-    if condition(item) {
-      result = array_grow(result, item)
-    }
-    position += 1
-  }
-  result
-}
-
-/// Changes each element into an array, and joins the results in order.
-/// also: concat_map
-///
-/// ```ml
-/// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
-/// ```
-pub fn flat_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Array[B] does E,
-) -> Array[B] does E {
-  let mut result: Array[B] = array_from_list([])
-  let mut index = 0
-
-  while index < items.len() {
-    let part = change(items[index])
-    let mut inner = 0
-    while inner < part.len() {
-      result = array_grow(result, part[inner])
-      inner += 1
-    }
-    index += 1
-  }
-
-  result
-}
-
-/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-/// also: reduce, foldl, inject, aggregate
-///
-/// ```ml
-/// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
-/// ```
-pub fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
-  let mut result = start
-  let mut position = 0
-  while position < items.len() {
-    result = combine(result, items[position])
-    position += 1
-  }
-  result
 }
 
 /// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
@@ -558,45 +433,6 @@ fn before[T](items: local Array[T], list: List[T]) -> List[T] {
     list = [items[position], ..list]
   }
   list
-}
-
-/// The first value that `change` gives as `Some`, or `None` if it never does.
-/// also: map_first
-pub fn find_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Option[B] does E {
-  let mut index = 0
-  while index < items.len() {
-    match change(items[index]) {
-      Some(value) => return Some(value)
-      None => ()
-    }
-    index += 1
-  }
-  None
-}
-
-/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-/// also: compact_map, map_not_null
-///
-/// ```ml
-/// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
-/// ```
-pub fn filter_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Array[B] does E {
-  let mut result: Array[B] = array_from_list([])
-  let mut position = 0
-  while position < items.len() {
-    match change(items[position]) {
-      Some(value) => result = array_grow(result, value)
-      None => ()
-    }
-    position += 1
-  }
-  result
 }
 
 /// An array with the elements of each inner array, in order.

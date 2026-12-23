@@ -94,6 +94,7 @@ const NUMBERS: &[&str] = &[
     paths::F32,
     paths::F64,
 ];
+const COMPARE: &[&str] = &[paths::COMPARE];
 const ENV: &[&str] = &[paths::ENV];
 const CONSOLE: &[&str] = &[paths::CONSOLE];
 const FILES: &[&str] = &[paths::FILES];
@@ -107,7 +108,8 @@ const ARRAY: &[&str] = &[paths::ARRAY];
 const RANDOM: &[&str] = &[paths::RANDOM];
 const WRAPPERS: &[&str] = &[paths::OPTION, paths::RESULT];
 
-/// Operations of effects are written as `Effect.operation`.
+/// Operations of effects are written as `Effect.operation`, and functions of traits as
+/// `Trait.function`.
 const ROWS: &[Row] = &[
     row(ENV, "Env.args", Does::Gives(Source::Argument)),
     row(ENV, "Env.var", Does::Gives(Source::Variable)),
@@ -203,8 +205,8 @@ const ROWS: &[Row] = &[
     row(STRING, "repeat", Does::Stops(1, Danger::Large)),
     row(STRING, "pad_start", Does::Stops(1, Danger::Large)),
     row(STRING, "pad_end", Does::Stops(1, Danger::Large)),
-    row(NUMBERS, "clamp", Does::Stops(1, Danger::Low)),
-    row(NUMBERS, "clamp", Does::Stops(2, Danger::High)),
+    row(COMPARE, "Ord.clamp", Does::Stops(1, Danger::Low)),
+    row(COMPARE, "Ord.clamp", Does::Stops(2, Danger::High)),
     row(RANDOM, "between", Does::Stops(0, Danger::Low)),
     row(RANDOM, "between", Does::Stops(1, Danger::High)),
     row(RANDOM, "text", Does::Stops(1, Danger::Empty)),
@@ -248,7 +250,8 @@ impl Table {
     }
 }
 
-/// The key of `name` in `file`, where `Effect.operation` names an operation.
+/// The key of `name` in `file`, where `Effect.operation` names an operation, and `Trait.function` a
+/// function of a trait.
 fn key(program: Program<'_>, file: FileId, name: &str) -> Option<Key> {
     let symbols = program.symbols;
     let Some((effect, operation)) = name.split_once('.') else {
@@ -256,6 +259,10 @@ fn key(program: Program<'_>, file: FileId, name: &str) -> Option<Key> {
         return Some(Key::Function(function.file, function.name));
     };
     let effect = program.given(file, symbols.find(effect)?)?.item;
+    if effect.kind == ItemKind::Trait {
+        let function = (program.trees)(effect.id.file).named(symbols.find(name)?)?;
+        return Some(Key::Function(function.id.file, function.id.name));
+    }
     if !matches!(effect.kind, ItemKind::Effect(_)) {
         return None;
     }

@@ -231,35 +231,6 @@ pub fn checked_shift_right(value: i8, count: usize) -> Option[i8] {
   if count >= 8 { None } else { Some(shift_right(value, count)) }
 }
 
-/// The larger of `value` and `other`.
-pub fn max(value: i8, other: i8) -> i8 {
-  if value > other { value } else { other }
-}
-
-/// The smaller of `value` and `other`.
-pub fn min(value: i8, other: i8) -> i8 {
-  if value < other { value } else { other }
-}
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-pub fn clamp(value: i8, low: i8, high: i8) -> i8 {
-  clamp_at("", value, low, high)
-}
-
-/// `clamp`, for a caller that says where the call is (MODE-26).
-fn clamp_at(place: local String, value: i8, low: i8, high: i8) -> i8 {
-  if low > high {
-    panic_at(place, "clamp low ${low} is larger than high ${high}")
-  }
-  if value < low { low } else if value > high { high } else { value }
-}
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-pub fn checked_clamp(value: i8, low: i8, high: i8) -> Option[i8] {
-  if low > high { None } else { Some(clamp(value, low, high)) }
-}
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 pub fn abs(value: i8) -> i8 { if value < 0 { -value } else { value } }

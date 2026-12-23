@@ -68,6 +68,7 @@ pub mod paths {
         BROWSER = "std/page/browser";
         CHAR = "std/char";
         CLOCK = "std/clock";
+        COMPARE = "std/core/compare";
         CONSOLE = "std/console";
         CSV = "std/csv";
         DATABASE = "std/database";
@@ -100,7 +101,6 @@ pub mod paths {
         NET = "std/net";
         NUMBER = "std/number";
         OPTION = "std/option";
-        ORDERING = "std/ordering";
         PACKED = "std/packed";
         POSTGRES = "std/postgres";
         PROCESS = "std/process";
@@ -109,7 +109,7 @@ pub mod paths {
         PROTO_KNOWN = "std/proto/known";
         PROTO_SCHEMA = "std/proto/schema";
         RANDOM = "std/random";
-        RANGE = "std/range";
+        RANGE = "std/core/range";
         REGEX = "std/regex";
         REMOTE = "std/remote";
         RESULT = "std/result";
@@ -179,6 +179,8 @@ pub mod names {
         PROCESSES = PROCESS "Processes";
         PROCESS_ANSWERED = PROCESS "answered";
         RANDOM = RANDOM "Random";
+        RANGE_WITHOUT_END = RANGE "range";
+        RANGE_WITH_END = RANGE "range_with_end";
         RANDOM_SEEDED = RANDOM "seeded";
         REGEX_TAG = REGEX "regex";
         REMOTE_API = REMOTE "Api";
@@ -201,6 +203,7 @@ pub const ALWAYS: &[&str] = &[
     paths::ARRAY,
     paths::ASYNC,
     paths::CHAR,
+    paths::COMPARE,
     paths::CONSOLE,
     paths::DEBUG,
     paths::F32,
@@ -213,7 +216,6 @@ pub const ALWAYS: &[&str] = &[
     paths::MAP,
     paths::NUMBER,
     paths::OPTION,
-    paths::ORDERING,
     paths::RANGE,
     paths::RESULT,
     paths::SET,
@@ -423,7 +425,7 @@ pub const FUNCTIONS_OF: &[Known] = &[
     functions_of("List", paths::LIST),
     functions_of("Map", paths::MAP),
     functions_of("Option", paths::OPTION),
-    functions_of("Ordering", paths::ORDERING),
+    functions_of("Ordering", paths::COMPARE),
     functions_of("Range", paths::RANGE),
     functions_of("Result", paths::RESULT),
     functions_of("Set", paths::SET),

@@ -193,6 +193,8 @@ impl Walk<'_, '_> {
             Does::Stops(parameter, danger) => {
                 if let (Some(item), Some(value)) = (call.item, call.value(parameter)) {
                     let name = self.known.program.symbols.text(item.name);
+                    // A function of a trait is called without the name of the trait.
+                    let name = name.rsplit('.').next().unwrap_or_default();
                     let safe = format!("checked_{name}");
                     let at = At {
                         operation: call.id,

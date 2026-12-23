@@ -27,7 +27,7 @@ const TEXT: &str =
 pub(crate) struct Function {
     /// Its module, such as `std/string`.
     pub(crate) module: &'static str,
-    /// Its name.
+    /// Its name, with that of its trait before it if it has one, as in `Ord.clamp`.
     pub(crate) name: &'static str,
     /// The parameter that must be a non-empty text written in the code, if any.
     pub(crate) text: Option<usize>,
@@ -52,6 +52,13 @@ impl Function {
             message,
             partner,
         }
+    }
+}
+
+impl Function {
+    /// What a call of it is written with.
+    pub(crate) fn called(&self) -> &'static str {
+        self.name.rsplit('.').next().unwrap_or(self.name)
     }
 }
 
@@ -89,17 +96,13 @@ pub(crate) const FUNCTIONS: &[Function] = &[
         Some("checked_between"),
     ),
     Function::new(paths::RANDOM, "text", None, TEXT, Some("checked_text")),
-    Function::new(paths::I8, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::I16, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::I32, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::I64, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::U8, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::U16, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::U32, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::U64, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::USIZE, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::F32, "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new(paths::F64, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(
+        paths::COMPARE,
+        "Ord.clamp",
+        None,
+        CLAMP,
+        Some("checked_clamp"),
+    ),
 ];
 
 /// The function of the standard library named `name`, if it can stop the program.
@@ -121,8 +124,15 @@ mod tests {
     fn each_function_in_the_table_is_in_the_library() {
         let library = Library::new();
         for function in FUNCTIONS {
-            let names = [Some(function.name), function.partner];
-            for name in names.into_iter().flatten() {
+            // Both are of one trait, if they are of any.
+            let partner = function
+                .partner
+                .map(|partner| match function.name.split_once('.') {
+                    Some((of, _)) => format!("{of}.{partner}"),
+                    None => partner.to_owned(),
+                });
+            let names = [Some(function.name.to_owned()), partner];
+            for name in names.iter().flatten() {
                 assert!(
                     library.has(function.module, name),
                     "{}.{name}",

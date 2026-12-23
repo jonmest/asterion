@@ -110,8 +110,8 @@ impl B for i32 { fn unit() -> Self { 2 } }
 impl A for (i32, i32) { fn unit() -> Self { Self.None } }
 type Id[T] = T
 type Number = i32
-fn one() -> Bool { true }
-fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one() }
+fn first() -> Bool { true }
+fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.first() }
 ----
 fn one(x: String) -> usize { x.byte_length() }
 fn two(x: String) -> usize { x.byte_lne() }

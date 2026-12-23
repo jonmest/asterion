@@ -15,125 +15,59 @@ use asterion_resolve::{
 use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
+/// The list of the files that the compiler brings.
+#[path = "../../../asterion-compile/src/library/generated.rs"]
+#[rustfmt::skip]
+mod generated;
+
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIBRARY: [(&str, &str); 38] = [
-    (
-        "std/option",
-        include_str!("../../../../../stdlib/src/option.ast"),
-    ),
-    (
-        "std/result",
-        include_str!("../../../../../stdlib/src/result.ast"),
-    ),
-    (
-        "std/array",
-        include_str!("../../../../../stdlib/src/array.ast"),
-    ),
-    (
-        "std/range",
-        include_str!("../../../../../stdlib/src/range.ast"),
-    ),
-    (
-        "std/list",
-        include_str!("../../../../../stdlib/src/list.ast"),
-    ),
-    ("std/map", include_str!("../../../../../stdlib/src/map.ast")),
-    ("std/set", include_str!("../../../../../stdlib/src/set.ast")),
-    (
-        "std/debug",
-        include_str!("../../../../../stdlib/src/debug.ast"),
-    ),
-    (
-        "std/console",
-        include_str!("../../../../../stdlib/src/console.ast"),
-    ),
-    (
-        "std/html",
-        include_str!("../../../../../stdlib/src/html.ast"),
-    ),
-    (
-        "std/date",
-        include_str!("../../../../../stdlib/src/date.ast"),
-    ),
-    (
-        "std/time_of_day",
-        include_str!("../../../../../stdlib/src/time_of_day.ast"),
-    ),
-    (
-        "std/date_time",
-        include_str!("../../../../../stdlib/src/date_time.ast"),
-    ),
-    (
-        "std/uuid",
-        include_str!("../../../../../stdlib/src/uuid.ast"),
-    ),
-    (
-        "std/http",
-        include_str!("../../../../../stdlib/src/http.ast"),
-    ),
-    (
-        "std/http/fields",
-        include_str!("../../../../../stdlib/src/http/fields.ast"),
-    ),
-    (
-        "std/http/form",
-        include_str!("../../../../../stdlib/src/http/form.ast"),
-    ),
-    (
-        "std/json",
-        include_str!("../../../../../stdlib/src/json.ast"),
-    ),
-    (
-        "std/decimal",
-        include_str!("../../../../../stdlib/src/decimal.ast"),
-    ),
-    (
-        "std/random",
-        include_str!("../../../../../stdlib/src/random.ast"),
-    ),
-    (
-        "std/string",
-        include_str!("../../../../../stdlib/src/string.ast"),
-    ),
-    (
-        "std/number",
-        include_str!("../../../../../stdlib/src/number.ast"),
-    ),
-    ("std/i8", include_str!("../../../../../stdlib/src/i8.ast")),
-    ("std/i16", include_str!("../../../../../stdlib/src/i16.ast")),
-    ("std/i32", include_str!("../../../../../stdlib/src/i32.ast")),
-    ("std/i64", include_str!("../../../../../stdlib/src/i64.ast")),
-    ("std/f32", include_str!("../../../../../stdlib/src/f32.ast")),
-    ("std/f64", include_str!("../../../../../stdlib/src/f64.ast")),
-    ("std/u8", include_str!("../../../../../stdlib/src/u8.ast")),
-    ("std/u16", include_str!("../../../../../stdlib/src/u16.ast")),
-    ("std/u32", include_str!("../../../../../stdlib/src/u32.ast")),
-    ("std/u64", include_str!("../../../../../stdlib/src/u64.ast")),
-    (
-        "std/usize",
-        include_str!("../../../../../stdlib/src/usize.ast"),
-    ),
-    (
-        "std/clock",
-        include_str!("../../../../../stdlib/src/clock.ast"),
-    ),
-    (
-        "std/duration",
-        include_str!("../../../../../stdlib/src/duration.ast"),
-    ),
-    (
-        "std/async",
-        include_str!("../../../../../stdlib/src/async.ast"),
-    ),
-    (
-        "std/testing",
-        include_str!("../../../../../stdlib/src/testing.ast"),
-    ),
-    (
-        "std/char",
-        include_str!("../../../../../stdlib/src/char.ast"),
-    ),
+
+/// The modules of the library that the programs of the tests use, beyond those of the folder `core`.
+const MODULES: [&str; 37] = [
+    "std/array",
+    "std/async",
+    "std/char",
+    "std/clock",
+    "std/console",
+    "std/date",
+    "std/date_time",
+    "std/debug",
+    "std/decimal",
+    "std/duration",
+    "std/f32",
+    "std/f64",
+    "std/html",
+    "std/http",
+    "std/http/fields",
+    "std/http/form",
+    "std/i16",
+    "std/i32",
+    "std/i64",
+    "std/i8",
+    "std/json",
+    "std/list",
+    "std/map",
+    "std/number",
+    "std/option",
+    "std/random",
+    "std/result",
+    "std/set",
+    "std/string",
+    "std/testing",
+    "std/time_of_day",
+    "std/u16",
+    "std/u32",
+    "std/u64",
+    "std/u8",
+    "std/usize",
+    "std/uuid",
 ];
+
+/// The files of the library that every program of a test gets.
+fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    let files = generated::FILES.iter();
+    files.filter(|(path, _)| path.starts_with("std/core/") || MODULES.contains(path))
+}
 
 struct File {
     id: FileId,
@@ -274,9 +208,9 @@ impl LibraryBuilder {
         let prelude = self.add_file("prelude", PRELUDE);
         let mut modules = Modules::default();
         modules.add_to_library(prelude);
-        for (path, text) in LIBRARY {
+        for (path, text) in files() {
             let id = self.add_file(path, text);
-            modules.insert(path, id);
+            modules.insert(*path, id);
             modules.add_to_library(id);
         }
         modules
@@ -306,8 +240,8 @@ impl Project {
     pub(crate) fn new(text: &str) -> Self {
         let library = &*STDLIB;
         let mut sources = SourceFiles::default();
-        for (path, content) in iter::once(("prelude", PRELUDE)).chain(LIBRARY) {
-            sources.add(path, content);
+        for (path, content) in iter::once(&("prelude", PRELUDE)).chain(files()) {
+            sources.add(*path, *content);
         }
         let files = library.files.iter().map(|file| File {
             id: file.id,

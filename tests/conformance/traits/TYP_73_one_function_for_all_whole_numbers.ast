@@ -1,0 +1,79 @@
+fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
+  let mut sum = N.zero()
+  for number in numbers {
+    match sum.checked_add(number) {
+      Some(more) => sum = more
+      None => return None
+    }
+  }
+  Some(sum)
+}
+
+/// The numbers where a mistake is most likely.
+fn edges[N: Integer](_like: N) -> Array[N] {
+  let two = N.one() + N.one()
+  [
+    N.smallest(),
+    N.smallest() + N.one(),
+    N.smallest() / two,
+    N.zero(),
+    N.one(),
+    two,
+    N.largest() / two,
+    N.largest() - N.one(),
+    N.largest(),
+  ]
+}
+
+test "one function works for all types" {
+  assert(sum([1, 2, 3]) == Some(6))
+  assert(sum([4294967295u32, 1]) == None)
+  assert(sum([2147483647i32, 1]) == None)
+}
+
+test "a result that does not fit is None with a sign" {
+  let to_i64 = fn(number: i32) number.to_i64()
+  for one in edges(0i32) {
+    for other in edges(0i32) {
+      let (a, b) = (to_i64(one), to_i64(other))
+      assert(one.checked_add(other) == (a + b).try_to_i32())
+      assert(one.checked_sub(other) == (a - b).try_to_i32())
+      assert(one.checked_mul(other) == (a * b).try_to_i32())
+      let quotient = if b == 0 { None } else { (a / b).try_to_i32() }
+      assert(one.checked_div(other) == quotient)
+      let rest = if b == 0 { None } else { (a % b).try_to_i32() }
+      assert(one.checked_rem(other) == rest)
+    }
+  }
+}
+
+test "a result that does not fit is None without a sign" {
+  let to_i64 = fn(number: u32) number.to_i64()
+  for one in edges(0u32) {
+    for other in edges(0u32) {
+      let (a, b) = (to_i64(one), to_i64(other))
+      assert(one.checked_add(other) == (a + b).try_to_u32())
+      assert(one.checked_sub(other) == (a - b).try_to_u32())
+      let product = if b != 0 && a > 4294967295 / b { None } else { (a * b).try_to_u32() }
+      assert(one.checked_mul(other) == product)
+      assert(one.checked_div(other) == if b == 0 { None } else { (a / b).try_to_u32() })
+    }
+  }
+}
+
+test "a result that does not fit is the end of the type" {
+  assert(i32.largest().saturating_add(1) == i32.largest())
+  assert(i32.smallest().saturating_add(-1) == i32.smallest())
+  assert(i32.smallest().saturating_sub(1) == i32.smallest())
+  assert(i32.largest().saturating_sub(-1) == i32.largest())
+  assert(i32.largest().saturating_mul(-2) == i32.smallest())
+  assert(i32.smallest().saturating_mul(-1) == i32.largest())
+  assert(1u32.saturating_sub(2) == 0)
+  assert(4294967295u32.saturating_mul(2) == 4294967295)
+}
+
+test "powers" {
+  assert(2.pow(10) == 1024 && 7.pow(0) == 1)
+  assert(2.checked_pow(30) == Some(1073741824) && 2.checked_pow(31) == None)
+  assert(2u32.checked_pow(31) == Some(2147483648) && 2u32.checked_pow(32) == None)
+}

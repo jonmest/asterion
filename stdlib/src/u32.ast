@@ -38,14 +38,6 @@ pub fn parse(text: local String) -> u32 does Fail[ParseError] {
   read_u32(text)
 }
 
-/// The smallest value of the type, 0.
-/// also: MIN, MIN_VALUE, min_value
-pub fn smallest() -> u32 { 0 }
-
-/// The largest value of the type, 4294967295.
-/// also: MAX, MAX_VALUE, max_value
-pub fn largest() -> u32 { 4294967295 }
-
 /// The number in hexadecimal digits, with small letters: 255 is `ff`.
 /// also: hex
 pub fn to_hex(value: u32) -> String { hex(value.to_u64()) }
@@ -87,94 +79,36 @@ pub fn try_to_u16(value: u32) -> Option[u16] {
   try_convert_u32_to_u16(value)
 }
 
-pub fn checked_add(value: u32, other: u32) -> Option[u32] {
-  if value > 4294967295 - other {
-    None
-  } else {
-    Some(value + other)
+/// All other functions of whole numbers are those of `Integer`.
+impl Integer for u32 {
+  fn zero() -> Self { 0 }
+  fn one() -> Self { 1 }
+  fn smallest() -> Self { 0 }
+  fn largest() -> Self { 4294967295 }
+
+  fn wrapping_add(self, other: Self) -> Self {
+    wrapping_add_u32(self, other)
   }
+
+  fn wrapping_sub(self, other: Self) -> Self {
+    wrapping_sub_u32(self, other)
+  }
+
+  fn wrapping_mul(self, other: Self) -> Self {
+    wrapping_mul_u32(self, other)
+  }
+
+  fn bit_and(self, other: Self) -> Self { bit_and_u32(self, other) }
+  fn bit_or(self, other: Self) -> Self { bit_or_u32(self, other) }
+  fn bit_xor(self, other: Self) -> Self { bit_xor_u32(self, other) }
+  fn bit_not(self) -> Self { bit_xor_u32(self, 4294967295) }
 }
 
 impl CheckedAdd for u32 {
   fn try_add(self, other: Self) -> Option[u32] {
-    checked_add(self, other)
+    self.checked_add(other)
   }
 }
-
-pub fn checked_sub(value: u32, other: u32) -> Option[u32] {
-  if value < other {
-    None
-  } else {
-    Some(value - other)
-  }
-}
-
-pub fn checked_mul(value: u32, other: u32) -> Option[u32] {
-  if other == 0 {
-    Some(0)
-  } else if value > 4294967295 / other {
-    None
-  } else {
-    Some(value * other)
-  }
-}
-
-/// `None` if `other` is zero.
-pub fn checked_div(value: u32, other: u32) -> Option[u32] {
-  if other == 0 { None } else { Some(value / other) }
-}
-
-/// `None` if `other` is zero.
-pub fn checked_rem(value: u32, other: u32) -> Option[u32] {
-  if other == 0 { None } else { Some(value % other) }
-}
-
-pub fn saturating_add(value: u32, other: u32) -> u32 {
-  match checked_add(value, other) {
-    Some(result) => result
-    None => 4294967295
-  }
-}
-
-pub fn saturating_sub(value: u32, other: u32) -> u32 {
-  match checked_sub(value, other) {
-    Some(result) => result
-    None => 0
-  }
-}
-
-pub fn saturating_mul(value: u32, other: u32) -> u32 {
-  match checked_mul(value, other) {
-    Some(result) => result
-    None => 4294967295
-  }
-}
-
-pub fn wrapping_add(value: u32, other: u32) -> u32 {
-  wrapping_add_u32(value, other)
-}
-
-pub fn wrapping_sub(value: u32, other: u32) -> u32 {
-  wrapping_sub_u32(value, other)
-}
-
-pub fn wrapping_mul(value: u32, other: u32) -> u32 {
-  wrapping_mul_u32(value, other)
-}
-
-pub fn bit_and(value: u32, other: u32) -> u32 {
-  bit_and_u32(value, other)
-}
-
-pub fn bit_or(value: u32, other: u32) -> u32 {
-  bit_or_u32(value, other)
-}
-
-pub fn bit_xor(value: u32, other: u32) -> u32 {
-  bit_xor_u32(value, other)
-}
-
-pub fn bit_not(value: u32) -> u32 { bit_xor(value, 4294967295) }
 
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
@@ -196,73 +130,4 @@ pub fn checked_shift_left(value: u32, count: usize) -> Option[u32] {
 /// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
 pub fn checked_shift_right(value: u32, count: usize) -> Option[u32] {
   if count >= 32 { None } else { Some(shift_right(value, count)) }
-}
-
-/// The larger of `value` and `other`.
-pub fn max(value: u32, other: u32) -> u32 {
-  if value > other { value } else { other }
-}
-
-/// The smaller of `value` and `other`.
-pub fn min(value: u32, other: u32) -> u32 {
-  if value < other { value } else { other }
-}
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-pub fn clamp(value: u32, low: u32, high: u32) -> u32 {
-  clamp_at("", value, low, high)
-}
-
-/// `clamp`, for a caller that says where the call is (MODE-26).
-fn clamp_at(place: local String, value: u32, low: u32, high: u32) -> u32 {
-  if low > high {
-    panic_at(place, "clamp low ${low} is larger than high ${high}")
-  }
-  if value < low { low } else if value > high { high } else { value }
-}
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-pub fn checked_clamp(value: u32, low: u32, high: u32) -> Option[u32] {
-  if low > high { None } else { Some(clamp(value, low, high)) }
-}
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-pub fn pow(value: u32, exponent: u32) -> u32 {
-  let mut result: u32 = 1
-  let mut base = value
-  let mut remaining = exponent
-  while remaining > 0 {
-    if remaining % 2 == 1 { result *= base }
-    remaining /= 2
-    if remaining > 0 { base *= base }
-  }
-  result
-}
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-pub fn checked_pow(value: u32, exponent: u32) -> Option[u32] {
-  let mut result: u32 = 1
-  let mut base = value
-  let mut remaining = exponent
-
-  while remaining > 0 {
-    if remaining % 2 == 1 {
-      match checked_mul(result, base) {
-        Some(product) => result = product
-        None => return None
-      }
-    }
-
-    remaining /= 2
-    if remaining > 0 {
-      match checked_mul(base, base) {
-        Some(square) => base = square
-        None => return None
-      }
-    }
-  }
-
-  Some(result)
 }

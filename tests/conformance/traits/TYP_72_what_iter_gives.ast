@@ -1,0 +1,66 @@
+type Pages = { count: i32 }
+
+impl Iter for Pages {
+  type Item = String
+  type State = i32
+  fn start(self) -> i32 { 1 }
+  fn next(self, state: i32) -> Option[(String, i32)] {
+    if state > self.count {
+      None
+    } else {
+      Some(("page ${state}", state + 1))
+    }
+  }
+}
+
+test "an array has all of them" {
+  let numbers = [3, 8, 5, 8]
+  assert(numbers.fold(0, fn(sum, number) sum + number) == 24)
+  assert(numbers.find(fn(number) number > 4) == Some(8))
+  assert(numbers.find(fn(number) number > 9) == None)
+
+  assert(
+    numbers.find_map(fn(number) if number > 4 { Some("${number}") } else { None }) == Some("8"),
+  )
+
+  assert(numbers.any(fn(number) number == 5) && !numbers.any(fn(number) number == 6))
+  assert(numbers.all(fn(number) number > 2) && !numbers.all(fn(number) number > 3))
+  assert(numbers.count(fn(number) number == 8) == 2)
+  assert(numbers.map(fn(number) number + 1) == [4, 9, 6, 9])
+  assert(numbers.filter(fn(number) number != 8) == [3, 5])
+  assert(numbers.filter_map(fn(number) if number < 6 { Some(-number) } else { None }) == [-3, -5])
+  assert([1, 2].flat_map(fn(number) [number, number * 10]) == [1, 10, 2, 20])
+  assert(numbers.to_array() == numbers)
+}
+
+test "a range has them as well" {
+  assert((0..4).fold(0, fn(sum, number) sum + number) == 6)
+  assert((0..10).find(fn(number) number * number > 20) == Some(5))
+  assert((0..10).step_by(3).to_array() == [0, 3, 6, 9])
+  assert((0..10).count(fn(number) number % 2 == 0) == 5)
+  assert((0..3).flat_map(fn(number) (0..number).to_array()) == [0, 0, 1])
+  assert((0..0).all(fn(number) number > 0) && !(0..0).any(fn(number) number > 0))
+}
+
+test "a type of the program has them" {
+  let pages = Pages { count: 3 }
+  assert(pages.to_array() == ["page 1", "page 2", "page 3"])
+  assert(pages.map(fn(page) page.byte_len()) == [6, 6, 6])
+  assert(pages.find(fn(page) page.ends_with("2")) == Some("page 2"))
+}
+
+test "they stop at the first element that decides" {
+  let mut seen = 0
+  let found = (0..1000).any(fn(number) {
+    seen += 1
+    number == 4
+  })
+  assert(found && seen == 5)
+}
+
+test "a set and a list keep their own functions" {
+  assert(Set.from_array([3, 1, 2]).filter(fn(number) number > 1) == Set.from_array([2, 3]))
+  let numbers: List[i32] = [1, 2, 3]
+  let filtered: List[i32] = numbers.filter(fn(number) number > 1)
+  assert(filtered == [2, 3])
+}

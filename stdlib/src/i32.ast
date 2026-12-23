@@ -38,14 +38,6 @@ pub fn parse(text: local String) -> i32 does Fail[ParseError] {
   read_i32(text)
 }
 
-/// The smallest value of the type, -2147483648.
-/// also: MIN, MIN_VALUE, min_value
-pub fn smallest() -> i32 { -2147483648 }
-
-/// The largest value of the type, 2147483647.
-/// also: MAX, MAX_VALUE, max_value
-pub fn largest() -> i32 { 2147483647 }
-
 /// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
 /// also: hex
 ///
@@ -95,95 +87,39 @@ pub fn try_to_usize(value: i32) -> Option[usize] {
   try_convert_i32_to_usize(value)
 }
 
-pub fn checked_add(value: i32, other: i32) -> Option[i32] {
-  let max: i32 = 2147483647
-  let min: i32 = -2147483648
-  if other > 0 {
-    if value > max - other { None } else { Some(value + other) }
-  } else if other < 0 {
-    if value < min - other { None } else { Some(value + other) }
-  } else {
-    Some(value)
+/// All other functions of whole numbers are those of `Integer`.
+impl Integer for i32 {
+  fn zero() -> Self { 0 }
+  fn one() -> Self { 1 }
+  fn smallest() -> Self { -2147483648 }
+  fn largest() -> Self { 2147483647 }
+
+  fn wrapping_add(self, other: Self) -> Self {
+    wrapping_add_i32(self, other)
   }
+
+  fn wrapping_sub(self, other: Self) -> Self {
+    wrapping_sub_i32(self, other)
+  }
+
+  fn wrapping_mul(self, other: Self) -> Self {
+    wrapping_mul_i32(self, other)
+  }
+
+  fn bit_and(self, other: Self) -> Self { bit_and_i32(self, other) }
+  fn bit_or(self, other: Self) -> Self { bit_or_i32(self, other) }
+  fn bit_xor(self, other: Self) -> Self { bit_xor_i32(self, other) }
+  fn bit_not(self) -> Self { bit_xor_i32(self, -1) }
 }
 
 impl CheckedAdd for i32 {
   fn try_add(self, other: Self) -> Option[i32] {
-    checked_add(self, other)
-  }
-}
-
-pub fn checked_sub(value: i32, other: i32) -> Option[i32] {
-  let max: i32 = 2147483647
-  let min: i32 = -2147483648
-  if other > 0 {
-    if value < min + other { None } else { Some(value - other) }
-  } else if other < 0 {
-    if value > max + other { None } else { Some(value - other) }
-  } else {
-    Some(value)
-  }
-}
-
-pub fn checked_mul(value: i32, other: i32) -> Option[i32] {
-  let max: i32 = 2147483647
-  let min: i32 = -2147483648
-
-  if value > 0 {
-    if other > 0 {
-      if value > max / other { None } else { Some(value * other) }
-    } else {
-      if other < min / value { None } else { Some(value * other) }
-    }
-  } else if value < 0 {
-    if other > 0 {
-      if value < min / other { None } else { Some(value * other) }
-    } else {
-      if other < max / value { None } else { Some(value * other) }
-    }
-  } else {
-    Some(0)
+    self.checked_add(other)
   }
 }
 
 pub fn checked_neg(value: i32) -> Option[i32] {
-  checked_sub(0, value)
-}
-
-/// `None` if `other` is zero, or if the result does not fit.
-pub fn checked_div(value: i32, other: i32) -> Option[i32] {
-  let min: i32 = -2147483648
-  if other == 0 || (value == min && other == -1) {
-    None
-  } else {
-    Some(value / other)
-  }
-}
-
-/// `None` if `other` is zero.
-pub fn checked_rem(value: i32, other: i32) -> Option[i32] {
-  if other == 0 { None } else { Some(value % other) }
-}
-
-pub fn saturating_add(value: i32, other: i32) -> i32 {
-  match checked_add(value, other) {
-    Some(result) => result
-    None => if other > 0 { 2147483647 } else { -2147483648 }
-  }
-}
-
-pub fn saturating_sub(value: i32, other: i32) -> i32 {
-  match checked_sub(value, other) {
-    Some(result) => result
-    None => if other > 0 { -2147483648 } else { 2147483647 }
-  }
-}
-
-pub fn saturating_mul(value: i32, other: i32) -> i32 {
-  match checked_mul(value, other) {
-    Some(result) => result
-    None => if (value > 0) == (other > 0) { 2147483647 } else { -2147483648 }
-  }
+  0.checked_sub(value)
 }
 
 pub fn saturating_neg(value: i32) -> i32 {
@@ -193,33 +129,7 @@ pub fn saturating_neg(value: i32) -> i32 {
   }
 }
 
-pub fn wrapping_add(value: i32, other: i32) -> i32 {
-  wrapping_add_i32(value, other)
-}
-
-pub fn wrapping_sub(value: i32, other: i32) -> i32 {
-  wrapping_sub_i32(value, other)
-}
-
-pub fn wrapping_mul(value: i32, other: i32) -> i32 {
-  wrapping_mul_i32(value, other)
-}
-
-pub fn wrapping_neg(value: i32) -> i32 { wrapping_sub(0, value) }
-
-pub fn bit_and(value: i32, other: i32) -> i32 {
-  bit_and_i32(value, other)
-}
-
-pub fn bit_or(value: i32, other: i32) -> i32 {
-  bit_or_i32(value, other)
-}
-
-pub fn bit_xor(value: i32, other: i32) -> i32 {
-  bit_xor_i32(value, other)
-}
-
-pub fn bit_not(value: i32) -> i32 { bit_xor(value, -1) }
+pub fn wrapping_neg(value: i32) -> i32 { 0.wrapping_sub(value) }
 
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
@@ -243,35 +153,6 @@ pub fn checked_shift_right(value: i32, count: usize) -> Option[i32] {
   if count >= 32 { None } else { Some(shift_right(value, count)) }
 }
 
-/// The larger of `value` and `other`.
-pub fn max(value: i32, other: i32) -> i32 {
-  if value > other { value } else { other }
-}
-
-/// The smaller of `value` and `other`.
-pub fn min(value: i32, other: i32) -> i32 {
-  if value < other { value } else { other }
-}
-
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
-/// `None` instead.
-pub fn clamp(value: i32, low: i32, high: i32) -> i32 {
-  clamp_at("", value, low, high)
-}
-
-/// `clamp`, for a caller that says where the call is (MODE-26).
-fn clamp_at(place: local String, value: i32, low: i32, high: i32) -> i32 {
-  if low > high {
-    panic_at(place, "clamp low ${low} is larger than high ${high}")
-  }
-  if value < low { low } else if value > high { high } else { value }
-}
-
-/// `clamp`, or `None` if `low` is larger than `high`.
-pub fn checked_clamp(value: i32, low: i32, high: i32) -> Option[i32] {
-  if low > high { None } else { Some(clamp(value, low, high)) }
-}
-
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
 pub fn abs(value: i32) -> i32 {
@@ -286,44 +167,4 @@ pub fn checked_abs(value: i32) -> Option[i32] {
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 pub fn signum(value: i32) -> i32 {
   if value < 0 { -1 } else if value > 0 { 1 } else { 0 }
-}
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-pub fn pow(value: i32, exponent: u32) -> i32 {
-  let mut result: i32 = 1
-  let mut base = value
-  let mut remaining = exponent
-  while remaining > 0 {
-    if remaining % 2 == 1 { result *= base }
-    remaining /= 2
-    if remaining > 0 { base *= base }
-  }
-  result
-}
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-pub fn checked_pow(value: i32, exponent: u32) -> Option[i32] {
-  let mut result: i32 = 1
-  let mut base = value
-  let mut remaining = exponent
-
-  while remaining > 0 {
-    if remaining % 2 == 1 {
-      match checked_mul(result, base) {
-        Some(product) => result = product
-        None => return None
-      }
-    }
-
-    remaining /= 2
-    if remaining > 0 {
-      match checked_mul(base, base) {
-        Some(square) => base = square
-        None => return None
-      }
-    }
-  }
-
-  Some(result)
 }

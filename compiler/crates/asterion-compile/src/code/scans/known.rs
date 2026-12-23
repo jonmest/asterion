@@ -8,10 +8,10 @@ use asterion_spec::library::names;
 /// The declarations of the library in `program`, which has all of its implementations.
 pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
     Known {
-        walks: walks(program, context),
         ord: context.item_in_prelude("Ord"),
-        range_without_end: context.item_in_prelude("range"),
-        range_with_end: context.item_in_prelude("range_with_end"),
+        walks: walks(program, context),
+        range_without_end: context.item_of(names::RANGE_WITHOUT_END),
+        range_with_end: context.item_of(names::RANGE_WITH_END),
         enumerate: context.item_of(names::ENUMERATE),
         zip: context.item_of(names::ZIP),
     }

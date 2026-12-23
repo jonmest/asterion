@@ -8,3 +8,5 @@
 #   std/csv.feed !> std/csv.decode_stream  # why  not the same: a person has to look at it
 #   std/clock.checked_seconds -> -  # why         it is gone
 #   std/page/named.* -> -  # why                  all of the module is gone
+std/ordering.{then} -> std/core.*
+std/range.{reverse step_by contains map filter any all to_array} -> std/core.*

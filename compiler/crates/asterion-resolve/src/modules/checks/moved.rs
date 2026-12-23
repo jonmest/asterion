@@ -1,7 +1,7 @@
 //! Where the names of earlier versions of the standard library are now (MOD-42).
 
 use asterion_diag::{Edit, Hint, Location};
-use asterion_spec::library;
+use asterion_spec::library::{self, paths};
 
 use crate::modules::checks::indexes;
 use crate::modules::elsewhere::Advice;
@@ -92,7 +92,12 @@ fn modules_of<'table>(table: &'table str, path: &str) -> Vec<&'table str> {
 /// module had.
 pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> Vec<Advice> {
     if import.names.is_empty() {
-        let mut modules = modules_of(library::MOVED, &import.path).into_iter();
+        let modules = modules_of(library::MOVED, &import.path);
+        if modules.first() == Some(&paths::CORE) {
+            let note = "what it had needs no import now: leave the import out";
+            return vec![Advice::Note(note.to_owned())];
+        }
+        let mut modules = modules.into_iter();
         let module = modules.find(|module| program.modules.find_in_library(module).is_some());
         let advice = module.map(|module| {
             let line = import.written(module, program.symbols);
@@ -153,7 +158,9 @@ fn without_import(program: Program<'_>, to: Place<'_>, why: &str) -> Option<Stri
     if is_in_prelude(program, to) {
         return Some(format!("every module knows `{name}`, without an import"));
     }
-    program.modules.find_in_library(to.module)?;
+    if to.module != paths::CORE {
+        program.modules.find_in_library(to.module)?;
+    }
     if !can_be_imported(program, to) {
         // It is found by its type.
         return Some(indexes::by_the_dot(name));
