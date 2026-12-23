@@ -104,7 +104,7 @@ fn text_of(part: Part) -> String {
 }
 
 /// `text` without the characters that mean something in HTML.
-fn escaped(text: String) -> String {
+pub(pkg) fn escaped(text: String) -> String {
   text
     .replace("&", "&amp;")
     .replace("<", "&lt;")

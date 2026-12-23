@@ -1,0 +1,249 @@
+/// Data that a part of a page asks a service for, and that stays current.
+
+import std/http with HttpError, Request, Response
+import std/json with Decode, Encode, Json
+import std/remote with CallProblem, Heard, Problem, Versioned
+import std/web/page/action with Calls
+import std/web/page/controls
+import std/web/page/elements with attribute, p, text
+import std/web/page/inner/effects with
+  Acting, Drawing, Follow, Got, Listened, Question, Reading, Updates, View, load_of, wish
+import std/web/page/state with decoded
+
+/// Data that a part loads. `load` and `live` make it.
+pub(pkg) opaque type Data[T] = {
+  place: String,
+
+  /// The key of the request of this draw.
+  request: String,
+
+  /// The key of the stream that the data follows.
+  stream: Option[String],
+}
+
+/// What the page has of the data.
+pub(pkg) type Load[T] =
+  /// No answer came yet to the request of this draw. `before` is the answer to the one before it, as
+  /// for a search whose text changed.
+  | Loading { before: Option[T] }
+  | Loaded(T)
+
+  /// The last load failed. `before` is what was there until then.
+  | Failed { problem: CallProblem, before: Option[T] }
+  deriving (Eq, Debug)
+
+/// A stream of changes that a page listens to. `changes` makes it.
+pub(pkg) opaque type Changes[C] = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[C]] }
+
+/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
+pub(pkg) type Streams[C, R] = fn(
+  kept fn() -> remote.Feed[C] does R,
+  kept fn(Heard[C]) -> Heard[C],
+) -> (Request, fn(remote.Event) -> Heard[C])
+
+/// The stream of an operation of an API that gives a `Feed`:
+/// `changes(Notes.listen) { Notes.changes() }`.
+pub(pkg) fn changes[C, R](
+  api: Streams[Versioned[C], R],
+  call: kept fn() -> remote.Feed[Versioned[C]] does R,
+) -> Changes[C] {
+  let (request, heard) = api(call, fn(heard) heard)
+  Changes { request, heard }
+}
+
+/// The data that `call` asks the service of an API for, loaded when the part appears and whenever
+/// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
+/// is read before it, as in `let searched = search.get()`. `show` draws it.
+pub(pkg) fn load[T: Encode + Decode, R](
+  api: Calls[T, Never, R],
+  at: String = caller,
+  call: kept fn() -> T does (Fail[Never], R),
+) -> Data[T] does View {
+  let (request, read) = api(call, fn(result) result)
+  wanted(at, request, fn(result) {
+    match read(result) {
+      Ok(value) => Ok(Got { value: value.encode(), version: None })
+      Err(OnTheWay(problem)) => Err(problem)
+    }
+  })
+}
+
+/// The JSON that another service answers `request` with, as `load` gives it.
+pub(pkg) fn load_from[T: Encode + Decode](
+  request: Request,
+  at: String = caller,
+) -> Data[T] does View {
+  wanted(at, request, fn(result) {
+    match result {
+      Err(error) => Err(Unreachable("${error}"))
+      Ok(response) if response.status >= 400 => {
+        Err(Refused { status: response.status, message: response.text().unwrap_or("") })
+      }
+      Ok(response) => {
+        let value: Result[T, json.DecodeError] = json.decode_bytes(response.body)
+        match value {
+          Ok(value) => Ok(Got { value: value.encode(), version: None })
+          Err(error) => Err(Unreadable("${error}"))
+        }
+      }
+    }
+  })
+}
+
+fn wanted[T](
+  at: String,
+  request: Request,
+  read: kept fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
+) -> Data[T] does View {
+  let place = Drawing.place(at)
+  Drawing.tell(wish(Asks(Question { place, request, read, follows: None })))
+  Data { place, request: effects.key_of(request), stream: None }
+}
+
+/// The data that `call` asks for, as `load` gives it, kept current with a stream of changes: `apply`
+/// gives the value after a change, or `None` when only a new load can say it. A change that the
+/// loaded value has already is not applied twice, and one that comes before the value waits for it.
+///
+/// ```ml
+/// import std/remote with Api, Feed, Versioned
+/// import std/web/page with View, changes, each, li, live, show, text, ul
+///
+/// type Change = | Added(String) deriving (Codec)
+///
+/// effect Guests {
+///   fn names() -> Versioned[Array[String]]
+///   fn changes() -> Feed[Versioned[Change]]
+/// } deriving (Remote(names))
+///
+/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+///
+/// fn after(names: Array[String], change: Change) -> Option[Array[String]] {
+///   match change { Added(name) => Some(names.push(name)) }
+/// }
+///
+/// fn guests() -> Unit does View {
+///   let others = changes(Guests.listen) { Guests.changes() }
+///   show(live(Guests.exchange, others, after) { Guests.names() }, fn(names) {
+///     ul { each(names, fn(name) name, fn(name) { li { text(name) } }) }
+///   })
+/// }
+/// ```
+pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
+  api: Calls[Versioned[T], Never, R],
+  changes: Changes[C],
+  apply: kept fn(T, C) -> Option[T],
+  at: String = caller,
+  call: kept fn() -> Versioned[T] does (Fail[Never], R),
+) -> Data[T] does View {
+  let (request, read) = api(call, fn(result) result)
+  let place = Drawing.place(at)
+
+  let applied = fn(value: Json, change: Json) -> Option[Json] {
+    let current: T = decoded(value, place)
+    let change: C = decoded(change, place)
+    apply(current, change).map(fn(next) next.encode())
+  }
+  let read = fn(result: Result[Response, HttpError]) -> Result[Got, CallProblem] {
+    match read(result) {
+      Ok(loaded) => Ok(Got { value: loaded.value.encode(), version: Some(loaded.version) })
+      Err(OnTheWay(problem)) => Err(problem)
+    }
+  }
+
+  let stream = listened(changes)
+  let follows = Some(Follow { stream, apply: applied })
+  Drawing.tell(wish(Asks(Question { place, request, read, follows })))
+  let stream = Some(effects.key_of(changes.request))
+  Data { place, request: effects.key_of(request), stream }
+}
+
+/// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
+pub(pkg) fn listened[C: Encode](changes: Changes[C]) -> Listened {
+  let heard = changes.heard
+  let as_json = fn(event: remote.Event) -> Heard[Versioned[Json]] {
+    match heard(event) {
+      Opened => Opened
+      Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })
+      Ended => Ended
+      Lost(problem) => Lost(problem)
+    }
+  }
+  Listened { request: changes.request, heard: as_json }
+}
+
+/// What the page has of the data now, for a page that says it in words of its own. Most use `show`.
+pub fn get[T: Decode](data: Data[T]) -> Load[T] does Reading {
+  let Some(slot) = Reading.slot(data.place) else { return Loading { before: None } }
+  let slot = load_of(slot)
+  let before = slot.value.map(fn(json) decoded(json, data.place))
+  let is_failed = slot.problem.is_some() && is_of(slot.asked, data.request)
+
+  match (slot.problem, before) {
+    (Some(problem), before) if is_failed => Failed { problem, before }
+    (_, Some(value)) if slot.value_of == data.request => Loaded(value)
+    (_, before) => Loading { before }
+  }
+}
+
+/// Whether the load `asked` was one of the request with the key `request`.
+fn is_of(asked: String, request: String) -> Bool { asked.starts_with("${request} #") }
+
+/// Loads the data again, from the code of an event. What is there stays until the answer comes.
+pub fn reload[T](data: Data[T]) -> Unit does Acting { Acting.load_again(data.place) }
+
+/// Whether the page hears the changes of the data now.
+pub fn updates[T](data: Data[T]) -> Updates does Reading {
+  match data.stream {
+    Some(stream) => Reading.hears(stream)
+    None => Listening
+  }
+}
+
+/// Draws `body` with the data, and says in words that it is on its way, that it cannot be had, with a
+/// button that tries again, and that its changes are not heard for a moment:
+/// `show(notes, fn(notes) { .. })`. What was there before a load failed stays below the words.
+///
+/// While the answer to another request is on its way, as for a search, only the words are there. With
+/// `keeps: true`, the last answer stays until the next one comes.
+pub(pkg) fn show[T: Decode](
+  data: Data[T],
+  keeps: Bool = false,
+  at: String = caller,
+  body: fn(T) -> Unit does View,
+) -> Unit does View {
+  match updates(data) {
+    Listening => ()
+    Paused(_) => controls.notice("Live updates start again in a moment.")
+    Stopped(problem) => controls.problem("${problem}")
+  }
+
+  let shown = match get(data) {
+    Loaded(value) => Some(value)
+
+    Loading { before } => {
+      let shown = before.filter(fn(_) keeps)
+      if shown.is_none() {
+        p(class: "waiting") {
+          attribute("role", "status")
+          text("Loading...")
+        }
+      }
+      shown
+    }
+
+    Failed { problem, before } => {
+      controls.problem("${problem}")
+      controls.button("Try again", at: at) { data.reload() }
+      before.filter(fn(_) keeps || is_answer(data))
+    }
+  }
+  if let Some(value) = shown { body(value) }
+}
+
+/// Whether the value that the page has is the answer to the request of this draw.
+fn is_answer[T](data: Data[T]) -> Bool does Reading {
+  match Reading.slot(data.place) {
+    Some(slot) => load_of(slot).value_of == data.request
+    None => false
+  }
+}

@@ -23,7 +23,7 @@ fn named() -> Array[String] {
 }
 
 /// Why no key has `name`, or `None` if one does.
-pub fn mistake(name: String) -> Option[String] {
+pub(pkg) fn mistake(name: String) -> Option[String] {
   let mut key = name
   for before in held() { key = key.strip_prefix(before).unwrap_or(key) }
   if name.contains("Shift+") && is_letter(key) {
@@ -36,7 +36,7 @@ pub fn mistake(name: String) -> Option[String] {
 }
 
 /// Whether the key writes a letter or a sign.
-pub fn is_letter(key: String) -> Bool { key.chars().len() == 1 }
+pub(pkg) fn is_letter(key: String) -> Bool { key.chars().len() == 1 }
 
 fn is_function_key(key: String) -> Bool {
   (1..=12).any(fn(number) key == "F${number}")

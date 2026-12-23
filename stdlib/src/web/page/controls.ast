@@ -1,0 +1,411 @@
+/// What people press, type into, and choose from.
+///
+/// These draw the classes `field`, `check`, `main`, `danger`, `problem`, `notice`, and `waiting`,
+/// which a style sheet can use.
+
+import std/web/page/action with PageFile, page_file
+import std/web/page/elements with
+  add, attribute, div, element, h2, heard, input, p, span, text
+import std/web/page/inner/effects with
+  Drawing, Handler, Overlap, Run, View, wish
+import std/web/page/state with State, inside, set, update
+
+/// How much a button matters.
+pub(pkg) type ButtonKind =
+  /// What most people do next.
+  | Main
+  | Plain
+  /// What cannot be undone.
+  | Danger
+  deriving (Eq, Debug)
+
+/// What a field for one line is for. A browser helps with it: it shows a keyboard with the right keys
+/// or a calendar, and fills in what it knows. The value is always the text that is there.
+pub(pkg) type FieldKind =
+  | Text
+  | Email
+  | Username
+
+  /// The password of an account that is there.
+  | Password
+  | NewPassword
+
+  /// A number, with the text of it as people type it: `1,5` stays `1,5`.
+  | Number
+
+  /// A day as `2027-01-31`, which `Date` reads.
+  | Date
+
+  /// A time of the day as `13:45`.
+  | TimeOfDay
+  | Search
+  | Phone
+  | WebAddress
+  deriving (Eq, Debug)
+
+/// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
+/// service, a second press does nothing, and the button has `aria-busy` and keeps the focus. That is
+/// so for the button that is written at this place, also if its label changes meanwhile, as from
+/// `Save` to `Saving...`. With `disabled`, it cannot be pressed.
+pub(pkg) fn button(
+  label: String,
+  kind: ButtonKind = Plain,
+  disabled: Bool = false,
+  at: String = caller,
+  run: Run,
+) -> Unit does View {
+  let (key, is_running) = Drawing.button(at)
+  pressed(label, kind, disabled, is_running) {
+    attribute("type", "button")
+    add(OnClick(Act { key, overlap: Once, run }))
+  }
+}
+
+fn pressed(
+  label: String,
+  kind: ButtonKind,
+  disabled: Bool,
+  is_running: Bool,
+  body: fn() -> Unit does View,
+) -> Unit does View {
+  let class = match kind {
+    Main => "main"
+    Plain => ""
+    Danger => "danger"
+  }
+  element("button", class: class) {
+    body()
+    if disabled {
+      attribute("disabled", "")
+    } else if is_running {
+      attribute("aria-disabled", "true")
+      attribute("aria-busy", "true")
+    }
+    text(label)
+  }
+}
+
+/// A link with the text `label`. The page goes to an address of the app without loading again, and
+/// the browser loads every other one. An address that is code, such as `javascript:alert(1)`, leads
+/// nowhere.
+pub(pkg) fn link(label: String, address: String, class: String = "") -> Unit does View {
+  elements.a(address, class: class) { text(label) }
+}
+
+/// What only the inside of a `form` can do.
+pub(pkg) effect Form {
+  /// Whether the code of the form runs.
+  fn is_sending() -> Bool
+}
+
+/// Fields that are sent together: `form(add) { field(..)  submit("Add") }` runs `add` when a person
+/// presses the button of `submit`, or Enter in a field for one line. While that code runs, sending
+/// the form again does nothing. If a field of a `Draft` is in it, the form ends with what is wrong
+/// with the draft and belongs to no field.
+pub(pkg) fn form[E](
+  run: Run,
+  class: String = "",
+  at: String = caller,
+  body: fn() -> Unit does (Form, View, E),
+) -> Unit does View, E {
+  let (key, is_running) = Drawing.button(at)
+  element("form", class: class) {
+    // Until the script of the page runs, a browser does nothing when this form is sent. It says
+    // nothing of its own about the fields, because the page says it.
+    attribute("method", "dialog")
+    attribute("novalidate", "")
+    add(OnSubmit(Act { key, overlap: Once, run }))
+
+    let before = Drawing.count_draft_fields()
+    handle body() {
+      Form.is_sending() => resume(is_running)
+    }
+    for reason in Drawing.unsaid(before) { problem(reason) }
+  }
+}
+
+/// The button that sends the `form` around it. While the code of the form runs, it is as a `button`
+/// whose code runs. With `disabled`, the form cannot be sent, also not with Enter.
+pub(pkg) fn submit(
+  label: String,
+  kind: ButtonKind = Main,
+  disabled: Bool = false,
+) -> Unit does View, Form {
+  pressed(label, kind, disabled, Form.is_sending()) { attribute("type", "submit") }
+}
+
+/// A field for one line of text, with the label that people and tests find it by. `hint` says below
+/// it what to type, and `problem` why the value is refused, which a field of a draft says itself.
+pub(pkg) fn field(
+  label: String,
+  state: State[String],
+  kind: FieldKind = Text,
+  placeholder: String = "",
+  hint: String = "",
+  problem: Option[String] = None,
+  disabled: Bool = false,
+) -> Unit does View {
+  let details = kind_of(kind)
+  around(label, state, hint, problem, fn(described) {
+    element("input") {
+      attribute("type", details.kind)
+      if !details.fills.is_empty() { attribute("autocomplete", details.fills) }
+      if !details.keys.is_empty() { attribute("inputmode", details.keys) }
+      typed(label, state, placeholder, disabled, described)
+    }
+  })
+}
+
+/// A field for several lines of text, as `field`.
+pub(pkg) fn long_field(
+  label: String,
+  state: State[String],
+  placeholder: String = "",
+  hint: String = "",
+  problem: Option[String] = None,
+  disabled: Bool = false,
+) -> Unit does View {
+  around(label, state, hint, problem, fn(described) {
+    element("textarea") { typed(label, state, placeholder, disabled, described) }
+  })
+}
+
+/// What an `input` has for a kind of field: its type, what a browser fills in, and the keyboard.
+type Details = { kind: String, fills: String, keys: String }
+
+fn kind_of(kind: FieldKind) -> Details {
+  let (kind, fills, keys) = match kind {
+    Text => ("text", "", "")
+    Email => ("email", "email", "")
+    Username => ("text", "username", "")
+    Password => ("password", "current-password", "")
+    NewPassword => ("password", "new-password", "")
+    // An `input` with the type `number` gives no text at all for `1,5`, and changes when a wheel turns.
+    Number => ("text", "", "decimal")
+    Date => ("date", "", "")
+    TimeOfDay => ("time", "", "")
+    Search => ("search", "", "")
+    Phone => ("tel", "tel", "")
+    WebAddress => ("url", "url", "")
+  }
+  Details { kind, fills, keys }
+}
+
+/// What a field for text has, of one line or of several.
+fn typed(
+  label: String,
+  state: State[String],
+  placeholder: String,
+  disabled: Bool,
+  described: Described,
+) -> Unit does View {
+  named(label, state)
+  describe(described)
+  if !placeholder.is_empty() { attribute("placeholder", placeholder) }
+  if disabled { attribute("disabled", "") }
+  attribute("value", (inside(state).read)().unwrap_or(""))
+  add(OnInput(heard(inside(state).place, fn(text) state.set(text))))
+}
+
+/// The name of a field, which a password manager looks at, and the state that it shows.
+fn named[T](label: String, state: State[T]) -> Unit does View {
+  let inside = inside(state)
+  add(FieldOf(inside.place))
+  match inside.of_draft {
+    Some((place, name)) => {
+      attribute("name", name)
+      Drawing.tell(wish(DraftField { place, name }))
+    }
+    None => attribute("name", name_of(label))
+  }
+}
+
+/// `label` in small letters, with `_` between its words.
+fn name_of(label: String) -> String { label.to_lower().words().join("_") }
+
+/// A label, the field that `body` draws, and below it the hint and the reason, which are read aloud
+/// with the field.
+fn around[T](
+  label: String,
+  state: State[T],
+  hint: String,
+  problem: Option[String],
+  body: fn(Described) -> Unit does View,
+) -> Unit does View {
+  let problem = problem.or((inside(state).reason)())
+  let hint_id = if hint.is_empty() { None } else { Some(Drawing.name_element()) }
+  let reason_id = problem.map(fn(_) Drawing.name_element())
+
+  div(class: "field") {
+    element("label") {
+      span { text(label) }
+      let ids = hint_id.to_array().concat(reason_id.to_array())
+      body(Described { ids, is_wrong: reason_id.is_some() })
+    }
+    if let Some(id) = hint_id {
+      p(class: "hint", id: id) { text(hint) }
+    }
+    if let (Some(id), Some(reason)) = (reason_id, problem) {
+      p(class: "problem", id: id) { text(reason) }
+    }
+  }
+}
+
+/// The names of the elements that say something about a field, and whether its value is refused.
+type Described = { ids: Array[String], is_wrong: Bool }
+
+fn describe(described: Described) -> Unit does View {
+  if !described.ids.is_empty() { attribute("aria-describedby", described.ids.join(" ")) }
+  if described.is_wrong { attribute("aria-invalid", "true") }
+}
+
+/// A box that is ticked while `state` is true.
+pub(pkg) fn checkbox(label: String, state: State[Bool], disabled: Bool = false) -> Unit does View {
+  element("label", class: "check") {
+    input(kind: "checkbox") {
+      named(label, state)
+      if (inside(state).read)().unwrap_or(false) { attribute("checked", "") }
+      if disabled { attribute("disabled", "") }
+      add(OnCheck(heard(inside(state).place, fn(is_on) state.set(is_on))))
+    }
+    span { text(label) }
+  }
+}
+
+/// A list of `all`, in which the value of `state` is chosen. Each value is shown as its `Display`
+/// text. A value that is not in `all` is shown as well, until a person chooses another one.
+///
+/// ```ml
+/// import std/web/page with View, choice, state
+///
+/// type Stage = | Planned | Active deriving (Eq, Codec)
+///
+/// impl Display for Stage {
+///   fn display(self) -> String { if self == Planned { "planned" } else { "active" } }
+/// }
+///
+/// fn stage() -> Unit does View { choice("Stage", state(Planned), [Planned, Active]) }
+/// ```
+pub(pkg) fn choice[T: Eq + Display](
+  label: String,
+  state: State[T],
+  all: Array[T],
+  hint: String = "",
+  problem: Option[String] = None,
+  disabled: Bool = false,
+) -> Unit does View {
+  let now = (inside(state).read)()
+  let position = now.and_then(fn(now) all.position(fn(one) one == now))
+
+  around(label, state, hint, problem, fn(described) {
+    element("select") {
+      named(label, state)
+      describe(described)
+      if disabled { attribute("disabled", "") }
+      attribute("value", position.map(fn(position) "${position}").unwrap_or(""))
+      add(OnInput(heard(inside(state).place, fn(chosen) {
+        if let Some(value) = usize.parse(chosen).ok().and_then(fn(at) all.get(at)) {
+          state.set(value)
+        }
+      })))
+
+      if position.is_none() {
+        element("option") {
+          attribute("value", "")
+          text(now.map(fn(now) "${now}").unwrap_or(""))
+        }
+      }
+      for (at, value) in all.enumerate() {
+        element("option") {
+          attribute("value", "${at}")
+          text("${value}")
+        }
+      }
+    }
+  })
+}
+
+/// A field for files that a person chooses from the machine or drops on it. `run` gets those that
+/// were chosen, one at most unless `several` is true. `accept` says which ones are offered, such as
+/// `image/*,.pdf`; a person can choose others anyway.
+///
+/// ```ml
+/// import std/web/page with View, file_field, p, state, text
+///
+/// fn picture() -> Unit does View {
+///   let chosen = state("")
+///   file_field("Picture", accept: "image/*", run: fn(files) {
+///     if let Some(file) = files.first() { chosen.set("${file.name()}, ${file.size()} bytes") }
+///   })
+///   p { text(chosen.get()) }
+/// }
+/// ```
+pub(pkg) fn file_field(
+  label: String,
+  accept: String = "",
+  several: Bool = false,
+  at: String = caller,
+  run: Handler[Array[PageFile]],
+) -> Unit does View {
+  div(class: "field") {
+    element("label") {
+      span { text(label) }
+      input(kind: "file") {
+        attribute("name", name_of(label))
+        if !accept.is_empty() { attribute("accept", accept) }
+        if several { attribute("multiple", "") }
+        add(OnFiles(heard(at, fn(files) run(files.map(page_file)))))
+      }
+    }
+  }
+}
+
+/// A part of the page that stands in front of it with the title `label` while `state` is true. Nothing
+/// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
+///
+/// ```ml
+/// import std/web/page with View, button, dialog, focus, p, state, text
+///
+/// fn delete_part() -> Unit does View {
+///   let is_asking = state(false)
+///   button("Delete", kind: Danger) { is_asking.set(true) }
+///   dialog("Delete this note?", is_asking) {
+///     p { text("It cannot be brought back.") }
+///     button("Keep it") { is_asking.set(false) }
+///   }
+/// }
+/// ```
+pub(pkg) fn dialog[E](
+  label: String,
+  state: State[Bool],
+  class: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  if state.get() {
+    let id = Drawing.name_element()
+    element("dialog", class: class) {
+      attribute("aria-labelledby", id)
+      let run = fn() state.set(false)
+      add(OnClose(Act { key: inside(state).place, overlap: Beside, run }))
+      h2(id: id) { text(label) }
+      body()
+    }
+  }
+}
+
+/// Says that something went wrong, and is read aloud when it appears.
+pub(pkg) fn problem(message: String) -> Unit does View {
+  p(class: "problem") {
+    attribute("role", "alert")
+    text(message)
+  }
+}
+
+/// Says something in passing, such as `Saved`, and is read aloud when it changes. It has its place on
+/// the page also while `message` is empty, because only a change of what is there is read aloud.
+pub(pkg) fn notice(message: String) -> Unit does View {
+  p(class: "notice") {
+    attribute("role", "status")
+    text(message)
+  }
+}

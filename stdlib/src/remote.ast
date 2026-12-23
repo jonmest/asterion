@@ -350,6 +350,9 @@ pub fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C]) {
   )
 }
 
+/// The version of what the page shows, if it shows something.
+pub(pkg) fn shown[C](live: Live[C]) -> Option[u64] { live.shown }
+
 /// Whether a value made at `version` is as new as what the page shows, as for a value that is
 /// loaded apart from the one that the changes change.
 pub fn is_current[C](live: Live[C], version: u64) -> Bool {

@@ -1,0 +1,296 @@
+/// What people type into a form, read as a record, with the reasons beside its fields.
+
+import std/http/fields
+import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/remote with Problem
+import std/web/page/controls
+import std/web/page/inner/effects with Acting, Action, Drawing, Reading, View, wish
+import std/web/page/state with State, decoded
+
+/// What people typed into the fields of a form for a record `T`. `draft` makes it.
+pub(pkg) opaque type Draft[T] = {
+  place: String,
+  shape: Array[(String, Shape)],
+
+  /// The texts that the fields begin with.
+  first: Array[(String, String)],
+}
+
+/// The texts of the fields by name, and what is wrong with them.
+type Entered = {
+  texts: Array[(String, String)],
+  reasons: Array[(String, String)],
+  other: Option[String],
+} deriving (Codec)
+
+/// A draft of a `T`, whose fields begin empty. Each field of the record is a state that a `field`, a
+/// `choice`, or a `checkbox` shows:
+///
+/// ```ml
+/// import std/web/page with Draft, View, draft, field, form, submit
+///
+/// pub opaque type Title = String deriving (Display, Encode, Decode(title))
+///
+/// pub fn title(text: String) -> Title does Fail[String] {
+///   if text.trim().is_empty() { Fail.raise("a note needs a title") }
+///   Title(text)
+/// }
+///
+/// type NewNote = { title: Title, stars: i32 } deriving (Codec)
+///
+/// fn note_form() -> Unit does View {
+///   let note: Draft[NewNote] = draft()
+///   let add = fn() {
+///     if let Some(new) = note.read() { print_note(new) }
+///   }
+///   form(add) {
+///     field("Title", note.field("title"))
+///     field("Stars", note.field("stars"), kind: Number)
+///     submit("Add")
+///   }
+/// }
+///
+/// fn print_note(_note: NewNote) -> Unit {}
+/// ```
+///
+/// The functions that check the fields, such as `title`, are those that a service runs when it reads
+/// the same type. So the page and the service cannot disagree.
+pub(pkg) fn draft[T: Encode + Decode](at: String = caller) -> Draft[T] does View {
+  made(at, [])
+}
+
+/// A draft of a `T` whose fields begin with those of `value` that have the same names, as for the
+/// change of a note that is there.
+pub(pkg) fn draft_from[T: Encode + Decode, V: Encode](
+  value: V,
+  at: String = caller,
+) -> Draft[T] does View {
+  made(at, fields.write(value))
+}
+
+fn made[T: Encode + Decode](at: String, texts: Array[(String, String)]) -> Draft[T] does View {
+  let Fields(shape) = T.shape() else {
+    return panic("a draft is one of a record, whose fields have names")
+  }
+  let shape = shape()
+  let first = texts.filter(fn(text) shape.any(fn(field) field.0 == text.0))
+  let draft = Draft { place: Drawing.place(at), shape, first }
+
+  let entered = entered(draft)
+  Drawing.tell(wish(Drafted {
+    place: draft.place,
+    reasons: entered.reasons,
+    other: entered.other,
+  }))
+  draft
+}
+
+fn start[T](draft: Draft[T]) -> Entered {
+  Entered { texts: draft.first, reasons: [], other: None }
+}
+
+fn entered[T](draft: Draft[T]) -> Entered does Reading {
+  read_entered(draft, Reading.cell(draft.place))
+}
+
+fn read_entered[T](draft: Draft[T], json: Option[Json]) -> Entered {
+  match json {
+    Some(json) => decoded(json, draft.place)
+    None => start(draft)
+  }
+}
+
+fn change[T](draft: Draft[T], next: kept fn(Entered) -> Entered) -> Unit does Acting {
+  Acting.change(draft.place, fn(json) Some(next(read_entered(draft, json)).encode()))
+}
+
+/// The field `name` of the record as a state. The reason why its value is refused stands beside the
+/// `field` that shows it. What people type into it stays as it is, also if it is no number where one
+/// is needed.
+pub fn field[T: Decode, V: Encode + Decode](draft: Draft[T], name: String) -> State[V] {
+  if !draft.shape.any(fn(field) field.0 == name) {
+    let names = draft.shape.map(fn(field) "`${field.0}`").join(", ")
+    panic("the record of this draft has no field `${name}`: it has ${names}")
+  }
+
+  let texts_of = fn(entered: Entered) entered.texts.filter(fn(text) text.0 == name).map(fn(text) text.1)
+  let value = fn(entered: Entered) -> Option[V] {
+    let texts = texts_of(entered)
+    fields.read_texts(if texts.is_empty() { [""] } else { texts }).ok()
+  }
+
+  state.from_inside(state.Inside {
+    place: "${draft.place}/${name}",
+    read: fn() value(entered(draft)),
+    change: fn(next) change(draft, fn(old) {
+      let new = fields.texts_of(next(value(old)).encode()).map(fn(text) (name, text))
+      let texts = old.texts.filter(fn(text) text.0 != name).concat(new)
+      { old with texts, reasons: still_wrong(draft, old.reasons, name, texts) }
+    }),
+    reason: fn() reason_of(entered(draft), name),
+    of_draft: Some((draft.place, name)),
+  })
+}
+
+fn reason_of(entered: Entered, name: String) -> Option[String] {
+  entered.reasons.find(fn(reason) reason.0 == name).map(fn(reason) reason.1)
+}
+
+/// The reasons after the field `name` changed. Once a field shows one, it is checked again with each
+/// change, so that the reason goes when the value fits.
+fn still_wrong[T: Decode](
+  draft: Draft[T],
+  reasons: Array[(String, String)],
+  name: String,
+  texts: Array[(String, String)],
+) -> Array[(String, String)] {
+  if !reasons.any(fn(reason) reason.0 == name) { return reasons }
+  let now = match record_of(draft, texts) {
+    Ok(_) => []
+    Err(now) => now
+  }
+  reasons.filter_map(fn(reason) if reason.0 == name {
+    now.find(fn(other) other.0 == name)
+  } else {
+    Some(reason)
+  })
+}
+
+/// The record that the texts are, or a reason for each field that is wrong, in the order of the
+/// record.
+fn record_of[T: Decode](
+  draft: Draft[T],
+  texts: Array[(String, String)],
+) -> T does Fail[Array[(String, String)]] {
+  // An empty text is nothing for a field that may be missing.
+  let given = texts.filter(fn(text) {
+    !(text.1.trim().is_empty() && draft.shape.any(fn(field) field.0 == text.0 && is_optional(field.1)))
+  })
+
+  match fields.read(given) {
+    Ok(value) => value
+    Err(error) => {
+      let wrong = json.mistakes(error)
+      let reasons = draft.shape.filter_map(fn(field) {
+        let mistake = wrong.find(fn(mistake) mistake.at.first() == Some(field.0))
+        mistake.map(fn(mistake) (field.0, reason(mistake, field, given)))
+      })
+      // A check of the record as a whole belongs to no field.
+      let whole = wrong.filter(fn(mistake) mistake.at.is_empty())
+      Fail.raise(reasons.concat(whole.map(fn(mistake) ("", mistake.problem))))
+    }
+  }
+}
+
+fn is_optional(shape: Shape) -> Bool {
+  match shape {
+    Nullable(_) => true
+    _ => false
+  }
+}
+
+/// What a person reads about a mistake. A check says it itself; otherwise the text is not one of the
+/// type.
+fn reason(mistake: DecodeError, field: (String, Shape), texts: Array[(String, String)]) -> String {
+  let is_empty = !texts.any(fn(text) text.0 == field.0 && !text.1.trim().is_empty())
+  match field.1 {
+    _ if mistake.by_check => mistake.problem
+    _ if is_empty => "This is needed."
+    Numeric => "This is not a number."
+    _ => mistake.problem
+  }
+}
+
+/// The record that the draft holds. `None` if a field is wrong: then the reasons stand beside the
+/// fields, and the focus is on the first of them.
+pub fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action {
+  match record_of(draft, entered(draft).texts) {
+    Ok(value) => {
+      change(draft, fn(old) { old with reasons: [], other: None })
+      Some(value)
+    }
+    Err(reasons) => {
+      show(draft, reasons)
+      None
+    }
+  }
+}
+
+fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Action {
+  let whole = reasons.find(fn(reason) reason.0.is_empty()).map(fn(reason) reason.1)
+  let reasons = reasons.filter(fn(reason) !reason.0.is_empty())
+  change(draft, fn(old) { old with reasons, other: whole })
+  if let Some((name, _)) = reasons.first() { Acting.move_focus_to("${draft.place}/${name}") }
+}
+
+/// Reads the draft and gives the record to `call`, unless a field is wrong. `None` if nothing came of
+/// it: then the page says why, beside the field that the service refused or below the form.
+///
+/// ```ml
+/// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
+/// import std/remote with Api
+///
+/// type Name = { name: String } deriving (Codec)
+///
+/// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
+///
+/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+///
+/// fn sign_form(on_signed: Run) -> Unit does View {
+///   let guest: Draft[Name] = draft()
+///   let sign = fn() {
+///     if let Some(_) = guest.send(fn(name) ask(Guests.exchange) { Guests.sign(name) }) {
+///       guest.clear()
+///       on_signed()
+///     }
+///   }
+///   form(sign) {
+///     field("Name", guest.field("name"))
+///     submit("Sign")
+///   }
+/// }
+/// ```
+pub fn send[T: Decode, R, X: Display](
+  draft: Draft[T],
+  call: fn(T) -> Result[R, Problem[X]] does Action,
+) -> Option[R] does Action {
+  let Some(record) = read(draft) else { return None }
+  match call(record) {
+    Ok(answer) => Some(answer)
+    Err(problem) => {
+      refuse(draft, problem)
+      None
+    }
+  }
+}
+
+/// Shows why a call with the record failed: beside the field, if the service refused one, and
+/// otherwise below the form.
+pub fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does Action {
+  let is_field = fn(name: String) draft.shape.any(fn(field) field.0 == name)
+  let field = match problem {
+    // The first name is that of the parameter of the operation, or that of the field if the call
+    // passed the fields one by one.
+    OnTheWay(Invalid { at, reason }) => {
+      at.skip(1).first().filter(is_field).or(at.first().filter(is_field)).map(fn(name) (name, reason))
+    }
+    _ => None
+  }
+
+  match field {
+    Some(reason) => show(draft, [reason])
+    None => change(draft, fn(old) { old with reasons: [], other: Some("${problem}") })
+  }
+}
+
+/// Makes the fields what they were at first, and takes all reasons away.
+pub fn clear[T](draft: Draft[T]) -> Unit does Action {
+  Acting.change(draft.place, fn(_) None)
+}
+
+/// Shows what is wrong with the draft and belongs to no field on the page. A `form` does that at its
+/// end by itself, unless this says it somewhere else.
+pub fn problem[T](draft: Draft[T]) -> Unit does View {
+  Drawing.tell(wish(DraftProblem(draft.place)))
+  if let Some(reason) = entered(draft).other { controls.problem(reason) }
+}

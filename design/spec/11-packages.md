@@ -84,8 +84,6 @@
     | `std/oauth/providers` | `native` |
     | `std/oauth/shared` | `native` |
     | `std/oauth/sign_in` | `native` |
-    | `std/page/browser` | `browser` |
-    | `std/page/screen` | `browser` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/redis` | `native` |
@@ -104,6 +102,8 @@
     | `std/session` | `native` |
     | `std/settings` | `native` |
     | `std/sqlite` | `native` |
+    | `std/web/page/browser` | `browser` |
+    | `std/web/page/server` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 

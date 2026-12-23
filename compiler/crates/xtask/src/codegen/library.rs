@@ -16,7 +16,7 @@ const START: &str = "\
 What every program can use, module by module: each public type, effect, trait, and function with \
 the comment above it. Under each type, `Traits:` lists the public traits that it implements, \
 derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` \
-is `trim` of `std/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their \
+is `trim` of `std/string` (`[EXP-39]`). `std/web/page` and what is below it have [a page of their \
 own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
@@ -25,13 +25,13 @@ This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit 
 const PAGES_START: &str = "\
 # The library for pages
 
-What `std/page` offers, module by module: each public type, effect, trait, and function with the \
-comment above it. `std/page/components` and `std/page/intent` are what a page is written with, \
-`std/page/data` loads what it shows, and `std/page/visit` uses it in a test. [Start](0-start.md) \
-makes a page with them, and part 8 of [the language](1-language.md) explains them. A function of \
-the module of a type is called on a value (`[EXP-39]`).
+Each public type, effect, and function of `std/web/page`, which a page is written with, and of the \
+three modules beside it: `browser` runs a page, `server` writes it in a service, and `visit` uses \
+it in a test. [Start](0-start.md) makes a page with them, and part 8 of [the \
+language](1-language.md) explains them. A function of the module of a type is called on a value \
+(`[EXP-39]`).
 
-This page is generated from `stdlib/src/page/` by `cargo xtask codegen`. Do not edit it.
+This page is generated from `stdlib/src/web/page/` by `cargo xtask codegen`. Do not edit it.
 ";
 
 /// The list of the files of the library for the compiler, each with the path of its module. A file
@@ -63,14 +63,14 @@ pub(super) fn page(repository: &Repository) -> Result<String> {
     page_of(repository, START, |name| !is_for_pages(name))
 }
 
-/// The page of `std/page` and every module below it.
+/// The page of `std/web/page` and every module below it.
 pub(super) fn pages(repository: &Repository) -> Result<String> {
     page_of(repository, PAGES_START, is_for_pages)
 }
 
 /// Whether the module `name` of the standard library is for web pages.
 fn is_for_pages(name: &str) -> bool {
-    name == "page" || name.starts_with("page/")
+    name == "web/page" || name.starts_with("web/page/")
 }
 
 /// The page of the modules that `is_there` takes by their names.

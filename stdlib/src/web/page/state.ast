@@ -1,0 +1,243 @@
+/// What a page remembers.
+
+import std/http/fields
+import std/json with Decode, Encode, Json
+import std/web/page/inner/effects with Acting, Drawing, Reading, View, wish
+
+/// Something that a page remembers from draw to draw. Read it with `get`, in a draw and in the code
+/// of an event alike: there it is the value at that moment, also after a wait.
+pub(pkg) opaque type State[T] = Inside[T]
+
+/// What the other files of the library see of a state.
+pub(pkg) type Inside[T] = {
+  /// Unlike that of every other state of the page.
+  place: String,
+
+  /// `None` if a field of a draft has no value of this type yet.
+  read: fn() -> Option[T] does Reading,
+  change: fn(kept fn(Option[T]) -> T) -> Unit does Acting,
+
+  /// Why the value of a draft is refused.
+  reason: fn() -> Option[String] does Reading,
+
+  /// The place of a draft and the name of its field, if this is one.
+  of_draft: Option[(String, String)],
+}
+
+pub(pkg) fn inside[T](state: State[T]) -> Inside[T] {
+  let State(inside) = state
+  inside
+}
+
+pub(pkg) fn from_inside[T](inside: Inside[T]) -> State[T] { State(inside) }
+
+fn plain[T](
+  place: String,
+  read: kept fn() -> Option[T] does Reading,
+  change: kept fn(kept fn(Option[T]) -> T) -> Unit does Acting,
+) -> State[T] {
+  State(Inside { place, read, change, reason: fn() None, of_draft: None })
+}
+
+/// A state with `first` as its value until it is changed:
+///
+/// ```ml
+/// import std/web/page with View, button, p, state, text
+///
+/// fn counter() -> Unit does View {
+///   let count = state(0)
+///   p { text("${count.get()} clicks") }
+///   button("Click") { count.update(fn(old) old + 1) }
+/// }
+/// ```
+///
+/// It is found again by where the call is written (`at`, which the compiler fills in). So a state
+/// inside of an `if` is its own, and one that a draw does not make is gone, and comes back with
+/// `first`. The items of a list are drawn with `each`, which gives each item states of its own.
+pub(pkg) fn state[T: Encode + Decode](first: T, at: String = caller) -> State[T] does View {
+  let place = Drawing.place(at)
+  plain(
+    place,
+    fn() Some(match Reading.cell(place) {
+      Some(json) => decoded(json, place)
+      None => first
+    }),
+    fn(next) Acting.change(place, fn(old) {
+      let value = match old {
+        Some(json) => decoded(json, place)
+        None => first
+      }
+      Some(next(Some(value)).encode())
+    }),
+  )
+}
+
+/// A state that is kept in the address, as `?name=value`, so that it is there after a reload and for
+/// whoever gets the link: `let show = query("show", All)`. While it has its first value, the address
+/// does not name it. A change makes no new entry in the history of the browser; `go` and `link` do.
+/// The same name is the same state everywhere on the page.
+pub(pkg) fn query[T: Encode + Decode](name: String, first: T) -> State[T] does View {
+  let place = in_address(name)
+  let texts = fields.texts_of(first.encode())
+  Drawing.tell(wish(Named { place, first: texts }))
+
+  let value = fn(found: Array[String]) -> T {
+    // `?name=` is a value that has no texts, as `None`, where the first one has some.
+    let read = match (found, T.shape()) {
+      ([], _) => return first
+      ([""], Nullable(_)) => Decode.decode(Null)
+      ([""], Elements(_)) => Decode.decode(List([]))
+      _ => fields.read_texts(found)
+    }
+    read.unwrap_or(first)
+  }
+  plain(
+    place,
+    fn() Some(value(Reading.outside(place))),
+    fn(next) Acting.change_outside(place, fn(found) {
+      let changed = fields.texts_of(next(Some(value(found))).encode())
+      if changed == texts {
+        []
+      } else if changed.is_empty() {
+        // Nothing at all would mean the first value.
+        [""]
+      } else {
+        changed
+      }
+    }),
+  )
+}
+
+/// A state that the browser keeps for the next visit, and for the other tabs with a page of the same
+/// server: `let me = stored("me", "")`. The same name is the same state everywhere on the page. The
+/// first page of a service has its first value. A browser may keep nothing, as when a person forbids
+/// it; the state is then as one of `state`.
+pub(pkg) fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View {
+  let place = in_storage(name)
+  Drawing.tell(wish(Named { place, first: [json.encode_text(first)] }))
+
+  // What another version of the page kept may not fit.
+  let value = fn(found: Array[String]) -> T {
+    found.first().and_then(fn(text) json.decode_text(text).ok()).unwrap_or(first)
+  }
+  plain(
+    place,
+    fn() Some(value(Reading.outside(place))),
+    fn(next) Acting.change_outside(place, fn(found) [json.encode_text(next(Some(value(found))))]),
+  )
+}
+
+/// The value now.
+pub fn get[T](state: State[T]) -> T does Reading {
+  match (inside(state).read)() {
+    Some(value) => value
+    None => panic("the field `${name_of(state)}` of a draft has no value yet: read the draft with `read`")
+  }
+}
+
+/// Makes the value `value`.
+pub fn set[T](state: State[T], value: T) -> Unit does Acting {
+  (inside(state).change)(fn(_) value)
+}
+
+/// Makes the value what `change` gives for the one at this moment, in one step, so that nothing
+/// comes between reading and writing it.
+pub fn update[T](state: State[T], change: kept fn(T) -> T) -> Unit does Acting {
+  let name = name_of(state)
+  (inside(state).change)(fn(old) match old {
+    Some(old) => change(old)
+    None => panic("the field `${name}` of a draft has no value yet")
+  })
+}
+
+fn name_of[T](state: State[T]) -> String { inside(state).of_draft.map(fn(draft) draft.1).unwrap_or(inside(state).place) }
+
+/// A part of a state as a state of its own, so that a field can change it:
+///
+/// ```ml
+/// import std/web/page with View, checkbox, field, state
+///
+/// type Wishes = { drink: String, is_warm: Bool } deriving (Codec)
+///
+/// fn wishes() -> Unit does View {
+///   let all = state(Wishes { drink: "Tea", is_warm: true })
+///   field("Drink", all.piece(fn(all) all.drink, fn(all, drink) { all with drink }))
+///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { all with is_warm }))
+/// }
+/// ```
+pub fn piece[T, P](
+  state: State[T],
+  get: kept fn(T) -> P,
+  set: kept fn(T, P) -> T,
+) -> State[P] {
+  let whole = inside(state)
+  let name = name_of(state)
+  State(Inside {
+    place: whole.place,
+    read: fn() (whole.read)().map(get),
+    change: fn(next) (whole.change)(fn(old) match old {
+      Some(old) => set(old, next(Some(get(old))))
+      None => panic("the field `${name}` of a draft has no value yet")
+    }),
+    reason: whole.reason,
+    of_draft: whole.of_draft,
+  })
+}
+
+/// Draws `body` for each of `items`, with states of its own for each. `key` says which item it is,
+/// such as the id of a note, so that a row keeps its states, its focus, and what people typed when
+/// other rows come, go, or move:
+///
+/// ```ml
+/// import std/web/page with View, each, li, text, ul
+///
+/// type Note = { id: i32, title: String }
+///
+/// fn list(notes: Array[Note]) -> Unit does View {
+///   ul {
+///     each(notes, fn(note) note.id, fn(note) {
+///       li { text(note.title) }
+///     })
+///   }
+/// }
+/// ```
+///
+/// Two items with one key are a panic.
+pub(pkg) fn each[T, K: Display, E](
+  items: Array[T],
+  key: fn(T) -> K,
+  at: String = caller,
+  body: fn(T) -> Unit does (View, E),
+) -> Unit does View, E {
+  for item in items {
+    Drawing.enter("${key(item)}", at)
+    body(item)
+    Drawing.leave()
+  }
+}
+
+/// Draws `body` with states of its own for each `key`: with another key, everything in it starts
+/// fresh, as an editor for another note.
+pub(pkg) fn keyed[E](
+  key: String,
+  at: String = caller,
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.enter(key, at)
+  body()
+  Drawing.leave()
+}
+
+/// The value that `json` holds, which a state wrote, so that it has the type of the state.
+pub(pkg) fn decoded[T: Decode](json: Json, place: String) -> T {
+  match Decode.decode(json) {
+    Ok(value) => value
+    Err(problem) => panic("the state at ${place} does not have its type: ${problem}")
+  }
+}
+
+/// The place of the state that the address keeps as `name`.
+pub(pkg) fn in_address(name: String) -> String { "?${name}" }
+
+/// The place of the state that the browser keeps as `name`.
+pub(pkg) fn in_storage(name: String) -> String { "stored:${name}" }

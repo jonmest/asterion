@@ -65,7 +65,7 @@ pub mod paths {
         ARGS = "std/args";
         ARRAY = "std/array";
         ASYNC = "std/async";
-        BROWSER = "std/page/browser";
+        BROWSER = "std/web/page/browser";
         CHAR = "std/char";
         CLOCK = "std/clock";
         COMPARE = "std/core/compare";
@@ -120,7 +120,7 @@ pub mod paths {
         STRING = "std/string";
         TESTING = "std/testing";
         TIME_OF_DAY = "std/time_of_day";
-        VISIT = "std/page/visit";
+        VISIT = "std/web/page/visit";
     }
 }
 

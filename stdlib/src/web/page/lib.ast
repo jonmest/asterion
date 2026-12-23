@@ -1,0 +1,50 @@
+/// Pages: functions that say what is there now, and code that runs when people use it.
+///
+/// ```ml
+/// import std/web/page with View, button, h1, p, state, text
+///
+/// fn counter() -> Unit does View {
+///   let count = state(0)
+///   h1 { text("Counter") }
+///   p { text("${count.get()} clicks") }
+///   button("Click") { count.update(fn(old) old + 1) }
+/// }
+/// ```
+///
+/// A function that draws has the effect `View`. It runs again after each change, and changes nothing
+/// itself. The code of a button, a form, or a key has the effect `Action`: it changes states, asks a
+/// service, and waits on the line where it waits.
+///
+/// `browser.run` of `std/web/page/browser` shows the pages of an app, `std/web/page/server` writes
+/// the first page of each in a service, and `std/web/page/visit` uses them in a test.
+
+/// What a page and its code can do
+pub import std/web/page/inner/effects with
+  Acting, Action, Detail, Drawing, Handler, Reading, Run, Slot, Target, Updates, View, Wish
+
+/// What is on the page
+pub import std/web/page/elements with
+  a, attribute, div, element, em, footer, h1, h2, h3, header, img, input, li, nav, ol, on_check,
+  on_click, on_input, on_key, on_leave, p, pre, section, span, strong, table, tbody, td, text, th,
+  thead, tr, ul
+
+/// What people press, type into, and choose from
+pub import std/web/page/controls with
+  ButtonKind, FieldKind, Form, button, checkbox, choice, dialog, field, file_field, form, link,
+  long_field, notice, problem, submit
+
+/// What the page remembers
+pub import std/web/page/state with State, each, keyed, query, state, stored
+
+/// What people type into a form, checked and read as a record
+pub import std/web/page/draft with Draft, draft, draft_from
+
+/// Data of a service
+pub import std/web/page/data with Changes, Data, Load, Streams, changes, live, load, load_from, show
+
+/// What the code of an event does
+pub import std/web/page/action with
+  Calls, PageFile, ask, copy, download, focus, go, on_appear, start
+
+/// The pages of an app
+pub import std/web/page/routes with PageRoute, not_found, param, route, title

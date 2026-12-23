@@ -1,0 +1,374 @@
+/// The elements of a page. Each is a function with a block for what is in it, so a condition is an
+/// `if` and a list a loop:
+///
+/// ```ml
+/// import std/web/page with View, attribute, div, p, text
+///
+/// fn price(cents: i32, is_new: Bool) -> Unit does View {
+///   div(class: "price") {
+///     attribute("lang", "en")
+///     if is_new { attribute("class", "new") }
+///     p { text("${cents} ct") }
+///   }
+/// }
+/// ```
+///
+/// Classes add up. Every other attribute stands in an element once, and anywhere in it.
+
+import std/web/page/inner/effects with
+  Attribute, Drawing, Event, Handler, Overlap, Run, View, detail, wish
+import std/web/page/inner/tree
+import std/web/page/inner/keys
+
+/// The element `name` of HTML, for those that have no function of their own, such as
+/// `element("details")`, or `element("main")`, whose name every program uses itself.
+pub(pkg) fn element[E](
+  name: String,
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open(name, class, id)
+  body()
+  Drawing.close()
+}
+
+/// Puts text into the element that is open.
+pub(pkg) fn text(content: String) -> Unit does View { Drawing.write(content) }
+
+/// Gives the element that is open an attribute, such as `attribute("lang", "en")`, or `attribute("hidden",
+/// "")` for one without a value. An address that is code, such as `javascript:alert(1)` in
+/// `href`, becomes `about:invalid`. An attribute whose value is code, such as `onclick`, is a panic:
+/// `on_click` and the functions beside it are for that.
+pub(pkg) fn attribute(name: String, value: String) -> Unit does View {
+  add(tree.property(name, value))
+}
+
+pub(pkg) fn add(attribute: Attribute) -> Unit does View { Drawing.add(detail(attribute)) }
+
+/// A part of a page without a meaning of its own, for `class`.
+pub(pkg) fn div[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("div", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A part of a text without a meaning of its own, for `class`.
+pub(pkg) fn span[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("span", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A paragraph.
+pub(pkg) fn p[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("p", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The heading of the page. A page has one, which is read aloud when it appears.
+pub(pkg) fn h1[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("h1", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The heading of a section.
+pub(pkg) fn h2[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("h2", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The heading of a part of a section.
+pub(pkg) fn h3[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("h3", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A part of a page with a heading.
+pub(pkg) fn section[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("section", class, id)
+  body()
+  Drawing.close()
+}
+
+/// What stands at the top of a page or a section.
+pub(pkg) fn header[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("header", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The links that lead around.
+pub(pkg) fn nav[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("nav", class, id)
+  body()
+  Drawing.close()
+}
+
+/// What stands at the bottom of a page or a section.
+pub(pkg) fn footer[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("footer", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A list. `each` draws its items.
+pub(pkg) fn ul[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("ul", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A list with numbers.
+pub(pkg) fn ol[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("ol", class, id)
+  body()
+  Drawing.close()
+}
+
+/// An item of a list.
+pub(pkg) fn li[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("li", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A table, with `thead` and `tbody` in it.
+pub(pkg) fn table[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("table", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The rows of a table with the headings of the columns.
+pub(pkg) fn thead[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("thead", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The rows of a table.
+pub(pkg) fn tbody[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("tbody", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A row of a table.
+pub(pkg) fn tr[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("tr", class, id)
+  body()
+  Drawing.close()
+}
+
+/// The heading of a column or a row.
+pub(pkg) fn th[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("th", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A cell of a table.
+pub(pkg) fn td[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("td", class, id)
+  body()
+  Drawing.close()
+}
+
+/// Text that matters more than what is around it.
+pub(pkg) fn strong[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("strong", class, id)
+  body()
+  Drawing.close()
+}
+
+/// Text that is stressed.
+pub(pkg) fn em[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("em", class, id)
+  body()
+  Drawing.close()
+}
+
+/// Text whose spaces and lines are shown as they are.
+pub(pkg) fn pre[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("pre", class, id)
+  body()
+  Drawing.close()
+}
+
+/// A link to `address` with anything in it, such as a picture; `link` has only text. The page goes to
+/// an address of the app without loading again, and the browser loads every other one. A link to the
+/// page that is shown has `aria-current`, so a style can show where people are.
+pub(pkg) fn a[E](
+  address: String,
+  class: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("a", class, "")
+  attribute("href", address)
+  match Drawing.target(address) {
+    Here => {
+      attribute("aria-current", "page")
+      add(OnClick(Go(address)))
+    }
+    Inside => add(OnClick(Go(address)))
+    Outside => ()
+  }
+  body()
+  Drawing.close()
+}
+
+/// A picture. `alt` says what is on it for people who do not see it, and is empty for one that only
+/// decorates.
+pub(pkg) fn img(address: String, alt: String, class: String = "") -> Unit does View {
+  Drawing.open("img", class, "")
+  attribute("src", address)
+  attribute("alt", alt)
+  Drawing.close()
+}
+
+/// A field without a label of its own. `field` has one, which people need to know what it is for.
+pub(pkg) fn input[E](
+  kind: String = "text",
+  class: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open("input", class, "")
+  attribute("type", kind)
+  body()
+  Drawing.close()
+}
+
+/// The code that runs when a person clicks the element that is open. While it waits, another click
+/// does nothing. A keyboard reaches only a `button` and a link.
+pub(pkg) fn on_click(at: String = caller, run: Run) -> Unit does View {
+  let (key, _) = Drawing.button(at)
+  add(OnClick(Act { key, overlap: Once, run }))
+}
+
+/// The code that runs for each change of the text of the field that is open.
+pub(pkg) fn on_input(at: String = caller, run: Handler[String]) -> Unit does View {
+  add(OnInput(heard(at, run)))
+}
+
+/// The code that runs when a person ticks the box that is open, or takes the tick away.
+pub(pkg) fn on_check(at: String = caller, run: Handler[Bool]) -> Unit does View {
+  add(OnCheck(heard(at, run)))
+}
+
+/// The event for each value that people put into a field. All of them run.
+pub(pkg) fn heard[T](at: String, run: Handler[T]) -> fn(T) -> Event {
+  fn(value) Event.Act { key: at, overlap: Beside, run: fn() run(value) }
+}
+
+/// The code that runs when a person presses `key` while the focus is inside of the element that is
+/// open, or nowhere: `on_key("Escape") { is_editing.set(false) }`. A key has the name that browsers
+/// give it, such as `Enter`, `Escape`, `ArrowDown`, `F2`, or `k`, with `Control+`, `Alt+`, `Shift+`,
+/// and `Meta+` before it for those that are held, in this order: `Control+Enter`. Of several elements
+/// with the same key, the innermost one runs its code. A letter that a person types into a field is
+/// only text.
+pub(pkg) fn on_key(key: String, at: String = caller, run: Run) -> Unit does View {
+  if let Some(better) = keys.mistake(key) {
+    panic("there is no key `${key}`: ${better}")
+  }
+  let (own, _) = Drawing.button(at)
+  add(OnKey { key, event: Act { key: own, overlap: Once, run } })
+}
+
+/// The code that runs when the focus goes from the inside of the element that is open to something
+/// outside, as when a person goes on to another field.
+pub(pkg) fn on_leave(at: String = caller, run: Run) -> Unit does View {
+  add(OnLeave(Act { key: at, overlap: Beside, run }))
+}
