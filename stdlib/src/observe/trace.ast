@@ -39,12 +39,16 @@ pub type SpanContext = {
 pub type SpanKind =
   /// A part of the work of a program.
   | Internal
+
   /// The answer to a request.
   | Server
+
   /// A request to another program, such as a database.
   | Client
+
   /// A message that is sent.
   | Producer
+
   /// The work on a message that came.
   | Consumer
   deriving (Eq, Debug)
@@ -54,13 +58,16 @@ pub type Span = {
   name: String,
   kind: SpanKind,
   context: SpanContext,
+
   /// The ID of the span that it is a part of.
   parent: Option[String],
   fields: Array[Field],
   start: Time,
+
   /// What `Clock.elapsed_nanos()` was at its start, from which its length is measured, because the clock
   /// of `start` can be set.
   begun: i64,
+
   /// Whether it was left by a failure or stopped, or says itself that it failed.
   has_failed: Bool,
 } deriving (Eq, Debug)

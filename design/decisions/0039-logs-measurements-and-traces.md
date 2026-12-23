@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-22
 
+**Status:** Accepted. Decision 0084 has other names, and moved what goes around a request to `std/net/http/observed`.
+
 ## Context
 A service has to say what it does: to a person who looks for a mistake, to Prometheus, and to a program that shows traces. Until now, a program could only write to the standard output, and every example wrote its own line for a request.
 

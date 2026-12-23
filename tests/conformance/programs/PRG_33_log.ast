@@ -61,7 +61,10 @@ test "a test sees the entries with their levels and fields" {
   }
 
   assert(entries[2] == expected)
-  assert(entries[3].debug() == "LogEntry { level: Error, message: \"no more\", fields: [item=tea] }")
+  assert(
+    entries[3].debug() == "LogEntry { level: Error, message: \"no more\", fields: [item=tea] }",
+  )
+
   assert(entries[3].fields[0].name() == "item" && entries[3].fields[0].value() == Text("tea"))
 }
 

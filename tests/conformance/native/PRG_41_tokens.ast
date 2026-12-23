@@ -45,7 +45,9 @@ fn public(pem: String, scheme: Option[Scheme] = None) -> TokenKey {
 
 let words: String = "a secret with thirty-two letters"
 
-fn secret(id: Option[String] = None) -> TokenKey { shared(words, "board", id:) }
+fn secret(id: Option[String] = None) -> TokenKey {
+  shared(words, "board", id:)
+}
 
 fn shared(words: String, issuer: String, id: Option[String] = None) -> TokenKey {
   TokenKey.shared(words.to_bytes(), issuer, id:).expect("a short secret")
@@ -85,10 +87,12 @@ test "the examples of RFC 7515 for HS256 and ES256 are genuine" {
   let claims =
     "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
   let half = fn(text: String) from_base64_url(text).unwrap_or([])
+
   let first = TokenKey.shared(
     half("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow"),
     "joe",
   )?
+
   let across = half("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU")
   let up = half("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0")
   let point = PublicKey.from_bytes(P256, [4].concat(across).concat(up)).expect("a point")
@@ -140,6 +144,7 @@ test "a token comes back as it was made, with every kind of key" {
   let shared = [Hash.Sha256, Sha384, Sha512].map(fn(hash) {
     TokenKey.shared(secret, "board", hash:)?
   })?
+
   let pairs = counted {
     [PrivateKey.new(Ed25519), PrivateKey.new(P256), PrivateKey.new(P384)]
   }
@@ -181,6 +186,7 @@ test "a genuine token says why it is refused" {
   let refused = fn(claims: Claims, seconds: i64) {
     checked(signed(claims, secret()), secret(), seconds).err()
   }
+
   assert(refused(claims, 1000) == None && refused(claims, 1999) == None)
   assert(refused(claims, 2000) == Some(Expired(time(2000))))
   assert(refused(claims, 999) == Some(NotYetValid(time(1000))))
@@ -247,6 +253,7 @@ test "a token does not bring its own key, and says nothing that is not understoo
   let say = fn(more: String) {
     checked(forged("{\"alg\":\"HS256\"${more}}", good, own), secret(), 1500).err()
   }
+
   assert(say("") == None && say(",\"typ\":\"JWT\"") == None)
   assert(say(",\"crit\":[\"exp\"]") == Some(NotGenuine))
 
@@ -285,7 +292,11 @@ test "a key speaks only for its own issuer" {
   assert(found(signed(ada(), secret())) == None && found(signed(ada(), other)) == None)
 
   // Somebody who has the key of `other`, and says to be `board`.
-  let forged = forged("{\"alg\":\"HS256\"}", good, "another secret of thirty-two too".to_bytes())
+  let forged = forged(
+    "{\"alg\":\"HS256\"}",
+    good,
+    "another secret of thirty-two too".to_bytes(),
+  )
   assert(found(forged) == Some(WrongIssuer))
 
   // This program does not make such a token.
@@ -297,6 +308,7 @@ test "a token for one use is not taken for another" {
   let found = fn(text: String, key: TokenKey, kind: String) {
     at(1500) { jwt.check(text, [key], "api", kind:).err() }
   }
+
   let made = fn(kind: String) signed(ada(), secret(), kind:)
   assert(found(made("refresh+jwt"), secret(), "refresh+jwt") == None)
   assert(found(made("application/Refresh+JWT"), secret(), "refresh+jwt") == None)
@@ -355,6 +367,7 @@ test "a secret that somebody could guess is no key, and SHA-1 is for none" {
   let why = fn(words: String, hash: Hash) {
     TokenKey.shared(words.to_bytes(), "board", hash:).err()
   }
+
   let short = KeyError.TooShort { bytes: 5, least: 32 }
   assert(why("short", Sha256) == Some(short))
   assert("${short}" == "this is 5 bytes, and a secret for this needs at least 32")
@@ -365,6 +378,7 @@ test "a secret that somebody could guess is no key, and SHA-1 is for none" {
     let message = assert_panics { public(rsa(), scheme: Some(scheme)) }
     assert(message.contains("a key of the kind `Rsa`"))
   }
+
   assert(assert_panics { public(p256(), scheme: Some(EcDsaDer)) }.contains("EcDsaDer"))
 }
 

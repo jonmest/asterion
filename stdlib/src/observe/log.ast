@@ -240,10 +240,13 @@ fn counted[T, E](
 
 /// An entry for each message of which some were left out.
 fn left_out(seen: Map[(String, LogLevel), Same]) -> Array[LogEntry] {
-  seen.values().filter(fn(same) same.left_out > 0).map(fn(same) {
-    let fields = [new("message", same.last.message), new("left_out", same.left_out)]
-    LogEntry { level: same.last.level, message: "the same came too often", fields }
-  })
+  seen
+    .values()
+    .filter(fn(same) same.left_out > 0)
+    .map(fn(same) {
+      let fields = [new("message", same.last.message), new("left_out", same.left_out)]
+      LogEntry { level: same.last.level, message: "the same came too often", fields }
+    })
 }
 
 /// Runs `body` and gives its result with the entries that it wrote, for a test.
@@ -263,7 +266,10 @@ fn last_fields(fields: Array[Field]) -> Array[Field] {
   let is_last = fn(position: usize) {
     !(position + 1..fields.len()).any(fn(later) fields[later].name == fields[position].name)
   }
-  fields.enumerate().filter(fn((position, _)) is_last(position)).map(fn((_, field)) field)
+  fields
+    .enumerate()
+    .filter(fn((position, _)) is_last(position))
+    .map(fn((_, field)) field)
 }
 
 /// The fields that name a trace, which programs look for beside the message and not in `fields`

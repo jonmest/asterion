@@ -45,8 +45,11 @@ pub fn new(kind: KeyKind) -> PrivateKey does Random {
 
   // On the curves of NIST, a few of all numbers are not keys.
   for _ in 0..100 {
-    if let Some(key) = from_bytes(kind, Random.bytes(length)) { return key }
+    if let Some(key) = from_bytes(kind, Random.bytes(length)) {
+      return key
+    }
   }
+
   panic("the handler of `Random` gives no bytes that are a key")
 }
 
@@ -149,6 +152,7 @@ pub fn to_der(key: local PrivateKey) -> Array[u8] {
     }
     Rsa => crypto_hide(key.bytes)
   }
+
   let start = der.number([0]).concat(der.identifier(kind))
   der.item(der.list_tag, start.concat(der.item(der.bytes_tag, inside)))
 }
@@ -162,4 +166,6 @@ pub fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PrivateKey] {
 }
 
 /// The plain bytes, as `from_bytes` reads them.
-pub fn to_bytes(key: local PrivateKey) -> Array[u8] { crypto_hide(key.bytes) }
+pub fn to_bytes(key: local PrivateKey) -> Array[u8] {
+  crypto_hide(key.bytes)
+}

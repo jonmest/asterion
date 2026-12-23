@@ -51,7 +51,11 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
         "cpu_profile",
         RuntimeFunction::InspectProcessor,
     ),
-    operation(names::INSPECT, "memory_profile", RuntimeFunction::InspectMemory),
+    operation(
+        names::INSPECT,
+        "memory_profile",
+        RuntimeFunction::InspectMemory,
+    ),
     operation(names::INSPECT, "usage", RuntimeFunction::InspectNumbers),
     operation(names::ENV, "args", RuntimeFunction::EnvArgs),
     operation(names::ENV, "var", RuntimeFunction::EnvVar),

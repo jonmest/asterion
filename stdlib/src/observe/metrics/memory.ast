@@ -10,10 +10,7 @@ import std/observe/metrics/metric with Metric, MetricChange, Metrics
 /// together, with the one label `otel_metric_overflow="true"`, as OpenTelemetry does it. So labels that
 /// come from outside, such as a path, cannot fill the memory; they are a mistake all the same.
 /// also: registry
-pub(pkg) fn in_memory[T, E](
-  most: usize = 2000,
-  body: fn() -> T does (Metrics, E),
-) -> T does E {
+pub(pkg) fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E)) -> T does E {
   let mut families: Map[String, Family] = Map.new()
   handle body() {
     Metrics.change(metric, labels, change) => {

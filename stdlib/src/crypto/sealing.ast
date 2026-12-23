@@ -42,7 +42,9 @@ let tag_length: usize = 16
 let version: u8 = 1
 
 /// The same bytes, whose memory is overwritten when it is freed.
-pub(pkg) fn hidden(bytes: local Array[u8]) -> Array[u8] { crypto_hide(bytes) }
+pub(pkg) fn hidden(bytes: local Array[u8]) -> Array[u8] {
+  crypto_hide(bytes)
+}
 
 /// Another key, which says nothing about `secret`.
 pub(pkg) fn derived(
@@ -74,7 +76,12 @@ pub(pkg) fn opened(
 ) -> Option[Array[u8]] {
   if sealed.get(0) != Some(version) { return None }
   let start = 1 + nonce_length
-  crypto_open(secret, part_of(sealed, 1, start), bound.to_bytes(), sealed.skip(start))
+  crypto_open(
+    secret,
+    part_of(sealed, 1, start),
+    bound.to_bytes(),
+    sealed.skip(start),
+  )
 }
 
 /// The bytes between two positions, or fewer if the array ends before.
@@ -155,6 +162,7 @@ fn changed[E](
     let Some(last) = change(nonce(work, number, true), held.skip(at)) else { return None }
     made = made.concat(last)
   }
+
   let held = if is_over { [] } else { held.skip(at) }
   Some((made, { work with number, held, is_over }))
 }
@@ -173,10 +181,12 @@ pub(pkg) fn sealed_stream[E](
 
   let next = fn(before: Option[Work]) match before {
     Some(work) if work.is_over => None
+
     Some(work) => {
       let (made, work) = sealed(work)
       Some((made, Some(work)))
     }
+
     None => {
       let salt = Random.bytes(key_length)
       let prefix = Random.bytes(prefix_length)
@@ -185,6 +195,7 @@ pub(pkg) fn sealed_stream[E](
       Some((start.concat(salt).concat(prefix).concat(made), Some(work)))
     }
   }
+
   Stream.unfold(None, next, fn(_) bytes.close())
 }
 
@@ -218,13 +229,18 @@ pub(pkg) fn opened_stream[E](
 
   let next = fn(before: Option[Work]) match before {
     Some(work) if work.is_over => None
+
     Some(work) => {
       let (made, work) = opened(work)?
       Some((made, Some(work)))
     }
+
     None => {
       let (held, is_whole) = filled(sealed, [], segment_length)
-      if held.get(0) != Some(40) || held.len() < start_length { Fail.raise(()) }
+      if held.get(0) != Some(40) || held.len() < start_length {
+        Fail.raise(())
+      }
+
       let salt = part_of(held, 1, 1 + key_length)
       let prefix = part_of(held, 1 + key_length, start_length)
       let rest = held.skip(start_length)
@@ -235,9 +251,11 @@ pub(pkg) fn opened_stream[E](
         let work = begun(secret, salt, prefix, bound, rest)
         crypto_open(work.secret, nonce(work, 0, is_last), [], rest.take(first)).map(fn(_) work)
       })
+
       let (made, work) = opened(work.ok_or(())?)?
       Some((made, Some(work)))
     }
   }
+
   Stream.unfold(None, next, fn(_) sealed.close())
 }

@@ -144,7 +144,7 @@ task 8 waits for task 1
 /// A program that asks itself while one of its tasks is busy, and prints the text.
 const ITSELF: &str = r"import std/async with Async
 import std/clock with Clock, Duration
-import std/inspect with Inspect
+import std/observe/inspect with Inspect
 
 fn main() -> Unit does Async, Clock, Console, Inspect {
   let before = Inspect.tasks()
@@ -196,15 +196,15 @@ task 1 runs
 /// what the task does.
 const EVERYWHERE: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
-import std/crypto
-import std/inspect with Inspect
+import std/crypto with Key
+import std/observe/inspect with Inspect
 import std/random with Random
 
 type Point = { x: f64, y: f64 }
 
 fn step(round: i32) -> usize does Clock, Random {
-  let key = crypto.new_key()
-  let sealed = crypto.seal(key, "round ${round}".to_bytes(), bound: "a test")
+  let key = Key.new()
+  let sealed = key.seal("round ${round}".to_bytes(), bound: "a test")
   let points = [3.5, 1.5, 2.5].map(fn(x) Point { x, y: x * x })
   let sorted = points.sort_by(fn(a, b) a.x.compare(b.x))
   "${Clock.now()} ${sorted.len()} ${sorted[0].y}".byte_len() + sealed.len()
@@ -252,7 +252,7 @@ const PROFILED: &str = r#"import std/async with Async
 import std/clock with Clock, Duration
 import std/env with Env
 import std/files with FileError, Files
-import std/inspect with Inspect, InspectError
+import std/observe/inspect with Inspect, InspectError
 
 type Order = { id: i32, name: String }
 
@@ -270,11 +270,11 @@ fn spin(start: i64) -> i64 {
 
 fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[FileError] {
   let all = many(200000)
-  files.save_bytes("memory.pb.gz", Inspect.memory())?
+  files.save_bytes("memory.pb.gz", Inspect.memory_profile())?
   async.scope(fn(scope) {
-    let profile = scope.spawn(fn() Inspect.processor(Duration.millis(600))?)
+    let profile = scope.spawn(fn() Inspect.cpu_profile(Duration.millis(600))?)
     Async.sleep(Duration.millis(100))
-    match Inspect.processor(Duration.millis(1)) {
+    match Inspect.cpu_profile(Duration.millis(1)) {
       Ok(_) => print_line("two at once")
       Err(error) => print_line("${error}")
     }
@@ -286,7 +286,7 @@ fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[
     print_line("${sum > 0} ${all.len()}")
     files.save_bytes("processor.pb.gz", profile.wait())?
   })?
-  let after = Inspect.processor(Duration.millis(1))?
+  let after = Inspect.cpu_profile(Duration.millis(1))?
   print_line("${after.len() > 0}")
 }
 "#;
@@ -336,14 +336,14 @@ fn a_program_makes_profiles_of_its_processor_time_and_its_memory() {
 // [PRG-57]
 #[test]
 fn a_program_without_a_profile_has_no_names_for_one() {
-    let asks = "import std/inspect with Inspect\n\n\
+    let asks = "import std/observe/inspect with Inspect\n\n\
                 type Unusual = { name: String }\n\n\
                 fn make(name: String) -> Unusual { Unusual { name } }\n\n\
                 fn main() -> Unit does Console, Inspect {\n  \
                 let all = [make(\"a\"), make(\"b\")]\n  \
                 print_line(\"${Inspect.CALL.tasks > 0 && all.len() == 2}\")\n}\n";
-    let numbers = asks.replace("CALL.tasks", "numbers().threads");
-    let memory = asks.replace("CALL.tasks", "memory().len()");
+    let numbers = asks.replace("CALL.tasks", "usage().threads");
+    let memory = asks.replace("CALL.tasks", "memory_profile().len()");
     let size = |name: &str, source: &str| {
         let executable = built(name, source);
         let output = Command::new(&executable).output().unwrap();
@@ -361,7 +361,7 @@ fn a_program_without_a_profile_has_no_names_for_one() {
 /// A program that makes text all the time while it makes one profile after the other.
 const MANY_PROFILES: &str = r#"import std/async with Async
 import std/clock with Duration
-import std/inspect with Inspect, InspectError
+import std/observe/inspect with Inspect, InspectError
 
 fn work(count: i32) -> usize {
   let mut total = 0usize
@@ -379,7 +379,7 @@ fn main() -> Unit does Async, Inspect, Console, Fail[InspectError] {
         }
       }
     }
-    for _ in 0..30 { let _ = Inspect.processor(Duration.millis(40))? }
+    for _ in 0..30 { let _ = Inspect.cpu_profile(Duration.millis(40))? }
     print_line("done")
   })?
 }

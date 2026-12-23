@@ -35,6 +35,7 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
   if !inside.is_empty() {
     Fail.raise(NotAKey("the end of the key is missing"))
   }
+
   Fail.raise(NotAKey(instead(others, label)))
 }
 

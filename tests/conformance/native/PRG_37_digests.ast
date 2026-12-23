@@ -31,7 +31,11 @@ test "SHA-256 of no bytes, and of two blocks" {
 
 test "the digest of a stream is that of all its bytes" {
   for hash in [Hash.Sha1, Sha256, Sha384, Sha512] {
-    for parts in [["tea for ", "two"], ["tea for two"], ["", "t", "", "ea for two", ""]] {
+    for parts in [
+      ["tea for ", "two"],
+      ["tea for two"],
+      ["", "t", "", "ea for two", ""],
+    ] {
       let stream = Stream.from_items(parts.map(fn(part: String) part.to_bytes()))
       assert(digest_stream(hash, stream) == digest(hash, "tea for two".to_bytes()))
     }

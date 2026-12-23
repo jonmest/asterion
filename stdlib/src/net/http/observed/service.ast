@@ -64,7 +64,12 @@ fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit d
     Some(text) => fields.push(Field.new("failure", text))
     None => fields
   }
-  if status >= 500 { log.error("request", fields:) } else { log.info("request", fields:) }
+
+  if status >= 500 {
+    log.error("request", fields:)
+  } else {
+    log.info("request", fields:)
+  }
 }
 
 /// The time from a request to its answer.
@@ -91,6 +96,7 @@ pub(pkg) fn measured[X, E](
 ) -> Response does Metrics, Clock, Fail[X], E {
   let method = "${request.method}"
   let start = Clock.elapsed_nanos()
+
   let finished = fn(status: u16) {
     let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
     durations.observe(seconds, labels: [method, "${status}"])
@@ -120,7 +126,9 @@ pub(pkg) fn traced[E](
   body: fn() -> Response does (Trace, Log, E),
 ) -> Response does Trace, Log, E {
   let state = http.header(request, "tracestate").unwrap_or("")
-  let parent = http.header(request, "traceparent").and_then(fn(text) SpanContext.parse(text, state:))
+  let parent =
+    http.header(request, "traceparent").and_then(fn(text) SpanContext.parse(text, state:))
+
   let fields = [
     Field.new("http.request.method", "${request.method}"),
     Field.new("url.path", http.path(request)),
@@ -131,7 +139,12 @@ pub(pkg) fn traced[E](
     Some(context) => [Field.new("trace_id", context.trace)]
     None => []
   }
+
   let response = log.fields(place, body)
   let status = Field.new("http.response.status_code", response.status)
-  (response, Ended { fields: [status], has_failed: response.status >= 500 })
+
+  (
+    response,
+    Ended { fields: [status], has_failed: response.status >= 500 },
+  )
 }

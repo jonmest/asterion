@@ -55,6 +55,7 @@ pub fn shared(
   if secret.len() < least {
     Fail.raise(TooShort { bytes: secret.len(), least })
   }
+
   if hash == Sha1 { panic("tokens are not signed with SHA-1") }
   TokenKey {
     name: "HS${least * 8}",
@@ -141,7 +142,10 @@ pub fn to_json(keys: Array[TokenKey]) -> Json {
       Signing(_, private) => private.public_key()
       Checking(_, public) => public
     }
-    Some((key.name, SetKey { key: public, id: key.id, issuer: None, scheme: None }))
+    Some((
+      key.name,
+      SetKey { key: public, id: key.id, issuer: None, scheme: None },
+    ))
   }))
 }
 
@@ -152,7 +156,9 @@ pub(pkg) fn algorithm_name(key: local TokenKey) -> String { key.name }
 pub(pkg) fn id(key: local TokenKey) -> Option[String] { key.id }
 
 /// The one whose tokens it takes. `None` is any.
-pub(pkg) fn issuer(key: local TokenKey) -> Option[String] { key.issuer }
+pub(pkg) fn issuer(key: local TokenKey) -> Option[String] {
+  key.issuer
+}
 
 /// The signature of `bytes`. Panics if the key only checks.
 pub(pkg) fn made(key: local TokenKey, bytes: local Array[u8]) -> Array[u8] does Random {

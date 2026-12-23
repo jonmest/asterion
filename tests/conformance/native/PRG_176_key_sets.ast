@@ -14,7 +14,10 @@ fn read(text: String) -> Array[TokenKey] {
 
 /// The algorithm and the name of each key, as they are written again.
 fn names(keys: Array[TokenKey]) -> Array[String] {
-  let written = TokenKey.to_json(keys).field("keys").and_then(json.as_list).unwrap_or([])
+  let written = TokenKey.to_json(keys)
+    .field("keys")
+    .and_then(json.as_list)
+    .unwrap_or([])
   written.map(fn(key) {
     let text = fn(name: String) key.field(name).and_then(json.as_text)
     (text("alg").unwrap_or("none"), text("kid")).debug()
@@ -90,9 +93,29 @@ test "a key whose private half can be calculated is none" {
 /// A number of 256 bytes that leaves 1 when it is divided by each of the primes.
 fn weak_modulus() -> Array[u8] {
   // The product of the primes, a times so large that the number is long enough, and 1.
-  let primes = [11, 13, 17, 19, 37, 53, 61, 71, 73, 79, 97, 103, 107, 109, 127, 151, 157]
+  let primes = [
+    11,
+    13,
+    17,
+    19,
+    37,
+    53,
+    61,
+    71,
+    73,
+    79,
+    97,
+    103,
+    107,
+    109,
+    127,
+    151,
+    157,
+  ]
+
   let mut bytes: Array[u8] = [200].concat(Array.repeat(0, 235))
   for prime in primes { bytes = times(bytes, prime) }
+
   let bytes = bytes.skip(bytes.position(fn(byte) byte != 0).unwrap_or(0))
   bytes.concat(Array.repeat(0, 256 - bytes.len())).set(255, 1)
 }
@@ -101,15 +124,18 @@ fn weak_modulus() -> Array[u8] {
 fn times(bytes: Array[u8], factor: u32) -> Array[u8] {
   let mut left: u32 = 0
   let mut result: Array[u8] = []
+
   for byte in bytes.reverse() {
     left += byte.to_u32() * factor
     result = result.push((left % 256).try_to_u8().unwrap_or(0))
     left /= 256
   }
+
   while left > 0 {
     result = result.push((left % 256).try_to_u8().unwrap_or(0))
     left /= 256
   }
+
   result.reverse()
 }
 
@@ -141,6 +167,7 @@ test "a key that is written and read checks what its other half signs, for its o
           jwt.check(token, TokenKey.from_json(set, issuer), "shop")
         }
       }
+
       assert(check("https://a.test").is_ok())
       assert(check("https://b.test") == Err(WrongIssuer))
     }

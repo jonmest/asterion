@@ -39,6 +39,7 @@ fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
     Inspect.usage() => resume(some)
   }
 }
+
 test "measure puts every number on the page of the metrics" {
   let page = metrics.in_memory {
     fixed {

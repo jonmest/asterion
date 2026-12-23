@@ -44,7 +44,9 @@ pub fn name(metric: local Metric) -> String { metric.name }
 pub(pkg) fn help(metric: local Metric) -> String { metric.help }
 
 /// The names of its labels.
-pub fn labels(metric: local Metric) -> Array[String] { metric.labels.skip(0) }
+pub fn labels(metric: local Metric) -> Array[String] {
+  metric.labels.skip(0)
+}
 
 pub(pkg) fn kind(metric: local Metric) -> MetricKind { metric.kind }
 
@@ -68,6 +70,7 @@ pub(pkg) fn described(
   if kind == Counting && !name.ends_with("_total") {
     panic("`${name}` is a counter, so its name ends with `_total`")
   }
+
   if kind != Counting && taken.any(fn(end) name.ends_with(end)) {
     panic("`${name}` is no counter, so its name cannot end like this: Prometheus takes it for a part of another metric")
   }

@@ -1753,6 +1753,8 @@ fn main() -> Unit does Clock, Random, Console {
 Encrypted tokens are not there: what nobody should read stays on the server, or is sealed with a
 `Key` of `std/crypto`. For the tokens of a provider of accounts, `std/oauth/api` asks for its keys.
 
+Works only in native programs.
+
 ### Functions of `Claims`
 
 ```ml
@@ -1900,11 +1902,7 @@ fn check(
 /// issuer than the key.
 ///
 /// Also known as `encode`, `issue`.
-fn sign(
-  claims: Claims,
-  key: local TokenKey,
-  kind: String = "JWT",
-) -> String does Random
+fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> String does Random
 ```
 
 ## `std/crypto/keys`
@@ -2142,9 +2140,9 @@ fn open(
   bound: local String = "",
 ) -> Option[Array[u8]]
 
-/// `seal` for bytes that come in parts, such as those of a large file: about one MiB is in memory.
+/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
 /// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
-/// it. What it makes is for `open_stream` only, and for `Aes256GcmHkdf1Mb` of Tink, which other
+/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
 /// languages have.
 ///
 /// ```ml
@@ -2248,6 +2246,8 @@ fn main() -> Unit does Random, Async, Console {
 
 There is no bcrypt and no scrypt: `matches` is `false` for their texts. A service that has some asks
 for a new password.
+
+Works only in native programs.
 
 ```ml
 /// A function that makes a key of a password slowly, and how much work that is. The more work, the
@@ -8433,9 +8433,7 @@ fn traced[E](
 /// Runs `body`, and measures each request that it sends with `Http`: the histogram
 /// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, and
 /// `http_response_status_code`, which is empty for a request without an answer.
-fn calls_measured[T, E](
-  body: fn() -> T does (Http, E),
-) -> T does Http, Metrics, Clock, E
+fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E
 
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
 /// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
@@ -9772,6 +9770,8 @@ The library has no route for it. A service that answers with it listens for that
 its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
 that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
 
+Works only in native programs.
+
 ```ml
 /// Looking into the program itself. Only a native program can.
 pub effect Inspect {
@@ -10029,21 +10029,12 @@ fn move_by(gauge: Gauge, amount: f64, labels: Array[String] = []) -> Unit does M
 /// A histogram, with the upper ends of its ranges, such as `[0.1, 0.5, 1.0]`. One more range has all
 /// larger values. The ends of other programs that measure the same are the ones to take, because only
 /// then can the numbers be added. Panics if a name is not allowed, or if the ends do not grow.
-fn new(
-  name: String,
-  help: String,
-  ends: Array[f64],
-  labels: Array[String] = [],
-) -> Histogram
+fn new(name: String, help: String, ends: Array[f64], labels: Array[String] = []) -> Histogram
 
 /// Puts `number` into its range. Panics if there are more or fewer values than labels.
 ///
 /// Also known as `record`.
-fn observe(
-  histogram: Histogram,
-  number: f64,
-  labels: Array[String] = [],
-) -> Unit does Metrics
+fn observe(histogram: Histogram, number: f64, labels: Array[String] = []) -> Unit does Metrics
 ```
 
 ### Functions of `Metric`
@@ -10098,10 +10089,7 @@ pub effect Metrics {
 /// come from outside, such as a path, cannot fill the memory; they are a mistake all the same.
 ///
 /// Also known as `registry`.
-fn in_memory[T, E](
-  most: usize = 2000,
-  body: fn() -> T does (Metrics, E),
-) -> T does E
+fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E)) -> T does E
 ```
 
 ## `std/observe/trace`
@@ -10146,12 +10134,16 @@ pub type SpanContext = {
 pub type SpanKind =
   /// A part of the work of a program.
   | Internal
+
   /// The answer to a request.
   | Server
+
   /// A request to another program, such as a database.
   | Client
+
   /// A message that is sent.
   | Producer
+
   /// The work on a message that came.
   | Consumer
   deriving (Eq, Debug)
@@ -10162,13 +10154,16 @@ pub type Span = {
   name: String,
   kind: SpanKind,
   context: SpanContext,
+
   /// The ID of the span that it is a part of.
   parent: Option[String],
   fields: Array[Field],
   start: Time,
+
   /// What `Clock.elapsed_nanos()` was at its start, from which its length is measured, because the clock
   /// of `start` can be set.
   begun: i64,
+
   /// Whether it was left by a failure or stopped, or says itself that it failed.
   has_failed: Bool,
 } deriving (Eq, Debug)

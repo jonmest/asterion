@@ -622,7 +622,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `hash` gives `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>`, with a random salt of 16 bytes and a key of 32 bytes in base64 without `=`. `Pbkdf2` gives `$pbkdf2-sha256$i=<rounds>,l=<length>$<salt>$<key>`. The same password gives another text each time.
   - `matches(password, hash)` reads these texts, also from other systems, and `$pbkdf2-sha256$<rounds>$<salt>$<key>` with `.` in place of `+`. It compares the keys in constant time. For `None` and for any other text it is `false`, and so it is for one with a salt below 8 bytes or a key below 16 bytes; that takes as long as `hash`, so that the time does not tell which names exist. A text with another method takes its own time until it is made again. The library does not read bcrypt and scrypt.
   - `needs_new` compares the memory times the passes for Argon2id, and wants at least 7168 KiB unless the method has less.
-  - More than 1 GiB of memory, 4 GiB for all passes together, 255 lanes, or five million rounds, counted again for each digest that the key is long, are refused, so that a stored text costs seconds at most: `matches` is `false`. In the code of a program such a method is a mistake, as is one with too little work, a salt below 8 bytes, and a key with less than 4 or more than 1024 bytes: `hash` and `key` panic.
+  - More than 1 GiB of memory, 4 GiB for all passes together, 255 lanes, or five million rounds, counted again for each digest that the key is long, are refused, so that a stored text costs seconds at most: `matches` is `false`. In the code of a program such a method is a mistake, as is one with too little work: `hash` and `key` panic. So does `key` for no bytes and for more than 1024, and with Argon2id for a salt below 8 bytes and a key below 4 bytes.
   - The work is slow on purpose, so that trying many passwords takes long, and other tasks run meanwhile. Only as many keys are made at once as there are processors. A task that is cancelled while it waits for its turn leaves the queue; work that has begun goes on to its end.
 - **[PRG-16]** **`Http`:**
   ```ml
@@ -1728,14 +1728,14 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Keys as text:** The text of a key is its 32 bytes in base64, written with `-` and `_` and without `=`. It is read in both forms of base64, with and without the `=` at its end and with space around it, so what `openssl rand -base64 32` prints is a key. Another text fails with a `KeyError`. A `Key` also has `Decode`, so a setting can be one (`[PRG-66]`).
   - **Secrets:** The types of keys are opaque, have no `Encode`, and their `Debug` text does not have the key, so neither a log nor JSON nor the message of a failed test shows it. The runtime library overwrites arrays that hold a key or what was opened with one when they are freed. Copies inside `ring` and on the stack may stay, and so does a `String` or an `Array[u8]` that the program makes of a key.
   - **What is not there:** other algorithms for hiding bytes, a nonce as a parameter, agreeing on a secret with the key of somebody else, and encrypted tokens. A program needs them only for a format that others have set, and one that chooses them itself chooses wrongly.
-- **[PRG-170]** **Sealing a stream:** `key.seal_stream(bytes, bound: "")` seals bytes that come in parts, such as those of a large file, with about 1 MiB of them in memory, and `key.open_stream(sealed, bound: "")` gives them back:
+- **[PRG-170]** **Sealing a stream:** `key.seal_stream(bytes, bound: "")` seals bytes that come in parts, such as those of a large file, with one of them in memory, and `key.open_stream(sealed, bound: "")` gives them back:
   ```ml
   fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
     with out = Files.write_stream("backup.sealed")?
     for part in key.seal_stream(Files.parts("orders.db"))? { out.write(part)? }
   }
   ```
-  - What it makes is the format `AES256_GCM_HKDF_1MB` of Tink, which other languages have: the byte 40, a salt of 32 bytes, 7 bytes for the nonces, and segments of 1 MiB. HKDF-SHA-256 makes a key of its own for each stream, with the salt, and `bound` as its `info`. Each segment is sealed with AES-256-GCM, and its nonce has its number and whether it is the last one.
+  - What it makes is the format `AES256_GCM_HKDF_4KB` of Tink, which other languages have: the byte 40, a salt of 32 bytes, 7 bytes for the nonces, and segments of 4 KiB. HKDF-SHA-256 makes a key of its own for each stream, with the salt, and `bound` as its `info`. Each segment is sealed with AES-256-GCM, and its nonce has its number and whether it is the last one.
   - So nobody can change a segment, leave one out, change their order, add one, or cut the end off: `open_stream` fails with `NotGenuine`. The parts before the wrong one were genuine, and the program has them already. Whether something is missing at the end shows only at the end, so a program keeps what it wrote only if the loop ends without a failure.
 - **[PRG-171]** **Changing a key:** The text of a key can have several keys with a `,` between them. The first one seals, and each of them opens. So a service gets a new key without a change of its code: the new key goes in front of the old one in the same variable, and the old one goes when nothing that it sealed is left. `derive` keeps this: the key for a purpose opens what those of all the keys sealed. `to_text` gives all of them, and `to_bytes` the first one. For tokens, `jwt.check` takes several keys (`[PRG-41]`).
 - **[PRG-37]** **Digests:** `crypto.digest(hash, bytes)` and `crypto.hmac(hash, key, bytes)` take a `Hash`, which is `Sha256`, `Sha384`, `Sha512`, or, for old formats only, `Sha1`. `digest_stream(hash, stream)` gives the same as `digest` for bytes that come in parts, such as those of a large file, and has the effects of the stream.
@@ -1934,7 +1934,7 @@ Each effect is in the module of the standard library with its name, such as `std
     with resilience.retry(
       { resilience.retry_policy() with most: 4 },
       resilience.for_http,
-      report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", fields: []) }),
+      report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", []) }),
     )?
     http.get("https://service.example/orders")?.decode()?
   }

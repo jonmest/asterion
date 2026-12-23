@@ -4,12 +4,12 @@ import std/async
 import std/observe/metrics with Counter, Gauge, Histogram, Metrics
 import std/testing with assert_panics
 
-let orders: Counter = 
-  Counter.new("orders_total", "Orders placed.", labels: ["item", "paid"])
+let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item", "paid"])
 let stock: Gauge = Gauge.new("stock", "Items that are left:\nall \\ shelves.")
 
-let sizes: Histogram =
-  Histogram.new("order_size", "Items of an order.", [1.0, 2.5, 10.0], labels: ["item"])
+let sizes: Histogram = Histogram.new("order_size", "Items of an order.", [1.0, 2.5, 10.0], labels: [
+  "item",
+])
 
 test "a page has every metric with its description and its numbers by label" {
   let text = metrics.in_memory {
@@ -78,17 +78,36 @@ test "tasks measure together" {
 
 test "names and numbers that Prometheus would not take are mistakes in the code" {
   let rows = [
-    (assert_panics { Counter.new("orders total", "") }, "`orders total` cannot name a metric"),
+    (
+      assert_panics { Counter.new("orders total", "") },
+      "`orders total` cannot name a metric",
+    ),
     (assert_panics { Counter.new("", "") }, "`` cannot name"),
-    (assert_panics { Counter.new("a_total", "", labels: ["2nd"]) }, "`2nd`"),
+    (
+      assert_panics { Counter.new("a_total", "", labels: ["2nd"]) },
+      "`2nd`",
+    ),
     (assert_panics { Counter.new("orders", "") }, "ends with `_total`"),
     (assert_panics { Gauge.new("orders_total", "") }, "is no counter"),
     (assert_panics { Histogram.new("size_sum", "", []) }, "is no counter"),
-    (assert_panics { Histogram.new("size", "", [2.0, 2.0]) }, "numbers that grow"),
-    (assert_panics { Histogram.new("size", "", [1.0, 1.0 / 0.0]) }, "numbers that grow"),
-    (assert_panics { Histogram.new("size", "", [1.0], labels: ["le"]) }, "the label `le`"),
-    (assert_panics { Gauge.new("size", "", labels: ["__name__"]) }, "the label `__name__`"),
+    (
+      assert_panics { Histogram.new("size", "", [2.0, 2.0]) },
+      "numbers that grow",
+    ),
+    (
+      assert_panics { Histogram.new("size", "", [1.0, 1.0 / 0.0]) },
+      "numbers that grow",
+    ),
+    (
+      assert_panics { Histogram.new("size", "", [1.0], labels: ["le"]) },
+      "the label `le`",
+    ),
+    (
+      assert_panics { Gauge.new("size", "", labels: ["__name__"]) },
+      "the label `__name__`",
+    ),
   ]
+
   for (message, words) in rows { assert(message.contains(words)) }
 }
 

@@ -22,11 +22,13 @@ fn shape(span: Span) -> (String, String, Option[String]) {
 test "a span belongs to the one around it, and all to one trace" {
   let (result, spans) = trace.collected(work)
   assert(result == 3)
+
   let expected = [
     ("count", "02", Some("01")),
     ("send", "03", Some("01")),
     ("work", "01", None),
   ]
+
   assert(spans.map(shape) == expected)
   assert(spans.all(fn(span) span.context.trace == spans[0].context.trace && !span.has_failed))
   assert(spans[2].fields == [Field.new("item", "tea")])
@@ -83,6 +85,7 @@ let span_id: String = "00f067aa0ba902b7"
 test "a place is read and written as W3C Trace Context has it" {
   let text = "00-${trace_id}-${span_id}-01"
   let context = SpanContext.parse(text, state: "congo=t61rcWkgMzE").expect("a place")
+
   let expected = SpanContext {
     trace: trace_id,
     span: span_id,

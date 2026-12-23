@@ -137,8 +137,7 @@ fn purpose_of(links: Links, request: Request) -> Option[Purpose] does Clock {
   if !is_same(seal(links, text).to_bytes(), sealed.to_bytes()) {
     return None
   }
-  let written =
-    from_base64_url(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
+  let written = from_base64_url(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
   let promise: Option[Promise] = json.decode_text(written).ok()
   promise.filter(fn(promise) Clock.now() < promise.until).map(fn(promise) promise.purpose)
 }

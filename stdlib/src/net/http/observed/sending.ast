@@ -55,6 +55,7 @@ pub(pkg) fn traces_sent[T, E](
 
   handle body() {
     Trace.current() => resume(None)
+
     Trace.begin(parent) => {
       resume(match parent {
         Some(parent) if !parent.is_kept => None
@@ -65,6 +66,7 @@ pub(pkg) fn traces_sent[T, E](
         None => Some((new_trace(part), Clock.now(), Clock.elapsed_nanos()))
       })
     }
+
     Trace.end(span) => {
       Waiting.add(Finished { span, took: Clock.elapsed_nanos() - span.begun })
       resume(())
@@ -75,7 +77,11 @@ pub(pkg) fn traces_sent[T, E](
 /// The start of a trace. The last 7 bytes of its ID say whether it is kept, as OpenTelemetry has it.
 fn new_trace(part: f64) -> SpanContext does Random {
   let id = Random.bytes(16)
-  let chance = id.skip(9).reverse().fold(0.0, fn(sum, byte) (sum + byte.to_f64()) / 256.0)
+  let chance = id
+    .skip(9)
+    .reverse()
+    .fold(0.0, fn(sum, byte) (sum + byte.to_f64()) / 256.0)
+
   SpanContext {
     trace: hex(id),
     span: hex(Random.bytes(8)),
@@ -155,10 +161,7 @@ type State = {
 }
 
 /// Sends the spans that wait, again and again, until `is_over` is closed, and then the last ones.
-fn send_often(
-  collector: Collector,
-  is_over: Channel[Unit],
-) -> Unit does Waiting, Http, Async, Log {
+fn send_often(collector: Collector, is_over: Channel[Unit]) -> Unit does Waiting, Http, Async, Log {
   let mut state = State { problem: None, wait: pause, lost: 0 }
   defer {
     let _ = async.timeout(patience, fn() send_all(collector, state))
@@ -178,7 +181,9 @@ fn send_all(collector: Collector, before: State) -> State does Waiting, Http, As
     if spans.is_empty() { return state }
     match send(collector, spans) {
       Taken => {
-        if state.problem.is_some() || lost > 0 { say_again(state.lost + lost) }
+        if state.problem.is_some() || lost > 0 {
+          say_again(state.lost + lost)
+        }
         state = State { problem: None, wait: pause, lost: 0 }
       }
 
@@ -197,6 +202,7 @@ fn send_all(collector: Collector, before: State) -> State does Waiting, Http, As
       }
     }
   }
+
   state
 }
 
@@ -228,6 +234,7 @@ fn send(collector: Collector, spans: Array[Finished]) -> Outcome does Http, Asyn
   let request = http.request(Post, url)
     .with_header("content-type", "application/json")
     .with_text(spans_json(service, spans).to_text())
+
   let request = headers.fold(request, fn(request, header) {
     request.with_header(header.name, header.value)
   })
@@ -235,10 +242,16 @@ fn send(collector: Collector, spans: Array[Finished]) -> Outcome does Http, Asyn
   let sent: Option[Result[Response, HttpError]] = async.timeout(patience, fn() http.send(request))
   match sent {
     Some(Ok(response)) if response.is_ok() => Taken
+
     Some(Ok(response)) => {
       let problem = "`${url}` answered with status ${response.status}"
-      if [429, 502, 503, 504].contains(response.status) { Away(problem) } else { Refused(problem) }
+      if [429, 502, 503, 504].contains(response.status) {
+        Away(problem)
+      } else {
+        Refused(problem)
+      }
     }
+
     Some(Err(error)) => Away("${error}")
     None => Away("`${url}` did not answer in ${patience}")
   }

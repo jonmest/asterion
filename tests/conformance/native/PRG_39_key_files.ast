@@ -19,9 +19,11 @@ fn works(
   let private = PrivateKey.from_pem(private).expect("a private key cannot be read")
   let public = PublicKey.from_pem(public).expect("a public key cannot be read")
   let own = private.sign(message(), scheme:)
+
   let is_right = made.and_then(fn(made) from_hex(made)).map(fn(made) {
     public.verify(message(), made, scheme:)
   })
+
   private.public_key() == public
     && private.kind() == public.kind()
     && public.verify(message(), own, scheme:)
@@ -35,14 +37,10 @@ fn fixed[T, E](body: fn() -> T does (Random, E)) -> T does E {
 }
 
 test "the keys and signatures of OpenSSL for Ed25519 and ECDSA" {
-  let of_ed25519 =
-    "7780cceb50496678c4c40407bb976209ae8f9e7004a04bf27cef65c79b46dd66269c368bb7cba3b24677c37dc885e6b04858a74c1af2ea7a9a0a9c2801baab04"
-  let of_p256 =
-    "36e50abbbc0b58b8434bf09bca5590b119b182fc4caf1186cff49562410b39f9f4183d9d2136c214e4b572d420cfb2053ac955c60263baf4361d296474162221"
-  let as_der =
-    "304502202ef78eeda578092c6d21cff199255ec8582de27c438a7c7341de7d03039c5b9f022100ad71e29a738061cebc3fc453183fbfedc48eefe8c512330b54ba2fa5c374c0f8"
-  let of_p384 =
-    "72b957627a6ba34aa60f6e90ad9c9b061cf948bad25b42e469ed96df8e6755466f9728201ddf2a26c260623b4a07e5cb53aa2b2f12a7689a68dd68edda8a8f8544683a881575667272a94d24dfcae013cb2761b07e705070c662ab439c4068dc"
+  let of_ed25519 = "7780cceb50496678c4c40407bb976209ae8f9e7004a04bf27cef65c79b46dd66269c368bb7cba3b24677c37dc885e6b04858a74c1af2ea7a9a0a9c2801baab04"
+  let of_p256 = "36e50abbbc0b58b8434bf09bca5590b119b182fc4caf1186cff49562410b39f9f4183d9d2136c214e4b572d420cfb2053ac955c60263baf4361d296474162221"
+  let as_der = "304502202ef78eeda578092c6d21cff199255ec8582de27c438a7c7341de7d03039c5b9f022100ad71e29a738061cebc3fc453183fbfedc48eefe8c512330b54ba2fa5c374c0f8"
+  let of_p384 = "72b957627a6ba34aa60f6e90ad9c9b061cf948bad25b42e469ed96df8e6755466f9728201ddf2a26c260623b4a07e5cb53aa2b2f12a7689a68dd68edda8a8f8544683a881575667272a94d24dfcae013cb2761b07e705070c662ab439c4068dc"
 
   fixed {
     assert(works(ed25519(), ed25519_public(), Some(EdDsa), Some(of_ed25519)))
@@ -126,6 +124,7 @@ test "what is not a key is none" {
   for length in 0..der.len() {
     assert(PrivateKey.from_der(der.take(length)).is_err())
   }
+
   assert(PrivateKey.from_der(der.push(0)).is_err())
 
   // The public key inside does not belong to the private one.
@@ -148,13 +147,18 @@ test "a file that has something else says what to do" {
     (block("ENCRYPTED PRIVATE KEY"), "openssl pkey"),
     (block("OPENSSH PRIVATE KEY"), "ssh-keygen -p -m PKCS8"),
     (block("PRIVATE KEY"), "damaged"),
-    (ed25519().replace("-----END PRIVATE KEY-----", ""), "the end of the key is missing"),
+    (
+      ed25519().replace("-----END PRIVATE KEY-----", ""),
+      "the end of the key is missing",
+    ),
     ("", "there is no line `-----BEGIN PRIVATE KEY-----`"),
   ]
+
   for (text, words) in rows {
     let found = why(PrivateKey.from_pem(text))
     assert(found.contains(words) && !found.contains("AAAA"))
   }
+
   assert(why(PublicKey.from_pem(ed25519())).contains("this is a private key"))
   assert(why(PublicKey.from_pem(block("CERTIFICATE"))).contains("openssl x509 -pubkey"))
 }

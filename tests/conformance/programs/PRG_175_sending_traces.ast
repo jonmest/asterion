@@ -25,10 +25,12 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
       looks += 1
       resume(Time.from_unix_millis(1766000000000 + looks))
     }
+
     Clock.elapsed_nanos() => {
       looks += 1
       resume(looks * 1000000)
     }
+
     Random.bytes(size) => {
       count = count.wrapping_add(1)
       resume([count].concat(Array.repeat(7, size - 1)))
@@ -56,14 +58,17 @@ fn sent(
       }
     }
   }
+
   for request in asked {
     assert(request.method == Post && request.url == url)
     assert(http.header(request, "x-key") == Some("abc"))
     assert(http.header(request, "content-type") == Some("application/json"))
   }
+
   let bodies = asked.map(fn(request) {
     json.parse(String.from_bytes(request.body).unwrap_or("")).expect("JSON")
   })
+
   (bodies, entries)
 }
 
@@ -155,6 +160,7 @@ test "a part of the traces is kept, and the others say so" {
     }
     (bodies.flat_map(names), entries.map(fn(entry) entry.message))
   }
+
   assert(kept(0.99) == (["two", "one"], ["Some(true)"]))
   assert(kept(0.5) == ([], ["Some(false)"]))
   assert(kept(0.0) == ([], ["Some(false)"]))
@@ -215,6 +221,7 @@ test "spans that have no room or are refused are lost, and the log says how many
     Async.sleep(Duration.seconds(5))
   }
   assert(bodies.len() == 11)
+
   assert(entries.last() == Some(LogEntry {
     level: Warning,
     message: "traces are sent again, and some are lost",
@@ -232,6 +239,7 @@ test "spans that have no room or are refused are lost, and the log says how many
     Async.sleep(Duration.seconds(5))
     trace.span("two") { () }
   }
+
   assert(bodies.map(names) == [["one"], ["two"]])
   assert(entries.last().map(fn(entry) entry.fields) == Some([Field.new("lost", 1)]))
 }

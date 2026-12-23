@@ -574,11 +574,7 @@ fn proof_of(
 }
 
 /// A token that says who asks, for one minute.
-fn signed(
-  key: TokenKey,
-  subject: String,
-  audience: String,
-) -> String does Clock, Random {
+fn signed(key: TokenKey, subject: String, audience: String) -> String does Clock, Random {
   let claims = Claims.new(subject, audience, Duration.minutes(1))
   jwt.sign({ claims with id: Some("${uuid.new_random()}") }, key)
 }

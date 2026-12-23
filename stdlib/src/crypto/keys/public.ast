@@ -62,12 +62,16 @@ pub fn from_der(bytes: local Array[u8]) -> PublicKey does Fail[KeyError] {
       && key.content.get(0) == Some(0) => {
       let bytes = key.content.skip(1)
       if der.identified(kind.whole) == Some(Rsa) && is_weak(bytes) {
-        Fail.raise(NotAKey("this RSA key comes from a chip whose keys can be calculated (CVE-2017-15361): make another one"))
+        Fail.raise(
+          NotAKey("this RSA key comes from a chip whose keys can be calculated (CVE-2017-15361): make another one"),
+        )
       }
       der.identified(kind.whole).and_then(fn(kind) from_bytes(kind, bytes))
     }
+
     _ => from_bytes(Rsa, bytes)
   }
+
   found.ok_or(pem.damaged())?
 }
 
@@ -90,15 +94,25 @@ pub fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PublicKey] {
       None => false
     }
   }
-  if fits { Some(PublicKey { kind, bytes: bytes.skip(0) }) } else { None }
+
+  if fits {
+    Some(PublicKey { kind, bytes: bytes.skip(0) })
+  } else {
+    None
+  }
 }
 
 /// The plain bytes, as `from_bytes` reads them.
-pub fn to_bytes(key: local PublicKey) -> Array[u8] { key.bytes.skip(0) }
+pub fn to_bytes(key: local PublicKey) -> Array[u8] {
+  key.bytes.skip(0)
+}
 
 /// An RSA key from its two numbers, the first byte first, as other formats have them.
 pub fn from_rsa(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey] {
-  from_bytes(Rsa, der.item(der.list_tag, der.number(modulus).concat(der.number(exponent))))
+  from_bytes(
+    Rsa,
+    der.item(der.list_tag, der.number(modulus).concat(der.number(exponent))),
+  )
 }
 
 /// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
@@ -118,7 +132,23 @@ fn numbers(bytes: local Array[u8]) -> Option[(Array[u8], Array[u8])] {
 
 /// Prime numbers that tell the keys of a certain chip from all others.
 let telling: Array[usize] = [
-  11, 13, 17, 19, 37, 53, 61, 71, 73, 79, 97, 103, 107, 109, 127, 151, 157,
+  11,
+  13,
+  17,
+  19,
+  37,
+  53,
+  61,
+  71,
+  73,
+  79,
+  97,
+  103,
+  107,
+  109,
+  127,
+  151,
+  157,
 ]
 
 /// Whether an RSA key was made by the library of a chip that took too few numbers for it (ROCA,

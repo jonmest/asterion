@@ -13,6 +13,7 @@ test "what has no room is counted together, and what was there keeps its number"
     }
     Metrics.text()
   }
+
   assert(text.lines().skip(2) == [
     "hits_total{path=\"/0\"} 2.0",
     "hits_total{path=\"/1\"} 2.0",

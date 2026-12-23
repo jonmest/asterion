@@ -3,12 +3,14 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/crypto
+import std/crypto with Key
 import std/database with Column, Database, DatabaseError, Query, Rows
 import std/http with Http, Refusal, Request, Response, Route
 import std/http/route
-import std/log with Entry, Log
-import std/metrics with Counter, Metrics
+import std/net/http/observed
+import std/observe/log with Field, Log, LogEntry
+import std/observe/metrics with Counter, Metrics
+import std/observe/trace with Trace
 import std/postgres
 import std/random with Random
 import std/redis with Redis, RedisError
@@ -16,13 +18,12 @@ import std/redis/memory
 import std/redis/sessions
 import std/session with Session
 import std/settings
-import std/trace with Trace
 
 import config
 import orders with NewOrder, Order, OrderError
 import tables
 
-let orders_placed: Counter = metrics.counter("orders_placed_total", "Orders that were placed.", [])
+let orders_placed: Counter = Counter.new("orders_placed_total", "Orders that were placed.")
 
 effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
 
@@ -32,12 +33,12 @@ fn service(settings: session.Settings) -> Array[Route[App]] {
   let orders =
     orders_routes(settings)
     |> route.around_all(fn(request, next) {
-      with log.request(request)
-      with metrics.request(request)?
-      with trace.request(request)
+      with observed.traced(request)
+      with observed.logged(request)?
+      with observed.measured(request)?
       next()?
     })
-  orders.push(route.get("/metrics", fn(_) Metrics.page()))
+  orders.push(route.get("/metrics", fn(_) http.response(200, Metrics.text())))
 }
 
 fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
@@ -60,7 +61,7 @@ fn asking_redis[T, E](body: fn() -> T does (Fail[RedisError], E)) -> T does Log,
   match ended {
     Ok(value) => value
     Err(error) => {
-      Log.error("no answer of Redis", [log.field("reason", "${error}")])
+      Log.error("no answer of Redis", fields: [Field.new("reason", "${error}")])
       http.refuse(503, "try again in a moment")
     }
   }
@@ -81,13 +82,13 @@ type Placed = { id: i64 } deriving (Codec)
 fn place(request: Request) -> Response does App, Session[Unit], Fail[Refusal], Fail[DatabaseError] {
   let customer = Session.current().ok_or(http.refusal(401, "sign in first"))?.person
   let order: NewOrder = request.read_json()?
-  let lines = [log.field("lines", order.lines.len())]
-  let placed: Result[i64, OrderError] = trace.span("place the order", lines) {
+  let lines = [Field.new("lines", order.lines.len())]
+  let placed: Result[i64, OrderError] = trace.span("place the order", fields: lines) {
     orders.place(customer, order)?
   }?
   let id = placed.map_err(refused)?
-  Log.info("order placed", [log.field("order", id), log.field("customer", customer)])
-  Metrics.count(orders_placed, [])
+  Log.info("order placed", fields: [Field.new("order", id), Field.new("customer", customer)])
+  orders_placed.count()
   http.json(201, Placed { id })
 }
 
@@ -115,7 +116,7 @@ fn traced[T, E](
   body: fn() -> T does (Trace, Async, E),
 ) -> T does Http, Async, Clock, Random, Log, E {
   match url {
-    Some(url) => trace.sent_to(url, "orders", body)
+    Some(url) => observed.traces_sent(url, "orders", body:)
     None => trace.ignored(body)
   }
 }
@@ -124,7 +125,7 @@ fn main() {
   let config = config.load()?
   let settings = { session.settings(config.session_key) with is_secure: config.is_secure }
 
-  with log.to_standard_error(Info, ByTerminal)
+  with log.to_standard_error
   with metrics.in_memory
   with traced(config.traces_url)
   with postgres.connect(config.database_url.reveal())?
@@ -156,8 +157,8 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
 
 /// The answers to requests one after the other, of a service that nobody used before, and what it
 /// wrote into its log. Each request has the cookies of the answers before it.
-fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
-  let key = crypto.key_from_bytes(Array.repeat(7, 32)).expect("a key has 32 bytes")
+fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
+  let key = Key.from_bytes(Array.repeat(7, 32)).expect("a key has 32 bytes")
   let run = fn() {
     with memory.keep
     with database.answered(small_database)
@@ -200,7 +201,7 @@ fn text(response: Response) -> String {
 }
 
 /// The answer to an order of Ada, and what the service wrote into its log.
-fn ordered(order: String) -> (Response, Array[Entry]) {
+fn ordered(order: String) -> (Response, Array[LogEntry]) {
   let sign_in = http.request(Post, "/sessions").with_text("{\"customer\":\"Ada\"}")
   let (responses, entries) = answered([sign_in, http.request(Post, "/orders").with_text(order)])
   (responses[1], entries)
@@ -225,7 +226,7 @@ test "nobody places an order without signing in" {
 }
 
 test "the log says who placed which order, and nothing about one that is refused" {
-  let fields = [log.field("order", 7), log.field("customer", "Ada")]
-  assert(ordered(some_tea(2)).1 == [Entry { level: Info, message: "order placed", fields }])
+  let fields = [Field.new("order", 7), Field.new("customer", "Ada")]
+  assert(ordered(some_tea(2)).1 == [LogEntry { level: Info, message: "order placed", fields }])
   assert(ordered(some_tea(11)).1 == [])
 }

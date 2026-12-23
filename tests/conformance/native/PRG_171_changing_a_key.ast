@@ -4,9 +4,13 @@
 import std/crypto with Key
 import std/random with Random
 
-fn first() -> Key { Key.from_bytes(Array.repeat(1, 32)).expect("a key") }
+fn first() -> Key {
+  Key.from_bytes(Array.repeat(1, 32)).expect("a key")
+}
 
-fn second() -> Key { Key.from_bytes(Array.repeat(2, 32)).expect("a key") }
+fn second() -> Key {
+  Key.from_bytes(Array.repeat(2, 32)).expect("a key")
+}
 
 /// `Random` whose bytes are all 7.
 fn fixed[T, E](body: fn() -> T does (Random, E)) -> T does E {

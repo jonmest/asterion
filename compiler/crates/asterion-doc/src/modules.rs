@@ -352,7 +352,7 @@ pub(crate) fn about(text: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// Which target has a module, such as `std/crypto/digest`, or its effects, if only one has them.
+/// Which target has a module, such as `std/crypto/keys`, or its effects, if only one has them.
 pub(crate) fn place(module: &str) -> Option<String> {
     let rows: Vec<_> = (OnlyOn::ALL.iter())
         .filter(|row| row.module == module)

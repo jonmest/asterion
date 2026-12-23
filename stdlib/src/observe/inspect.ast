@@ -110,8 +110,10 @@ pub fn measure() -> Unit does Inspect, Metrics {
   }
 }
 
-let memory: Gauge =
-  Gauge.new("asterion_memory_bytes", "The memory that the program has from the system.")
+let memory: Gauge = Gauge.new(
+  "asterion_memory_bytes",
+  "The memory that the program has from the system.",
+)
 
 let tasks: Gauge = Gauge.new("asterion_tasks", "The tasks that have not ended.")
 
@@ -121,8 +123,7 @@ let busy_threads: Gauge = Gauge.new("asterion_threads_busy", "The threads that r
 
 let files: Gauge = Gauge.new("asterion_files", "The open files, with the connections.")
 
-let connections: Gauge =
-  Gauge.new("asterion_connections", "The open connections of the network.")
+let connections: Gauge = Gauge.new("asterion_connections", "The open connections of the network.")
 
 let database_connections: Gauge = Gauge.new(
   "asterion_database_connections",

@@ -54,15 +54,14 @@ fn open_traced(request: Request) -> Result[Stream, HttpError] does Http, Trace {
     }
     Err(error) => Ended { fields: [Field.new("error.message", "${error}")], has_failed: true }
   }
+
   (answer, ended)
 }
 
 /// Runs `body`, and measures each request that it sends with `Http`: the histogram
 /// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, and
 /// `http_response_status_code`, which is empty for a request without an answer.
-pub(pkg) fn calls_measured[T, E](
-  body: fn() -> T does (Http, E),
-) -> T does Http, Metrics, Clock, E {
+pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E {
   handle body() {
     Http.open(request) => {
       let start = Clock.elapsed_nanos()
@@ -76,6 +75,7 @@ pub(pkg) fn calls_measured[T, E](
       durations.observe(seconds, labels:)
       resume(answer)
     }
+
     Http.read(stream, count) => resume(Http.read(stream, count))
     Http.close(stream) => resume(Http.close(stream))
   }

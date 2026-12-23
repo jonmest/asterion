@@ -4,6 +4,7 @@
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
 import std/crypto with Key
+import std/crypto/encoding with hex
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
@@ -72,7 +73,7 @@ fn called[T, X](
 }
 
 fn key() -> Key {
-  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+  Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
 }
 
 fn name(text: String) -> Name {
@@ -108,7 +109,7 @@ test "a session is kept as a hash, not as the token of the cookie" {
 
 /// The digest that the store has of a token.
 fn hashed(token: String) -> String {
-  crypto.hex(crypto.sha256(token.to_bytes()))
+  hex(crypto.digest(Sha256, token.to_bytes()))
 }
 
 fn enter_ada(

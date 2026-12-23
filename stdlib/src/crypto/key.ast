@@ -65,7 +65,10 @@ impl Display for OpenError {
 /// A new random key.
 /// also: generate, random, new_key
 pub fn new() -> Key does Random {
-  Key { secret: sealing.hidden(Random.bytes(sealing.key_length)), older: [] }
+  Key {
+    secret: sealing.hidden(Random.bytes(sealing.key_length)),
+    older: [],
+  }
 }
 
 /// The key in a text of `to_text` or of `openssl rand -base64 32`, or several with a `,` between
@@ -81,14 +84,19 @@ pub fn parse(text: local String) -> Key does Fail[KeyError] {
 fn bytes_of(text: local String) -> Array[u8] does Fail[KeyError] {
   let text = text.trim().replace("-", "+").replace("_", "/")
   let bytes = from_base64(text).ok_or(NotAKey("this is not base64: a key is 32 bytes in base64"))?
-  if bytes.len() != sealing.key_length { Fail.raise(WrongLength(bytes.len())) }
+  if bytes.len() != sealing.key_length {
+    Fail.raise(WrongLength(bytes.len()))
+  }
   sealing.hidden(bytes)
 }
 
 /// The key as text for `parse`, to keep in a file or a variable of the environment. Whoever sees it
 /// can open everything, so the file is one that only the user can read.
 pub fn to_text(key: local Key) -> String {
-  [key.secret].concat(key.older).map(fn(secret) base64_url(secret)).join(",")
+  [key.secret]
+    .concat(key.older)
+    .map(fn(secret) base64_url(secret))
+    .join(",")
 }
 
 /// Text as `parse` reads it, so a setting can be a key.

@@ -132,20 +132,20 @@ const COUNTING: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/database with DatabaseError, sql
 import std/env with Env, EnvError
-import std/inspect with Inspect
+import std/observe/inspect with Inspect
 import std/postgres with Postgres
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let few = { options with connections: 1, limit: Duration.millis(500) }
   postgres.connect_with(few, fn() {
-    print_line(Inspect.numbers().databases.debug())
+    print_line(Inspect.usage().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
         scope.start(fn() { let _ = database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
-      print_line(Inspect.numbers().databases.debug())
+      print_line(Inspect.usage().databases.debug())
       for line in Inspect.tasks().split("\n") {
         if line.contains("database") { print_line(line) }
       }
@@ -168,7 +168,7 @@ fn a_program_sees_how_much_of_its_connections_it_uses() {
         let address = url.split(['@', '?']).nth(1).unwrap();
         let numbers = |busy, waiting| {
             format!(
-                "[DatabaseNumbers {{ address: \"{address}\", connections: 1, busy: {busy}, \
+                "[DatabaseUsage {{ address: \"{address}\", connections: 1, busy: {busy}, \
                  waiting: {waiting}, most: 1 }}]\n"
             )
         };

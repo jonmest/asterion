@@ -114,7 +114,12 @@ fn hidden(name: &str, group: &Value, test: &Value) -> Vec<Case> {
     if text(test, "result") == "valid" {
         let seal = [first.as_slice(), &[bytes(test, "msg")]].concat();
         let made = format!("{}{}", text(test, "ct"), text(test, "tag"));
-        cases.push(case(&format!("{name}, seal"), "seal", &seal, Right::Text(made)));
+        cases.push(case(
+            &format!("{name}, seal"),
+            "seal",
+            &seal,
+            Right::Text(made),
+        ));
     }
     cases
 }

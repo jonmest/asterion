@@ -3,7 +3,7 @@
 import std/async with Async
 import std/foreign with IO
 import std/json with DecodeError
-import std/log with Log
+import std/observe/log with Log
 
 import app/orders with OrderStore, StoreError
 import kafka with Consumer, KafkaError, Message

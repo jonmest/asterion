@@ -19,15 +19,18 @@ fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String]
       written = written.push(line.skip(25))
       resume(())
     }
+
     StandardError.print(_) => resume(())
     StandardError.is_terminal() => resume(false)
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(nanos)
+
     Pause.pause(millis) => {
       nanos += millis * 1000000
       resume(())
     }
   }
+
   written
 }
 
@@ -51,6 +54,7 @@ test "a warning or an error comes so often in a second, and then a line says how
       log.info("later")
       times(2, level)
     }
+
     assert(written == [
       "${name} no disk try=0",
       "${name} no disk try=1",
@@ -77,7 +81,13 @@ test "the end of the program says it too, also after a failure" {
 
 test "what a service says of each request is not left out, and the same line is" {
   assert(lines { times(1000, Info) }.len() == 1000)
-  let written = lines { for _ in 0..1000 { log.info("tick", fields: [Field.new("at", "noon")]) } }
+
+  let written = lines {
+    for _ in 0..1000 {
+      log.info("tick", fields: [Field.new("at", "noon")])
+    }
+  }
+
   assert(written == [
     "INFO tick at=noon",
     "INFO tick at=noon",
@@ -95,6 +105,7 @@ test "two messages and two levels are counted apart, and entries below the level
       log.debug("c")
     }
   }
+
   assert(written.filter(fn(line) line == "ERROR a").len() == 3)
   assert(written.filter(fn(line) line == "WARNING a").len() == 3)
   assert(written.filter(fn(line) line == "ERROR b").len() == 3)
@@ -103,8 +114,9 @@ test "two messages and two levels are counted apart, and entries below the level
 }
 
 test "the program says how many it wants" {
-  assert(lines(most: 0) { times(2, Error) } == [
-    "ERROR the same came too often message=\"no disk\" left_out=2",
-  ])
+  assert(
+    lines(most: 0) { times(2, Error) }
+      == ["ERROR the same came too often message=\"no disk\" left_out=2"],
+  )
   assert(lines(most: 9) { times(9, Error) }.len() == 9)
 }

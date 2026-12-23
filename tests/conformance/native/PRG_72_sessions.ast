@@ -48,7 +48,7 @@ fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
 }
 
 fn key(text: String) -> Key {
-  crypto.key_from_bytes(crypto.sha256(text.to_bytes())).expect("32")
+  Key.from_bytes(crypto.digest(Sha256, text.to_bytes())).expect("32")
 }
 
 fn settings() -> Settings { session.settings(key("board")) }

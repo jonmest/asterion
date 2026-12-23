@@ -31,6 +31,7 @@ fn text(key: Json, name: String) -> Option[String] {
 
 fn read_one(key: Json) -> Option[SetKey] {
   if !is_for_checking(key) { return None }
+
   let public = public_key(key).unwrap_or(None)
   let public = match public {
     Some(public) => public
@@ -122,7 +123,13 @@ fn write_one(algorithm: String, found: SetKey) -> Json {
     Some(id) => [("kid", id)]
     None => []
   }
-  Json.Object(about.concat(id).concat(numbers).map(fn(field) (field.0, Json.Text(field.1))))
+
+  Json.Object(
+    about
+      .concat(id)
+      .concat(numbers)
+      .map(fn(field) (field.0, Json.Text(field.1))),
+  )
 }
 
 fn point_of(curve: String, key: PublicKey) -> Array[(String, String)] {

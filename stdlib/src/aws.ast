@@ -377,7 +377,13 @@ pub fn sign_url(
 
   let mark = if request.url.contains("?") { "&" } else { "?" }
   let url = "${request.url}${mark}${query}"
-  let body = if service == "s3" { "UNSIGNED-PAYLOAD" } else { hex(digest(Sha256, [])) }
+
+  let body = if service == "s3" {
+    "UNSIGNED-PAYLOAD"
+  } else {
+    hex(digest(Sha256, []))
+  }
+
   let (_, signature) = signature({ request with url: url }, keys, place, service, time, body)
   "${url}&X-Amz-Signature=${signature}"
 }

@@ -13,11 +13,7 @@ import std/random with Random
 /// the kind that it was asked for. Panics for a key that only checks, and for claims that name another
 /// issuer than the key.
 /// also: encode, issue
-pub(pkg) fn sign(
-  claims: Claims,
-  key: local TokenKey,
-  kind: String = "JWT",
-) -> String does Random {
+pub(pkg) fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> String does Random {
   let issuer = claims.issuer.or(key.issuer())
   if key.issuer().is_some() && issuer != key.issuer() {
     panic("the claims name another issuer than the key, so `check` would refuse the token")
@@ -27,6 +23,7 @@ pub(pkg) fn sign(
     ("alg", Json.Text(key.algorithm_name())),
     ("typ", Json.Text(kind)),
   ]
+
   if let Some(id) = key.id() {
     header = header.push(("kid", Json.Text(id)))
   }
@@ -159,10 +156,12 @@ fn fits(key: local TokenKey, header: local Json) -> Bool {
     Some(Text(name)) => name
     _ => return false
   }
+
   let other_key = match (key.id(), json.field(header, "kid")) {
     (Some(id), Some(found)) => found != Json.Text(id)
     _ => false
   }
+
   name == key.algorithm_name() && !other_key
 }
 

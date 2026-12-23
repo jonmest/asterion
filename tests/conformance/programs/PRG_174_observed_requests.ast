@@ -28,7 +28,9 @@ fn asking(name: String, value: String) -> Request {
 fn logged(
   body: fn() -> Response does (Log, Fail[String]),
 ) -> (Result[Response, String], Array[LogEntry]) {
-  timed { log.collected { observed.logged(asking("request-id", "f00d-1"), body) } }
+  timed {
+    log.collected { observed.logged(asking("request-id", "f00d-1"), body) }
+  }
 }
 
 test "a request has one entry with what was asked and answered, and its ID is in all entries" {
@@ -46,6 +48,7 @@ test "a request has one entry with what was asked and answered, and its ID is in
     Field.new("status", 404),
     Field.new("millis", 250),
   ]
+
   assert(entries == [
     LogEntry { level: Info, message: "looking", fields: [id] },
     LogEntry { level: Info, message: "request", fields },
@@ -70,6 +73,7 @@ test "status 500 is an error, and what is below is not" {
 test "a refusal of the body is an answer" {
   let request = http.request(Get, "/")
   let refused = fn() -> Response does Fail[Refusal], Fail[String] { http.refuse(403, "not you") }
+
   let (answer, entries) = timed {
     log.collected {
       let answer: Result[Response, String] = observed.logged(request, refused)
@@ -84,6 +88,7 @@ test "a refusal of the body is an answer" {
     assert(answer.is_ok())
     Metrics.text()
   }
+
   assert(text.contains("http_response_status_code=\"403\",le=\"+Inf\"} 1\n"))
 }
 
@@ -98,6 +103,7 @@ test "a request without an ID, or with one that nobody could read, gets a number
         answer
       }
     }
+
     assert(entries[0].fields == [Field.new("request_id", "250000000")])
     assert(entries[1].fields[0] == entries[0].fields[0])
   }
@@ -115,6 +121,7 @@ test "a request that is stopped has an entry too" {
       answer.is_ok()
     }
   }
+
   assert(entries.map(fn(entry) entry.message) == ["request stopped"])
   assert(entries[0].fields.last() == Some(Field.new("millis", 250)))
 }
@@ -161,6 +168,7 @@ test "a request that is stopped runs no more and is not measured" {
     assert(answered == None)
     Metrics.text()
   }
+
   assert(text.contains("active_requests{http_request_method=\"GET\"} 0.0\n"))
   assert(!text.contains("duration"))
 }
@@ -204,6 +212,7 @@ test "the trace of the caller goes on through a service to the next one, and int
   let [call, answer] = spans else { return panic("two spans") }
   assert(answer.name == "GET" && answer.kind == Server)
   assert(answer.context.trace == trace_id && answer.parent == Some("00f067aa0ba902b7"))
+
   assert(answer.fields == [
     Field.new("http.request.method", "GET"),
     Field.new("url.path", "/orders/7"),
@@ -236,7 +245,9 @@ test "a call without a good answer has failed, and so has an answer from status 
 
 test "a header that has another form starts a new trace" {
   let ((_, spans), _) = log.collected {
-    trace.collected { against(fn(_) Ok(200)) { service(asking("traceparent", "00-1-2-3")) } }
+    trace.collected {
+      against(fn(_) Ok(200)) { service(asking("traceparent", "00-1-2-3")) }
+    }
   }
   assert(spans[1].parent == None)
 }
@@ -259,13 +270,24 @@ test "calls are measured by server and status" {
       true => Err(HttpError { url: "", problem: Refused("no") })
       false => Ok(200)
     }
+
     let _ = against(answer) {
       with observed.calls_measured
-      (http.get("http://stock.test/a?b=c").is_ok(), http.get("http://stock.test/no").is_ok())
+      (
+        http.get("http://stock.test/a?b=c").is_ok(),
+        http.get("http://stock.test/no").is_ok(),
+      )
     }
+
     Metrics.text()
   }
+
   let start = "http_client_request_duration_seconds_count{http_request_method=\"GET\""
-  assert(text.contains("${start},server_address=\"stock.test\",http_response_status_code=\"200\"} 1\n"))
-  assert(text.contains("${start},server_address=\"stock.test\",http_response_status_code=\"\"} 1\n"))
+  assert(
+    text.contains("${start},server_address=\"stock.test\",http_response_status_code=\"200\"} 1\n"),
+  )
+
+  assert(
+    text.contains("${start},server_address=\"stock.test\",http_response_status_code=\"\"} 1\n"),
+  )
 }

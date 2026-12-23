@@ -25,9 +25,7 @@ fn main() {
       "pbkdf2" => {
         let method = PasswordMethod.Pbkdf2 { hash: Sha256, rounds: number(3) }
         let length = number(4).to_usize()
-        Ok(cases.hex(
-          passwords.key(cases.text(fields, 1), bytes(2), length, method: Some(method)),
-        ))
+        Ok(cases.hex(passwords.key(cases.text(fields, 1), bytes(2), length, method: Some(method))))
       }
 
       "password" => {
