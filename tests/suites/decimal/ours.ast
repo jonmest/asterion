@@ -1,0 +1,46 @@
+//! What the library has for exact numbers with a point, for the harness of the suites.
+
+import std/decimal with Decimal
+import std/number with ParseError
+
+import cases
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let operation = cases.text(fields, 0)
+    let texts = (1..fields.len()).map(fn(at) cases.text(fields, at))
+    (try answer(operation, texts)).map_err(fn(problem) "${problem}")
+  })
+}
+
+fn answer(operation: String, texts: Array[String]) -> String does Fail[ParseError] {
+  let first = Decimal.parse(texts[0])
+  if operation == "parse" { return "${first}" }
+
+  let second = Decimal.parse(texts[1])
+  let places = usize.parse(texts[2])
+
+  match operation {
+    "add" => "${first + second}"
+    "sub" => "${first - second}"
+    "mul" => "${first * second}"
+
+    "div" => first
+      .divided(second, places)
+      .map(fn(result) "${result}")
+      .unwrap_or("None")
+
+    "round" => first.with_places(places)
+
+    "compare" => if first == second {
+      "equal"
+    } else if first < second {
+      "less"
+    } else {
+      "greater"
+    }
+
+    "f64" => first.round_to_f64().to_bits().to_hex().pad_start(16, '0')
+    _ => panic("there is no ${operation}")
+  }
+}

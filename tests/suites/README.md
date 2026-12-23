@@ -35,6 +35,7 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `zones/changes.txt`, `links.txt` | Release 2026f of the time zone database, public domain, as Python reads it | Every change of every zone from 1850 to 2060, made by `zones/make.py`. It has to be the release of `jiff-tzdb` |
 | `regex/regex-1.13.2` | crates.io/crates/regex, MIT or Apache-2.0 | `testdata` without `regex-lite.toml`. The harness leaves out cases with a setting that the library does not have, with several patterns at once, and with bytes that are no text |
 | `unicode/ucd` | unicode.org, Unicode 17.0, Unicode-3.0 | `SpecialCasing.txt`, and the lines of `UnicodeData.txt` with another form, and of `DerivedCoreProperties.txt` with `Alphabetic`. The library promises nothing about what looks like one character |
+| `decimal/python.txt` | `decimal` of Python | 4,000 results, made by `decimal/make.py`. The tests of the General Decimal Arithmetic have no licence that allows a copy; Python passes them |
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 
