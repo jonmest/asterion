@@ -120,6 +120,10 @@ const NO_LOGIN: &str = "it hangs up at once. It is not ready yet, or it wants a 
 /// Before the reason why a certificate cannot be used, which comes last (`patches/`).
 const UNVERIFIED: &str = "certificate verify failed";
 
+/// What it can be if nobody says it.
+const NO_REASON: &str = "it has expired, is for another name, or nobody whom this machine trusts signed \
+                         it (`SSL_CERT_FILE` can name a file with the root certificate to trust)";
+
 /// Before the kinds of login that a server takes.
 const KINDS: &str = "broker's supported mechanisms:";
 
@@ -135,6 +139,12 @@ impl Reason {
             Some(known) => (known.hope, known.text.to_owned()),
             None if text.contains(UNVERIFIED) => {
                 let reason = text.rsplit(": ").next().unwrap_or(text);
+                // Without one, the last part is that it could not be verified.
+                let reason = if reason.contains(UNVERIFIED) {
+                    NO_REASON
+                } else {
+                    reason
+                };
                 (
                     Hope::None,
                     format!("its certificate cannot be used: {reason}"),
@@ -165,6 +175,18 @@ impl fmt::Display for Reason {
 mod tests {
     use super::{Hope, Reason};
     use crate::notices::End;
+
+    // [PRG-133]
+    #[test]
+    fn a_certificate_that_is_refused_without_a_reason_has_the_three_that_there_are() {
+        let text = "error:0A000086:SSL routines::certificate verify failed";
+        let Reason { hope, text, .. } = Reason::of("a:9092", text, End::Other);
+        assert_eq!(hope, Hope::None);
+        assert!(
+            text.contains("expired") && text.contains("`SSL_CERT_FILE`"),
+            "{text}"
+        );
+    }
 
     // [PRG-133]
     #[test]
