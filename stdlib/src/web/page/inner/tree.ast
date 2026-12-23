@@ -26,6 +26,23 @@ pub(pkg) fn is_void(name: String) -> Bool {
   }
 }
 
+/// `name` if a page can have an element with it. What is in a `script` or a `style` is code, which is
+/// not written as text is, and `base` changes where every link leads. So they are in `index.html`, and
+/// drawing one is a panic.
+pub(pkg) fn element_name(name: String) -> String {
+  let is_letter = fn(one: Char) one >= 'a' && one <= 'z' || one >= 'A' && one <= 'Z'
+  let is_name = name.chars().first().map(is_letter).unwrap_or(false)
+    && name.chars().all(fn(one) is_letter(one) || one >= '0' && one <= '9' || one == '-')
+  if !is_name { panic("an element cannot have the name ${name.debug()}") }
+
+  match name.to_lower() {
+    "script" | "style" | "base" | "noscript" | "plaintext" | "xmp" | "noembed" | "noframes" => {
+      panic("a page cannot draw the element `${name}`: write it into `index.html`")
+    }
+    _ => name
+  }
+}
+
 /// `name` and `value` as an attribute that a page can have. An address that is code, such as
 /// `javascript:alert(1)`, becomes `about:invalid`, because it can come from somebody else. An
 /// attribute whose value is code, such as `onclick`, is a panic, and so is a name that is none.

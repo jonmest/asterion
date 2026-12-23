@@ -222,7 +222,7 @@ fn wanted(visit: Visit, row: String, uses: Array[Use], label: String, what: Stri
 
     several => {
       let rows = several.map(fn(spot) find.row_of(spot).unwrap_or("(no row)"))
-      panic("the page has ${several.len()} times the ${what} `${label}`: name its row with `in_row:`, one of ${rows.join(", ")}")
+      panic("the page has the ${what} `${label}` ${several.len()} times: name its row with `in_row:`, one of ${rows.join(", ")}")
     }
   }
 }
@@ -341,9 +341,18 @@ pub fn choose_files(
     let number = (before + at).try_to_i32().unwrap_or(0)
     ChosenFile { number, name, media_type: "", size: bytes.len().to_u64() }
   })
+
   let bytes = page.page.files.concat(files.map(fn(file) file.1))
   let with_files = { page with page: { page.page with files: bytes } }
-  let target = fn(page: Visit) wanted(page, in_row, [Filled], label, "field for files")
+
+  let target = fn(page: Visit) {
+    let spot = wanted(page, in_row, [Filled], label, "field for files")
+    if files.len() > 1 && tree.value_of(spot.node, "multiple").is_none() {
+      panic("the field `${label}` takes one file, because it is without `several: true`")
+    }
+    spot
+  }
+
   used(with_files, target, fn(spot) find.file_events(spot, chosen))
 }
 

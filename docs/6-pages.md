@@ -258,7 +258,8 @@ fn div[E](
 ) -> Unit does View, E
 
 /// The element `name` of HTML, for those that have no function of their own, such as
-/// `element("details")`, or `element("main")`, whose name every program uses itself.
+/// `element("details")`, or `element("main")`, whose name every program uses itself. A `script` and a
+/// `style` belong into `index.html`: drawing one is a panic.
 fn element[E](
   name: String,
   class: String = "",
@@ -994,11 +995,7 @@ fn update[T](state: State[T], change: kept fn(T) -> T) -> Unit does Acting
 ///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { all with is_warm }))
 /// }
 /// ```
-fn piece[T, P](
-  state: State[T],
-  get: kept fn(T) -> P,
-  set: kept fn(T, P) -> T,
-) -> State[P]
+fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> T) -> State[P]
 ```
 
 ### Functions of `Draft`
@@ -1173,20 +1170,10 @@ fn click(page: Visit, label: String, in_row: String = "") -> Visit does Http
 
 /// The page after `text` was typed into the field `label`, in place of what was in it. A field is
 /// found by the text of its label, or else by its `aria-label`, `placeholder`, or `name`.
-fn type_into(
-  page: Visit,
-  label: String,
-  text: String,
-  in_row: String = "",
-) -> Visit does Http
+fn type_into(page: Visit, label: String, text: String, in_row: String = "") -> Visit does Http
 
 /// The page after a person chose `option` in the choice `label`.
-fn choose(
-  page: Visit,
-  label: String,
-  option: String,
-  in_row: String = "",
-) -> Visit does Http
+fn choose(page: Visit, label: String, option: String, in_row: String = "") -> Visit does Http
 
 /// The page after a person chose the files with these names and bytes in the field `label`.
 fn choose_files(

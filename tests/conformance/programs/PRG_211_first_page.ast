@@ -6,8 +6,7 @@ import std/http/route
 import std/json with Json
 import std/remote with Api
 import std/web/page with
-  PageRoute, View, each, field, h1, li, load, not_found, p, param, query, show, text,
-  title, ul
+  PageRoute, View, each, field, h1, li, load, not_found, p, param, query, show, text, title, ul
 import std/web/page/server
 
 effect Notes {

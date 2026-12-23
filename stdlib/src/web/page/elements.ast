@@ -20,14 +20,15 @@ import std/web/page/inner/keys
 import std/web/page/inner/tree
 
 /// The element `name` of HTML, for those that have no function of their own, such as
-/// `element("details")`, or `element("main")`, whose name every program uses itself.
+/// `element("details")`, or `element("main")`, whose name every program uses itself. A `script` and a
+/// `style` belong into `index.html`: drawing one is a panic.
 pub(pkg) fn element[E](
   name: String,
   class: String = "",
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open(name, class, id)
+  Drawing.open(tree.element_name(name), class, id)
   body()
   Drawing.close()
 }

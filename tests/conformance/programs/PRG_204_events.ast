@@ -203,7 +203,7 @@ test "a key is heard around the focus, and the focus goes to the nearest field" 
 
     let twice = testing.assert_panics { rows.click("Edit") }
     assert(
-      twice.starts_with("the page has 2 times the button or link `Edit`: name its row with `in_row:`, one of a, b"),
+      twice.starts_with("the page has the button or link `Edit` 2 times: name its row with `in_row:`, one of a, b"),
     )
   }
 }

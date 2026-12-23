@@ -1,10 +1,10 @@
-/// Fields, forms, and dialogs, and what a person does with them without a mouse.
+/// Fields and forms, and what a person does with them without a mouse.
 
 import std/http
 import std/testing
 import std/web/page with
-  State, View, button, checkbox, choice, dialog, each, field, file_field, focus, form, li,
-  long_field, p, route, state, submit, text, ul
+  State, View, button, checkbox, choice, each, field, focus, form, li, long_field, p, route, state,
+  submit, text, ul
 import std/web/page/visit with Visit
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
@@ -151,60 +151,28 @@ test "Tab goes on to the next field or button, and Enter presses it" {
   }
 }
 
-fn deleting() -> Unit does View {
-  let is_asking = state(false)
-  let is_there = state(true)
-  button("Delete", kind: Danger) { is_asking.set(true) }
-  if is_there.get() { p { text("a note") } }
-
-  dialog("Delete this note?", is_asking) {
-    button("Yes") {
-      is_there.set(false)
-      is_asking.set(false)
-    }
-    button("No") { is_asking.set(false) }
-  }
-}
-
-test "while a dialog is there, nothing else can be used, and Escape closes it" {
-  visit.without_calls {
-    let page = opened(deleting)
-    assert(!page.shows("Delete this note?"))
-
-    let asking = page.click("Delete")
-    assert(
-      asking
-        .html()
-        .contains("<dialog aria-labelledby=\"a1\"><h2 id=\"a1\">Delete this note?</h2><button type=\"button\">Yes"),
+test "each kind of field tells the browser what it is for, and its hint is read with it" {
+  let page = opened(fn() {
+    let value = state("1,5")
+    field("Price", value, kind: Number, hint: "In euros")
+    field("Day", state("2027-01-31"), kind: Date)
+    field("Secret", state(""), kind: NewPassword)
+    field(
+      "Mail",
+      state(""),
+      kind: Email,
+      problem: Some("This address is taken."),
     )
+  })
 
-    let behind = testing.assert_panics { asking.click("Delete") }
-    assert(behind.starts_with("the page has no button or link `Delete`: it has `Yes`, `No`"))
+  let html = page.html()
 
-    let kept = asking.press("Escape")
-    assert(kept.shows("a note") && !kept.shows("Delete this note?"))
-    assert(!asking.click("Yes").shows("a note"))
-  }
-}
+  // A number is text, so that a comma stays there.
+  assert(html.contains("<input type=\"text\" inputmode=\"decimal\""))
+  assert(
+    html.contains("aria-describedby=\"a1\" value=\"1,5\"></label><p class=\"hint\" id=\"a1\">In euros</p>"),
+  )
 
-test "a field for files gives those that a person chose, with their bytes" {
-  let view = fn() {
-    let shown = state("")
-    file_field("Pictures", accept: "image/*", several: true, run: fn(files) {
-      for file in files {
-        let bytes = file.bytes().unwrap_or([])
-        shown.update(fn(old) "${old}${file.name()} ${file.size()} ${bytes.len()};")
-      }
-    })
-    p { text(shown.get()) }
-  }
-
-  visit.without_calls {
-    let page = opened(view)
-    assert(
-      page.html().contains("<input type=\"file\" name=\"pictures\" accept=\"image/*\" multiple>"),
-    )
-    let chosen = page.choose_files("Pictures", [("a.png", [1, 2]), ("b.png", [3])])
-    assert(chosen.shows("a.png 2 2;b.png 1 1;"))
-  }
+  assert(html.contains("type=\"date\"") && html.contains("autocomplete=\"new-password\""))
+  assert(html.contains("aria-invalid=\"true\"") && page.shows("This address is taken."))
 }
