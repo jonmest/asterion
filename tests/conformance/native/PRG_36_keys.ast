@@ -1,6 +1,6 @@
 //! `Key` of `std/crypto`, where nothing is left to choose.
 
-import std/crypto with Key, KeyError
+import std/crypto with Key
 import std/crypto/encoding with base64, base64_url, from_hex, hex
 import std/json with DecodeError
 import std/observe/log with Field

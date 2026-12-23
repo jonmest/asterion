@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/http with Http, HttpError, Request, Response
+import std/http with Http, HttpError, Refusal, Request, Response
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/metrics with Metrics
@@ -60,11 +60,31 @@ test "a failure of a request is in its entry, and goes on" {
   assert(entries[0].fields[3] == Field.new("status", 500))
 }
 
-test "a refusal is an answer, and status 500 an error" {
-  let (answer, entries) = logged { http.refuse(403, "not you")? }
+test "status 500 is an error, and what is below is not" {
+  let (answer, entries) = logged { http.response(403, "not you") }
   assert(answer.map(fn(response) response.status) == Ok(403) && entries[0].level == Info)
   let (_, entries) = logged { http.response(503, "") }
   assert(entries[0].level == Error)
+}
+
+test "a refusal of the body is an answer" {
+  let request = http.request(Get, "/")
+  let refused = fn() -> Response does Fail[Refusal], Fail[String] { http.refuse(403, "not you") }
+  let (answer, entries) = timed {
+    log.collected {
+      let answer: Result[Response, String] = observed.logged(request, refused)
+      answer
+    }
+  }
+  assert(answer.map(fn(response) response.status) == Ok(403) && entries[0].level == Info)
+
+  let text = timed {
+    with metrics.in_memory
+    let answer: Result[Response, String] = observed.measured(request, refused)
+    assert(answer.is_ok())
+    Metrics.text()
+  }
+  assert(text.contains("http_response_status_code=\"403\",le=\"+Inf\"} 1\n"))
 }
 
 test "a request without an ID, or with one that nobody could read, gets a number" {
@@ -84,7 +104,8 @@ test "a request without an ID, or with one that nobody could read, gets a number
 }
 
 test "a request that is stopped has an entry too" {
-  let (_, entries) = async.simulate {
+  let (_, entries) = timed {
+    with async.simulate
     log.collected {
       with async.timeout(Duration.seconds(1))
       let answer: Result[Response, String] = observed.logged(http.request(Get, "/slow")) {
@@ -95,7 +116,7 @@ test "a request that is stopped has an entry too" {
     }
   }
   assert(entries.map(fn(entry) entry.message) == ["request stopped"])
-  assert(entries[0].fields.last() == Some(Field.new("millis", 1000)))
+  assert(entries[0].fields.last() == Some(Field.new("millis", 250)))
 }
 
 test "requests are measured by method and status, and those that run are counted" {
@@ -128,7 +149,8 @@ test "requests are measured by method and status, and those that run are counted
 }
 
 test "a request that is stopped runs no more and is not measured" {
-  let text = async.simulate {
+  let text = timed {
+    with async.simulate
     with metrics.in_memory
     let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
       observed.measured(http.request(Get, "/slow")) {
@@ -169,7 +191,7 @@ fn service(request: Request) -> Response does Trace, Log, Http {
   with observed.traced(request)
   with observed.calls_traced
   log.info("asking")
-  let answer = http.get("http://user@stock.test:81/left?token=abc")
+  let answer = http.get("http://ada:abc@stock.test:81/left?token=abc")
   http.response(if answer.is_ok() { 200 } else { 503 }, "")
 }
 
@@ -191,6 +213,7 @@ test "the trace of the caller goes on through a service to the next one, and int
   assert(call.name == "GET" && call.kind == Client)
   assert(call.parent == Some(answer.context.span) && call.context.trace == trace_id)
   assert(call.fields[1] == Field.new("server.address", "stock.test"))
+  assert(call.fields[2] == Field.new("url.full", "http://stock.test:81/left"))
   assert(!call.fields.debug().contains("abc"))
 
   assert(http.header(asked[0], "traceparent") == Some("00-${trace_id}-${call.context.span}-01"))

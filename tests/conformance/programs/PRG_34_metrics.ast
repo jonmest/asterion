@@ -1,6 +1,6 @@
 //! Measurements kept in memory, and the page on which Prometheus reads them.
 
-import std/async with Async
+import std/async
 import std/observe/metrics with Counter, Gauge, Histogram, Metrics
 import std/testing with assert_panics
 

@@ -9,7 +9,7 @@ import std/observe/log with Field, Log, LogLevel
 effect Pause { fn pause(millis: i64) -> Unit }
 
 /// The lines that `body` writes, without the time in front.
-fn lines(body: fn() -> Unit does (Log, Pause), most: usize = 3) -> Array[String] {
+fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String] {
   let mut written: Array[String] = []
   let mut nanos: i64 = 5000000000
   let run = fn() log.to_standard_error(style: Readable, most:, body:)

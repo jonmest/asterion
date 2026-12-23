@@ -15,7 +15,7 @@ pub fn new(name: String, help: String, labels: Array[String] = []) -> Counter {
 /// are more or fewer values than labels.
 /// also: inc, increment, add
 pub fn count(counter: Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit does Metrics {
-  if !(by >= 0.0) {
+  if by < 0.0 || !by.is_finite() {
     panic("the counter `${counter.of.name()}` cannot go down")
   }
   metric.changed(counter.of, labels, Added(by))

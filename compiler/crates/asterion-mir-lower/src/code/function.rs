@@ -275,12 +275,22 @@ impl<'context, 'core> Lowering<'context, 'core> {
         LabelId(self.labels)
     }
 
-    /// The label of a Core loop, which is new the first time.
+    /// The labels of the Core loops so far, for `forget_loops_after`.
+    pub(crate) fn loops(&self) -> UnorderedMap<usize, LabelId> {
+        self.loops.clone()
+    }
+
+    /// Goes back to these labels, so that code which is lowered again gets others for its loops.
+    pub(crate) fn forget_loops_after(&mut self, loops: UnorderedMap<usize, LabelId>) {
+        self.loops = loops;
+    }
+
     /// Whether a loop of this function has a label: whether it is in this function.
     pub(crate) fn has_loop(&self, id: LoopId) -> bool {
         self.loops.get(&id.0).is_some()
     }
 
+    /// The label of a Core loop, which is new the first time.
     pub(crate) fn loop_label(&mut self, id: LoopId) -> LabelId {
         if let Some(label) = self.loops.get(&id.0) {
             return *label;

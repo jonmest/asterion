@@ -39,8 +39,8 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
 /// The bodies of what `body` sent to a collector that gives these answers, and its log.
 fn sent(
   answer: fn(Request) -> Result[u16, HttpError] does (Async, Clock, Random, Log),
-  body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
   part: f64 = 1.0,
+  body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
 ) -> (Array[Json], Array[LogEntry]) {
   let mut asked: Array[Request] = []
   let ((), entries) = simulated {
@@ -69,8 +69,8 @@ fn sent(
 
 /// The names of the spans in a body.
 fn names(body: Json) -> Array[String] {
-  let inside = fn(json: Json, name: String) {
-    json.field(name).and_then(json.as_list).unwrap_or([])
+  let inside = fn(value: Json, name: String) {
+    value.field(name).and_then(json.as_list).unwrap_or([])
   }
   inside(body, "resourceSpans")
     .flat_map(fn(one) inside(one, "scopeSpans"))

@@ -2,9 +2,12 @@
 //! a part of it.
 
 import std/core/stream with Stream
-import std/crypto with Key, OpenError, digest
-import std/crypto/encoding with from_hex, hex
+import std/crypto with Key, OpenError
+import std/crypto/encoding with from_hex
 import std/random with Random
+
+/// Hears that the source of a stream is closed.
+effect Source { fn closed() -> Unit }
 
 let segment: usize = 1048576
 
@@ -57,7 +60,11 @@ test "streams of every length come back, whatever parts they come in" {
   for length in lengths {
     let clear = all(parts(length, 65536))
     let made = sealed(clear)
-    let segments = 1 + (length.max(1) - 1 + 56) / other_part
+    let segments = if length <= first_part {
+      1
+    } else {
+      1 + (length - first_part + other_part - 1) / other_part
+    }
     assert(made.len() == length + 40 + 16 * segments)
     for size in [70001, 5000000] {
       assert(counted { all(key(1).seal_stream(parts(length, 65536))) } == made)
@@ -122,11 +129,17 @@ test "an old key still opens a stream, and the source closes however the loop en
   assert(again == Ok([1, 2, 3]))
 
   let mut closed = 0
-  let source = Stream.unfold((), fn(_) Some(([0], ())), fn(_) { closed += 1 })
-  counted {
+  let work = fn() counted {
+    let source = Stream.unfold((), fn(_) Some(([0], ())), fn(_) Source.closed())
     for part in key(1).seal_stream(source) {
       assert(part.len() == segment)
       break
+    }
+  }
+  handle work() {
+    Source.closed() => {
+      closed += 1
+      resume(())
     }
   }
   assert(closed == 1)

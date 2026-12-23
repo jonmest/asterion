@@ -3,7 +3,7 @@
 
 import std/crypto with Hash, KeyError
 import std/crypto/encoding with from_hex
-import std/crypto/keys with KeyKind, PrivateKey, PublicKey, Scheme
+import std/crypto/keys with PrivateKey, PublicKey, Scheme
 import std/random with Random
 import std/testing with assert_panics
 

@@ -5,7 +5,7 @@ import std/clock with Duration, Time
 import std/crypto/encoding with base64_url
 import std/crypto/jwt with Claims, TokenError, TokenKey
 import std/crypto/keys with PrivateKey, PublicKey
-import std/json with Json
+import std/json
 import std/random with Random
 
 fn read(text: String) -> Array[TokenKey] {

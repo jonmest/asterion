@@ -2298,7 +2298,8 @@ fn needs_new(hash: local String, method: Option[PasswordMethod] = None) -> Bool
 /// `length` bytes made of a password, to use as a key. The same password and `salt` give the same key,
 /// so the salt is kept, and is 16 random bytes for each password. Other tasks run meanwhile.
 ///
-/// Panics as `hash` does, and for a salt below 8 bytes, a key below 4 bytes, and one above 1024.
+/// Panics as `hash` does, for no bytes and for more than 1024, and with Argon2id for a salt below 8
+/// bytes and a key below 4 bytes.
 ///
 /// Also known as `derive_key`, `argon2`, `pbkdf2`.
 fn key(
@@ -6284,7 +6285,7 @@ effect App = Async, Clock, Log
 fn service() -> Array[Route[App]] {
   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
   orders |> route.around_all(fn(request, next) {
-    with observed.logged(request)
+    with observed.logged(request)?
     with around.safe_headers
     with around.within(Duration.seconds(20))
     next()?
@@ -8378,8 +8379,8 @@ fn service() -> Array[Route[App]] {
   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
   orders |> route.around_all(fn(request, next) {
     with observed.traced(request)
-    with observed.logged(request)
-    with observed.measured(request)
+    with observed.logged(request)?
+    with observed.measured(request)?
     next()?
   })
 }
@@ -9851,7 +9852,7 @@ them as text, and a program as JSON.
 import std/observe/log with Field, Log
 
 fn place(item: String, count: i32) -> Unit does Log {
-  log.info("order placed", [Field.new("item", item), Field.new("count", count)])
+  log.info("order placed", fields: [[Field.new("item", item), Field.new("count", count)])
 }
 
 fn main() {
@@ -10165,6 +10166,9 @@ pub type Span = {
   parent: Option[String],
   fields: Array[Field],
   start: Time,
+  /// What `Clock.elapsed_nanos()` was at its start, from which its length is measured, because the clock
+  /// of `start` can be set.
+  begun: i64,
   /// Whether it was left by a failure or stopped, or says itself that it failed.
   has_failed: Bool,
 } deriving (Eq, Debug)
@@ -10177,8 +10181,9 @@ pub effect Trace {
   /// The place in the trace that the code runs in.
   fn current() -> Option[SpanContext]
 
-  /// Starts a span below `parent`, or a new trace. `None` if nobody keeps any.
-  fn begin(parent: Option[SpanContext]) -> Option[(SpanContext, Time)]
+  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
+  /// nobody keeps any.
+  fn begin(parent: Option[SpanContext]) -> Option[(SpanContext, Time, i64)]
 
   /// Gives a span that ended now to the handler.
   fn end(span: Span) -> Unit

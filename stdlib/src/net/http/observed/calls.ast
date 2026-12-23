@@ -31,7 +31,7 @@ fn open_traced(request: Request) -> Result[Stream, HttpError] does Http, Trace {
   let fields = [
     Field.new("http.request.method", "${request.method}"),
     Field.new("server.address", server_of(request)),
-    Field.new("url.full", request.url.split("?")[0]),
+    Field.new("url.full", address_of(request)),
   ]
 
   with trace.span_of("${request.method}", Client, fields, Trace.current())
@@ -81,9 +81,18 @@ pub(pkg) fn calls_measured[T, E](
   }
 }
 
+/// The address of a request without its query, and without a name and a password before its server.
+fn address_of(request: Request) -> String {
+  let address = request.url.split("?")[0].split("#")[0]
+  let Some((scheme, rest)) = address.split_once("://") else { return address }
+  let (server, path) = rest.split_once("/").unwrap_or((rest, ""))
+  let server = server.split("@").last().unwrap_or(server)
+  "${scheme}://${server}/${path}"
+}
+
 /// The name of the server that a request goes to.
 fn server_of(request: Request) -> String {
-  match Url.parse(request.url) {
+  match Url.parse(address_of(request)) {
     Ok(url) => url.host
     Err(_) => ""
   }

@@ -63,8 +63,10 @@ fn dropped[T, E](body: fn() -> T does (Trace, E)) -> T does E {
   let context = SpanContext.parse("00-${"a".repeat(32)}-${"b".repeat(16)}-00").expect("a place")
   handle body() {
     Trace.current() => resume(None)
-    Trace.begin(None) => resume(Some((context, Time.from_unix_millis(0), 0)))
-    Trace.begin(Some(_)) => resume(None)
+    Trace.begin(parent) => {
+      let start = Time.from_unix_millis(0)
+      resume(if parent.is_none() { Some((context, start, 0)) } else { None })
+    }
     Trace.end(_) => panic("nobody keeps this span")
   }
 }
