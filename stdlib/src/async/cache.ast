@@ -107,16 +107,25 @@ pub fn get_if[K: Ord, V, X, E](
     There(value) => return value
     Joined { making, before } => (making, before)
   }
-  defer cache.state.change(fn(state) (left(state, key, making), ()))
 
-  making.lock.run {
-    match making.outcome.now() {
-      Made(value) if is_good(value) => value
-      Made(value) => cache.fill(key, making, Some(value), make)?
-      Failed(problem) => Fail.raise(problem)
-      Nothing => cache.fill(key, making, before, make)?
-    }
-  }?
+  let shared = {
+    defer cache.state.change(fn(state) (left(state, key, making), ()))
+    making.lock.run {
+      match making.outcome.now() {
+        Made(value) => Some(value).filter(is_good)
+        Failed(problem) => Fail.raise(problem)
+        Nothing if is_wanted(cache.state.now(), key, making) =>
+          Some(cache.fill(key, making, before, make)?)
+        Nothing => None
+      }
+    }?
+  }
+
+  // This one is not good, or the key was removed before anybody made it: a newer one is.
+  match shared {
+    Some(value) => value
+    None => cache.get_if(key, is_good, make)?
+  }
 }
 
 /// Removes the value under `key`, because it is not right any more. One that is made at this moment

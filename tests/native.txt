@@ -437,7 +437,9 @@ programs/PRG_123_writers.ast
 programs/PRG_150_what_a_failure_says.ast
 programs/PRG_151_trying_again.ast
 programs/PRG_152_requests_that_can_be_tried_again.ast
+programs/PRG_153_a_rate_and_many_tasks.ast
 programs/PRG_153_so_many_in_a_time.ast
+programs/PRG_154_a_cache_and_many_tasks.ast
 programs/PRG_154_values_in_memory.ast
 programs/PRG_155_values_with_an_end.ast
 types/TYP_23_order_of_booleans.ast

@@ -86,6 +86,18 @@ test "never more than so many in any stretch of time" {
   })
 }
 
+test "thousands in a time count as exactly as a few" {
+  let found = async.simulate {
+    let rate = Rate.new(most: 3000, each: Duration.millis(3500))
+    (0..10000).map(fn(_) {
+      let is_taken = rate.take("x").is_ok()
+      Async.sleep(Duration.millis(1))
+      is_taken
+    })
+  }
+  assert(found == (0..10000).map(fn(time) time % 3500 < 3000))
+}
+
 test "each key counts on its own" {
   let found = async.simulate {
     let rate = Rate.new(most: 1, each: Duration.seconds(1))

@@ -35,8 +35,13 @@ type State = {
   lines: Map[String, Line],
 }
 
-/// When the last ones were taken. The oldest is at `oldest`, and the others follow it in a circle.
-type Times = { times: Array[Time], oldest: usize }
+/// When the last ones were taken. The oldest is at `oldest`, and the others follow it in a circle. They
+/// are in rows, because one more makes a new array: so a long row stays, and a limit of a million is
+/// nearly as fast as one of five.
+type Times = { rows: Array[Array[Time]], count: usize, oldest: usize }
+
+/// How many times are in a row.
+let row: usize = 1024
 
 type Line = { lock: Lock, tasks: usize }
 
@@ -98,17 +103,14 @@ fn counted_now(rate: Rate, key: String) -> Option[Duration] does Clock {
 /// The state after one more, or how long there is no room for it.
 fn counted(rate: Rate, state: State, key: String, now: Time) -> (State, Option[Duration]) {
   let before = state.taken.get(key).map(fn(kept) kept.value)
-  let times = before.unwrap_or(Times { times: [], oldest: 0 })
+  let times = before.unwrap_or(Times { rows: [], count: 0, oldest: 0 })
 
-  let after = if times.times.len() < rate.most {
-    { times with times: times.times.push(now) }
+  let after = if times.count < rate.most {
+    { times.put(times.count, now) with count: times.count + 1 }
   } else {
-    let age = now.since(times.times[times.oldest])
+    let age = now.since(times.at(times.oldest))
     if age < rate.each { return (state, rate.each.checked_sub(age)) }
-    Times {
-      times: times.times.set(times.oldest, now),
-      oldest: (times.oldest + 1) % rate.most,
-    }
+    { times.put(times.oldest, now) with oldest: (times.oldest + 1) % rate.most }
   }
 
   // A key whose newest time is over says nothing any more.
@@ -118,9 +120,30 @@ fn counted(rate: Rate, state: State, key: String, now: Time) -> (State, Option[D
   ({ state with taken }, None)
 }
 
+fn at(times: Times, place: usize) -> Time {
+  times.rows[place / row][place % row]
+}
+
 fn newest(times: Times) -> Time {
-  let count = times.times.len()
-  times.times[(times.oldest + count - 1) % count]
+  times.at((times.oldest + times.count - 1) % times.count)
+}
+
+/// Puts a time in the place of another one, or after the last one.
+fn put(times: Times, place: usize, time: Time) -> Times {
+  let before = times.rows.get(place / row).unwrap_or([])
+  let after = if place % row < before.len() {
+    before.set(place % row, time)
+  } else {
+    before.push(time)
+  }
+
+  let rows = if place / row < times.rows.len() {
+    times.rows.set(place / row, after)
+  } else {
+    times.rows.push(after)
+  }
+
+  { times with rows }
 }
 
 /// Puts a task into the line for `key`, which begins with `lock`.
