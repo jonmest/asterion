@@ -14,11 +14,11 @@ fn i[N: Integer](n: N) -> N { n / 0 }
 fn j[N: Integer](n: N) -> i64 { n }
 => main:1 error[TYP-85] `128`: this number does not fit every type that `N` can be (the largest number of `i8` is 127)
 => main:2 error[TYP-85] `-1`: this number does not fit every type that `N` can be (not every type of number has numbers below 0)
-=> main:3 error[TYP-23] `0.5`: this should be `N`, but is `f64` [line 3: this is `N`]
+=> main:3 error[TYP-23] `0.5`: this should be `N`, but is `f64` (a number such as this one can be a `N` with `N: Float`) [line 3: this is `N`]
 => main:4 error[TYP-85] `1e39`: this number does not fit every type that `F` can be (this number is too large for `f32`)
 => main:5 error[TYP-85] `16777217`: this number does not fit every type that `F` can be (`f32` does not have this whole number)
 => main:6 error[TYP-85] `0`: a pattern cannot compare a value of `N` with a number (write `if` with `==` instead)
-=> main:7 error[TYP-23] `1`: this should be `T`, but is `i32` [line 7: this is `T`]
+=> main:7 error[TYP-23] `1`: this should be `T`, but is `i32` (a number such as this one can be a `T` with `T: Numeric`) [line 7: this is `T`]
 => main:8 error[TYP-23] `1i32`: this should be `N`, but is `i32` [line 8: this is `N`]
 => main:9 warning[TYP-64] `n / 0`: this divides by zero, so it always stops the program (`try_div` gives `None` for a divisor of zero)
 => main:10 error[TYP-15] `n`: this should be `i64`, but is `N` [line 10: the type of the result]

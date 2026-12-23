@@ -73,6 +73,9 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.text_advice(found, want) {
             return Some(advice);
         }
+        if let Some(advice) = self.bound_for_number(want, node) {
+            return Some(advice);
+        }
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
         if let (Ty::Function(function), Ty::Function(wanted)) =
@@ -155,6 +158,31 @@ impl Checker<'_, '_> {
         expressions.any(|(_, expr)| {
             expr.node == node && matches!(expr.content, Expr::Literal(Literal::Char(_)))
         })
+    }
+
+    /// The bound that lets a number in the code have the type of a type parameter (TYP-85).
+    fn bound_for_number(&self, want: TyId, node: NodeId) -> Option<String> {
+        let Ty::Param(_) = self.unifier.get(want) else {
+            return None;
+        };
+        let mut expressions = self.body.expressions.iter();
+        let (_, number) = expressions.find(|(_, expr)| expr.node == node)?;
+        let Expr::Literal(literal) = number.content else {
+            return None;
+        };
+        let bound = match literal {
+            Literal::Integer { suffix: None, .. } => "Numeric",
+            Literal::Float { suffix: None, .. } => "Float",
+            Literal::Integer { .. }
+            | Literal::Float { .. }
+            | Literal::Char(_)
+            | Literal::String(_)
+            | Literal::Bool(_) => return None,
+        };
+        let name = self.writer().text(want);
+        Some(format!(
+            "a number such as this one can be a `{name}` with `{name}: {bound}`"
+        ))
     }
 
     /// Whether `ty` is an `Option` or a `Result` with a value of the type `inside`.
