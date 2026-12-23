@@ -130,3 +130,22 @@ fn cleaned(number: i32) -> i32 does Log, Fail[Problem] {
 test "deferred code runs after the new error was made" {
   assert(with_log { cleaned(3) } == (Err(Broken("3 is odd")), ["3 is odd", "closed"]))
 }
+
+/// Writes a line when it ends.
+fn opened(number: i32, close: fn() -> Unit does Log) -> i32 does Log, Fail[String] {
+  defer close()
+  half(number)?
+}
+
+test "the new error is made when the call has ended, with its deferred code" {
+  let changed = with_log {
+    attempt { opened(3, fn() Log.write("closed")).map_err(fn(why) Broken(logged(why)))? }
+  }
+  assert(changed == (Err(Broken("3 is odd")), ["closed", "3 is odd"]))
+
+  let mut place = 1
+  let replaced = with_log {
+    attempt { opened(3, fn() { place = 2 }).ok_or(At { place, why: "no" })? }
+  }
+  assert(replaced == (Err(At { place: 2, why: "no" }), []))
+}
