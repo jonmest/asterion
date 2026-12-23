@@ -123,13 +123,45 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn what_an_index_passes_on_is_checked_in_its_parts() {
+        let index = format!(
+            "{EXAMPLE}pub import std/net/pool/inner/size with Pool, PoolOptions, try_open\n\
+             pub import std/net/pool/inner/more with MoreError, PoolError\n"
+        );
+        let size = "pub(pkg) import std/net/pool/inner/deep with try_open\n\
+                    pub(pkg) type Pool = { size: i32 }\npub(pkg) type PoolOptions = { size: i32 }\n";
+        let more = "pub(pkg) type PoolError = | Full\npub(pkg) type MoreError = | More\n\
+                    pub(pkg) type Inside = i32\n";
+        let other = format!("{EXAMPLE}pub type Pool = {{ size: i32 }}\npub type Inside = i32\n");
+        assert_eq!(
+            found(&[
+                ("std/net/pool/lib", &index),
+                ("std/net/pool/inner/size", size),
+                ("std/net/pool/inner/more", more),
+                (
+                    "std/net/pool/inner/deep",
+                    "pub(pkg) fn try_open() -> i32 { 1 }\n"
+                ),
+                ("std/web/other", &other),
+            ]),
+            [
+                "std/net/pool/inner/deep.try_open: a `try_` gives an `Option`",
+                "std/net/pool/inner/size.Pool: another module has a type of this name",
+                "std/net/pool/inner/size.PoolOptions: a setting is a parameter with a default value",
+                "std/net/pool: it has more than one type of failure: MoreError, PoolError",
+                "std/web/other.Pool: another module has a type of this name",
+            ]
+        );
+    }
+
     const EXAMPLE: &str = "/// About it.\n///\n/// ```ml\n/// use_it()\n/// ```\n\n";
 
     #[test]
     fn a_module_that_keeps_all_principles_has_no_findings() {
         let inner = "import std/core/list with List\n\
-                     pub type UrlError = | Empty deriving (Debug)\n\
-                     pub fn parse(text: String, strict: Bool = false) -> String \
+                     pub(pkg) type UrlError = | Empty deriving (Debug)\n\
+                     pub(pkg) fn parse(text: String, strict: Bool = false) -> String \
                      does Fail[UrlError] { text }\n";
         let index = format!("{EXAMPLE}pub import std/net/urls/inner/read with UrlError, parse\n");
         let all = [

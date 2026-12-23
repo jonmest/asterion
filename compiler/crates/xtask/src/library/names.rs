@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use asterion_syntax::ast::{Fn, Item, MemberList};
 
 use crate::library::Finding;
-use crate::library::modules::{self, Module};
+use crate::library::modules::Module;
 
 pub(super) fn findings(modules: &[Module]) -> Vec<Finding> {
     let mut found = types(modules);
@@ -75,7 +75,7 @@ fn operations(module: &Module) -> Vec<Finding> {
         let Item::Effect(effect) = item else {
             continue;
         };
-        if !modules::is_public(effect.visibility().as_ref()) {
+        if !module.is_open(effect.visibility().as_ref(), effect.name().as_ref()) {
             continue;
         }
         let operations = effect.members();

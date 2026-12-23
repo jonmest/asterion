@@ -41,6 +41,9 @@ std/console.StandardError.print: a function has the name of this operation
 std/console.StandardError.print_line: a function has the name of this operation
 std/console: it begins without an example
 std/console: it is in none of the folders of the library
+std/core/range.Step: another module has a type of this name
+std/core/stream/stream.Stream: another module has a type of this name
+std/core/stream/writer.Writer: another module has a type of this name
 std/core/stream: another module ends with the same word
 std/crypto.Key: another module has a type of this name
 std/crypto.SigningKey: another module has a type of this name
@@ -256,6 +259,7 @@ std/http.Server: another module has a type of this name
 std/http.Settings: another module has a type of this name
 std/http.Step: another module has a type of this name
 std/http.Stream: another module has a type of this name
+std/http.Writer: another module has a type of this name
 std/http.with_certificate: what runs a block has no `with_` in its name
 std/http/around.within: `limit` is a new word for a length of time
 std/http/around: it is in none of the folders of the library
