@@ -31,7 +31,7 @@ lint:
 # The browser test passes without a browser, and those of Kafka without its start programs, so the
 # last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/debugger-*.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -42,6 +42,7 @@ test: runtime
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
+    @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
 fmt:
     cargo fmt
@@ -210,6 +211,51 @@ dist-archives:
     cd "$dist"
     sha256sum -- * >SHA256SUMS
     cat SHA256SUMS
+
+# The public test suites in `tests/suites`, and a table of what they gave.
+suites:
+    rm -rf target/tmp/suite_*
+    cargo nextest run -p asterion-cli --locked suites::
+    @echo '| Suite | Target | Cases | Right | Wrong | Refused on purpose |'
+    @echo '|---|---|---|---|---|---|'
+    @cat target/tmp/suite_*/dist/result.txt
+
+# Runs h2spec against a server of HTTP/2 (`web/http2.rs` of the suites). It is a program of others, version
+# 2.6.0, which is loaded once into `target/tools` and has to have this digest.
+h2spec:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p target/tools
+    archive=target/tools/h2spec_linux_amd64.tar.gz
+    if [ ! -e "$archive" ]; then
+        curl --fail --silent --show-error --location --output "$archive" \
+            https://github.com/summerwind/h2spec/releases/download/v2.6.0/h2spec_linux_amd64.tar.gz
+    fi
+    echo "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318  $archive" | sha256sum --check --quiet
+    tar -xzf "$archive" -C target/tools h2spec
+    cargo test -p asterion-cli --locked --test it library::suites::web::http2 -- --nocapture
+
+# Runs the Autobahn test suite against a server of web sockets, and prints the cases that are not
+# right. It needs Docker, and loads an image of 1 GB once. The container has no network: the server
+# runs in it. Large messages (9) and compression (12, 13), which the library does not have, are left out.
+autobahn:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    image=crossbario/autobahn-testsuite@sha256:519915fb568b04c9383f70a1c405ae3ff44ab9e35835b085239c258b6fac3074
+    cargo test -p asterion-cli --locked --test it library::suites::web::sockets
+    folder=$PWD/target/autobahn
+    rm -rf "$folder"
+    mkdir -p "$folder"
+    cp target/tmp/suite_sockets_native/dist/main "$folder/server"
+    docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$folder:/work" \
+        --workdir /work "$image" sh -c '
+            ./server >address & sleep 1
+            echo "{\"outdir\": \"/work\", \"servers\": [{\"agent\": \"asterion\", \"url\": \"ws://$(cat address)\"}],
+                \"cases\": [\"*\"], \"exclude-cases\": [\"9.*\", \"12.*\", \"13.*\"]}" >client.json
+            wstest --mode fuzzingclient --spec client.json >/dev/null'
+    jq -r '.asterion | "\(length) cases", (to_entries[]
+        | select([.value.behavior, .value.behaviorClose] - ["OK", "INFORMATIONAL"] != [])
+        | "\(.key) \(.value.behavior), close: \(.value.behaviorClose) \(.value.remoteCloseCode)")' "$folder/index.json"
 
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":

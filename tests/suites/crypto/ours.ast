@@ -1,0 +1,93 @@
+//! What the library has for cryptography, for the harness of the suites.
+
+import std/crypto/aead with Algorithm
+import std/crypto/agreement
+import std/crypto/digest
+import std/crypto/keys with Kind
+import std/crypto/password
+import std/crypto/signature with Scheme
+
+import cases
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let bytes = fn(at: usize) fields[at]
+    let number = fn(at: usize) (try u32.parse(cases.text(fields, at))).expect("a number")
+    let size = fn(at: usize) number(at).to_usize()
+
+    match cases.text(fields, 0) {
+      "seal AES-128" => sealed(Aes128Gcm, bytes(1), bytes(2), bytes(3), bytes(4))
+      "seal AES-256" => sealed(Aes256Gcm, bytes(1), bytes(2), bytes(3), bytes(4))
+      "seal ChaCha" => sealed(ChaCha20Poly1305, bytes(1), bytes(2), bytes(3), bytes(4))
+      "open AES-128" => opened(Aes128Gcm, bytes(1), bytes(2), bytes(3), bytes(4))
+      "open AES-256" => opened(Aes256Gcm, bytes(1), bytes(2), bytes(3), bytes(4))
+      "open ChaCha" => opened(ChaCha20Poly1305, bytes(1), bytes(2), bytes(3), bytes(4))
+      "p256" => verified(EcDsa(Fixed), bytes(1), bytes(2), bytes(3))
+      "p384" => verified(EcDsa(Fixed), bytes(1), bytes(2), bytes(3))
+      "ed25519" => verified(EdDsa, bytes(1), bytes(2), bytes(3))
+      "rsa" => verified(RsaPkcs1(Sha256), bytes(1), bytes(2), bytes(3))
+      "rsa-pss" => verified(RsaPss(Sha256), bytes(1), bytes(2), bytes(3))
+      "hmac" => shown(Some(digest.hmac(Sha256, bytes(1), bytes(2))))
+      "hkdf" => shown(agreement.hkdf(Sha256, bytes(1), bytes(2), bytes(3), size(4)))
+      "agree x25519" => agreed(X25519, bytes(1), bytes(2))
+      "agree p256" => agreed(P256, bytes(1), bytes(2))
+
+      "pbkdf2" => {
+        let method = password.Method.Pbkdf2 { hash: digest.Hash.Sha256, rounds: number(3) }
+        shown(password.key(cases.text(fields, 1), bytes(2), method, size(4)))
+      }
+
+      "password" => {
+        let is_right = password.matches(cases.text(fields, 1), Some(cases.text(fields, 2)))
+        if is_right { Ok("right") } else { Err("wrong") }
+      }
+
+      other => panic("there is no ${other}")
+    }
+  })
+}
+
+fn shown(bytes: Option[Array[u8]]) -> Result[String, String] {
+  bytes.map(cases.hex).ok_or("None")
+}
+
+fn sealed(
+  algorithm: Algorithm,
+  key: Array[u8],
+  nonce: Array[u8],
+  bound: Array[u8],
+  message: Array[u8],
+) -> Result[String, String] {
+  shown(aead.key(algorithm, key).and_then(fn(key) aead.seal(key, nonce, message, bound)))
+}
+
+fn opened(
+  algorithm: Algorithm,
+  key: Array[u8],
+  nonce: Array[u8],
+  bound: Array[u8],
+  hidden: Array[u8],
+) -> Result[String, String] {
+  shown(aead.key(algorithm, key).and_then(fn(key) aead.open(key, nonce, hidden, bound)))
+}
+
+/// The key is in DER.
+fn verified(
+  scheme: Scheme,
+  key: Array[u8],
+  message: Array[u8],
+  made: Array[u8],
+) -> Result[String, String] {
+  let Some(key) = keys.public_from_der(key) else { return Err("no key") }
+  if signature.verify(key, scheme, message, made) {
+    Ok("right")
+  } else {
+    Err("wrong")
+  }
+}
+
+fn agreed(kind: Kind, private: Array[u8], public: Array[u8]) -> Result[String, String] {
+  let private = keys.private_from_bytes(kind, private)
+  let both = private.zip(keys.public_from_bytes(kind, public))
+  shown(both.and_then(fn(both) agreement.shared_secret(both.0, both.1)))
+}

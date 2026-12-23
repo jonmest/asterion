@@ -1,0 +1,19 @@
+//! What the library has for TOML, for the harness of the suites.
+
+import std/toml
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    match cases.text(fields, 0) {
+      "read" => match String.from_bytes(fields[1]) {
+        Some(text) => (try toml.parse(text)).map(values.written).map_err(fn(error) "${error}")
+        None => Err("not UTF-8")
+      }
+      "write" => Ok(toml.to_text(values.read(cases.text(fields, 1))))
+      other => panic("there is no ${other}")
+    }
+  })
+}

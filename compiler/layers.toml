@@ -3,7 +3,7 @@
 # A new crate or a new entry needs a decision record (WFL-04).
 
 # Third-party crates that any crate may use in tests.
-tests = ["insta", "proptest"]
+tests = ["insta", "proptest", "serde_json"]
 
 [crates.asterion-span]
 internal = []

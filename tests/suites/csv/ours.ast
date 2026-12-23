@@ -1,0 +1,40 @@
+//! What the library has for CSV, for the harness of the suites.
+
+import std/csv
+import std/json with Json
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let text = cases.text(fields, 1)
+    let answer = match cases.text(fields, 0) {
+      "read" => (try csv.parse(text, csv.options())).map(fn(rows) records(rows, text))
+      "read rows" => (try csv.parse(text, { csv.options() with header: false })).map(
+        fn(rows) List(rows.map(fn(row) List(row.values().map(Json.Text)))),
+      )
+      "write" => Ok(Text(csv.write(rows_of(values.read(text)), csv.options())))
+      other => panic("there is no ${other}")
+    }
+    answer.map(values.written).map_err(fn(error) "${error}")
+  })
+}
+
+/// Each row as an object with the names of the first row, which the harness puts after it.
+fn records(rows: Array[csv.Row], text: String) -> Json {
+  let header = (try csv.parse(text, { csv.options() with header: false })).unwrap_or([])
+  let names = header.first().map(fn(row) row.values()).unwrap_or([])
+  List(rows.map(fn(row) {
+    Object(names.map(fn(name) (name, row.field(name).map(Json.Text).unwrap_or(Null))))
+  }))
+}
+
+fn rows_of(json: Json) -> Array[Array[String]] {
+  json.as_list().unwrap_or([]).map(fn(row) {
+    row
+      .as_list()
+      .unwrap_or([])
+      .map(fn(field) field.as_text().unwrap_or(""))
+  })
+}

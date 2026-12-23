@@ -1,0 +1,19 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+Decimal from 0.1 -- is refused: expected a string with a number, found a number
+Decimal from 12345678901234567890.123456789 -- is refused: expected a string with a number, found a number
+Decimal from 19.99 -- is refused: expected a string with a number, found a number
+Decimal from 1e3 -- is refused: expected a string with a number, found a number
+by chance 12 written -- gives {"\\é😀":-54434,"😀Z":1925476213958078.0}, not {"\\é😀":-54434,"😀Z":1925476213958078}
+by chance 134 written -- gives 1332442216646755.0, not 1332442216646755
+by chance 216 written -- gives [2925000547315281.0,{"\t\u0000":1.9109208515322308e-148,"\n\u001f\né😀":null},[868361,-3764.., not [2925000547315281,{"\t\u0000":1.9109208515322308e-148,"\n\u001f\né😀":null},[868361,-376433..
+by chance 218 written -- gives {"":"😀a￿\\","\u001f\r":-15493402748033,"\u{7f}":1270240976060327.0}, not {"":"😀a￿\\","\u001f\r":-15493402748033,"\u{7f}":1270240976060327}
+by chance 296 written -- gives 3307261912774263.0, not 3307261912774263
+by chance 365 written -- gives {"":[3137243629540846.0,{"\u001f\n":[],"😀\\😀a":null},null],"\u001f\u0000é\u{2028}\u{7f}":[.., not {"":[3137243629540846,{"\u001f\n":[],"😀\\😀a":null},null],"\u001f\u0000é\u{2028}\u{7f}":[{}..
+by chance 46 written -- gives 1824236616419085.0, not 1824236616419085
+by chance 496 written -- gives {"\r\u0000￿é\n":2220210008992919.0}, not {"\r\u0000￿é\n":2220210008992919}
+by chance 91 written -- gives {"":-8320239330691832.0,"é\u0000\r😀":null}, not {"":-8320239330691832,"é\u0000\r😀":null}
+i64 from -9223372036854775808 -- is refused: the number is larger than 2^53 - 1, so it has to be a string of digits
+i64 from 9007199254740993 -- is refused: the number is larger than 2^53 - 1, so it has to be a string of digits
+i64 from 9223372036854775807 -- is refused: the number is larger than 2^53 - 1, so it has to be a string of digits
+u64 from 18446744073709551615 -- is refused: the number is larger than 2^53 - 1, so it has to be a string of digits

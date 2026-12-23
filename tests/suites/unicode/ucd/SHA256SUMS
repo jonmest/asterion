@@ -1,0 +1,6 @@
+# https://www.unicode.org/Public/17.0.0/ucd/
+# Unicode 17.0.0. SpecialCasing.txt is unchanged, and the names of the others say which lines of their file they have
+cefc64f952e109b04acb2231a80ed7929bf46785847387a8f9676c843b374e6f  DerivedCoreProperties-Alphabetic.txt
+e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96  LICENSE
+efc25faf19de21b92c1194c111c932e03d2a5eaf18194e33f1156e96de4c9588  SpecialCasing.txt
+edb0b32c878fc4d06e53bc08be5070baf61cd0adb2072ea2230bcb0c8a87014d  UnicodeData-with-case.txt
