@@ -234,6 +234,28 @@ h2spec:
     tar -xzf "$archive" -C target/tools h2spec
     cargo test -p asterion-cli --locked --test it library::suites::web::http2 -- --nocapture
 
+# Runs the Autobahn test suite against a server of web sockets, and prints the cases that are not
+# right. It needs Docker, and loads an image of 1 GB once. The container has no network: the server
+# runs in it. Large messages (9) and compression (12, 13), which the library does not have, are left out.
+autobahn:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    image=crossbario/autobahn-testsuite@sha256:519915fb568b04c9383f70a1c405ae3ff44ab9e35835b085239c258b6fac3074
+    cargo test -p asterion-cli --locked --test it library::suites::web::sockets
+    folder=$PWD/target/autobahn
+    rm -rf "$folder"
+    mkdir -p "$folder"
+    cp target/tmp/suite_sockets_native/dist/main "$folder/server"
+    docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$folder:/work" \
+        --workdir /work "$image" sh -c '
+            ./server >address & sleep 1
+            echo "{\"outdir\": \"/work\", \"servers\": [{\"agent\": \"asterion\", \"url\": \"ws://$(cat address)\"}],
+                \"cases\": [\"*\"], \"exclude-cases\": [\"9.*\", \"12.*\", \"13.*\"]}" >client.json
+            wstest --mode fuzzingclient --spec client.json >/dev/null'
+    jq -r '.asterion | "\(length) cases", (to_entries[]
+        | select([.value.behavior, .value.behaviorClose] - ["OK", "INFORMATIONAL"] != [])
+        | "\(.key) \(.value.behavior), close: \(.value.behaviorClose) \(.value.remoteCloseCode)")' "$folder/index.json"
+
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
