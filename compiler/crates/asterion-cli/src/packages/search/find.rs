@@ -13,7 +13,7 @@ use crate::packages::manifest::{self, Commit, Manifest, Source};
 use crate::packages::search::choices::{Asker, Choices, Keep};
 use crate::packages::search::problem::{self, PackageError};
 use crate::packages::search::targets::{self, Targets};
-use crate::packages::version::Version;
+use crate::packages::version::{Requirement, Version};
 use crate::packages::workspace;
 
 /// A package on the disk.
@@ -22,6 +22,8 @@ pub(crate) struct Found {
     pub(crate) folder: PathBuf,
     pub(crate) name: Option<String>,
     pub(crate) version: Option<Version>,
+    /// The versions of `asterion` that it is for (PKG-33).
+    pub(crate) asterion: Option<Requirement>,
     pub(crate) dependencies: Vec<Dependency>,
     /// The packages that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
@@ -177,6 +179,9 @@ impl<'choices> Search<'choices> {
         let version = manifest
             .as_ref()
             .and_then(|manifest| manifest.version.clone());
+        let asterion = manifest
+            .as_ref()
+            .and_then(|manifest| manifest.asterion.clone());
         self.check_name(name.as_deref(), shown)?;
         let index = self.packages.len();
         self.known.insert(folder.to_owned(), index);
@@ -184,6 +189,7 @@ impl<'choices> Search<'choices> {
             folder: shown.to_owned(),
             name,
             version,
+            asterion,
             dependencies: Vec::new(),
             trusted: trusted.unwrap_or_default(),
             layers: layers.unwrap_or_default(),

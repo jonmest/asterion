@@ -149,6 +149,10 @@ fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
             return Ok(None);
         }
     };
+    if let Some(problem) = search::other_asterion(&found) {
+        err.extend(problem.to_string().into_bytes());
+        return Ok(None);
+    }
     let mut packages = Vec::new();
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = if packages.is_empty() {

@@ -6,6 +6,7 @@
   [package]
   name = "shop"
   version = "1.4.0"
+  asterion = "0.1"
   description = "Orders and their prices"
   license = "MIT"
 
@@ -15,6 +16,9 @@
   A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error. `description` and `license` are texts for people, which nothing checks.
 
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
+- **[PKG-33]** **The version of Asterion:** `asterion` under `[package]` says which versions of Asterion a package is for. It has the form of the version of a dependency (`[PKG-13]`): `asterion = "0.1"` is 0.1.0 or a later version before 0.2.0. `asterion new` writes it. The key MAY be left out, and then nothing is checked.
+  - A program with a package that is for another version, itself or a dependency, is an error, and nothing is compiled. The message names the file, and both versions. So what a newer version changed does not look like mistakes in the code. If the file of such a package also has something that this version does not know, the message is the same one.
+  - An `asterion` whose version has a tag after `-` counts as its three numbers. An earlier state of a package that is only compared (`[PKG-14]`) is not checked.
 - **[PKG-32]** **Which package a command is about:** A command works on the package or the workspace whose `asterion.toml` is in the directory that it is given, or in the nearest directory above it. Without a path, that is the current directory. So a command does the same everywhere inside of a package, and `dist` is always next to its `asterion.toml`.
   - A file in `src/` or `tests/` of a package stands for this package. `asterion check` shows only the problems of this file (`[CMD-01]`), and `asterion test` runs only its tests. A command that starts the program accepts only `src/main.ast` (`[PRG-01]`), because the program starts nowhere else.
   - Any other file, and a directory that no `asterion.toml` is in or above, is a program of its own (`[PKG-01]`). If there are packages below such a directory, this is an error that names them, because their files do not belong together.
@@ -117,7 +121,7 @@
   - `asterion check`, `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. A mistake in a package that others of them use is shown once. The other commands need one package. For an app, `asterion build` and `asterion dev` do what `[PKG-30]` says instead.
   - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
 - **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion new .` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
-  - `asterion.toml` with `name` and the version `0.1.0`, and no dependencies;
+  - `asterion.toml` with `name`, the version `0.1.0`, the version of `asterion` (`[PKG-33]`), and no dependencies;
   - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function, an example in its comment (`[CMD-05]`), and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead, with `targets = ["browser"]`: `src/main.ast` with a page of `std/page` (`[PRG-90]`), a list of things to do that the browser keeps, with a form and boxes to tick, and a test that needs no browser;
   - `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).
 
@@ -199,6 +203,7 @@
   | Containing `extern` declarations for the first time | first |
   | Taking away a target of the package or of one of its public modules (`[PKG-03]`) | first |
   | Moving to an incompatible version of a dependency whose declarations appear in the public ones | first |
+  | Being for an incompatible version of Asterion (`[PKG-33]`) | first |
   | Changing, adding, or taking away the default value of a parameter, or adding a parameter with one to a function that has none, or as its last parameter | first |
   | Adding a parameter with a default value to a function that has one already, other than as its last parameter | second |
   | Public functions use a system effect for the first time | second |

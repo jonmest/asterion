@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::packages::manifest::mistake::{At, Mistake};
 use crate::packages::manifest::read::{self, FILE};
 use crate::packages::search::targets;
+use crate::packages::version::{self, Requirement};
 
 /// Why an `asterion.toml` cannot be used.
 #[derive(Debug, PartialEq, Eq)]
@@ -21,6 +22,10 @@ pub(crate) enum ManifestError {
     },
     /// A key that no rule describes, with the keys of the tables around it, such as `trust.name`.
     UnknownKey(String),
+    /// An `asterion` that is not one to three numbers (PKG-33).
+    Compiler(String),
+    /// The package is for other versions of `asterion` than this one (PKG-33).
+    OtherCompiler(Requirement),
     /// A name in `targets` that is no target, or no name at all (PKG-03).
     Target(String),
     /// `browser_modules` in a package that is not for both targets (PKG-03).
@@ -89,6 +94,8 @@ impl Display for ManifestError {
         match self {
             Self::Syntax { problem, .. } => write!(f, "this is not TOML: {problem}"),
             Self::UnknownKey(key) => unknown_key(f, key),
+            Self::Compiler(version) => no_asterion(f, version),
+            Self::OtherCompiler(needed) => other_asterion(f, needed),
             Self::Target(name) => targets::not_a_target(f, name),
             Self::BrowserModules => targets::browser_modules(f),
             Self::Workspace(packages) => workspace(f, packages),
@@ -141,6 +148,26 @@ fn unknown_key(f: &mut Formatter<'_>, key: &str) -> fmt::Result {
         Some((table, key)) => write!(f, "`{key}` is not a key of `[{table}]`"),
         None => write!(f, "`{key}` is not a key of `{FILE}`"),
     }
+}
+
+/// Writes the error about an `asterion` that is no version.
+fn no_asterion(f: &mut Formatter<'_>, version: &str) -> fmt::Result {
+    write!(
+        f,
+        "`{version}` is no version of Asterion: write one to three numbers, such as `{}`, which \
+         means this version or a later one that is compatible with it",
+        version::of_asterion().finished().shortest()
+    )
+}
+
+/// Writes the error about a package for another version of `asterion`.
+fn other_asterion(f: &mut Formatter<'_>, needed: &Requirement) -> fmt::Result {
+    write!(
+        f,
+        "this package is for Asterion {needed}, and this is {}: install that version, or change \
+         `asterion` when the package works with this one",
+        version::of_asterion()
+    )
 }
 
 /// Writes the error about the file of a workspace with these packages.
@@ -255,6 +282,7 @@ impl ManifestError {
     fn rule(&self) -> SpecRule {
         match self {
             Self::Name(_) => SpecRule::PKG_02,
+            Self::Compiler(_) | Self::OtherCompiler(_) => SpecRule::PKG_33,
             Self::Target(_) | Self::BrowserModules => SpecRule::PKG_03,
             Self::Workspace(_) => SpecRule::PKG_04,
             Self::Version(_)
@@ -281,6 +309,7 @@ impl ManifestError {
             Self::Syntax { at, .. } => At::Range(at.clone()),
             Self::UnknownKey(key) => At::Key(key.split('.').map(str::to_owned).collect()),
             Self::Value(key) => At::Value(key.split('.').map(str::to_owned).collect()),
+            Self::Compiler(_) | Self::OtherCompiler(_) => value(&["package", "asterion"]),
             Self::Target(_) => value(&["package", "targets"]),
             Self::BrowserModules => value(&["package", "browser_modules"]),
             Self::Workspace(_) => value(&["workspace"]),

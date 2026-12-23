@@ -1510,6 +1510,7 @@ Types, effects, traits, and functions can be imported by name. Variants cannot: 
 [package]
 name = "cart"
 version = "1.0.0"
+asterion = "0.1"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
@@ -1522,6 +1523,7 @@ fixtures = { path = "../fixtures" }
 foreign = ["json_extra"]
 ```
 
+- **`asterion`** is the version of the language that the package is for: 0.1.0 or a later one before 0.2.0. Another version says so and compiles nothing, so what changed in the language does not look like your mistake. `description` and `license` can stand there as well, for people.
 - **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update json_extra@3` to one that may break the program.
 - **`[dev_dependencies]`** are only for tests: files whose names end in `_test`, and those in `tests/` beside `src/`.
 - **`[trust]`** names the packages whose foreign code the program may run. A package with `extern` declarations can do what its types do not show. `asterion audit` lists each package with what it can do.

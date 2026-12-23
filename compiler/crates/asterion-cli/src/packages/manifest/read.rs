@@ -11,7 +11,7 @@ use crate::changes::proto;
 use crate::packages::layers;
 use crate::packages::manifest::problem::ManifestError;
 use crate::packages::search::targets;
-use crate::packages::version::{Requirement, Version};
+use crate::packages::version::{self, Requirement, Version};
 use crate::packages::workspace;
 use toml::{Table, Value};
 
@@ -33,9 +33,10 @@ const KEYS: [&str; 9] = [
 ];
 
 /// The keys of `[package]`. `license` and `description` are only for people (PKG-01).
-const PACKAGE: [&str; 6] = [
+const PACKAGE: [&str; 7] = [
     "name",
     "version",
+    "asterion",
     "license",
     "description",
     "targets",
@@ -63,6 +64,8 @@ pub(super) fn known_keys(table: &str) -> &'static [&'static str] {
 pub(crate) struct Manifest {
     pub(crate) name: String,
     pub(crate) version: Option<Version>,
+    /// The versions of `asterion` that the package is for (PKG-33).
+    pub(crate) asterion: Option<Requirement>,
     pub(crate) dependencies: Vec<Dependency>,
     /// The dependencies that only test files may import (PKG-18).
     pub(crate) dev_dependencies: Vec<Dependency>,
@@ -124,11 +127,28 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         let packages = workspace::named(&table).into_iter().map(str::to_owned);
         return Err(ManifestError::Workspace(packages.collect()));
     }
-    package(&table)
+    let asterion = asterion(&table)?;
+    // A newer version can have keys that this one does not know, which are no mistake.
+    let other = asterion
+        .clone()
+        .filter(|asterion| !version::is_this(asterion));
+    let read = package(&table, asterion);
+    read.map_err(|error| other.map_or(error, ManifestError::OtherCompiler))
 }
 
-/// What the file of a package says.
-fn package(table: &Table) -> Result<Manifest, ManifestError> {
+/// The versions of `asterion` that `[package]` names, if it does.
+fn asterion(table: &Table) -> Result<Option<Requirement>, ManifestError> {
+    let package = table.get("package").and_then(Value::as_table);
+    let Some(text) = package.map_or(Ok(None), |package| text(package, "asterion"))? else {
+        return Ok(None);
+    };
+    let asterion = Requirement::parse(text);
+    let wrong = || ManifestError::Compiler(text.to_owned());
+    asterion.ok_or_else(wrong).map(Some)
+}
+
+/// What the file of a package says, whose `asterion` was read before.
+fn package(table: &Table, asterion: Option<Requirement>) -> Result<Manifest, ManifestError> {
     only_keys(table, "")?;
     let package = section(table, "package")?.ok_or(ManifestError::NoName)?;
     only_keys(package, "package")?;
@@ -161,6 +181,7 @@ fn package(table: &Table) -> Result<Manifest, ManifestError> {
     Ok(Manifest {
         name: name.to_owned(),
         version,
+        asterion,
         dependencies,
         dev_dependencies,
         trusted: trusted(table)?,
@@ -358,6 +379,7 @@ mod tests {
         let expected = Manifest {
             name: "shop".to_owned(),
             version: None,
+            asterion: None,
             dependencies: vec![Dependency {
                 name: "shop_api".to_owned(),
                 source: Source::Path("../shop_api".to_owned()),
@@ -403,6 +425,24 @@ mod tests {
         assert_eq!(parse(&both), parse(package));
         let wrong = Err(ManifestError::Value("package.license".to_owned()));
         assert_eq!(parse(&format!("{package}license = true\n")), wrong);
+    }
+
+    // [PKG-33]
+    #[test]
+    fn a_package_says_which_asterion_it_is_for() {
+        let asterion = |text: &str| {
+            let text = format!("[package]\nname = \"shop\"\nasterion = {text}\n");
+            parse(&text).map(|file| file.asterion.map(|asterion| asterion.to_string()))
+        };
+        assert_eq!(asterion("\"0.1\""), Ok(Some("0.1".to_owned())));
+        assert_eq!(asterion("\"7\""), Ok(Some("7".to_owned())));
+        let wrong = ManifestError::Compiler(">=1".to_owned());
+        assert_eq!(asterion("\">=1\""), Err(wrong));
+        // Something that only the other version knows is no mistake.
+        let other = ManifestError::OtherCompiler(Requirement::parse("7").unwrap());
+        assert_eq!(asterion("\"7\"\nnewer = 1"), Err(other));
+        let unknown = ManifestError::UnknownKey("package.newer".to_owned());
+        assert_eq!(asterion("\"0.1\"\nnewer = 1"), Err(unknown));
     }
 
     // [PKG-01]

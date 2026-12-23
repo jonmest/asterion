@@ -8,8 +8,9 @@ use asterion_spec::SpecRule;
 
 use crate::packages::git::GitError;
 use crate::packages::lock;
-use crate::packages::manifest::{self, At, Mistake};
-use crate::packages::version::{Requirement, Version};
+use crate::packages::manifest::{self, At, ManifestError, Mistake};
+use crate::packages::search::find::Found;
+use crate::packages::version::{self, Requirement, Version};
 use crate::packages::workspace::WorkspaceError;
 
 /// Why the packages of a program cannot be used.
@@ -152,6 +153,18 @@ fn of_dependency(from: &Path, name: &str, problem: &str) -> PackageError {
         note: None,
     };
     PackageError::Mistake(mistake.in_file(from))
+}
+
+/// The error about the first package that is for other versions of `asterion` than this one (PKG-33).
+pub(crate) fn other_asterion(found: &[Found]) -> Option<PackageError> {
+    let mut others = found.iter().filter_map(|package| {
+        let asterion = package.asterion.clone();
+        let other = asterion.filter(|asterion| !version::is_this(asterion))?;
+        let file = package.folder.join(manifest::FILE);
+        let mistake = ManifestError::OtherCompiler(other).mistake();
+        Some(PackageError::Mistake(mistake.in_file(&file)))
+    });
+    others.next()
 }
 
 /// A package from Git whose `asterion.toml` has no version.

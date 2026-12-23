@@ -70,7 +70,7 @@ fn a_new_program_runs_and_its_test_passes() {
     let hello = base.join("hello");
     assert_eq!(
         fs::read_to_string(hello.join("asterion.toml")).unwrap(),
-        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n"
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\n"
     );
     assert_eq!(
         fs::read_to_string(hello.join(".gitignore")).unwrap(),
@@ -147,7 +147,7 @@ fn a_new_page_builds_and_its_test_passes() {
     let hello = base.join("hello");
     assert_eq!(
         fs::read_to_string(hello.join("asterion.toml")).unwrap(),
-        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\ntargets = [\"browser\"]\n"
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\ntargets = [\"browser\"]\n"
     );
     assert_eq!(asterion_in(&hello, &["fmt", "--check"]).code, Some(0));
     let tested = asterion_in(&hello, &["test"]);
@@ -314,7 +314,7 @@ fn new_here_keeps_the_files_that_exist() {
     );
     assert_eq!(
         fs::read_to_string(base.join("asterion.toml")).unwrap(),
-        "[package]\nname = \"own_files\"\nversion = \"0.1.0\"\n"
+        "[package]\nname = \"own_files\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\n"
     );
 }
 
@@ -348,7 +348,7 @@ fn a_package_made_by_new_inside_a_workspace_is_listed() {
     );
     assert_eq!(
         fs::read_to_string(base.join("hello/asterion.toml")).unwrap(),
-        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n"
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nasterion = \"0.1\"\n"
     );
 }
 

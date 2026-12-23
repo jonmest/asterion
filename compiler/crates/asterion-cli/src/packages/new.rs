@@ -14,7 +14,7 @@ use clap::ArgMatches;
 
 use crate::disk;
 use crate::packages::manifest::{self, FILE, ManifestError};
-use crate::packages::workspace_edit;
+use crate::packages::{version, workspace_edit};
 
 /// What the new package is.
 #[derive(Clone, Copy)]
@@ -268,6 +268,12 @@ fn refuse(error: &NewError, err: &mut impl Write) -> io::Result<ExitCode> {
     Ok(ExitCode::FAILURE)
 }
 
+/// The table `[package]` of a new package, which is for this version of `asterion` (PKG-33).
+fn package_table(name: &str) -> String {
+    let asterion = version::of_asterion().finished().shortest();
+    format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nasterion = \"{asterion}\"\n")
+}
+
 /// The files of a new package called `name`, in the order in which they are written.
 fn files(name: &str, kind: Kind) -> Vec<File> {
     // A program is for `native` and a library for both targets without the key (PKG-03).
@@ -277,7 +283,7 @@ fn files(name: &str, kind: Kind) -> Vec<File> {
         Kind::Page => ("targets = [\"browser\"]\n", "src/main.ast", PAGE),
         Kind::App => return app::files(name),
     };
-    let manifest = format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{targets}");
+    let manifest = format!("{}{targets}", package_table(name));
     vec![
         File {
             path: FILE.to_owned(),

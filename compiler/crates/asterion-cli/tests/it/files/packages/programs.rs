@@ -204,6 +204,33 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
     assert!(syntax.starts_with(expected), "{syntax}");
 }
 
+// [PKG-33]
+#[test]
+fn a_package_for_another_asterion_is_refused_before_anything_else() {
+    let shop = "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\n";
+    let money = "[package]\nname = \"money\"\nasterion = \"999\"\n";
+    let problem = helpers::problem(
+        "packages_other_asterion",
+        &[
+            ("shop/asterion.toml", shop),
+            (
+                "shop/src/main.ast",
+                "import money\n\nfn main() { money.new_syntax!() }\n",
+            ),
+            ("money/asterion.toml", money),
+            ("money/src/lib.ast", "pub fn new_syntax!() {}\n"),
+        ],
+    );
+    let expected = concat!(
+        "error[PKG-33]: this package is for Asterion 999, and this is ",
+        env!("CARGO_PKG_VERSION"),
+        ": install that version, or change `asterion` when the package works with this one\n \
+         --> shop/../money/asterion.toml:3:12\n"
+    );
+    assert!(problem.starts_with(expected), "{problem}");
+    assert_eq!(problem.matches("error[").count(), 1, "{problem}");
+}
+
 // [MOD-03], [PKG-18]
 #[test]
 fn test_files_and_dependencies_for_tests_are_only_for_tests() {

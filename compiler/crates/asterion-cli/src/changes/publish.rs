@@ -8,16 +8,40 @@ use std::process::ExitCode;
 use asterion_compile::{Change, Number, Surface};
 
 use crate::packages::lock::Mode;
-use crate::packages::version::{Numbers, Version};
-use crate::program::{self, Session};
+use crate::packages::version::{Numbers, Requirement, Version};
+use crate::program::{self, Compiled, Session};
 use crate::text;
 
 /// A state of a package: what other packages see of it, and the version that it says.
 pub(crate) struct State {
     surface: Surface,
     version: Option<Version>,
+    /// The versions of `asterion` that it is for (PKG-33).
+    asterion: Option<Requirement>,
     /// Where its code uses `echo` or `todo`, as a sentence (PRG-77).
     pub(crate) unfinished: Option<String>,
+}
+
+impl State {
+    fn of(compiled: Compiled) -> Option<Self> {
+        let unfinished = text::unfinished(&compiled.compilation);
+        Some(Self {
+            surface: compiled.compilation.surface?,
+            version: compiled.version,
+            asterion: compiled.asterion,
+            unfinished,
+        })
+    }
+
+    /// The change that this state is for versions of `asterion` that `before` was not for, so that
+    /// whoever has one of those cannot use it any more (PKG-14).
+    fn other_asterion(&self, before: &Self) -> Option<Change> {
+        let (now, before) = (self.asterion.as_ref()?, before.asterion.as_ref()?);
+        (!now.agrees_with(before)).then(|| Change {
+            number: Number::First,
+            reason: format!("the package is for Asterion {now}, and was for {before}"),
+        })
+    }
 }
 
 /// What changed between two states of a package.
@@ -51,14 +75,7 @@ pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result
     let Some(compiled) = program::compile_as(path, mode, &Session::new(), err)? else {
         return Ok(None);
     };
-    let version = compiled.version.clone();
-    let unfinished = text::unfinished(&compiled.compilation);
-    let surface = compiled.compilation.surface;
-    Ok(surface.map(|surface| State {
-        surface,
-        version,
-        unfinished,
-    }))
+    Ok(State::of(compiled))
 }
 
 /// The state of the package from Git in `folder`, which is inside `checkout`, using the lock file
@@ -73,20 +90,15 @@ pub(crate) fn state_fetched(
     let Some(compiled) = program::compile_fetched(folder, checkout, lock, mode, err)? else {
         return Ok(None);
     };
-    let version = compiled.version.clone();
-    let unfinished = text::unfinished(&compiled.compilation);
-    let surface = compiled.compilation.surface;
-    Ok(surface.map(|surface| State {
-        surface,
-        version,
-        unfinished,
-    }))
+    Ok(State::of(compiled))
 }
 
 /// What changed from the state `before` to the state `now`.
 pub(crate) fn compare(now: &State, before: &State) -> Comparison {
+    let mut changes = now.surface.changes_since(&before.surface);
+    changes.extend(now.other_asterion(before));
     Comparison {
-        changes: now.surface.changes_since(&before.surface),
+        changes,
         before: before.version.clone(),
         now: now.version.clone(),
     }
@@ -195,8 +207,8 @@ fn list(changes: &[Change], out: &mut impl Write) -> io::Result<()> {
 mod tests {
     use asterion_compile::{Change, Number, Surface};
 
-    use super::{CompareError, Comparison, State, too_low};
-    use crate::packages::version::Version;
+    use super::{CompareError, Comparison, State, compare, too_low};
+    use crate::packages::version::{Requirement, Version};
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap()
@@ -208,6 +220,7 @@ mod tests {
         let state = |version: Option<&str>| State {
             surface: Surface::default(),
             version: version.map(self::version),
+            asterion: None,
             unfinished: None,
         };
         let with = state(Some("1.0.0"));
@@ -221,6 +234,32 @@ mod tests {
             Some(CompareError::NoVersion)
         );
         assert!(too_low(&with, &with).is_ok_and(|found| found.is_none()));
+    }
+
+    // [PKG-14], [PKG-33]
+    #[test]
+    fn a_package_for_an_asterion_that_is_not_compatible_needs_a_new_first_number() {
+        let state = |asterion: Option<&str>| State {
+            surface: Surface::default(),
+            version: Some(version("1.0.0")),
+            asterion: asterion.map(|text| Requirement::parse(text).unwrap()),
+            unfinished: None,
+        };
+        let changes = |now, before| compare(&state(now), &state(before)).changes;
+        let other = changes(Some("0.2"), Some("0.1"));
+        let reason = "the package is for Asterion 0.2, and was for 0.1";
+        let expected = Change {
+            number: Number::First,
+            reason: reason.to_owned(),
+        };
+        assert_eq!(other, [expected]);
+        for (now, before) in [
+            (Some("0.1.3"), Some("0.1")),
+            (Some("0.2"), None),
+            (None, Some("0.1")),
+        ] {
+            assert_eq!(changes(now, before), []);
+        }
     }
 
     // [PKG-14]
