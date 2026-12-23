@@ -1,0 +1,43 @@
+//! A length of time stays right when somebody sets the clock of the system back.
+
+import std/async with Async
+import std/clock with Clock, Duration, Time
+import std/random with Random
+import std/resilience
+
+/// Runs `body` where the clock of the system is set back by a day at each look, and the one for
+/// measuring goes on.
+fn set_back[T](body: fn() -> T does (Async, Clock, Random)) -> T {
+  let mut day = 0
+  async.simulate_at(Time.from_unix_millis(0)) {
+    handle body() {
+      Clock.now() => {
+        day += 1
+        resume(Time.from_unix_millis(1767225600000 - day * 86400000))
+      }
+      Clock.elapsed_nanos() => resume(Clock.elapsed_nanos())
+      Random.bytes(count) => resume("0".repeat(count).to_bytes())
+    }
+  }
+}
+
+fn failing[T]() -> T does Fail[String] { Fail.raise("down") }
+
+test "a retry ends at its limit, also if the clock is set back" {
+  let mut tries = 0
+  let ended: Result[Unit, String] = set_back {
+    let policy = { resilience.retry_policy() with
+      most: 1000,
+      first: Duration.seconds(1),
+      grow: 1.0,
+      limit: Duration.seconds(10),
+    }
+    try resilience.retry(policy, fn(_) Again) {
+      tries += 1
+      failing()
+    }
+  }
+
+  assert(ended == Err("down"))
+  assert(tries > 5 && tries < 20)
+}

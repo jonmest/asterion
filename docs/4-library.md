@@ -11412,7 +11412,8 @@ pub type BreakerEvent =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// How the shared state of `breaker`, `at_most`, and `rate` decides.
+/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are of a clock that never
+/// goes back, `Clock.elapsed_nanos`, and not times of day.
 pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.

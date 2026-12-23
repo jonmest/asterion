@@ -128,11 +128,11 @@ test "retry limits all tries together and respects retry-after" {
       Fail.raise("busy")
     })
   } {
-    Clock.now() => {
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed_nanos() => {
       looks = looks + 1
-      resume(Time.from_unix_millis(looks * 10000))
+      resume(looks * 10000000000)
     }
-    Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => resume(zeros(count))
   }
   check(spent == Err("busy") && tried == 1, "${tried}")

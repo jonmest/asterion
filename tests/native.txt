@@ -267,6 +267,7 @@ programs/PRG_67_yaml_by_hand.ast
 programs/PRG_65_cache.ast
 programs/PRG_63_steps_that_lead_up.ast
 programs/PRG_64_resilience.ast
+programs/PRG_64_a_clock_that_is_set_back.ast
 programs/PRG_42_exit_codes.ast
 programs/PRG_53_paths.ast
 programs/PRG_58_dates.ast
