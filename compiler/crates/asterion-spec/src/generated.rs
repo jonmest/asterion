@@ -741,6 +741,8 @@ impl SpecRule {
     pub const CMD_06: Self = Self { id: "CMD-06", text: "**Reading the documentation:** `asterion doc [<name>]` shows the public declarations of the package in the current directory, or of the packages of the workspace there, of their dependencies, and of the standard library, with the comments above them.\n- Without a name, it lists the modules, each with the first paragraph of its comment. Modules have the paths that other packages import them by.\n- A name is a module, such as `std/http`, or something in one, such as `list.map`, `std/list.map`, `map`, `Option`, or `Files.read`. If nothing is called so, another name counts as well (`[MOD-32]`), such as `list.drop` for `list.skip`. If there is one thing with this name, all of its documentation is shown, and if there are several, a list of them.\n- If there is nothing, its words are searched for in all names and comments, and what has all of them is listed, with the best ones first. The exit code is 1 if there is nothing.\n- The ID of a rule, such as `EFF-06`, shows the rule of this specification that a message names (`[ARC-22]`), after a wrong and a right program if `docs/9-mistakes.md` has them.\n- `--html` writes all of it into `dist/doc` instead, as a website that needs no server and loads nothing from elsewhere: a page for each module, links from the types in the code to where they are declared, and a search." };
     /// `CMD-07`
     pub const CMD_07: Self = Self { id: "CMD-07", text: "**Completing commands:** `asterion completions <shell>` prints the commands for `bash`, `zsh`, or `fish` that complete the commands and options of `asterion`, and of its short name `ast`, with the Tab key." };
+    /// `CMD-09`
+    pub const CMD_09: Self = Self { id: "CMD-09", text: "**A name that does not exist:** For a command or an option that `asterion` does not have, the message says which one is close, if one is, as for a name in code. For some commands that people know from other languages, such as `add`, `init`, and `lint`, it says what does their work here. Nothing runs, and the exit code is 2.\n```text\n$ asterion test --onli cart\nerror: `asterion test` has no option `--onli`: did you mean `--only`?\n`asterion test --help` shows what there is\n```" };
 
     /// All rules, in the order of the specification.
     pub const ALL: &[Self] = &[
@@ -1113,6 +1115,7 @@ impl SpecRule {
         Self::CMD_05,
         Self::CMD_06,
         Self::CMD_07,
+        Self::CMD_09,
     ];
 }
 

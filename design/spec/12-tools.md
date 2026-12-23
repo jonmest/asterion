@@ -65,3 +65,9 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   - The ID of a rule, such as `EFF-06`, shows the rule of this specification that a message names (`[ARC-22]`), after a wrong and a right program if `docs/9-mistakes.md` has them.
   - `--html` writes all of it into `dist/doc` instead, as a website that needs no server and loads nothing from elsewhere: a page for each module, links from the types in the code to where they are declared, and a search.
 - **[CMD-07]** **Completing commands:** `asterion completions <shell>` prints the commands for `bash`, `zsh`, or `fish` that complete the commands and options of `asterion`, and of its short name `ast`, with the Tab key.
+- **[CMD-09]** **A name that does not exist:** For a command or an option that `asterion` does not have, the message says which one is close, if one is, as for a name in code. For some commands that people know from other languages, such as `add`, `init`, and `lint`, it says what does their work here. Nothing runs, and the exit code is 2.
+  ```text
+  $ asterion test --onli cart
+  error: `asterion test` has no option `--onli`: did you mean `--only`?
+  `asterion test --help` shows what there is
+  ```

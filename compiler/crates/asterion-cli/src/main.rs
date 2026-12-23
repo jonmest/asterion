@@ -48,7 +48,9 @@ fn main() -> ExitCode {
 
 /// Runs the command that the arguments name. The error of a disk stops it.
 fn run() -> io::Result<ExitCode> {
-    let matches = command_line::matches(disk::arguments().collect());
+    let Some(matches) = command_line::matches(disk::arguments().collect())? else {
+        return Ok(ExitCode::from(2));
+    };
     let (out, err) = (&mut text::output(), &mut text::errors());
     if let Some(watching) = Watching::asked(&matches) {
         return watching.run(err);

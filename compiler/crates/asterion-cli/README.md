@@ -73,7 +73,7 @@ and the native runner start external programs.
 |---|---|
 | `src/main.rs` | Starting the command that the arguments name |
 | `src/command_line.rs` | What `asterion` accepts, and what `--version` says; `build.rs` asks Git for the commit |
-| `src/tools/` | `check`, `doc`, and `fmt`, and the table of `test --coverage` |
+| `src/tools/` | What is said about a mistyped command (`mistyped.rs`), `check`, `doc`, and `fmt`, and the table of `test --coverage` |
 | `src/tools/watch/` | `--watch`: which files changed, and which tests can have another result. `current.rs` holds the program that `dev` runs, and ends both after Ctrl-C |
 | `src/program.rs`, `src/program/` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |

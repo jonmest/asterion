@@ -5,4 +5,5 @@ pub(crate) mod completions;
 pub(crate) mod coverage;
 pub(crate) mod doc;
 pub(crate) mod fmt;
+pub(crate) mod mistyped;
 pub(crate) mod watch;

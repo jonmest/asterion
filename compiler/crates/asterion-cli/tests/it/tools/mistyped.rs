@@ -22,3 +22,15 @@ fn the_version_says_what_asterion_was_built_from() {
     assert!(output.status.success());
     assert!(text.starts_with(start) && text.ends_with(")\n"), "{text}");
 }
+
+// [CMD-09]
+#[test]
+fn a_mistyped_command_does_nothing_and_says_what_was_meant() {
+    let output = program::asterion(&["tset"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "error: there is no command `tset`: did you mean `test`?\n\
+         `asterion --help` shows what there is\n"
+    );
+}

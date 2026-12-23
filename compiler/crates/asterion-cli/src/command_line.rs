@@ -2,6 +2,7 @@
 //! them in its own file.
 
 use std::ffi::OsString;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -12,6 +13,8 @@ use crate::build;
 use crate::build::target;
 use crate::changes::{commands, proto};
 use crate::test;
+use crate::text;
+use crate::tools::mistyped::Mistyped;
 use crate::tools::{check, completions, doc, watch};
 
 /// What `asterion --version` says after the name (ARC-30). `build.rs` finds the commit and its date.
@@ -20,7 +23,7 @@ static VERSION: LazyLock<String> =
 
 /// The names of the folder of a program and of what it gets, for `clap`.
 const PATH: &str = "path";
-const PASSED: &str = "arguments";
+pub(crate) const PASSED: &str = "arguments";
 
 /// The command line: what `asterion` accepts. `--help` lists the commands in this order: starting,
 /// the ones of every day, those for a question, and those for packages that others use.
@@ -86,8 +89,9 @@ pub(crate) fn passed(arguments: &ArgMatches) -> Vec<String> {
 }
 
 /// What the command line `words` says. What comes after `--` is for the program, also without a
-/// folder before it, which is then the current one.
-pub(crate) fn matches(mut words: Vec<OsString>) -> ArgMatches {
+/// folder before it, which is then the current one. `None` after a name that does not exist was
+/// shown. For everything else that is wrong, `clap` ends the process.
+pub(crate) fn matches(mut words: Vec<OsString>) -> io::Result<Option<ArgMatches>> {
     let end = words.iter().position(|word| word == "--");
     let before = end.and_then(|end| words.get(..end));
     let has_no_folder = before.is_some_and(|before| {
@@ -103,7 +107,14 @@ pub(crate) fn matches(mut words: Vec<OsString>) -> ArgMatches {
     if let Some(end) = end.filter(|_| has_no_folder) {
         words.insert(end, OsString::from("."));
     }
-    command().get_matches_from(words)
+    let error = match command().try_get_matches_from(&words) {
+        Ok(matches) => return Ok(Some(matches)),
+        Err(error) => error,
+    };
+    match Mistyped::of(&error, &words, command()) {
+        Some(mistyped) => writeln!(text::errors(), "error: {mistyped}").map(|()| None),
+        None => error.exit(),
+    }
 }
 
 fn build_command() -> Command {
