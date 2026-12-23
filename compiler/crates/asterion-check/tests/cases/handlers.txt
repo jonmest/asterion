@@ -28,10 +28,7 @@ fn g() -> i32 { handle work() { Store.load(_) => { let again = resume; 1 } } }
 fn h() -> i32 { handle Fail.raise("a") { Fail.raise(_) => resume(1) } }
 fn i() -> i32 { handle work() { Store.load(x) => match x { _ if resume(1) == 1 => 1, _ => 2 } } }
 fn j() -> i32 { handle work() { Store.load(_) => handle 1 { Fail.raise(_) => 1, return _ => resume(1) } } }
-fn k() -> i32 { handle work() { Store.load(_) => { let x: Result[i32, i32] = handle { Fail.raise(1); resume(1) } {
-return value => Ok(value)
-Fail.raise(error) => Err(error)
-}; 2 } } }
+fn k() -> i32 { handle work() { Store.load(_) => { let x = handle { Fail.raise(1); resume(1) } { Fail.raise(_) => 3 }; 2 } } }
 ----
 effect State[S] { fn get() -> S }
 fn both() -> i32 does State[i32], State[Bool] { if State.get() { State.get() } else { 1 } }

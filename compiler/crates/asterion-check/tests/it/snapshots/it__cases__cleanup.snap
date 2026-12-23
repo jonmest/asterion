@@ -7,48 +7,48 @@ effect Log { fn write(text: String) -> Unit }
 fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
 fn leave() -> Unit does Exit { Exit.quit() }
 fn a() -> Unit { defer 1 }
-fn b() -> Unit does Fail[String] { defer check(1) }
-fn c() -> Unit { defer check(1) }
+fn b() -> Unit does Fail[String] { defer check(1)? }
+fn c() -> Unit { defer check(1)? }
 fn d(x: Result[Unit, i32]) -> Unit does Fail[i32] { defer x? }
 fn e() -> Unit does Exit { defer Exit.quit() }
 fn g() -> Unit does Exit { defer leave() }
 fn h[E](code: fn() -> Unit does E) -> Unit does E { defer code() }
-fn i() -> Unit { defer try check(1) }
+fn i() -> Unit { defer check(1) }
 fn k() -> Unit { defer Log.write("a") }
 fn l() -> i32 does Log { handle { Log.write("a"); 1 } { Log.write(_) => { defer { let _ = resume(()) }; 2 } } }
-fn o() -> Unit { defer { let later = fn(x) check(x); later(1) } }
+fn o() -> Unit { defer { let later = fn(x) check(x)?; later(1)? } }
 => main:5 error[EXP-32] `1`: this should be `Unit`, but is `i32` (the code of a `defer` has no value)
-=> main:6 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
-=> main:7 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
-=> main:8 error[EXP-36] `x?`: this can fail with `i32`, but the code of a `defer` cannot fail (catch the failure with `try`)
+=> main:6 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
+=> main:7 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
+=> main:8 error[EXP-36] `x?`: this can fail with `i32`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
 => main:9 error[EXP-36] `Exit.quit()`: `quit` can use the effect `Exit`, but the code of a `defer` has to finish (handle the effect with `handle`)
 => main:10 error[EXP-36] `leave()`: `leave` can use the effect `Exit`, but the code of a `defer` has to finish (handle the effect with `handle`)
 => main:11 error[EXP-36] `code()`: `code` can have any effect of `E`, but the code of a `defer` has to finish (write `E: NoFail` where `E` is declared)
-=> main:12 error[EXP-32] `try check(1)`: this should be `Unit`, but is `Result[Unit, String]` (the code of a `defer` has no value)
+=> main:12 error[EXP-45] `check(1)`: `check` can fail, and nobody looks at its `Result` (write `defer { let _ = ... }` if a failure does not matter here)
 => main:13 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the type of `k` does not say so (write `does Log` after the type of the result)
 => main:14 error[EFF-14] `resume`: the code of a `defer` cannot `resume`
-=> main:15 error[EXP-36] `later(1)`: `later` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
+=> main:15 error[EXP-36] `later(1)`: `later` can fail with `String`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
 
 effect Exit { fn quit() -> Never }
 effect Log { fn write(text: String) -> Unit }
 fn cleanup[E: NoFail](close: fn() -> Unit does E) -> Unit does E { defer close() }
-fn both[X, E: NoFail](close: fn() -> Unit does (Fail[X], E)) -> Unit does Fail[X], E { defer close() }
+fn both[X, E: NoFail](close: fn() -> Unit does (Fail[X], E)) -> Unit does Fail[X], E { defer close()? }
 fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
-fn a() -> Unit does Fail[String] { cleanup(fn() check(1)) }
+fn a() -> Unit does Fail[String] { cleanup(fn() check(1)?)? }
 fn b() -> Unit does Exit { cleanup(fn() Exit.quit()) }
 fn c[F](close: fn() -> Unit does F) -> Unit does F { cleanup(close) }
-fn d() -> Unit does Log, Fail[String] { let run = cleanup; run(fn() { Log.write("a"); check(1) }) }
+fn d() -> Unit does Log, Fail[String] { let run = cleanup; run(fn() { Log.write("a"); check(1)? })? }
 fn e[T: NoFail](value: T) -> T { value }
 fn f[E: NoFail + Nothing](close: fn() -> Unit does E) -> Unit does E { close() }
 trait Own {}
 fn g[E: Own](close: fn() -> Unit does E) -> Unit does E { close() }
-fn h() -> Unit { cleanup(fn() check(1)) }
-=> main:4 error[EXP-36] `close()`: `close` can fail with `X`, but the code of a `defer` cannot fail (catch the failure with `try`)
-=> main:6 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (catch the failure with `try`)
+fn h() -> Unit { cleanup(fn() check(1)?)? }
+=> main:4 error[EXP-36] `close()`: `close` can fail with `X`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
+=> main:6 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
 => main:7 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but `Exit` has an operation that never returns (handle the effect with `handle`)
 => main:8 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but `F` can be any effect (write `F: NoFail` where `F` is declared)
-=> main:9 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (catch the failure with `try`)
+=> main:9 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
 => main:10 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
 => main:11 error[MOD-24] `Nothing`: there is no trait called `Nothing` here
 => main:13 error[TYP-20] `Own`: `Own` is only for types, but `E` stands for effects
-=> main:14 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (catch the failure with `try`)
+=> main:14 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)

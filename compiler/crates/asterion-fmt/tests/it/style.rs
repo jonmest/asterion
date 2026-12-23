@@ -285,6 +285,32 @@ fn a_value_moves_to_the_next_line_before_its_type_breaks() {
     assert_eq!(tidy(code), moved);
 }
 
+// [EFF-18]
+#[test]
+fn a_question_mark_stays_at_its_call() {
+    let tidy_code = "\
+fn f(path: String) -> Array[String] does Files, Fail[String] {
+  let names = Files.read_text(path)?
+    .lines()
+    .filter(fn(line) !line.is_empty())?
+    .map(fn(line) purchase(line)?)?
+    .sort_by_key(fn(one) one.name)?
+  database.transaction { save(names)? }?
+
+  send(
+    first_of_all_the_orders_of(customer),
+    since_the_beginning_of_the_year,
+    limits_of_the_shop,
+  )?
+
+  names
+}
+";
+    let one_line = tidy_code.replace("\n    .", ".").replace("(\n    ", "(");
+    assert_eq!(tidy(&one_line), tidy_code);
+    assert_eq!(tidy(tidy_code), tidy_code);
+}
+
 // [EXP-50]
 #[test]
 fn a_block_after_a_call_keeps_its_form() {

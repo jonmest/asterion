@@ -60,19 +60,38 @@ fn an_effect_is_added_to_the_type_of_the_function() {
     assert!(main.contains("-> clock.Time does Async, Clock {"), "{main}");
 }
 
-// [PKG-24], [EFF-19]
+// [PKG-24], [EFF-19], [EXP-45]
 #[test]
-fn try_is_written_before_a_call() {
-    let title = "Write `try` before the call";
-    let compared = "pub fn age(text: String) -> i32 {\n  match ^i32.parse(text)? {\n    Ok(age) => age\n    Err(_) => 0\n  }\n}\n";
-    assert!(fixed(compared, title).contains("match try i32.parse(text) {"));
-    let method = "pub fn age(text: String) -> i32 { ^i32.parse(text)?.unwrap_or(0) }\n";
-    assert!(fixed(method, title).contains("{ (try i32.parse(text)).unwrap_or(0) }"));
-    let moved = "pub fn age(text: String) -> i32 { ^i32.parse(text)?.unwrap_or(0) }\n";
-    assert!(fixed(moved, title).contains("{ (try i32.parse(text)).unwrap_or(0) }"));
-    let failure = "pub fn check(text: String) -> Bool {\n  let _ = ^i32.parse(text)?\n  true\n}\n";
-    let main = fixed(failure, "Catch the failure with `try`");
-    assert!(main.contains("let _ = try i32.parse(text)"));
+fn a_question_mark_is_written_after_a_call() {
+    let title = "Write `?` after it to pass the failure on";
+    let read = "fn read(text: String) -> String does Fail[String] {
+  if text == \"\" { Fail.raise(\"nothing\") } else { text }
+}
+";
+    let used = format!(
+        "pub fn both(text: String) -> String does Fail[String] {{\n  \"${{^read(text)}}!\"\n}}\n\n{read}"
+    );
+    assert!(fixed(&used, title).contains("\"${read(text)?}!\""));
+    let method = format!(
+        "pub fn next(text: String) -> usize does Fail[String] {{\n  ^read(text).byte_len()\n}}\n\n{read}"
+    );
+    assert!(fixed(&method, title).contains("  read(text)?.byte_len()\n"));
+    // The type of the function gets what it does not say yet.
+    let unsaid =
+        format!("pub fn next(text: String) -> usize {{\n  ^read(text).byte_len()\n}}\n\n{read}");
+    let title = "Write `?` after it to pass the failure on, and write `does Fail[String]` after the \
+                 type of the result of `next`";
+    assert!(
+        fixed(&unsaid, title).contains("-> usize does Fail[String] {\n  read(text)?.byte_len()\n}")
+    );
+}
+
+// [PKG-24], [EXP-45]
+#[test]
+fn a_failure_that_does_not_matter_is_ignored() {
+    let lost = "pub fn check(text: String) -> Bool {\n  ^i32.parse(text)\n  true\n}\n";
+    let title = "Write `let _ =` before it if a failure does not matter here";
+    assert!(fixed(lost, title).contains("  let _ = i32.parse(text)\n"));
 }
 
 const SHAPES: &str = "\

@@ -1,11 +1,11 @@
 ---
 source: crates/asterion-compile/tests/it/problems.rs
-expression: "problems_with_advice(\"import std/decimal with Decimal\\n\\\n         fn good() -> Decimal { decimal\\\"-2.35\\\" }\\n\\\n         fn wrong() -> Decimal { decimal\\\"2,35\\\" }\\n\\\n         fn made(amount: i32) -> Decimal { decimal\\\"${amount}.50\\\" }\\n\\\n         fn read() -> Decimal { Decimal.parse(\\\"2.35\\\") }\\n\\\n         fn from_outside(text: String) -> Decimal { Decimal.parse(text) }\\n\")"
+expression: "problems_with_advice(\"import std/decimal with Decimal\\n\\\n         fn good() -> Decimal { decimal\\\"-2.35\\\" }\\n\\\n         fn wrong() -> Decimal { decimal\\\"2,35\\\" }\\n\\\n         fn made(amount: i32) -> Decimal { decimal\\\"${amount}.50\\\" }\\n\\\n         fn read() -> Decimal { Decimal.parse(\\\"2.35\\\")? }\\n\\\n         fn from_outside(text: String) -> Decimal { Decimal.parse(text)? }\\n\")"
 ---
 main.ast:3 error[TYP-55] `2,35` is not a number such as `2.35` or `-12`
 main.ast:4 error[TYP-55] `decimal` takes no values, because the compiler checks the number: write `Decimal.parse(text)`
 main.ast:5 error[EFF-06] `parse` can fail with `ParseError`, but the type of `read` does not say so
-  catch the failure with `try` before the call, or write `does Fail[ParseError]` after the type of the result to pass it on
+  write `does Fail[ParseError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call
   a number that is written in the program cannot fail as `decimal"2.35"`
 main.ast:6 error[EFF-06] `parse` can fail with `ParseError`, but the type of `from_outside` does not say so
-  catch the failure with `try` before the call, or write `does Fail[ParseError]` after the type of the result to pass it on
+  write `does Fail[ParseError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call

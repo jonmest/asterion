@@ -1,0 +1,173 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/failures.txt\"))"
+---
+fn read(path: String) -> String does Fail[String] { Fail.raise(path) }
+fn a() -> Array[String] does Fail[String] { read("a").lines() }
+fn b() -> usize { read("a").byte_len() }
+fn c() -> usize does Fail[String] {
+  let text = read("a")
+  let length = text.byte_len()
+  length + text.trim().byte_len()
+}
+fn d() -> String does Fail[String] { "${read("a")}" }
+fn e() -> String does Fail[String] { read("a") }
+fn f() -> String { if true { read("a") } else { "b" } }
+fn g(text: String) -> Unit {}
+fn h() -> Unit does Fail[String] { g(read("a")) }
+=> main:2 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:3 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on, and write `does Fail[String]` after the type of the result of `b`)
+=> main:5 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on) [line 6: needed as `String` here]
+=> main:9 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:10 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:11 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on, and write `does Fail[String]` after the type of the result of `f`)
+=> main:13 error[EFF-19] `read("a")`: `read` can fail, so this is a `Result`, and the `String` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+
+fn count(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 does Fail[String] { count("a") + 1 }
+fn b() -> Bool does Fail[String] { count("a") == 1 }
+fn c() -> Bool does Fail[String] { 1 == count("a") }
+fn d() -> i32 does Fail[String] { match count("a") { 1 => 2, _ => 3 } }
+fn e() -> Unit does Fail[String] { for i in 0..count("a") { let _ = i } }
+fn f(items: Array[i32]) -> i32 does Fail[String] { let mut sum = 0; for i in items.map(fn(_) count("a")?) { sum += i }; sum }
+fn g() -> i32 does Fail[String] { let found = if true { count("a") } else { 0 }; 1 }
+fn h() -> (i32, i32) does Fail[String] { (count("a"), 1) }
+fn i(items: Array[i32]) -> Bool does Fail[String] { items.map(fn(n) n + count("a")) == [1] }
+=> main:2 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:3 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:4 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:5 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:6 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:7 error[EFF-19] `items.map(fn(_) count("a")?)`: `items.map` can fail, so this is a `Result`, and the `Array[i32]` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:8 warning[ARC-21] `found`: `found` is never used; write `_` if that is on purpose
+=> main:8 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:9 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:10 error[EFF-19] `count("a")`: `count` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+
+type Pair = { left: i32, right: i32 }
+fn pair() -> Pair does Fail[String] { Fail.raise("no") }
+fn a() -> i32 does Fail[String] { pair().left }
+fn b() -> i32 does Fail[String] { let Pair { left, .. } = pair(); left }
+fn c() -> Pair does Fail[String] { { pair() with left: 1 } }
+fn d(items: fn() -> Array[i32] does Fail[String]) -> i32 does Fail[String] { items()[0] }
+=> main:3 error[EFF-19] `pair()`: `pair` can fail, so this is a `Result`, and the `Pair` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:4 error[EFF-19] `pair()`: `pair` can fail, so this is a `Result`, and the `Pair` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:5 error[EFF-19] `pair()`: `pair` can fail, so this is a `Result`, and the `Pair` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:6 error[EFF-19] `items()`: `items` can fail, so this is a `Result`, and the `Array[i32]` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+
+fn save(text: String) -> Unit does Fail[String] { Fail.raise(text) }
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> Unit does Fail[String] { save("a"); save("b")? }
+fn b() -> Unit { save("a") }
+fn c() -> Unit does Fail[String] { number("a"); () }
+fn d() -> Unit does Fail[String] { for i in 0..3 { save("${i}") } }
+fn e(items: Array[String]) -> Unit does Fail[String] { items.map(save); () }
+fn f(kept: Result[i32, String]) -> Unit { kept; () }
+fn g() -> Unit { defer save("a"); () }
+fn h() -> Unit does Fail[String] { defer save("a")?; () }
+fn i() -> Unit { if true { save("a") } }
+=> main:3 error[EXP-45] `save("a")`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:4 error[EXP-45] `save("a")`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on, and write `does Fail[String]` after the type of the result of `b`) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:5 error[EXP-45] `number("a")`: `number` can fail, and nobody looks at its `Result` (hint: write `let _ =` before it and `?` after it to pass the failure on without the value) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:6 error[EXP-45] `save("${i}")`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:7 error[EXP-45] `items.map(save)`: `items.map` can fail, and nobody looks at its `Result` (hint: write `let _ =` before it and `?` after it to pass the failure on without the value) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:8 error[EXP-45] `kept`: nobody looks at this `Result`, which can be a failure (hint: write `let _ =` before it and `?` after it to pass the failure on without the value, and write `does Fail[String]` after the type of the result of `f`) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:9 error[EXP-45] `save("a")`: `save` can fail, and nobody looks at its `Result` (write `defer { let _ = ... }` if a failure does not matter here)
+=> main:10 error[EXP-36] `save("a")`: `save` can fail with `String`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
+=> main:11 error[EXP-45] `save("a")`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on, and write `does Fail[String]` after the type of the result of `i`) (hint: write `let _ =` before it if a failure does not matter here)
+
+fn fine(n: i32) -> i32 { n }
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 does Fail[String] { fine(1)? }
+fn b(n: i32) -> i32 does Fail[String] { n? }
+fn c(n: Option[i32]) -> i32 does Fail[String] { n? }
+fn d() -> i32 does Fail[String] { Fail.raise("a")? }
+fn e() -> Result[i32, String] { number("a")? }
+fn f() -> i32 does Fail[String] { number("a")?? }
+fn g() -> i32 { Ok(1)? }
+effect Shop { fn buy(item: String) -> i32 does Fail[String] }
+fn h() -> i32 { handle 1 + Shop.buy("a").unwrap_or(0) { Shop.buy(item) => resume(number(item)?) } }
+fn i() -> i32 { handle number("a") { Fail.raise(_) => 0 } }
+=> main:3 error[EFF-18] `fine(1)?`: `fine` cannot fail, so there is nothing for `?` to pass on (leave out `?`)
+=> main:4 error[EFF-18] `n?`: `?` needs a `Result`, but this is `i32` (leave out `?`, which is only for a call that can fail and for a `Result`)
+=> main:5 error[EFF-18] `n?`: `?` needs a `Result`, but this is `Option[i32]` (write `.ok_or(error)?`, which fails with `error` if there is no value)
+=> main:6 error[EFF-18] `Fail.raise("a")`: `Fail.raise` never gives a value, so its failure goes on without `?` (leave out `?`)
+=> main:7 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:8 error[EFF-18] `number("a")??`: `?` needs a `Result`, but this is `i32` (leave out `?`, which is only for a call that can fail and for a `Result`)
+=> main:9 error[EFF-06] `Ok(1)?`: this can fail with `_`, but the type of `g` does not say so (write `does Fail[_]` after the type of the result)
+=> main:11 error[EFF-18] `number(item)`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:12 error[EFF-19] `number("a")`: `number` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+
+type Problem = | NotANumber(String) | Empty
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 { number("a")? }
+fn b() -> i32 does Fail[Problem] { number("a")? }
+fn c() -> i32 does Fail[Problem] { number("a") }
+fn d() -> i32 does Fail[i32] { number("a")? }
+fn e(items: Array[String]) -> Array[i32] { items.map(number)? }
+fn f(items: Array[String]) -> Array[i32] does Fail[Problem] { items.map(fn(item) number(item)?)? }
+let g: i32 = number("a")?
+fn h(n: i32) -> i32 { match n { m if number("a")? == m => 1, _ => 0 } }
+test "i" { let x: i32 = number("a") }
+=> main:3 error[EFF-06] `number("a")`: `number` can fail with `String`, but the type of `a` does not say so (write `does Fail[String]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
+=> main:4 error[EFF-06] `number("a")`: `number` can fail with `String`, but the type of `b` does not say so (add `Fail[String]` to the effects of `b` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `Problem` that this function can fail with: `number(...).map_err(NotANumber)?`)
+=> main:5 error[EFF-19] `number("a")`: `number` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on as the error of this function: `.map_err(NotANumber)?`)
+=> main:6 error[EFF-06] `number("a")`: `number` can fail with `String`, but the type of `d` does not say so (add `Fail[String]` to the effects of `d` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `i32` that this function can fail with: `number(...).map_err(fn(error) ...)?`)
+=> main:7 error[EFF-06] `number`: `number` can fail with `String`, but the type of `e` does not say so (write `does Fail[String]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call) [line 7: this call passes it on]
+=> main:8 error[EFF-06] `number(item)`: `number` can fail with `String`, but the type of `f` does not say so (add `Fail[String]` to the effects of `f` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `Problem` that this function can fail with: `number(...).map_err(NotANumber)?`) [line 8: this call passes it on]
+=> main:9 error[EFF-06] `number("a")`: `number` can fail with `String`, but a value outside of functions cannot (leave out `?`, and look at the `Result` of the call, or make `g` a function without parameters: `fn g() -> i32 does Fail[String]`)
+=> main:10 error[EXP-14] `number("a")`: `number` can fail with `String`, but the condition of an arm should not (leave out `?`, and look at the `Result` of the call)
+=> main:11 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:11 error[EFF-19] `number("a")`: `number` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+
+fn both(n: i32) -> i32 does Fail[i32], Fail[String] { if n == 0 { Fail.raise(1) } else { Fail.raise("a") } }
+fn a() -> Unit { let _ = both(1) }
+fn b() -> Result[i32, i32] { both(1) }
+fn c() -> i32 does Fail[i32], Fail[String] { both(1).unwrap_or(1) }
+fn d() -> Unit does Fail[i32], Fail[String] { let _ = attempt { both(1)? } }
+fn e() -> i32 does Fail[i32] { both(1)? }
+=> main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
+=> main:3 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
+=> main:4 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
+=> main:5 error[EFF-07] `both(1)`: `attempt` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `attempt` and which one goes on with the other effects (write the type of what the call gives, which decides it, or pass a function that has only one of the two)
+=> main:6 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `e` does not say so (add `Fail[String]` to the effects of `e` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `i32` that this function can fail with: `both(...).map_err(fn(error) ...)?`)
+
+fn may[T, E](body: fn() -> T does E) -> T does Fail[String], E { body() }
+fn never[T, E](body: fn() -> T does E) -> T does E { body() }
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 does Fail[String] { with may; number("a")? }
+fn b() -> i32 does Fail[String] { with never?; number("a")? }
+fn c() -> i32 does Fail[String] { with never; number("a") }
+fn d() -> i32 does Fail[String] { with may()?; 1 }
+=> main:4 error[EXP-51] `may`: `may` can fail with `String`, so this `with` needs a `?` (hint: write `with may(...)?`)
+=> main:5 error[EXP-51] `never`: `never` itself cannot fail, so this `with` needs no `?` (leave out `?`: the failures of the code after a `with` go on without it, because they have a `?` there)
+=> main:6 error[EFF-19] `number("a")`: `number` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:7 error[EXP-51] `may()`: leave out the empty `()`, because `with f` says the same as `with f()`
+
+fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("${n}") }
+fn a() -> i32 does Fail[String] {
+  let run = fn(n: i32) n + 1
+  let one = run(1)
+  let all = [run, risky]
+  one + all.len().try_to_i32().unwrap_or(0)
+}
+fn b() -> i32 {
+  let read = fn(x) risky(x)?
+  read([].len())
+}
+fn c[T](run: T) -> i32 { let f = fn(g) g(); 1 }
+=> main:4 error[EFF-19] `run(1)`: `run` can fail with `String`, but only code after this call says so (write the type of `run` where it is made, with its `does`, so that it is known here whether the call gives a `Result`)
+=> main:9 error[TYP-17] `x`: `n` of `risky` should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit)
+=> main:10 error[EFF-19] `read([].len())`: `read` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on, and write `does Fail[String]` after the type of the result of `b`)
+=> main:12 warning[ARC-21] `f`: `f` is never used; write `_` if that is on purpose
+=> main:12 error[TYP-41] `g`: the type of `g` has to be known before it is called (hint: write it after the parameter, as in `fn(g: i32)`) [line 12: it is needed here]
+
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a() -> i32 { match number("a")? { Ok(n) => n, Err(_) => 0 } }
+fn b() -> i32 { number("a")?.unwrap_or(0) }
+fn c() -> i32 { if let Ok(n) = number("a")? { n } else { 0 } }
+fn d(items: Array[String]) -> i32 { items.map(number)?.unwrap_or([]).len().try_to_i32().unwrap_or(0) }
+=> main:2 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:3 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:4 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:5 error[EFF-18] `items.map(number)`: the `Result` of `items.map` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)

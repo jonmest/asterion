@@ -99,7 +99,7 @@ effect Log { fn write(x: i32) -> Unit }
 fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
 fn open() -> i32 { let run = fn() handle ?body { Ask.ask() => resume(1) }; run() }
 fn deferred() -> Unit does Fail[String] { defer ?later; () }
-fn tried() -> Result[i32, String] { try ?body }
+fn tried() -> Result[i32, String] { attempt { ?body } }
 fn in_closure() -> fn() -> i32 does Ask { fn() ?rest }
 fn unknown() -> i32 { let f = fn() ?rest; f() }
 => main:1 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
@@ -115,8 +115,7 @@ fn unknown() -> i32 { let f = fn() ?rest; f() }
 => main:9 warning[TYP-18] `?body`: `?body` still has to be written, and should be `_`
 => main:9 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
 => main:10 warning[TYP-18] `?later`: `?later` still has to be written, and should be `Unit`
-=> main:11 error[EFF-19] `try ?body`: nothing here can fail with `String` (remove `try`, or write code that can fail with `String`)
-=> main:11 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Fail[String]`)
+=> main:11 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32`
 => main:12 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32` (the code here can have the effects `Ask`)
 => main:13 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32`
 

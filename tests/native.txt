@@ -23,14 +23,15 @@ effects/EFF_10_inferred_rows.ast
 effects/EFF_11_handle.ast
 effects/EFF_12_arrays_in_clause_state.ast
 effects/EFF_12_resume.ast
-effects/EFF_12_resume_inside_try_and_handle.ast
+effects/EFF_12_resume_inside_handle.ast
 effects/EFF_12_state_of_clauses.ast
 effects/EFF_12_ways_out_of_resumed_code.ast
 effects/EFF_13_stop.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
 effects/EFF_18_question_mark.ast
-effects/EFF_19_try.ast
+effects/EFF_19_calls_that_can_fail.ast
+effects/EFF_19_kept_failures.ast
 effects/EFF_20_waiting.ast
 effects/EFF_21_scopes_and_tasks.ast
 effects/EFF_21_many_tasks_at_once.ast
@@ -68,6 +69,7 @@ effects/EFF_46_timeout.ast
 effects/EFF_47_one_task_at_a_time.ast
 effects/EFF_48_leaving_at_once.ast
 effects/EFF_48_publishers.ast
+effects/EFF_49_attempt.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast
@@ -105,7 +107,7 @@ expressions/EXP_19_range_form_unchanged_bounds.ast
 expressions/EXP_19_walking_arrays_and_lists.ast
 expressions/EXP_20_while.ast
 expressions/EXP_21_break_and_continue.ast
-expressions/EXP_21_jumps_out_of_try.ast
+expressions/EXP_21_jumps_out_of_handle.ast
 expressions/EXP_22_return.ast
 expressions/EXP_23_fields_without_values_in_updates.ast
 expressions/EXP_23_updates.ast
@@ -148,6 +150,7 @@ expressions/EXP_49_lists.ast
 expressions/EXP_50_blocks_after_calls.ast
 expressions/EXP_50_blocks_after_named_arguments.ast
 expressions/EXP_51_with.ast
+expressions/EXP_51_with_and_failures.ast
 expressions/EXP_52_positions_in_arrays_in_the_code.ast
 expressions/EXP_53_let_with_else.ast
 expressions/EXP_54_assignments_with_an_operator.ast

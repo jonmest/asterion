@@ -411,3 +411,10 @@ fn main() {
 fn main() = print_line("hi")
 ----
 fn main() {}
+----
+type Problem = Odd | Large(i32)
+fn a() -> i64 does Fail[Problem] { let items = [1, 2, 3]; items.get(1).ok_or(Odd)?.to_i64() }
+fn b() -> i64 does Fail[Problem] { Some(1).ok_or(Odd)?.to_i64() }
+fn nested() -> Result[i32, String] does Fail[Problem] { Fail.raise(Odd) }
+fn c() -> i32 does Fail[Problem] { match nested()? { Ok(n) => n, Err(_) => 0 } }
+fn d() -> i32 does Fail[Problem] { nested()?.unwrap_or(2) }

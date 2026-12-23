@@ -1,0 +1,72 @@
+// `attempt` gives one `Result` for several calls that can fail.
+
+fn half(number: i32) -> i32 does Fail[String] {
+  if number % 2 == 1 { Fail.raise("${number} is odd") }
+  number / 2
+}
+
+fn small(number: i32) -> i32 does Fail[i32] {
+  if number > 100 { Fail.raise(number) }
+  number
+}
+
+fn small_half(number: i32) -> i32 does Fail[i32], Fail[String] {
+  half(small(number)?)?
+}
+
+test "the first failure ends the block" {
+  let mut reached = 0
+  let sum = attempt {
+    let first = half(4)?
+    reached = 1
+    let second = half(5)?
+    reached = 2
+    first + second
+  }
+
+  assert(sum == Err("5 is odd"))
+  assert(reached == 1)
+  assert(attempt { half(4)? + half(8)? } == Ok(6))
+}
+
+test "a failure that the block raises itself is caught" {
+  let result = attempt {
+    if half(4)? == 2 { Fail.raise("two") }
+    1
+  }
+  assert(result == Err("two"))
+}
+
+test "the expected type says which of two failures is caught" {
+  let caught = fn(number: i32) {
+    let result: Result[i32, String] = attempt { small_half(number)? }?
+    result
+  }
+  assert(caught(8) == Ok(Ok(4)))
+  assert(caught(7) == Ok(Err("7 is odd")))
+  assert(caught(102) == Err(102))
+}
+
+test "one inside of another" {
+  let outer = attempt {
+    let inner = attempt { small(200)? }
+    match inner {
+      Ok(_) => 0
+      Err(number) => half(number + 1)?
+    }
+  }
+  assert(outer == Err("201 is odd"))
+}
+
+test "loops and cleanup in the block" {
+  let mut log: Array[String] = []
+  let result = attempt {
+    defer { log = log.push("end") }
+    for number in [2, 4, 5, 6] {
+      defer { log = log.push("${number}") }
+      let _ = half(number)?
+    }
+  }
+  assert(result == Err("5 is odd"))
+  assert(log == ["2", "4", "5", "end"])
+}

@@ -34,7 +34,7 @@ fn h(x: List[i32]) -> i32 { let [n, ..rest] = x else { return 0 }; n }
 => main:4 warning[EXP-53] `n`: this pattern always fits, so the block after `else` never runs; leave the `else` out
 => main:5 error[MOD-24] `missing`: there is no name called `missing` here
 => main:5 error[MOD-24] `missing`: there is no name called `missing` here
-=> main:6 error[GRM-21] `else`: `try` has no `else`: it gives a `Result`, and `match try f() { Ok(value) => ..., Err(error) => ... }` looks at both cases
+=> main:6 error[EFF-19] `try`: there is no `try`: the call of a function that can fail gives a `Result` (hint: leave out `try`; to pass the failure on, write `?` after the call)
 
 fn a(x: Option[i32]) -> i32 { let Some(n) = x else { if n == 1 { return 0 } else { return 1 } }; n }
 fn b(x: Option[i32]) -> i32 { { let Some(n) = x else { return 0 }; n }; n }

@@ -40,9 +40,7 @@ if a b
 ----
 handle x { foo() => 1 }
 ----
-let x = attempt { try }
-----
-let try = 1
+let in = 1
 ----
 let [..rest, a] = xs
 ----

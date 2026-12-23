@@ -136,7 +136,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "result.expect(message)",
         "expect",
-        "stops the program when the value is `Err`; `or_fail` returns the error instead",
+        "stops the program when the value is `Err`; `?` passes the failure on instead",
     ),
     (
         "items.slice(from, to)",

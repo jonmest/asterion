@@ -83,7 +83,7 @@ fn a_message_shows_the_type_to_write_and_where() {
 fn a_type_that_only_an_absent_effect_names_is_never() {
     let only_in_effects = "
 fn guard[X: Display](f: fn() -> i32 does Fail[X]) -> String {
-  match try f() { Ok(_) => \"ok\", Err(error) => error.display() }
+  match f() { Ok(_) => \"ok\", Err(error) => error.display() }
 }
 fn a() -> String { guard(fn() 1) }
 ";
@@ -92,8 +92,8 @@ fn a() -> String { guard(fn() 1) }
         Vec::<String>::new()
     );
     let also_in_result = "
-fn attempt[T, X](f: fn() -> T does Fail[X]) -> Result[T, X] { try f() }
-fn a() -> Unit { let _ = attempt(fn() 1) }
+fn tried[T, X](f: fn() -> T does Fail[X]) -> Result[T, X] { f() }
+fn a() -> Unit { let _ = tried(fn() 1) }
 ";
     assert_eq!(
         Project::new(also_in_result).problems(),
@@ -246,7 +246,7 @@ fn a_name_for_several_effects_stands_for_them() {
          fn same() -> i32 does Log, Tick { both() }\n\
          fn back() -> i32 does App { same() }\n\
          fn more() -> i32 does App, Fail[String] { Fail.raise(\"no\") }\n\
-         fn all() -> i32 does All { let _ = both(); more() }\n\
+         fn all() -> i32 does All { let _ = both(); more()? }\n\
          fn twice() -> i32 does App, Log { both() }\n\
          fn run(code: fn() -> i32 does App) -> i32 does App { code() }\n\
          fn closure() -> i32 does App { run(fn() -> i32 does App { both() }) }\n\
@@ -296,17 +296,23 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
+// [EFF-18], [EFF-19], [EXP-45], [EXP-51]
+#[test]
+fn failures() {
+    assert_snapshot!(report(include_str!("../cases/failures.txt")));
+}
+
 // [EFF-12], [EFF-14]
 #[test]
-fn resume_twice_through_a_nested_try_is_refused() {
+fn resume_twice_through_a_nested_handle_is_refused() {
     let code = "effect Store { fn load(id: i32) -> i32 }\n\
          fn work() -> i32 does Store { Store.load(1) }\n\
          fn twice() -> i32 {\n\
            handle work() {\n\
-             Store.load(x) => match try {\n\
+             Store.load(x) => handle {\n\
                let a = resume(x)\n\
                resume(a + 1)\n\
-             } { Ok(v) => v; Err(_) => 0 }\n\
+             } { Fail.raise(_) => 0 }\n\
            }\n\
          }\n";
     let problems = Project::new(code).problems();
@@ -834,14 +840,13 @@ fn f() -> Unit {
 
 // [EFF-18]
 #[test]
-fn a_question_mark_on_an_option_says_to_use_ok_or_and_or_fail() {
+fn a_question_mark_on_an_option_says_to_use_ok_or() {
     let program = "fn f(value: Option[i32]) -> i32 { value? }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(problems[0].contains("error[EFF-18]"), "{}", problems[0]);
     assert!(
-        problems[0].contains("`value.ok_or(error)?`")
-            && problems[0].contains("`value.or_fail(error)`"),
+        problems[0].contains("write `.ok_or(error)?`"),
         "{}",
         problems[0]
     );
@@ -909,30 +914,25 @@ fn a_condition_with_another_type_says_to_write_a_comparison() {
     );
 }
 
-// [EFF-19]
+// [EFF-18]
 #[test]
-fn try_with_nothing_that_fails_says_to_remove_it() {
-    let program = "fn f() -> Result[i32, String] { attempt { 1 } }";
+fn a_question_mark_where_nothing_can_fail_says_to_remove_it() {
+    let program = "fn one() -> i32 { 1 }\nfn f() -> i32 does Fail[String] { one()? }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
-        problems[0].contains("remove `try`, or write code that can fail with `String`"),
+        problems[0]
+            .contains("`one` cannot fail, so there is nothing for `?` to pass on (leave out `?`)"),
         "{}",
         problems[0]
     );
 }
 
-// [EFF-30]
+// [EFF-49]
 #[test]
-fn try_where_nothing_can_fail_says_to_remove_it() {
+fn an_attempt_whose_failure_nothing_names_says_what_is_not_known() {
     let program = "fn f() -> Unit { let _ = attempt { 1 }; () }";
-    let problems = Project::new(program).problems();
-    assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(
-        problems[0].contains("nothing here can fail, so there is nothing to catch (remove `try`)"),
-        "{}",
-        problems[0]
-    );
+    assert_eq!(Project::new(program).problems(), Vec::<String>::new());
 }
 
 // [EXP-02]

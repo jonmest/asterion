@@ -105,7 +105,7 @@ fn main() { match i32.parse("x")? { Ok(n) => print_line(n), Err(_) => print_line
 fn read(text: String) -> i32 does Fail[String] {
   if text == "" { return Err("empty") }
   if text == "a" { return Ok(2) }
-  i32.parse(text)??
+  i32.parse(text)?
 }
 fn both() -> Unit { let _ = read("${i32.parse("1")?}") }
 ----

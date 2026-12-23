@@ -4,55 +4,54 @@ expression: "report(include_str!(\"../cases/effects.txt\"))"
 ---
 type Problem = | Empty | Other
 fn check(n: i32) -> i32 does Fail[Problem] { if n == 0 { Fail.raise(Empty) } else { n } }
-fn a() -> i32 { check(1) + check(2) }
-fn b() -> i32 does Fail[String] { check(1) }
-fn c() -> i32 { let f = fn(n) check(n); f(1) }
+fn a() -> i32 { check(1)? + check(2)? }
+fn b() -> i32 does Fail[String] { check(1)? }
+fn c() -> i32 { let f = fn(n) check(n)?; f(1)? }
 fn d(result: Result[i32, Problem]) -> i32 { result? }
 fn e(result: Option[i32]) -> i32 does Fail[Problem] { result? }
 fn f() -> i32 does Fail[Problem] { Fail.raise("no") }
-fn g() -> Result[i32, Problem] { try 1 }
-fn h() -> Result[i32, String] { try check(1) }
-let i: i32 = check(1)
-fn j(n: i32) -> i32 does Fail[Problem] { match n { m if check(m) == 1 => 1, _ => 0 } }
+fn g() -> Result[i32, Problem] { attempt { 1 } }
+fn h() -> Result[i32, String] { check(1) }
+let i: i32 = check(1)?
+fn j(n: i32) -> i32 does Fail[Problem] { match n { m if check(m)? == 1 => 1, _ => 0 } }
 fn k() -> Unit { Fail.raise(Problem.Empty) }
-test "l" { let x: i32 = try check(1) }
-=> main:3 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but the type of `a` does not say so (catch the failure with `try` before the call, or write `does Fail[Problem]` after the type of the result to pass it on) [line 3: `check` can fail with `Problem`]
-=> main:4 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but the type of `b` does not say so (catch the failure with `try` before the call, or add `Fail[Problem]` to the effects of `b` to pass it on)
-=> main:5 error[EFF-06] `check(n)`: `check` can fail with `Problem`, but the type of `c` does not say so (catch the failure with `try` before the call, or write `does Fail[Problem]` after the type of the result to pass it on) [line 5: this call passes it on]
+test "l" { let x: i32 = check(1) }
+=> main:3 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but the type of `a` does not say so (write `does Fail[Problem]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call) [line 3: `check` can fail with `Problem`]
+=> main:4 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but the type of `b` does not say so (add `Fail[Problem]` to the effects of `b` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `String` that this function can fail with: `check(...).map_err(fn(error) ...)?`)
+=> main:5 error[EFF-06] `check(n)`: `check` can fail with `Problem`, but the type of `c` does not say so (write `does Fail[Problem]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call) [line 5: this call passes it on]
 => main:6 error[EFF-06] `result?`: this can fail with `Problem`, but the type of `d` does not say so (write `does Fail[Problem]` after the type of the result)
-=> main:7 error[EFF-18] `result?`: `?` needs a `Result`, but this is `Option[i32]` (for an `Option`, write `value.ok_or(error)?` to turn it into a `Result`, or `value.or_fail(error)` to fail on `None`)
+=> main:7 error[EFF-18] `result?`: `?` needs a `Result`, but this is `Option[i32]` (write `.ok_or(error)?`, which fails with `error` if there is no value)
 => main:8 error[TYP-15] `"no"`: `err` should be `Problem`, but is `String`
-=> main:9 error[EFF-19] `try 1`: nothing here can fail with `Problem` (remove `try`, or write code that can fail with `Problem`)
-=> main:10 error[EFF-19] `try check(1)`: nothing here can fail with `String` (remove `try`, or write code that can fail with `String`)
-=> main:11 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but a value outside of functions cannot (catch the failure with `try`, or make `i` a function without parameters: `fn i() -> i32 does Fail[Problem]`)
-=> main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm should not (catch the failure with `try`)
+=> main:10 error[TYP-15] `check(1)`: `E` of this `Result` should be `String`, but is `Problem` {expected `Result[i32, String]`, actual `Result[i32, Problem]`} [line 10: the type of the result]
+=> main:11 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but a value outside of functions cannot (leave out `?`, and look at the `Result` of the call, or make `i` a function without parameters: `fn i() -> i32 does Fail[Problem]`)
+=> main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm should not (leave out `?`, and look at the `Result` of the call)
 => main:13 error[EFF-06] `Fail.raise(Problem.Empty)`: this can fail with `Problem`, but the type of `k` does not say so (write `does Fail[Problem]` after the type of the result)
 => main:14 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:14 error[TYP-15] `try check(1)`: this should be `i32`, but is `Result[i32, Problem]` (this may be an error: `?` after it gives the value or fails, and `match` looks at both cases) [line 14: because of this type]
+=> main:14 error[EFF-19] `check(1)`: `check` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `Problem`) (hint: write `?` after it to pass the failure on)
 
 fn run(f: fn() -> i32) -> i32 { f() }
 fn fails() -> i32 does Fail[String] { Fail.raise("no") }
 fn a() -> i32 { run(fails) }
-fn b() -> i32 { run(fn() fails()) }
-fn c() -> i32 { run(fn() -> i32 { fails() }) }
+fn b() -> i32 { run(fn() fails()?) }
+fn c() -> i32 { run(fn() -> i32 { fails()? }) }
 fn d[E](f: fn() -> i32 does E) -> i32 { f() }
 fn e[E](f: fn() -> i32 does E) -> i32 does Fail[String] { f() }
-fn f[E](f: fn() -> i32 does E) -> Result[i32, String] does E { try f() }
+fn f[E](f: fn() -> i32 does E) -> Result[i32, String] does E { f() }
 fn g() -> fn() -> i32 { fails }
 => main:3 error[TYP-15] `fails`: `f` of `run` can fail with `String`, which is not allowed here {expected `fn() -> i32`, actual `fn() -> i32 does Fail[String]`}
-=> main:4 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (catch the failure with `try`)
-=> main:5 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (catch the failure with `try`)
+=> main:4 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (leave out `?`, and look at the `Result` of the call)
+=> main:5 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (leave out `?`, and look at the `Result` of the call)
 => main:6 error[EFF-06] `f()`: `f` can have any effect of `E`, but the type of `d` does not say so (write `does E` after the type of the result)
 => main:7 error[EFF-06] `f()`: `f` can have any effect of `E`, but the type of `e` does not say so (add `E` to the effects of `e`)
-=> main:8 error[EFF-19] `try f()`: nothing here can fail with `String` (remove `try`, or write code that can fail with `String`)
+=> main:8 error[TYP-15] `f()`: this should be `Result[i32, String]`, but is `i32` (write `Ok(...)` around it) [line 8: the type of the result]
 => main:9 error[TYP-15] `fails`: this function can fail with `String`, which is not allowed here {expected `fn() -> i32`, actual `fn() -> i32 does Fail[String]`} [line 9: the type of the result]
 
 fn both(n: i32) -> i32 does Fail[i32], Fail[String] { if n == 0 { Fail.raise(1) } else { Fail.raise("a") } }
-fn a() -> Unit { let _ = try both(1) }
-fn b() -> Result[i32, i32] { try both(1) }
+fn a() -> Unit { let _ = both(1) }
+fn b() -> Result[i32, i32] { attempt { both(1)? }? }
 fn c() -> i32 does Fail[i32], Fail[i64] { Fail.raise(1) }
-=> main:2 error[EFF-19] `try both(1)`: this can fail with `i32` and with `String` (write down which one to catch, as in `let x: Result[i32, i32] = ...`)
-=> main:3 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `b` does not say so (catch the failure with `try` before the call, or write `does Fail[String]` after the type of the result to pass it on)
+=> main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, write `let found: Result[_, i32] = attempt { both(...)? }?`, which passes the other one on) (hint: write `?` after it to pass both on)
+=> main:3 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `b` does not say so (write `does Fail[String]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call) [line 3: this call passes it on]
 => main:4 error[EFF-03] `Fail.raise(1)`: it is not clear which of the effects of this function is meant
 
 fn a[E](x: E, f: fn() -> i32 does E) -> i32 { 1 }
@@ -65,10 +64,10 @@ fn d(job: Job[Fail[i32]]) -> Unit {}
 => main:3 error[EFF-02] `Fail[i32, i32]`: `Fail` needs the type of the error, as in `Fail[String]`
 
 fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
-  match try body() { Ok(value) => value, Err(_) => body() }
+  match body() { Ok(value) => value, Err(_) => body()? }
 }
-fn a() -> i32 { again { 4 } }
-fn b() -> i32 does Fail[String] { again { Fail.raise("no") } }
+fn a() -> i32 { again { 4 }? }
+fn b() -> i32 does Fail[String] { again { Fail.raise("no") }? }
 => main:4 error[EFF-06] `again { 4 }`: `again` passes on a failure, but the code that it gets here cannot fail (do the same without `again`, or give it code that can fail)
 
 effect Log { fn write(text: String) -> Unit }
@@ -91,19 +90,19 @@ fn with_name() -> Unit {
   act(2)
 }
 fn twice() -> Unit { Log.write("a"); Log.write("b") }
-fn failures() -> i32 { i32.parse("1") + i32.parse("2") }
+fn failures() -> i32 { i32.parse("1")? + i32.parse("2")? }
 fn several() -> Unit does Store {
   let _ = Store.load()
   each([1], fn(_) each([2], fn(n) { Log.write("${n}") }))
-  let _ = i32.parse("2")
+  let _ = i32.parse("2")?
 }
-fn caught() -> Unit { each([1], fn(_) { let _ = try i32.parse("1"); Log.write("a") }) }
+fn caught() -> Unit { each([1], fn(_) { let _ = i32.parse("1"); Log.write("a") }) }
 test "not here" { each([1], fn(n) Log.write("${n}")) }
 => main:4 error[EFF-06] `Log.write("${m}")`: `write` can use the effect `Log`, but the type of `inner` does not say so (write `does Log` after the type of the result) [line 4: this call passes it on]
 => main:5 error[EFF-06] `Log.write`: `write` can use the effect `Log`, but the type of `named` does not say so (write `does Log` after the type of the result) [line 5: this call passes it on]
 => main:7 error[EFF-06] `Log.write("${n}")`: `write` can use the effect `Log`, but the type of `with_name` does not say so (write `does Log` after the type of the result) [line 8: this call passes it on]
 => main:11 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the type of `twice` does not say so (write `does Log` after the type of the result)
-=> main:12 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `failures` does not say so (catch the failure with `try` before the call, or write `does Fail[ParseError]` after the type of the result to pass it on) [line 12: `parse` can fail with `ParseError`]
-=> main:15 error[EFF-06] `Log.write("${n}")`: `several` has the effects `Log` and `Fail[ParseError]`, but its type does not say so {expected `does Store`, actual `does Store, Log, Fail[ParseError]`} (write `does Store, Log, Fail[ParseError]` after the type of the result, or catch a failure with `try` before its call) [line 15: `write` can use the effect `Log`] [line 16: `parse` can fail with `ParseError`] [line 15: this call passes it on]
+=> main:12 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `failures` does not say so (write `does Fail[ParseError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call) [line 12: `parse` can fail with `ParseError`]
+=> main:15 error[EFF-06] `Log.write("${n}")`: `several` has the effects `Log` and `Fail[ParseError]`, but its type does not say so {expected `does Store`, actual `does Store, Log, Fail[ParseError]`} (write `does Store, Log, Fail[ParseError]` after the type of the result; for a failure, you can also leave out `?`, and look at the `Result` of the call) [line 15: `write` can use the effect `Log`] [line 16: `parse` can fail with `ParseError`] [line 15: this call passes it on]
 => main:18 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the type of `caught` does not say so (write `does Log` after the type of the result) [line 18: this call passes it on]
 => main:19 error[MOD-23] `Log.write("${n}")`: `write` can use the effect `Log`, but this test does not handle it (handle the effect with `handle`) [line 19: this call passes it on]
