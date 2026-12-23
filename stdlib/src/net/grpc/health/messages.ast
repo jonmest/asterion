@@ -1,15 +1,16 @@
-/// Says whether the services of a server work, to whoever starts it or sends calls to it, such
-/// as Kubernetes. `added` does it with one line.
-/// `cargo xtask codegen` makes its first part from the `.proto` files in
+/// The service with which others ask whether a server works.
+/// `cargo xtask codegen` makes this module from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
 import std/async with Async
-import std/clock with Duration
-import std/grpc
-import std/proto
+import std/encoding/proto
+import std/encoding/proto/coding
+import std/json
+import std/net/grpc
+import std/net/grpc/calling
 
 /// Asks about a service.
-pub type HealthCheckRequest = {
+pub(pkg) type HealthCheckRequest = {
   /// The whole name of the service, or nothing for the server as a whole.
   service: String,
   /// The fields that the program does not know.
@@ -17,27 +18,27 @@ pub type HealthCheckRequest = {
 } deriving (Eq, Debug)
 
 /// Whether a service works.
-pub type HealthCheckResponse = {
+pub(pkg) type HealthCheckResponse = {
   status: HealthCheckResponseServingStatus,
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
 
 /// Asks about all services.
-pub type HealthListRequest = {
+pub(pkg) type HealthListRequest = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
 
 /// Whether each service works, by its name.
-pub type HealthListResponse = {
+pub(pkg) type HealthListResponse = {
   statuses: Map[String, HealthCheckResponse],
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
 
 /// Whether a service works.
-pub type HealthCheckResponseServingStatus =
+pub(pkg) type HealthCheckResponseServingStatus =
   | Unknown
   | Serving
   | NotServing
@@ -48,54 +49,54 @@ pub type HealthCheckResponseServingStatus =
   deriving (Eq, Debug)
 
 /// Says whether the services of a server work.
-pub effect Health {
+pub(pkg) effect Health {
   /// Whether a service works now.
   fn check(request: HealthCheckRequest) -> HealthCheckResponse does Fail[grpc.Status]
   /// All services that the server knows about.
   fn list(request: HealthListRequest) -> HealthListResponse does Fail[grpc.Status]
   /// The same, and then each change.
-  fn watch(request: HealthCheckRequest) -> grpc.Stream[HealthCheckResponse] does Fail[grpc.Status]
+  fn watch(request: HealthCheckRequest) -> grpc.MessageStream[HealthCheckResponse]
 }
 
 /// Runs `body` with each operation of `Health` sent to the server at `target`.
-pub fn health_at[T, E](
+pub(pkg) fn health_at[T, E](
   target: grpc.Target,
   body: fn() -> T does (Health, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Health.check(request) => resume(grpc.ask(target, "/grpc.health.v1.Health/Check", request))
-    Health.list(request) => resume(grpc.ask(target, "/grpc.health.v1.Health/List", request))
+    Health.check(request) => resume(calling.ask(target, "/grpc.health.v1.Health/Check", request))
+    Health.list(request) => resume(calling.ask(target, "/grpc.health.v1.Health/List", request))
     Health.watch(request) =>
-      resume(grpc.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
+      resume(calling.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
   }
 }
 
 /// The service `Health` for `grpc.serve`. `code` is the handler of `Health` that answers, and
 /// is around each call.
-pub fn health_service[E](
-  code: kept fn(fn() -> grpc.Answered does (Health, Async)) -> grpc.Answered does (
-    grpc.Caller,
+pub(pkg) fn health_service[E](
+  code: kept fn(fn() -> calling.Answered does (Health, Async)) -> calling.Answered does (
+    grpc.GrpcCaller,
     Async,
     E,
   ),
 ) -> grpc.Service[E] {
-  grpc.service(
+  calling.service(
     "grpc.health.v1.Health",
     health_file,
     fn(call) code(fn() {
       match call.method() {
         "Check" => call.answer(fn(request) Health.check(request)?)
         "List" => call.answer(fn(request) Health.list(request)?)
-        "Watch" => call.answer_with_many(fn(request) Health.watch(request)?)
+        "Watch" => call.answer_with_many(fn(request) Health.watch(request))
         _ => call.answer_unknown()
       }
     }),
   )
 }
 
-impl proto.Message for HealthCheckRequest {
+impl proto.ProtoMessage for HealthCheckRequest {
   fn full_name() -> String { "grpc.health.v1.HealthCheckRequest" }
-  fn file() -> proto.File { health_file }
+  fn file() -> coding.File { health_file }
 
   fn empty() -> HealthCheckRequest {
     HealthCheckRequest {
@@ -104,21 +105,21 @@ impl proto.Message for HealthCheckRequest {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields([proto.one(1, proto.string, self.service)], self.unknown)
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.string, self.service)], self.unknown)
   }
 
-  fn from_fields(read: proto.Fields) -> HealthCheckRequest does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> HealthCheckRequest does Fail[json.DecodeError] {
     HealthCheckRequest {
-      service: read.read_one(1, proto.string)?,
+      service: read.read_one(1, coding.string)?,
       unknown: read.read_unknown([1]),
     }
   }
 }
 
-impl proto.Message for HealthCheckResponse {
+impl proto.ProtoMessage for HealthCheckResponse {
   fn full_name() -> String { "grpc.health.v1.HealthCheckResponse" }
-  fn file() -> proto.File { health_file }
+  fn file() -> coding.File { health_file }
 
   fn empty() -> HealthCheckResponse {
     HealthCheckResponse {
@@ -127,38 +128,38 @@ impl proto.Message for HealthCheckResponse {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields([proto.one(1, proto.enumeration(), self.status)], self.unknown)
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.enumeration(), self.status)], self.unknown)
   }
 
-  fn from_fields(read: proto.Fields) -> HealthCheckResponse does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> HealthCheckResponse does Fail[json.DecodeError] {
     HealthCheckResponse {
-      status: read.read_one(1, proto.enumeration())?,
+      status: read.read_one(1, coding.enumeration())?,
       unknown: read.read_unknown([1]),
     }
   }
 }
 
-impl proto.Message for HealthListRequest {
+impl proto.ProtoMessage for HealthListRequest {
   fn full_name() -> String { "grpc.health.v1.HealthListRequest" }
-  fn file() -> proto.File { health_file }
+  fn file() -> coding.File { health_file }
 
   fn empty() -> HealthListRequest {
     HealthListRequest { unknown: proto.no_unknown() }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields([], self.unknown)
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([], self.unknown)
   }
 
-  fn from_fields(read: proto.Fields) -> HealthListRequest does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> HealthListRequest does Fail[json.DecodeError] {
     HealthListRequest { unknown: read.read_unknown([]) }
   }
 }
 
-impl proto.Message for HealthListResponse {
+impl proto.ProtoMessage for HealthListResponse {
   fn full_name() -> String { "grpc.health.v1.HealthListResponse" }
-  fn file() -> proto.File { health_file }
+  fn file() -> coding.File { health_file }
 
   fn empty() -> HealthListResponse {
     HealthListResponse {
@@ -167,16 +168,16 @@ impl proto.Message for HealthListResponse {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [proto.map(1, proto.string, proto.message(), self.statuses)],
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.map(1, coding.string, coding.message(), self.statuses)],
       self.unknown,
     )
   }
 
-  fn from_fields(read: proto.Fields) -> HealthListResponse does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> HealthListResponse does Fail[json.DecodeError] {
     HealthListResponse {
-      statuses: read.read_map(1, proto.string, proto.message())?,
+      statuses: read.read_map(1, coding.string, coding.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -205,71 +206,7 @@ impl proto.Enumeration for HealthCheckResponseServingStatus {
 }
 
 /// What `grpc/health/v1/health.proto` says, for JSON and for tools.
-pub let health_file: proto.File = proto.file(
+pub(pkg) let health_file: coding.File = coding.file(
   "ChtncnBjL2hlYWx0aC92MS9oZWFsdGgucHJvdG8SDmdycGMuaGVhbHRoLnYxIi4KEkhlYWx0aENoZWNrUmVxdWVzdBIYCgdzZXJ2aWNlGAEgASgJUgdzZXJ2aWNlIrEBChNIZWFsdGhDaGVja1Jlc3BvbnNlEkkKBnN0YXR1cxgBIAEoDjIxLmdycGMuaGVhbHRoLnYxLkhlYWx0aENoZWNrUmVzcG9uc2UuU2VydmluZ1N0YXR1c1IGc3RhdHVzIk8KDVNlcnZpbmdTdGF0dXMSCwoHVU5LTk9XThAAEgsKB1NFUlZJTkcQARIPCgtOT1RfU0VSVklORxACEhMKD1NFUlZJQ0VfVU5LTk9XThADIhMKEUhlYWx0aExpc3RSZXF1ZXN0IsQBChJIZWFsdGhMaXN0UmVzcG9uc2USTAoIc3RhdHVzZXMYASADKAsyMC5ncnBjLmhlYWx0aC52MS5IZWFsdGhMaXN0UmVzcG9uc2UuU3RhdHVzZXNFbnRyeVIIc3RhdHVzZXMaYAoNU3RhdHVzZXNFbnRyeRIQCgNrZXkYASABKAlSA2tleRI5CgV2YWx1ZRgCIAEoCzIjLmdycGMuaGVhbHRoLnYxLkhlYWx0aENoZWNrUmVzcG9uc2VSBXZhbHVlOgI4ATL9AQoGSGVhbHRoElAKBUNoZWNrEiIuZ3JwYy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXF1ZXN0GiMuZ3JwYy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXNwb25zZRJNCgRMaXN0EiEuZ3JwYy5oZWFsdGgudjEuSGVhbHRoTGlzdFJlcXVlc3QaIi5ncnBjLmhlYWx0aC52MS5IZWFsdGhMaXN0UmVzcG9uc2USUgoFV2F0Y2gSIi5ncnBjLmhlYWx0aC52MS5IZWFsdGhDaGVja1JlcXVlc3QaIy5ncnBjLmhlYWx0aC52MS5IZWFsdGhDaGVja1Jlc3BvbnNlMAFiBnByb3RvMw==",
   [],
 )
-
-// From here on, a person wrote this module.
-
-/// The services with one more, which says that each of them works as long as the server runs.
-pub fn added[E](services: Array[grpc.Service[E]]) -> Array[grpc.Service[E]] {
-  added_with(services, fn(_: String) true)
-}
-
-/// How often the health of a service is asked for while somebody watches it.
-fn pause() -> Duration { Duration.seconds(5) }
-
-/// The services with one more, which says whether each of them works as `is_well` says for its whole
-/// name. The name of the server as a whole is empty.
-pub fn added_with[E](
-  services: Array[grpc.Service[E]],
-  is_well: kept fn(String) -> Bool does (Async, E),
-) -> Array[grpc.Service[E]] {
-  let names = [""].concat(services.map(fn(service) service.service_name()))
-  services.push(health_service(fn(body) answering(names, is_well, body)))
-}
-
-fn answering[E](
-  names: Array[String],
-  is_well: kept fn(String) -> Bool does (Async, E),
-  body: fn() -> grpc.Answered does (Health, Async),
-) -> grpc.Answered does Async, E {
-  let answer = fn(name: String) {
-    let status = if !names.contains(name) {
-      HealthCheckResponseServingStatus.ServiceUnknown
-    } else if is_well(name) {
-      HealthCheckResponseServingStatus.Serving
-    } else {
-      HealthCheckResponseServingStatus.NotServing
-    }
-    { HealthCheckResponse.empty() with status: status }
-  }
-
-  with scope = async.scope
-  handle body() {
-    Health.check(request) => resume(if names.contains(request.service) {
-      Ok(answer(request.service))
-    } else {
-      Err(grpc.status(NotFound, "the server has no service `${request.service}`"))
-    })
-
-    Health.list(_) => {
-      let statuses = Map.from_array(names.map(fn(name) (name, answer(name))))
-      resume(Ok({ HealthListResponse.empty() with statuses: statuses }))
-    }
-
-    Health.watch(request) => resume(Ok(grpc.stream(scope, fn(out) {
-      let mut last = answer(request.service)
-      out.send(last)?
-      while true {
-        Async.sleep(pause())
-        let now = answer(request.service)
-        if now != last {
-          last = now
-          out.send(now)?
-        }
-      }
-    })))
-  }
-}

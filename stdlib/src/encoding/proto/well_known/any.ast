@@ -1,0 +1,30 @@
+/// Messages of any type in an `Any`.
+
+import std/encoding/proto/message as messages with ProtoMessage
+import std/encoding/proto/well_known/messages as generated with Any
+import std/json with DecodeError
+
+/// A message with the name of its type.
+/// also: pack
+pub(pkg) fn to_any[T: ProtoMessage](message: T) -> Any {
+  { Any.empty() with
+    type_url: "type.googleapis.com/${T.full_name()}",
+    value: messages.encode(message),
+  }
+}
+
+/// The message inside, as in `let paid: Option[Paid] = event.from_any()?`. `None` if it is one of
+/// another type.
+/// also: unpack, unmarshal
+pub(pkg) fn from_any[T: ProtoMessage](any: local Any) -> Option[T] does Fail[DecodeError] {
+  if type_name(any) == T.full_name() {
+    Some(messages.decode(any.value)?)
+  } else {
+    None
+  }
+}
+
+/// The whole name of the type of the message inside, such as `shop.v1.Paid`.
+pub(pkg) fn type_name(any: local Any) -> String {
+  any.type_url.split("/").last().unwrap_or("")
+}

@@ -1,0 +1,188 @@
+/// How a call of gRPC fails: the types `Code` and `Status` of `std/net/grpc`.
+
+import std/crypto/encoding
+import std/encoding/proto with ProtoMessage
+import std/encoding/proto/well_known with Any
+import std/http with Header
+import std/net/grpc/inner/rpc_status
+
+/// Why a call failed, as all programs with gRPC say it.
+pub(pkg) type Code =
+  /// Who asked does not want the answer any more.
+  | Cancelled
+
+  /// Nothing more is known, as when a server does not say.
+  | Unknown
+
+  /// The request is wrong, whatever the server has.
+  | InvalidArgument
+
+  /// The time for the call was up before the answer.
+  | DeadlineExceeded
+  | NotFound
+  | AlreadyExists
+
+  /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
+  | PermissionDenied
+
+  /// A limit was reached, or the server has no more room.
+  | ResourceExhausted
+
+  /// What the server has is not in the state for this, as a folder that is not empty.
+  | FailedPrecondition
+
+  /// Another call came in between. Trying all of it again can work.
+  | Aborted
+
+  /// The request goes past the end of something.
+  | OutOfRange
+
+  /// The server does not have this method.
+  | Unimplemented
+
+  /// Something broke that should not.
+  | Internal
+
+  /// The server cannot be reached, or does not take calls now. Trying again can work.
+  | Unavailable
+
+  /// Something was lost for good.
+  | DataLoss
+
+  /// It is not known who calls.
+  | Unauthenticated
+  deriving (Eq, Debug)
+
+/// The codes with the names that they have in all languages. The first one has the number 1.
+let codes: Array[(Code, String)] = [
+  (Cancelled, "CANCELLED"),
+  (Unknown, "UNKNOWN"),
+  (InvalidArgument, "INVALID_ARGUMENT"),
+  (DeadlineExceeded, "DEADLINE_EXCEEDED"),
+  (NotFound, "NOT_FOUND"),
+  (AlreadyExists, "ALREADY_EXISTS"),
+  (PermissionDenied, "PERMISSION_DENIED"),
+  (ResourceExhausted, "RESOURCE_EXHAUSTED"),
+  (FailedPrecondition, "FAILED_PRECONDITION"),
+  (Aborted, "ABORTED"),
+  (OutOfRange, "OUT_OF_RANGE"),
+  (Unimplemented, "UNIMPLEMENTED"),
+  (Internal, "INTERNAL"),
+  (Unavailable, "UNAVAILABLE"),
+  (DataLoss, "DATA_LOSS"),
+  (Unauthenticated, "UNAUTHENTICATED"),
+]
+
+/// The name of the code in all languages, such as `NOT_FOUND`.
+impl Display for Code {
+  fn display(self) -> String {
+    codes
+      .find(fn(known) known.0 == self)
+      .map(fn(known) known.1)
+      .unwrap_or("UNKNOWN")
+  }
+}
+
+/// The number of a code. A call that worked has the number 0, which is no code.
+pub(pkg) fn number(code: Code) -> u32 {
+  let place = codes.position(fn(known) known.0 == code).unwrap_or(1)
+  place.to_u32() + 1
+}
+
+/// The code with a number. One that is not known is `Unknown`.
+fn code_of(number: u32) -> Code {
+  match number.to_usize().try_sub(1) {
+    Some(place) => codes.get(place).map(fn(known) known.0).unwrap_or(Unknown)
+    None => Unknown
+  }
+}
+
+/// How a call failed.
+/// also: StatusError, RpcError, StatusRuntimeException
+pub(pkg) type Status = {
+  code: Code,
+
+  /// Why, for people who work with the programs. It can be shown to everyone who calls.
+  message: String,
+
+  /// Why, for programs. `with_detail` adds one, and `detail` finds one.
+  details: Array[Any],
+
+  /// More that the server sent at the end, as names and values.
+  trailers: Array[Header],
+
+  /// Whether making the call again does no more than making it once, because no server began it: there
+  /// was no connection, or the server refused the call before that.
+  repeatable: Bool,
+} deriving (Eq, Debug)
+
+/// Such as `there is no order 7 (NOT_FOUND)`.
+impl Display for Status {
+  fn display(self) -> String {
+    if self.message.is_empty() {
+      "${self.code}"
+    } else {
+      "${self.message} (${self.code})"
+    }
+  }
+}
+
+/// The failure of a call, as in `Fail.raise(Status.new(NotFound, "there is no order 7"))`.
+pub fn new(code: Code, message: String) -> Status {
+  Status { code, message, details: [], trailers: [], repeatable: false }
+}
+
+/// The status with one more detail for programs: a message of your own, or one of those that all
+/// languages have, such as `BadRequest`, which are in the package `grpc_extras`.
+pub fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status {
+  { status with details: status.details.push(well_known.to_any(detail)) }
+}
+
+/// The first detail of a type, as in `let wrong: Option[BadRequest] = status.detail()`.
+pub fn detail[T: ProtoMessage](status: Status) -> Option[T] {
+  status.details.find_map(fn(any) any.from_any().ok().unwrap_or(None))
+}
+
+/// The name of the header with the details.
+fn details_header() -> String { "grpc-status-details-bin" }
+
+/// The status in the end of a call, whose number is not 0.
+pub(pkg) fn received(number: u32, message: String, trailers: Array[Header]) -> Status {
+  let is_details = fn(header: Header) header.name == details_header()
+  let details = trailers
+    .find(is_details)
+    .and_then(fn(header) binary(header.value))
+    .and_then(fn(bytes) {
+      let whole: Option[rpc_status.Status] = proto.decode(bytes).ok()
+      whole
+    })
+    .map(fn(whole) whole.details)
+
+  { new(code_of(number), message) with
+    details: details.unwrap_or([]),
+    trailers: trailers.filter(fn(header) !is_details(header)),
+  }
+}
+
+/// The bytes in the value of a header whose name ends in `-bin`, which others write without `=`.
+fn binary(value: String) -> Option[Array[u8]] {
+  let first = value.split(",").first().unwrap_or("").trim()
+  let missing = (4 - first.byte_len() % 4) % 4
+  encoding.from_base64(if first.ends_with("=") {
+    first
+  } else {
+    "${first}${"=".repeat(missing)}"
+  })
+}
+
+/// The headers at the end of a call that failed.
+pub(pkg) fn sent(status: Status) -> Array[Header] {
+  if status.details.is_empty() { return status.trailers }
+  let whole = { rpc_status.Status.empty() with
+    code: number(status.code).to_i32(),
+    message: status.message,
+    details: status.details,
+  }
+  let value = encoding.base64(proto.encode(whole))
+  status.trailers.push(Header { name: details_header(), value })
+}

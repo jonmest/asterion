@@ -140,6 +140,7 @@ impl Region<'_> {
             BuiltIn::ArraySortBy
                 | BuiltIn::Async(_)
                 | BuiltIn::HttpCallHandler
+                | BuiltIn::GrpcCallHandler
                 | BuiltIn::CatchPanic
         );
         match self.changers {

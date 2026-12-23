@@ -1,0 +1,45 @@
+# 0089 — Messages and Calls in the New Library
+
+**Date:** 2026-12-23
+
+**Status:** Accepted.
+
+## Context
+`0054-protocol-buffers-and-grpc.md` says why Protocol Buffers and gRPC look as they do: only `.proto` files say what messages are, the modules are kept in the repository, and a service is an effect. That stays. When the library was written anew, these modules had 45 and 123 public names, of which a person needs about 10 and 25, a stream of their own beside that of the library, no way to read what a newer service sends as JSON, and a server that ended calls in the middle at each deploy.
+
+## Choice
+### Protocol Buffers
+- **`std/encoding/proto` is what people call, and `std/encoding/proto/coding` what made code calls.** The trait is called `ProtoMessage`, because a type of the program is often called `Message`.
+- **Writing JSON can fail.** The standard has no JSON for a time after the year 9999, and for others. Until now such a message was written as JSON that no other library reads. A failure names the field. Leaving the value out, or a panic, would hide where it came from: such values come from others.
+- **An `Any` whose type is not known has no JSON**, as in the libraries of others. It was written with its bytes in base64, which nobody else reads. `types: [orders_file]` names files whose messages can be in it.
+- **`ignore_unknown` is off unless it is asked for,** as in the standard: a name that is written wrong should be found. Services that answer others need it, and say so.
+- **A new row of masks for records with more than 64 fields** (`asterion-abi`). An object has one word whose bits say which fields hold objects. Those with more fields have further words after the last field. The other way was a layout of its own for large objects, whose every use would have needed a second path. Small objects are as before.
+
+### gRPC
+- **`MessageStream[T]` is the `Stream` of the library.** `for order in Orders.watch(request)? { .. }` reads it, and `map`, `take`, and the others work.
+- **An operation that gives a stream does not fail itself.** With a failure of the operation and one of the stream, each use had two `?`. So the first message, or the end, tells what went wrong, as everywhere in the library. `grpc.failed(status)` is such a stream.
+- **`grpc.messages(scope, stream)`** is for a stream that needs more effects than a call has, such as `Database`. The type of an operation cannot have the effects of whoever handles it, because the caller sees the same type. A task of the scope has them.
+- **The settings are parameters**, of `Target.new` and of `serve`. A `Target` shows only its URL in a log, because headers hold tokens.
+- **A panic ends its call, and the system can ask a server to stop,** in the same way as for web servers (`0068-a-panic-in-a-request.md`). This was missing because the border of a request was a part of `std/http`. It is one function of the runtime library now, which both use.
+- **A client asks every five minutes whether a server is there,** and not each minute. The libraries for Go, Java, and C++ count more than two questions within five minutes, while they send nothing, as an attack, and end the connection with all of its calls. So a stream on which nothing happened for some minutes would have broken.
+- **After a call without any answer in its time, the next ones go on a new connection.** A machine that is switched off does not say so, and TCP notices it after about a quarter of an hour. All calls to it would have run out of time until then.
+- **A server refuses a call that is too many with `REFUSED_STREAM`** and not with a status. HTTP/2 says that nothing of such a call was done, so every client can make it again.
+
+### What left the library
+`ErrorInfo`, `BadRequest`, and the others of `google/rpc/error_details.proto`, and reflection, are the package `grpc_extras` in `packages/`. They are almost only made code, a package can do them as well, and few services need them. It is built as a stranger would build it, so it says what is missing:
+- `asterion proto` can make modules whose declarations are for the package only (`internal = true`), because an index cannot pass on what is public already.
+- `coding.File` has `declares`, `path`, `description`, and `imports`, and `calling` has `service_name` and `service_file`.
+
+A `.proto` file that imports `google/rpc/status.proto` or `error_details.proto` needs a copy of these files, as with `protoc`. The compiler brings only those of `google/protobuf`.
+
+## Costs
+- Whoever writes JSON of a message has a `?` more.
+- `asterion proto` has to be run again for each package with `.proto` files. Handlers of operations with streams change: `resume(stream)` in place of `resume(Ok(stream))`.
+- In a clause, a stream that needs effects has `grpc.messages(scope, ..)` around it, which was `grpc.stream(scope, fn(out) ..)`.
+
+## Speed
+An order with five items is written and read as fast as before. A message with many parts is much faster: writing 8000 items took 20 seconds and takes 40 milliseconds, because each byte copied all bytes before it. Reading a message that comes in many parts was as slow, and somebody else decides about those.
+
+## Reconsider if
+- `async.retry` around a call should wait as long as a `RetryInfo` says for more than one service: then `retry_after` could be read from the header `grpc-retry-pushback-ms` as well.
+- Many programs write a message only to change one field. An index of the fields in the bytes would then be faster than reading all of them.

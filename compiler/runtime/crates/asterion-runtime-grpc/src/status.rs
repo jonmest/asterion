@@ -10,6 +10,8 @@ pub(crate) struct Status {
     pub(crate) message: String,
     /// The headers at the end, without those that say the status.
     pub(crate) trailers: HeaderMap,
+    /// Whether the server did not begin the call, so that making it again does no more than making it once.
+    pub(crate) repeatable: bool,
 }
 
 pub(crate) const CANCELLED: u32 = 1;
@@ -33,6 +35,15 @@ impl Status {
             code,
             message: message.into(),
             trailers: HeaderMap::new(),
+            repeatable: false,
+        }
+    }
+
+    /// The status of a call that no server began.
+    pub(crate) fn never_begun(self) -> Status {
+        Status {
+            repeatable: true,
+            ..self
         }
     }
 
@@ -53,10 +64,14 @@ impl Status {
             Some(h2::Reason::ENHANCE_YOUR_CALM) => RESOURCE_EXHAUSTED,
             Some(h2::Reason::INADEQUATE_SECURITY) => PERMISSION_DENIED,
             Some(reason) if reason != h2::Reason::REFUSED_STREAM && !error.is_go_away() => INTERNAL,
-            // Nothing was done, or the connection broke: another try may work.
+            // The connection broke, or the server did not begin the call, which it says with this reason.
             Some(_) | None => UNAVAILABLE,
         };
-        Status::new(code, format!("the call broke off: {error}"))
+        if error.is_reset() && error.reason() == Some(h2::Reason::REFUSED_STREAM) {
+            Status::new(code, "the server takes no more calls now").never_begun()
+        } else {
+            Status::new(code, format!("the call broke off: {error}"))
+        }
     }
 
     /// The status that the last headers of a call say. Without one, `http` stands for it, which is
@@ -66,11 +81,16 @@ impl Status {
         let code = code.and_then(|code| code.to_str().ok()?.parse().ok());
         let message = trailers.remove(MESSAGE);
         let message = message.map(|message| unescaped(message.as_bytes()));
+        // An answer without a message has only one group of headers, and these say nothing of its end.
+        for name in ["content-type", "grpc-accept-encoding", "grpc-encoding"] {
+            trailers.remove(name);
+        }
         match code {
             Some(code) => Status {
                 code,
                 message: message.unwrap_or_default(),
                 trailers,
+                repeatable: false,
             },
             None => Status {
                 trailers,
@@ -94,7 +114,12 @@ impl Status {
         } else {
             format!("the server answered with the status {http} of HTTP")
         };
-        Status::new(code, message)
+        let status = Status::new(code, message);
+        if http == StatusCode::TOO_MANY_REQUESTS {
+            status.never_begun()
+        } else {
+            status
+        }
     }
 }
 
@@ -154,9 +179,13 @@ mod tests {
         assert_eq!(code(StatusCode::OK), 2);
         assert_eq!(code(StatusCode::NOT_FOUND), 12);
         assert_eq!(code(StatusCode::BAD_GATEWAY), 14);
+        let repeatable = |http| Status::of_trailers(HeaderMap::new(), http).repeatable;
+        assert!(repeatable(StatusCode::TOO_MANY_REQUESTS));
+        assert!(!repeatable(StatusCode::BAD_GATEWAY));
         let mut said = HeaderMap::new();
         said.insert("grpc-status", HeaderValue::from_static("5"));
         said.insert("grpc-message", HeaderValue::from_static("no%20order"));
+        said.insert("content-type", HeaderValue::from_static("application/grpc"));
         said.insert("x-more", HeaderValue::from_static("1"));
         let status = Status::of_trailers(said, StatusCode::OK);
         assert_eq!((status.code, status.message.as_str()), (5, "no order"));

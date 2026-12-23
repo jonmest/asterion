@@ -97,7 +97,7 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
                 };
                 return Ok(Call::new(Coming::Asked(answer, asked.most), sender, around));
             }
-            Err(error) if tries > 2 => return Err(Status::of_h2(&error)),
+            Err(error) if tries > 2 => return Err(Status::of_h2(&error).never_begun()),
             Err(_) => {}
         }
     }
@@ -138,7 +138,7 @@ fn request(asked: &Asked, deadline: Option<Instant>) -> Result<Request<()>, Stat
 /// be, the call waits in `h2` until another one of its connection ends.
 async fn connection(kept: &Kept, address: &Address) -> Result<Connection, Status> {
     let mut connections = kept.lock().await;
-    connections.retain_mut(|connection| !connection.is_closed());
+    connections.retain_mut(|connection| !connection.is_closed() && !connection.open.is_doubted());
     let most_room = connections
         .iter()
         .max_by_key(|connection| connection.room());
@@ -167,7 +167,7 @@ impl Connection {
 
 /// Connects to a server. The connection runs on the threads of the reactor.
 async fn connect(address: &Address) -> Result<Connection, Status> {
-    let unavailable = |text: String| Status::new(status::UNAVAILABLE, text);
+    let unavailable = |text: String| Status::new(status::UNAVAILABLE, text).never_begun();
     let connecting = async {
         let stream = address.connect().await;
         let stream = stream.map_err(|problem| unavailable(problem.to_string()))?;
@@ -188,7 +188,7 @@ async fn connect(address: &Address) -> Result<Connection, Status> {
     let of_connection = open.clone();
     drop(reactor::tokio().spawn(async move {
         let over = async {
-            alive::over(pings, &of_connection).await;
+            alive::over(pings, &of_connection, alive::OF_A_CLIENT).await;
         };
         drop(race::unless(connection, over).await);
     }));

@@ -165,7 +165,7 @@ pub enum Panics {
     EndProgram,
     /// A call of `catch_panic`, which runs no deferred code (MOD-30).
     EndCatch,
-    /// A request that the program answers, whose deferred code runs (PRG-100). The lowering made the
+    /// A request or a call of gRPC that the program answers, whose deferred code runs (PRG-100). The lowering made the
     /// ways out where there is some.
     EndRequest,
 }
@@ -179,7 +179,9 @@ pub fn panics(program: &Program) -> Panics {
     };
     if calls(RuntimeFunction::CatchPanic) {
         Panics::EndCatch
-    } else if program.tests.is_empty() && calls(RuntimeFunction::HttpCallHandler) {
+    } else if program.tests.is_empty()
+        && (calls(RuntimeFunction::HttpCallHandler) || calls(RuntimeFunction::GrpcCallHandler))
+    {
         Panics::EndRequest
     } else {
         Panics::EndProgram

@@ -45,8 +45,18 @@ pub(crate) extern "C" fn ast_grpc_head(link: u64) -> Pair {
     calls::head(link)
 }
 
-pub(crate) extern "C" fn ast_grpc_left(link: u64) -> Pair {
-    calls::left(link)
+pub(crate) extern "C" fn ast_grpc_call_handler(
+    link: u64,
+    method: u64,
+    handler: u64,
+    handlers: u64,
+) -> Pair {
+    calls::call_handler(link, method, handler, handlers)
+}
+
+/// Lets the calls that run end, when the program ends.
+pub(crate) fn finish_grpc() {
+    calls::finish();
 }
 
 pub(crate) extern "C" fn ast_grpc_stop(link: u64) {
@@ -106,9 +116,12 @@ mod calls {
         failure::panic(MISSING)
     }
 
-    pub(super) fn left(_: u64) -> Pair {
+    pub(super) fn call_handler(_: u64, _: u64, _: u64, _: u64) -> Pair {
         failure::panic(MISSING)
     }
+
+    /// A program without calls has none that run.
+    pub(super) fn finish() {}
 
     pub(super) fn trail(_: u64, _: u64) {
         failure::panic(MISSING);

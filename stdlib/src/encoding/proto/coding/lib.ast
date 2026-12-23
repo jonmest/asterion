@@ -1,0 +1,34 @@
+/// What the code that `asterion proto` writes calls: how each type of a `.proto` file goes into the
+/// fields of a message and comes back, and what the file says. Programs use `std/encoding/proto`.
+///
+/// ```ml
+/// import std/encoding/proto
+/// import std/encoding/proto/well_known with StringValue
+///
+/// fn main() {
+///   let name = { StringValue.empty() with value: "Ada" }
+///   print_line("${name.to_fields().len()} field in ${StringValue.file().path()}")
+///   print_line(proto.encode(name).debug())   // [10, 3, 65, 100, 97]
+/// }
+/// ```
+
+/// The fields of a message
+pub import std/encoding/proto/inner/wire with Field, Wire
+
+pub import std/encoding/proto/coding/fields with Fields
+
+/// The types of fields
+pub import std/encoding/proto/coding/kinds with
+  Kind, bool, bytes, double, enumeration, fixed32, fixed64, float, group, int32, int64, message,
+  sfixed32, sfixed64, sint32, sint64, string, uint32, uint64
+
+/// Writing
+pub import std/encoding/proto/coding/writing with
+  always, fields, map, one, optional, packed, repeated
+
+/// Reading
+pub import std/encoding/proto/coding/reading with
+  read_map, read_one, read_optional, read_repeated, read_required, read_unknown, read_which
+
+/// Files
+pub import std/encoding/proto/coding/file with File, file

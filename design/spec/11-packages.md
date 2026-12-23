@@ -63,10 +63,9 @@
     | `std/http/route` | `native` |
     | `std/http/static` | `native` |
     | `std/http/socket` | `native` |
-    | `std/grpc` | `native` |
-    | `std/grpc/health` | `native` |
-    | `std/grpc/link` | `native` |
-    | `std/grpc/reflection` | `native` |
+    | `std/net/grpc` | `native` |
+    | `std/net/grpc/calling` | `native` |
+    | `std/net/grpc/health` | `native` |
     | `std/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |

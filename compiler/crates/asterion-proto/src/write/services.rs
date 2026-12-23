@@ -14,9 +14,9 @@ struct Named<'file> {
     name: String,
     /// The name of its parameter.
     parameter: &'static str,
-    /// The function of `std/grpc` that asks.
+    /// The function of `std/net/grpc/calling` that asks.
     ask: &'static str,
-    /// The function of `std/grpc` that answers.
+    /// The function of `std/net/grpc/calling` that answers.
     answer: &'static str,
 }
 
@@ -59,8 +59,14 @@ impl Writer<'_> {
             let (name, parameter) = (&named.name, named.parameter);
             let request = self.side(&named.method.request);
             let answer = self.side(&named.method.answer);
+            // A stream says itself what goes wrong.
+            let fails = if named.method.answer.is_stream {
+                ""
+            } else {
+                " does Fail[grpc.Status]"
+            };
             self.line(&format!(
-                "  fn {name}({parameter}: {request}) -> {answer} does Fail[grpc.Status]"
+                "  fn {name}({parameter}: {request}) -> {answer}{fails}"
             ));
         }
         self.line("}");
@@ -69,7 +75,7 @@ impl Writer<'_> {
     fn side(&self, side: &Side) -> String {
         let name = self.type_name(&side.message);
         if side.is_stream {
-            format!("grpc.Stream[{name}]")
+            format!("grpc.MessageStream[{name}]")
         } else {
             name
         }
@@ -88,13 +94,13 @@ impl Writer<'_> {
                 ..
             } = named;
             let calls = if method.request.is_stream {
-                "scope, over, "
+                "scope, "
             } else {
                 ""
             };
             writeln!(
                 clauses,
-                "    {effect}.{name}({parameter}) => resume(grpc.{ask}({calls}target, \
+                "    {effect}.{name}({parameter}) => resume(calling.{ask}({calls}target, \
                  \"/{whole}/{}\", {parameter}))",
                 method.name
             )
@@ -103,7 +109,7 @@ impl Writer<'_> {
         // What sends the messages of a stream goes on beside the code that asked.
         let sends = methods.iter().any(|named| named.method.request.is_stream);
         let sending = if sends {
-            "  with scope, over = grpc.sending\n"
+            "  with scope = calling.sending\n"
         } else {
             ""
         };
@@ -131,8 +137,9 @@ impl Writer<'_> {
             } = named;
             writeln!(
                 arms,
-                "      \"{}\" => call.{answer}(fn({parameter}) {effect}.{name}({parameter})?)",
-                method.name
+                "      \"{}\" => call.{answer}(fn({parameter}) {effect}.{name}({parameter}){})",
+                method.name,
+                if method.answer.is_stream { "" } else { "?" }
             )
             .ok();
         }
@@ -140,9 +147,9 @@ impl Writer<'_> {
             self.out,
             "\n/// The service `{effect}` for `grpc.serve`. `code` is the handler of `{effect}` \
              that answers, and\n/// is around each call.\npub fn {name}_service[E](\n  code: kept \
-             fn(fn() -> grpc.Answered does ({effect}, Async)) -> grpc.Answered does (\n    \
-             grpc.Caller,\n    Async,\n    E,\n  ),\n) -> grpc.Service[E] {{\n  \
-             grpc.service(\"{whole}\", {}, fn(call) code(fn() {{\n    match call.method() \
+             fn(fn() -> calling.Answered does ({effect}, Async)) -> calling.Answered does (\n    \
+             grpc.GrpcCaller,\n    Async,\n    E,\n  ),\n) -> grpc.Service[E] {{\n  \
+             calling.service(\"{whole}\", {}, fn(call) code(fn() {{\n    match call.method() \
              {{\n{arms}      _ => call.answer_unknown()\n    }}\n  }}))\n}}",
             module::description_of(&file.path),
         )

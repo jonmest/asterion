@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::problem::{Problem, ProblemKind};
-use crate::read::tree::{Enum, Field, File, Kind, Label, Message, Presence, Side, Syntax};
+use crate::read::tree::{
+    Enum, Extension, Field, File, Kind, Label, Message, Presence, Side, Syntax,
+};
 use crate::{Load, library, read};
 
 /// Files with their paths as imports name them, and where each type is.
@@ -60,13 +62,12 @@ impl Files {
         let mut messages: Vec<&Message> = file.messages.iter().collect();
         while let Some(message) = messages.pop() {
             messages.extend(&message.messages);
-            names.extend(
-                message
-                    .fields
-                    .iter()
-                    .filter_map(|field| type_of(&field.kind)),
-            );
+            let added = message.extensions.iter().map(|extension| &extension.field);
+            let fields = message.fields.iter().chain(added);
+            names.extend(fields.filter_map(|field| type_of(&field.kind)));
         }
+        let added = file.extensions.iter().map(|extension| &extension.field);
+        names.extend(added.filter_map(|field| type_of(&field.kind)));
         let methods = file.services.iter().flat_map(|service| &service.methods);
         for method in methods {
             names.extend([
@@ -205,6 +206,7 @@ fn resolved(mut file: File, types: &BTreeMap<String, Found>) -> Result<File, Pro
         types,
     };
     let package = file.package.clone();
+    resolving.extensions(&mut file.extensions, &package);
     for message in &mut file.messages {
         let outer = within(&package, &message.name);
         resolving.message(message, &outer)?;
@@ -249,11 +251,23 @@ impl Resolving<'_> {
             }
             self.field(field, outer)?;
         }
+        self.extensions(&mut message.extensions, outer);
         for inside in &mut message.messages {
             let outer = within(outer, &inside.name);
             self.message(inside, &outer)?;
         }
         Ok(())
+    }
+
+    /// Leaves out the extensions of what is not known, which are most often options of other tools.
+    fn extensions(&self, extensions: &mut Vec<Extension>, outer: &str) {
+        extensions.retain_mut(|extension| {
+            let Ok((of, _)) = self.find(&extension.of, outer, extension.field.line) else {
+                return false;
+            };
+            extension.of = of;
+            self.field(&mut extension.field, outer).is_ok()
+        });
     }
 
     fn field(&self, field: &mut Field, outer: &str) -> Result<(), Problem> {

@@ -1,6 +1,7 @@
 //! Calls of gRPC (PRG-75): a program that is a server and its callers, over the network of this
 //! machine.
 
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -22,41 +23,62 @@ fn built(name: &str) -> PathBuf {
     folder.join("dist/calls")
 }
 
-/// What the program prints without arguments.
+/// An address of this machine whose port nobody uses.
+fn free_address() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().to_string()
+}
+
+/// What the program prints when it only gets an address.
 const CALLS: &str = "\
 hello
 100000
 no letters today: ☃ (FAILED_PRECONDITION)
-true
-again 0, again 1, again 2
+come back on Monday
+again 0
+again 1
+again 2
 3
 enough (ABORTED)
+the rest is gone (DATA_LOSS)
 re: one
 re: two
 true
 the time for the call is up (DEADLINE_EXCEEDED)
-the time for the call is up (DEADLINE_EXCEEDED)
-the call was ended (CANCELLED)
+true
+a stream 0
 a message has 203 bytes, and at most 100 are taken (RESOURCE_EXHAUSTED)
 100000
 the service has no method `Burn` (UNIMPLEMENTED)
 the server has no service `letters.v1.Bank` (UNIMPLEMENTED)
 x-seen: Ada
-Serving
+true true
 the server has no service `letters.v1.Bank` (NOT_FOUND)
+the service failed (INTERNAL)
+still here
 `a stream` ended
 `again` ended
+the burning letter is put away
+the caller of `a timeout` left
 the caller of `the limit of the target` left
-the caller of `within` left
 ";
 
-// [PRG-74], [PRG-75]
+// [PRG-74], [PRG-75], [PRG-237]
 #[test]
 fn a_server_and_its_callers_make_calls_of_all_kinds() {
-    let ran = Command::new(built("grpc_calls")).output().unwrap();
+    let ran = Command::new(built("grpc_calls"))
+        .arg(free_address())
+        .output()
+        .unwrap();
     let (output, errors) = proto::texts(&ran);
     assert_eq!(output, CALLS, "{errors}");
     assert!(ran.status.success(), "{errors}");
+    // The panic of a call is written with the method of the call.
+    let panic = "in the request /letters.v1.Post/Echo";
+    assert!(
+        errors.contains("the letter burns") && errors.contains(panic),
+        "{errors}"
+    );
 }
 
 // [PRG-75]
@@ -69,7 +91,7 @@ fn calls_with_tls_have_the_names_of_certificates() {
         .to_owned();
     let ran = Command::new(built("grpc_tls"))
         .env("SSL_CERT_FILE", format!("{certificates}/root.pem"))
-        .arg(&certificates)
+        .args([&free_address(), &certificates])
         .output()
         .unwrap();
     let (output, errors) = proto::texts(&ran);

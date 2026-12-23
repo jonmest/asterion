@@ -1,6 +1,5 @@
 //! Protocol Buffers: the conformance tests of the project, with bytes and with JSON. The modules for
-//! their messages are made by `asterion proto`. Native programs cannot have these messages yet,
-//! because one has more than 64 fields, so this runs only as JavaScript.
+//! their messages are made by `asterion proto`.
 
 use std::cmp::Ordering;
 
@@ -43,7 +42,7 @@ fn suite() -> Suite {
     });
     Suite {
         name: "proto",
-        in_pages: false,
+        in_pages: true,
         cases: cases.collect(),
     }
 }
@@ -137,9 +136,8 @@ fn same(given: &Value, right: &Value) -> bool {
     }
 }
 
-#[test]
-fn messages_as_javascript() {
-    let place = program::write("proto", "proto", Target::Browser);
+fn run(target: Target) {
+    let place = program::write("proto", "proto", target);
     let folder = place.join("proto/google/protobuf");
     folder::create(&folder);
     for file in upstream::files(FOLDER) {
@@ -147,8 +145,20 @@ fn messages_as_javascript() {
         folder::write(&folder.join(file), &content);
     }
     program::make_messages(&place);
-    let program = program::compile(&place, Target::Browser);
+    let program = program::compile(&place, target);
     let suite = suite();
-    let answers = program::answers(&program, Target::Browser, &suite.cases, |_| false);
-    report::compare(&suite, Target::Browser, &answers, &program);
+    let answers = program::answers(&program, target, &suite.cases, |_| false);
+    report::compare(&suite, target, &answers, &program);
+}
+
+// [PRG-74], [PRG-235]
+#[test]
+fn messages_as_machine_code() {
+    run(Target::Native);
+}
+
+// [PRG-74], [PRG-235]
+#[test]
+fn messages_as_javascript() {
+    run(Target::Browser);
 }

@@ -1,0 +1,33 @@
+/// The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any
+/// message, JSON, and plain values that can be missing.
+///
+/// ```ml
+/// import std/clock with Clock, Duration
+/// import std/encoding/proto/well_known with Timestamp
+///
+/// fn main() {
+///   let now = Timestamp.from_time(Clock.now())
+///   let any = now.to_any()
+///   let same: Option[Timestamp] = any.from_any()?
+///   assert(same == Some(now) && any.type_name() == "google.protobuf.Timestamp")
+///
+///   let long = well_known.from_duration(Duration.seconds(90))
+///   assert(long.to_duration() == Some(Duration.seconds(90)))
+/// }
+/// ```
+
+/// Messages
+pub import std/encoding/proto/well_known/messages with
+  Any, Duration, Empty, FieldMask, ListValue, NullValue, Struct, Timestamp, Value, ValueKind,
+  any_file, duration_file, empty_file, field_mask_file, struct_file, timestamp_file
+
+/// Plain values that can be missing
+pub import std/encoding/proto/well_known/wrappers with
+  BoolValue, BytesValue, DoubleValue, FloatValue, Int32Value, Int64Value, StringValue, UInt32Value,
+  UInt64Value, wrappers_file
+
+/// Times
+pub import std/encoding/proto/well_known/times with from_duration, from_time, to_duration, to_time
+
+/// Any message
+pub import std/encoding/proto/well_known/any with from_any, to_any, type_name

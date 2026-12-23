@@ -34,9 +34,9 @@ pub enum Handle {
     Transaction,
     /// A `Process` of `std/process`.
     Process,
-    /// A `Server` of `std/grpc`.
+    /// A `Server` of `std/net/grpc`.
     GrpcServer,
-    /// A `Link` of `std/grpc`.
+    /// A `Link` of `std/net/grpc`.
     GrpcCall,
     /// A `Walk` of `std/files`.
     Walk,

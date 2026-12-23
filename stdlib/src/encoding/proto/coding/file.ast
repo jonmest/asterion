@@ -1,0 +1,97 @@
+/// What a `.proto` file says about its messages, for what works with every message: JSON, and the
+/// services that tell tools which messages there are. `asterion proto` writes a `File` into each
+/// module that it makes.
+
+import std/crypto/encoding
+import std/encoding/proto/inner/shapes as shapes with Content, Extension, FieldShape, Shape
+import std/json with DecodeError
+
+/// A `.proto` file.
+pub(pkg) opaque type File = {
+  bytes: Array[u8],
+  content: Content,
+  imports: Array[File],
+  /// What is in this file, and in all that it needs, each once.
+  reachable: Array[Content],
+}
+
+/// Its path, and not what is in it.
+impl Debug for File {
+  fn debug(local self) -> String {
+    "File(${self.content.path.debug()})"
+  }
+}
+
+/// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
+/// something else, because only `asterion proto` writes it.
+pub(pkg) fn file(description: String, imports: Array[File]) -> File {
+  let bytes = encoding.from_base64(description).unwrap_or([])
+  let read: Result[Content, DecodeError] = shapes.read(bytes)
+  let content = read.expect("the description of a `.proto` file is broken")
+
+  let mut reachable = [content]
+  for imported in imports {
+    let is_new = fn(found: Content) !reachable.any(fn(known) known.path == found.path)
+    reachable = reachable.concat(imported.reachable.filter(is_new))
+  }
+
+  File { bytes, content, imports, reachable }
+}
+
+/// The path of the file, such as `shop/v1/orders.proto`.
+pub fn path(file: local File) -> String { file.content.path }
+
+/// The description of the file: a `FileDescriptorProto`.
+pub fn description(file: local File) -> Array[u8] { file.bytes }
+
+/// The files that this one imports.
+pub fn imports(file: local File) -> Array[File] { file.imports }
+
+/// The whole names of the services in the file.
+pub fn services(file: local File) -> Array[String] {
+  file.content.services
+}
+
+/// Whether the file itself has a message, an `enum`, or a service with this whole name, or a part
+/// of one, such as a method of a service.
+pub fn declares(file: local File, name: local String) -> Bool {
+  let is_here = fn(known: String) known == name || name.starts_with("${known}.")
+  let { messages, enums, services, .. } = file.content
+  messages.keys().any(is_here) || enums.keys().any(is_here) || services.any(is_here)
+}
+
+/// Where the JSON of a message finds the types that it uses, by their whole names.
+pub(pkg) opaque type Types = Array[Content]
+
+/// The types of these files, and of all that they need.
+pub(pkg) fn types_of(files: Array[File]) -> Types {
+  Types(files.flat_map(fn(file) file.reachable))
+}
+
+pub(pkg) fn message(types: local Types, name: local String) -> Option[Shape] {
+  let Types(contents) = types
+  contents.find_map(fn(content) content.messages.get(name))
+}
+
+/// The names of the numbers of an `enum`.
+pub(pkg) fn numbers(types: local Types, name: local String) -> Option[Array[(i32, String)]] {
+  let Types(contents) = types
+  contents.find_map(fn(content) content.enums.get(name))
+}
+
+/// The field with this whole name that a file adds to the message `of`.
+pub(pkg) fn extension(
+  types: local Types,
+  of: local String,
+  name: local String,
+) -> Option[FieldShape] {
+  let Types(contents) = types
+  let found = contents.find_map(fn(content) content.extensions.get(name))
+  found.filter(fn(found) found.of == of).map(fn(found) found.field)
+}
+
+/// All fields that the files add to the message `of`.
+pub(pkg) fn extensions(types: local Types, of: local String) -> Array[Extension] {
+  let Types(contents) = types
+  contents.flat_map(fn(content) content.extensions.values().filter(fn(found) found.of == of))
+}

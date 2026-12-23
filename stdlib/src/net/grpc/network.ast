@@ -1,0 +1,61 @@
+/// The system effect of gRPC, and what its operations take and give.
+
+import std/http with Header, Tls, TlsKeys
+import std/net/grpc/inner/link with Link
+import std/net/grpc/status with Status
+
+/// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
+/// it.
+pub(pkg) effect Grpc {
+  /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
+  fn listen(address: String, settings: Settings) -> Server does Fail[Status]
+
+  /// Waits for the next call.
+  fn next(server: local Server) -> Arrived does Fail[Status]
+
+  /// Ends the use of a server, and the calls on it.
+  fn stop(server: Server) -> Unit
+
+  /// Begins a call, on a connection that is kept for the calls after it.
+  fn open(call: Outgoing) -> Link does Fail[Status]
+}
+
+/// How a server works.
+pub(pkg) type Settings = {
+  most: usize,
+  most_calls: usize,
+  most_bytes: usize,
+  tls: Option[Tls],
+}
+
+/// What the runtime library has of a server. When the last reference to it goes, the server stops.
+type Held = { number: i32 }
+
+/// A server that listens.
+pub(pkg) opaque type Server = { number: i32, address: String, held: Held }
+
+/// How a call begins.
+pub(pkg) type Outgoing = {
+  url: String,
+  certificate: Option[TlsKeys],
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  method: String,
+  headers: Array[Header],
+  /// How many milliseconds the call may take. The `async.timeout` around a call holds as well.
+  limit: Option[i64],
+  most_bytes: usize,
+}
+
+/// A call that came to a server.
+pub(pkg) type Arrived = {
+  link: Link,
+  method: String,
+  headers: Array[Header],
+  /// How many milliseconds the client waits.
+  limit: Option[i64],
+  address: String,
+  /// The name in the certificate of the client.
+  name: Option[String],
+  /// Whether the client sends and reads messages that are made smaller.
+  is_small: Bool,
+}

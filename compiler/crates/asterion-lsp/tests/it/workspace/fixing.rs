@@ -434,6 +434,6 @@ fn an_import_has_a_short_name_in_the_menu() {
     let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
     assert_eq!(
         titles(&module),
-        ["Import `std/json`", "Import `std/proto/json`"]
+        ["Import `std/json`", "Import `std/encoding/proto/json`"]
     );
 }

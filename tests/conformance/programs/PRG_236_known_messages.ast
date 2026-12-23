@@ -1,0 +1,43 @@
+import std/clock with Time
+import std/encoding/proto
+import std/encoding/proto/well_known with Any, StringValue, Timestamp
+import std/json with DecodeError
+
+test "times go there and back" {
+  let time = Time.from_unix_millis(-1500)
+  let moment = Timestamp.from_time(time)
+  assert(moment.seconds == -2 && moment.nanos == 500000000 && moment.to_time() == Some(time))
+  assert({ moment with nanos: 500999999 }.to_time() == Some(time))
+}
+
+test "a time that the library does not have is none" {
+  let time = fn(seconds: i64, nanos: i32) {
+    { Timestamp.empty() with seconds: seconds, nanos: nanos }.to_time().is_some()
+  }
+  assert(time(253402300799, 0) && time(-62135596800, 0))
+  assert(!time(253402300800, 0) && !time(-62135596801, 0) && !time(0, -1) && !time(0, 1000000000))
+  assert(!time(9223372036854775807, 0) && !time(-9223372036854775808, 0))
+}
+
+test "lengths of time go there and back" {
+  let length = well_known.from_duration(clock.millis(2500))
+  assert(length.seconds == 2 && length.nanos == 500000000)
+  assert(length.to_duration() == Some(clock.millis(2500)))
+  assert({ length with seconds: -2, nanos: -500000000 }.to_duration() == None)
+  assert({ length with seconds: 9223372036854775807 }.to_duration() == None)
+}
+
+test "any message" {
+  let any = { StringValue.empty() with value: "tea" }.to_any()
+  assert(any.type_url == "type.googleapis.com/google.protobuf.StringValue")
+  assert(any.type_name() == "google.protobuf.StringValue")
+
+  let read: Result[Option[StringValue], DecodeError] = any.from_any()
+  assert(read.map(fn(read) read.map(fn(read) read.value)) == Ok(Some("tea")))
+
+  let other: Result[Option[Timestamp], DecodeError] = any.from_any()
+  assert(other == Ok(None))
+
+  let broken: Result[Option[StringValue], DecodeError] = { any with value: [255] }.from_any()
+  assert(broken.is_err() && Any.empty().type_name() == "")
+}

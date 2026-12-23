@@ -1,0 +1,23 @@
+/// Protocol Buffers: messages of `.proto` files as records of the program, as the bytes that programs
+/// in other languages read, and as JSON. `asterion proto` writes a module for each `.proto` file.
+///
+/// ```ml
+/// import std/encoding/proto
+/// import std/encoding/proto/well_known with FieldMask
+///
+/// fn main() {
+///   let mask = { FieldMask.empty() with paths: ["customer.name", "unit_price"] }
+///   let bytes = proto.encode(mask)
+///   let same: FieldMask = proto.decode(bytes)?
+///   print_line("${bytes.len()} bytes, ${proto.encode_json(same)?}")   // 27 bytes, "customer.name,unitPrice"
+/// }
+/// ```
+
+/// Messages
+pub import std/encoding/proto/message with
+  Enumeration, ProtoMessage, Unknown, decode, encode, no_unknown
+
+/// JSON
+pub import std/encoding/proto/error with EncodeError
+
+pub import std/encoding/proto/json with decode_json, encode_json, from_value, to_value

@@ -1,0 +1,43 @@
+/// Calls of gRPC, which programs in all languages speak. A service is an effect that `asterion proto`
+/// makes from a `.proto` file: the caller performs it, and a server handles it. For a service `Orders`
+/// in `proto/orders.proto`, the module `orders` has `orders_at`, which sends its operations to a
+/// server, and `orders_service`, which makes a service for `serve` of the handler that does the work.
+///
+/// ```ml
+/// import std/clock with Duration
+/// import std/env with Env
+/// import std/net/grpc with Target
+/// import std/net/grpc/health
+///
+/// fn main() {
+///   if Env.args() == ["serve"] {
+///     // The list has `orders.orders_service(taking_orders)` as well.
+///     grpc.serve("0.0.0.0:50051", health.with_health([]))?
+///   } else {
+///     // `with orders.orders_at(server)` begins the code that performs `Orders`.
+///     let server = Target.new("http://127.0.0.1:50051", within: Duration.seconds(5))
+///     print_line("${health.is_serving(server)?}")
+///   }
+/// }
+/// ```
+
+/// Failures
+pub import std/net/grpc/status with Code, Status
+
+/// Messages one after the other
+pub import std/net/grpc/stream with MessageStream, failed, messages
+
+/// Calls
+pub import std/net/grpc/target with Target, request_headers
+
+/// Servers
+pub import std/net/grpc/serving with serve
+
+pub import std/net/grpc/service with Service
+
+pub import std/net/grpc/caller with GrpcCaller, called_with
+
+/// The effect of the system, and what its operations take and give
+pub import std/net/grpc/network with Arrived, Grpc, Outgoing, Server, Settings
+
+pub import std/net/grpc/inner/link with Link

@@ -1,0 +1,64 @@
+/// What a message is, and its bytes.
+
+import std/encoding/proto/coding/fields as given with Fields
+import std/encoding/proto/coding/file with File
+import std/encoding/proto/inner/wire with Field
+import std/json with DecodeError
+
+/// A message of a `.proto` file. `asterion proto` writes the implementation.
+pub(pkg) trait ProtoMessage {
+  /// Its whole name, such as `shop.v1.Order`.
+  fn full_name() -> String
+
+  /// The `.proto` file that has it.
+  fn file() -> File
+
+  /// The message without anything in it: zeros, empty texts, and `None`. So
+  /// `{ Order.empty() with id: 7 }` still compiles when the message gets another field.
+  fn empty() -> Self
+
+  fn to_fields(self) -> Array[Field]
+  fn from_fields(read: Fields) -> Self does Fail[DecodeError]
+}
+
+/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
+pub(pkg) trait Enumeration {
+  fn number(self) -> i32
+
+  /// The value with this number, or `Other(number)`.
+  fn from_number(number: i32) -> Self
+}
+
+/// The fields of a message that the program does not know, because it was built with an older
+/// `.proto` file than whoever sent the message. They are written again with the others.
+pub(pkg) opaque type Unknown = { fields: Array[Field] } deriving (Eq)
+
+/// The numbers of the fields.
+impl Debug for Unknown {
+  fn debug(local self) -> String {
+    "Unknown(${self.fields.map(fn(field) "${field.number}").join(", ")})"
+  }
+}
+
+/// No unknown fields, for a message that is written with all of its fields.
+pub(pkg) fn no_unknown() -> Unknown { Unknown { fields: [] } }
+
+pub(pkg) fn unknown_of(fields: Array[Field]) -> Unknown {
+  Unknown { fields }
+}
+
+pub(pkg) fn unknown_fields(unknown: Unknown) -> Array[Field] {
+  unknown.fields
+}
+
+/// The bytes of a message.
+/// also: marshal, serialize, to_bytes
+pub(pkg) fn encode[T: ProtoMessage](message: T) -> Array[u8] {
+  wire.join(message.to_fields())
+}
+
+/// The message in bytes. What the program does not know stays in its field `unknown`.
+/// also: unmarshal, parse, from_bytes
+pub(pkg) fn decode[T: ProtoMessage](bytes: local Array[u8]) -> T does Fail[DecodeError] {
+  T.from_fields(given.new(wire.split(bytes)?, 0))?
+}

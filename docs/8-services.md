@@ -778,10 +778,9 @@ The module has a record for each message and an effect for the service. The call
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
   let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })?
   print_line("parcel ${receipt.id} costs ${receipt.price} cents")
-  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })?
-  while let Some(step) = steps.next()? {
-    let time = step.at.map(fn(at) "${at.time()}").unwrap_or("some time")
-    print_line("${time} ${step.kind.debug()}")
+  for step in Parcels.track({ TrackRequest.empty() with id: receipt.id })? {
+    let time = step.at.and_then(fn(at) at.to_time()).map(fn(time) "${time}")
+    print_line("${time.unwrap_or("some time")} ${step.kind.debug()}")
   }
 }
 ```
@@ -790,6 +789,13 @@ The service handles the same effect, and `grpc.serve` runs its handler around ea
 
 <!-- from: examples/parcels/src/carrier.ast -->
 ```ml
+/// What a parcel does next, a moment after the step before.
+fn step(kind: StepKind) -> Step does Clock, Async {
+  Async.sleep(Duration.millis(300))
+  { Step.empty() with kind: kind, at: Some(Timestamp.from_time(Clock.now())) }
+}
+
+/// Runs `body` with `Parcels` done by the carrier.
 pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
   with scope = async.scope
   handle body() {
@@ -800,33 +806,24 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
       },
     )
 
-    Parcels.track(request) => resume(
-      attempt {
-        if !Book.has(request.id) {
-          Fail.raise(grpc.status(NotFound, "no parcel ${request.id}"))
-        }
-
-        grpc.stream(scope, fn(out) {
-          for kind in [StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered] {
-            out.send({ Step.empty() with
-              kind: kind,
-              at: Some(known.timestamp(Clock.now())),
-            })?
-            Async.sleep(Duration.millis(300))
-          }
-        })
-      },
-    )
+    Parcels.track(request) => resume(if Book.has(request.id) {
+      let kinds = Stream.from_items([StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered])
+      grpc.messages(scope, kinds.map(step))
+    } else {
+      grpc.failed(Status.new(NotFound, "no parcel ${request.id}"))
+    })
   }
 }
 ```
 
 - `Parcel.empty()` is a message without anything in it. Filling it with `with` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
-- A failure is a `Status` with a code such as `NotFound`. A call fails with `DeadlineExceeded` after 30 seconds, or after the time of `grpc.within(limit) { ... }`.
-- `health.added` tells whoever starts the server whether it works, and `reflection.added` tells tools such as `grpcurl` what it has.
+- A failure is a `Status` with a code such as `NotFound`. A call fails with `DeadlineExceeded` after 30 seconds, or after the time `within` of its `Target.new(url, within: ..)`.
+- An operation that gives a stream has no failure of its own: the `?` of the `for` passes on what goes wrong. `grpc.messages` is for a stream that needs more than a call has, here the `Clock`.
+- `health.with_health(services)` adds the service with which Kubernetes and others ask whether the server works. [`packages/grpc_extras`](../packages/grpc_extras) has the details of failures that all languages know, and tells tools such as `grpcurl` what a server has.
+- When the system asks the server to stop, the calls that run have 10 seconds to end. A panic ends only its call.
 - A test runs the code of the caller under the handler of the service, without a server.
 
-`proto.encode` and `proto.decode` are for messages alone, and `std/proto/json` has the JSON that other languages expect.
+`proto.encode` and `proto.decode` are for messages alone, and `proto.encode_json` and `proto.decode_json` have the JSON that other languages expect. With `ignore_unknown: true`, a program reads the answer of a service that is newer than itself.
 
 ## Large Bodies, Events, and Web Sockets
 A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpParts`. `std/http/events` sends **events**, which a page reads with `EventSource`. This sends one each second until the client goes away, which stops the function:

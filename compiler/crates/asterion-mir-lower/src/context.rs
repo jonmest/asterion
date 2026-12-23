@@ -328,11 +328,11 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
 }
 
 /// What a panic can end besides the program, as far as the lowering cares: the request of a web
-/// server, if the program answers some. A test is left as every test is.
+/// server or a call of gRPC, if the program answers some. A test is left as every test is.
 fn panics(core: &CoreProgram) -> Panics {
     let calls = |expression: &Expr| {
-        let function = BuiltIn::HttpCallHandler;
-        matches!(expression, Expr::BuiltIn { function: called, .. } if *called == function)
+        let handlers = [BuiltIn::HttpCallHandler, BuiltIn::GrpcCallHandler];
+        matches!(expression, Expr::BuiltIn { function, .. } if handlers.contains(function))
     };
     let mut bodies = core.functions.iter().map(|function| &function.body);
     let answers = bodies.any(|body| {

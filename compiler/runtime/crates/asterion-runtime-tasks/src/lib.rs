@@ -40,7 +40,7 @@ pub use exports::{
     ast_async_try_send, ast_async_wait, ast_defer_enter, ast_defer_leave, ast_stop_replaced,
     defers_now, restore_defers,
 };
-pub use kept::{Kept, find_kept, keep};
+pub use kept::{Answers, Kept, find_kept, keep};
 pub use natives::freed;
 pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};

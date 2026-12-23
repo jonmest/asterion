@@ -1,0 +1,76 @@
+/// The services of a server, and a call for one of them.
+
+import std/async with Async
+import std/encoding/proto/coding with File
+import std/net/grpc/caller with GrpcCaller
+import std/net/grpc/inner/link as open with Link
+import std/net/grpc/status with Status
+
+/// A call for the code that `asterion proto` writes.
+pub(pkg) opaque type Call = {
+  link: Link,
+  method: String,
+  is_small: Bool,
+  most_bytes: usize,
+}
+
+pub(pkg) fn new_call(link: Link, method: String, is_small: Bool, most_bytes: usize) -> Call {
+  Call { link, method, is_small, most_bytes }
+}
+
+/// The name of the method, such as `Place`.
+pub(pkg) fn method(call: local Call) -> String { call.method }
+
+pub(pkg) fn link(call: Call) -> Link { call.link }
+
+pub(pkg) fn is_small(call: local Call) -> Bool { call.is_small }
+
+pub(pkg) fn most_bytes(call: local Call) -> usize { call.most_bytes }
+
+/// How a call ended, which goes through the handler of a service.
+pub(pkg) opaque type Answered = { status: Option[Status] }
+
+pub(pkg) fn answered(status: Option[Status]) -> Answered {
+  Answered { status }
+}
+
+/// Why the call failed, or `None` if it did not.
+pub(pkg) fn failure(answered: local Answered) -> Option[Status] {
+  answered.status
+}
+
+/// A service for `serve`. The function of each service that `asterion proto` makes gives one.
+pub(pkg) opaque type Service[E] = {
+  name: String,
+  file: File,
+  answer: fn(Call) -> Answered does (GrpcCaller, Async, E),
+}
+
+/// Makes a service from its whole name, its file, and the function that answers a call.
+pub(pkg) fn service[E](
+  name: String,
+  file: File,
+  answer: kept fn(Call) -> Answered does (GrpcCaller, Async, E),
+) -> Service[E] {
+  Service { name, file, answer }
+}
+
+/// The same service under another whole name, for clients that know it by an older one.
+pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
+  { service with name: name }
+}
+
+/// The whole name of a service, such as `shop.v1.Orders`.
+pub(pkg) fn service_name[E](service: local Service[E]) -> String {
+  service.name
+}
+
+/// The `.proto` file of a service.
+pub(pkg) fn service_file[E](service: local Service[E]) -> File {
+  service.file
+}
+
+pub(pkg) fn answer[E](service: Service[E], call: Call) -> Answered does GrpcCaller, Async, E {
+  let answer = service.answer
+  answer(call)
+}

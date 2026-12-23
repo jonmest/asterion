@@ -10,7 +10,7 @@ use asterion_mir::Value;
 use asterion_mir::{Class, Statement};
 
 impl Lowering<'_, '_> {
-    /// A built-in function of `std/http`, or `None` for another one.
+    /// A built-in function of `std/http`, or the one that answers a call of gRPC, or `None` for another one.
     pub(crate) fn web_built_in(
         &mut self,
         function: BuiltIn,
@@ -19,6 +19,7 @@ impl Lowering<'_, '_> {
     ) -> Option<Lowered<Valued>> {
         match (function, arguments) {
             (BuiltIn::HttpCallHandler, _) => Some(self.http_call_handler(arguments, effects)),
+            (BuiltIn::GrpcCallHandler, _) => Some(self.grpc_call_handler(arguments, effects)),
             (BuiltIn::Http(HttpOperation::Asked), _) => {
                 Some(self.http_asked(RuntimeFunction::HttpAsked))
             }

@@ -1,0 +1,95 @@
+/// Where a service is, and how it is called: the type `Target` of `std/net/grpc`.
+
+import std/clock with Duration
+import std/duration
+import std/http with Header, TlsKeys
+import std/net/grpc/inner/link with Link
+import std/net/grpc/network with Grpc, Outgoing
+import std/net/grpc/status with Status
+
+/// Where a service is, and how it is called. Its headers are not shown in a log.
+/// also: Channel, Dial, Stub
+pub(pkg) opaque type Target = {
+  url: String,
+  headers: Array[Header],
+  within: Duration,
+  certificate: Option[TlsKeys],
+  most_bytes: usize,
+  compresses: Bool,
+}
+
+impl Debug for Target {
+  fn debug(local self) -> String { "Target(${self.url.debug()})" }
+}
+
+/// The service at a URL with a port, which begins with `https://`, or with `http://` for one without
+/// TLS. Nothing connects before the first call, and all calls to a server share its connections.
+///
+/// `headers` go with each call. A call whose answer is one message may take as long as `within`; for
+/// others, use `async.timeout`. `certificate` is for a server that asks who calls. A message with more
+/// than `most_bytes` is refused, and `compresses` makes large ones smaller with gzip.
+///
+/// ```ml
+/// import std/clock with Duration
+/// import std/net/grpc with Target
+///
+/// let orders = Target.new("https://orders.example.com:443", within: Duration.seconds(5))
+/// assert("${orders.debug()}" == "Target(\"https://orders.example.com:443\")")
+/// ```
+pub fn new(
+  url: String,
+  headers: Array[Header] = [],
+  within: Duration = duration"30s",
+  certificate: Option[TlsKeys] = None,
+  most_bytes: usize = 4194304,
+  compresses: Bool = false,
+) -> Target {
+  Target { url, headers, within, certificate, most_bytes, compresses }
+}
+
+pub(pkg) fn most_bytes(target: local Target) -> usize {
+  target.most_bytes
+}
+
+pub(pkg) fn compresses(target: local Target) -> Bool {
+  target.compresses
+}
+
+/// How long a call may take whose answer is one message.
+pub(pkg) fn within(target: local Target) -> Duration { target.within }
+
+/// Begins a call.
+pub(pkg) fn open(
+  target: Target,
+  method: String,
+  within: Option[Duration],
+) -> Link does Grpc, Fail[Status] {
+  let headers = if target.compresses {
+    target.headers.push(Header { name: "grpc-encoding", value: "gzip" })
+  } else {
+    target.headers
+  }
+
+  Grpc.open(Outgoing {
+    url: target.url,
+    certificate: target.certificate,
+    method,
+    headers,
+    limit: within.map(fn(within) within.to_millis()),
+    most_bytes: target.most_bytes,
+  })?
+}
+
+/// Runs `body`, and gives each of its calls these headers as well, such as the ID of the request that
+/// they are for: `with grpc.request_headers([..])` below the line of the service.
+pub(pkg) fn request_headers[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (Grpc, E),
+) -> T does Grpc, E {
+  handle body() {
+    Grpc.open(call) => resume(Grpc.open({ call with headers: call.headers.concat(headers) }))
+    Grpc.listen(address, settings) => resume(Grpc.listen(address, settings))
+    Grpc.next(server) => resume(Grpc.next(server))
+    Grpc.stop(server) => resume(Grpc.stop(server))
+  }
+}

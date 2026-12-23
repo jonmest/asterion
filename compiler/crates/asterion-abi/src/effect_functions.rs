@@ -193,8 +193,10 @@ macro_rules! with_effect_functions {
             fn ast_grpc_done(link) -> Pair = GrpcDone;
             /// `grpc_head(link)`: the first headers of an answer.
             fn ast_grpc_head(link) -> Pair = GrpcHead;
-            /// `grpc_left(link)`: waits for the end, and says whether the client left.
-            fn ast_grpc_left(link) -> Pair = GrpcLeft;
+            /// `grpc_call_handler(link, method, handler)` with the handlers of the call: calls the
+            /// closure, and gives back whether it ended without a panic, which ends only this call
+            /// (PRG-100), or the stop signal of the closure.
+            fn ast_grpc_call_handler(link, method, handler, handlers) -> Pair = GrpcCallHandler;
             /// `grpc_stop(link)`: ends the use of a call.
             fn ast_grpc_stop(link) -> Nothing = GrpcStop;
             // The client of Kafka (PRG-31).

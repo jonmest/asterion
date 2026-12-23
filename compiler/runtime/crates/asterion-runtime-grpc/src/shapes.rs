@@ -1,5 +1,5 @@
-//! The values of `std/grpc` that the runtime library makes and reads. The order of fields and
-//! variants is that of `stdlib/src/grpc.ast` and the modules below it.
+//! The values of `std/net/grpc` that the runtime library makes and reads. The order of fields and
+//! variants is that of the modules in `stdlib/src/net/grpc/`.
 
 use std::time::Duration;
 
@@ -14,10 +14,12 @@ use crate::status::Status;
 
 /// How a server works.
 pub(crate) struct Settings {
-    pub(crate) connections: usize,
-    pub(crate) calls: usize,
-    /// The most bytes of a message that is taken.
+    /// How many connections are open at once, and how many calls.
     pub(crate) most: usize,
+    /// How many calls are open at once on one connection.
+    pub(crate) most_calls: usize,
+    /// The most bytes of a message that is taken.
+    pub(crate) most_bytes: usize,
     pub(crate) keys: Option<ServerKeys>,
 }
 
@@ -34,9 +36,9 @@ fn size(word: u64) -> usize {
 pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
     let tls = inside(objects::field(settings, 3));
     Ok(Settings {
-        connections: size(objects::field(settings, 0)),
-        calls: size(objects::field(settings, 1)),
-        most: size(objects::field(settings, 2)),
+        most: size(objects::field(settings, 0)),
+        most_calls: size(objects::field(settings, 1)),
+        most_bytes: size(objects::field(settings, 2)),
         keys: tls.map(ServerKeys::read).transpose()?,
     })
 }
@@ -133,8 +135,9 @@ pub(crate) fn came(came: Came) -> u64 {
                 u64::from(status.code),
                 text::new(&status.message),
                 shared::headers(&status.trailers),
+                u64::from(status.repeatable),
             ];
-            values::fields(1, &made, 0b110)
+            values::fields(1, &made, 0b0110)
         }
     }
 }
@@ -147,8 +150,9 @@ pub(crate) fn failure(status: &Status) -> u64 {
         text::new(&status.message),
         values::object_array(&[]),
         shared::headers(&status.trailers),
+        u64::from(status.repeatable),
     ];
-    values::fields(0, &made, 0b1111)
+    values::fields(0, &made, 0b0_1111)
 }
 
 #[cfg(test)]
@@ -185,6 +189,7 @@ mod tests {
         let failed = failure(&Status::new(5, "gone"));
         assert_eq!(values::tag(objects::field(failed, 0)), 4);
         assert_eq!(text::string(objects::field(failed, 1)), "gone");
+        assert_eq!(objects::field(failed, 4), 0);
         objects::release(failed);
     }
 }

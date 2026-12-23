@@ -1,4 +1,4 @@
-//! Writes messages as records, `enum`s as sum types, and what `std/proto` needs of them.
+//! Writes messages as records, `enum`s as sum types, and what the library needs of them.
 
 use std::fmt::Write as _;
 
@@ -277,11 +277,11 @@ impl Writer<'_> {
         let numbers = numbers.join(", ");
         writeln!(
             self.out,
-            "\nimpl proto.Message for {name} {{\n  fn full_name() -> String {{ \"{}\" }}\n  fn \
-             file() -> proto.File {{ {} }}\n  fn empty() -> {name} {{\n    {name} {{\n{empty}      \
+            "\nimpl proto.ProtoMessage for {name} {{\n  fn full_name() -> String {{ \"{}\" }}\n  fn \
+             file() -> coding.File {{ {} }}\n  fn empty() -> {name} {{\n    {name} {{\n{empty}      \
              unknown: proto.no_unknown(),\n    }}\n  }}\n  fn to_fields(self) -> \
-             Array[proto.Field] {{\n    proto.fields([\n{write}    ], self.unknown)\n  }}\n  fn \
-             from_fields(read: proto.Fields) -> {name} does Fail[proto.ProtoError] {{\n    {name} \
+             Array[coding.Field] {{\n    coding.fields([\n{write}    ], self.unknown)\n  }}\n  fn \
+             from_fields(read: coding.Fields) -> {name} does Fail[json.DecodeError] {{\n    {name} \
              {{\n{read}      unknown: read.read_unknown([{numbers}]),\n    }}\n  }}\n}}",
             placed.whole,
             module::description_of(&placed.file.path),
@@ -312,7 +312,7 @@ impl Writer<'_> {
             let pattern = self.pattern(&ty, &variant);
             writeln!(
                 write,
-                "        Some({pattern}(value)) => proto.always({number}, {kind}, value)"
+                "        Some({pattern}(value)) => coding.always({number}, {kind}, value)"
             )
             .ok();
             writeln!(
@@ -346,7 +346,7 @@ impl Writer<'_> {
             let kinds = kinds.join(", ");
             return Code {
                 empty: "Map.new()".to_owned(),
-                write: format!("proto.map({number}, {kinds}, self.{name})"),
+                write: format!("coding.map({number}, {kinds}, self.{name})"),
                 read: format!("read.read_map({number}, {kinds})?"),
             };
         }
@@ -364,7 +364,7 @@ impl Writer<'_> {
                 Form::Optional => "None".to_owned(),
                 Form::Repeated { .. } => "[]".to_owned(),
             },
-            write: format!("proto.{write}({number}, {kind}, self.{name})"),
+            write: format!("coding.{write}({number}, {kind}, self.{name})"),
             read: format!("read.{read}({number}, {kind})?"),
         }
     }
@@ -392,13 +392,13 @@ struct Code {
     read: String,
 }
 
-/// The kind of a field in `std/proto`.
+/// The kind of a field in `std/encoding/proto/coding`.
 fn kind_code(kind: &Kind) -> String {
     match kind {
-        Kind::Plain(plain) => format!("proto.{}", plain.name()),
-        Kind::Enum(_) => "proto.enumeration()".to_owned(),
-        Kind::Group(_) => "proto.group()".to_owned(),
-        Kind::Written(_) | Kind::Message(_) => "proto.message()".to_owned(),
+        Kind::Plain(plain) => format!("coding.{}", plain.name()),
+        Kind::Enum(_) => "coding.enumeration()".to_owned(),
+        Kind::Group(_) => "coding.group()".to_owned(),
+        Kind::Written(_) | Kind::Message(_) => "coding.message()".to_owned(),
     }
 }
 

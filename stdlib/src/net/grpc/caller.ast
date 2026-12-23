@@ -1,0 +1,46 @@
+/// What the code of a service knows of the call that it answers.
+
+import std/http with Header
+
+/// Who calls, and what is said besides the messages. The code of a service performs it.
+/// also: metadata, context, ServerContext
+pub(pkg) effect GrpcCaller {
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  fn method() -> String
+
+  /// What the caller said besides the request.
+  fn headers() -> Array[Header]
+
+  /// The address of the caller, or of the proxy before the server.
+  fn address() -> String
+
+  /// The name in the certificate that the caller presented, if the server asks for one.
+  fn name() -> Option[String]
+
+  /// Says something before the answer. It goes out at once, and only the first time counts.
+  fn send_headers(headers: Array[Header]) -> Unit
+
+  /// Says something after the answer.
+  fn add_trailers(trailers: Array[Header]) -> Unit
+}
+
+/// The value of the first header of the caller with this name, without regard to case.
+pub fn header(name: local String) -> Option[String] does GrpcCaller {
+  let name = name.to_lower()
+  GrpcCaller.headers().find(fn(header) header.name == name).map(fn(header) header.value)
+}
+
+/// Runs the code of a service in a test, as if a caller said these headers.
+pub(pkg) fn called_with[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (GrpcCaller, E),
+) -> T does E {
+  handle body() {
+    GrpcCaller.method() => resume("/test/Test")
+    GrpcCaller.headers() => resume(headers)
+    GrpcCaller.address() => resume("127.0.0.1:1")
+    GrpcCaller.name() => resume(None)
+    GrpcCaller.send_headers(_) => resume(())
+    GrpcCaller.add_trailers(_) => resume(())
+  }
+}

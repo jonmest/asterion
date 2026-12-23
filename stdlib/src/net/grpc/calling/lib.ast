@@ -1,0 +1,28 @@
+/// What the code that `asterion proto` writes for a service calls. Programs use `std/net/grpc`, and
+/// perform the operations of the service. Only what a server says besides its answer needs a call of
+/// this module:
+///
+/// ```ml
+/// import std/async with Async
+/// import std/encoding/proto
+/// import std/encoding/proto/well_known with Empty
+/// import std/net/grpc with Grpc, Status, Target
+/// import std/net/grpc/calling with Replied
+///
+/// fn ping(target: Target) -> Replied[Empty] does Grpc, Async, Fail[Status] {
+///   calling.ask_with_headers(target, "/shop.v1.Orders/Ping", Empty.empty())?
+/// }
+/// ```
+
+/// The side that calls
+pub import std/net/grpc/calling/asking with
+  Ended, ask, ask_for_many, ask_with_headers, exchange_many, send_many, sending
+
+pub import std/net/grpc/inner/link with Replied
+
+/// The side that answers
+pub import std/net/grpc/service with
+  Answered, Call, failure, method, service, service_file, service_name
+
+pub import std/net/grpc/calling/answering with
+  answer, answer_many, answer_many_with_many, answer_unknown, answer_with_many

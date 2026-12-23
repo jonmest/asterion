@@ -12,6 +12,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::{console, failure};
 use asterion_runtime_tasks as tasks;
+use asterion_runtime_tasks::Answers;
 use asterion_runtime_values::{bytes, handlers, text, values};
 
 use super::answers;
@@ -43,6 +44,7 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     let task = tasks::running_task().unwrap_or(0);
     objects::retain(asked);
     let before = tasks::keep(Some(tasks::Kept {
+        answers: Answers::Request,
         value: asked,
         handlers,
         flag: false,
@@ -81,17 +83,18 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     }
 }
 
-/// How a request function ended.
-enum Ended {
+/// How the function for a request or a call ended.
+pub enum Ended {
     /// A panic ended it, and the server goes on.
     Panicked,
     /// It gave its result, or stopped.
     Other(Pair),
 }
 
-/// Runs a request function so that a panic of it ends only the function (PRG-100), except in a test,
-/// which a panic ends. The compiler gives a program with a server the ways out for that.
-fn border(call: impl FnOnce() -> Pair) -> Ended {
+/// Runs the function for a request or a call so that a panic of it ends only the function (PRG-100),
+/// except in a test, which a panic ends. The compiler gives a program with a server the ways out for
+/// that. The task keeps what it answers meanwhile (`tasks::keep`).
+pub fn border(call: impl FnOnce() -> Pair) -> Ended {
     // 0 for code outside of every task, whose panic ends the program.
     let fiber = fibers::current();
     if fiber == 0 || failure::in_tests() {
@@ -117,9 +120,17 @@ fn border(call: impl FnOnce() -> Pair) -> Ended {
 }
 
 /// The method and the path of the request that runs, without the query, which can hold what nobody
-/// else should read.
+/// else should read, or the method of the call.
 fn name() -> Option<String> {
-    let request = objects::field(find(|_| true)?, REQUEST);
+    let mut answers = Answers::Request;
+    let kept = tasks::find_kept(|kept| {
+        answers = kept.answers;
+        true
+    })?;
+    if answers == Answers::Call {
+        return Some(text::string(kept));
+    }
+    let request = objects::field(kept, REQUEST);
     let method = shapes::method(objects::field(request, METHOD));
     let url = text::string(objects::field(request, URL));
     let path = url.split(['?', '#']).next().unwrap_or_default();
@@ -144,7 +155,7 @@ pub fn clause_stopped(clause: u64, signal: u64) {
         return;
     }
     let mut outside = 0;
-    find(|kept| {
+    tasks::find_kept(|kept| {
         outside = kept.handlers;
         false
     });
@@ -222,7 +233,7 @@ pub fn answering() -> u64 {
 
 /// The `Asked` of the nearest task with a request, if `take` agrees to give it.
 fn find(take: impl FnOnce(&mut tasks::Kept) -> bool) -> Option<u64> {
-    tasks::find_kept(take)
+    tasks::find_kept(|kept| kept.answers == Answers::Request && take(kept))
 }
 
 #[cfg(test)]

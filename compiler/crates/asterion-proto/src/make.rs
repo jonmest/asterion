@@ -19,6 +19,18 @@ pub struct Module {
     pub text: String,
 }
 
+impl Module {
+    /// The module with declarations that only its package can import, for a package whose index passes
+    /// on what others need.
+    #[must_use]
+    pub fn internal(self) -> Module {
+        Module {
+            text: self.text.replace("\npub ", "\npub(pkg) "),
+            ..self
+        }
+    }
+}
+
 /// Makes a module from each of these files, and from each other file whose types they use, unless
 /// the standard library has those. `load` gives the text of a file for its path.
 ///
@@ -39,12 +51,20 @@ pub fn make(wanted: &[String], load: &Load<'_>) -> Result<Vec<Module>, Problem> 
         .iter()
         .filter(|file| needed.contains(file.path.as_str()) && library::known(&file.path).is_none());
     Ok(made
-        .map(|file| write::module(&write::path_of(&file.path), &[file], &files))
+        .map(|file| {
+            let mut made = write::module(&write::path_of(&file.path), &[file], &files);
+            let head = format!(
+                "/// Made by `asterion proto` from `{}`. Change that file, and not this one.\n",
+                file.path
+            );
+            made.text.insert_str(0, &head);
+            made
+        })
         .collect())
 }
 
-/// Makes a module of the standard library, such as `std/proto/known`, from the files that it has
-/// the messages of. The modules in the standard library are what this gives.
+/// Makes one of the [`library::MODULES`] of the standard library from the files that it has the
+/// messages of. Its declarations are for the library, and an index passes on what others import.
 ///
 /// # Errors
 ///
@@ -54,18 +74,13 @@ pub fn of_library(module: &str) -> Result<Module, Problem> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let files = files::read(&wanted, &|_| None)?;
+    let files = files::read(&wanted, &library::text)?;
     let own: Vec<_> = files
         .all
         .iter()
         .filter(|file| wanted.contains(&file.path))
         .collect();
     let mut made = write::module(module, &own, &files);
-    // The part that a person wrote comes after it, and has its imports with the others.
-    let imports = library::imports_of(module);
     made.text.insert_str(0, &library::head_of(module));
-    made.text = made
-        .text
-        .replacen("\nimport ", &format!("\n{imports}import "), 1);
-    Ok(made)
+    Ok(made.internal())
 }

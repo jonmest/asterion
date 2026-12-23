@@ -1,147 +1,41 @@
-// The parts of `std/grpc` that work without a network: streams, failures with details, the caller of
-// a service, and what a caller gives to `Grpc`.
+// The parts of `std/net/grpc` that work without a network: failures with details, the caller of a
+// service, and what a caller gives to the system.
 
-import std/async with Async
 import std/clock with Duration
-import std/grpc with Grpc, Status, Target
-import std/grpc/details with BadRequest, RetryInfo
+import std/encoding/proto
+import std/encoding/proto/well_known with Empty, StringValue, Timestamp
 import std/http with Header
-import std/proto
-import std/proto/known
+import std/net/grpc with GrpcCaller, Status, Target
 
 fn header(name: String, value: String) -> Header {
   Header { name, value }
 }
 
-effect Counter { fn count() -> i32 }
-
-/// Takes three messages of a stream without an end. Also gives how many were made until then.
-fn taken_of_many() -> (Array[Option[i32]], i32) does Async, Fail[Status] {
-  let mut made = 0
-  let taken = handle {
-    with scope = async.scope
-    let numbers = grpc.stream(scope, fn(out) { while true { out.send(Counter.count())? } })
-    let taken = [1, 2, 3].map(fn(_) numbers.next()?)?
-    numbers.close()
-    taken
-  } {
-    Counter.count() => {
-      made = made + 1
-      resume(made)
-    }
-  }
-
-  (taken, made)
-}
-
-test "a stream gives its messages in order, and then its end" {
-  let outcome: Result[Array[i32], Status] = async.simulate(
-    fn() attempt {
-      with scope = async.scope
-      let numbers = grpc.stream_of(scope, [1, 2, 3])
-      assert(numbers.next()? == Some(1))
-      let rest = numbers.all()?
-      assert(numbers.next()? == None)
-      rest
-    },
-  )
-
-  assert(outcome == Ok([2, 3]))
-}
-
-test "a sender does not run far ahead of its reader, and stops when it leaves" {
-  let outcome: Result[(Array[Option[i32]], i32), Status] = async.simulate(fn() taken_of_many())
-  let Ok((taken, made)) = outcome else { panic("the stream failed") }
-  assert(taken == [Some(1), Some(2), Some(3)])
-  assert(made < 10)
-}
-
-test "a stream ends with the failure of its sender" {
-  let (first, second): (Option[i32], Result[Option[i32], Status]) = async.simulate(fn() {
-    with scope = async.scope
-    let numbers = grpc.stream(scope, fn(out) {
-      out.send(1)?
-      Fail.raise(grpc.status(DataLoss, "the rest is gone"))
-    })
-    let first: Result[Option[i32], Status] = numbers.next()
-    (first.unwrap_or(None), numbers.next())
-  })
-
-  assert(first == Some(1))
-  assert(second == Err(grpc.status(DataLoss, "the rest is gone")))
-}
-
-test "all has a limit" {
-  let outcome: Result[Array[i32], Status] = async.simulate(
-    fn() attempt {
-      with scope = async.scope
-      grpc.stream_of(scope, [1, 2, 3]).all(most: 2)?
-    },
-  )
-  let Err(status) = outcome else { panic("three messages are more than two") }
-  assert(status.code == ResourceExhausted)
-}
-
 test "a detail is found by its type" {
-  let retry = { RetryInfo.empty() with retry_delay: Some(known.duration(Duration.seconds(3))) }
-  let status = grpc.status(Unavailable, "come back later").with_detail(retry)
-  assert(status.detail() == Some(retry))
-  let other: Option[BadRequest] = status.detail()
+  let detail = { StringValue.empty() with value: "come back on Monday" }
+  let status = Status.new(Unavailable, "closed").with_detail(Empty.empty()).with_detail(detail)
+  assert(status.detail() == Some(detail) && status.detail() == Some(Empty.empty()))
+  let other: Option[Timestamp] = status.detail()
   assert(other == None)
-  assert("${status}" == "come back later (UNAVAILABLE)")
-  assert(status.is_transient())
-  assert(!grpc.status(NotFound, "").is_transient())
+}
+
+test "the text of a failure has the name that the code has in all languages" {
+  assert("${Status.new(NotFound, "there is no order 7")}" == "there is no order 7 (NOT_FOUND)")
+  assert("${Status.new(Unauthenticated, "")}" == "UNAUTHENTICATED")
 }
 
 test "code of a service reads the headers of its caller" {
   let found = grpc.called_with([header("x-name", "Ada")], fn() {
-    (grpc.header("X-Name"), grpc.header("x-other"))
+    (GrpcCaller.header("X-Name"), GrpcCaller.header("x-other"))
   })
   assert(found == (Some("Ada"), None))
 }
 
-/// Answers `Grpc` in a test: no server is there. Gives how the last call began.
-fn no_server(
-  target: Target,
-  body: fn(Target) -> Unit does (Grpc, Async, Fail[Status]),
-) -> (Option[grpc.Outgoing], Result[Unit, Status]) {
-  let mut last: Option[grpc.Outgoing] = None
-  let result = async.simulate(
-    fn() attempt {
-      handle body(target)? {
-        Grpc.listen(_, _) => resume(Err(grpc.status(Unavailable, "no network")))
-        Grpc.next(_) => resume(Err(grpc.status(Unavailable, "no network")))
-        Grpc.stop(_) => resume(())
-        Grpc.open(call) => {
-          last = Some(call)
-          resume(Err(grpc.status(Unavailable, "no network")))
-        }
-      }
-    },
-  )
-
-  (last, result)
-}
-
-test "a call begins with what its target says" {
-  let target = { grpc.target("https://example.com:443") with
+test "a target shows none of its headers" {
+  let target = Target.new(
+    "https://example.com:443",
     headers: [header("authorization", "Bearer 1")],
-    limit: Some(Duration.seconds(2)),
-    compresses: true,
-  }
-
-  let (call, result) = no_server(target, fn(target) {
-    with grpc.with_headers([header("x-trace", "7")])
-    let _: RetryInfo = grpc.ask(target, "/shop.Orders/Place", RetryInfo.empty())?
-  })
-  assert(result == Err(grpc.status(Unavailable, "no network")))
-
-  let Some(call) = call else { panic("nothing was called") }
-  assert(call.method == "/shop.Orders/Place" && call.limit == Some(2000))
-  assert(call.most == 4194304)
-
-  assert(
-    call.headers.map(fn(header) header.name).sort()
-      == ["authorization", "grpc-encoding", "x-trace"],
+    within: Duration.seconds(2),
   )
+  assert(target.debug() == "Target(\"https://example.com:443\")")
 }

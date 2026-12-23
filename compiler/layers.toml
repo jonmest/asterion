@@ -116,6 +116,7 @@ external = [
 # Servers and calls of gRPC on h2 (decision 0054).
 [crates.asterion-runtime-grpc]
 internal = [
+    "asterion-runtime-fibers",
     "asterion-runtime-http",
     "asterion-runtime-io",
     "asterion-runtime-objects",

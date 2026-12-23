@@ -4,6 +4,7 @@
 mod alive;
 mod calls;
 mod client;
+mod ending;
 mod exports;
 mod frames;
 mod sending;
@@ -12,7 +13,8 @@ mod shapes;
 mod status;
 mod times;
 
+pub use ending::finish;
 pub use exports::{
-    done, end, head, left, listen, next, open, receive, send, start, stop, stop_server, trail,
-    unused,
+    call_handler, done, end, head, listen, next, open, receive, send, start, stop, stop_server,
+    trail, unused,
 };
