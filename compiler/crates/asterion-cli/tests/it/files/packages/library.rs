@@ -60,6 +60,19 @@ fn a_mistake_in_the_standard_library_is_found_where_it_is() {
     assert_eq!(other.errors, "no problems in 1 file\n");
 }
 
+// [MOD-01], [PKG-24]
+#[test]
+fn two_files_of_the_library_that_are_the_same_module_are_a_mistake() {
+    let folder = folder::empty("library_twice").join("src");
+    copy(&library(), &folder);
+    folder::write(&folder.join("yaml.ast"), "pub fn one() -> i32 { 1 }\n");
+    let checked = commands::asterion(&["check"], &folder);
+    assert_eq!(checked.code, Some(1));
+    let errors = checked.errors.replace(folder.to_str().unwrap(), "src");
+    let message = "`src/yaml/lib.ast` and `src/yaml.ast` are both the module `std/yaml`";
+    assert!(errors.contains(message), "{errors}");
+}
+
 // [PKG-24]
 #[test]
 fn a_program_with_modules_that_are_called_like_those_of_the_library_is_a_program() {

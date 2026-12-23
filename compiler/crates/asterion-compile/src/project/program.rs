@@ -101,6 +101,10 @@ impl Project<'_> {
         found: &mut Vec<Diagnostics>,
         mut index: Option<&mut Index>,
     ) -> Option<Compiled> {
+        if let Some(clashes) = clashes::of_files(self) {
+            found.push(clashes);
+            return None;
+        }
         let modules = self.modules();
         let tree = |file| self.tree(file);
         let mentions = |file, name: &str| self.mentions(file, name);
@@ -145,19 +149,15 @@ impl Project<'_> {
                 library,
                 checked: &checked_of,
             };
-            let compiled = match self.looked_at {
+            match self.looked_at {
                 LookedAt::Program => self.finish(&whole, found),
                 LookedAt::Library(_) => self.finish_library(&whole, &earlier, found),
-            };
-            if let Some(slot) = index.as_deref_mut() {
-                slot.kept = Some(Kept::new(modules, scopes, resolution));
             }
-            compiled
         };
-        if let Some(index) = index
-            && let Some(kept) = &mut index.kept
-        {
+        if let Some(index) = index {
+            let mut kept = Kept::new(modules, scopes, resolution);
             kept.checked = checked;
+            index.kept = Some(kept);
         }
         compiled
     }
@@ -390,6 +390,7 @@ impl Project<'_> {
                 }
             }
         }
+        modules.pass_on(&|file| self.tree(file), self.symbols);
         modules
     }
 

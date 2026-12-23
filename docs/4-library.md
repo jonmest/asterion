@@ -13734,6 +13734,8 @@ YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts,
 a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
 failure.
 
+### Reading
+
 ```ml
 /// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
 /// A text that holds more than one document is a failure; `parse_all` reads all of them.
@@ -13748,7 +13750,11 @@ fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
 ///
 /// Also known as `deserialize`, `unmarshal`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+```
 
+### Writing
+
+```ml
 /// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
 ///
 /// Also known as `dumps`, `stringify`.

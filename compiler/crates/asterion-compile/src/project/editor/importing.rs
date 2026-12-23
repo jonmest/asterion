@@ -97,7 +97,7 @@ impl Compilation {
             {
                 found.push((importable(fit, None), module));
             }
-            for item in &asked.tree(module.file).items {
+            for item in asked.given_by(module.file) {
                 let name = asked.text_of(item.id.name);
                 if let Some(fit) = fit(&name, word)
                     && is_offered(&asked, module, item, &name)
@@ -138,8 +138,10 @@ impl Compilation {
                 found.extend(with_import(members, &module.path, None));
             }
             let named = asked.kept.symbols.find(name);
-            let item = named.and_then(|name| asked.tree(module.file).named(name));
-            let item = item.filter(|item| is_offered(&asked, &module, item, name));
+            let mut items = asked.given_by(module.file).into_iter();
+            let item = items.find(|item| {
+                Some(item.id.name) == named && is_offered(&asked, &module, item, name)
+            });
             if let Some(item) = item.filter(|_| is_upper_name(name)) {
                 let members = members::of_item(&asked, item);
                 found.extend(with_import(members, &module.path, Some(name)));
@@ -155,7 +157,10 @@ pub(crate) fn functions_to_import(asked: &Asked<'_>, owner: Owner) -> Vec<Candid
     let modules = modules(asked);
     let mut found = Vec::new();
     for of in members::traits_to_import(asked, owner) {
-        let module = modules.iter().find(|module| module.file == of.file);
+        let path = asked.import_path(of);
+        let module = modules
+            .iter()
+            .find(|module| Some(&module.path) == path.as_ref());
         let Some(module) = module else { continue };
         let name = asked.text_of(of.name);
         let functions = members::functions_on_value(asked, of);
@@ -184,7 +189,8 @@ fn modules(asked: &Asked<'_>) -> Vec<Module> {
     let usable = asked.with_names(usable).unwrap_or_default();
     let imports = &asked.tree(asked.from).imports;
     let modules = usable.into_iter().map(|(path, file)| {
-        let import = imports.iter().find(|import| import.path == path);
+        let mut own = imports.iter().filter(|import| !import.passes_on());
+        let import = own.find(|import| import.path == path);
         let binding = import.and_then(|import| import.binding);
         let use_of = import.map_or(Used::Never, |import| {
             let mut names = import.names.iter();
@@ -219,7 +225,8 @@ fn origin(asked: &Asked<'_>, file: FileId) -> Origin {
 /// Whether a declaration of a module is something to import: the file can see it and has nothing
 /// of that name, and it is not called on a value.
 fn is_offered(asked: &Asked<'_>, module: &Module, item: &Item, name: &str) -> bool {
-    if !item.has_own_name() || !item.visible_to(asked.from, &asked.kept.modules) {
+    // Of a module and an index that passes on its names, only one is offered.
+    if !item.has_own_name() || asked.import_path(item.id).as_ref() != Some(&module.path) {
         return false;
     }
     if is_upper_name(name) {
@@ -234,7 +241,7 @@ fn is_offered(asked: &Asked<'_>, module: &Module, item: &Item, name: &str) -> bo
 /// Whether a module has more than functions that are called on a value, as `std/result` does not:
 /// those need no import.
 fn has_something(asked: &Asked<'_>, module: &Module) -> bool {
-    let mut items = asked.tree(module.file).items.iter();
+    let mut items = asked.given_by(module.file).into_iter();
     items.any(|item| is_offered(asked, module, item, &asked.text_of(item.id.name)))
 }
 

@@ -1547,6 +1547,19 @@ import std/json as j               // under another name
 
 Types, effects, traits, and functions can be imported by name. Variants cannot: write one alone where its type is expected, as in `status == Paid`, or after its type, as in `Status.Paid`. Modules cannot import each other in a circle.
 
+**A module that grows can become a folder**, without a change for those who import it. `lib.ast` is the module of its folder: `src/orders/lib.ast` is `orders`, beside its parts, such as `src/orders/price.ast`. It is an index, which passes on what others need with `pub import`. This is the one of `std/yaml`:
+
+<!-- from: stdlib/src/yaml/lib.ast -->
+```ml
+/// Reading
+pub import std/yaml/parser with parse, parse_all, decode_text
+
+/// Writing
+pub import std/yaml/writer with to_text, encode_text
+```
+
+Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.
+
 `asterion.toml` names the package and what it uses:
 
 ```toml

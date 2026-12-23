@@ -42,19 +42,15 @@ pub fn page(found: &Found<'_>) -> String {
         Found::Module(module) => {
             writeln!(out, "{}{place}", module.path).ok();
             add_text(&mut out, &module.about);
-            for (heading, kinds) in [
-                ("Types", &[Kind::Type, Kind::Opaque][..]),
-                ("Effects", &[Kind::Effect]),
-                ("Traits", &[Kind::Trait]),
-                ("Values", &[Kind::Value]),
-                ("Functions", &[Kind::Function]),
-            ] {
-                let items = module.items.iter();
-                let items = items.filter(|item| kinds.contains(&item.kind));
-                let items: Vec<_> = items.map(|item| Found::Item(module, item)).collect();
-                if !items.is_empty() {
-                    write!(out, "\n{heading}\n{}", indented(&list(&items), "  ")).ok();
+            for section in module.sections() {
+                write!(out, "\n{}\n", section.heading).ok();
+                add_text(&mut out, &section.text);
+                if !section.text.is_empty() {
+                    out.push('\n');
                 }
+                let items = section.items.into_iter();
+                let items: Vec<_> = items.map(|item| Found::Item(module, item)).collect();
+                out.push_str(&indented(&list(&items), "  "));
             }
         }
         Found::Item(module, item) => {

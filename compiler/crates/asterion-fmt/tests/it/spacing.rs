@@ -203,3 +203,19 @@ fn imports_are_sorted_with_the_standard_library_first() {
     let commented = "import store\n\n// Only for tests.\nimport app\nimport std/json\n";
     assert_eq!(tidy(commented), commented);
 }
+
+// [ARC-24], [MOD-33]
+#[test]
+fn imports_that_pass_on_names_keep_their_order() {
+    let code = "/// YAML.\n\n/// Writing\npub import yaml/writer with to_text, encode_text\n\
+                import yaml/parser\npub   import yaml/other with b,a\nimport std/json\n/// Reading\n\
+                pub(pkg) import yaml/parser with parse_all, parse\nfn f() { a() }\n";
+    let tidied = "/// YAML.\n\nimport std/json\n\nimport yaml/parser\n\n\
+                  /// Writing\npub import yaml/writer with to_text, encode_text\n\
+                  pub import yaml/other with b, a\n\n\
+                  /// Reading\npub(pkg) import yaml/parser with parse_all, parse\n\nfn f() { a() }\n";
+    assert_eq!(tidy(code), tidied);
+    let long = "pub import std/http/fields with\n  first_name_of_many, another_name, \
+                and_a_third_name, z, b_name_that_is_long, a_name\n";
+    assert_eq!(tidy(long), long);
+}

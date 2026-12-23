@@ -12,7 +12,12 @@ use crate::hints::reported::Change;
 /// An import of the file, and the names that it will have.
 #[derive(Clone)]
 struct Written {
+    /// Where it is, without a comment above it.
     range: TextRange,
+    /// Where it starts with that comment.
+    first: TextSize,
+    /// Whether it passes on its names (MOD-33). Then it keeps them and its place.
+    passes_on: bool,
     path: String,
     /// The import up to its names, with the other name of the module if it has one.
     start: String,
@@ -81,7 +86,7 @@ impl<'source> Imports<'source> {
     /// Imports the module `path`, and `name` of it if there is one.
     pub(crate) fn add(&mut self, path: &str, name: Option<&str>) {
         let mut written = self.written.iter_mut();
-        let Some(import) = written.find(|import| import.path == path) else {
+        let Some(import) = written.find(|import| !import.passes_on && import.path == path) else {
             let names = name.map_or_else(String::new, |name| format!(" with {name}"));
             self.new.push(format!("import {path}{names}"));
             return;
@@ -134,7 +139,8 @@ impl<'source> Imports<'source> {
     /// first, or in that of the others, and there before the first one with a later path.
     fn inserted(&self, new: &str) -> Change {
         let is_standard = is_standard(new);
-        let group = self.written.iter();
+        let own = self.written.iter().filter(|import| !import.passes_on);
+        let group = own.clone();
         let mut group = group.filter(|import| self::is_standard(&import.start) == is_standard);
         let later = group
             .clone()
@@ -143,10 +149,13 @@ impl<'source> Imports<'source> {
             (later.range.start(), format!("{new}\n"))
         } else if let Some(last) = group.next_back() {
             (last.range.end(), format!("\n{new}"))
-        } else if let (true, Some(first)) = (is_standard, self.written.first()) {
+        } else if let (true, Some(first)) = (is_standard, own.clone().next()) {
             (first.range.start(), format!("{new}\n\n"))
-        } else if let Some(last) = self.written.last() {
+        } else if let Some(last) = own.clone().next_back() {
             (last.range.end(), format!("\n\n{new}"))
+        } else if let Some(first) = self.written.first() {
+            // All of them pass on names, and those come last.
+            (first.first, format!("{new}\n\n"))
         } else {
             (self.declarations, format!("{new}\n\n"))
         };
@@ -189,7 +198,10 @@ impl Written {
 }
 
 fn written(import: &ast::Import) -> Written {
-    let mut start = String::new();
+    let visibility = import.visibility();
+    let mut start = visibility.as_ref().map_or_else(String::new, |visibility| {
+        format!("{} ", visibility.syntax().text())
+    });
     let mut path = String::new();
     let mut is_path = true;
     for token in asterion_syntax::child_tokens(import.syntax()) {
@@ -220,8 +232,14 @@ fn written(import: &ast::Import) -> Written {
         range: Some(name.text_range()),
         text: name.text().to_owned(),
     });
+    let range = import.syntax().text_range();
+    let mut tokens = asterion_syntax::descendant_tokens(import.syntax());
+    let first = tokens.find(|token| !token.kind().is_trivia());
+    let first = first.map_or(range.start(), |token| token.text_range().start());
     Written {
-        range: import.syntax().text_range(),
+        range: TextRange::new(first, range.end()),
+        first: range.start(),
+        passes_on: visibility.is_some(),
         path,
         start,
         names: names.collect(),

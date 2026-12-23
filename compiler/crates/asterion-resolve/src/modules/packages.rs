@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use asterion_span::{FileId, UnorderedMap};
 
 use crate::modules::layers::Layer;
+use crate::modules::passed_on::PassedOn;
 use crate::modules::targets::PackageTargets;
 
 /// The module that `import name` stands for, if `name` is a dependency (PKG-05).
@@ -55,6 +56,8 @@ pub struct Modules {
     pub(super) layers: BTreeMap<PackageId, Vec<Layer>>,
     /// The targets of each package (PKG-03).
     pub(super) targets: BTreeMap<PackageId, PackageTargets>,
+    /// What the modules pass on (MOD-33).
+    pub(super) passed_on: PassedOn,
 }
 
 /// The line of `[dependencies]` that would let a package import another package of the program.
@@ -218,6 +221,12 @@ impl Modules {
                 self.find_in(package, rest).filter(|_| is_own && is_example)
             }),
         }
+    }
+
+    /// The file of a module of the standard library, also if the program does not reach it.
+    pub(super) fn find_in_library(&self, path: &str) -> Option<FileId> {
+        let left_out = || self.left_out.get(path).copied();
+        self.find_in(PackageId::LIBRARY, path).or_else(left_out)
     }
 
     fn find_in(&self, package: PackageId, path: &str) -> Option<FileId> {
@@ -389,6 +398,14 @@ impl Modules {
         let files = self.files.iter();
         let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
         files.next().map(|((_, path), _)| self.shown(package, path))
+    }
+
+    /// The path that the file `from` imports the module in `file` by.
+    pub(super) fn path_from(&self, from: FileId, file: FileId) -> Option<String> {
+        if self.package_of(from) == self.package_of(file) {
+            return self.module_path(file).map(str::to_owned);
+        }
+        self.path_of(file)
     }
 
     /// A module of a dependency is shown as it is imported: `postgres/pool`, or `postgres`.

@@ -127,8 +127,8 @@ impl Checker<'_, '_> {
         let module = program.modules.find(&from.module());
         let symbol = program.symbols.find(name);
         module.zip(symbol).is_some_and(|(module, name)| {
-            let item = (program.trees)(module).named(name);
-            item.is_some_and(|item| item.visible_to(self.item.file, program.modules))
+            let given = program.given(module, name);
+            given.is_some_and(|given| given.is_for(self.item.file, program.modules))
         })
     }
 

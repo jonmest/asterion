@@ -7,7 +7,8 @@ use asterion_diag::Diagnostics;
 use asterion_resolve::PackageId;
 use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
 
-use crate::files::{File, Origin, Package, Read, Source};
+use crate::files::{File, Origin, Package, Read, Source, module_path};
+use crate::library::indexes::{self, PassedOn};
 use crate::library::{LeftOut, files, reached};
 use crate::project::Prepared;
 
@@ -29,6 +30,8 @@ pub struct Library {
     whole: OnceLock<Part>,
     /// The modules that the first program could reach, and what the steps made of them.
     first: OnceLock<(BTreeSet<&'static str>, Part)>,
+    /// What its indexes pass on, once somebody asked for the place of a name.
+    indexes: OnceLock<PassedOn>,
 }
 
 /// Some modules of the standard library after the steps.
@@ -57,12 +60,13 @@ impl Library {
     pub fn for_few() -> Self {
         let mut added = SourceFiles::default();
         for (module, text) in files::library() {
-            added.add(path_of(module), text);
+            added.add(files::library_path(module), text);
         }
         Self {
             files: added,
             whole: OnceLock::new(),
             first: OnceLock::new(),
+            indexes: OnceLock::new(),
         }
     }
 
@@ -75,12 +79,13 @@ impl Library {
         sources.sort_by_key(|source| source.module != PRELUDE);
         let mut files = SourceFiles::default();
         for source in sources {
-            files.add(path_of(&source.module), source.text);
+            files.add(path_of(&source), source.text);
         }
         let library = Self {
             files,
             whole: OnceLock::new(),
             first: OnceLock::new(),
+            indexes: OnceLock::new(),
         };
         library.whole();
         library
@@ -161,6 +166,17 @@ impl Library {
         let (_, found) = files.find(|(id, _)| *id == file)?;
         Some(module_in(found))
     }
+
+    /// The module of the standard library that programs import the declaration `name` of a file
+    /// from: that of the file, or the index that passes it on (MOD-34).
+    #[must_use]
+    pub fn place_of(&self, file: FileId, name: &str) -> Option<&str> {
+        let own = self.module_of(file)?;
+        let files = self.files.iter();
+        let texts = files.map(|(_, file)| (module_in(file), file.text()));
+        let indexes = self.indexes.get_or_init(|| indexes::all(texts));
+        Some(indexes::place_of(indexes, own, name))
+    }
 }
 
 impl Default for Library {
@@ -170,13 +186,19 @@ impl Default for Library {
 }
 
 /// The path of the file of a module, which messages show.
-pub(super) fn path_of(module: &str) -> String {
-    format!("{module}.ast")
+pub(super) fn path_of(source: &Source) -> String {
+    let path = source.path.replace('\\', "/");
+    if module_path::is_module_of_folder(&path, source.module.trim_start_matches("std/")) {
+        format!("{}/lib.ast", source.module)
+    } else {
+        format!("{}.ast", source.module)
+    }
 }
 
 /// The module of a file of the library, such as `std/list`.
 pub(super) fn module_in(file: &SourceFile) -> &str {
-    file.path().strip_suffix(".ast").unwrap_or(file.path())
+    let path = file.path().strip_suffix(".ast").unwrap_or(file.path());
+    path.strip_suffix("/lib").unwrap_or(path)
 }
 
 #[cfg(test)]

@@ -198,7 +198,8 @@ impl<'program> Context<'program> {
     fn effect_item(&self, effect: &SystemEffect) -> Option<ItemId> {
         let program = self.program();
         let file = program.modules.find(effect.module)?;
-        let item = (program.trees)(file).named(program.symbols.intern(effect.name))?;
+        let given = program.given(file, program.symbols.intern(effect.name))?;
+        let item = given.item;
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 
@@ -207,7 +208,7 @@ impl<'program> Context<'program> {
         let Program {
             symbols, modules, ..
         } = self.program();
-        modules.find(ASYNC.module) == Some(item.file)
+        modules.find(ASYNC.module) == Some(modules.place_of(item))
             && (symbols.intern("spawn") == item.name || symbols.intern("start") == item.name)
     }
 
@@ -215,7 +216,8 @@ impl<'program> Context<'program> {
         let Program {
             symbols, modules, ..
         } = self.program();
-        modules.find(effect.module) == Some(item.file) && symbols.intern(effect.name) == item.name
+        modules.find(effect.module) == Some(modules.place_of(item))
+            && symbols.intern(effect.name) == item.name
     }
 
     /// Whether a type parameter stands only for effects that cannot fail (EFF-45).
@@ -243,7 +245,7 @@ impl<'program> Context<'program> {
         let program = self.program();
         let file = program.modules.find(module)?;
         let name = program.symbols.intern(name);
-        let found = (program.trees)(file).named(name)?;
+        let found = program.given(file, name)?.item;
         matches!(found.kind, ItemKind::Type(..)).then_some(found.id)
     }
 

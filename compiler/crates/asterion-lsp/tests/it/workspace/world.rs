@@ -25,7 +25,7 @@ pub(super) struct Member {
 /// A file of a package.
 #[derive(Clone)]
 pub(super) struct File {
-    /// The path of its module.
+    /// The path of its module, or of the file `lib` in a folder, as `yaml/lib`.
     module: String,
     text: String,
 }
@@ -203,7 +203,12 @@ impl World {
                 if let Some(edits) = edits.remove(&own) {
                     *text = applied(text, edits.as_array().unwrap());
                 }
-                if let Some(new) = moved.get(&own) {
+                // A folder takes its files along.
+                let new = moved.iter().find_map(|(from, to)| {
+                    let below = own.strip_prefix(from)?;
+                    (below.is_empty() || below.starts_with('/')).then(|| format!("{to}{below}"))
+                });
+                if let Some(new) = new {
                     let new = new.strip_prefix(&start).unwrap();
                     *module = new.strip_suffix(".ast").unwrap().to_owned();
                 }
@@ -327,7 +332,7 @@ impl Host for World {
                 sources: files
                     .map(|file| Source {
                         path: path(member.name, &file.module),
-                        module: file.module.clone(),
+                        module: asterion_compile::module_of_path(&format!("{}.ast", file.module)),
                         text: file.text.clone(),
                         origin: Origin::Source,
                     })

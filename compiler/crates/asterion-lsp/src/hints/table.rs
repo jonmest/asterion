@@ -97,7 +97,7 @@ pub(crate) const FUNCTIONS: &[Function] = &[
 
 /// The function of the standard library named `name`, if it can stop the program.
 pub(crate) fn find(library: &Library, item: ItemId, name: &str) -> Option<&'static Function> {
-    let module = library.module_of(item.file)?;
+    let module = library.place_of(item.file, name)?;
     FUNCTIONS
         .iter()
         .find(|function| function.module == module && function.name == name)

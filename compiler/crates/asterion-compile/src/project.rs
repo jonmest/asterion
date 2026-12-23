@@ -4,7 +4,7 @@ pub(crate) mod checking;
 mod completion;
 mod declarations;
 mod declared;
-mod editor;
+pub(crate) mod editor;
 mod index;
 mod library;
 mod lower;

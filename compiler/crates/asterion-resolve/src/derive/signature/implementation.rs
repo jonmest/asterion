@@ -33,7 +33,7 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
 pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<ItemId> {
     let file = names.program.modules.find(module)?;
     let name = names.program.symbols.intern(name);
-    Some((names.program.trees)(file).named(name)?.id)
+    Some(names.program.given(file, name)?.item.id)
 }
 
 /// The trait that `deriving` means.

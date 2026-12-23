@@ -1,0 +1,73 @@
+/// Anchors such as `&base`, and the aliases that repeat them, such as `*base`.
+
+import std/json with DecodeError, Json
+import std/yaml/cursor with Cursor, fail, most_values
+
+pub(pkg) fn anchor_name(
+  trimmed: local String,
+  line: usize,
+) -> (String, String) does Fail[DecodeError] {
+  let characters = trimmed.chars()
+  let mut end = 1
+
+  while end < characters.len()
+    && characters[end] != ' '
+    && characters[end] != '\t'
+    && characters[end] != ','
+    && characters[end] != ']'
+    && characters[end] != '}' {
+    end += 1
+  }
+
+  if end == 1 { fail(line, 1, "an anchor needs a name") }
+
+  let name = String.from_chars(characters.slice(1, end))
+  let rest = if end >= characters.len() {
+    ""
+  } else {
+    String.from_chars(characters.slice(end, characters.len())).trim_start()
+  }
+
+  (name, rest)
+}
+
+pub(pkg) fn alias_name(trimmed: local String, line: usize) -> String does Fail[DecodeError] {
+  let after = trimmed.chars().skip(1)
+  let name = String.from_chars(after)
+  let trimmed_name = name.trim()
+  let characters = trimmed_name.chars()
+  let mut end = 0
+
+  while end < characters.len()
+    && characters[end] != ' '
+    && characters[end] != '\t'
+    && characters[end] != ','
+    && characters[end] != ']'
+    && characters[end] != '}' {
+    end += 1
+  }
+
+  if end == 0 { fail(line, 1, "an alias needs a name") }
+  String.from_chars(characters.slice(0, end))
+}
+
+pub(pkg) fn resolve_alias(name: String, line: usize) -> Json does Cursor, Fail[DecodeError] {
+  match Cursor.anchor(name) {
+    Some(value) => {
+      let count = count_nodes(value)
+      if !Cursor.take(count) {
+        fail(line, 1, "the anchors make more than ${most_values()} values")
+      }
+      value
+    }
+    None => fail(line, 1, "there is no anchor named `${name}` before this alias")
+  }
+}
+
+fn count_nodes(json: local Json) -> usize {
+  match json {
+    List(items) => 1 + items.fold(0, fn(sum, item) sum + count_nodes(item))
+    Object(fields) => 1 + fields.fold(0, fn(sum, field) sum + count_nodes(field.1))
+    Null | Boolean(_) | Number(_) | Text(_) => 1
+  }
+}

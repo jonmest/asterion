@@ -7,7 +7,7 @@
 
 ## 2. Comments
 - **[LEX-04]** Line comments start with `//` and extend to the next line feed or EOF.
-- **[LEX-05]** Doc comments start with `///`, contain Markdown, and attach to the immediately following declaration, field, variant, or operation. A doc comment at the top of a file, followed by a blank line, documents the module. Anywhere else, a doc comment is a compile-time error.
+- **[LEX-05]** Doc comments start with `///`, contain Markdown, and attach to the immediately following declaration, field, variant, or operation, or to an import that passes on names, for which it is the heading of a group in the documentation (`[CMD-06]`). A doc comment at the top of a file, followed by a blank line, documents the module. Anywhere else, a doc comment is a compile-time error.
 - **[LEX-06]** Block comments are delimited by `/*` and `*/` and SHALL support arbitrary nesting. A line break inside one counts as a line break.
 
 ## 3. Identifiers & Naming Conventions

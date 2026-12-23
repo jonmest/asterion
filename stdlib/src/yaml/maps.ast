@@ -1,0 +1,83 @@
+/// The names and values of a map, with those that a merge key `<<` brings.
+
+import std/json with DecodeError, Json
+import std/yaml/cursor with fail
+
+pub(pkg) type Folding = { fields: Array[(String, Json)], explicit: Array[String] }
+
+pub(pkg) fn add_pair(
+  state: Folding,
+  name: String,
+  value: Json,
+  line: usize,
+  column: usize,
+) -> Folding does Fail[DecodeError] {
+  if name == "<<" {
+    return merge_source(state, value, line, column)
+  }
+
+  if has_name(state.explicit, name) {
+    fail(line, column, "the name `${name}` is there twice")
+  }
+
+  let explicit = state.explicit.push(name)
+  let fields = match field_position(state.fields, name) {
+    Some(position) => state.fields.set(position, (name, value))
+    None => state.fields.push((name, value))
+  }
+
+  Folding { fields, explicit }
+}
+
+fn merge_source(
+  state: Folding,
+  source: local Json,
+  line: usize,
+  column: usize,
+) -> Folding does Fail[DecodeError] {
+  match source {
+    Object(pairs) => add_merged_fields(state, pairs)
+
+    List(items) => {
+      let mut result = state
+      for item in items {
+        match item {
+          Object(pairs) => result = add_merged_fields(result, pairs)
+          _ => fail(line, column, "a merge key needs a map or a list of maps")
+        }
+      }
+      result
+    }
+
+    _ => fail(line, column, "a merge key needs a map or a list of maps")
+  }
+}
+
+fn add_merged_fields(state: Folding, pairs: local Array[(String, Json)]) -> Folding {
+  let mut result = state
+  for pair in pairs {
+    let (name, value) = pair
+    if !has_name(result.explicit, name) && field_position(result.fields, name) == None {
+      result = { result with fields: result.fields.push((name, value)) }
+    }
+  }
+  result
+}
+
+fn field_position(fields: local Array[(String, Json)], name: local String) -> Option[usize] {
+  let mut position = 0
+  let mut found: Option[usize] = None
+  while position < fields.len() && found == None {
+    if fields[position].0 == name { found = Some(position) }
+    position += 1
+  }
+  found
+}
+
+fn has_name(names: local Array[String], name: local String) -> Bool {
+  let mut found = false
+  for other in names {
+    if other == name { found = true }
+  }
+  found
+}

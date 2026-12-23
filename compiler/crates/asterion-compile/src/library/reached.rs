@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::files;
+use super::{files, indexes};
 
 /// The modules that code can use without an import: those of the types and functions that every
 /// module has.
@@ -65,11 +65,13 @@ const OF_TYPES: &[(&str, &str)] = &[
 
 /// The modules that files with these texts can reach. It looks at the lines that begin with
 /// `import`, so it can name a module too many, for example from a comment. With a module too few, a
-/// right program would have an error, so [`DERIVED`] has every name that needs one.
+/// right program would have an error, so [`DERIVED`] has every name that needs one. A module whose
+/// names an index passes on brings that index along, which has the other functions of its types.
 pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSet<&'static str> {
     let all: BTreeMap<&str, (&'static str, &str)> = files::library()
         .map(|(module, text)| (module, (module, text)))
         .collect();
+    let indexes = indexes::of_modules(all.values().copied());
     let mut left: Vec<&str> = ALWAYS.to_vec();
     for text in texts {
         left.extend(imports(text));
@@ -84,15 +86,18 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
             left.extend(imports(text));
             let of_types = OF_TYPES.iter().filter(|(home, _)| home == module);
             left.extend(of_types.map(|(_, own)| *own));
+            left.extend(indexes.get(*module).into_iter().flatten());
         }
     }
     reached
 }
 
-/// The paths after `import` at the start of a line.
+/// The paths after `import` at the start of a line, also after `pub` or `pub(pkg)`.
 fn imports(text: &str) -> impl Iterator<Item = &str> {
     text.lines().filter_map(|line| {
-        let mut words = line.split_whitespace();
+        let mut words = line
+            .split_whitespace()
+            .skip_while(|word| word.starts_with("pub"));
         (words.next() == Some("import")).then(|| words.next())?
     })
 }

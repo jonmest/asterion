@@ -72,9 +72,8 @@ pub(crate) fn read(folder: &Path, path: &str) -> Result<Vec<u8>, PackedError> {
 
 /// The folder of the modules of the package that `source` is a file of.
 pub(crate) fn folder_of(source: &Source) -> PathBuf {
-    let own = format!("{}.ast", source.module);
     let path = Path::new(&source.path);
-    let folder = source.path.strip_suffix(&own).map(Path::new);
+    let folder = asterion_compile::root_of(&source.path, &source.module).map(Path::new);
     // A single file is the module `main`, whatever its name is.
     folder.or_else(|| path.parent()).unwrap_or(path).to_owned()
 }
@@ -127,6 +126,7 @@ mod tests {
             folder("/a/src/shop/order.ast", "shop/order"),
             Path::new("/a/src")
         );
+        assert_eq!(folder("/a/src/shop/lib.ast", "shop"), Path::new("/a/src"));
         assert_eq!(folder("/a/hello.ast", "main"), Path::new("/a"));
     }
 }

@@ -760,3 +760,23 @@ fn taking_away_a_target_needs_a_new_first_number() {
     );
     assert_eq!(both.changes_since(&native), []);
 }
+
+// [MOD-34], [PKG-14]
+#[test]
+fn a_declaration_behind_an_index_is_one_of_the_index() {
+    let one = "//! file: yaml\npub type Json = | Null\npub fn parse() -> Json { Null }\n";
+    let split = "//! file: yaml\npub import yaml/parser with parse\npub import yaml/json with Json\n\
+                 //! file: yaml/json\npub(pkg) type Json = | Null\n\
+                 //! file: yaml/parser\nimport yaml/json with Json\n\
+                 pub(pkg) fn parse() -> Json { Null }\npub(pkg) fn inside() -> Json { Null }\n";
+    assert_eq!(changes(one, split), (Number::Third, Vec::new()));
+    assert_eq!(changes(split, one), (Number::Third, Vec::new()));
+    let without = split.replace("pub import yaml/parser with parse\n", "");
+    let (number, reasons) = changes(split, &without);
+    assert_eq!(number, Number::First);
+    assert_eq!(reasons, ["`yaml.parse` is gone"]);
+    let more = split.replace("with parse\n", "with parse, inside\n");
+    let (number, reasons) = changes(split, &more);
+    assert_eq!(number, Number::Second);
+    assert_eq!(reasons, ["`yaml.inside` is new"]);
+}

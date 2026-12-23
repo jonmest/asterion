@@ -199,9 +199,10 @@ impl Library {
     /// Reads, resolves, and checks the standard library.
     fn new() -> Self {
         let mut builder = LibraryBuilder::default();
-        let modules = builder.read_library();
+        let mut modules = builder.read_library();
         let files = &builder.files;
         let find = |id| tree_of(files, id);
+        modules.pass_on(&find, &builder.symbols);
         let program = Program {
             symbols: &builder.symbols,
             modules: &modules,
@@ -332,6 +333,7 @@ impl Project {
             let (path, text) = file.split_once('\n').unwrap();
             project.add_module(path, text, &mut modules);
         }
+        modules.pass_on(&|id| tree_of(&project.files, id), project.symbols);
         project.check(&modules);
         project
     }

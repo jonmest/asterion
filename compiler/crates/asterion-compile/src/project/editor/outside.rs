@@ -15,9 +15,9 @@ impl Compilation {
         kept.is_some_and(|kept| kept.modules.is_test_file(file))
     }
 
-    /// The declarations of the package itself without the code in them, comments, and tests. As
-    /// long as this text stays the same, the packages that use this one have the same errors: the
-    /// inside of a function never matters to others (PAT-02).
+    /// The declarations of the package itself, and what its indexes pass on, without the code in
+    /// them, comments, and tests. As long as this text stays the same, the packages that use this
+    /// one have the same errors: the inside of a function never matters to others (PAT-02).
     #[must_use]
     pub fn seen_by_others(&self) -> String {
         let mut seen = String::new();
@@ -31,9 +31,14 @@ impl Compilation {
     }
 }
 
-/// The declarations of a file without the code in them.
+/// The declarations of a file without the code in them, and what it passes on (MOD-33).
 pub(crate) fn declarations(file: &SourceFile) -> String {
     let mut seen = String::new();
+    for import in file.imports() {
+        if import.visibility().is_some() {
+            add_declaration(import.syntax(), &mut seen);
+        }
+    }
     for item in file.items() {
         if !matches!(item, ast::Item::Test(_)) {
             add_declaration(item.syntax(), &mut seen);

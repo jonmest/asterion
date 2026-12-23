@@ -111,8 +111,10 @@ impl Compilation {
         let Some(asked) = Asked::new(self, library, file) else {
             return Vec::new();
         };
-        let paths = asked.kept.modules.importable_from(file);
-        let paths: Vec<_> = paths.filter(|path| path.starts_with(prefix)).collect();
+        let paths =
+            asked.with_names(|names| asterion_resolve::importable_paths(names.program, file));
+        let mut paths = paths.unwrap_or_default();
+        paths.retain(|path| path.starts_with(prefix));
         paths
             .into_iter()
             .map(|path| {
@@ -134,12 +136,8 @@ impl Compilation {
         if target == file {
             return Vec::new();
         }
-        let items = asked.tree(target).items.iter();
-        let usable = items.filter(|item| {
-            item.has_own_name()
-                && item.visible_to(file, &asked.kept.modules)
-                && item.id.file != file
-        });
+        let usable = asked.given_by(target).into_iter();
+        let usable = usable.filter(|item| item.has_own_name() && item.id.file != file);
         usable
             .filter_map(|item| {
                 let kind = item_kind(&item.kind)?;
@@ -266,6 +264,22 @@ impl<'analysis> Asked<'analysis> {
 
     pub(crate) fn item(&self, id: ItemId) -> Option<&'analysis Item> {
         self.tree(id.file).item(id)
+    }
+
+    /// What the module in `file` declares or passes on that the file that asks can import.
+    pub(crate) fn given_by(&self, file: FileId) -> Vec<&'analysis Item> {
+        let given = self.with_names(|names| {
+            let given = names.program.all_given(file).into_iter();
+            let given = given.filter(|given| given.is_for(self.from, &self.kept.modules));
+            given.map(|given| given.item.id).collect::<Vec<_>>()
+        });
+        let given = given.unwrap_or_default().into_iter();
+        given.filter_map(|item| self.item(item)).collect()
+    }
+
+    /// The path that the file that asks imports a declaration by (MOD-34).
+    pub(crate) fn import_path(&self, item: ItemId) -> Option<String> {
+        self.with_names(|names| names.program.import_path(item, self.from))?
     }
 
     pub(crate) fn signature(&self, item: ItemId) -> Option<&'analysis Signature> {

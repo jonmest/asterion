@@ -9,7 +9,6 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 use crate::code::literals;
 use crate::derive::signature::DerivedFunction;
 use crate::modules::other_names::{self, OtherName};
-use crate::modules::packages::Modules;
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
 
@@ -29,9 +28,12 @@ pub struct ItemTree {
 /// `import domain/order with Order`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Import {
+    /// Who can import its names from this module (MOD-33). Nobody can, without `pub`.
+    pub visibility: Visibility,
     /// The path as it is written, such as `domain/order`.
     pub path: String,
-    /// The name that stands for the module: the last part of its path, or the one after `as`.
+    /// The name that stands for the module: the last part of its path, or the one after `as`. An
+    /// import that passes on names gives the module none (MOD-33), so it only has one after `as`.
     pub binding: Option<Symbol>,
     /// The names that are imported on their own.
     pub names: Vec<ImportedName>,
@@ -40,9 +42,17 @@ pub struct Import {
 }
 
 impl Import {
-    /// Whether another import is of the same module and gives it the same name.
+    /// Whether another import is of the same module and gives it the same name. An import that
+    /// passes on names stands beside one that does not, and beside others like it.
     pub(crate) fn is_same_module(&self, other: &Self) -> bool {
-        self.path == other.path && self.binding == other.binding
+        let is_same = self.path == other.path && self.binding == other.binding;
+        is_same && !self.passes_on() && !other.passes_on()
+    }
+
+    /// Whether its names are passed on to others (MOD-33).
+    #[must_use]
+    pub fn passes_on(&self) -> bool {
+        self.visibility != Visibility::Private
     }
 }
 
@@ -149,7 +159,7 @@ impl Import {
     /// The import as it is written, with `path` in place of its own path.
     pub(crate) fn written(&self, path: &str, symbols: &SymbolTable) -> String {
         let text = |path: &str| path.rsplit('/').next().map(|last| symbols.intern(last));
-        let mut line = format!("import {path}");
+        let mut line = self.head(path);
         if let Some(binding) = self.binding.filter(|_| self.binding != text(&self.path)) {
             line.push_str(" as ");
             line.push_str(&symbols.text(binding));
@@ -165,6 +175,21 @@ impl Import {
         }
         line
     }
+
+    /// The start of the import with `path` in place of its own path: `pub import domain/order`.
+    pub(crate) fn head(&self, path: &str) -> String {
+        head(self.visibility, path)
+    }
+}
+
+/// The start of an import of `path` that passes its names on to `visibility`.
+pub(super) fn head(visibility: Visibility, path: &str) -> String {
+    let word = match visibility {
+        Visibility::Private => "",
+        Visibility::Package => "pub(pkg) ",
+        Visibility::Public => "pub ",
+    };
+    format!("{word}import {path}")
 }
 
 impl Item {
@@ -234,16 +259,6 @@ impl Item {
         }
     }
 
-    /// Whether code in the file `from` can name this declaration (MOD-10, MOD-11, PKG-06).
-    #[must_use]
-    pub fn visible_to(&self, from: FileId, modules: &Modules) -> bool {
-        match self.visibility {
-            Visibility::Private => self.id.file == from,
-            Visibility::Package => modules.package_of(self.id.file) == modules.package_of(from),
-            Visibility::Public => true,
-        }
-    }
-
     /// Whether code in the file `from` can see what this type consists of (MOD-14).
     #[must_use]
     pub fn is_open_to(&self, from: FileId) -> bool {
@@ -288,10 +303,13 @@ fn lower_import(import: &ast::Import, numbers: &Numbers, symbols: &SymbolTable) 
         .path()
         .filter(|part| Some(part) != alias.as_ref() && !is_as(part, alias.as_ref()))
         .collect();
-    let binding = alias.as_ref().or(parts.last());
+    let visibility = visibility(import.visibility().as_ref());
+    let last = parts.last().filter(|_| visibility == Visibility::Private);
+    let binding = alias.as_ref().or(last);
     let path: Vec<_> = parts.iter().map(SyntaxToken::text).collect();
     let names = import.names().into_iter().flat_map(|list| list.names());
     Import {
+        visibility,
         path: path.join("/"),
         binding: binding.map(|name| symbols.intern(name.text())),
         names: names

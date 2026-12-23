@@ -157,7 +157,8 @@ fn name_or_code(code: &str, links: &Links<'_>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::modules::{self, ModuleText};
+    use crate::modules::ModuleText;
+    use crate::names::Place;
     use crate::website::code::Links;
 
     // [CMD-06]
@@ -169,11 +170,11 @@ mod tests {
             path: "shop/tea",
             text,
         };
-        let modules = modules::read(&[module]);
+        let modules = crate::read(&[module]);
         let from = modules.first().unwrap();
         let links = Links {
             modules: &modules,
-            from,
+            from: Place::of(from, None),
             root: "../",
         };
         let html = |text: &str| super::blocks(text, &links);

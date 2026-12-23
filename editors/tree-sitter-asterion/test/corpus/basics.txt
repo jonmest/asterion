@@ -6,6 +6,7 @@ Declarations and imports
 
 import std/list with List
 import std/text as text
+pub(pkg) import std/yaml/parser with parse, Json
 
 pub type Option[T] =
   | Some(T)
@@ -30,6 +31,14 @@ pub fn add(a: i32, b: i32) -> i32 {
       (identifier)
       (identifier))
     alias: (identifier))
+  (import_declaration
+    (visibility)
+    path: (module_path
+      (identifier)
+      (identifier)
+      (identifier))
+    (identifier)
+    (type_identifier))
   (type_declaration
     (visibility)
     name: (type_identifier)

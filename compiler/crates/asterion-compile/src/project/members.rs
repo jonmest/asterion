@@ -112,9 +112,8 @@ pub(crate) fn declared(definition: Definition) -> Option<(ItemId, CandidateKind)
 
 /// The names of a module that the file that asks can use.
 pub(crate) fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
-    let items = asked.tree(file).items.iter();
-    let usable = items
-        .filter(|item| item.has_own_name() && item.visible_to(asked.from, &asked.kept.modules));
+    let usable = asked.given_by(file).into_iter();
+    let usable = usable.filter(|item| item.has_own_name());
     let candidates = usable.filter_map(|item| {
         let kind = match &item.kind {
             ItemKind::Function | ItemKind::ExternFunction(_) => CandidateKind::Function,
@@ -146,7 +145,8 @@ fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
         let name = asked.text_of(*operation);
         found.extend(asked.candidate(effect, Some(&name), CandidateKind::Operation));
     }
-    let items = asked.tree(effect.file).items.iter();
+    let homes = asked.kept.modules.homes(effect);
+    let items = homes.flat_map(|home| asked.given_by(home));
     // `deriving` also writes types, and implementations that have no name to write after the dot.
     let functions = items.filter(|item| {
         let has_effect = || {
@@ -154,10 +154,14 @@ fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
                 && asked.signature(item.id).is_some_and(|it| has(it, effect))
         };
         matches!(item.kind, ItemKind::Function | ItemKind::ExternFunction(_))
-            && item.visible_to(asked.from, &asked.kept.modules)
             && item.written_for.map_or_else(has_effect, |of| of == effect)
     });
+    let mut seen = Vec::new();
     for item in functions {
+        if seen.contains(&item.id) {
+            continue;
+        }
+        seen.push(item.id);
         let candidate = asked.candidate(item.id, None, CandidateKind::Function);
         found.extend(candidate.map(|candidate| Candidate {
             // What was written is named after its effect, as in `Board.exchange`.
@@ -194,15 +198,11 @@ pub(crate) fn fields(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
 /// the file that asks can name.
 fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
     let mut found = Found::default();
-    for module in [own_module(asked, owner), home(asked, owner)]
-        .into_iter()
-        .flatten()
-    {
-        let items = asked.tree(module).items.iter();
-        let usable = items.filter(|item| {
+    for module in homes(asked, owner) {
+        let usable = asked.given_by(module).into_iter();
+        let usable = usable.filter(|item| {
             matches!(item.kind, ItemKind::Function | ItemKind::ExternFunction(_))
                 && item.written_for.is_none()
-                && item.visible_to(asked.from, &asked.kept.modules)
         });
         for item in usable {
             let signature = asked.signature(item.id);
@@ -224,14 +224,17 @@ fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
     found.all
 }
 
-/// The module that declares a type, or that has the functions of a built-in type (EXP-39).
-fn home(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
+/// The modules with the functions of a type: its own one, the one that declares it, or that of a
+/// built-in type, and then the indexes that pass the type on (EXP-39).
+fn homes(asked: &Asked<'_>, owner: Owner) -> Vec<FileId> {
     let modules = &asked.kept.modules;
+    let mut homes: Vec<_> = own_module(asked, owner).into_iter().collect();
     match owner {
-        Owner::Named(item) => Some(item.file),
-        Owner::Primitive(primitive) => modules.find(&primitive.module()),
-        Owner::Array => modules.find("std/array"),
+        Owner::Named(item) => homes.extend(modules.homes(item)),
+        Owner::Primitive(primitive) => homes.extend(modules.find(&primitive.module())),
+        Owner::Array => homes.extend(modules.find("std/array")),
     }
+    homes
 }
 
 /// The module of its own that a type of the standard library has, such as `std/option` for
@@ -365,8 +368,9 @@ pub(crate) fn is_called_on_value(asked: &Asked<'_>, item: &Item) -> bool {
             | TypeRef::Function(_)
             | TypeRef::Row(_) => return false,
         };
-        let homes = [own_module(asked, owner), home(asked, owner)];
-        return homes.contains(&Some(item.id.file));
+        let homes = homes(asked, owner);
+        let mut places = asked.kept.modules.homes(item.id);
+        return places.any(|place| homes.contains(&place));
     }
     false
 }

@@ -1,0 +1,19 @@
+/// What a shape covers.
+
+import modules/shapes/shape with Shape, circle, square
+
+pub(pkg) fn area(shape: Shape) -> i32 {
+  match shape {
+    Square(side) => side * side
+    Circle { radius } => 3 * radius * radius
+  }
+}
+
+/// `sides` is in the module of the type, and `area` behind the index.
+pub(pkg) fn scaled(shape: Shape, by: i32) -> Shape {
+  match shape {
+    Square(side) if shape.sides() == 4 => square(side * by)
+    Square(_) => shape
+    Circle { radius } => circle(radius * by)
+  }
+}

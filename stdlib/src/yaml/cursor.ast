@@ -1,0 +1,51 @@
+/// Where the parser is, what the anchors before that place hold, how many values it may still make,
+/// and how it fails.
+
+import std/json with DecodeError, Json
+
+/// The most values that anchors may make together.
+pub(pkg) fn most_values() -> usize { 10000 }
+
+/// The deepest map or list.
+pub(pkg) fn deepest() -> usize { 128 }
+
+pub(pkg) effect Cursor {
+  fn at() -> usize
+  fn set_at(at: usize) -> Unit
+  fn anchor(name: String) -> Option[Json]
+  fn remember(name: String, value: Json) -> Unit
+  fn take(count: usize) -> Bool
+}
+
+pub(pkg) fn fail[T](line: usize, column: usize, problem: String) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError {
+    place: "line ${line}, column ${column}",
+    at: [],
+    problem,
+    by_check: false,
+    others: [],
+  })
+}
+
+pub(pkg) fn check_budget(line: usize) -> Unit does Cursor, Fail[DecodeError] {
+  if !Cursor.take(0) {
+    fail(line, 1, "the document has too many values")
+  }
+}
+
+pub(pkg) fn skip_blank(lines: local Array[String]) -> usize does Cursor {
+  let mut at = Cursor.at()
+  let mut moving = true
+
+  while moving && at < lines.len() {
+    let trimmed = lines[at].trim()
+    if trimmed.is_empty() || trimmed.starts_with("#") {
+      at += 1
+    } else {
+      moving = false
+    }
+  }
+
+  Cursor.set_at(at)
+  at
+}

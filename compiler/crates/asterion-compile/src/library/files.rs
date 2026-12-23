@@ -1,10 +1,14 @@
 //! The files of the standard library, which are inside the compiler.
 
+use super::folders::FOLDERS;
 use super::pages::{FILES, PAGES};
 
 const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
-/// The other modules of the standard library.
+/// The end of the path of a file that is the module of its folder (MOD-01).
+const OF_FOLDER: &str = "/lib";
+
+/// The other modules of the standard library, each with the path of its file without `.ast`.
 const LIBRARY: &[(&str, &str)] = &[
     (
         "std/args",
@@ -444,10 +448,6 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/toml.ast"),
     ),
     (
-        "std/yaml",
-        include_str!("../../../../../stdlib/src/yaml.ast"),
-    ),
-    (
         "std/secret",
         include_str!("../../../../../stdlib/src/secret.ast"),
     ),
@@ -465,12 +465,25 @@ const LIBRARY: &[(&str, &str)] = &[
     ),
 ];
 
+/// The files of all lists.
+fn listed() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    let files = LIBRARY.iter().chain(FOLDERS);
+    files.chain(FILES).chain(PAGES)
+}
+
 /// The standard library that the compiler brings: the path and the text of each module, in a
 /// fixed order. The prelude is the first one.
 pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
-    [("prelude", PRELUDE)]
-        .into_iter()
-        .chain(LIBRARY.iter().copied())
-        .chain(FILES.iter().copied())
-        .chain(PAGES.iter().copied())
+    let modules =
+        listed().map(|(path, text)| (path.strip_suffix(OF_FOLDER).unwrap_or(path), *text));
+    [("prelude", PRELUDE)].into_iter().chain(modules)
+}
+
+/// The path of the file of a module of the standard library: `std/list.ast` for `std/list`, and
+/// `std/yaml/lib.ast` for `std/yaml`, which is a folder.
+#[must_use]
+pub fn library_path(module: &str) -> String {
+    let of_folder = listed().any(|(path, _)| path.strip_suffix(OF_FOLDER) == Some(module));
+    let end = if of_folder { OF_FOLDER } else { "" };
+    format!("{module}{end}.ast")
 }

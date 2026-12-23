@@ -121,7 +121,7 @@ pub(crate) fn module_of(folder: &Path, file: &Path) -> io::Result<String> {
     Ok(module(&file, root))
 }
 
-/// The path of the module in `file`, such as `domain/order`.
+/// The path of the module in `file`, such as `domain/order`, or `yaml` for `yaml/lib.ast` (MOD-01).
 fn module(file: &Path, root: &Path) -> String {
     let inside = file.strip_prefix(root).unwrap_or(file);
     let path = if inside.as_os_str().is_empty() {
@@ -129,9 +129,8 @@ fn module(file: &Path, root: &Path) -> String {
     } else {
         inside
     };
-    let path = path.with_extension("");
     let parts = path.iter().map(|part| part.to_string_lossy());
-    parts.collect::<Vec<_>>().join("/")
+    asterion_compile::module_of_path(&parts.collect::<Vec<_>>().join("/"))
 }
 
 /// Whether the last part of a module path ends in `_test` (MOD-03).

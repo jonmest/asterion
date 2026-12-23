@@ -57,11 +57,12 @@ pub trait Host {
 }
 
 /// Where the source of a module of the standard library, such as `std/list` or `prelude`, is in
-/// the folder of [`Host::library_folder`]: `list.ast` and `prelude.ast`, as in `stdlib/src`.
+/// the folder of [`Host::library_folder`]: `list.ast` and `prelude.ast`, as in `stdlib/src`, and
+/// `yaml/lib.ast` for a folder.
 #[must_use]
 pub fn library_file(folder: &Path, module: &str) -> PathBuf {
-    let name = module.strip_prefix("std/").unwrap_or(module);
-    folder.join(format!("{name}.ast"))
+    let path = asterion_compile::library_path(module);
+    folder.join(path.strip_prefix("std/").unwrap_or(&path))
 }
 
 /// What the files that were read are.

@@ -1,0 +1,265 @@
+/// Text in single or double quotes, which can go over several lines.
+
+import std/yaml/lines with indent_of, marker_text
+
+pub(pkg) fn gather_quoted(
+  lines: local Array[String],
+  start: local String,
+  from: usize,
+  min_indent: usize,
+) -> (String, usize) {
+  let mut text = "${start}"
+  let mut at = from
+
+  while !quote_is_closed(text) && at < lines.len() {
+    let line = lines[at]
+    if line.trim().is_empty() {
+      text = "${text}\n"
+      at += 1
+    } else {
+      let (indent, _) = indent_of(lines, at)
+      if indent < min_indent || marker_text(line) != "" {
+        return (text, at)
+      }
+      text = "${text}\n${line}"
+      at += 1
+    }
+  }
+
+  (text, at)
+}
+
+fn quote_is_closed(text: local String) -> Bool {
+  let characters = text.chars()
+  if characters.len() == 0 { return false }
+
+  let quote = characters[0]
+  if quote != '"' && quote != '\'' { return false }
+
+  let mut position = 1
+  let mut escaped = false
+
+  while position < characters.len() {
+    let character = characters[position]
+    if quote == '"' {
+      if escaped {
+        escaped = false
+      } else if character == '\\' {
+        escaped = true
+      } else if character == '"' {
+        return true
+      }
+    } else if character == '\'' {
+      if position + 1 < characters.len() && characters[position + 1] == '\'' {
+        position += 1
+      } else {
+        return true
+      }
+    }
+
+    position += 1
+  }
+
+  false
+}
+
+pub(pkg) fn parse_quoted(
+  text: local String,
+  _line: usize,
+  _column: usize,
+) -> Option[(String, usize)] {
+  let characters = text.chars()
+  if characters.len() == 0 { return None }
+
+  if characters[0] == '\'' {
+    let mut position = 1
+    let mut characters_out: List[Char] = []
+
+    while position < characters.len() {
+      let character = characters[position]
+      if character == '\'' {
+        if position + 1 < characters.len() && characters[position + 1] == '\'' {
+          characters_out = ['\'', ..characters_out]
+          position += 2
+        } else {
+          return Some((String.from_chars(characters_out.reverse().to_array()), position + 1))
+        }
+      } else if character == '\n' {
+        characters_out = drop_trailing_space(characters_out)
+        let (next, breaks) = skip_folded_break(characters, position)
+        characters_out = append_fold(characters_out, breaks)
+        position = next
+      } else {
+        characters_out = [character, ..characters_out]
+        position += 1
+      }
+    }
+
+    None
+  } else if characters[0] == '"' {
+    let mut position = 1
+    let mut characters_out: List[Char] = []
+
+    while position < characters.len() {
+      let character = characters[position]
+      if character == '"' {
+        return Some((String.from_chars(characters_out.reverse().to_array()), position + 1))
+      }
+
+      if character == '\n' {
+        characters_out = drop_trailing_space(characters_out)
+        let (next, breaks) = skip_folded_break(characters, position)
+        characters_out = append_fold(characters_out, breaks)
+        position = next
+      } else if character == '\\' {
+        let next = position + 1
+        if next >= characters.len() { return None }
+
+        if characters[next] == '\n' {
+          let mut after = next + 1
+          while after < characters.len()
+            && (characters[after] == ' ' || characters[after] == '\t') {
+            after += 1
+          }
+          position = after
+        } else {
+          position = next
+
+          let escaped = characters[position]
+          let piece = match escaped {
+            '0' => Some('\u{0}')
+            'a' => Some('\u{7}')
+            'b' => Some('\u{8}')
+            't' | '\t' => Some('\t')
+            'n' => Some('\n')
+            'v' => Some('\u{b}')
+            'f' => Some('\u{c}')
+            'r' => Some('\r')
+            'e' => Some('\u{1b}')
+            ' ' => Some(' ')
+            '"' => Some('"')
+            '/' => Some('/')
+            '\\' => Some('\\')
+            'N' => Some('\u{85}')
+            '_' => Some('\u{a0}')
+            'L' => Char.from_code(8232)
+            'P' => Char.from_code(8233)
+
+            'x' => {
+              let (code, end) = hex_escape(characters, position + 1, 2)
+              position = end - 1
+              Char.from_code(code)
+            }
+
+            'u' => {
+              let (code, end) = hex_escape(characters, position + 1, 4)
+              position = end - 1
+              Char.from_code(code)
+            }
+
+            'U' => {
+              let (code, end) = hex_escape(characters, position + 1, 8)
+              position = end - 1
+              Char.from_code(code)
+            }
+
+            _ => None
+          }
+
+          match piece {
+            Some(piece) => characters_out = [piece, ..characters_out]
+            None => return None
+          }
+
+          position += 1
+        }
+      } else {
+        characters_out = [character, ..characters_out]
+        position += 1
+      }
+    }
+
+    None
+  } else {
+    None
+  }
+}
+
+fn drop_trailing_space(characters: List[Char]) -> List[Char] {
+  let mut result = characters
+  let mut moving = true
+  while moving {
+    match result {
+      [last, ..rest] if last == ' ' || last == '\t' => result = rest
+      _ => moving = false
+    }
+  }
+  result
+}
+
+fn skip_folded_break(characters: local Array[Char], at: usize) -> (usize, usize) {
+  let mut position = at
+  let mut breaks = 0
+  let mut moving = true
+
+  while moving && position < characters.len() {
+    let character = characters[position]
+    if character == ' ' || character == '\t' {
+      position += 1
+    } else if character == '\n' {
+      breaks += 1
+      position += 1
+    } else {
+      moving = false
+    }
+  }
+
+  (position, breaks)
+}
+
+fn append_fold(characters: List[Char], breaks: usize) -> List[Char] {
+  if breaks == 1 {
+    [' ', ..characters]
+  } else {
+    let mut result = characters
+    let mut added = 1
+    while added < breaks {
+      result = ['\n', ..result]
+      added += 1
+    }
+    result
+  }
+}
+
+fn hex_escape(characters: local Array[Char], at: usize, count: usize) -> (u32, usize) {
+  let mut value: u32 = 0
+  let mut position = 0
+
+  while position < count {
+    let digit = match characters.get(at + position) {
+      Some(character) => {
+        let code = character.code()
+        if character.is_digit() {
+          Some(code - 48)
+        } else if code >= 97 && code <= 102 {
+          Some(code - 87)
+        } else if code >= 65 && code <= 70 {
+          Some(code - 55)
+        } else {
+          None
+        }
+      }
+
+      None => None
+    }
+
+    match digit {
+      Some(digit) => value = value * 16 + digit
+      None => value = 0
+    }
+
+    position += 1
+  }
+
+  (value, at + count)
+}

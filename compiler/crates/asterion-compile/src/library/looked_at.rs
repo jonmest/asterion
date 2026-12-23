@@ -129,7 +129,7 @@ impl Library {
             if is_changed {
                 let read = Read {
                     source: Source {
-                        path: parts::path_of(&source.module),
+                        path: parts::path_of(&source),
                         ..source
                     },
                     added: None,

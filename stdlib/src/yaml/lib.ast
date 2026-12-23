@@ -1,0 +1,9 @@
+/// YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with
+/// a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
+/// failure.
+
+/// Reading
+pub import std/yaml/parser with parse, parse_all, decode_text
+
+/// Writing
+pub import std/yaml/writer with to_text, encode_text

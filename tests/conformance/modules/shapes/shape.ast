@@ -1,0 +1,31 @@
+/// The kinds of shapes.
+
+pub(pkg) type Shape = Square(i32) | Circle { radius: i32 } deriving (Eq, Debug)
+
+pub(pkg) trait Named {
+  fn name(self) -> String
+}
+
+impl Named for Shape {
+  fn name(self) -> String {
+    match self {
+      Square(_) => "square"
+      Circle { .. } => "circle"
+    }
+  }
+}
+
+pub(pkg) fn square(side: i32) -> Shape { Square(side) }
+
+pub(pkg) fn circle(radius: i32) -> Shape { Circle { radius } }
+
+pub(pkg) fn sides(shape: Shape) -> i32 {
+  match shape {
+    Square(_) => 4
+    Circle { .. } => 0
+  }
+}
+
+pub(pkg) fn corner(shape: Shape) -> i32 { shape.sides() * 10 }
+
+pub(pkg) fn hidden(shape: Shape) -> i32 { shape.corner() + 1 }
