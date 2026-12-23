@@ -1,11 +1,12 @@
 /// Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
 /// which only the holder of a key can make.
 
-import std/crypto with base64_url, from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/keys with Kind, PrivateKey, PublicKey
 import std/crypto/signature with Scheme
-import std/json with Json
+import std/encoding with Number, Value
+import std/encoding/base64
+import std/encoding/json as json_text
 import std/random with Random
 import std/time with Clock, Duration, Time
 
@@ -201,7 +202,7 @@ pub type Claims = {
   /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
   /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
   /// a field of its own above, and a name that was there before.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug)
 
 /// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
@@ -227,13 +228,13 @@ fn registered() -> Array[String] {
 /// A token that says `claims`, signed with `key`. Its `kind` (`typ`) is for programs that make
 /// tokens for several uses, such as `refresh+jwt`: `check` takes only the kind that it was asked for.
 pub fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> String does Random {
-  let mut header = [("alg", Json.Text(key.name)), ("typ", Json.Text(kind))]
+  let mut header = [("alg", Value.Text(key.name)), ("typ", Value.Text(kind))]
   if let Some(id) = key.id {
-    header = header.push(("kid", Json.Text(id)))
+    header = header.push(("kid", Value.Text(id)))
   }
 
-  let part = fn(json: Json) base64_url(json.to_text().to_bytes())
-  let text = "${part(Json.Object(header))}.${part(written(claims))}"
+  let part = fn(json: Value) base64.encode_url(json_text.encode(json).to_bytes())
+  let text = "${part(Value.Object(header))}.${part(written(claims))}"
 
   let made = match (key.secret, key.algorithm) {
     (Bytes(secret), Shared(hash)) => Some(digest.hmac(hash, secret, text.to_bytes()))
@@ -241,23 +242,23 @@ pub fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> Stri
     _ => None
   }
 
-  "${text}.${base64_url(made.expect("a key that was checked does not sign"))}"
+  "${text}.${base64.encode_url(made.expect("a key that was checked does not sign"))}"
 }
 
 /// Claims as JSON.
-fn written(claims: Claims) -> Json {
-  let mut fields: Array[(String, Json)] = []
+fn written(claims: Claims) -> Value {
+  let mut fields: Array[(String, Value)] = []
   for (name, value) in [("sub", claims.subject), ("iss", claims.issuer), ("jti", claims.id)] {
     if let Some(text) = value {
-      fields = fields.push((name, Json.Text(text)))
+      fields = fields.push((name, Value.Text(text)))
     }
   }
 
   match claims.audience {
     [] => ()
-    [one] => { fields = fields.push(("aud", Json.Text(one))) }
+    [one] => { fields = fields.push(("aud", Value.Text(one))) }
     all => {
-      fields = fields.push(("aud", Json.List(all.map(fn(one) Json.Text(one)))))
+      fields = fields.push(("aud", Value.List(all.map(fn(one) Value.Text(one)))))
     }
   }
 
@@ -269,7 +270,7 @@ fn written(claims: Claims) -> Json {
 
   for (name, value) in times {
     if let Some(time) = value {
-      fields = fields.push((name, Json.Number(time.to_unix_seconds().to_f64())))
+      fields = fields.push((name, Value.Number(Number.new(time.to_unix_seconds()))))
     }
   }
 
@@ -281,7 +282,7 @@ fn written(claims: Claims) -> Json {
     }
   }
 
-  Json.Object(fields)
+  Value.Object(fields)
 }
 
 /// Why a token was refused. Only a token whose signature is right gives another one than
@@ -371,11 +372,11 @@ pub fn check(
     _ => Fail.raise(NotGenuine)
   }
 
-  let signature = from_base64_url(signature).ok_or(NotGenuine)?
+  let signature = canonical(signature).ok_or(NotGenuine)?
   let head = json_of(header).ok_or(NotGenuine)?
 
   // A token that says `crit` asks for something that has to be understood, which is nothing here.
-  if json.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
+  if Value.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
 
   let signed = "${header}.${claims}".to_bytes()
   let signers = keys.filter(fn(key) fits(key, head) && is_signed(key, signed, signature))
@@ -388,7 +389,7 @@ pub fn check(
     Fail.raise(WrongIssuer)
   }
 
-  if !is_kind(json.field(head, "typ"), rules.kind) {
+  if !is_kind(Value.field(head, "typ"), rules.kind) {
     Fail.raise(WrongKind)
   }
 
@@ -400,7 +401,7 @@ pub fn check(
 }
 
 /// Whether the `typ` of a header is this kind. It can have `application/` in front (RFC 7515).
-fn is_kind(found: local Option[Json], kind: local String) -> Bool {
+fn is_kind(found: local Option[Value], kind: local String) -> Bool {
   let small = kind.to_lower()
   match found {
     None => small == "jwt"
@@ -426,10 +427,10 @@ fn check_times(claims: local Claims, rules: local Rules) -> Unit does Clock, Fai
 }
 
 /// Whether the header of a token names the algorithm of the key, and no other key.
-fn fits(key: local CheckingKey, header: local Json) -> Bool {
-  let has_name = json.field(header, "alg") == Some(Json.Text(key.name))
-  let other_key = match (key.id, json.field(header, "kid")) {
-    (Some(id), Some(found)) => found != Json.Text(id)
+fn fits(key: local CheckingKey, header: local Value) -> Bool {
+  let has_name = Value.field(header, "alg") == Some(Value.Text(key.name))
+  let other_key = match (key.id, Value.field(header, "kid")) {
+    (Some(id), Some(found)) => found != Value.Text(id)
     _ => false
   }
   has_name && !other_key
@@ -456,7 +457,7 @@ fn verified(
 
 /// What a token says, without any check: anyone can have written it. It is for finding out which
 /// key to check with, or for looking at a token. `None` if it is not a token.
-pub fn read_without_checking(token: local String) -> Option[(Json, Claims)] {
+pub fn read_without_checking(token: local String) -> Option[(Value, Claims)] {
   match token.split(".") {
     [header, claims, _] => {
       json_of(header).zip(json_of(claims).and_then(fn(json) claims_of(json)))
@@ -465,36 +466,42 @@ pub fn read_without_checking(token: local String) -> Option[(Json, Claims)] {
   }
 }
 
+/// The bytes of a part of a token. Only one text stands for them, so nobody can write a token in a
+/// second way that is not in a list of ended ones: no `=`, and only the letters for addresses.
+fn canonical(part: local String) -> Option[Array[u8]] {
+  base64.decode("${part}").filter(fn(bytes) base64.encode_url(bytes) == part)
+}
+
 /// The JSON object in a part of a token.
-fn json_of(part: local String) -> Option[Json] {
-  let text = from_base64_url(part).and_then(fn(bytes) String.from_bytes(bytes))
-  match text.and_then(fn(text) json.parse(text).ok()) {
-    Some(Object(fields)) => Some(Json.Object(fields))
+fn json_of(part: local String) -> Option[Value] {
+  let text = canonical(part).and_then(fn(bytes) String.from_bytes(bytes))
+  match text.and_then(fn(text) json_text.parse(text).ok()) {
+    Some(Object(fields)) => Some(Value.Object(fields))
     _ => None
   }
 }
 
 /// The claims in a JSON object, or `None` if one does not have its form.
-fn claims_of(json: Json) -> Option[Claims] {
+fn claims_of(json: Value) -> Option[Claims] {
   read_claims(json).ok()
 }
 
-fn read_claims(object: Json) -> Claims does Fail[Unit] {
-  let text = fn(name: String) match json.field(object, name) {
+fn read_claims(object: Value) -> Claims does Fail[Unit] {
+  let text = fn(name: String) match Value.field(object, name) {
     Some(Text(text)) => Some(text)
     Some(_) => Fail.raise(())
     None => None
   }
 
-  let time = fn(name: String) match json.field(object, name) {
+  let time = fn(name: String) match Value.field(object, name) {
     // The largest one is in the year 9999.
-    Some(Number(seconds)) if seconds >= 0.0 && seconds < 253402300800.0 =>
-      Some(Time.from_unix_millis((seconds * 1000.0).floor().try_to_i64().ok_or(())?))
+    Some(Number(seconds)) if seconds.to_f64() >= 0.0 && seconds.to_f64() < 253402300800.0 =>
+      Some(Time.from_unix_millis((seconds.to_f64() * 1000.0).floor().try_to_i64().ok_or(())?))
     Some(_) => Fail.raise(())
     None => None
   }
 
-  let audience = match json.field(object, "aud") {
+  let audience = match Value.field(object, "aud") {
     Some(Text(one)) => [one]
     Some(List(all)) => all.map(fn(one) match one {
       Text(text) => text
@@ -511,7 +518,7 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
 
   for (_, value) in more {
     if let Number(number) = value {
-      if number.abs() >= 9007199254740992.0 { Fail.raise(()) }
+      if number.to_f64().abs() >= 9007199254740992.0 { Fail.raise(()) }
     }
   }
 

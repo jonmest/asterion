@@ -1,7 +1,8 @@
 //! What a log for a person shows of text that a stranger sends.
 
 import std/console with StandardError
-import std/json with DecodeError
+import std/encoding with DecodeError
+import std/encoding/json
 import std/log with Field
 import std/secret with Secret
 import std/time with Clock, Duration, Time, Zone
@@ -44,7 +45,7 @@ type Sent = { user: String, key: Secret[Uuid], names: Secret[Map[String, i32]] }
 
 fn problem(key: String, names: String) -> String {
   let sent: Result[Sent, DecodeError] =
-    json.decode_text("{\"user\":\"ada\",\"key\":${key},\"names\":${names}}")
+    json.decode("{\"user\":\"ada\",\"key\":${key},\"names\":${names}}")
   match sent {
     Ok(_) => "none"
     Err(error) => "${error} ${error.debug()}"

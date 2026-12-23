@@ -29,10 +29,7 @@ impl Lowering<'_, '_> {
             values.push(self.expression(*argument)?);
         }
         match (function, values.as_slice()) {
-            (BuiltIn::ArrayLength | BuiltIn::ByteLength, [value]) => {
-                let usize = Ty::Integer(Integer::Usize);
-                self.assign("length", usize, Value::Length(value.local))
-            }
+            (BuiltIn::ArrayLength | BuiltIn::ByteLength, _) => self.length_of(&values),
             (BuiltIn::Text(operation), _) => self.text_operation(operation, &values),
             (BuiltIn::Quote, [text]) => {
                 let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
@@ -78,6 +75,17 @@ impl Lowering<'_, '_> {
             ) => self.number_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
+    }
+
+    /// How many elements an array or bytes a text has. The units of text are its bytes here.
+    fn length_of(&mut self, values: &[Valued]) -> Lowered<Valued> {
+        let [value] = values else {
+            return Err(Problem::Broken(
+                "the length of something other than one value",
+            ));
+        };
+        let usize = Ty::Integer(Integer::Usize);
+        self.assign("length", usize, Value::Length(value.local))
     }
 
     /// `cell_swap(cell, value)` of `std/core/stream`, whose cells hold objects (PRG-121).
@@ -265,6 +273,11 @@ impl Lowering<'_, '_> {
             TextOperation::CharCount => {
                 (RuntimeFunction::TextCharCount, Ty::Integer(Integer::Usize))
             }
+            TextOperation::Unit => (RuntimeFunction::TextUnit, Ty::Integer(Integer::U32)),
+            TextOperation::Part => (RuntimeFunction::TextPart, Ty::String),
+            TextOperation::Until => (RuntimeFunction::TextUntil, Ty::Integer(Integer::Usize)),
+            TextOperation::StandsAt => (RuntimeFunction::TextStandsAt, Ty::Bool),
+            TextOperation::Units => return self.length_of(values),
             TextOperation::Take => (RuntimeFunction::TextTake, Ty::String),
             TextOperation::Skip => (RuntimeFunction::TextSkip, Ty::String),
             TextOperation::PadStart => (RuntimeFunction::TextPadStart, Ty::String),

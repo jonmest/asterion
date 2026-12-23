@@ -1,6 +1,7 @@
 //! Lengths of time: units, calculating, and text both ways.
 
-import std/json
+import std/encoding
+import std/encoding/json
 import std/testing with assert_panics
 import std/time with Duration, DurationParts, duration
 
@@ -223,9 +224,9 @@ fn wait(limit: Duration = duration"5s") -> Duration { limit }
 
 test "a tag is a default value, and the JSON is the text" {
   assert(wait() == duration"5s" && wait(limit: duration"1m") == duration"1m")
-  assert(json.encode_text(duration"1h 0.25s") == "\"1h 0.25s\"")
-  let read: Array[Duration] = json.decode_text("[\"1h 0.25s\", \"PT90M\"]")?
+  assert(json.encode(duration"1h 0.25s") == "\"1h 0.25s\"")
+  let read: Array[Duration] = json.decode("[\"1h 0.25s\", \"PT90M\"]")?
   assert(read == [duration"1h 0.25s", duration"1h 30m"])
-  let wrong: Result[Duration, json.DecodeError] = json.decode_text("\"soon\"")
+  let wrong: Result[Duration, encoding.DecodeError] = json.decode("\"soon\"")
   assert(wrong.is_err())
 }

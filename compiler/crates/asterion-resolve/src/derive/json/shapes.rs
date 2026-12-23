@@ -1,7 +1,7 @@
-//! What a type is read from, for the function `shape` of `Decode` (TYP-56).
+//! What a type looks like outside of the program, for the function `shape` of `Shaped` (TYP-56).
 
 use asterion_span::{Arena, ItemId, Symbol};
-use asterion_spec::library::paths::JSON;
+use asterion_spec::library::paths::{ENCODING, ENCODING_DERIVED};
 
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{ClosureParameter, Expr, ExprId, Literal, Located};
@@ -12,7 +12,7 @@ use crate::modules::names::Constructor;
 use crate::signature::{Payload, Takes, TypeDefinition};
 use crate::types::{TypeId, TypeRef};
 
-/// What the code of `shape` uses of `std/json`.
+/// What the code of `shape` uses of `std/encoding`.
 struct Shapes<'types> {
     /// The type `Shape`.
     ty: ItemId,
@@ -23,7 +23,7 @@ struct Shapes<'types> {
 }
 
 impl Writer<'_> {
-    /// What a type is read from: `Shape.Fields(fn() [("id", json.shape_of(fn(id: i32) ()))])`. The
+    /// What a type looks like: `Shape.Fields(fn() [("id", derived.shape_of(fn(id: i32) ()))])`. The
     /// parts are in a function, because a type can have a part of its own type. An `opaque` type
     /// around another has the shape of the type inside (MOD-21).
     pub(in crate::derive) fn shape(
@@ -32,8 +32,8 @@ impl Writer<'_> {
         lowering: &Lowering<'_>,
     ) -> Option<ExprId> {
         let json = Shapes {
-            ty: signature::in_library(&lowering.names, JSON, "Shape")?,
-            shape_of: signature::in_library(&lowering.names, JSON, "shape_of")?,
+            ty: signature::in_library(&lowering.names, ENCODING, "Shape")?,
+            shape_of: signature::in_library(&lowering.names, ENCODING_DERIVED, "shape_of")?,
             types: &lowering.types,
         };
         Some(match definition {

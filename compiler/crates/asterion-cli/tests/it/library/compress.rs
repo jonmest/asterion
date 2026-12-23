@@ -1,4 +1,4 @@
-//! `std/compress` from outside: zip files on the disk, and which target has it.
+//! `std/encoding/compress` from outside: zip files on the disk, and which target has it.
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -52,13 +52,13 @@ fn a_zip_file_on_the_disk_is_written_read_and_unpacked() {
 #[test]
 fn only_the_native_target_makes_bytes_smaller() {
     let folder = folder::empty("compress_browser");
-    let source = "import std/compress\n\nfn main() -> Unit does Console {\n  \
+    let source = "import std/encoding/compress\n\nfn main() -> Unit does Console {\n  \
                   Console.print_line(\"${compress.pack(Gzip, []).len()}\")\n}\n";
     folder::write(&folder.join("src/main.ast"), source);
     let output = asterion(&folder, &["run", "--target", "browser", "."]);
     assert!(!output.status.success());
     let shown = String::from_utf8_lossy(&output.stderr);
-    let expected = "error[PKG-03]: `std/compress` works only in native programs";
+    let expected = "error[PKG-03]: `std/encoding/compress` works only in native programs";
     assert!(shown.starts_with(expected), "{shown}");
     let output = asterion(&folder, &["build", "--target", "native", "."]);
     assert!(output.status.success());

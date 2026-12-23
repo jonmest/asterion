@@ -8,11 +8,10 @@
 /// change has the version of the notes that it makes, and the list and the stats have the version
 /// that they were made at, so that a page puts them together in the right order.
 
-import std/json
+import std/encoding/json
 import std/remote with Api, Feed, Versioned
 
-/// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
-/// writes an `i64` as text, so this is an `f64`, which it writes as a number.
+/// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC.
 pub type NoteView = {
   id: i32,
   title: String,
@@ -114,17 +113,17 @@ test "a title is not empty and has at most 80 characters, and a text at most 2,0
 }
 
 test "the forms have the JSON that the API documents" {
-  assert(json.encode_text(input("A", "b")) == "{\"title\":\"A\",\"text\":\"b\"}")
-  assert(json.encode_text(Stats { notes: 2, requests: 7 }) == "{\"notes\":2,\"requests\":7}")
-  assert(json.encode_text(NoNote { id: 4 }) == "{\"type\":\"NoNote\",\"id\":4}")
+  assert(json.encode(input("A", "b")) == "{\"title\":\"A\",\"text\":\"b\"}")
+  assert(json.encode(Stats { notes: 2, requests: 7 }) == "{\"notes\":2,\"requests\":7}")
+  assert(json.encode(NoNote { id: 4 }) == "{\"type\":\"NoNote\",\"id\":4}")
   let note = NoteView { id: 3, title: "T", text: "x", created_ms: 1000.0 }
-  assert(json.encode_text(note) == "{\"id\":3,\"title\":\"T\",\"text\":\"x\",\"created_ms\":1000}")
+  assert(json.encode(note) == "{\"id\":3,\"title\":\"T\",\"text\":\"x\",\"created_ms\":1000.0}")
 }
 
 test "a change has the JSON that a page reads from the stream" {
   let stats = Stats { notes: 0, requests: 9 }
   assert(
-    json.encode_text(Gone { id: 4, stats })
+    json.encode(Gone { id: 4, stats })
       == "{\"type\":\"Gone\",\"id\":4,\"stats\":{\"notes\":0,\"requests\":9}}",
   )
 }

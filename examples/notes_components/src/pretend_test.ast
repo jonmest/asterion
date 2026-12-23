@@ -1,8 +1,8 @@
 /// What the tests share: a pretend notes service in this process, a service that is down, and
 /// ways to read the page and the calls that it makes.
 
+import std/encoding/json
 import std/http with Http, HttpError, Request, Response
-import std/json
 import std/page/html with Html
 import std/page/parts with Event
 import std/page/visit with Visit
@@ -128,7 +128,7 @@ pub fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
 
 /// The answer of a service that refused the call for `problem`.
 pub fn refused(problem: NoteProblem) -> Result[Response, HttpError] {
-  json_answer(422, json.encode_text(problem))
+  json_answer(422, json.encode(problem))
 }
 
 /// The answer of a service whose check refused the value at `at`.
@@ -140,7 +140,7 @@ pub fn invalid(at: String, reason: String) -> Result[Response, HttpError] {
 
 /// The answer of a service that took the note.
 pub fn took(note: NoteView) -> Result[Response, HttpError] {
-  json_answer(200, json.encode_text(note))
+  json_answer(200, json.encode(note))
 }
 
 pub fn down(url: String) -> Result[Response, HttpError] {

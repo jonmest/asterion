@@ -16,7 +16,7 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
 }
 
 /// The path of the file of a module of the standard library: `std/list.ast` for `std/list`, and
-/// `std/yaml/lib.ast` for `std/yaml`, which is a folder.
+/// `std/encoding/yaml/lib.ast` for `std/encoding/yaml`, which is a folder.
 #[must_use]
 pub fn library_path(module: &str) -> String {
     let mut files = FILES.iter();

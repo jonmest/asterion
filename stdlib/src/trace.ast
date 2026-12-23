@@ -1,9 +1,10 @@
 /// Traces: which parts the work for a request has, how long each took, and which program did it.
 
 import std/async with Async, Channel
-import std/crypto/encoding
+import std/encoding with Number, Value
+import std/encoding/hex
+import std/encoding/json
 import std/http with Http, HttpError, Request, Response
-import std/json with Json
 import std/log with Field, Log
 import std/random with Random
 import std/time with Clock, Duration, Time
@@ -233,9 +234,9 @@ fn at[T, E](place: Place, body: fn() -> T does (Trace, E)) -> T does Trace, E {
 fn new_place(parent: Option[Place]) -> Place does Random {
   let trace = match parent {
     Some(parent) => parent.trace
-    None => encoding.hex(Random.bytes(16))
+    None => hex.encode(Random.bytes(16))
   }
-  Place { trace, span: encoding.hex(Random.bytes(8)), is_kept: true }
+  Place { trace, span: hex.encode(Random.bytes(8)), is_kept: true }
 }
 
 /// The value of the header `traceparent`.
@@ -351,7 +352,7 @@ fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Ht
 
   let request = http.request(Post, url)
     .with_header("content-type", "application/json")
-    .with_text(spans_json(service, spans).to_text())
+    .with_text(json.encode(spans_json(service, spans)))
 
   let sent: Option[Result[Response, HttpError]] = async.timeout(patience(), fn() http.send(request))
   let problem = match sent {
@@ -373,20 +374,20 @@ fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Ht
 }
 
 /// The body of a request with spans, as OTLP has it in JSON.
-fn spans_json(service: String, spans: Array[Ended]) -> Json {
+fn spans_json(service: String, spans: Array[Ended]) -> Value {
   let named = attribute("service.name", Text(service))
-  let resource = Json.Object([("attributes", List([named]))])
-  let scope = Json.Object([("name", Text("asterion"))])
-  let of_scope = Json.Object([("scope", scope), ("spans", List(spans.map(span_json)))])
-  let of_resource = Json.Object([("resource", resource), ("scopeSpans", List([of_scope]))])
+  let resource = Value.Object([("attributes", List([named]))])
+  let scope = Value.Object([("name", Text("asterion"))])
+  let of_scope = Value.Object([("scope", scope), ("spans", List(spans.map(span_json)))])
+  let of_resource = Value.Object([("resource", resource), ("scopeSpans", List([of_scope]))])
   Object([("resourceSpans", List([of_resource]))])
 }
 
-fn span_json(ended: Ended) -> Json {
+fn span_json(ended: Ended) -> Value {
   let span = ended.span
   let kind = match span.kind {
-    Internal => 1.0
-    Server => 2.0
+    Internal => 1
+    Server => 2
   }
 
   let attributes = span.fields.map(fn(field) attribute(field.name(), field.value()))
@@ -394,7 +395,7 @@ fn span_json(ended: Ended) -> Json {
     ("traceId", Text(span.place.trace)),
     ("spanId", Text(span.place.span)),
     ("name", Text(span.name)),
-    ("kind", Number(kind)),
+    ("kind", Number(Number.new(kind))),
     ("startTimeUnixNano", nanos(span.start)),
     ("endTimeUnixNano", nanos(ended.end)),
     ("attributes", List(attributes)),
@@ -405,23 +406,22 @@ fn span_json(ended: Ended) -> Json {
   }
 
   if span.has_failed {
-    fields = fields.push(("status", Object([("code", Number(2.0))])))
+    fields = fields.push(("status", Object([("code", Number(Number.new(2)))])))
   }
 
   Object(fields)
 }
 
-fn nanos(time: Time) -> Json { Text("${time.to_unix_micros()}000") }
+fn nanos(time: Time) -> Value { Text("${time.to_unix_micros()}000") }
 
 /// A name with a value. A list or an object is its JSON as text.
-fn attribute(name: String, value: Json) -> Json {
+fn attribute(name: String, value: Value) -> Value {
   let typed = match value {
-    Text(_) => ("stringValue", value)
+    Text(_) | Moment(_) | Bytes(_) => ("stringValue", value)
     Boolean(_) => ("boolValue", value)
-    Number(number) if number == number.trunc() && number.abs() < 1000000000000000.0 =>
-      ("intValue", Text(value.to_text()))
+    Number(number) if number.try_to_i64().is_some() => ("intValue", Text("${number}"))
     Number(_) => ("doubleValue", value)
-    Null | List(_) | Object(_) => ("stringValue", Text(value.to_text()))
+    Null | List(_) | Object(_) => ("stringValue", Text(json.encode(value)))
   }
   Object([("key", Text(name)), ("value", Object([typed]))])
 }

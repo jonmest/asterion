@@ -110,10 +110,11 @@ fn printed_natively(folder: &Path) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-const HIDING: &str = r#"import std/crypto
+const HIDING: &str = r#"import std/encoding/hex
+import std/crypto
 import std/random with Random
 fn main() -> Unit does Random, Console {
-  print_line(crypto.hex(crypto.seal(crypto.new_key(), [])))
+  print_line(hex.encode(crypto.seal(crypto.new_key(), [])))
 }
 test "a digest" { assert(crypto.sha256([]).len() == 32) }
 "#;

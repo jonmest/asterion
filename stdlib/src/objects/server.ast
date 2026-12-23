@@ -3,14 +3,14 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Source
-import std/crypto/digest with hex, sha256
+import std/crypto/digest with sha256
+import std/encoding/hex
 import std/env with Env
 import std/http with Http, Method, Request, Response
 import std/objects with
   About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
-import std/objects/requests with
-  Client, Options, call, element, elements, headers_of, info_of, time_of, version_of
+import std/objects/requests with Client, Options, call, element, elements, headers_of, info_of
 import std/random with Random
 import std/time with Clock, Duration
 import std/uuid
@@ -115,7 +115,7 @@ fn put(
   // If a condition does not hold, `written` says whether it was this write that came before.
   let written = "${uuid.new_random()}"
   let own = [
-    ("x-amz-meta-sha256", hex(sha256(bytes))),
+    ("x-amz-meta-sha256", hex.encode(sha256(bytes))),
     ("x-amz-meta-written", written),
   ]
 
@@ -137,7 +137,7 @@ fn check(options: Options, key: String, only: Condition) -> Unit does Client, Fa
   if only == Always { return }
 
   let version = match head(options, key) {
-    Ok(response) => Some(version_of(response.header("etag").unwrap_or("")))
+    Ok(response) => Some(requests.version_of(response.header("etag").unwrap_or("")))
     Err(NotFound(_)) => None
     Err(error) => Fail.raise(error)
   }
@@ -259,8 +259,8 @@ fn list(options: Options, search: Search) -> Page does Client, Fail[ObjectError]
   let items = elements(xml, "Contents").map(fn(entry) Item {
     key: key_of(element(entry, "Key").unwrap_or("")),
     size: u64.parse(element(entry, "Size").unwrap_or("")).unwrap_or(0),
-    changed: time_of(element(entry, "LastModified").unwrap_or("")),
-    version: version_of(element(entry, "ETag").unwrap_or("")),
+    changed: requests.time_of(element(entry, "LastModified").unwrap_or("")),
+    version: requests.version_of(element(entry, "ETag").unwrap_or("")),
   })
 
   let folders = elements(xml, "CommonPrefixes").filter_map(fn(entry) element(entry, "Prefix"))
@@ -388,7 +388,7 @@ fn add(
   // A part that was copied has its version in the text of the answer.
   let etag = response.header("etag").or(element(text_of(response), "ETag"))
   match etag {
-    Some(etag) => Part { number, version: version_of(etag), size: size.to_u64() }
+    Some(etag) => Part { number, version: requests.version_of(etag), size: size.to_u64() }
     None => Fail.raise(NoAnswer("the answer has no `ETag`"))
   }
 }
@@ -405,7 +405,7 @@ fn parts(options: Options, upload: Upload) -> Array[Part] does Client, Fail[Obje
     let xml = text_of(response)
     found = found.concat(elements(xml, "Part").map(fn(part) Part {
       number: usize.parse(element(part, "PartNumber").unwrap_or("")).unwrap_or(0),
-      version: version_of(element(part, "ETag").unwrap_or("")),
+      version: requests.version_of(element(part, "ETag").unwrap_or("")),
       size: u64.parse(element(part, "Size").unwrap_or("")).unwrap_or(0),
     }))
 

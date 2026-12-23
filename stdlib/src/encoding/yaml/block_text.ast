@@ -1,0 +1,142 @@
+/// Block texts after `|` and `>` (8.1), whose lines are taken as they are, or folded.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source, end
+import std/encoding/yaml/scalars with Scalar, check_character
+import std/encoding/yaml/space with
+  blanks, is_blank, is_break, is_marker, line_end, next_line, spaces
+import std/encoding/yaml/tree with Spot
+
+/// What becomes of the line ends after the text: `Clip` keeps one, `Strip` none, and `Keep` all.
+type Chomping = Clip | Strip | Keep
+
+type Header = { digit: Option[usize], chomping: Chomping, end: usize }
+
+/// Reads the text whose `|` or `>` is at `from`. Its lines need an indent of at least `least`.
+pub(pkg) fn read_lines(text: local Source, from: Spot, least: usize) -> Scalar does Fail[Wrong] {
+  let header = header(text, from.at)?
+  let start = next_line(text, header.end)
+
+  let indent = match header.digit {
+    Some(digit) => if least == 0 { digit } else { least - 1 + digit }
+    None => found_indent(text, start, least)?
+  }
+
+  let is_folded = text.unit(from.at) == 62
+  let mut parts: Array[String] = []
+
+  // The line ends since the last line with text, and whether that one was indented further.
+  let mut breaks: usize = 0
+  let mut has_text = false
+  let mut was_further = false
+  let mut line = start
+
+  while text.unit(line) != end {
+    let first = spaces(text, line)
+    let stop = line_end(text, line)
+    let is_empty = first == stop && first - line <= indent
+
+    if !is_empty {
+      if first - line < indent || is_marker(text, Spot { at: line, line }) {
+        if text.unit(first) == 9 && blanks(text, first) == stop {
+          fail(first, "a tab cannot be an indent in YAML: use spaces")
+        }
+        break
+      }
+
+      let is_further = is_blank(text.unit(line + indent))
+      if is_folded && has_text && !is_further && !was_further {
+        parts = parts.push(if breaks == 1 { " " } else { "\n".repeat(breaks - 1) })
+      } else {
+        parts = parts.push("\n".repeat(breaks))
+      }
+
+      parts = parts.push(checked_line(text, line + indent, stop)?)
+      has_text = true
+      was_further = is_further
+      breaks = 0
+    }
+
+    // The last line of the text is one also without a line end.
+    if text.unit(stop) != end || stop > line { breaks += 1 }
+    line = next_line(text, stop)
+  }
+
+  parts = parts.push(match header.chomping {
+    Clip => if has_text && breaks > 0 { "\n" } else { "" }
+    Strip => ""
+    Keep => "\n".repeat(breaks)
+  })
+
+  Scalar { text: parts.join(""), after: Spot { at: line, line } }
+}
+
+/// What stands after the `|` or `>`: a digit for the indent, and `-` or `+`, in any order.
+fn header(text: local Source, at: usize) -> Header does Fail[Wrong] {
+  let mut digit: Option[usize] = None
+  let mut chomping: Option[Chomping] = None
+  let mut next = at + 1
+
+  while !is_blank(text.unit(next)) && !is_break(text.unit(next)) {
+    let code = text.unit(next)
+    if code >= 49 && code <= 57 && digit.is_none() {
+      digit = Some((code - 48).to_usize())
+    } else if (code == 45 || code == 43) && chomping.is_none() {
+      chomping = Some(if code == 45 { Strip } else { Keep })
+    } else {
+      fail(
+        next,
+        "expected a new line, or `-`, `+`, or a digit from 1 to 9 before it",
+      )
+    }
+
+    next += 1
+  }
+
+  let after = blanks(text, next)
+  if !is_break(text.unit(after)) && !(text.unit(after) == 35 && after > next) {
+    fail(after, "a block text begins on the next line")
+  }
+
+  Header {
+    digit,
+    chomping: chomping.unwrap_or(Clip),
+    end: line_end(text, after),
+  }
+}
+
+/// The indent of the first line that is not empty.
+fn found_indent(text: local Source, from: usize, least: usize) -> usize does Fail[Wrong] {
+  let mut line = from
+  let mut widest: usize = 0
+
+  while text.unit(line) != end {
+    let first = spaces(text, line)
+    if !is_break(text.unit(first)) {
+      let indent = first - line
+      if indent < least { return least.max(widest) }
+      if widest > indent {
+        fail(
+          first,
+          "an empty line before this one is indented further, so the indent is not clear",
+        )
+      }
+      return indent
+    }
+
+    widest = widest.max(first - line)
+    line = next_line(text, first)
+  }
+
+  least.max(widest)
+}
+
+/// The text of a line, without a control character.
+fn checked_line(text: local Source, from: usize, stop: usize) -> String does Fail[Wrong] {
+  let mut at = text.until(from, "")
+  while at < stop {
+    check_character(text, at)?
+    at = text.until(at + 1, "")
+  }
+  text.part(from, stop)
+}

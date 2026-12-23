@@ -1,0 +1,109 @@
+/// The four kinds of strings of TOML.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/escapes with escape
+import std/encoding/inner/units with Source, end
+
+/// A string that was read, and the position after it.
+pub(pkg) type Characters = { text: String, end: usize }
+
+/// Reads the string whose first quote is at `at`.
+pub(pkg) fn string(text: local Source, at: usize) -> Characters does Fail[Wrong] {
+  if text.stands_at(at, "\"\"\"") || text.stands_at(at, "'''") {
+    several_lines(text, at)?
+  } else {
+    one_line(text, at)?
+  }
+}
+
+/// The marks that a reader of a string stops at: its quote, and `\` if it has escapes.
+fn marks(quote: u32) -> String {
+  if quote == 34 { "\"\\\u{7f}" } else { "'\u{7f}" }
+}
+
+/// Reads a string in `"` or `'` on one line.
+pub(pkg) fn one_line(text: local Source, at: usize) -> Characters does Fail[Wrong] {
+  let quote = text.unit(at)
+  let mut parts: Array[String] = []
+  let mut start = at + 1
+  let mut next = start
+
+  while true {
+    next = text.until(next, marks(quote))
+
+    let code = text.unit(next)
+    if code == quote {
+      return Characters { text: parts.push(text.part(start, next)).join(""), end: next + 1 }
+    }
+
+    if code == 92 {
+      let found = escape(text, next, "\"\\bfnrtU")?
+      parts = parts.push(text.part(start, next)).push(found.text)
+      next = found.end
+      start = next
+    } else if code == 9 {
+      next += 1
+    } else if code == end || code == 10 {
+      fail(at, "the quote is not closed on this line")
+    } else {
+      fail(next, "a control character is not allowed in a string")
+    }
+  }
+
+  Characters { text: "", end: next }
+}
+
+/// Reads a string in `"""` or `'''`. A line end after the first quotes does not count.
+fn several_lines(text: local Source, at: usize) -> Characters does Fail[Wrong] {
+  let quote = text.unit(at)
+  let quotes = if quote == 34 { "\"\"\"" } else { "'''" }
+  let mut parts: Array[String] = []
+  let mut start = if text.unit(at + 3) == 10 { at + 4 } else { at + 3 }
+  let mut next = start
+
+  while true {
+    next = text.until(next, marks(quote))
+
+    let code = text.unit(next)
+    if text.stands_at(next, quotes) {
+      // Up to two quotes can stand before the three that close it.
+      let mut close = next
+      while text.stands_at(close + 1, quotes) && close < next + 2 {
+        close += 1
+      }
+      return Characters { text: parts.push(text.part(start, close)).join(""), end: close + 3 }
+    }
+
+    if code == 92 && quote == 34 {
+      parts = parts.push(text.part(start, next))
+      match continued(text, next + 1) {
+        Some(after) => next = after
+        None => {
+          let found = escape(text, next, "\"\\bfnrtU")?
+          parts = parts.push(found.text)
+          next = found.end
+        }
+      }
+      start = next
+    } else if code == quote || code == 9 || code == 10 {
+      next += 1
+    } else if code == end {
+      fail(at, "the string is not closed with `${quotes}`")
+    } else {
+      fail(next, "a control character is not allowed in a string")
+    }
+  }
+
+  Characters { text: "", end: next }
+}
+
+/// Where the text goes on after a `\` at the end of a line, which takes away the space behind it.
+fn continued(text: local Source, at: usize) -> Option[usize] {
+  let mut next = at
+  let mut has_break = false
+  while text.unit(next) == 32 || text.unit(next) == 9 || text.unit(next) == 10 {
+    has_break = has_break || text.unit(next) == 10
+    next += 1
+  }
+  if has_break { Some(next) } else { None }
+}

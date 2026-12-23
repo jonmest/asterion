@@ -1,0 +1,103 @@
+/// Text by the positions of its units, for the readers of all formats (PRG-140).
+///
+/// A unit is what the target keeps text in: a byte of UTF-8 in a native program, and 16 bits of
+/// UTF-16 in a page. A character below 128 is one unit with the same number in both, and no other
+/// character has a unit below 128. So a reader that cuts text only beside such characters does the
+/// same everywhere, and moves in a text without counting its characters.
+
+extern "intrinsic" {
+  fn text_units(text: local String) -> usize does ()
+  fn text_unit(text: local String, at: usize) -> u32 does ()
+  fn text_part(text: local String, from: usize, to: usize) -> String does ()
+  fn text_until(text: local String, at: usize, marks: local String) -> usize does ()
+  fn text_stands_at(text: local String, at: usize, other: local String) -> Bool does ()
+}
+
+/// A text that is read. In a program that runs, it is the `String` itself.
+pub(pkg) opaque type Source = String
+
+pub(pkg) fn new(text: String) -> Source { Source(text) }
+
+/// How many units the text has.
+pub(pkg) fn units(text: local Source) -> usize {
+  let Source(text) = text
+  text_units(text)
+}
+
+/// The unit at `at`, and `end` from the end of the text on.
+pub(pkg) fn unit(text: local Source, at: usize) -> u32 {
+  let Source(text) = text
+  text_unit(text, at)
+}
+
+/// What `unit` gives from the end on.
+pub(pkg) let end: u32 = 4294967295
+
+/// The text between two positions.
+pub(pkg) fn part(text: local Source, from: usize, to: usize) -> String {
+  let Source(text) = text
+  text_part(text, from, to)
+}
+
+/// The text from a position on.
+pub(pkg) fn after(text: local Source, at: usize) -> String {
+  text.part(at, text.units())
+}
+
+/// The first position from `at` on with one of `marks`, which are below 128, or with a control
+/// character below the space, such as the end of a line. Otherwise the end of the text.
+pub(pkg) fn until(text: local Source, at: usize, marks: local String) -> usize {
+  let Source(text) = text
+  text_until(text, at, marks)
+}
+
+/// Whether `other` stands at `at`.
+pub(pkg) fn stands_at(text: local Source, at: usize, other: local String) -> Bool {
+  let Source(text) = text
+  text_stands_at(text, at, other)
+}
+
+/// The value of the unit of a digit up to `f`, in small or capital letters.
+pub(pkg) fn digit(code: u32) -> Option[u32] {
+  if code >= 48 && code <= 57 {
+    Some(code - 48)
+  } else if code >= 97 && code <= 102 {
+    Some(code - 87)
+  } else if code >= 65 && code <= 70 {
+    Some(code - 55)
+  } else {
+    None
+  }
+}
+
+/// How many lines end between two positions.
+pub(pkg) fn breaks(text: local Source, from: usize, to: usize) -> usize {
+  let mut count: usize = 0
+  let mut next = text.until(from, "")
+  while next < to {
+    if text.unit(next) == 10 { count += 1 }
+    next = text.until(next + 1, "")
+  }
+  count
+}
+
+/// A position for people: both numbers begin with 1, and a column counts characters.
+pub(pkg) type Position = { line: usize, column: usize }
+
+/// The line and the column of a position.
+pub(pkg) fn position(text: local Source, at: usize) -> Position {
+  let at = at.min(text.units())
+  let mut line: usize = 1
+  let mut start: usize = 0
+  let mut next = text.until(0, "")
+
+  while next < at {
+    if text.unit(next) == 10 {
+      line += 1
+      start = next + 1
+    }
+    next = text.until(next + 1, "")
+  }
+
+  Position { line, column: text.part(start, at).char_count() + 1 }
+}

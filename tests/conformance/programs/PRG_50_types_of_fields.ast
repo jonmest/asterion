@@ -1,7 +1,8 @@
 //! A field of CSV can be each type of the library that has a text.
 
 import std/core/decimal with Decimal
-import std/csv with CsvError
+import std/encoding with DecodeError
+import std/encoding/csv
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
 import std/uuid with Uuid
 
@@ -15,11 +16,11 @@ type Line = {
   start: TimeOfDay,
   shown: LocalDateTime,
   id: Option[Uuid],
-} deriving (Debug, FromCsv)
+} deriving (Debug, Decode)
 
 fn read(row: String) -> String {
   let text = "item,mark,price,sold,every,day,start,shown,id\n${row}\n"
-  let lines: Result[Array[Line], CsvError] = csv.parse_records(text, csv.options())
+  let lines: Result[Array[Line], DecodeError] = csv.decode(text)
   match lines {
     Ok(lines) => lines[0].debug()
     Err(error) => "${error}"
@@ -36,31 +37,106 @@ test "each type is read from its text" {
 
 test "what does not fit is told with its column" {
   let rest = "2026-12-18T19:31:52Z,1h30m,2026-12-22,09:30,2026-12-22T09:30,"
-  assert(read("tea,ab,1,${rest}") == "line 2, column `mark`: `ab` is not one character")
-  assert(read("tea,a,much,${rest}").starts_with("line 2, column `price`: "))
-  assert(read("tea,a,1,${rest}7") == "line 2, column `id`: ${uuid_problem("7")}")
+  assert(
+    read("tea,ab,1,${rest}")
+      == "line 2, column 5: [0].mark: expected a string with one character, found one with 2",
+  )
+  assert(read("tea,a,much,${rest}").starts_with("line 2, column 7: [0].price: "))
+  assert(
+    read("tea,a,1,${rest}7")
+      == "line 2, column 70: [0].id: `7` is not a UUID such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`",
+  )
 }
 
-type Size = Small | Large deriving (Debug, FromField)
+type Size = Small | Large deriving (Debug, Decode)
 
-type Order = { item: String, size: Size, gift: Option[Size] } deriving (Debug, FromCsv)
+type Order = { item: String, size: Size, gift: Option[Size] } deriving (Debug, Decode)
 
 test "a type whose variants all hold nothing is the name of a variant" {
   let read = fn(text: String) {
-    let orders: Result[Array[Order], CsvError] =
-      csv.parse_records("item,size,gift\n${text}\n", csv.options())
+    let orders: Result[Array[Order], DecodeError] = csv.decode("item,size,gift\n${text}\n")
     match orders {
       Ok(orders) => orders[0].debug()
       Err(error) => "${error}"
     }
   }
   assert(read("tea,Large,") == "Order { item: \"tea\", size: Large, gift: None }")
-  assert(read("tea,Large,Smal") == "line 2, column `gift`: there is no variant `Smal`")
+
+  assert(
+    read("tea,Large,Smal")
+      == "line 2, column 11: [0].gift: there is no variant `Smal`. Did you mean `Small`?",
+  )
 }
 
-fn uuid_problem(text: String) -> String {
-  match Uuid.parse(text) {
-    Ok(_) => ""
-    Err(problem) => "${problem}"
-  }
+type Cell = { a: i32, b: Option[i32] } deriving (Eq, Debug, Codec)
+
+fn cells(text: String, header: Bool) -> Result[Array[Cell], String] {
+  csv.decode(text, header:).map_err(fn(error: DecodeError) "${error}")
+}
+
+test "a header that does not fit is one mistake, and not one for each row" {
+  assert(cells("\nA;b\n1;2\n3;4\n", true) == Err("line 2: a: the header does not have this name"))
+  assert(cells("aa,b\n1,2\n3,4\n", true) == Err("line 1: a: the header does not have this name"))
+  assert(cells("a,b,a\n1,2,3\n", true) == Err("line 1: a: the header has this name twice"))
+  assert(cells("a,x,x\n1,2,3\n", true) == Ok([Cell { a: 1, b: None }]))
+}
+
+test "without a header, a row with too many fields is a mistake" {
+  assert(cells("1,2\n3,\n4\n", false).map(fn(all) all.len()) == Ok(3))
+  assert(
+    cells("1,2\n3,4,5\n", false)
+      == Err("line 2, column 1: [1]: the row has 3 fields, and the type has 2"),
+  )
+}
+
+type Shape =
+  | Circle { radius: f64 }
+  | Square { side: f64, name: Option[String] }
+  deriving (Eq, Debug, Codec)
+
+test "a type with variants is a row with the columns of all" {
+  let shapes = [
+    Circle { radius: 1.5 },
+    Square { side: 2.0, name: Some("a,b") },
+    Square { side: 0.5, name: None },
+  ]
+
+  let text = csv.encode(shapes)
+  assert(text == "type,radius,side,name\r\nCircle,1.5,,\r\nSquare,,2.0,\"a,b\"\r\nSquare,,0.5,\r\n")
+  assert(csv.decode(text)? == shapes)
+
+  let read: Result[Array[Shape], DecodeError] =
+    csv.decode("kind,radius,sied,name\nCircle,1,,\n", strict: true)
+  assert(read.map_err(fn(error) "${error}") == Err(
+    """
+        line 1: type: the header does not have this name
+        line 1: kind: there is no field with this name
+        line 1: sied: there is no field with this name. Did you mean `side`?
+        """.trim_end(),
+  ))
+}
+
+type Many = { count: i32, is_new: Bool, size: Size } deriving (Debug, Decode)
+
+test "all mistakes of a row, in the order of its fields" {
+  let read: Result[Array[Many], DecodeError] =
+    csv.decode("size,count,is_new\nLarge,1,TRUE\nLarg,x,maybe\n")
+  assert(read.err().map(fn(error) "${error}") == Some(
+    """
+        line 3, column 1: [1].size: there is no variant `Larg`. Did you mean `Large`?
+        line 3, column 6: [1].count: expected a number
+        line 3, column 8: [1].is_new: expected `true` or `false`
+        """.trim_end(),
+  ))
+}
+
+test "a header and a row with many columns take time in proportion to them" {
+  let names = (0..20000).to_array().map(fn(number: i32) "c${number}").join(",")
+  let empty = ",".repeat(19999)
+  assert(
+    cells("${names}\n${empty}\n", true) == Err("line 1: a: the header does not have this name"),
+  )
+  let maps: Result[Array[Map[String, i32]], DecodeError] =
+    csv.decode("${names}\nx${",x".repeat(19999)}\n")
+  assert(maps.map_err(fn(error) error.mistakes.len()).err() == Some(50))
 }

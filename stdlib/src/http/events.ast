@@ -2,8 +2,9 @@
 /// with `EventSource` or with `next`.
 
 import std/async with Async, Channel
+import std/encoding with Encode
+import std/encoding/json as json_text
 import std/http with Header, Http, HttpError, HttpParts, Response, Stream, Writer
-import std/json as values with Encode
 import std/time with Duration
 
 extern "intrinsic" {
@@ -27,7 +28,7 @@ pub fn text(data: String) -> Event {
 
 /// An event with a value in JSON.
 pub fn json[T: Encode](value: T) -> Event {
-  text(value.encode().to_text())
+  text(json_text.encode(value))
 }
 
 /// The event as it is sent.

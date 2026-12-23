@@ -1,0 +1,171 @@
+/// Writes CSV.
+
+import std/core/stream with Stream
+import std/encoding/base64
+import std/encoding/csv/scan with marks
+import std/encoding/json
+import std/encoding/number with written
+import std/encoding/shape with Shape
+import std/encoding/value with Encode, Value, kind
+import std/set with Set
+
+/// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
+/// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
+/// values that come from others.
+/// also: write, stringify, DictWriter, to_csv
+pub(pkg) fn encode[T: Encode](
+  records: Array[T],
+  separator: Char = ',',
+  header: Bool = true,
+  guard_formulas: Bool = false,
+) -> String {
+  let _ = marks(separator)
+  let how = Written { separator: "${separator}", guard_formulas }
+  let values = records.map(fn(record) record.encode())
+  let names = names_of(T.shape(), values)
+  let mut lines: Array[String] = []
+  if header { lines = lines.push(header_row(names, how)) }
+  for value in values { lines = lines.push(line_of(value, names, how)) }
+  lines.join("")
+}
+
+/// The bytes of the rows of records that come one after the other, for a file or an answer of any
+/// size. For records without a type, the first one says which columns there are, and a later one with
+/// another name is a panic.
+/// also: to_csv_stream
+pub(pkg) fn encode_stream[T: Encode, E](
+  records: Stream[T, E],
+  separator: Char = ',',
+  header: Bool = true,
+  guard_formulas: Bool = false,
+) -> Stream[Array[u8], E] {
+  let _ = marks(separator)
+  let how = Written { separator: "${separator}", guard_formulas }
+
+  Stream.unfold(
+    None,
+    fn(names) {
+      let next = records.next().map(fn(record) record.encode())
+      let known = match (names, next) {
+        (Some(names), _) => names
+        (None, Some(value)) => names_of(T.shape(), [value])
+        (None, None) => names_of(T.shape(), [])
+      }
+
+      let start = if header && names.is_none() { header_row(known, how) } else { "" }
+      match next {
+        Some(value) => Some(("${start}${line_of(value, known, how)}".to_bytes(), Some(known)))
+        // A text without records still has the names of its columns.
+        None if !start.is_empty() => Some((start.to_bytes(), Some(known)))
+        None => None
+      }
+    },
+    fn(_) records.close(),
+  )
+}
+
+/// How lines are written.
+type Written = { separator: String, guard_formulas: Bool }
+
+/// The names of the columns of a type. Without a type that has names, they are all those of the
+/// values, in the order in which they come first.
+fn names_of(shape: Shape, values: Array[Value]) -> Array[String] {
+  match shape {
+    Fields(fields) => fields().map(fn(field) field.0)
+    Variants(variants, _) if !shape.is_a_name() => {
+      let inside = variants().flat_map(fn(variant) variant.1.map(fn(field) field.0))
+      ["type"].concat(different(inside))
+    }
+    _ => different(values.flat_map(fn(value) match value {
+      Object(fields) => fields.map(fn(field) field.0)
+      _ => []
+    }))
+  }
+}
+
+fn different(names: Array[String]) -> Array[String] {
+  let mut found: Array[String] = []
+  let mut seen: Set[String] = Set.new()
+  for name in names {
+    if !seen.contains(name) {
+      found = found.push(name)
+      seen = seen.insert(name)
+    }
+  }
+  found
+}
+
+/// The line with the names. There is none if the values have no names.
+fn header_row(names: Array[String], how: Written) -> String {
+  if names.is_empty() {
+    ""
+  } else {
+    line(names.map(fn(name) field(Text(name), how)), how)
+  }
+}
+
+/// The line of one value: an object by the names of the columns, or a list in its order.
+fn line_of(value: Value, names: Array[String], how: Written) -> String {
+  match value {
+    Object(fields) => {
+      // A record has its fields in the order of the columns.
+      let is_in_order = fields.len() == names.len()
+        && (0..names.len()).all(fn(position) fields[position].0 == names[position])
+      if is_in_order {
+        return line(fields.map(fn(value) field(value.1, how)), how)
+      }
+
+      if let Some((name, _)) = fields.find(fn(field) !names.contains(field.0)) {
+        panic("a row of CSV has the name `${name}`, which is no column of the rows before it")
+      }
+
+      line(
+        names.map(fn(name) field(value.field(name).unwrap_or(Null), how)),
+        how,
+      )
+    }
+
+    List(items) => line(items.map(fn(item) field(item, how)), how)
+    _ => panic("a row of CSV is a record or a list, and not ${value.kind()}")
+  }
+}
+
+fn line(fields: Array[String], how: Written) -> String {
+  // An empty line would be no row for a reader.
+  if fields == [""] { return "\"\"\r\n" }
+  "${fields.join(how.separator)}\r\n"
+}
+
+/// One field, in quotes if it needs them.
+fn field(value: Value, how: Written) -> String {
+  match value {
+    Null => ""
+    Boolean(value) => "${value}"
+    Number(number) => "${number}"
+
+    Text(text) | Moment(text) => {
+      in_quotes(
+        if how.guard_formulas && is_formula(text) { "'${text}" } else { text },
+        how,
+      )
+    }
+
+    Bytes(bytes) => base64.encode(bytes)
+    List(_) | Object(_) => in_quotes(json.encode(value), how)
+  }
+}
+
+fn in_quotes(text: String, how: Written) -> String {
+  let has_mark = text.contains(how.separator) ||
+    text.contains("\"") ||
+    text.contains("\n") ||
+    text.contains("\r") ||
+    // At the start of a text, a reader takes it for a mark that belongs to no field.
+    text.starts_with("\u{feff}")
+  if has_mark { "\"${text.replace("\"", "\"\"")}\"" } else { text }
+}
+
+/// Whether a spreadsheet could read the text as a formula. A number is none, also a negative one.
+fn is_formula(text: String) -> Bool {
+  ["=", "+", "-", "@", "\t", "\r"].any(fn(start) text.starts_with(start)) && written(text).is_none()
+}

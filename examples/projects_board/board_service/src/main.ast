@@ -15,11 +15,11 @@
 import std/async with Async, Publisher
 import std/console with Console
 import std/crypto
+import std/encoding/json
 import std/env with Env
 import std/files with Files
 import std/http with Http, HttpParts, Request, Response, TlsKeys
 import std/http/route
-import std/json
 import std/log with Log
 import std/oauth with OAuth
 import std/random with Random
@@ -52,7 +52,7 @@ fn answer(folder: String, request: Request) -> Response does App, Fail[String] {
 /// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
 /// read it.
 fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
-  let saved = Files.save_text(path, json.encode_text(stored), private: true)
+  let saved = Files.save_text(path, json.encode(stored), private: true)
   saved.map_err(fn(error) "${error}")?
 }
 

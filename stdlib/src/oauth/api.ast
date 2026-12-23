@@ -31,9 +31,9 @@
 /// `Bearer.access()` who asks.
 
 import std/crypto/token with Claims, Rules
+import std/encoding with Value
 import std/http with Refusal, Request, Response
 import std/http/around
-import std/json with Json
 import std/oauth with App, OAuth, OAuthError, Provider
 import std/time with Clock, Duration, Time
 
@@ -76,7 +76,7 @@ pub type Access = {
   /// What the token is good for.
   scopes: Array[String],
   /// Everything else that the token says, by the names of the claims.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug)
 
 /// The token of the request that is answered. `checked` is its handler, and a test can have its own.
@@ -142,7 +142,7 @@ fn refuse(status: u16, code: String, words: String) -> Never does Fail[Refusal] 
 
 fn with_keys(guard: Guard, text: String) -> Access does OAuth, Clock, Fail[OAuthError] {
   let kind = match token.read_without_checking(text) {
-    Some((header, _)) if json.field(header, "typ").map(is_access) == Some(true) => "at+jwt"
+    Some((header, _)) if Value.field(header, "typ").map(is_access) == Some(true) => "at+jwt"
     _ => "JWT"
   }
   let rules = { token.rules(guard.audience) with kind: kind, leeway: guard.leeway }
@@ -150,7 +150,7 @@ fn with_keys(guard: Guard, text: String) -> Access does OAuth, Clock, Fail[OAuth
   access_from(claims.subject, claims.more)?
 }
 
-fn is_access(kind: Json) -> Bool {
+fn is_access(kind: Value) -> Bool {
   match kind {
     Text(text) => ["at+jwt", "application/at+jwt"].contains(text.to_lower())
     _ => false
@@ -165,7 +165,7 @@ pub fn check(
   rules: Rules,
 ) -> Claims does OAuth, Clock, Fail[OAuthError] {
   let read = token.read_without_checking(text).ok_or(OAuthError.BadToken(NotGenuine))?
-  let name = match json.field(read.0, "kid") {
+  let name = match Value.field(read.0, "kid") {
     Some(Text(name)) => Some(name)
     _ => None
   }
@@ -183,13 +183,13 @@ pub fn check(
   claims
 }
 
-fn field(claims: Array[(String, Json)], name: String) -> Option[Json] {
+fn field(claims: Array[(String, Value)], name: String) -> Option[Value] {
   claims.find(fn(entry) entry.0 == name).map(fn(entry) entry.1)
 }
 
 fn access_from(
   subject: Option[String],
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 ) -> Access does Fail[OAuthError] {
   // It belongs to a key that the sender has to show, which is not checked here (RFC 7800).
   if field(more, "cnf").is_some() { Fail.raise(BadToken(WrongKind)) }
@@ -229,21 +229,21 @@ fn by_asking(
     return Fail.raise(Unreadable("it did not say whether the token holds"))
   }
 
-  if field(said, "active") != Some(Json.Boolean(true)) {
+  if field(said, "active") != Some(Value.Boolean(true)) {
     Fail.raise(BadToken(NotGenuine))
   }
 
   // A provider that names no audience says with its answer that the token is for who asks.
   let is_ours = match field(said, "aud") {
     None => true
-    Some(List(all)) => all.contains(Json.Text(guard.audience))
-    Some(one) => one == Json.Text(guard.audience)
+    Some(List(all)) => all.contains(Value.Text(guard.audience))
+    Some(one) => one == Value.Text(guard.audience)
   }
   if !is_ours { Fail.raise(BadToken(WrongAudience)) }
 
   // The answer can be older than the end of the token.
   if let Some(Number(seconds)) = field(said, "exp") {
-    let end = (seconds * 1000.0)
+    let end = (seconds.to_f64() * 1000.0)
       .floor()
       .try_to_i64()
       .and_then(Time.try_from_unix_millis)

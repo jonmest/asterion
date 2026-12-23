@@ -183,6 +183,21 @@ fn a_variable_with_the_name_of_a_module_is_not_a_module() {
 
 // [MOD-42]
 #[test]
+fn a_field_that_keeps_its_name_stays_short() {
+    let (text, notes) = renamed(
+        "import std/sky with Star\n\n\
+         pub fn made(name: String, size: i32) -> Star { Star { name, size } }\n",
+    );
+    assert_eq!(
+        text,
+        "import std/net/space with Star\n\n\
+         pub fn made(name: String, size: i32) -> Star { Star { title: name, size } }\n"
+    );
+    assert_eq!(notes, [""; 0]);
+}
+
+// [MOD-42]
+#[test]
 fn a_module_keeps_the_name_that_its_import_gives_it() {
     let (text, notes) = renamed(
         "import std/moon as m\nimport std/sky as above with Star\n\n\

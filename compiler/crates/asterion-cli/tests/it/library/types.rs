@@ -6,15 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::files::folder;
 
-/// The traits for one value in JSON, on a command line, in CSV, and in a database.
-const PLACES: [&str; 6] = [
-    "Encode",
-    "Decode",
-    "Arguments",
-    "FromField",
-    "FromColumn",
-    "ToPart",
-];
+/// The traits for one value in a format, on a command line, and in a database.
+const PLACES: [&str; 5] = ["Encode", "Decode", "Arguments", "FromColumn", "ToPart"];
 
 /// A type that lacks some of the traits, and why.
 struct Hole {
@@ -23,42 +16,48 @@ struct Hole {
     why: &'static str,
 }
 
-const HOLES: [Hole; 7] = [
+const HOLES: [Hole; 8] = [
     Hole {
         ty: "Duration",
         lacks: &["FromColumn", "ToPart"],
         why: "Postgres has `interval` for it, whose months have no fixed length",
     },
     Hole {
-        ty: "Json",
-        lacks: &["Arguments", "FromField"],
-        why: "it is not one value but many, and a text could be JSON or a text in it",
-    },
-    Hole {
         ty: "Key",
-        lacks: &["Encode", "Arguments", "FromField", "FromColumn", "ToPart"],
+        lacks: &["Encode", "Arguments", "FromColumn", "ToPart"],
         why: "a service reads its secret from its settings, and `key_to_text` writes one on purpose",
     },
     Hole {
         ty: "Query",
-        lacks: &["Encode", "Decode", "Arguments", "FromField", "FromColumn"],
+        lacks: &["Encode", "Decode", "Arguments", "FromColumn"],
         why: "a piece of SQL that comes from outside is what `sql` prevents",
     },
     Hole {
         ty: "Unit",
-        lacks: &["Arguments", "FromField", "FromColumn", "ToPart"],
+        lacks: &["Arguments", "FromColumn", "ToPart"],
         why: "it has no text",
     },
     Hole {
         ty: "Url",
-        lacks: &["Arguments", "FromField", "FromColumn", "ToPart"],
+        lacks: &["Arguments", "FromColumn", "ToPart"],
         why: "pages use it, and the modules of the traits are for native programs or large; a \
               record keeps the text, and `url.parse` reads it",
     },
     Hole {
+        ty: "Number",
+        lacks: &["Arguments", "FromColumn", "ToPart"],
+        why: "it is a part of a `Value`, and a program reads into a type for numbers",
+    },
+    Hole {
         ty: "Value",
-        lacks: &["Encode", "Decode", "Arguments", "FromField", "FromColumn"],
-        why: "it is what a database has, not a value of the program",
+        lacks: &["Arguments", "FromColumn"],
+        why: "there are two of this name: that of a database is no value of the program, and that of \
+              `std/encoding` is `encoding.Value` where a database reads it",
+    },
+    Hole {
+        ty: "encoding.Value",
+        lacks: &["Encode", "Decode", "Arguments"],
+        why: "it is not one value but many, and its traits are where it is declared",
     },
 ];
 
@@ -115,7 +114,7 @@ fn implemented() -> BTreeMap<String, BTreeSet<&'static str>> {
     found
 }
 
-// [TYP-26], [PRG-28], [PRG-50], [PRG-52]
+// [TYP-26], [PRG-28], [PRG-52]
 #[test]
 fn a_type_that_is_read_or_written_in_one_place_is_so_in_all() {
     let mut problems = Vec::new();

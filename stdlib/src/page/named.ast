@@ -21,7 +21,7 @@
 /// }
 /// ```
 
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
 import std/page/components with Cell
 import std/page/parts with Changes, Parts, State
 

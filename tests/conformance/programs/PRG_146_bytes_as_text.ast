@@ -1,0 +1,55 @@
+//! Hexadecimal digits and base64, both ways.
+
+import std/encoding/base64
+import std/encoding/hex
+import std/property with forall
+
+test "the vectors of RFC 4648" {
+  for (text, with_end, in_hex) in [
+    ("", "", ""),
+    ("f", "Zg==", "66"),
+    ("fo", "Zm8=", "666f"),
+    ("foo", "Zm9v", "666f6f"),
+    ("foob", "Zm9vYg==", "666f6f62"),
+    ("fooba", "Zm9vYmE=", "666f6f6261"),
+    ("foobar", "Zm9vYmFy", "666f6f626172"),
+  ] {
+    let bytes = text.to_bytes()
+    assert(base64.encode(bytes) == with_end && base64.decode(with_end) == Some(bytes))
+    assert(hex.encode(bytes) == in_hex && hex.decode(in_hex) == Some(bytes))
+    assert(base64.encode_url(bytes) == with_end.replace("=", ""))
+    assert(base64.decode(base64.encode_url(bytes)) == Some(bytes))
+  }
+}
+
+test "every byte comes back" {
+  forall(fn(bytes: Array[u8]) {
+    assert(base64.decode(base64.encode(bytes)) == Some(bytes))
+    assert(base64.decode(base64.encode_url(bytes)) == Some(bytes))
+    assert(hex.decode(hex.encode(bytes)) == Some(bytes))
+    assert(hex.decode(hex.encode(bytes).to_upper()) == Some(bytes))
+  })
+}
+
+test "every other text is none" {
+  for text in [
+    "Z",
+    "Zg=",
+    "Zg===",
+    "Zh==",
+    "Zm9=",
+    "Zm9v=",
+    "Z g=",
+    " Zg==",
+    "Zg==\n",
+    "=",
+    "+/-_",
+    "Zé==",
+  ] {
+    assert(base64.decode(text) == None)
+  }
+
+  for text in ["0", "0g", "0x00", " 00", "é", "00 "] {
+    assert(hex.decode(text) == None)
+  }
+}

@@ -2,7 +2,8 @@
 /// that share out messages, each of which is done only when the function for it returned.
 
 import std/async with Async
-import std/json as json_mod with Decode, DecodeError, Encode
+import std/encoding with Decode, DecodeError, Encode
+import std/encoding/json as json_text
 import std/time with Duration, Time
 
 /// A name and a value that go with a message, next to its key and its value.
@@ -83,7 +84,7 @@ pub fn text(topic: String, value: local String) -> Message {
 
 /// Makes a message with a value as JSON.
 pub fn json[T: Encode](topic: String, value: T) -> Message {
-  text(topic, json_mod.encode_text(value))
+  text(topic, json_text.encode(value))
 }
 
 /// The message with a key.
@@ -109,7 +110,7 @@ pub fn forward(received: Received, topic: String) -> Message {
 
 /// Reads the value of a message from JSON. Fails with `Unreadable` if it is something else.
 pub fn decode[T: Decode](received: local Received) -> T does Fail[KafkaError] {
-  let read: Result[T, DecodeError] = json_mod.decode_text(decode_text(received)?)
+  let read: Result[T, DecodeError] = json_text.decode(decode_text(received)?)
   match read {
     Ok(value) => value
     Err(error) => Fail.raise(Unreadable { place: received.place, problem: "${error}" })

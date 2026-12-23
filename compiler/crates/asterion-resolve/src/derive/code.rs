@@ -47,13 +47,9 @@ pub(crate) fn body(
     if let Some(error) = variants::mistake(&definition) {
         return Some(writer.wrong(lowering, error));
     }
-    let constant = match derivation.function {
-        DerivedFunction::Shape => Some(writer.shape(&definition, &lowering)?),
-        DerivedFunction::IsText => Some(writer.literal(Literal::Bool(true))),
-        DerivedFunction::Main | DerivedFunction::Parts => None,
-    };
-    if let Some(value) = constant {
-        return Some(writer.finish(lowering, Vec::new(), value));
+    if of == Derivable::Shaped {
+        let shape = writer.shape(&definition, &lowering)?;
+        return Some(writer.finish(lowering, Vec::new(), shape));
     }
     let definition = Definition::for_trait(of, &definition, derivation.ty, &lowering);
     let parameters = writer.parameters();
@@ -73,14 +69,9 @@ pub(crate) fn body(
             let definition = (!is_wrapper).then_some(&definition);
             writer.checked(definition, *value, check, &json)
         }
-        (
-            Derivable::FromRow
-            | Derivable::FromCsv
-            | Derivable::FromColumn
-            | Derivable::ToPart
-            | Derivable::FromField,
-            [value],
-        ) => writer.of_rows(&definition, *value, check, &lowering.names)?,
+        (Derivable::FromRow | Derivable::FromColumn | Derivable::ToPart, [value]) => {
+            writer.of_rows(&definition, *value, check, &lowering.names)?
+        }
         (Derivable::Arguments, []) => {
             writer.reader(&definition, item, &Args::find(&lowering.names)?)
         }
