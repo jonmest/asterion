@@ -5,6 +5,7 @@ use std::mem;
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::calls::{self, Moved};
+use crate::copies::body;
 use crate::copies::closures::callee::{self, Callee};
 use crate::copies::closures::found;
 use crate::copies::closures::graft::{self, Argument, Graft, Known};
@@ -116,6 +117,7 @@ impl Whole<'_> {
                 depth,
             }));
         }
+        body::without_unused(body);
     }
 
     /// What a call becomes. `None` if it stays.
@@ -414,7 +416,7 @@ fn functions_of(
 
 /// Whether a closure is so short that its code can be there several times.
 fn is_small(body: &Body, value: ExprId) -> bool {
-    let Some(code) = callee::code_from(body, value, SMALL) else {
+    let Some(code) = body::code_from(body, value, SMALL) else {
         return false;
     };
     code.iter().all(|id| {

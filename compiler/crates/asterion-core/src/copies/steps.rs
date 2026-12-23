@@ -116,19 +116,19 @@ impl Steps {
         };
         let step = self.found.get(&used.function)?;
         let arguments = arguments.clone();
-        for (position, argument) in arguments.iter().enumerate() {
-            let mut operands = step.operands.iter();
-            let is_it =
-                |operand: &&Operand| matches!(operand, Operand::Parameter(at) if *at == position);
-            let is_used_once = operands.by_ref().filter(is_it).count() == 1;
-            // Code runs as often as before.
-            let does_nothing = matches!(
-                body.expressions[*argument],
-                Expr::Literal(_) | Expr::Variable(_)
-            );
-            if !is_used_once && !does_nothing {
-                return None;
-            }
+        // Code runs as often as before, and in the same order.
+        let is_fixed = |position: usize| {
+            arguments
+                .get(position)
+                .is_some_and(|argument| is_fixed(body, *argument))
+        };
+        let run = (0..arguments.len()).filter(|position| !is_fixed(*position));
+        let used = step.operands.iter().filter_map(|operand| match operand {
+            Operand::Parameter(position) if !is_fixed(*position) => Some(*position),
+            Operand::Parameter(_) | Operand::Literal(_) => None,
+        });
+        if !used.eq(run) {
+            return None;
         }
         let operands = step.operands.iter().map(|operand| match operand {
             Operand::Parameter(position) => arguments.get(*position).copied(),
@@ -148,7 +148,15 @@ impl Steps {
     }
 }
 
-/// Whether a built-in function only calculates with numbers, and never stops the program.
+/// Whether an expression has the same value wherever it is, and does nothing.
+fn is_fixed(body: &Body, id: ExprId) -> bool {
+    if let Expr::Variable(variable) = body.expressions[id] {
+        return !body.variables[variable].is_mutable;
+    }
+    matches!(body.expressions[id], Expr::Literal(_))
+}
+
+/// Whether a built-in function only calculates with numbers.
 fn is_of_numbers(function: BuiltIn) -> bool {
     matches!(
         function,

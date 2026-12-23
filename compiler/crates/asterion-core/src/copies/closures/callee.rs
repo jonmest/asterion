@@ -2,9 +2,9 @@
 
 use std::slice;
 
-use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
+use asterion_span::{ItemId, UnorderedMap};
 
-use crate::in_place;
+use crate::copies::body;
 use crate::tree::{Body, Expr, ExprId, Function, Program, VariableId};
 use crate::ty::{FunctionType, Ty};
 
@@ -68,7 +68,7 @@ pub(super) fn all(program: &Program) -> UnorderedMap<ItemId, Callee> {
         if !ty.parameters.iter().any(takes_function) {
             continue;
         }
-        let Some(code) = code_of(&function.body, SIZE) else {
+        let Some(code) = body::code_from(&function.body, function.body.value, SIZE) else {
             continue;
         };
         if !code.iter().all(|id| can_move(function, *id)) {
@@ -134,30 +134,6 @@ fn effects_of(body: &Body) -> Vec<ItemId> {
         }
     }
     found
-}
-
-/// The expressions that some code consists of. `None` if there are more than `most`.
-pub(super) fn code_of(body: &Body, most: usize) -> Option<Vec<ExprId>> {
-    code_from(body, body.value, most)
-}
-
-/// The expressions of the code at `start`.
-pub(super) fn code_from(body: &Body, start: ExprId, most: usize) -> Option<Vec<ExprId>> {
-    let mut found = UnorderedSet::default();
-    let mut all = Vec::new();
-    let mut left = vec![start];
-    while let Some(id) = left.pop() {
-        if !found.insert(id) {
-            continue;
-        }
-        all.push(id);
-        if all.len() > most {
-            return None;
-        }
-        let children = in_place::children(&body.expressions[id]).into_iter();
-        left.extend(children.map(|link| link.expr));
-    }
-    Some(all)
 }
 
 /// Whether an expression of a function can be in another one. Code that a handler stops or continues

@@ -48,9 +48,11 @@ impl Changed {
         program.declared.functions.extend(self.types);
         for function in &mut program.functions {
             steps.change(&mut function.body);
+            body::without_unused(&mut function.body);
         }
         for test in &mut program.tests {
             steps.change(&mut test.body);
+            body::without_unused(&mut test.body);
         }
     }
 }

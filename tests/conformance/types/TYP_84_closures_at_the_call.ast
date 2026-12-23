@@ -121,10 +121,43 @@ test "a panic in a closure" {
   assert(message.contains("the result does not fit `i32`"))
 }
 
+/// One step, whose operands are the other way round.
+fn taken_from[N: Integer](number: N, from: N) -> N {
+  from.wrapping_sub(number)
+}
+
+test "arguments of a function that is one step run in their order" {
+  let (value, lines) = logged(fn() taken_from(told("number", 1), told("from", 5)))
+  assert(value == 4 && lines == ["number", "from"])
+  let mut changed = 1
+  let after = taken_from(changed, {
+    changed = 100
+    5
+  })
+  assert(after == 4 && changed == 100)
+}
+
+fn same(number: i32) -> i32 { number }
+
+test "a variable that only the closure changes" {
+  let mut last = 0
+  let found = (0..3).find(fn(number) {
+    last = same(number)
+    number == 1
+  })
+  assert(found == Some(1) && last == 1)
+
+  let mut _unread = 0
+  assert((0..3).any(fn(number) {
+    _unread = same(7)
+    number == 2
+  }))
+}
+
 // panics: the result does not fit `i32`
 // |   types/TYP_84_closures_at_the_call.ast:116 in a function in TYP_84_closures_at_the_call.largest_sum
 // |   types/TYP_84_closures_at_the_call.ast:115 in TYP_84_closures_at_the_call.largest_sum
-// |   types/TYP_84_closures_at_the_call.ast:129 in test "the calls of a panic in a closure"
+// |   types/TYP_84_closures_at_the_call.ast:162 in test "the calls of a panic in a closure"
 test "the calls of a panic in a closure" {
   let _ = largest_sum([2147483647, 1])
 }

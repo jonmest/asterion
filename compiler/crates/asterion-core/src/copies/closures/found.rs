@@ -2,7 +2,7 @@
 
 use asterion_span::{UnorderedMap, UnorderedSet};
 
-use crate::copies::closures::callee;
+use crate::copies::body;
 use crate::in_place;
 use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, VariableId};
@@ -29,7 +29,7 @@ pub(super) fn closures_in(body: &Body) -> UnorderedMap<VariableId, ExprId> {
 /// The variables that a closure declares.
 pub(super) fn own_variables(body: &Body, closure: ExprId) -> UnorderedSet<VariableId> {
     let mut own = UnorderedSet::default();
-    let code = callee::code_from(body, closure, usize::MAX).unwrap_or_default();
+    let code = body::code_from(body, closure, usize::MAX).unwrap_or_default();
     for id in code {
         for variable in in_place::declared_by(body, id) {
             own.insert(variable);
