@@ -62,6 +62,17 @@ pub(crate) struct OperationUse {
     pub(crate) node: NodeId,
 }
 
+/// A call of a function whose effects end in a variable for more.
+pub(crate) struct OpenCall {
+    pub(crate) id: ExprId,
+    pub(crate) row: TyId,
+    pub(crate) name: Option<Symbol>,
+    /// The failures that are in the `Result` that it gives.
+    pub(crate) failures: Vec<TyId>,
+    /// Whether all failures go on.
+    pub(crate) is_passed_on: bool,
+}
+
 /// Several types that belong to an expression.
 pub(crate) struct TypesAt {
     pub(crate) id: ExprId,
@@ -100,8 +111,16 @@ pub(crate) struct Found {
     pub(crate) missing: Vec<Missing>,
     /// The clauses that end without `resume` (EFF-13).
     pub(crate) stopping: Vec<Stopping>,
-    /// What follows each `try` that should be inside of it, before the call that fails (EFF-19).
-    pub(crate) moved_tries: Vec<ExprId>,
+    /// The calls with a `?` after them (EFF-18).
+    pub(crate) marked: UnorderedSet<ExprId>,
+    /// Those of them, and others without a `Result`, whose failures go on.
+    pub(crate) passing: UnorderedSet<ExprId>,
+    /// The calls that give a `Result`, because their functions can fail (EFF-19).
+    pub(crate) kept: UnorderedSet<ExprId>,
+    /// Those of them, and other `Result`s, about which it was reported that the value in the `Result` is needed.
+    pub(crate) forgotten: UnorderedSet<ExprId>,
+    /// The calls whose functions could still get more effects from the code after them.
+    pub(crate) open_calls: Vec<OpenCall>,
     /// Functions, and the types that are expected of them.
     pub(crate) wanted: Vec<TypeAt>,
     /// The effects of the declaration.

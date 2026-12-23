@@ -104,7 +104,7 @@ impl Writer {
              written by `deriving (Remote)`.\n{}fn at[{value}, {rest}](\n  address: String,\n  \
              body: fn() -> {value} does ({effect}, {rest}),\n) -> {value} does http.Http, \
              async.Async, Fail[remote.CallProblem], {rest} {{\n  {effect}.through(\n    fn(call) \
-             remote.send_within(api(), address, remote.waiting_time(), call),\n    body,\n  )\n}}\n\n",
+             remote.send_within(api(), address, remote.waiting_time(), call)?,\n    body,\n  )?\n}}\n\n",
             self.visibility
         ));
     }

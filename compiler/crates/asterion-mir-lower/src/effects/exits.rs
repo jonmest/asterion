@@ -18,7 +18,7 @@ use asterion_mir::{Compared, Comparison, Value};
 /// Something around the current code that a way out of it passes.
 #[derive(Debug, Clone)]
 pub(crate) enum Exit {
-    /// A `handle` or `try` in this function, whose code a stop with its token ends.
+    /// A `handle` or a caught failure in this function, whose code a stop with its token ends.
     Handle(Handled),
     /// A loop, which `break` and `continue` leave.
     Loop(LabelId),
@@ -39,7 +39,7 @@ pub(crate) struct Deferred {
     pub(crate) landing: Option<Landing>,
 }
 
-/// A `handle` or `try` in the function that is lowered.
+/// A `handle` or a caught failure in the function that is lowered.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Handled {
     /// Its token, the stop signal that ends it.

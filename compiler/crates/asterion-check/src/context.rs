@@ -122,6 +122,12 @@ impl<'program> Context<'program> {
         Some(item)
     }
 
+    /// `attempt`, which gives one `Result` for several calls (EFF-49).
+    #[must_use]
+    pub fn attempt(&self) -> Option<ItemId> {
+        self.prelude_function("attempt")
+    }
+
     /// A trait of the prelude.
     pub(crate) fn prelude_trait(&self, name: &str) -> Option<ItemId> {
         let Definition::Trait(item) = self.in_prelude(name)? else {
@@ -144,7 +150,8 @@ impl<'program> Context<'program> {
     }
 
     /// The effect of functions that can fail (EFF-17).
-    pub(crate) fn fail(&self) -> Option<ItemId> {
+    #[must_use]
+    pub fn fail(&self) -> Option<ItemId> {
         if let Definition::Effect(item) = self.in_prelude("Fail")? {
             return Some(item);
         }
@@ -275,7 +282,7 @@ impl<'program> Context<'program> {
         None
     }
 
-    /// The type of `try` (EFF-19).
+    /// The type of the call of a function that can fail (EFF-19).
     pub(crate) fn result(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Result")? {
             return Some(item);

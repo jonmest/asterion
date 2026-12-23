@@ -78,7 +78,10 @@ impl Checker<'_, '_> {
             BinaryOperator::Divide => Ability::Arithmetic(TraitFunction::new("Div", "div")),
             BinaryOperator::Remainder => Ability::Arithmetic(TraitFunction::new("Rem", "rem")),
         };
-        let ty = self.expr(left, None);
+        let mut ty = self.expr(left, None);
+        if let Ability::Arithmetic(_) = ability {
+            ty = self.plain(left, ty);
+        }
         if self.unifier.kind(ty).is_none()
             && let Err(error) = self.demand(Demand { ability, ty, id })
         {
@@ -101,6 +104,7 @@ impl Checker<'_, '_> {
     fn range(&mut self, id: ExprId, operator: BinaryOperator, [left, right]: [ExprId; 2]) -> TyId {
         let node = self.node(id);
         let ty = self.expr(left, None);
+        let ty = self.plain(left, ty);
         // Code that never has a value fits everywhere (TYP-04), and nothing after it runs.
         let never = self.unifier.is(ty, Primitive::Never).then_some(ty);
         let because = Because::Left(left);
@@ -156,6 +160,7 @@ impl Checker<'_, '_> {
         }
         if let Expr::Display(value) = content {
             let (ability, ty) = (Ability::Display, self.expr(*value, None));
+            let ty = self.plain(*value, ty);
             self.demands.push(Demand { ability, ty, id });
         }
         self.unifier.types.primitive(Primitive::String)
@@ -178,7 +183,8 @@ impl Checker<'_, '_> {
                     }
                     ty
                 } else {
-                    self.expr(operand, None)
+                    let ty = self.expr(operand, None);
+                    self.plain(operand, ty)
                 };
                 let ability = Ability::Negation;
                 self.demands.push(Demand { ability, ty, id });

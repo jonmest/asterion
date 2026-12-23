@@ -103,7 +103,7 @@ mod tests {
         for (word, kind) in KEYWORDS {
             assert_eq!(SyntaxKind::keyword(word), Some(*kind));
         }
-        assert_eq!(KEYWORDS.len(), 21);
+        assert_eq!(KEYWORDS.len(), 20);
         assert_eq!(SyntaxKind::keyword("from"), None);
     }
 }

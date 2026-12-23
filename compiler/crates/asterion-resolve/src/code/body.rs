@@ -11,7 +11,7 @@ use crate::code::tree::{Body, Expr, ExprId, Local, LocalId, Located, Mutability,
 use crate::derive;
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
-use crate::source_map::{Declaration, Parent};
+use crate::source_map::{Author, Declaration, Parent};
 
 /// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser
 /// reported errors in this file, if it did.
@@ -63,6 +63,7 @@ pub fn body(
         parameters,
         value,
         is_whole,
+        author: Author::Person,
     };
     let diagnostics = if is_whole {
         lowering.base.diagnostics

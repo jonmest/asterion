@@ -180,7 +180,7 @@ impl<'body> Tree<'body> {
 }
 
 /// The expressions directly inside of `id`, in the order of the code.
-pub(super) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
+pub(in crate::code::effects) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
     use Expr as E;
     let content = &body.expressions[id].content;
     match content {
@@ -201,7 +201,6 @@ pub(super) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
         | E::Return(None) => Vec::new(),
         E::Display(value)
         | E::Embedded(value)
-        | E::Try(value)
         | E::Question(value)
         | E::Return(Some(value))
         | E::Unary { operand: value, .. }

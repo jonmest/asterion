@@ -23,7 +23,6 @@ const VALUE: TokenSet = TokenSet::new(&[
     SyntaxKind::MatchKw,
     SyntaxKind::ForKw,
     SyntaxKind::WhileKw,
-    SyntaxKind::TryKw,
     SyntaxKind::FnKw,
     SyntaxKind::Bang,
 ]);

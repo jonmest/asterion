@@ -73,9 +73,6 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.text_advice(found, want) {
             return Some(advice);
         }
-        if self.wraps(want, found) && self.can_fail(node) {
-            return Some("write `try` before the call to get its result or its error".to_owned());
-        }
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
         if let (Ty::Function(function), Ty::Function(wanted)) =
@@ -157,15 +154,6 @@ impl Checker<'_, '_> {
         let mut expressions = self.body.expressions.iter();
         expressions.any(|(_, expr)| {
             expr.node == node && matches!(expr.content, Expr::Literal(Literal::Char(_)))
-        })
-    }
-
-    /// Whether the code at `node` is a call of a function that can fail.
-    pub(crate) fn can_fail(&self, node: NodeId) -> bool {
-        let effects = &self.found.effects;
-        effects.iter().any(|at| {
-            let known = self.unifier.effects(at.ty).known;
-            self.node(at.id) == node && known.iter().any(|effect| self.error_of(*effect).is_some())
         })
     }
 

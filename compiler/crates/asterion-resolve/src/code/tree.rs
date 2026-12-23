@@ -8,6 +8,7 @@ use asterion_span::{Arena, ArenaIndex, ItemId, NodeId, Symbol};
 
 use crate::code::pattern_tree::Pattern;
 use crate::modules::names::{Constructor, Primitive};
+use crate::source_map::Author;
 use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
 
 /// An expression in a [`Body`].
@@ -44,6 +45,8 @@ pub struct Body {
     /// Whether the parser found where the code ends. Otherwise only the parser reports something
     /// about it (ARC-02).
     pub is_whole: bool,
+    /// Who wrote the code.
+    pub author: Author,
 }
 
 /// A local variable or parameter.
@@ -289,9 +292,8 @@ pub enum Expr {
         /// The position.
         position: ExprId,
     },
-    /// `try a`
-    Try(ExprId),
-    /// `a?`
+    /// `a?`. Around the call of a `with`, it is about the function that is called, and not about the
+    /// rest of the block (EXP-51).
     Question(ExprId),
     /// The value that the place of an assignment has before it: `a` in the `a + b` that `a += b`
     /// assigns to `a` (EXP-54).

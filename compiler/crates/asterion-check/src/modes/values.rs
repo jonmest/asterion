@@ -226,8 +226,7 @@ impl Values<'_> {
             | E::Tuple(_)
             | E::List { .. }
             | E::Record { .. }
-            | E::Update { .. }
-            | E::Try(_) => self.built(id),
+            | E::Update { .. } => self.built(id),
             E::Return(_)
             | E::Binary { .. }
             | E::Unary { .. }

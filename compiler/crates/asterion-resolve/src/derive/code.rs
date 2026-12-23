@@ -19,7 +19,7 @@ use crate::derive::signature::{self, Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::signature::{Field, Payload, SignatureKind, TypeDefinition, Variant};
-use crate::source_map::{Declaration, Derivation};
+use crate::source_map::{Author, Declaration, Derivation};
 use crate::types::TypeId;
 
 /// The code of a derived function. Returns `None` for the implementation around it.
@@ -290,6 +290,7 @@ impl Writer<'_> {
             parameters,
             value,
             is_whole: true,
+            author: Author::Deriving,
         }
     }
 

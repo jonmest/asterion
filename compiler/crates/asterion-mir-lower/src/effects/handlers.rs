@@ -1,4 +1,4 @@
-//! The handlers that calls and operations get, operations, and `try`.
+//! The handlers that calls and operations get, operations, and what catches a failure.
 //!
 //! The handlers of a call are an object with a key and a handler for each effect, and a handler is
 //! an object with a closure for each operation, in the order of the declaration. A closure of a
@@ -119,10 +119,10 @@ impl Lowering<'_, '_> {
         Ok(hidden)
     }
 
-    /// `try value`: `Ok` with the value, or `Err` with the error of a failure (EFF-19).
+    /// `Ok` with the value of a call, or `Err` with the error of its failure (EFF-19).
     pub(crate) fn try_expression(&mut self, handler: VariableId, value: ExprId) -> Lowered<Valued> {
         let Ty::Effect { arguments, .. } = &self.body.variables[handler].ty else {
-            return Err(Problem::Broken("`try` of something that is not an effect"));
+            return Err(Problem::Broken("what is caught is not an effect"));
         };
         let error = arguments
             .first()
@@ -204,9 +204,9 @@ impl Context<'_> {
         Ok((position, ty))
     }
 
-    /// The clause of `raise` for `try`, for an error of a class: it stops the code with `Err` and
-    /// the error. Its closure holds the token of the `try`, and the bits of the type parameters of
-    /// `scope` if it has them.
+    /// The clause of `raise` that catches a failure, for an error of a class: it stops the code with
+    /// `Err` and the error. Its closure holds the token of the caught code, and the bits of the type
+    /// parameters of `scope` if it has them.
     fn failure_clause(&mut self, scope: &types::TypeScope, class: Class) -> Lowered<FunctionId> {
         let id = self.reserve()?;
         let local = |name: &str, class: Class| Local {

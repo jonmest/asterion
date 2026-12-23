@@ -21,8 +21,9 @@ pub enum Feature {
     /// Operations with more than eight parameters, in a `handle` whose clauses go on after
     /// `resume`.
     ManyParameters,
-    /// A `handle` or `try` around a call whose effects have a row variable, which has to keep the
-    /// effects of the variable apart from those that the `handle` catches (EFF-30).
+    /// A `handle` around a call, or what catches the failure of a call, whose effects have a row
+    /// variable, which has to keep the effects of the variable apart from those that are caught
+    /// (EFF-30).
     HiddenEffects,
     /// An effect of the system other than `Console`, or an operation of `Console`.
     SystemEffect(String),

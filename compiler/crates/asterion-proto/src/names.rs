@@ -7,9 +7,9 @@ use crate::read::tree::{Enum, EnumValue, File, Message};
 
 /// The words that cannot be names (LEX-11), and `resume`, which cannot be one in the clauses of a
 /// `handle` (GRM-06).
-const KEYWORDS: [&str; 23] = [
+const KEYWORDS: [&str; 22] = [
     "break", "continue", "defer", "deriving", "does", "else", "false", "fn", "for", "if", "in",
-    "let", "match", "mut", "resume", "return", "self", "true", "try", "while", "with", "Self", "_",
+    "let", "match", "mut", "resume", "return", "self", "true", "while", "with", "Self", "_",
 ];
 
 /// The types and variants that every module has, and those that the made code uses.

@@ -76,7 +76,6 @@ fn edits_to_json(edits: &[Edit], sources: &Sources<'_>) -> Vec<Value> {
         | Edit::Follow { location, text } => {
             json!({ "location": place(location), "after": text })
         }
-        Edit::Try(location) => json!({ "location": place(location), "before": "try " }),
         Edit::Derive { location, name } => json!({ "location": place(location), "derive": name }),
         Edit::Bounds { location, names } => {
             json!({ "location": place(location), "bounds": names })

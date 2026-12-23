@@ -4,7 +4,7 @@
 # Words that are never a name (LEX-11).
 keywords = [
   "break", "continue", "defer", "deriving", "does", "else", "false", "fn", "for", "if", "in", "let",
-  "match", "mut", "return", "self", "Self", "true", "try", "while", "with",
+  "match", "mut", "return", "self", "Self", "true", "while", "with",
 ]
 
 # Words that the parser understands only at certain places, and that are names everywhere else
@@ -169,7 +169,6 @@ ArgList = { arguments = "Arg*" }
 Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
 IndexExpr = { value = "Expr", index = "Expr#2" }
 QuestionExpr = { value = "Expr" }
-TryExpr = { value = "Expr" }
 
 OrPat = { alternatives = "Pattern*" }
 WildcardPat = {}
@@ -192,6 +191,6 @@ Expr = [
   "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
   "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
-  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr", "TryExpr",
+  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
 ]
 Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]

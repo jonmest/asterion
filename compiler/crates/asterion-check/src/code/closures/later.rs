@@ -104,6 +104,21 @@ impl Checker<'_, '_> {
         });
     }
 
+    /// The same for the closures whose effects are those of a call with the effects `row`.
+    pub(crate) fn check_closures_of_row(&mut self, row: TyId) {
+        if self.later.is_empty() {
+            return;
+        }
+        if let Some(rest) = self.unifier.effects(row).rest {
+            self.check_closures_where(|checker, later| {
+                let Ty::Function(function) = checker.unifier.get(later.ty) else {
+                    return false;
+                };
+                checker.unifier.effects(function.row).rest == Some(rest)
+            });
+        }
+    }
+
     fn check_closures_where(&mut self, is_ready: impl Fn(&Self, &Later) -> bool) {
         for index in 0..self.later.len() {
             let slot = self.later.get(index).and_then(Option::as_ref);

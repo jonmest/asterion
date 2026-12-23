@@ -85,6 +85,7 @@ impl Checker<'_, '_> {
     // [EXP-42]
     pub(crate) fn index(&mut self, value: ExprId, position: ExprId, node: NodeId) -> TyId {
         let array = self.expr(value, None);
+        let array = self.plain(value, array);
         self.find_out(array, self.node(value));
         let ty = self.unifier.types.primitive(Primitive::Usize);
         let because = Because::Position;

@@ -17,9 +17,10 @@ enum Position {
 impl Body {
     /// The calls of `function`, whose code this is, after which nothing else of it runs, so that a
     /// target can go back to the start of the code instead of calling it. A call is not one of them
-    /// in a closure, in the code or a clause of a `handle` or `try`, or where deferred code still
-    /// has to run (EXP-38), nor through a trait, where it could reach another implementation. With
-    /// the same types, such a call gives itself the same evidence and handlers.
+    /// in a closure, in the code or a clause of a `handle`, in a call whose failure is caught, or
+    /// where deferred code still has to run (EXP-38), nor through a trait, where it could reach
+    /// another implementation. With the same types, such a call gives itself the same evidence and
+    /// handlers.
     #[must_use]
     pub fn tail_calls(&self, function: ItemId) -> Vec<ExprId> {
         let mut found = Vec::new();

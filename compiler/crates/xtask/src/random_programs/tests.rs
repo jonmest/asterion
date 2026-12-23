@@ -154,7 +154,7 @@ fn declared_names(source: &str) -> BTreeSet<String> {
 
 fn uses_only_core_groups(source: &str) -> bool {
     let forbidden = [
-        "Array[", "List[", "Option[", "Result[", "Fail.", "try ", "for ", ".map(", ".filter(",
+        "Array[", "List[", "Option[", "Result[", "Fail.", "attempt ", "for ", ".map(", ".filter(",
         ".len()", "[T: ",
     ];
     !forbidden.iter().any(|part| source.contains(part))

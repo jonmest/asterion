@@ -265,6 +265,7 @@ impl Checker<'_, '_> {
     /// `{ order with total: 5 }` (EXP-23)
     pub(crate) fn update(&mut self, base: ExprId, values: &[FieldValue]) -> TyId {
         let ty = self.expr(base, None);
+        let ty = self.plain(base, ty);
         match self.record_of(ty, self.node(base)) {
             Ok(record) => {
                 let owner = self.text(record.name);
@@ -354,6 +355,7 @@ impl Checker<'_, '_> {
 
     pub(crate) fn field(&mut self, value: ExprId, name: Symbol, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
+        let ty = self.plain(value, ty);
         let record = match self.record_of(ty, self.node(value)) {
             Ok(record) => record,
             Err(error) => return error,
@@ -448,6 +450,7 @@ impl Checker<'_, '_> {
     // [EXP-25]
     pub(crate) fn element(&mut self, value: ExprId, position: u32, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
+        let ty = self.plain(value, ty);
         self.find_out(ty, self.node(value));
         let parts = match self.unifier.get(ty) {
             Ty::Error(_) => return ty,

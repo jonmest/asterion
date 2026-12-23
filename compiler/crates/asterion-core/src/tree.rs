@@ -364,7 +364,7 @@ pub enum Expr {
 pub struct Effects {
     /// The effects, which are a `Row`.
     pub row: Ty,
-    /// The handlers of `try` around the call, for effects of the row. The handlers of all other
+    /// What catches the failures of the call, for effects of the row. The handlers of all other
     /// effects come from the caller of the function or closure that contains the call.
     pub handlers: Box<[VariableId]>,
 }

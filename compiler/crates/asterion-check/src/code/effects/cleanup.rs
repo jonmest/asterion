@@ -58,7 +58,11 @@ impl Checker<'_, '_> {
             }
             let can = self.can(effect, performed.name);
             let (but, advice) = match (self.error_of(effect), self.unifier.get(effect)) {
-                (Some(_), _) => ("cannot fail", "catch the failure with `try`".to_owned()),
+                (Some(_), _) => (
+                    "cannot fail",
+                    "leave out `?`, and write `defer { let _ = ... }` if the failure does not matter"
+                        .to_owned(),
+                ),
                 (None, Ty::Param(_)) => {
                     let name = self.writer().text(effect);
                     let advice = format!("write `{name}: NoFail` where `{name}` is declared");

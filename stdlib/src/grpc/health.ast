@@ -63,10 +63,10 @@ pub fn health_at[T, E](
   body: fn() -> T does (Health, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Health.check(request) => resume(try grpc.ask(target, "/grpc.health.v1.Health/Check", request))
-    Health.list(request) => resume(try grpc.ask(target, "/grpc.health.v1.Health/List", request))
+    Health.check(request) => resume(grpc.ask(target, "/grpc.health.v1.Health/Check", request))
+    Health.list(request) => resume(grpc.ask(target, "/grpc.health.v1.Health/List", request))
     Health.watch(request) =>
-      resume(try grpc.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
+      resume(grpc.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
   }
 }
 
@@ -84,9 +84,9 @@ pub fn health_service[E](
     health_file,
     fn(call) code(fn() {
       match call.method() {
-        "Check" => call.answer(fn(request) Health.check(request))
-        "List" => call.answer(fn(request) Health.list(request))
-        "Watch" => call.answer_with_many(fn(request) Health.watch(request))
+        "Check" => call.answer(fn(request) Health.check(request)?)
+        "List" => call.answer(fn(request) Health.list(request)?)
+        "Watch" => call.answer_with_many(fn(request) Health.watch(request)?)
         _ => call.answer_unknown()
       }
     }),
@@ -110,7 +110,7 @@ impl proto.Message for HealthCheckRequest {
 
   fn from_fields(read: proto.Fields) -> HealthCheckRequest does Fail[proto.ProtoError] {
     HealthCheckRequest {
-      service: read.read_one(1, proto.string),
+      service: read.read_one(1, proto.string)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -133,7 +133,7 @@ impl proto.Message for HealthCheckResponse {
 
   fn from_fields(read: proto.Fields) -> HealthCheckResponse does Fail[proto.ProtoError] {
     HealthCheckResponse {
-      status: read.read_one(1, proto.enumeration()),
+      status: read.read_one(1, proto.enumeration())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -176,7 +176,7 @@ impl proto.Message for HealthListResponse {
 
   fn from_fields(read: proto.Fields) -> HealthListResponse does Fail[proto.ProtoError] {
     HealthListResponse {
-      statuses: read.read_map(1, proto.string, proto.message()),
+      statuses: read.read_map(1, proto.string, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }

@@ -174,8 +174,8 @@ impl proto.Message for Any {
 
   fn from_fields(read: proto.Fields) -> Any does Fail[proto.ProtoError] {
     Any {
-      type_url: read.read_one(1, proto.string),
-      value: read.read_one(2, proto.bytes),
+      type_url: read.read_one(1, proto.string)?,
+      value: read.read_one(2, proto.bytes)?,
       unknown: read.read_unknown([1, 2]),
     }
   }
@@ -211,8 +211,8 @@ impl proto.Message for Duration {
 
   fn from_fields(read: proto.Fields) -> Duration does Fail[proto.ProtoError] {
     Duration {
-      seconds: read.read_one(1, proto.int64),
-      nanos: read.read_one(2, proto.int32),
+      seconds: read.read_one(1, proto.int64)?,
+      nanos: read.read_one(2, proto.int32)?,
       unknown: read.read_unknown([1, 2]),
     }
   }
@@ -264,7 +264,7 @@ impl proto.Message for FieldMask {
 
   fn from_fields(read: proto.Fields) -> FieldMask does Fail[proto.ProtoError] {
     FieldMask {
-      paths: read.read_repeated(1, proto.string),
+      paths: read.read_repeated(1, proto.string)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -296,7 +296,7 @@ impl proto.Message for Struct {
 
   fn from_fields(read: proto.Fields) -> Struct does Fail[proto.ProtoError] {
     Struct {
-      fields: read.read_map(1, proto.string, proto.message()),
+      fields: read.read_map(1, proto.string, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -333,12 +333,12 @@ impl proto.Message for Value {
   fn from_fields(read: proto.Fields) -> Value does Fail[proto.ProtoError] {
     Value {
       kind: match read.read_which([1, 2, 3, 4, 5, 6]) {
-        1 => Some(ValueKind.NullValue(read.read_one(1, proto.enumeration())))
-        2 => Some(ValueKind.NumberValue(read.read_one(2, proto.double)))
-        3 => Some(ValueKind.StringValue(read.read_one(3, proto.string)))
-        4 => Some(ValueKind.BoolValue(read.read_one(4, proto.bool)))
-        5 => Some(ValueKind.StructValue(read.read_one(5, proto.message())))
-        6 => Some(ValueKind.ListValue(read.read_one(6, proto.message())))
+        1 => Some(ValueKind.NullValue(read.read_one(1, proto.enumeration())?))
+        2 => Some(ValueKind.NumberValue(read.read_one(2, proto.double)?))
+        3 => Some(ValueKind.StringValue(read.read_one(3, proto.string)?))
+        4 => Some(ValueKind.BoolValue(read.read_one(4, proto.bool)?))
+        5 => Some(ValueKind.StructValue(read.read_one(5, proto.message())?))
+        6 => Some(ValueKind.ListValue(read.read_one(6, proto.message())?))
         _ => None
       },
       unknown: read.read_unknown([1, 2, 3, 4, 5, 6]),
@@ -363,7 +363,7 @@ impl proto.Message for ListValue {
 
   fn from_fields(read: proto.Fields) -> ListValue does Fail[proto.ProtoError] {
     ListValue {
-      values: read.read_repeated(1, proto.message()),
+      values: read.read_repeated(1, proto.message())?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -415,8 +415,8 @@ impl proto.Message for Timestamp {
 
   fn from_fields(read: proto.Fields) -> Timestamp does Fail[proto.ProtoError] {
     Timestamp {
-      seconds: read.read_one(1, proto.int64),
-      nanos: read.read_one(2, proto.int32),
+      seconds: read.read_one(1, proto.int64)?,
+      nanos: read.read_one(2, proto.int32)?,
       unknown: read.read_unknown([1, 2]),
     }
   }
@@ -445,7 +445,7 @@ impl proto.Message for DoubleValue {
 
   fn from_fields(read: proto.Fields) -> DoubleValue does Fail[proto.ProtoError] {
     DoubleValue {
-      value: read.read_one(1, proto.double),
+      value: read.read_one(1, proto.double)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -468,7 +468,7 @@ impl proto.Message for FloatValue {
 
   fn from_fields(read: proto.Fields) -> FloatValue does Fail[proto.ProtoError] {
     FloatValue {
-      value: read.read_one(1, proto.float),
+      value: read.read_one(1, proto.float)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -491,7 +491,7 @@ impl proto.Message for Int64Value {
 
   fn from_fields(read: proto.Fields) -> Int64Value does Fail[proto.ProtoError] {
     Int64Value {
-      value: read.read_one(1, proto.int64),
+      value: read.read_one(1, proto.int64)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -514,7 +514,7 @@ impl proto.Message for UInt64Value {
 
   fn from_fields(read: proto.Fields) -> UInt64Value does Fail[proto.ProtoError] {
     UInt64Value {
-      value: read.read_one(1, proto.uint64),
+      value: read.read_one(1, proto.uint64)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -537,7 +537,7 @@ impl proto.Message for Int32Value {
 
   fn from_fields(read: proto.Fields) -> Int32Value does Fail[proto.ProtoError] {
     Int32Value {
-      value: read.read_one(1, proto.int32),
+      value: read.read_one(1, proto.int32)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -560,7 +560,7 @@ impl proto.Message for UInt32Value {
 
   fn from_fields(read: proto.Fields) -> UInt32Value does Fail[proto.ProtoError] {
     UInt32Value {
-      value: read.read_one(1, proto.uint32),
+      value: read.read_one(1, proto.uint32)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -583,7 +583,7 @@ impl proto.Message for BoolValue {
 
   fn from_fields(read: proto.Fields) -> BoolValue does Fail[proto.ProtoError] {
     BoolValue {
-      value: read.read_one(1, proto.bool),
+      value: read.read_one(1, proto.bool)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -606,7 +606,7 @@ impl proto.Message for StringValue {
 
   fn from_fields(read: proto.Fields) -> StringValue does Fail[proto.ProtoError] {
     StringValue {
-      value: read.read_one(1, proto.string),
+      value: read.read_one(1, proto.string)?,
       unknown: read.read_unknown([1]),
     }
   }
@@ -629,7 +629,7 @@ impl proto.Message for BytesValue {
 
   fn from_fields(read: proto.Fields) -> BytesValue does Fail[proto.ProtoError] {
     BytesValue {
-      value: read.read_one(1, proto.bytes),
+      value: read.read_one(1, proto.bytes)?,
       unknown: read.read_unknown([1]),
     }
   }

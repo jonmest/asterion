@@ -15,6 +15,8 @@ struct Call {
     callee: Callee,
     arguments: Vec<Argument>,
     node: NodeId,
+    /// The place of the `?` after it, if there is one.
+    question: Option<NodeId>,
 }
 
 impl BodyLowering<'_> {
@@ -34,13 +36,18 @@ impl BodyLowering<'_> {
                 callee,
                 mut arguments,
                 node: call_node,
+                question,
             }) => {
                 arguments.push(Argument {
                     label: None,
                     value: closure,
                     node,
                 });
-                self.add(expressions::apply(callee, arguments), call_node)
+                let call = self.add(expressions::apply(callee, arguments), call_node);
+                match question {
+                    Some(node) => self.add(Expr::Question(call), node),
+                    None => call,
+                }
             }
             Err(error) => self.add(Expr::Error(error), node),
         }
@@ -68,19 +75,28 @@ impl BodyLowering<'_> {
         let Some(value) = with.value() else {
             return Err(self.base.missing(node));
         };
-        let value_node = self.node(&value);
-        let message = match &value {
+        if let ast::Expr::QuestionExpr(question) = &value
+            && let Some(called) = question.value()
+        {
+            let mut call = self.called_by_with(&called)?;
+            call.question = Some(self.node(&value));
+            return Ok(call);
+        }
+        self.called_by_with(&value)
+    }
+
+    /// The same for what is before the `?`, if there is one.
+    fn called_by_with(&mut self, value: &ast::Expr) -> Result<Call, ErrorReported> {
+        let value_node = self.node(value);
+        let message = match value {
             ast::Expr::CallExpr(call) => return self.with_arguments(call, value_node),
             ast::Expr::NameExpr(_) | ast::Expr::FieldExpr(_) => {
                 return Ok(Call {
-                    callee: self.callee(&value),
+                    callee: self.callee(value),
                     arguments: Vec::new(),
                     node: value_node,
+                    question: None,
                 });
-            }
-            ast::Expr::TryExpr(_) => {
-                "`try` cannot follow `with`; put the `with` statements in a block or a function, \
-                 and use `try` on that"
             }
             ast::Expr::Literal(_)
             | ast::Expr::StringLit(_)
@@ -140,6 +156,7 @@ impl BodyLowering<'_> {
             callee,
             arguments: self.arguments(arguments.into_iter(), None),
             node,
+            question: None,
         })
     }
 }

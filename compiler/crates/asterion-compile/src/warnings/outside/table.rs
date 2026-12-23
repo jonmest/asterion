@@ -172,7 +172,6 @@ const ROWS: &[Row] = &[
     row(WRAPPERS, "unwrap_or", Does::Keeps(1)),
     row(WRAPPERS, "unwrap_or_else", Does::Keeps(0)),
     row(WRAPPERS, "expect", Does::Keeps(0)),
-    row(WRAPPERS, "or_fail", Does::Keeps(0)),
     row(WRAPPERS, "ok", Does::Keeps(0)),
     row(WRAPPERS, "ok_or", Does::Keeps(0)),
     row(STRING, "trim", Does::Keeps(0)),

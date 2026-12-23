@@ -7,7 +7,7 @@
 use std::mem;
 
 use asterion_diag::{
-    Diagnostics, Difference, Edit, ErrorReported, Fix, Item, List, Part, Report, Side,
+    Diagnostics, Difference, Edge, Edit, ErrorReported, Fix, Hint, Item, List, Part, Report, Side,
 };
 use asterion_resolve::{SignatureKind, Visibility};
 use asterion_span::NodeId;
@@ -19,6 +19,12 @@ use crate::traits::functions;
 use crate::types::headline;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Comparison;
+
+/// What to do about a failure that must not go on. The call has a `?`, or it would not go on.
+pub(crate) const LOOK_AT_RESULT: &str = "leave out `?`, and look at the `Result` of the call";
+
+/// The same for a failure that `Fail.raise` starts here.
+const GIVE_RESULT: &str = "give a `Result` here, as with `Err(error)`";
 
 /// The most places that a message about missing effects marks.
 const PLACES: usize = 5;
@@ -33,6 +39,13 @@ pub(crate) struct Missing {
     through: NodeId,
     /// The effects of the signature.
     declared: TyId,
+}
+
+impl Missing {
+    /// Whether it is an effect of the call at `node`, or of a function that this call gets.
+    pub(crate) fn is_of(&self, node: NodeId) -> bool {
+        self.through == node || self.source.node == node
+    }
 }
 
 impl Checker<'_, '_> {
@@ -87,27 +100,12 @@ impl Checker<'_, '_> {
         let same_place = shown
             .iter()
             .all(|other| other.source.node == first.source.node);
-        let function = self.text(self.item.name);
-        let message = match (&effects[..], first.source.name) {
-            ([only], name) => {
-                let can = self.can(*only, name);
-                format!("{can}, but the type of `{function}` does not say so")
-            }
-            (several, Some(name)) if same_place => format!(
-                "`{}` has the effects {}, but the type of `{function}` does not say so",
-                self.text(name),
-                self.quoted(several)
-            ),
-            (several, _) => format!(
-                "`{function}` has the effects {}, but its type does not say so",
-                self.quoted(several)
-            ),
-        };
+        let elsewhere: &[&Missing] = if same_place { &[] } else { &shown };
+        let message = self.missing_from_signature(&effects, first, elsewhere);
         let place = self.place(first.source.node);
         let mut report = Report::new(SpecRule::EFF_06, place, message);
         let is_one = effects.len() == 1;
-        let several: &[&Missing] = if same_place { &[] } else { &shown };
-        for missing in several {
+        for missing in elsewhere {
             if !is_one || missing.source.node != first.source.node {
                 let can = self.can(missing.effect, missing.source.name);
                 report = report.label(self.place(missing.source.node), can);
@@ -117,10 +115,14 @@ impl Checker<'_, '_> {
         if !is_one {
             report = self.with_whole_row(report, first.declared, &effects);
         }
+        if let &[only] = &effects[..]
+            && let Some(hint) = self.other_error(only, first.declared, &first.source)
+        {
+            report = report.hint(hint);
+        }
         report = report.note(self.advice_for_signature(&effects, &shown));
         report = self.with_tag_advice(report, first.source.node);
         report = self.with_effects_to_add(report, &effects);
-        report = self.with_try_to_add(report, &effects, first);
         let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
         self.report(if is_main {
             self.with_advice_for_main(report)
@@ -129,15 +131,30 @@ impl Checker<'_, '_> {
         });
     }
 
-    /// Offers to catch the failure of a call, if that is all that is missing.
-    fn with_try_to_add(&self, report: Report, effects: &[TyId], missing: &Missing) -> Report {
-        let source = &missing.source;
-        let can_be_caught = source.name.is_some() && self.error_of(missing.effect).is_some();
-        if effects.len() != 1 || !can_be_caught {
-            return report;
+    /// What the signature does not say, in one sentence. `elsewhere` is where else effects are
+    /// missing.
+    fn missing_from_signature(
+        &self,
+        effects: &[TyId],
+        first: &Missing,
+        elsewhere: &[&Missing],
+    ) -> String {
+        let function = self.text(self.item.name);
+        match (effects, first.source.name) {
+            ([only], name) => {
+                let can = self.can(*only, name);
+                format!("{can}, but the type of `{function}` does not say so")
+            }
+            (several, Some(name)) if elsewhere.is_empty() => format!(
+                "`{}` has the effects {}, but the type of `{function}` does not say so",
+                self.text(name),
+                self.quoted(several)
+            ),
+            (several, _) => format!(
+                "`{function}` has the effects {}, but its type does not say so",
+                self.quoted(several)
+            ),
         }
-        let edit = Edit::Try(self.place(source.node));
-        report.fix(Fix::new("catch the failure with `try`", edit))
     }
 
     /// Offers to write these effects into the type of the function, with the imports that they need.
@@ -153,6 +170,34 @@ impl Checker<'_, '_> {
             effects: texts.collect(),
         };
         report.fix(self.with_imports(Fix::new(title, edit), effects))
+    }
+
+    /// How to make the error of the function out of the one of a call, if the function fails with
+    /// one other error.
+    fn other_error(&mut self, effect: TyId, declared: TyId, source: &Performed) -> Option<Hint> {
+        let error = self.error_of(effect)?;
+        let call = source
+            .call
+            .filter(|call| self.found.marked.contains(call))?;
+        let known = self.unifier.effects(declared).known;
+        let errors: Vec<_> = known
+            .iter()
+            .filter_map(|known| self.error_of(*known))
+            .collect();
+        let &[own] = &errors[..] else { return None };
+        let change = self.change_of_error(error, own);
+        let own = self.writer().text(own);
+        Some(Hint {
+            message: format!(
+                "turn it into the `{own}` that this function can fail with: `{}{change}?`",
+                self.call_text(call)
+            ),
+            edits: vec![Edit::Insert {
+                location: self.place(self.node(call)),
+                side: Edge::After,
+                text: change,
+            }],
+        })
     }
 
     /// Names `echo` if what is performed is `print` or `print_line`, which many write only to look
@@ -243,9 +288,9 @@ impl Checker<'_, '_> {
         if !can_be_caught || failures.clone().count() == 0 {
             write
         } else if failures.count() == missing.len() {
-            format!("catch the failure with `try` before the call, or {write} to pass it on")
+            format!("{write} to pass it on, or {LOOK_AT_RESULT}")
         } else {
-            format!("{write}, or catch a failure with `try` before its call")
+            format!("{write}; for a failure, you can also {LOOK_AT_RESULT}")
         }
     }
 
@@ -257,14 +302,29 @@ impl Checker<'_, '_> {
             return;
         }
         let source = self.source(&need.performed, effect);
-        let text = self.writer().text(effect);
         let can = self.can(effect, source.name);
+        // `Fail.raise` has no name in a message, and a `?` after a value is no call.
+        let is_raise = source.name.is_none() && source.call.is_some();
         let handle = if self.error_of(effect).is_some() {
-            "catch the failure with `try`"
+            if is_raise {
+                GIVE_RESULT
+            } else {
+                LOOK_AT_RESULT
+            }
         } else {
             "handle the effect with `handle`"
         };
-        let (rule, but, advice) = match need.limit {
+        let (rule, but, advice) = self.not_allowed(effect, need.limit, handle);
+        let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
+        let report = self.passed_on(report.note(advice), &source, need.performed.node);
+        let report = self.with_tag_advice(report, source.node);
+        self.report(self.with_echo(report, &source));
+    }
+
+    /// The rule that code with this limit breaks if it has `effect`, what the code cannot do, and
+    /// what helps. `handle` says how to keep the effect here.
+    fn not_allowed(&self, effect: TyId, limit: Limit, handle: &str) -> (SpecRule, String, String) {
+        match limit {
             Limit::Signature | Limit::Main => {
                 let function = self.text(self.item.name);
                 let advice = self.advice_in_implementation(effect, handle);
@@ -295,7 +355,7 @@ impl Checker<'_, '_> {
             Limit::Constant => (
                 SpecRule::EFF_06,
                 "a value outside of functions cannot".to_owned(),
-                self.advice_for_constant(handle, &text),
+                self.advice_for_constant(handle, &self.writer().text(effect)),
             ),
             Limit::Guard => (
                 SpecRule::EXP_14,
@@ -307,11 +367,7 @@ impl Checker<'_, '_> {
                 "this test does not handle it".to_owned(),
                 self.advice_for_test(effect).unwrap_or(handle).to_owned(),
             ),
-        };
-        let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
-        let report = self.passed_on(report.note(advice), &source, need.performed.node);
-        let report = self.with_tag_advice(report, source.node);
-        self.report(self.with_echo(report, &source));
+        }
     }
 
     /// What the library has for a test that uses an effect of the system.

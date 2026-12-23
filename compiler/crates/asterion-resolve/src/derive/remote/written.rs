@@ -339,7 +339,7 @@ impl Writer {
         self.push("  }\n}\n\n");
     }
 
-    /// `Notes.list(argument_1) => resume(remote.value(send(NotesCall.List { query: argument_1 })))`
+    /// `Notes.list(argument_1) => resume(remote.value(send(NotesCall.List { query: argument_1 })?)?)`
     fn clause(&mut self, operation: &Operation) {
         let count = operation.parameters.len();
         let arguments = if operation.is_sent() {
@@ -365,7 +365,7 @@ impl Writer {
             writer.push(&format!("remote.{reads}(send({effect}Call"));
             writer.push(".");
             writer.variant(operation, Typed::Arguments);
-            writer.push("))");
+            writer.push(")?)?");
         });
         self.push(")");
     }
@@ -388,7 +388,7 @@ impl Writer {
         self.push("  }\n}\n\n");
     }
 
-    /// `NotesCall.Add { input: argument_1 } => remote.reply_failing(fn() Notes.add(argument_1))`
+    /// `NotesCall.Add { input: argument_1 } => remote.reply_failing(fn() Notes.add(argument_1)?)`
     fn branch(&mut self, operation: &Operation) {
         let effect = self.effect.clone();
         self.push(&format!("{effect}Call"));
@@ -404,7 +404,7 @@ impl Writer {
         self.stand_for(operation.result, |writer| {
             let reply = match operation.answer {
                 Answer::Value => format!("remote.reply({call})"),
-                Answer::Outcome => format!("remote.reply_failing(fn() {call})"),
+                Answer::Outcome => format!("remote.reply_failing(fn() {call}?)"),
                 Answer::Values => format!("remote.reply_stream({call})"),
             };
             writer.push(&reply);

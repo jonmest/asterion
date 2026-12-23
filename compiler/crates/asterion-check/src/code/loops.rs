@@ -70,7 +70,7 @@ impl Checker<'_, '_> {
         self.lets.push(annotation.is_none().then_some(pattern));
         let ty = match want {
             Some(_) => self.expr(value, want),
-            None => self.compared_value(value, "let", [pattern].into_iter()),
+            None => self.compared_value(value, &[pattern]),
         };
         self.lets.pop();
         ty
@@ -99,7 +99,7 @@ impl Checker<'_, '_> {
             | Ty::Row(_)
             | Ty::Effect(..) => false,
         };
-        if is_fine {
+        if is_fine || self.report_lost(value, ty) {
             return;
         }
         let place = self.place(self.node(value));
@@ -242,6 +242,7 @@ impl Checker<'_, '_> {
     // [EXP-19]
     fn item(&mut self, id: ExprId, items: ExprId) -> TyId {
         let ty = self.expr(items, None);
+        let ty = self.plain(items, ty);
         let node = self.node(items);
         // Code that never has a value fits everywhere (TYP-04), and the loop never starts.
         if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {

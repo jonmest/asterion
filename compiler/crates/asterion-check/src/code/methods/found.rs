@@ -8,7 +8,6 @@ use asterion_spec::SpecRule;
 use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::Call;
-use crate::code::calls::Used;
 use crate::traits::calls::Form;
 use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
@@ -49,12 +48,8 @@ impl<'program> Checker<'program, '_> {
             name,
             arguments,
         } = call;
-        let ty = if self.may_need_result(receiver, name) {
-            let used = Used::Method { call: id, name };
-            self.as_result(receiver, used, |checker| checker.expr(receiver, None))
-        } else {
-            self.expr(receiver, None)
-        };
+        let ty = self.expr(receiver, None);
+        let ty = self.receiver(receiver, name, ty);
         let callable = match self.method(ty, call) {
             Ok(item) => self.function(id, item, self.node(id)),
             Err(error) => Err(error),

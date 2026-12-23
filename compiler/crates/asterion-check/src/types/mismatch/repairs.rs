@@ -49,17 +49,11 @@ impl Checker<'_, '_> {
                 None
             };
         }
-        self.repair_around(want, found, location, node)
+        self.repair_around(want, found, location)
     }
 
     /// A change that wraps the code, or takes the value out of what it gives.
-    fn repair_around(
-        &self,
-        want: TyId,
-        found: TyId,
-        location: Location,
-        node: NodeId,
-    ) -> Option<Fix> {
+    fn repair_around(&self, want: TyId, found: TyId, location: Location) -> Option<Fix> {
         let name = |ty| {
             let Ty::Named(item, _) = self.unifier.get(ty) else {
                 return String::new();
@@ -77,10 +71,6 @@ impl Checker<'_, '_> {
         };
         if is_same(first(want), found) {
             let wrap = match name(want).as_str() {
-                "Result" if self.can_fail(node) => {
-                    let edit = Edit::Try(location);
-                    return Some(Fix::new("write `try` before the call", edit));
-                }
                 "Option" => "Some",
                 "Result" => "Ok",
                 _ => return None,

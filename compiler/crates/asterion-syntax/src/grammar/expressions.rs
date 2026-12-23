@@ -282,18 +282,21 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
     p.skip_reference();
     let kind = if p.at(SyntaxKind::Minus) || p.at(SyntaxKind::Bang) || p.at_not() {
         SyntaxKind::UnaryExpr
-    } else if p.at(SyntaxKind::TryKw) && !p.at_recovered_keyword() {
-        SyntaxKind::TryExpr
+    } else if p.at_try() {
+        SyntaxKind::Error
     } else {
         return postfix(p);
     };
     p.nested(|p| {
         let unary_expr = p.start();
-        p.bump_prefix();
-        unary(p);
-        // A `try` with `catch` or `else` is reported as a whole.
-        let is_wrong = kind == SyntaxKind::TryExpr && p.skip_catch();
-        let kind = if is_wrong { SyntaxKind::Error } else { kind };
+        if kind == SyntaxKind::Error {
+            p.skip_try();
+            unary(p);
+            p.skip_catch();
+        } else {
+            p.bump_prefix();
+            unary(p);
+        }
         Some(other(unary_expr.complete(p, kind)))
     })
 }

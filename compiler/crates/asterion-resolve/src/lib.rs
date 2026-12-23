@@ -52,7 +52,7 @@ pub use signature::{
     Implementation, Parameter, Payload, Signature, SignatureKind, Trait, TypeDefinition, Variant,
     signature,
 };
-pub use source_map::{Declaration, Member, SourceMap, declarations};
+pub use source_map::{Author, Declaration, Member, SourceMap, declarations};
 pub use types::{
     EffectNames, EffectRef, FunctionType, MAIN, Mode, PUBLIC_MAIN, ParamId, Row, Target, TypeId,
     TypeRef, copy_effect, copy_row, copy_type, stands_for_itself,

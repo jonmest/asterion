@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls::compared::{Problem, WrongNumber};
 use crate::code::calls::{self, Callable};
+use crate::code::effects::operations::Destination;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::TyId;
 
@@ -181,6 +182,7 @@ impl Checker<'_, '_> {
         callable: &Callable,
         arguments: &[Argument],
         at: &[usize],
+        failures: Destination,
     ) {
         let turns: Vec<_> = arguments
             .iter()
@@ -193,7 +195,7 @@ impl Checker<'_, '_> {
         for turn in [Turn::First, Turn::Variants, Turn::Closures] {
             if turn == Turn::Variants {
                 self.use_written_parameters(&callable.parameters, arguments, at);
-                self.decide_effects(callable.row);
+                self.decide_effects(callable.row, failures);
             }
             for ((argument, position), when) in arguments.iter().zip(at).zip(&turns) {
                 if *when != turn {

@@ -152,8 +152,6 @@ pub enum SyntaxKind {
     SelfKw,
     /// `true`
     TrueKw,
-    /// `try`
-    TryKw,
     /// `while`
     WhileKw,
     /// `with`
@@ -357,8 +355,6 @@ pub enum SyntaxKind {
     /// A node.
     Trait,
     /// A node.
-    TryExpr,
-    /// A node.
     TupleExpr,
     /// A node.
     TuplePat,
@@ -464,7 +460,6 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::ReturnKw, "`return`"),
     (SyntaxKind::SelfKw, "`self`"),
     (SyntaxKind::TrueKw, "`true`"),
-    (SyntaxKind::TryKw, "`try`"),
     (SyntaxKind::WhileKw, "`while`"),
     (SyntaxKind::WithKw, "`with`"),
     (SyntaxKind::EffectKw, "`effect`"),
@@ -566,7 +561,6 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),
     (SyntaxKind::Trait, "code"),
-    (SyntaxKind::TryExpr, "code"),
     (SyntaxKind::TupleExpr, "code"),
     (SyntaxKind::TuplePat, "code"),
     (SyntaxKind::TupleType, "code"),
@@ -603,7 +597,6 @@ pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("return", SyntaxKind::ReturnKw),
     ("self", SyntaxKind::SelfKw),
     ("true", SyntaxKind::TrueKw),
-    ("try", SyntaxKind::TryKw),
     ("while", SyntaxKind::WhileKw),
     ("with", SyntaxKind::WithKw),
 ];

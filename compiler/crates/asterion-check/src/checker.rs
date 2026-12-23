@@ -350,6 +350,7 @@ impl<'program> Checker<'program, '_> {
         self.unifier.use_number_defaults();
         self.settle_associated_types();
         self.settle_effects(When::Last);
+        self.check_open_calls();
         self.check_effects_of_test();
         self.check_effects_of_main();
         self.check_deferred();

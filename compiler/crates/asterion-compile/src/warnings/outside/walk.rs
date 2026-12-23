@@ -132,7 +132,6 @@ impl<'code, 'program> Walk<'code, 'program> {
             | Expr::Update { .. }
             | Expr::Field { .. }
             | Expr::Element { .. }
-            | Expr::Try(_)
             | Expr::Question(_)
             | Expr::Closure(_)
             | Expr::Block { .. } => self.value(id),
@@ -189,7 +188,7 @@ impl<'code, 'program> Walk<'code, 'program> {
             let value = self.expr(*value);
             return self.origins.take(&value, Step::Element(*position));
         }
-        if let Expr::Try(value) | Expr::Question(value) = content {
+        if let Expr::Question(value) = content {
             return self.expr(*value);
         }
         if let Expr::Block { statements, value } = content {

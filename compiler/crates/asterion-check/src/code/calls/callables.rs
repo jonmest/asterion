@@ -128,6 +128,7 @@ impl Checker<'_, '_> {
             return self.creating(function, constructor, want, node);
         }
         let ty = self.expr(function, None);
+        let ty = self.plain(function, ty);
         self.find_out(ty, node);
         let name = if let Expr::Local(local) = *content {
             Some(self.body.locals[local].name)
@@ -257,7 +258,7 @@ impl Checker<'_, '_> {
     }
 
     /// Matches arguments to parameters (skipping the first `call.taken` already bound), checks
-    /// them, and returns the result type.
+    /// them, and returns the type of what the call gives.
     pub(crate) fn finish_call(&mut self, call: Call<'_>, callable: &Callable) -> TyId {
         let matched = match self.positions(callable, call.arguments, call.taken) {
             Ok(matched) => matched,
@@ -271,25 +272,18 @@ impl Checker<'_, '_> {
         };
         self.record_defaults(call.id, callable, &matched.defaulted);
         let positions = matched.positions;
-        self.use_result(callable, call.want);
+        let expected = self.expected(&call, callable);
+        self.use_expected(callable, &expected);
         self.settle_associated_types();
         let within = self.within.len();
         self.find_swapped(callable, call.arguments, &positions, |checker| {
-            checker.check_arguments(callable, call.arguments, &positions);
+            let failures = expected.destination();
+            checker.check_arguments(callable, call.arguments, &positions, failures);
         });
         self.within.truncate(within);
         self.check_decided_closures();
         self.found.arguments.insert(call.id, positions.into());
-        self.perform(call.id, callable.row, callable.name);
-        callable.result
-    }
-
-    /// What the result is used for can say what the type arguments are. If it does not fit, that is
-    /// reported after the arguments.
-    fn use_result(&mut self, callable: &Callable, want: Option<Want>) {
-        if let Some(want) = want {
-            let _fits = self.unifier.unify(callable.result, want.ty);
-        }
+        self.give(&call, callable, &expected)
     }
 
     /// The type of a function, constant, or constructor that is not called.

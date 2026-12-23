@@ -115,7 +115,6 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Operation { .. }
         | Expr::Resume
         | Expr::Handle { .. }
-        | Expr::Try(_)
         | Expr::Question(_)
         | Expr::Constructor(_)
         | Expr::Closure(_)

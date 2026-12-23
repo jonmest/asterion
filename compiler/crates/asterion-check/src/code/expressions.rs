@@ -9,7 +9,6 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::{Checker, Hole};
-use crate::code::calls::Used;
 use crate::code::effects::resume::Impossible;
 use crate::code::effects::scopes::Limit;
 use crate::code::methods::MethodCall;
@@ -75,13 +74,13 @@ impl Checker<'_, '_> {
     /// types are reported.
     pub(crate) fn expr(&mut self, id: ExprId, want: Option<Want>) -> TyId {
         let node = self.node(id);
-        let found = if let Some(value) = self.needed_result(id, want) {
-            let used = Used::Needed(value);
-            self.as_result(id, used, |checker| checker.infer(id, node, want))
-        } else {
-            self.infer(id, node, want)
-        };
+        let found = self.infer(id, node, want);
         self.record_expr(id, found);
+        if let Some(want) = want
+            && self.is_forgotten(id, found, want)
+        {
+            return want.ty;
+        }
         match want {
             Some(want) if !self.passes_on(id) => {
                 if let Ty::Function(_) = self.unifier.get(found) {
@@ -102,7 +101,7 @@ impl Checker<'_, '_> {
         )
     }
 
-    fn infer(&mut self, id: ExprId, n: NodeId, want: Option<Want>) -> TyId {
+    pub(crate) fn infer(&mut self, id: ExprId, n: NodeId, want: Option<Want>) -> TyId {
         use Expr as E;
         match &self.body.expressions[id].content {
             E::Error(error) => self.poison(*error),
@@ -113,9 +112,7 @@ impl Checker<'_, '_> {
             | E::Constructor(_)
             | E::Operation { .. }
             | E::FunctionOf { .. } => self.name(id, n, want),
-            E::Try(_) | E::Question(_) | E::Resume | E::Handle { .. } => {
-                self.with_effects(id, want)
-            }
+            E::Question(_) | E::Resume | E::Handle { .. } => self.with_effects(id, want),
             E::Hole(name) => self.hole(*name, n, want),
             E::Tuple(elements) => self.tuple(elements, want),
             E::List { elements, rest } => self.list(elements, *rest, n, want),
@@ -353,12 +350,7 @@ impl Checker<'_, '_> {
         kind: ChoiceKind,
         node: NodeId,
     ) -> Fit {
-        let word = if kind == ChoiceKind::WhileLet {
-            "while let"
-        } else {
-            "if let"
-        };
-        let ty = self.compared_value(value, word, [pattern].into_iter());
+        let ty = self.compared_value(value, &[pattern]);
         self.choices.push(Choice {
             ty,
             kind,
@@ -436,8 +428,8 @@ impl Checker<'_, '_> {
     }
 
     fn match_(&mut self, value: ExprId, arms: &[Arm], node: NodeId, want: Option<Want>) -> TyId {
-        let patterns = arms.iter().map(|arm| arm.pattern);
-        let ty = self.compared_value(value, "match", patterns);
+        let patterns: Vec<_> = arms.iter().map(|arm| arm.pattern).collect();
+        let ty = self.compared_value(value, &patterns);
         let mut want = want;
         let mut result = None;
         let before = self.resumed();

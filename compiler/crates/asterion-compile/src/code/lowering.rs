@@ -8,6 +8,7 @@ use asterion_resolve::{
 };
 use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, UnorderedMap, UnorderedSet};
 
+use crate::code::effects::failures::Kept;
 use crate::code::effects::handlers::Handler;
 use crate::code::scans::coverage;
 use crate::code::scans::unsupported;
@@ -84,9 +85,11 @@ pub(crate) struct Lowering<'code, 'program> {
     known: UnorderedMap<LocalId, VariableId>,
     /// What reads the places of the assignments around the code that calculate (EXP-54).
     pub(crate) current: UnorderedMap<ExprId, asterion_core::ExprId>,
-    /// The handlers of `try` and `handle` around the code, in the same function or closure. The innermost is the
-    /// last one.
+    /// The handlers of `handle` around the code, in the same function or closure. The innermost is
+    /// the last one.
     pub(crate) handlers: Vec<Handler>,
+    /// The calls that are lowered and whose failures are kept in a `Result`.
+    pub(crate) kept: Vec<Kept>,
     /// The loops around the code. The innermost is the last one.
     pub(crate) loops: Vec<LoopId>,
     pub(crate) loop_count: usize,
@@ -123,6 +126,7 @@ pub(crate) fn body(
         known: UnorderedMap::default(),
         current: UnorderedMap::default(),
         handlers: Vec::new(),
+        kept: Vec::new(),
         loops: Vec::new(),
         loop_count: 0,
         places: Places::default(),
