@@ -5,11 +5,14 @@ use std::sync::OnceLock;
 
 use asterion_diag::Diagnostics;
 use asterion_resolve::PackageId;
-use asterion_span::{FileId, SourceFiles, SymbolTable};
+use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Read, Source};
 use crate::library::{LeftOut, files, reached};
 use crate::project::Prepared;
+
+/// The module whose names every other module knows.
+const PRELUDE: &str = "prelude";
 
 /// The standard library after every step that does not depend on the program that uses it: parsed,
 /// with its names resolved, checked, and turned into Core. These steps take most of the time that
@@ -63,6 +66,26 @@ impl Library {
         }
     }
 
+    /// The library in other files than those that the compiler brings: one that is being changed, or
+    /// that of another version. The module of each file is its whole path, such as `prelude` or
+    /// `std/list`. The steps run on all of it now.
+    #[must_use]
+    pub fn of(mut sources: Vec<Source>) -> Self {
+        // The prelude is the first file of every library.
+        sources.sort_by_key(|source| source.module != PRELUDE);
+        let mut files = SourceFiles::default();
+        for source in sources {
+            files.add(path_of(&source.module), source.text);
+        }
+        let library = Self {
+            files,
+            whole: OnceLock::new(),
+            first: OnceLock::new(),
+        };
+        library.whole();
+        library
+    }
+
     pub(crate) fn files(&self) -> &SourceFiles {
         &self.files
     }
@@ -92,17 +115,17 @@ impl Library {
         let symbols = SymbolTable::default();
         let mut syntax = Diagnostics::default();
         let ids = self.files.iter().map(|(id, _)| id);
-        let modules = ids.zip(files::library());
-        let (modules, left_out): (Vec<_>, Vec<_>) =
-            modules.partition(|(_, (module, _))| is_wanted(module));
-        let modules = modules.into_iter();
-        let left_out = left_out.into_iter();
+        // Only the library that the compiler brings has modules that are left out.
+        let left_out = ids.zip(files::library());
+        let left_out = left_out.filter(|(_, (module, _))| !is_wanted(module));
         let left_out = left_out.map(|(id, (module, text))| LeftOut::new(id, module, text));
-        let parsed = modules.map(|(id, (module, text))| {
+        let modules = self.files.iter();
+        let modules = modules.filter(|(_, file)| is_wanted(module_in(file)));
+        let parsed = modules.map(|(id, file)| {
             let source = Source {
-                path: path_of(module),
-                module: module.to_owned(),
-                text: text.to_owned(),
+                path: file.path().to_owned(),
+                module: module_in(file).to_owned(),
+                text: file.text().to_owned(),
                 origin: Origin::Source,
             };
             let read = Read {
@@ -114,7 +137,7 @@ impl Library {
         let parsed: Option<Vec<File>> = parsed.map(Result::ok).collect();
         let prepared = parsed.and_then(|files| {
             let mut files = files.into_iter();
-            let prelude = files.next()?;
+            let prelude = files.next().filter(|file| file.module == PRELUDE)?;
             Some(Prepared::new(&symbols, prelude, files.collect()))
         });
         Part {
@@ -136,7 +159,7 @@ impl Library {
     pub fn module_of(&self, file: FileId) -> Option<&str> {
         let mut files = self.files.iter();
         let (_, found) = files.find(|(id, _)| *id == file)?;
-        found.path().strip_suffix(".ast")
+        Some(module_in(found))
     }
 }
 
@@ -147,8 +170,13 @@ impl Default for Library {
 }
 
 /// The path of the file of a module, which messages show.
-fn path_of(module: &str) -> String {
+pub(super) fn path_of(module: &str) -> String {
     format!("{module}.ast")
+}
+
+/// The module of a file of the library, such as `std/list`.
+pub(super) fn module_in(file: &SourceFile) -> &str {
+    file.path().strip_suffix(".ast").unwrap_or(file.path())
 }
 
 #[cfg(test)]

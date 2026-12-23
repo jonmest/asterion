@@ -83,6 +83,7 @@ impl Question {
         else {
             return Vec::new();
         };
+        let library = analyzed.library(library);
         let compilation = analyzed.compilation;
         compilation.importable(library, analyzed.file, &self.word)
     }
@@ -100,6 +101,7 @@ impl Question {
         let before = source.get(..*end)?;
         let name = last_word(before);
         let ahead = before.strip_suffix(name)?;
+        let library = analyzed.library(library);
         let compilation = analyzed.compilation;
         let is_alone = !name.is_empty() && !ahead.ends_with('.');
         is_alone.then(|| compilation.importable_members(library, analyzed.file, name))?
@@ -113,6 +115,7 @@ impl Question {
         source: &str,
     ) -> Option<Vec<Candidate>> {
         analyses.iter().find_map(|analyzed| {
+            let library = analyzed.library(library);
             let compilation = analyzed.compilation;
             let file = analyzed.file;
             let at = |offset| place_in(compilation.files[file].text(), source, offset);
