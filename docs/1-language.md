@@ -1268,8 +1268,15 @@ Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, wh
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml
-let after = fn(notes, change) listed_after(notes, change, words)
-let list = live(Notes.exchange, news(), after) { Notes.list(words) }
+let note: Draft[NoteInput] = draft()
+let add = fn() {
+  let added = note.send(fn(input) ask(Notes.exchange) { Notes.add(input)? })
+  if added.is_some() {
+    note.clear()
+    focus("Title")
+    on_added()
+  }
+}
 ```
 
 A `Problem` implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`. `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
@@ -1336,8 +1343,8 @@ The page says which stream its data follows where it loads the data, with `live`
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml
-let after = fn(notes, change) listed_after(notes, change, searched)
-let list = live(Notes.exchange, changes(), after) { Notes.list(searched) }
+let after = fn(notes, change) listed_after(notes, change, words)
+let list = live(Notes.exchange, news(), after) { Notes.list(words) }
 ```
 
 A change puts a note into the list or takes it out. The list comes with the version at which the service made it, so `live` drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. When the stream ends, `show` says so, and the page listens again a second later, and more seldom while the service stays away. It then loads the list again, so it misses nothing. A subscriber that reads too slowly is dropped, and recovers in the same way. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.

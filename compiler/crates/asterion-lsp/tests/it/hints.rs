@@ -706,7 +706,7 @@ fn an_import_that_is_missing_can_be_added() {
     let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     let line = "import std/http as web with Request, Route";
-    assert_eq!(titles, wanted);
+    assert_eq!(titles, ["Import `Route` from `std/http`"]);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
     assert!(fixed(code, "json").1.starts_with("import std/json\n\nfn"));
