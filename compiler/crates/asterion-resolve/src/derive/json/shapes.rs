@@ -1,11 +1,12 @@
 //! What a type is read from, for the function `shape` of `Decode` (TYP-56).
 
 use asterion_span::{Arena, ItemId, Symbol};
+use asterion_spec::library::paths::JSON;
 
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{ClosureParameter, Expr, ExprId, Literal, Located};
 use crate::derive::code::Writer;
-use crate::derive::signature::{self, JSON};
+use crate::derive::signature;
 use crate::lowering::Lowering;
 use crate::modules::names::Constructor;
 use crate::signature::{Payload, Takes, TypeDefinition};

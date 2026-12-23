@@ -3,7 +3,7 @@
 use asterion_span::{ItemId, UnorderedSet};
 
 use crate::tree::Program;
-use crate::used::Search;
+use crate::whole::used::Search;
 
 impl Program {
     /// Puts each value after the values that its code can reach, also through functions. Values

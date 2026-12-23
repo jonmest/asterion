@@ -1,10 +1,11 @@
 //! The steps on all modules of the standard library, or on those that a program can reach.
 
 use std::collections::BTreeSet;
+use std::iter;
 use std::sync::OnceLock;
 
 use asterion_diag::Diagnostics;
-use asterion_resolve::PackageId;
+use asterion_resolve::{Import, ItemKind, PackageId};
 use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Read, Source, module_path};
@@ -165,6 +166,45 @@ impl Library {
         let mut files = self.files.iter();
         let (_, found) = files.find(|(id, _)| *id == file)?;
         Some(module_in(found))
+    }
+
+    /// Whether a module of the library declares a name, or passes it on, for whomever.
+    /// `Effect.operation` names an operation of an effect, and `prelude` is the prelude.
+    #[must_use]
+    pub fn has(&self, module: &str, name: &str) -> bool {
+        let Some(prepared) = self.prepared() else {
+            return false;
+        };
+        let find = |name: &str| self.whole().symbols.find(name);
+        let mut files = iter::once(&prepared.prelude).chain(&prepared.modules);
+        let Some(file) = files.find(|file| file.module == module) else {
+            return false;
+        };
+        let (owner, operation) = match name.split_once('.') {
+            Some((owner, operation)) => (find(owner), Some(find(operation))),
+            None => (find(name), None),
+        };
+        let Some(owner) = owner else { return false };
+        if let Some(item) = file.tree.named(owner) {
+            return match (operation, &item.kind) {
+                (None, _) => true,
+                (Some(Some(operation)), ItemKind::Effect(all)) => all.contains(&operation),
+                (Some(_), _) => false,
+            };
+        }
+        let mut passing = file.tree.imports.iter();
+        let is_it = |import: &&Import| {
+            let mut names = import.names.iter();
+            (import.passes_on() || module == PRELUDE) && names.any(|known| known.name == owner)
+        };
+        let import = passing.find(is_it);
+        import.is_some_and(|import| self.has(&import.path, name))
+    }
+
+    /// Whether the library has a module with this path.
+    #[must_use]
+    pub fn has_module(&self, module: &str) -> bool {
+        self.files.iter().any(|(_, file)| module_in(file) == module)
     }
 
     /// The module of the standard library that programs import the declaration `name` of a file

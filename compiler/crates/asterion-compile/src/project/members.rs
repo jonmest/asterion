@@ -6,6 +6,7 @@ use asterion_resolve::{
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{FileId, ItemId, TextRange, TextSize};
+use asterion_spec::library::paths;
 
 use crate::project::completion::{Asked, Owner};
 use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
@@ -231,8 +232,10 @@ fn homes(asked: &Asked<'_>, owner: Owner) -> Vec<FileId> {
     let mut homes: Vec<_> = own_module(asked, owner).into_iter().collect();
     match owner {
         Owner::Named(item) => homes.extend(modules.homes(item)),
-        Owner::Primitive(primitive) => homes.extend(modules.find(&primitive.module())),
-        Owner::Array => homes.extend(modules.find("std/array")),
+        Owner::Primitive(primitive) => {
+            homes.extend(primitive.module().and_then(|path| modules.find(path)));
+        }
+        Owner::Array => homes.extend(modules.find(paths::ARRAY)),
     }
     homes
 }

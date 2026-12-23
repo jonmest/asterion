@@ -1,0 +1,55 @@
+//! Finds the declarations of the standard library that targets know (EXP-19).
+
+use asterion_check::Context;
+use asterion_core::{Collection, Known, Program, Ty, Walk};
+use asterion_span::ItemId;
+use asterion_spec::library::names;
+
+/// The declarations of the library in `program`, which has all of its implementations.
+pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
+    Known {
+        walks: walks(program, context),
+        range_without_end: context.item_in_prelude("range"),
+        range_with_end: context.item_in_prelude("range_with_end"),
+        enumerate: context.item_of(names::ENUMERATE),
+        zip: context.item_of(names::ZIP),
+    }
+}
+
+/// The implementations of `Iter` for the collections of the library.
+fn walks(program: &Program, context: &Context<'_>) -> Vec<Walk> {
+    let Some(iter) = context.item_in_prelude("Iter") else {
+        return Vec::new();
+    };
+    let collections = [
+        (Collection::Range, context.item_in_prelude("Range")),
+        (Collection::List, context.item_in_prelude("List")),
+        (Collection::Map, context.item_of(names::MAP)),
+        (Collection::Set, context.item_of(names::SET)),
+    ];
+    let collection = |target: &Ty| {
+        if let Ty::Array(_) = target {
+            return Some(Collection::Array);
+        }
+        let Ty::Named { id, .. } = target else {
+            return None;
+        };
+        let mut collections = collections.into_iter();
+        let found = collections.find(|(_, item)| *item == Some(*id))?;
+        Some(found.0)
+    };
+    let all = program.implementations.iter().filter(|own| own.of == iter);
+    let walks = all.filter_map(|own| {
+        let function = |name: &str| -> Option<ItemId> {
+            let mut members = own.functions.iter();
+            let found = members.find(|member| member.name == name)?;
+            Some(found.used.function)
+        };
+        Some(Walk {
+            through: collection(&own.target)?,
+            start: function("start")?,
+            next: function("next")?,
+        })
+    });
+    walks.collect()
+}

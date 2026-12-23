@@ -12,8 +12,7 @@ mod pattern;
 mod traits;
 mod tree;
 mod ty;
-mod used;
-mod values;
+mod whole;
 
 pub use built_in::{
     Arithmetic, AsyncOperation, BitOperation, BuiltIn, Comparison, CompressOperation,
@@ -35,4 +34,4 @@ pub use ty::{
     Associated, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float, FunctionType,
     Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
 };
-pub use used::{Entry, Reach, ReachedFrom};
+pub use whole::{Collection, Entry, Known, Reach, ReachedFrom, Walk, Walked};

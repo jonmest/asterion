@@ -2,6 +2,7 @@
 
 use asterion_compile::Library;
 use asterion_span::ItemId;
+use asterion_spec::library::paths;
 
 const OPTION_EXPECT: &str =
     "stops the program when the value is `None`; `unwrap_or` gives a value instead";
@@ -56,43 +57,49 @@ impl Function {
 
 /// The functions of the standard library that can stop the program.
 pub(crate) const FUNCTIONS: &[Function] = &[
-    Function::new("std/option", "expect", None, OPTION_EXPECT, None),
-    Function::new("std/result", "expect", None, RESULT_EXPECT, None),
-    Function::new("std/array", "slice", None, SLICE, Some("checked_slice")),
-    Function::new("std/string", "split", Some(1), SPLIT, Some("checked_split")),
+    Function::new(paths::OPTION, "expect", None, OPTION_EXPECT, None),
+    Function::new(paths::RESULT, "expect", None, RESULT_EXPECT, None),
+    Function::new(paths::ARRAY, "slice", None, SLICE, Some("checked_slice")),
     Function::new(
-        "std/string",
+        paths::STRING,
+        "split",
+        Some(1),
+        SPLIT,
+        Some("checked_split"),
+    ),
+    Function::new(
+        paths::STRING,
         "split_once",
         Some(1),
         SPLIT_ONCE,
         Some("checked_split_once"),
     ),
     Function::new(
-        "std/string",
+        paths::STRING,
         "replace",
         Some(1),
         REPLACE,
         Some("checked_replace"),
     ),
     Function::new(
-        "std/random",
+        paths::RANDOM,
         "between",
         None,
         BETWEEN,
         Some("checked_between"),
     ),
-    Function::new("std/random", "text", None, TEXT, Some("checked_text")),
-    Function::new("std/i8", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/i16", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/i32", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/i64", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/u8", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/u16", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/u32", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/u64", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/usize", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/f32", "clamp", None, CLAMP, Some("checked_clamp")),
-    Function::new("std/f64", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::RANDOM, "text", None, TEXT, Some("checked_text")),
+    Function::new(paths::I8, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::I16, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::I32, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::I64, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::U8, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::U16, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::U32, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::U64, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::USIZE, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::F32, "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new(paths::F64, "clamp", None, CLAMP, Some("checked_clamp")),
 ];
 
 /// The function of the standard library named `name`, if it can stop the program.
@@ -101,4 +108,27 @@ pub(crate) fn find(library: &Library, item: ItemId, name: &str) -> Option<&'stat
     FUNCTIONS
         .iter()
         .find(|function| function.module == module && function.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_compile::Library;
+
+    use super::FUNCTIONS;
+
+    // [TYP-65]
+    #[test]
+    fn each_function_in_the_table_is_in_the_library() {
+        let library = Library::new();
+        for function in FUNCTIONS {
+            let names = [Some(function.name), function.partner];
+            for name in names.into_iter().flatten() {
+                assert!(
+                    library.has(function.module, name),
+                    "{}.{name}",
+                    function.module
+                );
+            }
+        }
+    }
 }

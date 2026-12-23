@@ -9,6 +9,7 @@ use asterion_resolve::{
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
 use super::absent::Absent;
 use crate::checked::{Evidence, Placed, Use};
@@ -124,23 +125,23 @@ impl Checker<'_, '_> {
         let modules = self.context.program().modules;
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
-            let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
-            let module = modules.path_to(used.item);
-            let name = self.text(used.item.name);
-            let rule = match (module.as_deref(), name.as_str()) {
-                (Some("std/testing"), "assert_panics") => SpecRule::MOD_30,
-                (Some("std/property"), "forall") => SpecRule::MOD_25,
-                _ => continue,
-            };
-            if is_library {
-                let message = format!("`{name}` can only be used in a test");
-                let report = Report::new(rule, self.place(used.node), message);
-                reports.push(
-                    report.note(
-                        "a program cannot catch a panic; call it in a `test` or in a test file",
-                    ),
-                );
+            if modules.package_of(used.item.file) != PackageId::LIBRARY {
+                continue;
             }
+            let rule = if self.context.is(used.item, names::ASSERT_PANICS) {
+                SpecRule::MOD_30
+            } else if self.context.is(used.item, names::FORALL) {
+                SpecRule::MOD_25
+            } else {
+                continue;
+            };
+            let name = self.text(used.item.name);
+            let message = format!("`{name}` can only be used in a test");
+            let report = Report::new(rule, self.place(used.node), message);
+            reports.push(
+                report
+                    .note("a program cannot catch a panic; call it in a `test` or in a test file"),
+            );
         }
         for report in reports {
             self.report(report);
@@ -400,9 +401,7 @@ impl Checker<'_, '_> {
         match *self.unifier.get(ty) {
             Ty::Param(parameter) => Some(self.how_to_ask_for(parameter, together)),
             Ty::Associated(associated) => self.how_to_ask_for_associated(associated, of),
-            Ty::Named(item, _)
-                if Some(item) == self.context.module_type("std/secret", "Secret") =>
-            {
+            Ty::Named(item, _) if Some(item) == self.context.module_type(names::SECRET) => {
                 Some(HOW_TO_WRITE_A_SECRET.to_owned())
             }
             Ty::Primitive(_)

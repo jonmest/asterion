@@ -12,6 +12,7 @@ use asterion_resolve::{
 };
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
+use crate::code::scans::known;
 use crate::code::text::packed::ReadPacked;
 use crate::compilation::Unfinished;
 use crate::files::{Dependency, File, Origin, Used};
@@ -239,6 +240,7 @@ impl Project<'_> {
         let mut program = self.lower_all(whole, found);
         program.main = main;
         program.async_effect = context.async_effect();
+        program.known = known::find(&program, &context);
         program.waiting_effects = start::waiting_effects(&program, &context);
         (!checking::has_errors(found)).then_some(Compiled {
             program,

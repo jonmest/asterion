@@ -114,7 +114,7 @@ impl Checker<'_, '_> {
     /// Whether the module of a type of numbers has this function.
     fn has_conversion(&self, from: Primitive, name: &str) -> bool {
         let program = self.context.program();
-        let module = program.modules.find(&from.module());
+        let module = from.module().and_then(|path| program.modules.find(path));
         let symbol = program.symbols.find(name);
         module.zip(symbol).is_some_and(|(module, name)| {
             let given = program.given(module, name);

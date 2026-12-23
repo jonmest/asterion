@@ -365,13 +365,14 @@ impl Checker<'_, '_> {
             Limit::Test => (
                 SpecRule::MOD_23,
                 "this test does not handle it".to_owned(),
-                self.advice_for_test(effect).unwrap_or(handle).to_owned(),
+                self.advice_for_test(effect)
+                    .unwrap_or_else(|| handle.to_owned()),
             ),
         }
     }
 
     /// What the library has for a test that uses an effect of the system.
-    fn advice_for_test(&self, effect: TyId) -> Option<&'static str> {
+    fn advice_for_test(&self, effect: TyId) -> Option<String> {
         if let Ty::Effect(item, _) = self.unifier.get(effect) {
             self.context.for_tests(*item)
         } else {

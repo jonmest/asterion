@@ -1,6 +1,7 @@
 //! The traits that can be derived, and what the compiler writes for each.
 
 use asterion_span::{Symbol, SymbolTable};
+use asterion_spec::library::names;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::source_map;
@@ -63,30 +64,6 @@ impl DerivedFunction {
     }
 }
 
-/// The module with `Json` and the traits for it.
-pub(crate) const JSON: &str = "std/json";
-
-/// The module with the data that `Debug` makes of a value.
-pub(crate) const DEBUG: &str = "std/debug";
-
-/// The module with the rows of a database and the trait for them.
-pub(crate) const DATABASE: &str = "std/database";
-
-/// The module with the values of a database and the trait for a column.
-pub(crate) const DATABASE_TYPES: &str = "std/database/types";
-
-/// The module with the options of a program and the trait for them.
-pub(crate) const ARGS: &str = "std/args";
-
-/// The module with the rows of CSV and the trait for them.
-pub(crate) const CSV: &str = "std/csv";
-
-/// The module with the attributes of a database and the traits for them.
-pub(crate) const DYNAMO: &str = "std/dynamo";
-
-/// The module with the trait for values that are made up for tests.
-pub(crate) const PROPERTY: &str = "std/property";
-
 impl Derivable {
     const ALL: &[Self] = &[
         Self::Eq,
@@ -135,13 +112,17 @@ impl Derivable {
     pub(crate) fn module(self) -> Option<&'static str> {
         match self {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
-            Self::Encode | Self::Decode => Some(JSON),
-            Self::FromRow | Self::ToPart => Some(DATABASE),
-            Self::FromColumn => Some(DATABASE_TYPES),
-            Self::Arguments => Some(ARGS),
-            Self::FromCsv | Self::FromField => Some(CSV),
-            Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
-            Self::Arbitrary => Some(PROPERTY),
+            Self::Encode => Some(names::ENCODE.module),
+            Self::Decode => Some(names::DECODE.module),
+            Self::FromRow => Some(names::FROM_ROW.module),
+            Self::ToPart => Some(names::TO_PART.module),
+            Self::FromColumn => Some(names::FROM_COLUMN.module),
+            Self::Arguments => Some(names::ARGUMENTS.module),
+            Self::FromCsv => Some(names::FROM_CSV.module),
+            Self::FromField => Some(names::FROM_FIELD.module),
+            Self::ToAttribute => Some(names::TO_ATTRIBUTE.module),
+            Self::FromAttribute => Some(names::FROM_ATTRIBUTE.module),
+            Self::Arbitrary => Some(names::ARBITRARY.module),
         }
     }
 

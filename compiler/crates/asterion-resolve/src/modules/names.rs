@@ -4,7 +4,8 @@ use std::ops::RangeInclusive;
 
 use asterion_diag::{Edge, Edit, ErrorReported, Fix, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
-use asterion_spec::SpecRule;
+use asterion_spec::library::Known;
+use asterion_spec::{SpecRule, library};
 
 use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
@@ -39,6 +40,12 @@ impl<'program> Program<'program> {
     #[must_use]
     pub fn is_internal(&self, item: &Item, from: FileId) -> bool {
         !item.visible_to(from, self.modules) && self.modules.is_in_library(item.id.file)
+    }
+
+    /// Whether `item` is this declaration of the standard library.
+    #[must_use]
+    pub fn is(&self, item: ItemId, known: Known) -> bool {
+        self.modules.is(item, known, self.symbols)
     }
 
     pub(crate) fn text(&self, symbol: Symbol) -> String {
@@ -185,10 +192,10 @@ impl Primitive {
         }
     }
 
-    /// The module with the functions of the type, such as `std/string` (MOD-19).
+    /// The module with the functions of the type, such as `std/string`, if it has some (MOD-19).
     #[must_use]
-    pub fn module(self) -> String {
-        format!("std/{}", self.name().to_lowercase())
+    pub fn module(self) -> Option<&'static str> {
+        library::module_with_functions_of(self.name())
     }
 
     /// Whether it is `f32` or `f64`.

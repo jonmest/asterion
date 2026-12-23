@@ -3,6 +3,7 @@
 
 use asterion_resolve::{ItemKind, Program};
 use asterion_span::{FileId, ItemId, Symbol, UnorderedMap};
+use asterion_spec::library::paths;
 
 /// Where a value from outside comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,41 +71,41 @@ const fn row(modules: &'static [&'static str], name: &'static str, does: Does) -
 }
 
 const INTEGERS: &[&str] = &[
-    "std/i8",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/u8",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/usize",
+    paths::I8,
+    paths::I16,
+    paths::I32,
+    paths::I64,
+    paths::U8,
+    paths::U16,
+    paths::U32,
+    paths::U64,
+    paths::USIZE,
 ];
 const NUMBERS: &[&str] = &[
-    "std/i8",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/u8",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/usize",
-    "std/f32",
-    "std/f64",
+    paths::I8,
+    paths::I16,
+    paths::I32,
+    paths::I64,
+    paths::U8,
+    paths::U16,
+    paths::U32,
+    paths::U64,
+    paths::USIZE,
+    paths::F32,
+    paths::F64,
 ];
-const ENV: &[&str] = &["std/env"];
-const CONSOLE: &[&str] = &["std/console"];
-const FILES: &[&str] = &["std/files"];
-const NET: &[&str] = &["std/net"];
-const HTTP: &[&str] = &["std/http"];
-const ROUTE: &[&str] = &["std/http/route"];
-const JSON: &[&str] = &["std/json"];
-const REMOTE: &[&str] = &["std/remote"];
-const STRING: &[&str] = &["std/string"];
-const ARRAY: &[&str] = &["std/array"];
-const RANDOM: &[&str] = &["std/random"];
-const WRAPPERS: &[&str] = &["std/option", "std/result"];
+const ENV: &[&str] = &[paths::ENV];
+const CONSOLE: &[&str] = &[paths::CONSOLE];
+const FILES: &[&str] = &[paths::FILES];
+const NET: &[&str] = &[paths::NET];
+const HTTP: &[&str] = &[paths::HTTP];
+const ROUTE: &[&str] = &[paths::ROUTE];
+const JSON: &[&str] = &[paths::JSON];
+const REMOTE: &[&str] = &[paths::REMOTE];
+const STRING: &[&str] = &[paths::STRING];
+const ARRAY: &[&str] = &[paths::ARRAY];
+const RANDOM: &[&str] = &[paths::RANDOM];
+const WRAPPERS: &[&str] = &[paths::OPTION, paths::RESULT];
 
 /// Operations of effects are written as `Effect.operation`.
 const ROWS: &[Row] = &[
@@ -259,4 +260,24 @@ fn key(program: Program<'_>, file: FileId, name: &str) -> Option<Key> {
         return None;
     }
     Some(Key::Operation(effect.id, symbols.find(operation)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ROWS, Row};
+    use crate::Library;
+
+    // [TYP-65]
+    #[test]
+    fn each_function_in_the_table_is_in_the_library() {
+        let library = Library::new();
+        let is_there = |row: &&Row| {
+            row.modules
+                .iter()
+                .any(|module| library.has(module, row.name))
+        };
+        let missing = ROWS.iter().filter(|row| !is_there(row));
+        let missing: Vec<_> = missing.map(|row| (row.modules, row.name)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 }

@@ -4,6 +4,7 @@ use asterion_diag::{Location, Report};
 use asterion_resolve::{ClosureForm, Expr, ExprId, LocalId, SignatureKind, TypeRef};
 use asterion_span::UnorderedSet;
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
 use crate::checker::Checker;
 use crate::modes::values;
@@ -65,8 +66,8 @@ impl Checker<'_, '_> {
             Ty::Named(item, _) => {
                 let list = self.context.list().map(|list| list.item);
                 let range = self.context.prelude_type("Range");
-                let map = self.context.module_type("std/map", "Map");
-                let set = self.context.module_type("std/set", "Set");
+                let map = self.context.module_type(names::MAP);
+                let set = self.context.module_type(names::SET);
                 [list, range, map, set]
                     .into_iter()
                     .flatten()

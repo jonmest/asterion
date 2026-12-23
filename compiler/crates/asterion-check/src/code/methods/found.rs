@@ -4,6 +4,7 @@ use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_spec::library::paths;
 
 use crate::checked::Evidence;
 use crate::checker::Checker;
@@ -336,8 +337,8 @@ impl<'program> Checker<'program, '_> {
     pub(crate) fn home(&self, ty: TyId) -> Option<FileId> {
         match *self.unifier.get(ty) {
             Ty::Named(owner, _) => Some(owner.file),
-            Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
-            Ty::Array(_) => self.context.program().modules.find("std/array"),
+            Ty::Primitive(primitive) => self.context.program().modules.find(primitive.module()?),
+            Ty::Array(_) => self.context.program().modules.find(paths::ARRAY),
             Ty::Param(_)
             | Ty::Associated(_)
             | Ty::Tuple(_)

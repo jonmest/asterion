@@ -3,8 +3,9 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Literal};
-use asterion_span::{ItemId, NodeId};
+use asterion_span::NodeId;
 use asterion_spec::SpecRule;
+use asterion_spec::library::{Known, names};
 
 use crate::checker::Checker;
 use crate::code::calls::Callable;
@@ -18,8 +19,9 @@ pub(super) struct TagProblem {
 /// A tag for a value that is written in the program, which the function `parse` of the same module
 /// reads from outside.
 struct Written {
-    module: &'static str,
-    tag: &'static str,
+    tag: Known,
+    /// The function that reads the same text and can fail.
+    parse: Known,
     rule: SpecRule,
     /// What it is called in messages.
     kind: &'static str,
@@ -32,8 +34,8 @@ struct Written {
 
 const WRITTEN: [Written; 2] = [
     Written {
-        module: "std/date",
-        tag: "date",
+        tag: names::DATE_TAG,
+        parse: names::DATE_PARSE,
         rule: SpecRule::PRG_58,
         kind: "date",
         is_right: is_date,
@@ -41,8 +43,8 @@ const WRITTEN: [Written; 2] = [
         instead: "Date.of(year, month, day)",
     },
     Written {
-        module: "std/decimal",
-        tag: "decimal",
+        tag: names::DECIMAL_TAG,
+        parse: names::DECIMAL_PARSE,
         rule: SpecRule::TYP_55,
         kind: "number",
         is_right: is_exact_number,
@@ -59,7 +61,7 @@ impl Checker<'_, '_> {
         arguments: &[Argument],
     ) -> Option<TagProblem> {
         let item = callable.item?;
-        if self.is_library_function(item, "std/regex", "regex") {
+        if self.context.is(item, names::REGEX_TAG) {
             // A pattern with values is checked when it is made.
             let pattern = self.whole_text(arguments)?;
             let problem = regex_syntax::parse(&pattern).err()?;
@@ -68,13 +70,13 @@ impl Checker<'_, '_> {
             return Some(TagProblem { rule, message });
         }
         let mut tags = WRITTEN.iter();
-        let written = tags.find(|tag| self.is_library_function(item, tag.module, tag.tag))?;
+        let written = tags.find(|tag| self.context.is(item, tag.tag))?;
         let message = match self.whole_text(arguments) {
             Some(text) if (written.is_right)(&text) => return None,
             Some(text) => format!("`{text}` is not {}", written.what),
             None => format!(
                 "`{}` takes no values, because the compiler checks the {}: write `{}`",
-                written.tag, written.kind, written.instead
+                written.tag.name, written.kind, written.instead
             ),
         };
         let rule = written.rule;
@@ -87,7 +89,7 @@ impl Checker<'_, '_> {
         match self.read_at(node) {
             Some((tag, text)) => report.note(format!(
                 "a {} that is written in the program cannot fail as `{}\"{text}\"`",
-                tag.kind, tag.tag
+                tag.kind, tag.tag.name
             )),
             None => report,
         }
@@ -114,13 +116,8 @@ impl Checker<'_, '_> {
         };
         let text = self.written_text(argument.value)?;
         let mut tags = WRITTEN.iter();
-        let tag = tags.find(|tag| self.is_library_function(item, tag.module, "parse"))?;
+        let tag = tags.find(|tag| self.context.is(item, tag.parse))?;
         (tag.is_right)(&text).then_some((tag, text))
-    }
-
-    fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
-        let modules = self.context.program().modules;
-        modules.find(module) == Some(modules.place_of(item)) && self.context.text(item.name) == name
     }
 
     /// The text of a tag without values.

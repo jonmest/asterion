@@ -6,6 +6,7 @@ use asterion_resolve::{
 };
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
+use asterion_spec::library::{Known, names};
 
 use crate::checker::Checker;
 use crate::code::effects::resume::Impossible;
@@ -19,8 +20,7 @@ use crate::types::unify::VariableKind;
 
 /// A type of the library whose next value is found with effects, which `next` of `Iter` cannot have.
 struct Source {
-    module: &'static str,
-    name: &'static str,
+    ty: Known,
     /// The function of the module that gives the next value, or `None` at the end.
     next: &'static str,
 }
@@ -28,13 +28,11 @@ struct Source {
 // [EXP-19]
 const SOURCES: &[Source] = &[
     Source {
-        module: "std/async",
-        name: "Channel",
+        ty: names::CHANNEL,
         next: "receive",
     },
     Source {
-        module: "std/files",
-        name: "Stream",
+        ty: names::FILE_STREAM,
         next: "next",
     },
 ];
@@ -251,7 +249,7 @@ impl Checker<'_, '_> {
         if let Ty::Named(owner, _) = *self.unifier.get(ty) {
             let source = SOURCES
                 .iter()
-                .find(|source| self.context.module_type(source.module, source.name) == Some(owner));
+                .find(|source| self.context.module_type(source.ty) == Some(owner));
             if let Some(source) = source {
                 return self.received(id, source, Received { ty, node });
             }

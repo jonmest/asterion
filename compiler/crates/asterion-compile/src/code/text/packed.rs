@@ -5,6 +5,7 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Expr, ExprId, Literal};
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
+use asterion_spec::library::{names, paths};
 
 use crate::code::lowering::Code;
 
@@ -51,9 +52,6 @@ impl PackedError {
         }
     }
 }
-
-/// The module with the functions for these files.
-const MODULE: &str = "std/packed";
 
 /// What a file is read as.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -113,8 +111,11 @@ pub(crate) fn contents(code: &Code<'_, '_>, diagnostics: &mut Diagnostics) -> Co
     }
     for (id, expr) in code.body.expressions.iter() {
         if form_of(code, id).is_some() && !called.contains(&id) {
-            let message = "a function of `std/packed` can only be called with the path of a file";
-            report(expr.node, message.to_owned());
+            let message = format!(
+                "a function of `{}` can only be called with the path of a file",
+                paths::PACKED
+            );
+            report(expr.node, message);
         }
     }
     contents
@@ -126,14 +127,13 @@ fn form_of(code: &Code<'_, '_>, function: ExprId) -> Option<Form> {
 }
 
 fn form(code: &Code<'_, '_>, function: ItemId) -> Option<Form> {
-    let modules = code.context.names.program.modules;
-    if modules.place_of(function) != modules.find(MODULE)? {
-        return None;
-    }
-    match &*code.project.text(function.name) {
-        "text" => Some(Form::Text),
-        "bytes" => Some(Form::Bytes),
-        _ => None,
+    let program = code.context.names.program;
+    if program.is(function, names::PACKED_TEXT) {
+        Some(Form::Text)
+    } else if program.is(function, names::PACKED_BYTES) {
+        Some(Form::Bytes)
+    } else {
+        None
     }
 }
 

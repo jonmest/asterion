@@ -11,6 +11,7 @@ use crate::in_place::Holds;
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Declared, Fixed, Float, Integer, Number, Ty};
+use crate::whole::Known;
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
@@ -43,6 +44,8 @@ pub struct Program {
     pub waiting_effects: Vec<ItemId>,
     /// What the declarations say about types, for targets that lay out values in memory.
     pub declared: Declared,
+    /// What targets know of the standard library.
+    pub known: Known,
     /// Where the code notes that it was reached, if it was compiled for that (CMD-03).
     pub points: Vec<Point>,
 }

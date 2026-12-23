@@ -4,9 +4,10 @@
 use std::slice;
 
 use asterion_core::{
-    Arithmetic, Arm, Body, Declared, Definition, Effects, Expr, ExprId, Field, FieldPattern,
-    FieldType, Function, Holds, Integer, Literal, LoopId, Number, Pattern, Places, Program, Step,
-    Test, Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
+    Arithmetic, Arm, Body, Collection, Declared, Definition, Effects, Expr, ExprId, Field,
+    FieldPattern, FieldType, Function, Holds, Integer, Known, Literal, LoopId, Number, Pattern,
+    Places, Program, Step, Test, Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
+    Walk,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -435,6 +436,16 @@ impl Source {
             Source::Countdown => countdown_from_three(code, ty),
         }
     }
+
+    /// The collection of the library that it is, if it is one.
+    fn collection(self) -> Option<Collection> {
+        match self {
+            Source::Range => Some(Collection::Range),
+            Source::Array => Some(Collection::Array),
+            Source::List => Some(Collection::List),
+            Source::Countdown => None,
+        }
+    }
 }
 
 /// A program whose test goes through the items of a source.
@@ -467,8 +478,17 @@ fn program(source: Source) -> Program {
         stub(start, &start_name, slice::from_ref(&ty)),
         stub(next, &next_name, &[ty, state]),
     ];
+    let walk = source.collection().map(|through| Walk {
+        through,
+        start,
+        next,
+    });
     Program {
         functions: stubs.into(),
+        known: Known {
+            walks: walk.into_iter().collect(),
+            ..Known::default()
+        },
         tests: vec![test],
         declared: Declared {
             functions: Vec::new(),

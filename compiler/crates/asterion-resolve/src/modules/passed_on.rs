@@ -1,6 +1,7 @@
 //! What modules pass on with `pub import` (MOD-33, MOD-34).
 
 use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
+use asterion_spec::library::Known;
 
 use crate::modules::checks::indexes;
 use crate::modules::item_tree::{Item, ItemKind, ItemTree, Visibility};
@@ -180,6 +181,13 @@ impl Modules {
     #[must_use]
     pub fn place_of(&self, item: ItemId) -> FileId {
         self.ways(item).last().map_or(item.file, |way| way.index)
+    }
+
+    /// Whether `item` is this declaration of the standard library.
+    #[must_use]
+    pub fn is(&self, item: ItemId, known: Known, symbols: &SymbolTable) -> bool {
+        self.find(known.module) == Some(self.place_of(item))
+            && symbols.find(known.name) == Some(item.name)
     }
 
     /// The path that others import a declaration from, as messages show it (MOD-34).

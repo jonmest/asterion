@@ -140,6 +140,7 @@ dependencies = [
  "asterion-diag",
  "asterion-fmt",
  "asterion-span",
+ "asterion-spec",
  "serde_json",
 ]
 
@@ -179,6 +180,9 @@ dependencies = [
 [[package]]
 name = "asterion-proto"
 version = "0.1.0"
+dependencies = [
+ "asterion-spec",
+]
 
 [[package]]
 name = "asterion-render"
@@ -1009,6 +1013,7 @@ dependencies = [
  "asterion-doc",
  "asterion-fmt",
  "asterion-proto",
+ "asterion-spec",
  "asterion-syntax",
  "serde_json",
  "sha2",

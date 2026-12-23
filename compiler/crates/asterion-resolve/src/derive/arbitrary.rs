@@ -1,11 +1,12 @@
 //! The code of derived `Arbitrary` (MOD-25), which makes up a value.
 
 use asterion_span::{ItemId, NodeId};
+use asterion_spec::library::paths::PROPERTY;
 
 use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{Argument, Expr, ExprId, FieldValue, Literal};
 use crate::derive::code::{Definition, Parts, Writer};
-use crate::derive::signature::{self, PROPERTY};
+use crate::derive::signature;
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::types::{TypeId, TypeRef};

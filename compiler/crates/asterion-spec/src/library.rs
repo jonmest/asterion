@@ -1,0 +1,458 @@
+//! Everything of the standard library that the compiler knows by name (decision 0074).
+//!
+//! The compiler treats some declarations of the library in a special way: the effects that the
+//! system handles, the traits that `deriving` writes, the types with a message of their own. No
+//! other file of the compiler has the path of a module. So a module that moves is one line in
+//! [`paths`], and a declaration that moves to another module is one line in [`names`]. The tests
+//! of `asterion-compile` say so if the library does not have something that is written here.
+
+/// A declaration of the standard library that the compiler knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Known {
+    /// The module that others import it from, such as `std/http`.
+    pub module: &'static str,
+    /// Its name.
+    pub name: &'static str,
+}
+
+impl Known {
+    /// How code writes it after an import of its module, such as `files.in_memory`.
+    #[must_use]
+    pub fn in_code(&self) -> String {
+        let last = self.module.rsplit('/').next().unwrap_or(self.module);
+        format!("{last}.{}", self.name)
+    }
+}
+
+/// Names the paths of modules, and lists all of them.
+macro_rules! modules {
+    ($($name:ident = $path:literal;)*) => {
+        $(
+            #[doc = concat!("`", $path, "`")]
+            pub const $name: &str = $path;
+        )*
+
+        /// All of them.
+        pub(super) const ALL: &[&str] = &[$($name),*];
+    };
+}
+
+/// Names declarations with their modules, and lists all of them.
+macro_rules! declarations {
+    ($($constant:ident = $module:ident $name:literal;)*) => {
+        $(
+            #[doc = concat!("`", $name, "`")]
+            pub const $constant: Known = Known {
+                module: paths::$module,
+                name: $name,
+            };
+        )*
+
+        /// All of them.
+        pub(super) const ALL: &[Known] = &[$($constant),*];
+    };
+}
+
+/// The paths of the modules that the compiler knows.
+pub mod paths {
+    modules! {
+        ARGS = "std/args";
+        ARRAY = "std/array";
+        ASYNC = "std/async";
+        BROWSER = "std/page/browser";
+        CHAR = "std/char";
+        CLOCK = "std/clock";
+        CONSOLE = "std/console";
+        CSV = "std/csv";
+        DATABASE = "std/database";
+        DATABASE_TYPES = "std/database/types";
+        DATE = "std/date";
+        DATE_TIME = "std/date_time";
+        DEBUG = "std/debug";
+        DECIMAL = "std/decimal";
+        DURATION = "std/duration";
+        DYNAMO = "std/dynamo";
+        ENV = "std/env";
+        F32 = "std/f32";
+        F64 = "std/f64";
+        FILES = "std/files";
+        FOREIGN = "std/foreign";
+        GRPC = "std/grpc";
+        GRPC_DETAILS = "std/grpc/details";
+        GRPC_HEALTH = "std/grpc/health";
+        GRPC_REFLECTION = "std/grpc/reflection";
+        HTTP = "std/http";
+        I16 = "std/i16";
+        I32 = "std/i32";
+        I64 = "std/i64";
+        I8 = "std/i8";
+        INSPECT = "std/inspect";
+        JSON = "std/json";
+        KAFKA = "std/kafka";
+        LIST = "std/list";
+        MAP = "std/map";
+        NET = "std/net";
+        NUMBER = "std/number";
+        OPTION = "std/option";
+        ORDERING = "std/ordering";
+        PACKED = "std/packed";
+        POSTGRES = "std/postgres";
+        PROCESS = "std/process";
+        PROPERTY = "std/property";
+        PROTO = "std/proto";
+        PROTO_KNOWN = "std/proto/known";
+        PROTO_SCHEMA = "std/proto/schema";
+        RANDOM = "std/random";
+        RANGE = "std/range";
+        REGEX = "std/regex";
+        REMOTE = "std/remote";
+        RESULT = "std/result";
+        ROUTE = "std/http/route";
+        SECRET = "std/secret";
+        SET = "std/set";
+        SQLITE = "std/sqlite";
+        STRING = "std/string";
+        TESTING = "std/testing";
+        TIME_OF_DAY = "std/time_of_day";
+        U16 = "std/u16";
+        U32 = "std/u32";
+        U64 = "std/u64";
+        U8 = "std/u8";
+        USIZE = "std/usize";
+        VISIT = "std/page/visit";
+    }
+}
+
+/// The declarations that the compiler knows, each with its module.
+pub mod names {
+    use super::{Known, paths};
+
+    declarations! {
+        ARBITRARY = PROPERTY "Arbitrary";
+        ARGUMENTS = ARGS "Arguments";
+        ASSERT_PANICS = TESTING "assert_panics";
+        ASYNC = ASYNC "Async";
+        ASYNC_SIMULATE = ASYNC "simulate";
+        BROWSER = BROWSER "Browser";
+        CHANNEL = ASYNC "Channel";
+        CLOCK = CLOCK "Clock";
+        CONSOLE = CONSOLE "Console";
+        CONSOLE_COLLECTED = CONSOLE "collected";
+        DATE_PARSE = DATE "parse";
+        DATE_TAG = DATE "date";
+        DECIMAL_PARSE = DECIMAL "parse";
+        DECIMAL_TAG = DECIMAL "decimal";
+        DECODE = JSON "Decode";
+        ENCODE = JSON "Encode";
+        ENUMERATE = ARRAY "enumerate";
+        ENV = ENV "Env";
+        FILES = FILES "Files";
+        FILES_IN_MEMORY = FILES "in_memory";
+        FILE_STREAM = FILES "Stream";
+        FORALL = PROPERTY "forall";
+        FROM_ATTRIBUTE = DYNAMO "FromAttribute";
+        FROM_COLUMN = DATABASE_TYPES "FromColumn";
+        FROM_CSV = CSV "FromCsv";
+        FROM_FIELD = CSV "FromField";
+        FROM_ROW = DATABASE "FromRow";
+        GRPC = GRPC "Grpc";
+        HTTP = HTTP "Http";
+        HTTPS_CLIENT = HTTP "HttpsClient";
+        HTTP_ANSWERED = HTTP "answered";
+        HTTP_PARTS = HTTP "HttpParts";
+        HTTP_SERVER = HTTP "HttpServer";
+        HTTP_SETUP = HTTP "HttpSetup";
+        INSPECT = INSPECT "Inspect";
+        IO = FOREIGN "IO";
+        KAFKA = KAFKA "Kafka";
+        MAP = MAP "Map";
+        NET = NET "Net";
+        PACKED_BYTES = PACKED "bytes";
+        PACKED_TEXT = PACKED "text";
+        POSTGRES = POSTGRES "Postgres";
+        PROCESSES = PROCESS "Processes";
+        PROCESS_ANSWERED = PROCESS "answered";
+        RANDOM = RANDOM "Random";
+        RANDOM_SEEDED = RANDOM "seeded";
+        REGEX_TAG = REGEX "regex";
+        REMOTE_API = REMOTE "Api";
+        SECRET = SECRET "Secret";
+        SET = SET "Set";
+        SPAWN = ASYNC "spawn";
+        SQLITE = SQLITE "Sqlite";
+        STANDARD_ERROR = CONSOLE "StandardError";
+        START = ASYNC "start";
+        TO_ATTRIBUTE = DYNAMO "ToAttribute";
+        TO_PART = DATABASE "ToPart";
+        VISIT_OPEN = VISIT "open";
+        ZIP = ARRAY "zip";
+    }
+}
+
+/// The modules that all code can use without an import: those of the types and functions that every
+/// module knows (MOD-19), and `Async`, which `main` can need.
+pub const ALWAYS: &[&str] = &[
+    paths::ARRAY,
+    paths::ASYNC,
+    paths::CHAR,
+    paths::CONSOLE,
+    paths::DEBUG,
+    paths::F32,
+    paths::F64,
+    paths::I16,
+    paths::I32,
+    paths::I64,
+    paths::I8,
+    paths::LIST,
+    paths::MAP,
+    paths::NUMBER,
+    paths::OPTION,
+    paths::ORDERING,
+    paths::RANGE,
+    paths::RESULT,
+    paths::SET,
+    paths::STRING,
+    paths::TESTING,
+    paths::U16,
+    paths::U32,
+    paths::U64,
+    paths::U8,
+    paths::USIZE,
+];
+
+/// What a name after `deriving` needs from the library, also without an import.
+pub const DERIVED: &[Known] = &[
+    names::ARBITRARY,
+    names::ARGUMENTS,
+    names::DECODE,
+    names::ENCODE,
+    names::FROM_ATTRIBUTE,
+    names::FROM_COLUMN,
+    names::FROM_CSV,
+    names::FROM_FIELD,
+    names::FROM_ROW,
+    names::TO_ATTRIBUTE,
+    names::TO_PART,
+    // The names that stand for several declarations.
+    derived("Codec", paths::JSON),
+    derived("Remote", paths::ASYNC),
+    derived("Remote", paths::HTTP),
+    derived("Remote", paths::REMOTE),
+];
+
+const fn derived(name: &'static str, module: &'static str) -> Known {
+    Known { module, name }
+}
+
+/// What the code that `deriving` writes names in each module.
+pub const WRITTEN: &[Written] = &[
+    Written {
+        module: paths::ARGS,
+        names: &[
+            "Reader",
+            "choice",
+            "described",
+            "part",
+            "record",
+            "take",
+            "unknown",
+            "variant",
+        ],
+    },
+    Written {
+        module: paths::ASYNC,
+        names: &["Async"],
+    },
+    Written {
+        module: paths::CSV,
+        names: &["CsvError", "Row", "column", "unknown_variant"],
+    },
+    Written {
+        module: paths::DATABASE,
+        names: &["DatabaseError", "Part", "Row", "column"],
+    },
+    Written {
+        module: paths::DATABASE_TYPES,
+        names: &["Cell", "checked", "unknown_variant"],
+    },
+    Written {
+        module: paths::DEBUG,
+        names: &["DebugParts"],
+    },
+    Written {
+        module: paths::DYNAMO,
+        names: &[
+            "Attribute",
+            "as_object",
+            "checked",
+            "decode_choice",
+            "decode_field",
+            "decode_value",
+            "decode_variant",
+            "object",
+            "unknown_variant",
+        ],
+    },
+    Written {
+        module: paths::HTTP,
+        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
+    },
+    Written {
+        module: paths::JSON,
+        names: &[
+            "DecodeError",
+            "Json",
+            "Shape",
+            "as_object",
+            "checked",
+            "decode_choice",
+            "decode_field",
+            "decode_value",
+            "decode_variant",
+            "mistake",
+            "shape_of",
+            "try_field",
+            "unknown_variant",
+            "without",
+        ],
+    },
+    Written {
+        module: paths::PROPERTY,
+        names: &["Choices", "made", "variant"],
+    },
+    Written {
+        module: paths::REMOTE,
+        names: &[
+            "Answer",
+            "Api",
+            "Call",
+            "CallProblem",
+            "Caller",
+            "Event",
+            "Heard",
+            "Problem",
+            "Stream",
+            "answer",
+            "answer_in_parts",
+            "exchange",
+            "listen",
+            "outcome",
+            "reply",
+            "reply_failing",
+            "reply_stream",
+            "send_within",
+            "value",
+            "values",
+            "waiting_time",
+        ],
+    },
+];
+
+/// The names in a module that the code of `deriving` uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Written {
+    /// The module.
+    pub module: &'static str,
+    /// The names.
+    pub names: &'static [&'static str],
+}
+
+/// The declaration `name` of `module` for code that `deriving` writes. `None` if the table does not
+/// have it.
+#[must_use]
+pub fn written(module: &str, name: &str) -> Option<Known> {
+    let mut modules = WRITTEN.iter();
+    let written = modules.find(|written| written.module == module)?;
+    let name = written.names.iter().find(|known| **known == name)?;
+    Some(Known {
+        module: written.module,
+        name,
+    })
+}
+
+/// The modules of the library that the code of `deriving (Remote)` names, with the names that stand
+/// for them there.
+pub const NAMED_BY_REMOTE: &[Known] = &[
+    derived("remote", paths::REMOTE),
+    derived("http", paths::HTTP),
+    derived("async", paths::ASYNC),
+];
+
+/// A module with the functions of a type that another module declares, and that programs reach by
+/// calls on a value, without an import (MOD-19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnModule {
+    /// The module that declares the type.
+    pub declared_in: &'static str,
+    /// The module with its functions.
+    pub functions: &'static str,
+}
+
+/// The modules with the functions of a type, for types of modules that code imports. Those of
+/// [`FUNCTIONS_OF`] are always there.
+pub const OWN_MODULES: &[OwnModule] = &[
+    OwnModule {
+        declared_in: paths::CLOCK,
+        functions: paths::DURATION,
+    },
+    OwnModule {
+        declared_in: paths::DATE,
+        functions: paths::DATE_TIME,
+    },
+    OwnModule {
+        declared_in: paths::DATE,
+        functions: paths::TIME_OF_DAY,
+    },
+];
+
+/// The types that every module knows and whose functions are in another module than the one that
+/// declares them, with that module (MOD-19).
+pub const FUNCTIONS_OF: &[Known] = &[
+    functions_of("Array", paths::ARRAY),
+    functions_of("Char", paths::CHAR),
+    functions_of("List", paths::LIST),
+    functions_of("Map", paths::MAP),
+    functions_of("Option", paths::OPTION),
+    functions_of("Ordering", paths::ORDERING),
+    functions_of("Range", paths::RANGE),
+    functions_of("Result", paths::RESULT),
+    functions_of("Set", paths::SET),
+    functions_of("String", paths::STRING),
+    functions_of("f32", paths::F32),
+    functions_of("f64", paths::F64),
+    functions_of("i16", paths::I16),
+    functions_of("i32", paths::I32),
+    functions_of("i64", paths::I64),
+    functions_of("i8", paths::I8),
+    functions_of("u16", paths::U16),
+    functions_of("u32", paths::U32),
+    functions_of("u64", paths::U64),
+    functions_of("u8", paths::U8),
+    functions_of("usize", paths::USIZE),
+];
+
+const fn functions_of(name: &'static str, module: &'static str) -> Known {
+    Known { module, name }
+}
+
+/// Every module that the compiler knows.
+#[must_use]
+pub fn all_modules() -> &'static [&'static str] {
+    paths::ALL
+}
+
+/// Every declaration that the compiler knows.
+#[must_use]
+pub fn all_names() -> &'static [Known] {
+    names::ALL
+}
+
+/// The module with the functions of a type that every module knows, if it is another one than the
+/// one that declares the type.
+#[must_use]
+pub fn module_with_functions_of(name: &str) -> Option<&'static str> {
+    let mut types = FUNCTIONS_OF.iter();
+    types
+        .find(|known| known.name == name)
+        .map(|known| known.module)
+}

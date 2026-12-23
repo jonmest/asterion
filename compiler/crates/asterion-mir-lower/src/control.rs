@@ -6,5 +6,3 @@ mod loops;
 mod maps;
 pub(crate) mod matches;
 mod walking;
-
-pub(crate) use loops::{Iterations, find_iterations};

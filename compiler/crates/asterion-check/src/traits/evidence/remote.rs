@@ -11,6 +11,7 @@ use asterion_resolve::{
     ItemKind, Operation, Payload, Sent, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
+use asterion_spec::library::paths;
 
 use crate::context::Context;
 use crate::traits::search::{Missing, Search};
@@ -320,7 +321,7 @@ fn trait_named(context: Context<'_>, name: &str) -> Option<ItemId> {
         return Some(of);
     }
     let program = context.program();
-    let file = program.modules.find("std/json")?;
+    let file = program.modules.find(paths::JSON)?;
     let symbol = program.symbols.intern(name);
     let found = program.given(file, symbol)?.item;
     matches!(found.kind, ItemKind::Trait).then_some(found.id)

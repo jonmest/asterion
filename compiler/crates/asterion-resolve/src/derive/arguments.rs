@@ -2,6 +2,7 @@
 //! comment above it, and a closure that makes the value.
 
 use asterion_span::{ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
+use asterion_spec::library::paths::ARGS;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::{Pattern, Sign};
@@ -9,7 +10,7 @@ use crate::code::tree::{
     Argument, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId, Statement,
 };
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
-use crate::derive::signature::{self, ARGS};
+use crate::derive::signature;
 use crate::modules::names::{Constructor, Names};
 
 /// What the code uses of `std/args`.

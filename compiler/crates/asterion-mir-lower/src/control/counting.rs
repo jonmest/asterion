@@ -98,7 +98,14 @@ impl Lowering<'_, '_> {
         if used.member.is_some() {
             return None;
         }
-        let end = self.context.iterations.range_end(used.function)?;
+        let known = &self.context.core.known;
+        let end = if Some(used.function) == known.range_without_end {
+            RangeEnd::Excluded
+        } else if Some(used.function) == known.range_with_end {
+            RangeEnd::Included
+        } else {
+            return None;
+        };
         let [from, to] = &arguments[..] else {
             return None;
         };

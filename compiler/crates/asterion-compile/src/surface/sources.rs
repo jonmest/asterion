@@ -3,6 +3,7 @@
 
 use asterion_resolve::{Declaration, SignatureKind, TypeRef};
 use asterion_span::{FileId, ItemId};
+use asterion_spec::library::names;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
@@ -37,7 +38,8 @@ fn is_api(view: View<'_>, declaration: &Declaration, function: &ast::Fn) -> bool
     let TypeRef::Named(item, _) = &signature.types[function.result].content else {
         return false;
     };
-    view.name(*item) == "@std/remote.Api"
+    view.modules
+        .is(*item, names::REMOTE_API, view.project.symbols)
 }
 
 /// The two texts of a body that is only `Api { path: "...", version: "..." }`.

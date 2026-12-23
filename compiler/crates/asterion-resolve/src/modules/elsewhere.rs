@@ -3,28 +3,16 @@
 
 use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
+use asterion_spec::library;
 
 use crate::modules::checks::indexes;
 use crate::modules::item_tree::{ImportedName, Item, ItemKind, Visibility};
-use crate::modules::names::{Primitive, Program};
+use crate::modules::names::Program;
 use crate::modules::passed_on::Given;
 use crate::modules::{item_tree, suggest};
 
 /// The most modules that a message names.
 const MOST: usize = 3;
-
-/// Types of the prelude whose functions are in a module of their own (MOD-19). The built in types
-/// come on top of these.
-const TYPES: &[(&str, &str)] = &[
-    ("std/array", "Array"),
-    ("std/list", "List"),
-    ("std/map", "Map"),
-    ("std/option", "Option"),
-    ("std/ordering", "Ordering"),
-    ("std/range", "Range"),
-    ("std/result", "Result"),
-    ("std/set", "Set"),
-];
 
 const VARIANT: &str = "a variant of";
 
@@ -369,16 +357,15 @@ impl<'program> Missing<'program> {
         let name = self.program.text(self.name);
         let modules = self.program.modules;
         let has = |path: &str| {
-            let file = modules.find(path)?;
-            (self.role_in(file)? == Role::Declared).then_some(())
+            let role = modules.find(path).and_then(|file| self.role_in(file));
+            role == Some(Role::Declared)
         };
-        let mut types: Vec<String> = Vec::new();
-        for (path, ty) in TYPES {
-            types.extend(has(path).map(|()| (*ty).to_owned()));
-        }
-        for primitive in Primitive::ALL {
-            types.extend(has(&primitive.module()).map(|()| primitive.name().to_owned()));
-        }
+        // [MOD-19]
+        let types = library::FUNCTIONS_OF.iter();
+        let types: Vec<_> = types
+            .filter(|known| has(known.module))
+            .map(|known| known.name)
+            .collect();
         Some(match &types[..] {
             [] => return None,
             [ty] => format!(

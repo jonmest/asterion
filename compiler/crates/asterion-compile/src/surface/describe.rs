@@ -7,6 +7,7 @@ use asterion_resolve::{
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
+use asterion_spec::library::names;
 
 use crate::project::Resolved;
 use crate::surface::public::View;
@@ -80,10 +81,8 @@ fn by_hand(view: View<'_>, declarations: &[Resolved<'_>]) -> Vec<Hand> {
         let Ok(of) = implementation.of else {
             continue;
         };
-        let is_json = matches!(
-            view.name(of).as_str(),
-            "@std/json.Encode" | "@std/json.Decode"
-        );
+        let is = |known| view.modules.is(of, known, view.project.symbols);
+        let is_json = is(names::ENCODE) || is(names::DECODE);
         let target = &declaration.signature.types[implementation.target].content;
         if let TypeRef::Named(target, _) = target
             && is_json

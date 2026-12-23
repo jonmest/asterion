@@ -1,6 +1,7 @@
 # `asterion-spec`
 
-`asterion-spec` gives the compiler a typed handle for every rule in the language specification.
+`asterion-spec` gives the compiler a typed handle for every rule in the language specification, and
+the names of everything that the compiler knows of the standard library.
 
 `SpecRule` has one constant for each rule in `design/spec/`, such as `SpecRule::TYP_15`. A
 diagnostic names its rule with a `SpecRule` rather than with text, so code cannot report a rule
@@ -20,6 +21,11 @@ writes a constant holding the rule's ID and its Markdown text. Withdrawn rules a
 - `from_id(...)`: find a rule by ID, ignoring case and surrounding brackets;
 - `ALL`: every rule in the order of the specification.
 
+`library` has the paths of the modules that the compiler knows (`library::paths`), the declarations in
+them (`library::names`), and lists of what `deriving` writes and of the modules with the functions of a
+type (WS-16). When a module of the library moves, its line in `paths` is the only one of the compiler
+that changes. When a declaration moves to another module, its line in `names` is.
+
 ## Heads-up when changing it
 
 - **Do not edit `src/generated.rs`.** Change the specification and run `cargo xtask codegen`.
@@ -27,7 +33,10 @@ writes a constant holding the rule's ID and its Markdown text. Withdrawn rules a
 - **A new rule needs a test.** `cargo xtask spec-coverage` lists rules with no test. A rule that
   cannot be tested as a program or Rust test belongs in `design/spec/untestable.toml` with a
   reason.
-- **This crate has no behavior.** Keep it to the rule table so it stays usable by every stage.
+- **This crate has no behavior.** Keep it to the two tables so it stays usable by every stage.
+- **Do not write a path of the library anywhere else in the compiler.** The test
+  `everything_that_the_compiler_knows_of_the_library_is_there` of `asterion-compile` only sees what is
+  in the table.
 
 ## Tests
 

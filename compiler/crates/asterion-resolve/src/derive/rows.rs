@@ -2,10 +2,11 @@
 //! (PRG-50).
 
 use asterion_span::ItemId;
+use asterion_spec::library::paths::{CSV, DATABASE_TYPES};
 
 use crate::code::tree::{Expr, ExprId, LocalId};
 use crate::derive::code::{Definition, Writer};
-use crate::derive::signature::{self, CSV, DATABASE_TYPES, Derivable};
+use crate::derive::signature::{self, Derivable};
 use crate::modules::names::{Constructor, Names};
 
 impl Writer<'_> {
