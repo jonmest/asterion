@@ -8,10 +8,9 @@ import std/json with Json
 import std/map with Map
 import std/set with Set
 import std/remote with CallProblem, Heard, Versioned
-import std/web/page/inner/draw with Appears, Around, Drawn
+import std/web/page/inner/draw with Around, Drawn
 import std/web/page/inner/effects with
   Got, Listened, LoadState, Question, Reading, Target, Updates, key_of, slot
-import std/web/page/inner/tree with Html
 import std/web/page/inner/paths
 import std/web/page/routes with PageRoute
 import std/web/page/state as states
@@ -36,6 +35,9 @@ pub(pkg) type Session = {
 
   /// The keys of the events whose code runs.
   running: Array[String],
+
+  /// Why the code with a key failed when it ran last.
+  failures: Map[String, String],
 
   /// What the last draw gave.
   drawn: Drawn,
@@ -88,6 +90,7 @@ pub(pkg) fn start(app: Array[PageRoute], address: String, entry: String) -> Sess
     loads: Map.new(),
     streams: Map.new(),
     running: [],
+    failures: Map.new(),
     drawn: Drawn {
       nodes: [],
       title: None,
@@ -96,6 +99,7 @@ pub(pkg) fn start(app: Array[PageRoute], address: String, entry: String) -> Sess
       appears: [],
       places: Set.new(),
       named: Map.new(),
+      failed: [],
     },
     left: Map.new(),
     entry,
@@ -113,6 +117,7 @@ pub(pkg) fn drawn(session: Session) -> Session {
     parts,
     target: fn(address) target(session, address),
     running: session.running,
+    failures: session.failures,
   }
 
   let found = match routes.found(session.app, path) {
@@ -129,6 +134,8 @@ pub(pkg) fn drawn(session: Session) -> Session {
     { missing with is_missing: true }
   }
 
+  let failures = session.failures.filter(fn(key, _) now.failed.contains(key))
+  let session = { session with failures }
   let gone = session.drawn.places.to_array().filter(fn(place) !now.places.contains(place))
   if gone.is_empty() { return { session with drawn: now, is_changed: false } }
   let mut cells = session.cells
@@ -288,6 +295,15 @@ fn moved(session: Session, address: String, entry: String) -> Session {
 
 pub(pkg) fn began(session: Session, key: String) -> Session {
   changed({ session with running: session.running.push(key) })
+}
+
+/// The session after the code with `key` failed, or did not.
+pub(pkg) fn told(session: Session, key: String, problem: Option[String]) -> Session {
+  let failures = match problem {
+    Some(problem) => session.failures.insert(key, problem)
+    None => session.failures.remove(key)
+  }
+  changed({ session with failures })
 }
 
 pub(pkg) fn ended(session: Session, key: String) -> Session {

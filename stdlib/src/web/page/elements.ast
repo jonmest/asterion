@@ -16,7 +16,7 @@
 /// Classes add up. Every other attribute stands in an element once, and anywhere in it.
 
 import std/web/page/inner/effects with
-  Attribute, Drawing, Event, Handler, Overlap, Run, View, detail, wish
+  Attribute, Drawing, Event, Handler, Run, View, detail
 import std/web/page/inner/tree
 import std/web/page/inner/keys
 
@@ -334,8 +334,7 @@ pub(pkg) fn input[E](
 /// The code that runs when a person clicks the element that is open. While it waits, another click
 /// does nothing. A keyboard reaches only a `button` and a link.
 pub(pkg) fn on_click(at: String = caller, run: Run) -> Unit does View {
-  let (key, _) = Drawing.button(at)
-  add(OnClick(Act { key, overlap: Once, run }))
+  add(OnClick(Act { key: Drawing.code(at).0, overlap: Once, run }))
 }
 
 /// The code that runs for each change of the text of the field that is open.
@@ -363,8 +362,7 @@ pub(pkg) fn on_key(key: String, at: String = caller, run: Run) -> Unit does View
   if let Some(better) = keys.mistake(key) {
     panic("there is no key `${key}`: ${better}")
   }
-  let (own, _) = Drawing.button(at)
-  add(OnKey { key, event: Act { key: own, overlap: Once, run } })
+  add(OnKey { key, event: Act { key: Drawing.code(at).0, overlap: Once, run } })
 }
 
 /// The code that runs when the focus goes from the inside of the element that is open to something

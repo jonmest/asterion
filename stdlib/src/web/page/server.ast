@@ -108,7 +108,11 @@ fn filled(index: String, now: Session, script: String) -> String {
 fn titled(head: String, title: Option[String]) -> String {
   let Some(title) = title else { return head }
   match (head.split_once("<title>"), head.split_once("</title>")) {
-    (Some((before, _)), Some((_, after))) => "${before}<title>${safe.escaped(title)}</title>${after}"
+    (Some((before, own)), Some((_, after))) => {
+      // The script needs that of the file for a page without one of its own.
+      let own = own.split_once("</title>").map(fn(own) own.0).unwrap_or("").replace("\"", "&quot;")
+      "${before}<title data-own=\"${own}\">${safe.escaped(title)}</title>${after}"
+    }
     _ => head
   }
 }

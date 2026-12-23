@@ -7,8 +7,8 @@ import std/web/page/action with PageFile, page_file
 import std/web/page/elements with
   add, attribute, div, element, h2, heard, input, p, span, text
 import std/web/page/inner/effects with
-  Drawing, Handler, Overlap, Run, View, wish
-import std/web/page/state with State, inside, set, update
+  Acting, Action, Drawing, Event, Handler, View, wish
+import std/web/page/state with State, inside
 
 /// How much a button matters.
 pub(pkg) type ButtonKind =
@@ -47,17 +47,39 @@ pub(pkg) type FieldKind =
 /// service, a second press does nothing, and the button has `aria-busy` and keeps the focus. That is
 /// so for the button that is written at this place, also if its label changes meanwhile, as from
 /// `Save` to `Saving...`. With `disabled`, it cannot be pressed.
-pub(pkg) fn button(
+///
+/// If `run` fails, the reason stands after the button until it is pressed again:
+/// `button("Delete") { ask(Notes.exchange) { Notes.delete(id)? }? }`.
+pub(pkg) fn button[X: Display, Y: Display](
   label: String,
   kind: ButtonKind = Plain,
   disabled: Bool = false,
   at: String = caller,
-  run: Run,
+  run: kept fn() -> Unit does (Action, Fail[X], Fail[Y]),
 ) -> Unit does View {
-  let (key, is_running) = Drawing.button(at)
+  let (key, is_running, failure) = Drawing.code(at)
   pressed(label, kind, disabled, is_running) {
     attribute("type", "button")
-    add(OnClick(Act { key, overlap: Once, run }))
+    add(OnClick(event_of(key, run)))
+  }
+  if let Some(reason) = failure { problem(reason) }
+}
+
+/// The event that runs `run`, which can fail in two ways, once at a time.
+fn event_of[X: Display, Y: Display](
+  key: String,
+  run: kept fn() -> Unit does (Action, Fail[X], Fail[Y]),
+) -> Event {
+  Event.Act {
+    key,
+    overlap: Once,
+    run: fn() {
+      Acting.end_code(key, None)
+      handle run()? {
+        Fail[X].raise(problem) => Acting.end_code(key, Some("${problem}"))
+        Fail[Y].raise(problem) => Acting.end_code(key, Some("${problem}"))
+      }
+    },
   }
 }
 
@@ -100,27 +122,27 @@ pub(pkg) effect Form {
 
 /// Fields that are sent together: `form(add) { field(..)  submit("Add") }` runs `add` when a person
 /// presses the button of `submit`, or Enter in a field for one line. While that code runs, sending
-/// the form again does nothing. If a field of a `Draft` is in it, the form ends with what is wrong
-/// with the draft and belongs to no field.
-pub(pkg) fn form[E](
-  run: Run,
+/// the form again does nothing. The form ends with the reason if `add` failed, and with what is wrong
+/// with a `Draft` whose fields are in it and belongs to no field.
+pub(pkg) fn form[X: Display, Y: Display, E](
+  run: kept fn() -> Unit does (Action, Fail[X], Fail[Y]),
   class: String = "",
   at: String = caller,
   body: fn() -> Unit does (Form, View, E),
 ) -> Unit does View, E {
-  let (key, is_running) = Drawing.button(at)
+  let (key, is_running, failure) = Drawing.code(at)
   element("form", class: class) {
     // Until the script of the page runs, a browser does nothing when this form is sent. It says
     // nothing of its own about the fields, because the page says it.
     attribute("method", "dialog")
     attribute("novalidate", "")
-    add(OnSubmit(Act { key, overlap: Once, run }))
+    add(OnSubmit(event_of(key, run)))
 
     let before = Drawing.count_draft_fields()
     handle body() {
       Form.is_sending() => resume(is_running)
     }
-    for reason in Drawing.unsaid(before) { problem(reason) }
+    for reason in Drawing.unsaid(before).concat(failure.to_array()) { problem(reason) }
   }
 }
 

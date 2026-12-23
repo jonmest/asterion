@@ -23,6 +23,9 @@ pub(pkg) type Drawn = {
 
   /// The texts of the first value of each state that is kept outside of the page, by place.
   named: Map[String, Array[String]],
+
+  /// The keys of the code whose failure is on the page.
+  failed: Array[String],
 }
 
 pub(pkg) type Appears = { place: String, run: fn() -> Unit does Action }
@@ -38,6 +41,9 @@ pub(pkg) type Around = {
 
   /// The keys of the events whose code runs.
   running: Array[String],
+
+  /// Why the code with a key failed when it ran last.
+  failures: Map[String, String],
 }
 
 /// An element that is open.
@@ -154,6 +160,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
   let mut drafts: Array[DraftSeen] = []
   let mut fields: Array[(String, String)] = []
   let mut names = 0
+  let mut failed: Array[String] = []
   let mut title: Option[String] = None
   let mut loads: Array[Question] = []
   let mut appears: Array[Appears] = []
@@ -234,7 +241,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     Drawing.place(at) => {
       let (count, after) = again(part, at)
       if count > 0 {
-        panic("the code at ${at} made two states or loads in one place: draw the items of a list with `each(items, key, ..)`, so that each has its own")
+        panic("the code at ${at} made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`, so that each has its own")
       }
       part = after
       let place = "${part.place}@${at}"
@@ -242,13 +249,15 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       resume(place)
     }
 
-    Drawing.button(at) => {
+    Drawing.code(at) => {
       // A function with a button can be called several times in one part.
       let (count, after) = again(part, at)
       part = after
       let place = "${part.place}@${at}"
       let key = if count == 0 { place } else { "${place}#${count}" }
-      resume((key, around.running.contains(key)))
+      let problem = around.failures.get(key)
+      if problem.is_some() { failed = failed.push(key) }
+      resume((key, around.running.contains(key), problem))
     }
 
     Drawing.name_element() => {
@@ -310,6 +319,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     appears,
     places,
     named: first,
+    failed,
   }
 }
 

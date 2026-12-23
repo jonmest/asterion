@@ -51,8 +51,9 @@ pub(pkg) effect Drawing {
   /// The place of the state or load that the code at `at` makes in the part that is drawn.
   fn place(at: String) -> String
 
-  /// The key of the code of the button that is written at `at`, and whether that code runs now.
-  fn button(at: String) -> (String, Bool)
+  /// The key of the code of the button or the form that is written at `at`, whether that code runs
+  /// now, and why it failed when it ran last.
+  fn code(at: String) -> (String, Bool, Option[String])
 
   /// A name for an element that another one refers to, which no other element of the draw has.
   fn name_element() -> String
@@ -98,6 +99,9 @@ pub(pkg) effect Acting {
 
   /// Does the load at `place` again.
   fn load_again(place: String) -> Unit
+
+  /// Says why the code with this key failed, or that it did not.
+  fn end_code(key: String, problem: Option[String]) -> Unit
 
   /// Sends the request of a call, and waits for its answer.
   fn call(request: Request) -> Result[Response, HttpError]

@@ -162,10 +162,7 @@ fn record_of[T: Decode](
   draft: Draft[T],
   texts: Array[(String, String)],
 ) -> T does Fail[Array[(String, String)]] {
-  // An empty text is nothing for a field that may be missing.
-  let given = texts.filter(fn(text) {
-    !(text.1.trim().is_empty() && draft.shape.any(fn(field) field.0 == text.0 && is_optional(field.1)))
-  })
+  let given = draft.shape.flat_map(fn(field) texts_for(field, texts))
 
   match fields.read(given) {
     Ok(value) => value
@@ -182,10 +179,15 @@ fn record_of[T: Decode](
   }
 }
 
-fn is_optional(shape: Shape) -> Bool {
-  match shape {
-    Nullable(_) => true
-    _ => false
+/// What the page has for a field, with its name. A field for text that nobody touched is empty, and an
+/// empty one is nothing where the record can do without.
+fn texts_for(field: (String, Shape), texts: Array[(String, String)]) -> Array[(String, String)] {
+  let own = texts.filter(fn(text) text.0 == field.0)
+  let is_empty = own.all(fn(text) text.1.trim().is_empty())
+  match field.1 {
+    Nullable(_) | Flag | Elements(_) if is_empty => []
+    _ if own.is_empty() => [(field.0, "")]
+    _ => own
   }
 }
 

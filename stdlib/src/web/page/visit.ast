@@ -23,15 +23,15 @@
 /// `http.answered`. Waiting takes no time, the clock starts at noon on the first of January 2026, and
 /// random numbers are the same in every run.
 
-import std/clock with Clock, Duration, Time
+import std/clock with Duration, Time
 import std/http with Http, HttpError, Request, Response
-import std/json with Encode, Json
+import std/json with Encode
 import std/remote with CallProblem, Heard, Versioned
 import std/web/page/data with Changes, listened
 import std/web/page/inner/effects with ChosenFile, Event, key_of
 import std/web/page/inner/find with Spot, Use
 import std/web/page/inner/flow
-import std/web/page/inner/tree with Html
+import std/web/page/inner/tree
 import std/web/page/inner/keys
 import std/web/page/inner/pretend with Pretended
 import std/web/page/inner/session with Order, Session
@@ -104,7 +104,7 @@ fn settled(visit: Visit) -> Visit does Http {
   while let Some(next) = session.pending(page.now).first() {
     count += 1
     if count > most_loads() { panic("the page wants more than ${most_loads()} loads in a row") }
-    let (after, _) = pretend.ran(page, flow.of_load(next), None)
+    let after = pretend.ran(page, flow.of_load(next))
     page = { after with now: session.drawn(after.now) }
   }
 
@@ -167,8 +167,7 @@ fn with_session(visit: Visit, now: Session) -> Visit { { visit with page: { visi
 fn happened(visit: Visit, event: Event) -> Visit does Http {
   match event {
     Act { key, overlap, run } => {
-      let (page, _) = pretend.ran(visit.page, flow.of_event(key, overlap, run), None)
-      settled({ visit with page })
+      settled({ visit with page: pretend.ran(visit.page, flow.of_event(key, overlap, run)) })
     }
     Go(address) => settled(with_session(visit, session.went(visit.page.now, address)))
     _ => visit
@@ -446,19 +445,21 @@ fn is_heard(page: Visit, stream: String) -> Unit {
 
 /// Presses the button `label` and runs its code until it waits for a call, so that a test sees the
 /// page between a press and the answer, and the request of the call. `answers` answers the calls
-/// before that one. The request is `None` if the code ended.
+/// before that one. The request is `None` if the code ended. The page does no loads yet, so a test
+/// sees that it waits for them as well.
 pub fn click_until_call(
   page: Visit,
   label: String,
   answers: Array[Result[Response, HttpError]] = [],
-) -> (Visit, Option[Request]) does Http {
+) -> (Visit, Option[Request]) {
   let events = find.click_events(wanted(page, "", [Pressed], label, "button"))
   let [Act { key, overlap, run }] = events else {
     return panic("the button `${label}` does not run code of its own")
   }
   let story = flow.of_event(key, overlap, run)
-  let (after, waiting) = pretend.ran(page.page, story, Some(answers))
-  (settled({ page with page: after }), waiting)
+  let (after, waiting) = pretend.ran_until_call(page.page, story, answers)
+  let now = session.drawn(after.now)
+  (with_parts({ page with page: { after with now } }), waiting)
 }
 
 /// Whether the page shows `text` somewhere.

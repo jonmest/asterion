@@ -44,15 +44,45 @@ pub(pkg) type Pretended = {
   files: Array[Array[u8]],
 }
 
-/// The page after `story` ran to its end. With `answers`, its calls get these, one after the other,
-/// and it stops at the first call without one, which is given.
-pub(pkg) fn ran(
+/// The page after `story` ran to its end.
+pub(pkg) fn ran(page: Pretended, story: kept Story) -> Pretended does Http {
+  let beside = begun(story, None, page.time, page.seed)
+  let next = { page with seed: page.seed + 1 }
+  went_on(next, beside, None, story, fn(request) Some(http.send(request))).0
+}
+
+/// Ends the code at a call without an answer.
+effect Halt { fn here() -> Never }
+
+/// The page after `story` ran until it waits for a call that has none of `answers`, which are given
+/// to its calls one after the other, and the request of that call.
+pub(pkg) fn ran_until_call(
   page: Pretended,
   story: kept Story,
-  answers: Option[Array[Result[Response, HttpError]]],
-) -> (Pretended, Option[Request]) does Http {
+  answers: Array[Result[Response, HttpError]],
+) -> (Pretended, Option[Request]) {
+  let mut count: usize = 0
+  let mut waiting: Option[Request] = None
+  let answer = fn(request: Request) -> Option[Result[Response, HttpError]] {
+    count += 1
+    let answer = answers.get(count - 1)
+    if answer.is_none() { waiting = Some(request) }
+    answer
+  }
+
+  // Code can also call a service with `Http`, which has the same answers.
+  let code = fn() {
+    http.answered(
+      fn(request) match answer(request) {
+        Some(Ok(response)) => response
+        Some(Err(problem)) => Fail.raise(problem)
+        None => Halt.here()
+      },
+      story,
+    )
+  }
   let beside = begun(story, None, page.time, page.seed)
-  let (after, _, waiting) = went_on({ page with seed: page.seed + 1 }, beside, None, answers)
+  let (after, _) = went_on({ page with seed: page.seed + 1 }, beside, None, code, answer)
   (after, waiting)
 }
 
@@ -61,21 +91,23 @@ pub(pkg) fn waited(page: Pretended, limit: Duration) -> Pretended does Http {
   let end = page.time.plus(limit)
   let mut after = { page with beside: [] }
   for beside in page.beside {
-    let (next, ran, _) = went_on(after, beside, Some(end), None)
+    let answer = fn(request: Request) Some(http.send(request))
+    let (next, left) = went_on(after, beside, Some(end), beside.story, answer)
     after = next
-    if let Some(ran) = ran { after = { after with beside: after.beside.push(ran) } }
+    if let Some(left) = left { after = { after with beside: after.beside.push(left) } }
   }
   { after with time: end }
 }
 
-/// The page after `beside` went on from where it was until `end`, or to its end without one. Gives
-/// the code as well if it still runs.
-fn went_on(
+/// The page after `beside`, which runs `code`, went on from where it was until `end`, or to its end
+/// without one. Gives what still runs as well. A call without an `answer` ends the code.
+fn went_on[E](
   page: Pretended,
   beside: Beside,
   end: Option[Time],
-  answers: Option[Array[Result[Response, HttpError]]],
-) -> (Pretended, Option[Beside], Option[Request]) does Http {
+  code: fn() -> Unit does (Now, Flow, Halt, async.Async, Clock, random.Random, E),
+  answer: fn(Request) -> Option[Result[Response, HttpError]] does E,
+) -> (Pretended, Option[Beside]) does E {
   let mut after = page
   let mut sessions = beside.sessions
   let mut calls = beside.answers
@@ -83,7 +115,7 @@ fn went_on(
   let mut call_count: usize = 0
   let mut keep_count: usize = 0
   let mut begin_count: usize = 0
-  let mut waiting: Option[Request] = None
+  let mut is_halted = false
   let mut time = beside.began
 
   // The page is drawn whenever the code waits.
@@ -94,12 +126,12 @@ fn went_on(
 
   // What a `defer` does when the code is stopped counts for nothing: it goes on later.
   let is_stopped = fn(at: Time) -> Bool {
-    waiting.is_some() || end.map(fn(end) at > end).unwrap_or(false)
+    is_halted || end.map(fn(end) at > end).unwrap_or(false)
   }
 
-  let run = fn() -> Bool does Http, async.Async, Clock, random.Random {
+  let run = fn() -> Bool does async.Async, Clock, random.Random, E {
     handle {
-      (beside.story)()
+      code()
       true
     } {
       Now.session() => {
@@ -129,12 +161,9 @@ fn went_on(
         if call_count <= calls.len() {
           resume(calls[call_count - 1])
         } else {
-          let answer = match answers {
-            Some(answers) => answers.get(call_count - 1)
-            None => Some(http.send(request))
-          }
-          match answer {
+          match answer(request) {
             Some(answer) => {
+              // While the page waits for an answer, it shows what the code did so far.
               if after.now.is_changed {
                 after = { after with now: session.drawn(after.now) }
               }
@@ -142,11 +171,16 @@ fn went_on(
               resume(answer)
             }
             None => {
-              waiting = Some(request)
+              is_halted = true
               false
             }
           }
         }
+      }
+
+      Halt.here() => {
+        is_halted = true
+        false
       }
 
       Flow.bytes_of(file) => resume(after.files.get(file.try_to_usize().unwrap_or(0)))
@@ -182,5 +216,5 @@ fn went_on(
   } else {
     Some({ beside with sessions, answers: calls, kept: keep_count, begun: begin_count })
   }
-  (after, left, waiting)
+  (after, left)
 }

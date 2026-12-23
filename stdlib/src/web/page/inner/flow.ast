@@ -74,6 +74,9 @@ fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clo
     Acting.change_outside(place, next) => {
       resume(Flow.keep(session.with_outside(Now.session(), place, next)))
     }
+    Acting.end_code(key, problem) => {
+      resume(Flow.keep(session.told(Now.session(), key, problem)))
+    }
     Acting.load_again(place) => resume(Flow.keep(session.again(Now.session(), place)))
     Acting.visit(address) => resume(Flow.keep(session.went(Now.session(), address)))
     Acting.call(request) => resume(Flow.call(request))

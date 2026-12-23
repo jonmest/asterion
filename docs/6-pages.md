@@ -101,6 +101,9 @@ pub effect Acting {
   /// Does the load at `place` again.
   fn load_again(place: String) -> Unit
 
+  /// Says why the code with this key failed, or that it did not.
+  fn end_code(key: String, problem: Option[String]) -> Unit
+
   /// Sends the request of a call, and waits for its answer.
   fn call(request: Request) -> Result[Response, HttpError]
 
@@ -160,8 +163,9 @@ pub effect Drawing {
   /// The place of the state or load that the code at `at` makes in the part that is drawn.
   fn place(at: String) -> String
 
-  /// The key of the code of the button that is written at `at`, and whether that code runs now.
-  fn button(at: String) -> (String, Bool)
+  /// The key of the code of the button or the form that is written at `at`, whether that code runs
+  /// now, and why it failed when it ran last.
+  fn code(at: String) -> (String, Bool, Option[String])
 
   /// A name for an element that another one refers to, which no other element of the draw has.
   fn name_element() -> String
@@ -494,12 +498,15 @@ pub effect Form {
 /// service, a second press does nothing, and the button has `aria-busy` and keeps the focus. That is
 /// so for the button that is written at this place, also if its label changes meanwhile, as from
 /// `Save` to `Saving...`. With `disabled`, it cannot be pressed.
-fn button(
+///
+/// If `run` fails, the reason stands after the button until it is pressed again:
+/// `button("Delete") { ask(Notes.exchange) { Notes.delete(id)? }? }`.
+fn button[X: Display, Y: Display](
   label: String,
   kind: ButtonKind = Plain,
   disabled: Bool = false,
   at: String = caller,
-  run: Run,
+  run: kept fn() -> Unit does (Action, Fail[X], Fail[Y]),
 ) -> Unit does View
 
 /// A box that is ticked while `state` is true.
@@ -587,10 +594,10 @@ fn file_field(
 
 /// Fields that are sent together: `form(add) { field(..)  submit("Add") }` runs `add` when a person
 /// presses the button of `submit`, or Enter in a field for one line. While that code runs, sending
-/// the form again does nothing. If a field of a `Draft` is in it, the form ends with what is wrong
-/// with the draft and belongs to no field.
-fn form[E](
-  run: Run,
+/// the form again does nothing. The form ends with the reason if `add` failed, and with what is wrong
+/// with a `Draft` whose fields are in it and belongs to no field.
+fn form[X: Display, Y: Display, E](
+  run: kept fn() -> Unit does (Action, Fail[X], Fail[Y]),
   class: String = "",
   at: String = caller,
   body: fn() -> Unit does (Form, View, E),
@@ -1216,12 +1223,13 @@ fn hears_end[C: Encode](
 
 /// Presses the button `label` and runs its code until it waits for a call, so that a test sees the
 /// page between a press and the answer, and the request of the call. `answers` answers the calls
-/// before that one. The request is `None` if the code ended.
+/// before that one. The request is `None` if the code ended. The page does no loads yet, so a test
+/// sees that it waits for them as well.
 fn click_until_call(
   page: Visit,
   label: String,
   answers: Array[Result[Response, HttpError]] = [],
-) -> (Visit, Option[Request]) does Http
+) -> (Visit, Option[Request])
 
 /// Whether the page shows `text` somewhere.
 fn shows(page: Visit, text: String) -> Bool

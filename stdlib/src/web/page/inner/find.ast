@@ -98,11 +98,20 @@ pub(pkg) fn usable(spots: Array[Spot], uses: Array[Use]) -> Array[Spot] {
 /// or its own text if it is a button or a link, then `aria-label`, `placeholder`, and `name`.
 fn names(spots: Array[Spot], spot: Spot) -> Array[Option[String]] {
   let own = match use_of(spot.node) {
-    Some(Pressed) | Some(Followed) => Some(tree.text_of([spot.node]))
+    Some(Pressed) | Some(Followed) => Some(said(spot.node))
     _ => label_of(spots, spot).map(words)
   }
   let given = ["aria-label", "placeholder", "name"].map(fn(name) value_of(spot.node, name))
   [own].concat(given).map(fn(name) name.map(String.trim).filter(fn(name) !name.is_empty()))
+}
+
+/// The text of a button or a link as it is read aloud, with what the pictures in it are.
+fn said(node: Html) -> String {
+  match node {
+    Text(content) => content
+    Element { name: "img", .. } => value_of(node, "alt").unwrap_or("")
+    Element { children, .. } => children.map(said).join("")
+  }
 }
 
 /// The `label` around a field, or the one that names its `id`.
