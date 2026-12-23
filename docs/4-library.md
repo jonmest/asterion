@@ -28,6 +28,28 @@ fn reverse(order: Ordering) -> Ordering
 ### Functions of `Range`
 
 ```ml
+/// How many numbers there are. Panics if they are more than a `usize` can say.
+///
+/// ```ml
+/// assert((0..10).step_by(4).len() == 3)
+/// ```
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T: Step](range: local Range[T]) -> usize
+
+/// Whether there is no number, as in `5..5` and `5..1`.
+fn is_empty[T](range: local Range[T]) -> Bool
+
+/// The number that a loop begins with, or `None` if there is none.
+fn first[T](range: local Range[T]) -> Option[T]
+
+/// The number that a loop ends with, or `None` if there is none.
+///
+/// ```ml
+/// assert((0..10).last() == Some(9) && (0..10).step_by(4).last() == Some(8))
+/// ```
+fn last[T](range: local Range[T]) -> Option[T]
+
 /// The same numbers from the last one to the first.
 ///
 /// ```ml
@@ -45,7 +67,7 @@ fn reverse[T](range: Range[T]) -> Range[T]
 /// ```
 ///
 /// Also known as `step`, `by`, `every`.
-fn step_by[N: Integer](range: Range[N], count: usize) -> Range[N]
+fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
 
 /// Whether `number` is one of the numbers.
 ///
@@ -53,12 +75,12 @@ fn step_by[N: Integer](range: Range[N], count: usize) -> Range[N]
 /// assert((1..=6).contains(6))
 /// assert(!(0..10).step_by(2).contains(3))
 /// ```
-fn contains[N: Integer](range: local Range[N], number: N) -> Bool
+fn contains[T: Step](range: local Range[T], number: T) -> Bool
 ```
 
 ### More
 
-- `Range[N]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 
 ```ml
@@ -230,7 +252,7 @@ pub trait Float: Numeric + Neg {
 /// Types for whole numbers.
 ///
 /// Also known as `Int`, `BinaryInteger`.
-pub trait Integer: Numeric {
+pub trait Integer: Numeric + Step {
   /// The number without its sign. Panics for the smallest number of a type with a sign, because the
   /// type has no such number above 0.
   /// also: absolute, magnitude
@@ -600,6 +622,18 @@ pub trait Sub {
 /// elements.
 pub trait Zero: Add {
   fn zero() -> Self
+}
+
+/// Types whose values come one after the other, as whole numbers do, so that a range can go through
+/// them. `Integer` requires it.
+///
+/// Also known as `Enum`, `Strideable`.
+pub trait Step: Ord {
+  /// How many values of the type are smaller.
+  fn place_of_number(self) -> u64
+
+  /// The value that this many values of the type are smaller than.
+  fn number_at(place: u64) -> Self
 }
 
 /// A value that may be missing.

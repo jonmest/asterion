@@ -28,7 +28,9 @@ A panic of code that the program wrote prints its message, and then the file and
 | `sum()`, `product()`, or a `fold` with `+` that overflows | `the result does not fit \`T\`` + place | A `fold` with `try_add` or `try_mul` |
 | `to_i32()` and the other conversions to whole numbers, if the number does not fit | `300 does not fit \`u8\`` + place | `try_to_i32() -> Option[i32]` and the others like it |
 | `to_base(base)` or `T.parse_base(text, base)` with a base that is not from 2 to 36 | `a base is a number from 2 to 36, and not 1` + place | None: the base is written in the code |
-| `modulo(divisor)` of an integer type with `divisor == 0` | `division by zero` + place | `try_div` gives `None` for the same divisor |
+| `T.from_u64(number)` of a number that `T` does not have | `300 is larger than 255, the largest number of its type` + place | `number.try_to_u8() -> Option[u8]` and the others like it, for a type that is known |
+| `range.len()` of more numbers than a `usize` can say, which only a range of `i64` or `u64` can have | `18446744073709551615 does not fit \`usize\`` + place | None: ask for `first()` and `last()` |
+| `modulo(divisor)` of an integer type with `divisor == 0` | `division by zero` + place | `try_rem` gives `None` for the same divisor |
 | `items[i]` where `i` is not a position in the array | `there is no element at position 5 in an array with 3 elements` + place | `items.get(position) -> Option[T]`, `items.first()`, `items.last()` |
 | `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | `items.checked_set(position, item) -> Option[Array[T]]` |
 | `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |

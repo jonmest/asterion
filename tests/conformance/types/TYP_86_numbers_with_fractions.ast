@@ -31,7 +31,8 @@ test "the direction of a point" {
 test "rounding" {
   assert(2.5.round() == 3.0 && (-2.5).round() == -3.0 && 0.49999999999999994.round() == 0.0)
   assert(1.005.round(places: 2) == 1.01 && (-0.001).round(places: 2) == 0.0)
-  assert(1e300.round(places: 3) == 1e300 && 5e-324.round(places: 330) == 5e-324)
+  assert(1e300.round(places: 3) == 1e300)
+  assert(5e-324.round(places: 324) == 5e-324 && 1.5.round(places: usize.largest()) == 1.5)
   assert(f64.nan().round(places: 2).is_nan() && f64.infinity().round(places: 2) == f64.infinity())
   assert(0.1f32.round(places: 1) == 0.1f32 && 2.675f32.round(places: 2) == 2.68f32)
 }

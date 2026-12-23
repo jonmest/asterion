@@ -37,7 +37,7 @@ extern "intrinsic" {
 
 /// Types for whole numbers.
 /// also: Int, BinaryInteger
-pub(pkg) trait Integer: Numeric {
+pub(pkg) trait Integer: Numeric + Step {
   /// The number without its sign. Panics for the smallest number of a type with a sign, because the
   /// type has no such number above 0.
   /// also: absolute, magnitude
@@ -264,23 +264,17 @@ pub(pkg) trait Integer: Numeric {
   fn to_base(self, base: u32) -> String {
     check_base(base)
 
-    let (sign, size) = if self < 0 {
-      // The smallest number has none above 0.
-      ("-", (0 - (self + 1)).to_u64() + 1)
-    } else {
-      ("", self.to_u64())
-    }
-
     let digits = "0123456789abcdefghijklmnopqrstuvwxyz".chars()
     let mut found: Array[Char] = []
-    let mut left = size
+    let mut left = unsigned_abs(self)
 
     while left > 0 || found.is_empty() {
       found = found.push(digits[(left % base.to_u64()).to_usize()])
       left /= base.to_u64()
     }
 
-    "${sign}${String.from_chars(found.reverse())}"
+    if self < 0 { found = found.push('-') }
+    String.from_chars(found.reverse())
   }
 
   /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -332,6 +326,15 @@ impl Integer for u16 {}
 impl Integer for u32 {}
 impl Integer for u64 {}
 impl Integer for usize {}
+
+/// The number without its sign, also that of the smallest one, which its own type does not have.
+pub(pkg) fn unsigned_abs[N: Integer](number: N) -> u64 {
+  if number < 0 {
+    (0 - (number + 1)).to_u64() + 1
+  } else {
+    number.to_u64()
+  }
+}
 
 /// Whether a text begins with `-`, and the number that its digits in this base are.
 fn digits_in(text: local String, base: u32) -> (Bool, u64) does Fail[NumberError] {

@@ -226,8 +226,8 @@ pub const LITERALS: &[OfTrait] = &[WHOLE_LITERAL, FLOAT_LITERAL];
 /// The traits of the prelude whose functions compare and calculate with numbers. A function that asks for
 /// one of them is made for each type of number that a program uses it with (TYP-84).
 pub const CALCULATING: &[&str] = &[
-    "Add", "Div", "Eq", "Float", "Integer", "Mul", "Neg", "Numeric", "One", "Ord", "Rem", "Sub",
-    "Zero",
+    "Add", "Div", "Eq", "Float", "Integer", "Mul", "Neg", "Numeric", "One", "Ord", "Rem", "Step",
+    "Sub", "Zero",
 ];
 
 /// The traits of the prelude that only the types of numbers of the language have (TYP-73).

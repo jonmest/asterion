@@ -27,7 +27,7 @@ std/core/integer.Integer.checked_pow -> std/core.Integer.try_pow
 std/core/compare.Ord.checked_clamp -> std/core.Ord.try_clamp
 std/number.ParseError -> std/core.NumberError
 std/prelude.{Add Sub Mul Div Rem Neg} -> std/core.*
-std/prelude.{Step CheckedAdd} -> -   # `Integer`
+std/prelude.CheckedAdd -> -   # `Integer`
 std/array.sum !> std/core.sum   # gives a T: `.unwrap_or(zero)` after it goes
 std/array.checked_sum -> -   # `fold` with `try_add`
 std/array.{min max} -> std/core.*

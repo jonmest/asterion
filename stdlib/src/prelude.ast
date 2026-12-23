@@ -15,7 +15,7 @@ pub import std/core/iter with Iter
 pub import std/core/number_error with NumberError
 pub import std/core/numeric with Numeric
 pub import std/core/operators with Add, Div, Mul, Neg, One, Rem, Sub, Zero
-pub import std/core/range with Range
+pub import std/core/range with Range, Step
 
 /// A value that may be missing.
 /// also: Optional, Maybe, Nullable

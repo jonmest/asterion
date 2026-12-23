@@ -14,6 +14,7 @@ Each of the nine types for whole numbers had its own module, 2,600 lines that di
 - **The sum of nothing is 0 and the product 1, as everywhere in mathematics,** and `min` and `max` of nothing are `None`, because there is no such number.
 - **What a call knows is used in Core, for all functions.** A function with bounds for numbers, or one that goes through an `Iter`, is made once for each type, as functions of traits already were (0074). In a native program, a function that calls the function that it gets comes to the place of the call. Both work on every function that is short and does not call itself, and not on a list of names. JavaScript is left out of the second: V8 does the same, and pages would be larger.
 - **`usize` has 53 bits in all functions for bits,** also where a machine would have 64, so the results are the same in a page.
+- **A range asks only for `Step`,** which counts the values of a type, and not for `Integer`. So days can have ranges too, and a range never calculates with its own type, whose ends can be too far from each other for it: from -128 to 127 are 255.
 - **A `Decimal` has seven digits in each part and not one.** Two parts multiplied fit a `usize`, and seven digits still are a piece of the text. The division is the one of Knuth. `round`, `to_fixed`, and `Zero` are called as those of `Float`.
 
 ## What we did not choose

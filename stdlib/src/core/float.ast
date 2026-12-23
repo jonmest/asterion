@@ -190,7 +190,13 @@ impl Float for f64 { type Bits = u64 }
 pub fn round[F: Float](number: F, places: usize = 0) -> F {
   if places == 0 || !number.is_finite() {
     number._nearest()
+  } else if places > most_places {
+    number
   } else {
     F.parse(number.to_fixed(places)).unwrap_or(number)
   }
 }
+
+/// No number shows more digits after the `.`: the last digit of the smallest one, `5e-324`, is the
+/// 324th.
+let most_places: usize = 324

@@ -802,7 +802,7 @@ fn a_missing_function_that_other_languages_have_says_what_to_write() {
         ("[1, 2].unique()", "`value.distinct()`"),
         ("[1, 2].chunked(2)", "`value.chunks(size)`"),
         ("(0..5).rev()", "`value.reverse()`"),
-        ("(0..5).len()", "write `(0..10).to_array()` first"),
+        ("(0..5).take(2)", "write `(0..10).to_array()` first"),
         ("2.5.with_places(2)", "`value.to_fixed(2)`"),
         ("i32.MAX", "`i32.largest()`"),
         ("i32.MIN", "`i32.smallest()`"),

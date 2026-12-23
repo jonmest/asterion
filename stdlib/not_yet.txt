@@ -41,6 +41,7 @@ std/console.StandardError.print: a function has the name of this operation
 std/console.StandardError.print_line: a function has the name of this operation
 std/console: it begins without an example
 std/console: it is in none of the folders of the library
+std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
 std/core/stream: another module ends with the same word

@@ -94,7 +94,7 @@
 - **[MOD-19]** A small prelude is imported into every module. It contains exactly:
   - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, `Range`, `NumberError` (`[TYP-53]`), and `ExitCode`, with the variants of `Option` and `Result`.
   - **Effects:** `Fail`, and `Console` (`[MOD-20]`).
-  - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter` (`[TYP-72]`), `Numeric`, `Integer`, `Zero`, and `One` (`[TYP-73]`), `Float` (`[TYP-86]`), and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
+  - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter` (`[TYP-72]`), `Numeric`, `Integer`, `Zero`, and `One` (`[TYP-73]`), `Float` (`[TYP-86]`), `Step` (`[TYP-66]`), and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
   - **Bound for effects:** `NoFail` (`[EFF-45]`).
   - **Functions:** `panic`, `assert`, `attempt`, `exit_code`, `exit_number`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` of `std/console` (`[PRG-11]`).
 

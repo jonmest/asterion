@@ -4,6 +4,7 @@ import std/core/decimal/parts with
   compared, difference, digits_each, multiple, product, quotient, sum_of, text_of, times_ten,
   trailing_zeros, trimmed, whole_of, without_last
 import std/core/digits with without_exponent
+import std/core/integer with unsigned_abs
 import std/debug with DebugParts
 
 extern "intrinsic" {
@@ -36,14 +37,7 @@ pub(pkg) fn decimal(text: Array[String], _values: Array[Never]) -> Decimal {
 /// assert("${Decimal.new(-3)}" == "-3")
 /// ```
 pub fn new[N: Integer](number: N) -> Decimal {
-  let is_negative = number < 0
-  // The smallest number has none above 0.
-  let size = if is_negative {
-    (0 - (number + 1)).to_u64() + 1
-  } else {
-    number.to_u64()
-  }
-  normal(is_negative, whole_of(size), 0)
+  normal(number < 0, whole_of(unsigned_abs(number)), 0)
 }
 
 /// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
