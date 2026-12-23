@@ -1,4 +1,4 @@
-//! The ways out of a panic in a request (PRG-100, decision 0063).
+//! The ways out of a panic in a request (PRG-100, decision 0068).
 //!
 //! In a program that answers requests, a panic in one is a stop signal that no handler takes
 //! (`PANICKED`), and leaves the code as a cancelled task does: deferred code runs. The pass
