@@ -35143,6 +35143,329 @@ fn of_float(#0 number: f64) match is_finite(#0) {
   true => DebugParts.Number { _0: #0 }
   false => DebugParts.Text { _0: join(f64.text(#0)) }
 }
+fn media_type(#0 name: String) {
+  let #1 small: String = to_lower(#0)
+  match match ends_with(#1, ".html") {
+    true => true
+    false => ends_with(#1, ".htm")
+  } {
+    true => "text/html; charset=utf-8"
+    false => match ends_with(#1, ".css") {
+      true => "text/css; charset=utf-8"
+      false => match match ends_with(#1, ".js") {
+        true => true
+        false => ends_with(#1, ".mjs")
+      } {
+        true => "text/javascript; charset=utf-8"
+        false => match match ends_with(#1, ".json") {
+          true => true
+          false => ends_with(#1, ".map")
+        } {
+          true => "application/json"
+          false => match ends_with(#1, ".txt") {
+            true => "text/plain; charset=utf-8"
+            false => match ends_with(#1, ".svg") {
+              true => "image/svg+xml"
+              false => match ends_with(#1, ".png") {
+                true => "image/png"
+                false => match match ends_with(#1, ".jpg") {
+                  true => true
+                  false => ends_with(#1, ".jpeg")
+                } {
+                  true => "image/jpeg"
+                  false => match ends_with(#1, ".gif") {
+                    true => "image/gif"
+                    false => match ends_with(#1, ".webp") {
+                      true => "image/webp"
+                      false => match ends_with(#1, ".ico") {
+                        true => "image/x-icon"
+                        false => match ends_with(#1, ".wasm") {
+                          true => "application/wasm"
+                          false => match ends_with(#1, ".xml") {
+                            true => "application/xml"
+                            false => match ends_with(#1, ".pdf") {
+                              true => "application/pdf"
+                              false => match ends_with(#1, ".woff") {
+                                true => "font/woff"
+                                false => match ends_with(#1, ".woff2") {
+                                  true => "font/woff2"
+                                  false => match ends_with(#1, ".ttf") {
+                                    true => "font/ttf"
+                                    false => match ends_with(#1, ".mp4") {
+                                      true => "video/mp4"
+                                      false => match ends_with(#1, ".webm") {
+                                        true => "video/webm"
+                                        false => match ends_with(#1, ".mp3") {
+                                          true => "audio/mpeg"
+                                          false => "application/octet-stream"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+fn page_parts(#0 path: String) {
+  match String.equal(#0, "/") {
+    true => return Option[Array[String]].Some { _0: Array[String].of("index.html") }
+    false => ()
+  }
+  let #2 rest: String = match strip_prefix(#0, "/") {
+    Some{_0: #1 rest: String} => #1
+    None{} => return Option[Array[String]].None { }
+  }
+  match is_empty(#2) {
+    true => return Option[Array[String]].Some { _0: Array[String].of("index.html") }
+    false => ()
+  }
+  let mut #3 parts: Array[String] = Array[String].of()
+  {
+    let #4 items: Array[String] = split(#2, "/")
+    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
+    loop0 match impl Iter for Array[T].next[String](#4, #5) {
+      Some{_0: (#7 raw: String, #6 next: usize)} => {
+        #5 = #6
+        {
+          match is_empty(#7) {
+            true => return Option[Array[String]].None { }
+            false => ()
+          }
+          let #8 part: String = decode_segment(#7)
+          match match match match is_empty(#8) {
+            true => true
+            false => starts_with(#8, ".")
+          } {
+            true => true
+            false => contains(#8, "/")
+          } {
+            true => true
+            false => contains(#8, "\\")
+          } {
+            true => return Option[Array[String]].None { }
+            false => ()
+          }
+          #3 = array_push_owned(#3, #8)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[String]].Some { _0: array_share(#3) }
+}
+fn file_path(#0 path: String) match page_parts(#0) {
+  Some{_0: #1 parts: Array[String]} => Option[String].Some { _0: join(#1, "/") }
+  None{} => Option[String].None { }
+}
+fn page_file(#0 folder: String, #1 parts: Array[String]) does Files {
+  let mut #2 path: String = #0
+  let mut #3 found: Option[FileInfo] = Option[FileInfo].None { }
+  let mut #4 index: usize = 0usize
+  loop0 match usize.less(#4, len[String](#1)) {
+    true => {
+      #2 = join(#2, "/", array_element(#1, #4))
+      let #9 info: FileInfo = match try #5 handler: Fail[FileError] match perform Files.link_info(#2) {
+        Ok{_0: #6 value: FileInfo} => #6
+        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7) with #5
+      } {
+        Ok{_0: #8 info: FileInfo} => #8
+        Err{_0: _} => return Option[(String, FileInfo)].None { }
+      }
+      match impl Eq for FileKind.eq(#9.kind, FileKind.Link { }) {
+        true => return Option[(String, FileInfo)].None { }
+        false => ()
+      }
+      match usize.equal(usize.add(#4, 1usize), len[String](#1)) {
+        true => match not(impl Eq for FileKind.eq(#9.kind, FileKind.PlainFile { })) {
+          true => return Option[(String, FileInfo)].None { }
+          false => ()
+        }
+        false => match not(impl Eq for FileKind.eq(#9.kind, FileKind.Folder { })) {
+          true => return Option[(String, FileInfo)].None { }
+          false => ()
+        }
+      }
+      #3 = Option[FileInfo].Some { _0: #9 }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  map[FileInfo, (String, FileInfo), ()](#3, fn(#10 info: FileInfo) (#2, #10))
+}
+fn matches_tag(#0 value: Option[String], #1 tag: String) match #0 {
+  None{} => false
+  Some{_0: #2 value: String} => {
+    match String.equal(trim(#2), "*") {
+      true => return true
+      false => ()
+    }
+    any[String, ()](split(#2, ","), fn(#3 part: String) {
+      let #4 other: String = trim(#3)
+      match String.equal(#4, #1) {
+        true => true
+        false => String.equal(#4, join("W/", #1))
+      }
+    })
+  }
+}
+fn copy_file(#0 file: File, #1 count: u64, #2 out: Writer) does (Files, Fail[HttpError], HttpParts) {
+  let #5 failed: fn(String, String) -> HttpError = fn(#3 path: String, #4 reason: String) HttpError { url: #3, problem: HttpProblem.NoAnswer { _0: #4 } }
+  let mut #6 left: u64 = #1
+  loop0 match u64.greater(#6, 0u64) {
+    true => {
+      let #13 part: Array[u8] = match map_err[Array[u8], FileError, HttpError, ()](try #7 handler: Fail[FileError] match perform Files.read(#0, unwrap_or[usize](try_to_usize(min(#6, 65536u64)), 65536usize)) {
+        Ok{_0: #8 value: Array[u8]} => #8
+        Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9) with #7
+      }, fn(#10 error: FileError) #5(#10.path, impl Display for FileError.display(#10))) {
+        Ok{_0: #11 value: Array[u8]} => #11
+        Err{_0: #12 error: HttpError} => perform Fail[HttpError].raise(#12)
+      }
+      match is_empty[u8](#13) {
+        true => perform Fail[HttpError].raise(#5("", "the file got shorter while it was sent"))
+        false => ()
+      }
+      write(#2, #13)
+      #6 = u64.subtract(#6, to_u64(len[u8](#13)))
+      ()
+    }
+    false => break loop0
+  }
+}
+fn range_of(#0 request: Request, #1 tag: String, #2 size: u64) {
+  let #4 is_this: Bool = unwrap_or[Bool](map[String, Bool, ()](header[Request] by {impl HasHeaders for Request}(#0, "if-range"), fn(#3 wanted: String) String.equal(trim(#3), #1)), true)
+  let #6 wanted: Option[String] = and_then[String, String, ()](header[Request] by {impl HasHeaders for Request}(#0, "range"), fn(#5 text: String) strip_prefix(trim(#5), "bytes="))
+  match filter[String, ()](#6, fn(#7 value: String) #4) {
+    Some{_0: #8 wanted: String} => match split_once(#8, "-") {
+      Some{_0: (#9 first: String, #10 last: String)} => match (try #11 handler: Fail[ParseError] parse(trim(#9)) with #11, trim(#10), try #12 handler: Fail[ParseError] parse(trim(#10)) with #12) {
+        (Err{_0: _}, _, Ok{_0: #13 count: u64}) if is_empty(trim(#9)) => match match u64.equal(#13, 0u64) {
+          true => true
+          false => u64.equal(#2, 0u64)
+        } {
+          true => Range.Outside { }
+          false => Range.From { _0: u64.subtract(#2, min(#13, #2)), _1: u64.subtract(#2, 1u64) }
+        }
+        (Ok{_0: #14 first: u64}, "", _) => match u64.less(#14, #2) {
+          true => Range.From { _0: #14, _1: u64.subtract(#2, 1u64) }
+          false => Range.Outside { }
+        }
+        (Ok{_0: #15 first: u64}, _, Ok{_0: #16 last: u64}) if u64.less_or_equal(#15, #16) => match u64.less(#15, #2) {
+          true => Range.From { _0: #15, _1: min(#16, u64.subtract(#2, 1u64)) }
+          false => Range.Outside { }
+        }
+        _ => Range.All { }
+      }
+      _ => return Range.All { }
+    }
+    _ => return Range.All { }
+  }
+}
+fn page(#0 folder: String, #1 request: Request) does (Files, HttpParts, Fail[HttpError]) {
+  match match not(impl Eq for Method.eq(#1.method, Method.Get { })) {
+    true => not(impl Eq for Method.eq(#1.method, Method.Head { }))
+    false => false
+  } {
+    true => return with_header[Response] by {impl HasHeaders for Response}(response(405u16, "method not allowed"), "allow", "GET, HEAD")
+    false => ()
+  }
+  let #3 parts: Array[String] = match page_parts(path(#1)) {
+    Some{_0: #2 parts: Array[String]} => #2
+    None{} => return response(404u16, "not found")
+  }
+  let (#5 file_path: String, #6 info: FileInfo) = match page_file(#0, #3) {
+    Some{_0: #4 found: (String, FileInfo)} => #4
+    None{} => return response(404u16, "not found")
+  }
+  let #7 tag: String = join("\"", u64.text(#6.size), "-", i64.text(unix_millis(#6.changed)), "\"")
+  let #8 headers: Array[Header] = Array[Header].of(Header { name: "content-type", value: media_type(array_element(#3, usize.subtract(len[String](#3), 1usize))) }, Header { name: "etag", value: #7 }, Header { name: "cache-control", value: "no-cache" }, Header { name: "accept-ranges", value: "bytes" })
+  match matches_tag(header[Request] by {impl HasHeaders for Request}(#1, "if-none-match"), #7) {
+    true => return Response { status: 304u16, headers: #8, body: Array[u8].of() }
+    false => ()
+  }
+  let (#11 status: u16, #12 first: u64, #13 count: u64) = match range_of(#1, #7, #6.size) {
+    All{} => (200u16, 0u64, #6.size)
+    From{_0: #9 first: u64, _1: #10 last: u64} => (206u16, #9, u64.add(u64.subtract(#10, #9), 1u64))
+    Outside{} => return with_header[Response] by {impl HasHeaders for Response}(response(416u16, "the file does not have these bytes"), "content-range", join("bytes */", u64.text(#6.size)))
+  }
+  let #14 headers: Array[Header] = push[Header](#8, Header { name: "content-length", value: join(u64.text(#13)) })
+  let #16 headers: Array[Header] = match u16.equal(#11, 206u16) {
+    true => {
+      let #15 range: String = join("bytes ", u64.text(#12), "-", u64.text(u64.subtract(u64.add(#12, #13), 1u64)), "/", u64.text(#6.size))
+      push[Header](#14, Header { name: "content-range", value: #15 })
+    }
+    false => #14
+  }
+  match impl Eq for Method.eq(#1.method, Method.Head { }) {
+    true => return Response { status: #11, headers: #16, body: Array[u8].of() }
+    false => ()
+  }
+  let #21 opened: File = match try #17 handler: Fail[FileError] match perform Files.open(#5, FileMode.Read { }) {
+    Ok{_0: #18 value: File} => #18
+    Err{_0: #19 error: FileError} => perform Fail[FileError].raise(#19) with #17
+  } {
+    Ok{_0: #20 opened: File} => #20
+    Err{_0: _} => return response(404u16, "not found")
+  }
+  defer perform Files.close(#21)
+  match match u64.greater(#12, 0u64) {
+    true => is_err[Unit, FileError](try #22 handler: Fail[FileError] match perform Files.seek(#21, #12) {
+      Ok{_0: #23 value: Unit} => #23
+      Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24) with #22
+    })
+    false => false
+  } {
+    true => return response(404u16, "not found")
+    false => ()
+  }
+  response_stream[Files](#11, #16, fn(#25 out: Writer) does (Files, HttpParts, Fail[HttpError]) copy_file(#21, #13, #25))
+}
+fn not_text(#0 place: (usize, usize)) {
+  let (#1 line: usize, #2 column: usize) = #0
+  CsvError { line: #1, column: join(usize.text(#2)), problem: "the text is not UTF-8" }
+}
+fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
+  let mut #2 current: Parser = parser(#1)
+  let mut #3 rows: Array[Row] = Array[Row].of()
+  let mut #4 rest: Array[u8] = Array[u8].of()
+  {
+    let #5 source: Stream[Array[u8]] = parts(#0, 65536usize)
+    loop0 match next[Array[u8]](#5) {
+      Some{_0: #6 part: Array[u8]} => {
+        let #7 error: CsvError = not_text(place(#2))
+        let (#8 text: String, #9 left: Array[u8]) = or_fail[(String, Array[u8]), CsvError](from_part(concat[u8](#4, #6)), #7)
+        let (#10 next: Parser, #11 found: Array[Row]) = feed(#2, #8)
+        #2 = #10
+        #3 = array_concat_owned(#3, #11)
+        #4 = #9
+        ()
+      }
+      _ => break loop0
+    }
+  }
+  match not(is_empty[u8](#4)) {
+    true => perform Fail[CsvError].raise(not_text(place(#2)))
+    false => ()
+  }
+  concat[Row](array_share(#3), finish(#2))
+}
+fn read_records[T: FromCsv](#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
+  let #2 rows: Array[Row] = read(#0, #1)
+  map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
+}
 fn anchor_name(#0 trimmed: String, #1 line: usize) does Fail[DecodeError] {
   let #2 characters: Array[Char] = chars(#0)
   let mut #3 end: usize = 1usize
@@ -37996,329 +38319,6 @@ fn number_text(#0 value: f64) match is_nan(#0) {
     }
     false => join(f64.text(#0))
   }
-}
-fn media_type(#0 name: String) {
-  let #1 small: String = to_lower(#0)
-  match match ends_with(#1, ".html") {
-    true => true
-    false => ends_with(#1, ".htm")
-  } {
-    true => "text/html; charset=utf-8"
-    false => match ends_with(#1, ".css") {
-      true => "text/css; charset=utf-8"
-      false => match match ends_with(#1, ".js") {
-        true => true
-        false => ends_with(#1, ".mjs")
-      } {
-        true => "text/javascript; charset=utf-8"
-        false => match match ends_with(#1, ".json") {
-          true => true
-          false => ends_with(#1, ".map")
-        } {
-          true => "application/json"
-          false => match ends_with(#1, ".txt") {
-            true => "text/plain; charset=utf-8"
-            false => match ends_with(#1, ".svg") {
-              true => "image/svg+xml"
-              false => match ends_with(#1, ".png") {
-                true => "image/png"
-                false => match match ends_with(#1, ".jpg") {
-                  true => true
-                  false => ends_with(#1, ".jpeg")
-                } {
-                  true => "image/jpeg"
-                  false => match ends_with(#1, ".gif") {
-                    true => "image/gif"
-                    false => match ends_with(#1, ".webp") {
-                      true => "image/webp"
-                      false => match ends_with(#1, ".ico") {
-                        true => "image/x-icon"
-                        false => match ends_with(#1, ".wasm") {
-                          true => "application/wasm"
-                          false => match ends_with(#1, ".xml") {
-                            true => "application/xml"
-                            false => match ends_with(#1, ".pdf") {
-                              true => "application/pdf"
-                              false => match ends_with(#1, ".woff") {
-                                true => "font/woff"
-                                false => match ends_with(#1, ".woff2") {
-                                  true => "font/woff2"
-                                  false => match ends_with(#1, ".ttf") {
-                                    true => "font/ttf"
-                                    false => match ends_with(#1, ".mp4") {
-                                      true => "video/mp4"
-                                      false => match ends_with(#1, ".webm") {
-                                        true => "video/webm"
-                                        false => match ends_with(#1, ".mp3") {
-                                          true => "audio/mpeg"
-                                          false => "application/octet-stream"
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-fn page_parts(#0 path: String) {
-  match String.equal(#0, "/") {
-    true => return Option[Array[String]].Some { _0: Array[String].of("index.html") }
-    false => ()
-  }
-  let #2 rest: String = match strip_prefix(#0, "/") {
-    Some{_0: #1 rest: String} => #1
-    None{} => return Option[Array[String]].None { }
-  }
-  match is_empty(#2) {
-    true => return Option[Array[String]].Some { _0: Array[String].of("index.html") }
-    false => ()
-  }
-  let mut #3 parts: Array[String] = Array[String].of()
-  {
-    let #4 items: Array[String] = split(#2, "/")
-    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
-    loop0 match impl Iter for Array[T].next[String](#4, #5) {
-      Some{_0: (#7 raw: String, #6 next: usize)} => {
-        #5 = #6
-        {
-          match is_empty(#7) {
-            true => return Option[Array[String]].None { }
-            false => ()
-          }
-          let #8 part: String = decode_segment(#7)
-          match match match match is_empty(#8) {
-            true => true
-            false => starts_with(#8, ".")
-          } {
-            true => true
-            false => contains(#8, "/")
-          } {
-            true => true
-            false => contains(#8, "\\")
-          } {
-            true => return Option[Array[String]].None { }
-            false => ()
-          }
-          #3 = array_push_owned(#3, #8)
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  Option[Array[String]].Some { _0: array_share(#3) }
-}
-fn file_path(#0 path: String) match page_parts(#0) {
-  Some{_0: #1 parts: Array[String]} => Option[String].Some { _0: join(#1, "/") }
-  None{} => Option[String].None { }
-}
-fn page_file(#0 folder: String, #1 parts: Array[String]) does Files {
-  let mut #2 path: String = #0
-  let mut #3 found: Option[FileInfo] = Option[FileInfo].None { }
-  let mut #4 index: usize = 0usize
-  loop0 match usize.less(#4, len[String](#1)) {
-    true => {
-      #2 = join(#2, "/", array_element(#1, #4))
-      let #9 info: FileInfo = match try #5 handler: Fail[FileError] match perform Files.link_info(#2) {
-        Ok{_0: #6 value: FileInfo} => #6
-        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7) with #5
-      } {
-        Ok{_0: #8 info: FileInfo} => #8
-        Err{_0: _} => return Option[(String, FileInfo)].None { }
-      }
-      match impl Eq for FileKind.eq(#9.kind, FileKind.Link { }) {
-        true => return Option[(String, FileInfo)].None { }
-        false => ()
-      }
-      match usize.equal(usize.add(#4, 1usize), len[String](#1)) {
-        true => match not(impl Eq for FileKind.eq(#9.kind, FileKind.PlainFile { })) {
-          true => return Option[(String, FileInfo)].None { }
-          false => ()
-        }
-        false => match not(impl Eq for FileKind.eq(#9.kind, FileKind.Folder { })) {
-          true => return Option[(String, FileInfo)].None { }
-          false => ()
-        }
-      }
-      #3 = Option[FileInfo].Some { _0: #9 }
-      #4 = usize.add(#4, 1usize)
-      ()
-    }
-    false => break loop0
-  }
-  map[FileInfo, (String, FileInfo), ()](#3, fn(#10 info: FileInfo) (#2, #10))
-}
-fn matches_tag(#0 value: Option[String], #1 tag: String) match #0 {
-  None{} => false
-  Some{_0: #2 value: String} => {
-    match String.equal(trim(#2), "*") {
-      true => return true
-      false => ()
-    }
-    any[String, ()](split(#2, ","), fn(#3 part: String) {
-      let #4 other: String = trim(#3)
-      match String.equal(#4, #1) {
-        true => true
-        false => String.equal(#4, join("W/", #1))
-      }
-    })
-  }
-}
-fn copy_file(#0 file: File, #1 count: u64, #2 out: Writer) does (Files, Fail[HttpError], HttpParts) {
-  let #5 failed: fn(String, String) -> HttpError = fn(#3 path: String, #4 reason: String) HttpError { url: #3, problem: HttpProblem.NoAnswer { _0: #4 } }
-  let mut #6 left: u64 = #1
-  loop0 match u64.greater(#6, 0u64) {
-    true => {
-      let #13 part: Array[u8] = match map_err[Array[u8], FileError, HttpError, ()](try #7 handler: Fail[FileError] match perform Files.read(#0, unwrap_or[usize](try_to_usize(min(#6, 65536u64)), 65536usize)) {
-        Ok{_0: #8 value: Array[u8]} => #8
-        Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9) with #7
-      }, fn(#10 error: FileError) #5(#10.path, impl Display for FileError.display(#10))) {
-        Ok{_0: #11 value: Array[u8]} => #11
-        Err{_0: #12 error: HttpError} => perform Fail[HttpError].raise(#12)
-      }
-      match is_empty[u8](#13) {
-        true => perform Fail[HttpError].raise(#5("", "the file got shorter while it was sent"))
-        false => ()
-      }
-      write(#2, #13)
-      #6 = u64.subtract(#6, to_u64(len[u8](#13)))
-      ()
-    }
-    false => break loop0
-  }
-}
-fn range_of(#0 request: Request, #1 tag: String, #2 size: u64) {
-  let #4 is_this: Bool = unwrap_or[Bool](map[String, Bool, ()](header[Request] by {impl HasHeaders for Request}(#0, "if-range"), fn(#3 wanted: String) String.equal(trim(#3), #1)), true)
-  let #6 wanted: Option[String] = and_then[String, String, ()](header[Request] by {impl HasHeaders for Request}(#0, "range"), fn(#5 text: String) strip_prefix(trim(#5), "bytes="))
-  match filter[String, ()](#6, fn(#7 value: String) #4) {
-    Some{_0: #8 wanted: String} => match split_once(#8, "-") {
-      Some{_0: (#9 first: String, #10 last: String)} => match (try #11 handler: Fail[ParseError] parse(trim(#9)) with #11, trim(#10), try #12 handler: Fail[ParseError] parse(trim(#10)) with #12) {
-        (Err{_0: _}, _, Ok{_0: #13 count: u64}) if is_empty(trim(#9)) => match match u64.equal(#13, 0u64) {
-          true => true
-          false => u64.equal(#2, 0u64)
-        } {
-          true => Range.Outside { }
-          false => Range.From { _0: u64.subtract(#2, min(#13, #2)), _1: u64.subtract(#2, 1u64) }
-        }
-        (Ok{_0: #14 first: u64}, "", _) => match u64.less(#14, #2) {
-          true => Range.From { _0: #14, _1: u64.subtract(#2, 1u64) }
-          false => Range.Outside { }
-        }
-        (Ok{_0: #15 first: u64}, _, Ok{_0: #16 last: u64}) if u64.less_or_equal(#15, #16) => match u64.less(#15, #2) {
-          true => Range.From { _0: #15, _1: min(#16, u64.subtract(#2, 1u64)) }
-          false => Range.Outside { }
-        }
-        _ => Range.All { }
-      }
-      _ => return Range.All { }
-    }
-    _ => return Range.All { }
-  }
-}
-fn page(#0 folder: String, #1 request: Request) does (Files, HttpParts, Fail[HttpError]) {
-  match match not(impl Eq for Method.eq(#1.method, Method.Get { })) {
-    true => not(impl Eq for Method.eq(#1.method, Method.Head { }))
-    false => false
-  } {
-    true => return with_header[Response] by {impl HasHeaders for Response}(response(405u16, "method not allowed"), "allow", "GET, HEAD")
-    false => ()
-  }
-  let #3 parts: Array[String] = match page_parts(path(#1)) {
-    Some{_0: #2 parts: Array[String]} => #2
-    None{} => return response(404u16, "not found")
-  }
-  let (#5 file_path: String, #6 info: FileInfo) = match page_file(#0, #3) {
-    Some{_0: #4 found: (String, FileInfo)} => #4
-    None{} => return response(404u16, "not found")
-  }
-  let #7 tag: String = join("\"", u64.text(#6.size), "-", i64.text(unix_millis(#6.changed)), "\"")
-  let #8 headers: Array[Header] = Array[Header].of(Header { name: "content-type", value: media_type(array_element(#3, usize.subtract(len[String](#3), 1usize))) }, Header { name: "etag", value: #7 }, Header { name: "cache-control", value: "no-cache" }, Header { name: "accept-ranges", value: "bytes" })
-  match matches_tag(header[Request] by {impl HasHeaders for Request}(#1, "if-none-match"), #7) {
-    true => return Response { status: 304u16, headers: #8, body: Array[u8].of() }
-    false => ()
-  }
-  let (#11 status: u16, #12 first: u64, #13 count: u64) = match range_of(#1, #7, #6.size) {
-    All{} => (200u16, 0u64, #6.size)
-    From{_0: #9 first: u64, _1: #10 last: u64} => (206u16, #9, u64.add(u64.subtract(#10, #9), 1u64))
-    Outside{} => return with_header[Response] by {impl HasHeaders for Response}(response(416u16, "the file does not have these bytes"), "content-range", join("bytes */", u64.text(#6.size)))
-  }
-  let #14 headers: Array[Header] = push[Header](#8, Header { name: "content-length", value: join(u64.text(#13)) })
-  let #16 headers: Array[Header] = match u16.equal(#11, 206u16) {
-    true => {
-      let #15 range: String = join("bytes ", u64.text(#12), "-", u64.text(u64.subtract(u64.add(#12, #13), 1u64)), "/", u64.text(#6.size))
-      push[Header](#14, Header { name: "content-range", value: #15 })
-    }
-    false => #14
-  }
-  match impl Eq for Method.eq(#1.method, Method.Head { }) {
-    true => return Response { status: #11, headers: #16, body: Array[u8].of() }
-    false => ()
-  }
-  let #21 opened: File = match try #17 handler: Fail[FileError] match perform Files.open(#5, FileMode.Read { }) {
-    Ok{_0: #18 value: File} => #18
-    Err{_0: #19 error: FileError} => perform Fail[FileError].raise(#19) with #17
-  } {
-    Ok{_0: #20 opened: File} => #20
-    Err{_0: _} => return response(404u16, "not found")
-  }
-  defer perform Files.close(#21)
-  match match u64.greater(#12, 0u64) {
-    true => is_err[Unit, FileError](try #22 handler: Fail[FileError] match perform Files.seek(#21, #12) {
-      Ok{_0: #23 value: Unit} => #23
-      Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24) with #22
-    })
-    false => false
-  } {
-    true => return response(404u16, "not found")
-    false => ()
-  }
-  response_stream[Files](#11, #16, fn(#25 out: Writer) does (Files, HttpParts, Fail[HttpError]) copy_file(#21, #13, #25))
-}
-fn not_text(#0 place: (usize, usize)) {
-  let (#1 line: usize, #2 column: usize) = #0
-  CsvError { line: #1, column: join(usize.text(#2)), problem: "the text is not UTF-8" }
-}
-fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
-  let mut #2 current: Parser = parser(#1)
-  let mut #3 rows: Array[Row] = Array[Row].of()
-  let mut #4 rest: Array[u8] = Array[u8].of()
-  {
-    let #5 source: Stream[Array[u8]] = parts(#0, 65536usize)
-    loop0 match next[Array[u8]](#5) {
-      Some{_0: #6 part: Array[u8]} => {
-        let #7 error: CsvError = not_text(place(#2))
-        let (#8 text: String, #9 left: Array[u8]) = or_fail[(String, Array[u8]), CsvError](from_part(concat[u8](#4, #6)), #7)
-        let (#10 next: Parser, #11 found: Array[Row]) = feed(#2, #8)
-        #2 = #10
-        #3 = array_concat_owned(#3, #11)
-        #4 = #9
-        ()
-      }
-      _ => break loop0
-    }
-  }
-  match not(is_empty[u8](#4)) {
-    true => perform Fail[CsvError].raise(not_text(place(#2)))
-    false => ()
-  }
-  concat[Row](array_share(#3), finish(#2))
-}
-fn read_records[T: FromCsv](#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
-  let #2 rows: Array[Row] = read(#0, #1)
-  map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
 }
 fn file(#0 number: i32) File { number: #0, held: Held { number: #0 } }
 fn number(#0 file: File) #0.number
