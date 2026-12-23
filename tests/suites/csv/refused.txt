@@ -1,0 +1,2 @@
+# What the library refuses on purpose. A `*` stands for any text.
+location_coordinates -- a quote inside of a field without quotes, which the grammar of RFC 4180 does not have
