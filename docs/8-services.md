@@ -143,7 +143,7 @@ test "a name is only text" {
 
 A value is always text, whatever is in it, and an `Html` stays as it is, so a page is put together from pieces. A value goes into the text of an element or into an attribute between quotes. In other places, such as inside of `<script>`, no value is safe, and the template panics the first time it is used, so a test finds it. A script reads a value from an attribute such as `data-price="${price}"`.
 
-`http.html` takes nothing but an `Html`. A page that is text already, such as a file, is `html.trusted(text)`: write that only for text that nobody else can change. A page that does something in the browser is made with [`std/page`](6-pages.md).
+`http.html` takes nothing but an `Html`. A page that is text already, such as a file, is `html.trusted(text)`: write that only for text that nobody else can change. A page that does something in the browser is made with [`std/web/page`](6-pages.md).
 
 ### Around Routes
 `route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:

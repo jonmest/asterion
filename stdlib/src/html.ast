@@ -8,7 +8,7 @@
 /// assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
 /// ```
 ///
-/// A page that does something in the browser is made with `std/page`.
+/// A page that does something in the browser is made with `std/web/page`.
 
 import std/clock with Duration, Time
 import std/core/decimal with Decimal

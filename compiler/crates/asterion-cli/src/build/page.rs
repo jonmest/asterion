@@ -1,7 +1,7 @@
 //! The HTML of a page: the one that `asterion build` writes for a package without its own
 //! (PKG-21), and the script that `asterion dev` adds to every page that it serves (PKG-22).
 
-/// The page of a package without an `index.html`. `#app` is where a page of `std/page` draws
+/// The page of a package without an `index.html`. `#app` is where a page of `std/web/page` draws
 /// itself.
 const INDEX: &str = "<!doctype html>
 <html lang=\"en\">
