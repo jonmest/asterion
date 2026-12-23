@@ -320,6 +320,39 @@ fn a_field_with_another_name_is_one_removed_and_one_added() {
     assert_eq!(found, [gets("Unreadable"), gets("Unreadable")]);
 }
 
+// [PRG-25], [PRG-26], [TYP-82]
+#[test]
+fn a_reader_that_takes_all_other_names_can_use_new_variants() {
+    let kind = |variants: &str| format!("pub type Kind = {variants} deriving (Eq, Debug, Codec)\n");
+    let (two, three) = (kind("One | Two"), kind("One | Two | Three"));
+    let open = kind("One | Two | Other(String) as _");
+    let open_with_three = kind("One | Two | Three | Rest(String) as _");
+    let answers = "fn show() -> Kind";
+    let sends = "fn add(kind: Kind) -> Unit";
+    // The caller reads an answer, and the service what is sent.
+    let changed = |before: &str, now: &str| {
+        [answers, sends].map(|function| outcomes((before, function), (now, function)))
+    };
+    let all_work = [[works(), works()], [works(), works()]];
+    assert_eq!(changed(&open, &open_with_three), all_work);
+    assert_eq!(changed(&open_with_three, &open), all_work);
+    // Who writes all names needs a reader that takes them.
+    let only_the_new_reads_all = [[gets("Unreadable"), works()], [works(), gets("Refused")]];
+    assert_eq!(changed(&two, &open), only_the_new_reads_all);
+    assert_eq!(changed(&two, &three), only_the_new_reads_all);
+    // Such a type reads every text, and a text every value of it.
+    let text = "pub type Kind = String\n";
+    assert_eq!(changed(&open, text), all_work);
+    assert_eq!(changed(text, &open), all_work);
+    assert_eq!(changed(&two, text), only_the_new_reads_all);
+
+    let odd = kind("Zed | Star as \"*\" | Other(String) as _");
+    let described = apis(&package(&odd, answers));
+    let text = described.to_string();
+    assert!(text.contains("= | \"*\" | Zed | *\n"), "{text}");
+    assert_eq!(Apis::read(&text), Ok(described));
+}
+
 // [PRG-26], [TYP-67]
 #[test]
 fn only_the_name_for_the_outside_reaches_the_other_program() {

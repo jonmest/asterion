@@ -39,7 +39,7 @@ impl Args {
 }
 
 /// The comments above a type and its parts.
-pub(super) struct Comments {
+struct Comments {
     own: String,
     /// Those of the fields of a record, and of the variants of a sum type.
     parts: UnorderedMap<Symbol, String>,
@@ -48,7 +48,7 @@ pub(super) struct Comments {
 }
 
 impl Comments {
-    pub(super) fn of(item: &ast::TypeDecl, symbols: &SymbolTable) -> Self {
+    fn of(item: &ast::TypeDecl, symbols: &SymbolTable) -> Self {
         let mut comments = Self {
             own: asterion_syntax::documentation(item.syntax()),
             parts: UnorderedMap::default(),
@@ -98,9 +98,10 @@ impl Writer<'_> {
     pub(super) fn reader(
         &mut self,
         definition: &Definition,
-        comments: &Comments,
+        item: &ast::TypeDecl,
         args: &Args,
     ) -> ExprId {
+        let comments = &Comments::of(item, self.symbols);
         let mut statements = Vec::new();
         let own = self.string(&comments.own);
         let value = match definition {

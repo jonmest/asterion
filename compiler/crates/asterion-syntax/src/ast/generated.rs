@@ -1733,6 +1733,22 @@ impl OrPat {
     }
 }
 
+/// A `OtherNames` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OtherNames {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for OtherNames {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::OtherNames).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
 /// A `OutsideName` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OutsideName {
@@ -2692,6 +2708,11 @@ impl Variant {
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
+    }
+    /// The other names, if present.
+    #[must_use]
+    pub fn other_names(&self) -> Option<OtherNames> {
+        support::child(&self.syntax, 0)
     }
     /// The outside, if present.
     #[must_use]

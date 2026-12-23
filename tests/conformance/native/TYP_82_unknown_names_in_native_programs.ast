@@ -1,0 +1,97 @@
+// A variant for all other names in what only a native program has: settings, columns of a database,
+// and items of DynamoDB.
+
+import std/database with Column, DatabaseError, sql
+import std/database/types with Value
+import std/dynamo with DynamoError
+import std/env with Env, EnvError
+import std/settings with SettingsError
+import std/zone
+
+type Status as "snake_case" =
+  | Open
+  | InProgress
+  | Other(String) as _
+  deriving (Eq, Debug, Codec, ToPart, FromColumn, ToAttribute, FromAttribute)
+
+type Shape =
+  | Round { size: u32 }
+  | Rest as _
+  deriving (Eq, Debug, Decode, FromAttribute)
+
+type Config = {
+  status: Status,
+  shape: Shape,
+  next: Option[Status],
+} deriving (Eq, Debug, Decode)
+
+fn config(text: String, variables: Array[(String, String)]) -> Result[Config, String] {
+  let read: Result[Config, SettingsError] = handle {
+    settings.new().with_text("shop.toml", text).with_env("SHOP").read()
+  } {
+    Env.var(name) => {
+      let found = variables.find(fn(variable) variable.0 == name)
+      resume(found.map(fn(variable) variable.1).ok_or(EnvError.Missing(name)))
+    }
+    Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
+  }
+
+  read.map_err(fn(error) "${error}")
+}
+
+test "a setting in a file and in a variable" {
+  let text = "status = \"on hold\"\nshape = { type = \"square\", side = 3 }\n"
+  let first = Config { status: Other("on hold"), shape: Rest, next: None }
+  assert(config(text, []) == Ok(first))
+  assert(
+    config(text, [("SHOP_STATUS", "in-progress"), ("SHOP_NEXT", "On-Hold")])
+      == Ok({ first with status: InProgress, next: Some(Other("On-Hold")) }),
+  )
+}
+
+test "a setting whose name is known has its mistakes" {
+  let text = "status = \"open\"\nshape = { type = \"Round\", sise = 3 }\n"
+  let problem = config(text, []).err().unwrap_or("")
+  assert(problem.contains("sise"))
+  assert(problem.contains("size"))
+}
+
+type Ticket = { id: i64, status: Status, all: Array[Status] } deriving (Eq, Debug, FromRow)
+
+test "a column of a database" {
+  let columns = [
+    Column { name: "id", kind: "int8" },
+    Column { name: "status", kind: "status" },
+    Column { name: "all", kind: "status[]" },
+  ]
+
+  let row: Array[Value] = [Whole(7), Text("on hold"), Items([Text("open"), Text("new")])]
+  let ticket: Result[Ticket, DatabaseError] =
+    database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"")? }
+  assert(ticket == Ok(Ticket { id: 7, status: Other("on hold"), all: [Open, Other("new")] }))
+
+  let without: Result[Ticket, DatabaseError] = database.answered(
+    fn(_) database.rows(columns, [[Whole(7), Null, Items([])]]),
+  ) {
+    database.one(sql"")?
+  }
+  assert(without.is_err())
+
+  assert(sql"${Status.InProgress}, ${Status.Other("on hold")}".values() == [
+    Text("in_progress"),
+    Text("on hold"),
+  ])
+}
+
+test "an item of DynamoDB" {
+  assert(Status.Other("on hold").to_attribute() == Text("on hold"))
+  let status: Result[Status, DynamoError] = dynamo.read(Text("on hold"))
+  assert(status == Ok(Other("on hold")))
+  let square: Result[Shape, DynamoError] = dynamo.read(Object([("type", Text("square"))]))
+  assert(square == Ok(Rest))
+  let round: Result[Shape, DynamoError] = dynamo.read(Object([("type", Text("Round"))]))
+  assert(round.is_err())
+  let unnamed: Result[Shape, DynamoError] = dynamo.read(Object([("size", Number("3"))]))
+  assert(unnamed.is_err())
+}

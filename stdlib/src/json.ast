@@ -275,8 +275,9 @@ pub type Shape =
   /// A record, with the names of its fields.
   | Fields(fn() -> Array[(String, Shape)])
 
-  /// A sum type, with the names of its variants and the fields of each.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
+  /// other name too, as with `Other as _`.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
 
   /// Nothing more is known than that it is JSON.
   | AnyValue
@@ -287,10 +288,10 @@ pub(pkg) fn shape_of[T: Decode](_type: fn(T) -> Unit) -> Shape {
 }
 
 /// Whether the shape is that of a sum type whose variants all hold nothing, so that a value is the
-/// name of its variant.
+/// name of its variant, or any name if it takes all others.
 pub(pkg) fn is_a_name(shape: local Shape) -> Bool {
   match shape {
-    Variants(variants) => variants().all(fn(variant) variant.1.is_empty())
+    Variants(variants, _) => variants().all(fn(variant) variant.1.is_empty())
     _ => false
   }
 }
@@ -951,7 +952,7 @@ impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
     let (can_be_names, can_be_pairs) = match K.shape() {
       AnyText => (true, false)
       // The names of variants are pairs once a variant holds something, and were names before.
-      AnyValue | Variants(_) => (true, true)
+      AnyValue | Variants(_, _) => (true, true)
       _ => (false, true)
     }
 

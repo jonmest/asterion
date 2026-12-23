@@ -745,6 +745,8 @@ fn main() {
 
 A message is done only when the function returned for it. If the program ends before that, the message comes again. So nothing is lost, but a message can come twice, and the function has to be safe to repeat. A failure that the function lets go on ends `consume`, so `bill` sends what it cannot read to a topic of its own.
 
+A topic often has more kinds of messages than a program wants. End the type of the messages with `| Other as _`: it takes every kind that the type does not have, so that only broken messages are failures ([Other names](1-language.md#json)).
+
 The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. Programs with Kafka need `just runtime-kafka` once. `kafka.in_memory` is for tests. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.
 
 ## gRPC

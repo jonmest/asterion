@@ -141,6 +141,9 @@ const words = [
   ["if handle { handle { f() } {", "variable.other.asterion", "keyword.control.asterion"],
   ["resume(a.resume(1))", "keyword.control.asterion", "entity.name.function.call.asterion"],
   ["  as: u8, id as \"ID\": u8", "variable.other.asterion", "keyword.declaration.asterion"],
+  ["  | Other(String) as _ deriving (Decode)", "keyword.declaration.asterion"],
+  ["  | Other as _", "keyword.declaration.asterion"],
+  ["let as = as _b", "variable.other.asterion", "variable.other.asterion"],
   ['test "a" { let test = 1', "keyword.declaration.asterion", "variable.other.asterion"],
 ];
 for (const [line, ...scopes] of words) {

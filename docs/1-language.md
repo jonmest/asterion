@@ -773,6 +773,34 @@ json.encode_text(Role.Owner)   // "\"boss\""
 
 The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`, and `"UPPER_CASE"`. Settings, options of a command, rows of a database, and CSV use the same names, so `as "type"` is also `--type`. A type has one name for each field: what is read from a table and sent under other names is two types.
 
+Another program can send a kind that yours does not know, because it is newer, or because you only want some of them. `as _` at the end of the last variant takes every name that the others do not have:
+
+```ml
+import std/json with DecodeError
+
+type Event =
+  | Opened as "finding.opened" { id: u32 }
+  | Resolved as "finding.resolved" { id: u32 }
+  | Other(String) as _
+  deriving (Eq, Debug, Decode)
+
+fn told(event: Event) -> String {
+  match event {
+    Opened { id } => "opened ${id}"
+    Resolved { id } => "resolved ${id}"
+    Other(name) => "left out ${name}"
+  }
+}
+
+told(json.decode_text("{\"type\":\"finding.closed\",\"by\":\"Ada\"}")?)   // "left out finding.closed"
+let broken: Result[Event, DecodeError] = json.decode_text("{\"type\":\"finding.opened\"}")
+broken.is_err()   // true
+```
+
+So what is not for you differs from what is broken: a name that is known, without the fields that it needs, is still a failure. `Other as _` holds nothing, for a program that does not ask which name it was.
+
+A type whose other variants hold nothing can also be written again, if it keeps the name: `type Status = Open | Closed | Other(String) as _ deriving (Codec)`. A message with fields cannot, because only its name is kept, so such a type derives only `Decode`. Options of a command have no such variant: another word there is a mistake.
+
 JSON without a type of yours is a `Json`:
 
 ```ml

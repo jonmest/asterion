@@ -68,6 +68,10 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
                 "pub type A = B | C deriving (Codec)",
                 "pub type A as \"snake_case\" = B | C deriving (Codec)",
             ),
+            (
+                "pub type A = B | C(String) deriving (Decode)",
+                "pub type A = B | C(String) as _ deriving (Decode)",
+            ),
             ("pub type A = | B(i32)", "pub type A = | B(i32, i32)"),
             (
                 "pub type A = { a: i32 } deriving (Eq)",

@@ -212,6 +212,28 @@ impl Derivable {
         )
     }
 
+    /// The trait that reads what this one writes with the names for the outside, if it writes.
+    pub(in crate::derive) fn reading_half(self) -> Option<&'static str> {
+        let half = match self {
+            Self::Encode => Self::Decode,
+            Self::ToAttribute => Self::FromAttribute,
+            Self::ToPart => Self::FromColumn,
+            Self::Eq
+            | Self::Ord
+            | Self::Debug
+            | Self::Display
+            | Self::Decode
+            | Self::FromRow
+            | Self::FromColumn
+            | Self::Arguments
+            | Self::FromCsv
+            | Self::FromField
+            | Self::FromAttribute
+            | Self::Arbitrary => return None,
+        };
+        Some(half.name())
+    }
+
     /// Whether an `opaque` type names a function that checks what is read (MOD-21).
     pub(crate) fn is_checked(self) -> bool {
         matches!(self, Self::Decode | Self::FromAttribute | Self::FromColumn)

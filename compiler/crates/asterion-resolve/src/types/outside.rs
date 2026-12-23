@@ -3,8 +3,8 @@
 
 use asterion_diag::Report;
 use asterion_spec::SpecRule;
-use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
 use crate::derive;
@@ -143,12 +143,17 @@ impl Lowering<'_> {
     /// Reports what is wrong with `as` after the name of a type, and names for the outside that
     /// nothing uses.
     pub(crate) fn check_outside_of(&mut self, item: &ast::TypeDecl) {
-        let nodes = item.syntax().descendants();
-        let Some(first) = nodes.into_iter().find_map(ast::OutsideName::cast) else {
+        let is_name = |kind| matches!(kind, SyntaxKind::OutsideName | SyntaxKind::OtherNames);
+        let mut nodes = item.syntax().descendants();
+        let Some(first) = nodes.find(|node| is_name(node.kind())) else {
             return;
         };
-        let node = self.node(first.syntax().clone());
-        if item.outside().is_some() {
+        let node = self.node(first);
+        if let Some(outside) = item.outside() {
+            // The parser has reported that it is no text.
+            if outside.text().is_none() {
+                return;
+            }
             let has_names = item.fields().is_some() || item.variants().next().is_some();
             if !has_names {
                 let message = "`as` says how the names in a type are written outside, and this type \

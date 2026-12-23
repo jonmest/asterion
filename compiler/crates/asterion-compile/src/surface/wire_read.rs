@@ -315,10 +315,17 @@ impl<'text> Cursor<'text> {
         Some(fields)
     }
 
-    /// `| A | B { x: i32 } | C(i32)`
+    /// `| A | B { x: i32 } | C(i32)`, or with `| *` at the end for all other names
     fn variants(&mut self) -> Option<Vec<Variant>> {
         let mut variants = Vec::new();
         while self.eat("|") {
+            if self.eat("*") {
+                variants.push(Variant {
+                    name: String::new(),
+                    payload: Payload::OtherNames,
+                });
+                continue;
+            }
             let name = self.name()?;
             let payload = if self.eat("{") {
                 Payload::Labeled(self.fields('}')?)

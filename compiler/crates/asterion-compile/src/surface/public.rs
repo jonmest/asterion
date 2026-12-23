@@ -282,9 +282,8 @@ impl Writer<'_, '_> {
     fn parameters(&self, function: &FunctionSignature) -> Vec<String> {
         let parameters = function.parameters.iter().map(|parameter| {
             let name = self.view.project.text(parameter.name);
-            let default = parameter
-                .default
-                .map_or(String::new(), |default| self.default(default.value));
+            let default = parameter.default;
+            let default = default.map_or(String::new(), |default| self.default(default.value));
             format!("{name}: {}{default}", self.ty(parameter.ty))
         });
         parameters.collect()
@@ -358,14 +357,15 @@ impl Writer<'_, '_> {
             TypeDefinition::Sum(variants) => {
                 let variants = variants.iter().map(|variant| {
                     let name = named(variant.name, variant.outside);
-                    match &variant.payload {
+                    let written = match &variant.payload {
                         Payload::Nothing => name,
                         Payload::Positional(types) => format!("{name}({})", self.types(types)),
                         Payload::Labeled(fields) => {
                             let fields = fields.iter().map(field);
                             format!("{name} {{ {} }}", fields.collect::<Vec<_>>().join(", "))
                         }
-                    }
+                    };
+                    shapes::with_other_names(variant, written)
                 });
                 variants.collect::<Vec<_>>().join(" | ")
             }

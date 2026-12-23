@@ -26,6 +26,22 @@ fn names_for_the_outside_stay_beside_the_names_in_the_code() {
     );
 }
 
+// [TYP-80]
+#[test]
+fn all_other_names_stay_at_the_end_of_their_variant() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    let line = "type A = B | Other(String) as _ deriving (Decode)\n";
+    assert_eq!(
+        tidy("type A=B|Other( String )as   _   deriving(Decode)\n"),
+        line
+    );
+    assert_eq!(tidy(line), line);
+    assert_eq!(
+        tidy("type A = |B|Other  as\n_\n"),
+        "type A = B | Other as _\n"
+    );
+}
+
 // [GRM-05]
 #[test]
 fn the_first_bar_of_a_sum_type_depends_on_the_lines() {

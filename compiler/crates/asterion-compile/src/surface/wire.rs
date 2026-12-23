@@ -103,7 +103,7 @@ pub(crate) struct Declared {
 pub(crate) enum Shape {
     /// The fields, sorted by their names.
     Record(Vec<Field>),
-    /// The variants, sorted by their names.
+    /// The variants, sorted by their names, and then the one for all other names.
     Sum(Vec<Variant>),
     /// An alias, or what an `opaque` type wraps.
     Alias(Ty),
@@ -124,6 +124,7 @@ pub(crate) struct Checked {
 /// A variant of a sum type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Variant {
+    /// Its name, or nothing for the one that takes all other names.
     pub(crate) name: String,
     pub(crate) payload: Payload,
 }
@@ -134,6 +135,8 @@ pub(crate) enum Payload {
     Nothing,
     Labeled(Vec<Field>),
     Positional(Vec<Ty>),
+    /// It takes every name that the others do not have, and holds at most that name (TYP-80).
+    OtherNames,
 }
 
 impl Apis {
@@ -166,13 +169,22 @@ impl Ty {
 }
 
 impl Shape {
+    /// Whether it is such a type that takes all other names as well (TYP-80).
+    pub(crate) fn reads_every_text(&self) -> bool {
+        let Self::Sum(variants) = self else {
+            return false;
+        };
+        let mut payloads = variants.iter().map(|variant| &variant.payload);
+        self.has_only_names() && payloads.any(|payload| *payload == Payload::OtherNames)
+    }
+
     /// Whether it is a sum type whose variants all hold nothing, so that its JSON is text (TYP-26).
     pub(crate) fn has_only_names(&self) -> bool {
         let Self::Sum(variants) = self else {
             return false;
         };
         variants.iter().all(|variant| match &variant.payload {
-            Payload::Nothing => true,
+            Payload::Nothing | Payload::OtherNames => true,
             Payload::Labeled(fields) => fields.is_empty(),
             Payload::Positional(types) => types.is_empty(),
         })
@@ -274,11 +286,13 @@ impl Display for Shape {
 
 impl Display for Variant {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(&name(&self.name))?;
+        let name = name(&self.name);
         match &self.payload {
-            Payload::Nothing => Ok(()),
-            Payload::Labeled(fields) => write!(f, " {}", Fields(fields)),
-            Payload::Positional(types) => write!(f, "({})", list(types)),
+            Payload::Nothing => f.write_str(&name),
+            Payload::Labeled(fields) => write!(f, "{name} {}", Fields(fields)),
+            Payload::Positional(types) => write!(f, "{name}({})", list(types)),
+            // A name with this sign is in quotes.
+            Payload::OtherNames => f.write_str("*"),
         }
     }
 }
