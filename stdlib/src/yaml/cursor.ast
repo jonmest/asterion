@@ -15,6 +15,23 @@ pub(pkg) effect Cursor {
   fn anchor(name: String) -> Option[Json]
   fn remember(name: String, value: Json) -> Unit
   fn take(count: usize) -> Bool
+
+  /// Goes into a list, a map, or a value with an anchor, unless there are too many around it.
+  fn enter() -> Bool
+  fn leave() -> Unit
+}
+
+/// Reads with `body` what is one step deeper, so that a text cannot use up the stack.
+pub(pkg) fn deeper[T](
+  line: usize,
+  body: fn() -> T does (Cursor, Fail[DecodeError]),
+) -> T does Cursor, Fail[DecodeError] {
+  if !Cursor.enter() {
+    fail(line, 1, "the values are more than ${deepest()} deep")
+  }
+  let value = body()
+  Cursor.leave()
+  value
 }
 
 pub(pkg) fn fail[T](line: usize, column: usize, problem: String) -> T does Fail[DecodeError] {

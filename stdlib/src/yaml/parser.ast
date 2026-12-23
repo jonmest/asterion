@@ -2,7 +2,7 @@
 
 import std/json with Decode, DecodeError, Json
 import std/yaml/blocks with parse_root
-import std/yaml/cursor with Cursor, most_values
+import std/yaml/cursor with Cursor, deepest, most_values
 import std/yaml/lines with has_content, lines_of, marker_text
 
 /// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
@@ -50,6 +50,7 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
   let mut at: usize = 0
   let mut anchors: Map[String, Json] = Map.new()
   let mut budget: usize = most_values()
+  let mut depth: usize = 0
 
   handle parse_root(lines, final_newline) {
     Cursor.at() => resume(at)
@@ -73,6 +74,16 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
         budget -= count
         resume(true)
       }
+    }
+
+    Cursor.enter() => {
+      depth += 1
+      resume(depth <= deepest())
+    }
+
+    Cursor.leave() => {
+      depth -= 1
+      resume(())
     }
   }
 }
