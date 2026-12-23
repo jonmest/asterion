@@ -1,4 +1,3 @@
-import std/number with ParseError
 
 test "every type knows its ends" {
   assert(i8.smallest() == -128 && i8.largest() == 127)
@@ -10,7 +9,7 @@ test "every type knows its ends" {
   assert(u32.smallest() == 0 && u32.largest() == 4294967295)
   assert(u64.smallest() == 0 && u64.largest() == 18446744073709551615)
   assert(usize.smallest() == 0 && usize.largest() == 9007199254740991)
-  assert(i32.largest().checked_add(1) == None && i32.smallest().checked_sub(1) == None)
+  assert(i32.largest().try_add(1) == None && i32.smallest().try_sub(1) == None)
   assert(f64.largest().is_finite() && !(f64.largest() * 1.0000000000000002).is_finite())
   assert(f64.smallest() == -f64.largest())
 
@@ -21,59 +20,59 @@ test "every type knows its ends" {
 
 test "the number pi" {
   assert(f64.pi() == 3.141592653589793)
-  assert(f64.pi().round_to_f32() == f32.pi())
+  assert(f64.pi().to_f32() == f32.pi())
 }
 
 test "text with a number of decimal places" {
-  assert(2.5.with_places(2) == "2.50" && 2.0.with_places(0) == "2")
-  assert((2.0 / 3.0).with_places(2) == "0.67" && (1.0 / 3.0).with_places(1) == "0.3")
+  assert(2.5.to_fixed(2) == "2.50" && 2.0.to_fixed(0) == "2")
+  assert((2.0 / 3.0).to_fixed(2) == "0.67" && (1.0 / 3.0).to_fixed(1) == "0.3")
 
   // The digits that are shown are rounded, and the middle goes away from zero.
-  assert(1.005.with_places(2) == "1.01" && 0.125.with_places(2) == "0.13")
-  assert((-0.125).with_places(2) == "-0.13" && (-0.001).with_places(2) == "0.00")
-  assert(9.995.with_places(2) == "10.00" && 0.5.with_places(0) == "1")
-  assert(1.0e21.with_places(1) == "1000000000000000000000.0")
-  assert(1.23e22.with_places(0) == "12300000000000000000000")
-  assert(1.5e-7.with_places(8) == "0.00000015" && 1.5e-7.with_places(7) == "0.0000002")
-  assert((1.0 / 0.0).with_places(2) == "Infinity" && (-1.0 / 0.0).with_places(2) == "-Infinity")
-  assert((0.0 / 0.0).with_places(2) == "NaN")
+  assert(1.005.to_fixed(2) == "1.01" && 0.125.to_fixed(2) == "0.13")
+  assert((-0.125).to_fixed(2) == "-0.13" && (-0.001).to_fixed(2) == "0.00")
+  assert(9.995.to_fixed(2) == "10.00" && 0.5.to_fixed(0) == "1")
+  assert(1.0e21.to_fixed(1) == "1000000000000000000000.0")
+  assert(1.23e22.to_fixed(0) == "12300000000000000000000")
+  assert(1.5e-7.to_fixed(8) == "0.00000015" && 1.5e-7.to_fixed(7) == "0.0000002")
+  assert((1.0 / 0.0).to_fixed(2) == "Infinity" && (-1.0 / 0.0).to_fixed(2) == "-Infinity")
+  assert((0.0 / 0.0).to_fixed(2) == "NaN")
 
   let tenth: f32 = 0.1
-  assert(tenth.with_places(3) == "0.100")
-  assert("${(0.256 * 100.0).with_places(1)} %" == "25.6 %")
+  assert(tenth.to_fixed(3) == "0.100")
+  assert("${(0.256 * 100.0).to_fixed(1)} %" == "25.6 %")
 }
 
 test "hexadecimal digits" {
-  assert(255.to_hex() == "ff" && (-255).to_hex() == "-ff" && 0.to_hex() == "0")
-  assert(i8.smallest().to_hex() == "-80" && u8.largest().to_hex() == "ff")
-  assert(i16.smallest().to_hex() == "-8000" && u16.largest().to_hex() == "ffff")
-  assert(i32.smallest().to_hex() == "-80000000" && u32.largest().to_hex() == "ffffffff")
+  assert(255.to_base(16) == "ff" && (-255).to_base(16) == "-ff" && 0.to_base(16) == "0")
+  assert(i8.smallest().to_base(16) == "-80" && u8.largest().to_base(16) == "ff")
+  assert(i16.smallest().to_base(16) == "-8000" && u16.largest().to_base(16) == "ffff")
+  assert(i32.smallest().to_base(16) == "-80000000" && u32.largest().to_base(16) == "ffffffff")
   assert(
-    i64.smallest().to_hex() == "-8000000000000000" && u64.largest().to_hex() == "ffffffffffffffff",
+    i64.smallest().to_base(16) == "-8000000000000000" && u64.largest().to_base(16) == "ffffffffffffffff",
   )
-  assert(usize.largest().to_hex() == "1fffffffffffff")
+  assert(usize.largest().to_base(16) == "1fffffffffffff")
 }
 
 test "reading hexadecimal digits" {
-  assert(i32.parse_hex("ff") == Ok(255) && i32.parse_hex("-FF") == Ok(-255))
-  assert(i8.parse_hex("-80") == Ok(-128) && i8.parse_hex("80") == Err(ParseError.OutOfRange))
+  assert(i32.parse_base("ff", 16) == Ok(255) && i32.parse_base("-FF", 16) == Ok(-255))
+  assert(i8.parse_base("-80", 16) == Ok(-128) && i8.parse_base("80", 16) == Err(NumberError.OutOfRange))
 
-  assert(i16.parse_hex("7fff") == Ok(32767))
-  assert(i64.parse_hex("-8000000000000000") == Ok(i64.smallest()))
-  assert(i64.parse_hex("8000000000000000") == Err(ParseError.OutOfRange))
-  assert(i64.parse_hex("-8000000000000001") == Err(ParseError.OutOfRange))
+  assert(i16.parse_base("7fff", 16) == Ok(32767))
+  assert(i64.parse_base("-8000000000000000", 16) == Ok(i64.smallest()))
+  assert(i64.parse_base("8000000000000000", 16) == Err(NumberError.OutOfRange))
+  assert(i64.parse_base("-8000000000000001", 16) == Err(NumberError.OutOfRange))
 
-  assert(u8.parse_hex("0ff") == Ok(255) && u8.parse_hex("100") == Err(ParseError.OutOfRange))
+  assert(u8.parse_base("0ff", 16) == Ok(255) && u8.parse_base("100", 16) == Err(NumberError.OutOfRange))
 
-  assert(u16.parse_hex("10000") == Err(ParseError.OutOfRange))
-  assert(u32.parse_hex("-0") == Ok(0) && u32.parse_hex("-1") == Err(ParseError.OutOfRange))
+  assert(u16.parse_base("10000", 16) == Err(NumberError.OutOfRange))
+  assert(u32.parse_base("-0", 16) == Ok(0) && u32.parse_base("-1", 16) == Err(NumberError.OutOfRange))
 
-  assert(u64.parse_hex("ffffffffffffffff") == Ok(u64.largest()))
-  assert(u64.parse_hex("10000000000000000") == Err(ParseError.OutOfRange))
-  assert(usize.parse_hex("1fffffffffffff") == Ok(usize.largest()))
-  assert(usize.parse_hex("20000000000000") == Err(ParseError.OutOfRange))
+  assert(u64.parse_base("ffffffffffffffff", 16) == Ok(u64.largest()))
+  assert(u64.parse_base("10000000000000000", 16) == Err(NumberError.OutOfRange))
+  assert(usize.parse_base("1fffffffffffff", 16) == Ok(usize.largest()))
+  assert(usize.parse_base("20000000000000", 16) == Err(NumberError.OutOfRange))
 
   for text in ["", "-", "0xff", "g", " f", "f f", "--1", "+1"] {
-    assert(i32.parse_hex(text) == Err(ParseError.NotANumber))
+    assert(i32.parse_base(text, 16) == Err(NumberError.NotANumber))
   }
 }

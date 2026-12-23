@@ -1,7 +1,7 @@
 fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
   let mut sum = N.zero()
   for number in numbers {
-    match sum.checked_add(number) {
+    match sum.try_add(number) {
       Some(more) => sum = more
       None => return None
     }
@@ -36,13 +36,13 @@ test "a result that does not fit is None with a sign" {
   for one in edges(0i32) {
     for other in edges(0i32) {
       let (a, b) = (to_i64(one), to_i64(other))
-      assert(one.checked_add(other) == (a + b).try_to_i32())
-      assert(one.checked_sub(other) == (a - b).try_to_i32())
-      assert(one.checked_mul(other) == (a * b).try_to_i32())
+      assert(one.try_add(other) == (a + b).try_to_i32())
+      assert(one.try_sub(other) == (a - b).try_to_i32())
+      assert(one.try_mul(other) == (a * b).try_to_i32())
       let quotient = if b == 0 { None } else { (a / b).try_to_i32() }
-      assert(one.checked_div(other) == quotient)
+      assert(one.try_div(other) == quotient)
       let rest = if b == 0 { None } else { (a % b).try_to_i32() }
-      assert(one.checked_rem(other) == rest)
+      assert(one.try_rem(other) == rest)
     }
   }
 }
@@ -52,11 +52,11 @@ test "a result that does not fit is None without a sign" {
   for one in edges(0u32) {
     for other in edges(0u32) {
       let (a, b) = (to_i64(one), to_i64(other))
-      assert(one.checked_add(other) == (a + b).try_to_u32())
-      assert(one.checked_sub(other) == (a - b).try_to_u32())
+      assert(one.try_add(other) == (a + b).try_to_u32())
+      assert(one.try_sub(other) == (a - b).try_to_u32())
       let product = if b != 0 && a > 4294967295 / b { None } else { (a * b).try_to_u32() }
-      assert(one.checked_mul(other) == product)
-      assert(one.checked_div(other) == if b == 0 { None } else { (a / b).try_to_u32() })
+      assert(one.try_mul(other) == product)
+      assert(one.try_div(other) == if b == 0 { None } else { (a / b).try_to_u32() })
     }
   }
 }
@@ -74,6 +74,6 @@ test "a result that does not fit is the end of the type" {
 
 test "powers" {
   assert(2.pow(10) == 1024 && 7.pow(0) == 1)
-  assert(2.checked_pow(30) == Some(1073741824) && 2.checked_pow(31) == None)
-  assert(2u32.checked_pow(31) == Some(2147483648) && 2u32.checked_pow(32) == None)
+  assert(2.try_pow(30) == Some(1073741824) && 2.try_pow(31) == None)
+  assert(2u32.try_pow(31) == Some(2147483648) && 2u32.try_pow(32) == None)
 }

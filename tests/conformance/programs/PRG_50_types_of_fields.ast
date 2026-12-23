@@ -3,7 +3,7 @@
 import std/clock with Duration, Time
 import std/csv with CsvError
 import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/uuid with Uuid
 
 type Line = {

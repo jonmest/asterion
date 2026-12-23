@@ -4,7 +4,7 @@ import std/clock with Clock, Duration, Time
 import std/console with StandardError
 import std/date with Date
 import std/debug with DebugParts
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/http/url with Url
 import std/json with Json
 import std/log with Field, Log, Shape

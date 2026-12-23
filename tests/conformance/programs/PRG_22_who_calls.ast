@@ -34,7 +34,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
       resume(Err(NoteProblem { reason: "a note needs a title" }))
     } else {
       total = total + 1
-      resume(Ok(total.try_to_i32().unwrap_or(0)))
+      resume(Ok(total.to_i32()))
     }
     Notes.count() => resume(total)
   }

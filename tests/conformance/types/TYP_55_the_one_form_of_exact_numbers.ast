@@ -1,5 +1,4 @@
-import std/decimal with Decimal
-import std/number with ParseError
+import std/core/decimal with Decimal
 
 fn exact(text: String) -> Decimal {
   match Decimal.parse(text) {
@@ -9,30 +8,30 @@ fn exact(text: String) -> Decimal {
 }
 
 test "zeros at the end are not kept" {
-  assert(exact("1.50") == exact("1.5") && exact("1.50").decimal_places() == 1)
-  assert(exact("3.00").decimal_places() == 0 && exact("0.125").decimal_places() == 3)
-  assert((exact("0.5") + exact("0.5")).decimal_places() == 0)
-  assert((exact("2.5") * exact("4")).decimal_places() == 0)
+  assert(exact("1.50") == exact("1.5") && exact("1.50").places() == 1)
+  assert(exact("3.00").places() == 0 && exact("0.125").places() == 3)
+  assert((exact("0.5") + exact("0.5")).places() == 0)
+  assert((exact("2.5") * exact("4")).places() == 0)
   assert(exact("-0.00") == Decimal.zero() && exact("007") == exact("7"))
 }
 
 test "the text is the shortest one" {
   assert("${exact("1.50")}" == "1.5" && "${exact("-0.050")}" == "-0.05")
   assert("${exact("100")}" == "100" && "${Decimal.zero()}" == "0" && "${exact("-0")}" == "0")
-  assert("${Decimal.from(-12)}" == "-12" && Decimal.from(7) == exact("7"))
-  assert("${Decimal.from(-9_223_372_036_854_775_808)}" == "-9223372036854775808")
+  assert("${Decimal.new(-12)}" == "-12" && Decimal.new(7) == exact("7"))
+  assert("${Decimal.new(-9_223_372_036_854_775_808)}" == "-9223372036854775808")
 }
 
 test "text with a number of decimal places" {
-  assert(exact("1.5").with_places(2) == "1.50")
-  assert(exact("12").with_places(2) == "12.00")
-  assert(exact("-0.5").with_places(3) == "-0.500")
-  assert(Decimal.zero().with_places(0) == "0")
-  assert(exact("1.505").with_places(2) == "1.51")
+  assert(exact("1.5").to_fixed(2) == "1.50")
+  assert(exact("12").to_fixed(2) == "12.00")
+  assert(exact("-0.5").to_fixed(3) == "-0.500")
+  assert(Decimal.zero().to_fixed(0) == "0")
+  assert(exact("1.505").to_fixed(2) == "1.51")
 }
 
 fn is_number(text: String) -> Bool {
-  Decimal.parse(text) != Err(ParseError.NotANumber)
+  Decimal.parse(text) != Err(NumberError.NotANumber)
 }
 
 test "everything else is not a number" {

@@ -2,18 +2,18 @@ test "checked functions give `None` if the result does not fit" {
   let large = 2147483647
   let byte: u8 = 200
   let small: i64 = -9223372036854775808
-  assert(large.checked_add(1) == None && large.checked_add(-1) == Some(2147483646))
-  assert(byte.checked_sub(201) == None && byte.checked_sub(200) == Some(0))
-  assert(byte.checked_mul(2) == None && byte.checked_mul(1) == Some(200))
+  assert(large.try_add(1) == None && large.try_add(-1) == Some(2147483646))
+  assert(byte.try_sub(201) == None && byte.try_sub(200) == Some(0))
+  assert(byte.try_mul(2) == None && byte.try_mul(1) == Some(200))
 
   assert(
-    small.checked_sub(1) == None && small.checked_mul(-1) == None && small.checked_neg() == None,
+    small.try_sub(1) == None && small.try_mul(-1) == None && small.checked_neg() == None,
   )
 
   assert(large.checked_neg() == Some(-2147483647))
 
   let size: usize = 9007199254740991
-  assert(size.checked_add(1) == None && size.checked_mul(9007199254740991) == None)
+  assert(size.try_add(1) == None && size.try_mul(9007199254740991) == None)
 }
 
 test "saturating functions stop at the smallest and the largest number" {
@@ -53,12 +53,12 @@ test "checked division gives `None` for zero, and if the result does not fit" {
   let byte: u8 = 200
   let long: i64 = -9223372036854775808
   let size: usize = 7
-  assert(7.checked_div(0) == None && 7.checked_div(2) == Some(3) && (-7).checked_div(2) == Some(-3))
-  assert(small.checked_div(-1) == None && small.checked_div(1) == Some(-128))
-  assert(long.checked_div(-1) == None && long.checked_div(0) == None)
-  assert(byte.checked_div(0) == None && byte.checked_div(7) == Some(28))
-  assert(size.checked_div(0) == None && size.checked_div(2) == Some(3))
-  assert(7.checked_rem(0) == None && 7.checked_rem(2) == Some(1) && (-7).checked_rem(2) == Some(-1))
-  assert(small.checked_rem(-1) == Some(0) && long.checked_rem(-1) == Some(0))
-  assert(byte.checked_rem(0) == None && byte.checked_rem(7) == Some(4))
+  assert(7.try_div(0) == None && 7.try_div(2) == Some(3) && (-7).try_div(2) == Some(-3))
+  assert(small.try_div(-1) == None && small.try_div(1) == Some(-128))
+  assert(long.try_div(-1) == None && long.try_div(0) == None)
+  assert(byte.try_div(0) == None && byte.try_div(7) == Some(28))
+  assert(size.try_div(0) == None && size.try_div(2) == Some(3))
+  assert(7.try_rem(0) == None && 7.try_rem(2) == Some(1) && (-7).try_rem(2) == Some(-1))
+  assert(small.try_rem(-1) == Some(0) && long.try_rem(-1) == Some(0))
+  assert(byte.try_rem(0) == None && byte.try_rem(7) == Some(4))
 }

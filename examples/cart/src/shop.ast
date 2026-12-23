@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/http with Http, Request, Response
 import std/remote
 

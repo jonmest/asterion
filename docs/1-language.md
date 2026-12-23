@@ -245,19 +245,19 @@ i32.parse("12")?   // 12
 7 / 2   // 3
 3.max(4)   // 4
 2.pow(10)   // 1024
-2.5.with_places(2)   // "2.50"
+2.5.to_fixed(2)   // "2.50"
 ```
 
-`to_` converts if every value fits, and `try_to_` gives an `Option` if one may not. A result that does not fit and a division by zero stop the program. With numbers from outside, use `checked_add`, `checked_div`, and the [others that cannot stop it](5-safe.md).
+`to_` converts if every value fits, and `try_to_` gives an `Option` if one may not. A result that does not fit and a division by zero stop the program. With numbers from outside, use `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
 
 Money is a `Decimal`, which is exact. The compiler checks a number that is written in the program:
 
 ```ml
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 decimal"0.1" + decimal"0.2" == decimal"0.3"   // true
-Decimal.parse("84.50")?.divided(Decimal.from(4), 2)   // Some(21.13)
-decimal"1.5".with_places(2)   // "1.50"
+Decimal.parse("84.50")?.divide(Decimal.new(4), 2)   // Some(21.13)
+decimal"1.5".to_fixed(2)   // "1.50"
 ```
 
 ### Arrays, Maps, and Ranges

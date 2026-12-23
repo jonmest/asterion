@@ -92,7 +92,7 @@ fn first_positive(numbers: List[i32]) -> i32 = match numbers {
   [] => 0
 }
 
-fn pushed(items: Array[i32]) -> Array[i32] = items.push(items.len().try_to_i32().unwrap_or(0))
+fn pushed(items: Array[i32]) -> Array[i32] = items.push(items.len().to_i32())
 
 test "a body with `=` is a block with one expression" {
   assert(first_positive([-1, 0, 4, 5]) == 4 && first_positive([]) == 0)

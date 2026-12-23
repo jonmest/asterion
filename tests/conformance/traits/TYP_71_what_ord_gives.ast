@@ -43,8 +43,8 @@ test "a value stays between two others" {
   assert(12.clamp(0, 10) == 10 && (-1).clamp(0, 10) == 0 && 5.clamp(0, 10) == 5)
   assert(Level.High.clamp(Low, Middle) == Middle)
   assert(1.5.clamp(2.0, 3.0) == 2.0)
-  assert(3.checked_clamp(1, 2) == Some(2))
-  assert(3.checked_clamp(2, 1) == None)
+  assert(3.try_clamp(1, 2) == Some(2))
+  assert(3.try_clamp(2, 1) == None)
 }
 
 test "a missing value comes first" {

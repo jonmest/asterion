@@ -1,7 +1,7 @@
 import std/testing with assert_panics
 
 test "existing checked functions work on a value and on a type" {
-  assert(3.checked_add(4) == Some(7) && i32.checked_add(3, 4) == Some(7))
+  assert(3.try_add(4) == Some(7) && i32.try_add(3, 4) == Some(7))
   assert(3.max(4) == 4 && i32.max(3, 4) == 4)
 }
 
@@ -25,20 +25,20 @@ test "i32 max, min, clamp, abs, and signum" {
   assert(i32.signum(largest) == 1 && smallest.signum() == -1)
 }
 
-test "i32 pow and checked_pow" {
+test "i32 pow and try_pow" {
   let two: i32 = 2
   let minus_two: i32 = -2
   let zero: i32 = 0
   assert(two.pow(0) == 1 && two.pow(1) == 2 && two.pow(10) == 1024)
   assert(minus_two.pow(3) == -8 && minus_two.pow(4) == 16 && zero.pow(0) == 1)
   assert(two.pow(30) == 1073741824 && minus_two.pow(31) == -2147483648)
-  assert(two.checked_pow(0) == Some(1) && two.checked_pow(1) == Some(2))
-  assert(two.checked_pow(10) == Some(1024) && i32.checked_pow(-2, 3) == Some(-8))
-  assert(minus_two.checked_pow(4) == Some(16) && i32.checked_pow(2, 30) == Some(1073741824))
-  assert(i32.checked_pow(2147483647, 2) == None)
-  assert(i32.checked_pow(-2147483648, 2) == None)
-  assert(i32.checked_pow(-2147483648, 1) == Some(-2147483648))
-  assert(i32.checked_pow(-2147483648, 0) == Some(1))
+  assert(two.try_pow(0) == Some(1) && two.try_pow(1) == Some(2))
+  assert(two.try_pow(10) == Some(1024) && i32.try_pow(-2, 3) == Some(-8))
+  assert(minus_two.try_pow(4) == Some(16) && i32.try_pow(2, 30) == Some(1073741824))
+  assert(i32.try_pow(2147483647, 2) == None)
+  assert(i32.try_pow(-2147483648, 2) == None)
+  assert(i32.try_pow(-2147483648, 1) == Some(-2147483648))
+  assert(i32.try_pow(-2147483648, 0) == Some(1))
 }
 
 test "i32 overflow and clamp edges panic with what the rule says" {
@@ -79,8 +79,8 @@ test "i64 functions at the edges" {
   assert(smallest.signum() == -1)
   assert(two.pow(62) == 4611686018427387904 && two.pow(1) == 2 && two.pow(0) == 1)
   assert(minus_two.pow(63) == smallest && i64.pow(2, 62) == 4611686018427387904)
-  assert(two.checked_pow(62) == Some(4611686018427387904) && two.checked_pow(63) == None)
-  assert(minus_two.checked_pow(63) == Some(smallest) && minus_two.checked_pow(0) == Some(1))
+  assert(two.try_pow(62) == Some(4611686018427387904) && two.try_pow(63) == None)
+  assert(minus_two.try_pow(63) == Some(smallest) && minus_two.try_pow(0) == Some(1))
 
   let abs_message = assert_panics { smallest.abs() }
   assert(abs_message.contains("the result does not fit `i64`"))
@@ -108,8 +108,8 @@ test "u8 functions at the edges" {
   assert(5.clamp(5, 5) == 5 && 0.clamp(5, 5) == 5 && 255.clamp(5, 5) == 5)
   assert(two.pow(0) == 1 && two.pow(1) == 2 && two.pow(7) == 128)
   assert(three.pow(5) == 243 && largest.pow(1) == 255 && u8.pow(2, 7) == 128)
-  assert(two.checked_pow(7) == Some(128) && two.checked_pow(8) == None)
-  assert(largest.checked_pow(1) == Some(255) && u8.checked_pow(3, 5) == Some(243))
+  assert(two.try_pow(7) == Some(128) && two.try_pow(8) == None)
+  assert(largest.try_pow(1) == Some(255) && u8.try_pow(3, 5) == Some(243))
 
   let pow_message = assert_panics { two.pow(8) }
   assert(pow_message.contains("the result does not fit `u8`"))
@@ -133,8 +133,8 @@ test "usize functions at the edges" {
   assert(zero.clamp(5, 5) == 5 && largest.clamp(5, 5) == 5)
   assert(two.pow(0) == 1 && two.pow(1) == 2 && two.pow(52) == 4503599627370496)
   assert(largest.pow(1) == largest && usize.pow(3, 5) == 243)
-  assert(two.checked_pow(52) == Some(4503599627370496) && two.checked_pow(53) == None)
-  assert(largest.checked_pow(1) == Some(largest) && usize.checked_pow(3, 5) == Some(243))
+  assert(two.try_pow(52) == Some(4503599627370496) && two.try_pow(53) == None)
+  assert(largest.try_pow(1) == Some(largest) && usize.try_pow(3, 5) == Some(243))
 
   let pow_message = assert_panics { two.pow(53) }
   assert(pow_message.contains("the result does not fit `usize`"))
@@ -156,15 +156,15 @@ test "every integer type has the functions" {
   assert(i8.clamp(1, 0, 2) == 1 && i8.abs(-1) == 1 && i8.signum(big) == 1)
 
   let two8: i8 = 2
-  assert(two8.pow(6) == 64 && two8.checked_pow(7) == None)
+  assert(two8.pow(6) == 64 && two8.try_pow(7) == None)
   assert(mid.max(high16) == high16 && i16.min(mid, high16) == mid)
   assert(i16.clamp(3, 0, 2) == 2 && i16.abs(-3) == 3 && i16.signum(mid) == -1)
   assert(medium.max(1) == medium && u16.min(medium, 1) == 1)
   assert(u16.clamp(3, 0, 2) == 2 && u16.pow(3, 5) == 243)
   assert(wide.max(1) == wide && u32.clamp(3, 0, 2) == 2)
-  assert(u32.pow(2, 10) == 1024 && u32.checked_pow(2, 32) == None)
+  assert(u32.pow(2, 10) == 1024 && u32.try_pow(2, 32) == None)
   assert(long.max(1) == long && u64.clamp(3, 0, 2) == 2)
-  assert(u64.pow(2, 10) == 1024 && u64.checked_pow(2, 64) == None)
+  assert(u64.pow(2, 10) == 1024 && u64.try_pow(2, 64) == None)
 
   let mid_value: i16 = 5
   let byte_value: u8 = 5

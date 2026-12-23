@@ -2,7 +2,7 @@
 
 import std/clock with Duration, Time
 import std/date with Date
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/map with Map
 import std/property with Arbitrary, Choices, forall
 import std/set with Set
@@ -122,7 +122,7 @@ opaque type Even = { half: i32 } deriving (Eq, Debug)
 
 impl Arbitrary for Even {
   fn arbitrary() -> Even does Choices {
-    Even { half: Choices.choose(50).try_to_i32().unwrap_or(0) }
+    Even { half: Choices.choose(50).to_i32() }
   }
 }
 
@@ -178,7 +178,7 @@ test "values of the types of the library" {
   forall(fn(duration: Duration) { assert(duration.to_millis() >= 0) })
 
   forall(fn(value: Decimal) {
-    assert(value.decimal_places() <= 18 && value + value - value == value)
+    assert(value.places() <= 18 && value + value - value == value)
   })
 
   forall(fn(items: Set[i8]) { assert(items.len() == items.to_array().len()) })
