@@ -7,7 +7,7 @@ mod settings;
 mod taken;
 
 pub use opening::open;
-#[cfg(test)]
 pub(crate) use places::Pool;
 #[cfg(test)]
 pub(crate) use settings::{Care, Settings};
+pub(crate) use taken::{Taken, Task, UNLIMITED};

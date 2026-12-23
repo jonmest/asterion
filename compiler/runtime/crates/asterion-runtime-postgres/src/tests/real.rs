@@ -5,6 +5,7 @@
 mod database;
 mod listening;
 mod logins;
+mod migrations;
 mod network;
 mod rows;
 mod settings;

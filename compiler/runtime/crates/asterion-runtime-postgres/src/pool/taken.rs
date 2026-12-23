@@ -439,7 +439,7 @@ impl Line for Taken {
 
 /// Takes the limits away that the server has for a statement or a transaction. Which there are
 /// depends on its version.
-const UNLIMITED: &str = "select pg_catalog.set_config(name, '0', true) \
+pub(crate) const UNLIMITED: &str = "select pg_catalog.set_config(name, '0', true) \
     from pg_catalog.pg_settings where name in ('statement_timeout', 'transaction_timeout', \
     'idle_in_transaction_session_timeout')";
 

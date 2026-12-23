@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_database::{
-    Added, Answer, Database, Isolation, Problem, Rows, Session, Statement, Transaction, Usage,
-    Wait, Waiters, Waiting,
+    Added, Answer, Database, Isolation, Migration, Problem, Rows, Session, Statement, Transaction,
+    Usage, Wait, Waiters, Waiting,
 };
 use asterion_runtime_io::reactor;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
@@ -19,6 +19,7 @@ use super::settings::Settings;
 use super::taken::Taken;
 use crate::connection::{After, Connection, Memory};
 use crate::login::{self, Unopened};
+use crate::migrations;
 use crate::problems;
 
 /// How long to wait at first before trying to open a connection again, and at most.
@@ -130,6 +131,19 @@ impl Pool {
             Arc::clone(self),
             Some(place),
             began.elapsed(),
+        ))
+    }
+
+    /// A connection beside those that the program may have, which is closed after its use.
+    pub(crate) async fn extra(self: &Arc<Pool>) -> Result<Taken, Problem> {
+        let until = Instant::now() + self.settings.wait;
+        let mut connection = self.opened(until).await?;
+        connection.after = After::Spent;
+        Ok(Taken::new(
+            connection,
+            Arc::clone(self),
+            None,
+            Duration::ZERO,
         ))
     }
 
@@ -316,6 +330,10 @@ impl Database for Pool {
 
     fn copy_rows(self: Arc<Self>, added: Added) -> Waiting<()> {
         Box::pin(async move { self.take().await?.copy_alone(&added).await })
+    }
+
+    fn migrate(self: Arc<Self>, all: Vec<Migration>, within: Duration) -> Waiting<()> {
+        Box::pin(async move { migrations::apply(&self, &all, within).await })
     }
 
     fn usage(&self) -> Option<Usage> {

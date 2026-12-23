@@ -1402,10 +1402,15 @@ Each effect is in the module of the standard library with its name, such as `std
   | `pgbouncer`, `supa`, `workaround`, `uselibpqcompat` | Nothing: hosts add them for other clients |
 
   Every other parameter, and a wrong value of one of these, fails with `BadValue`, which names the parameter and never its value, and says what to write instead if there is something. A password writes `@`, `/`, and `%` as `%40`, `%2F`, and `%25`. If one has not, the failure says so and repeats nothing of the address. A login that fails, and a server that cannot be reached, are told with the host and the port.
-- **[PRG-129]** **Many rows and notifications of Postgres:** The runtime library has these for `std/postgres`, which has no functions for them yet.
+- **[PRG-129]** **Many rows, notifications, and migrations of Postgres:** The runtime library has these for `std/postgres`, which has no functions for them yet.
   - **Rows in parts:** The rows of a statement come about 1 MiB at a time, all as they were at its start, in a transaction, in which other statements can run between two parts. `limit` is for each part. Whoever does not want the other rows ends the statement, and its connection can be used again.
   - **Many rows for a table** are added all or none, with `copy`, or with `insert` where the server takes no `copy`: a table with rules for the rows that a user can see, one with rewriting rules, and a view. Adding needs no right to read the table. A failure names the row, as in `in row 2 of 10000`.
   - **Notifications** come through a connection of their own, and a new one after it was lost. The program is told to look for itself at first, after each new connection, when more than 1000 texts wait that it did not take, and once a minute. Behind a pooler, where none would arrive, listening fails at once.
+  - **Migrations** are applied one after the other, also when several programs start together. Each is a transaction of its own, so one that fails leaves nothing, and those before it stay. The failure names the migration and the statement.
+    - A statement waits two seconds for a lock, because others wait behind it. Then the migration is taken back and tried again, until its time is over.
+    - With `-- no transaction` in its first line, the statements run one by one without a transaction, as `create index concurrently` needs. If an index is not whole after them, that is a failure.
+    - A statement that ends a transaction, such as `commit`, is refused.
+    - The database may have more migrations than the program, after all of those that the program has, so that an older version can start again. One that was changed, or is at another place, is a failure. How lines end does not count.
 - **[PRG-31]** **Kafka:** `std/kafka` has the application effect `Messages`, which code that sends and reads messages performs, and the system effect `Kafka`, with which `connect` handles it:
   ```ml
   type Placed = { id: i64, customer: String } deriving (Codec)
