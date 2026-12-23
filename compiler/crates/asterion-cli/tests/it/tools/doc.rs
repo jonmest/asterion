@@ -62,7 +62,11 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
         "money/all\n\npub opaque type Cents\n\nAn amount in cents.\n\nTraits: Eq, Debug\n";
     assert_eq!(cents.output, expected);
     let module = doc(&folder, &["std/system/uuid"]);
-    assert!(module.output.starts_with("std/system/uuid\n"), "{}", module.output);
+    assert!(
+        module.output.starts_with("std/system/uuid\n"),
+        "{}",
+        module.output
+    );
     let operation = doc(&folder, &["Files.move"]).output;
     assert!(
         operation.contains("fn move(from: String, to: String) -> Unit"),

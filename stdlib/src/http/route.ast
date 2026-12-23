@@ -9,9 +9,9 @@
 /// app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it
 /// that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`.
 
-import std/system/files as folders with Files
 import std/http with HttpParts, Method, Refusal, Request, Response, Route, Step
 import std/http/static
+import std/system/files as folders with Files
 
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
 /// each other failure an answer with status 500, whose text goes to the people who run the server.

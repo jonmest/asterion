@@ -1,9 +1,9 @@
 /// Types whose values can be made up, for `testing.forall`: the trait `Arbitrary` of `std/testing`.
 
-import std/time with Date, Duration, Time
 import std/core/decimal with Decimal
 import std/map with Map
 import std/set with Set
+import std/time with Date, Duration, Time
 
 /// The numbers that a value is made of.
 pub(pkg) effect Choices {

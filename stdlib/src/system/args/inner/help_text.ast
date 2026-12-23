@@ -38,7 +38,10 @@ pub(pkg) fn help(program: Program, level: Level, is_long: Bool) -> String {
 
   if version.is_some() {
     let has_v = options.any(fn(option) option.letter == Some('V'))
-    rows = rows.push(("${if has_v { "    " } else { "-V, " }}--version", "Shows the version."))
+    rows = rows.push((
+      "${if has_v { "    " } else { "-V, " }}--version",
+      "Shows the version.",
+    ))
   }
 
   if completes {
@@ -47,7 +50,11 @@ pub(pkg) fn help(program: Program, level: Level, is_long: Bool) -> String {
   }
 
   let parts = [
-    if is_long { level.about.trim() } else { first_paragraph(level.about) },
+    if is_long {
+      level.about.trim()
+    } else {
+      first_paragraph(level.about)
+    },
     usage,
     section(
       "Commands",
@@ -80,7 +87,8 @@ fn form(argument: Argument) -> String {
 fn about_with_sources(argument: Argument) -> String {
   let default = argument.default.map(fn(text) "[default: ${text}]")
   let variable = argument.variable.map(fn(name) "[variable: ${name}]")
-  let parts = [first_paragraph(argument.about)].concat(default.to_array()).concat(variable.to_array())
+  let parts =
+    [first_paragraph(argument.about)].concat(default.to_array()).concat(variable.to_array())
   parts.filter(fn(part) !part.is_empty()).join(" ")
 }
 
@@ -90,15 +98,22 @@ let widest: usize = 100
 /// Rows of two columns under a title, or nothing without rows.
 fn section(title: String, rows: Array[(String, String)]) -> String {
   if rows.is_empty() { return "" }
+
   let width = rows.map(fn(row) row.0.char_count()).max().unwrap_or(0)
 
   // The second column begins below a first one that is very long.
   let is_below = width > widest / 2
   let indent = if is_below { 10 } else { width + 4 }
+
   let lines = rows.map(fn(row) {
-    let first = if is_below { "  ${row.0}\n${" ".repeat(indent)}" } else { "  ${row.0.pad_end(width, ' ')}  " }
+    let first = if is_below {
+      "  ${row.0}\n${" ".repeat(indent)}"
+    } else {
+      "  ${row.0.pad_end(width, ' ')}  "
+    }
     "${first}${wrapped(row.1, indent)}".trim_end()
   })
+
   "${title}:\n${lines.join("\n")}"
 }
 
@@ -107,6 +122,7 @@ fn wrapped(text: String, indent: usize) -> String {
   let most = widest - indent
   let mut lines: Array[String] = []
   let mut line = ""
+
   for word in text.split(" ") {
     if line.is_empty() {
       line = word
@@ -117,5 +133,6 @@ fn wrapped(text: String, indent: usize) -> String {
       line = word
     }
   }
+
   lines.push(line).join("\n${" ".repeat(indent)}")
 }

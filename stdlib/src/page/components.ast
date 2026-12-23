@@ -30,8 +30,8 @@ import std/json with Decode, Encode, Json
 import std/page with Page
 import std/page/intent with Intent, Kind, Ready
 import std/page/parts with Changes, Event, Parts, State
-import std/system/random with Random
 import std/remote with Problem
+import std/system/random with Random
 import std/time with Clock
 
 /// What a component can do while it is drawn: say what is on the page, keep state, and load data.

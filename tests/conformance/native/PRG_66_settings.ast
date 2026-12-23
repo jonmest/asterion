@@ -1,12 +1,12 @@
 //! Filling a record from default values, files, environment variables, and the command line.
 
 import std/core/decimal with Decimal
-import std/system/env
-import std/system/files with FileError
-import std/system/settings with Settings, SettingsError
 import std/json with Decode, DecodeError, Json
 import std/map with Map
 import std/secret with Secret
+import std/system/env
+import std/system/files with FileError
+import std/system/settings with Settings, SettingsError
 import std/time with Date
 import std/yaml
 
@@ -62,6 +62,7 @@ test "environment variables and the command line come after a file" {
     let config = config.expect("no problem")
     "${config.host} ${config.port} ${config.is_open} ${config.password.reveal()}"
   }
+
   assert(text == "from-cli 9090 true hunter2")
 }
 
@@ -134,6 +135,7 @@ test "each kind of field is read from the command line" {
     "--tags=[a, b]",
     "--limits={ada: 1}",
   ]
+
   let found: Result[Kinds, SettingsError] = env.in_memory(args:) {
     settings.new().args().read()
   }
@@ -240,7 +242,12 @@ test "names in a variant" {
 }
 
 test "all problems at once, each with where it came from, and no secret in any" {
-  let vars = [("APP_IS_OPEN", "maybe"), ("APP_PASSWORD", "hunter2"), ("APP_PORT", "many")]
+  let vars = [
+    ("APP_IS_OPEN", "maybe"),
+    ("APP_PASSWORD", "hunter2"),
+    ("APP_PORT", "many"),
+  ]
+
   let text = env.in_memory(vars:, args: ["--prot", "7", "stray", "--ratio=x", "--host"]) {
     said(
       base()

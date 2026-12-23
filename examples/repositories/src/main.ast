@@ -11,7 +11,11 @@ type Repository = { branch: String, changed: usize, last: String } deriving (Eq,
 /// What `git` writes for some arguments in a folder. Without `--no-optional-locks` it could be in
 /// the way of a `git` that somebody else runs there.
 fn git(folder: String, arguments: Array[String]) -> String does Processes, Fail[ProcessError] {
-  Processes.output(Command.new("git", ["--no-optional-locks"].concat(arguments), folder: Some(folder)))?
+  Processes.output(Command.new(
+    "git",
+    ["--no-optional-locks"].concat(arguments),
+    folder: Some(folder),
+  ))?
 }
 
 /// Asks `git` about the repository of a folder.

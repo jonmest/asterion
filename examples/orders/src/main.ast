@@ -10,10 +10,10 @@
 /// ```
 
 import std/async with Async
-import std/system/env with Env
 import std/http with Http, Request, Response
 import std/http/route
 import std/remote
+import std/system/env with Env
 
 import orders_api with Orders
 import stock_api with Stock

@@ -1477,8 +1477,8 @@ fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
 ```
 
 ## `std/core/console`
-What a program writes and reads: its standard output, its standard error, and its standard input.
-Every module knows `Console`, `print`, and `print_line` without an import.
+What a program writes and reads: its standard output, its standard error, and its standard
+input. Every module knows `Console`, `print`, and `print_line` without an import.
 
 ```ml
 // The words of the input, each once: `words < letter.txt | wc -l`
@@ -1493,8 +1493,8 @@ fn main() {
 ```
 
 ```ml
-/// The standard output, the standard error, and the standard input. In a test, `console.collected` of
-/// `std/system/console` has what was written.
+/// The standard output, the standard error, and the standard input. In a test, `console.collected`
+/// of `std/system/console` has what was written.
 ///
 /// Also known as `stdout`, `stderr`, `stdin`, `Terminal`.
 pub effect Console {
@@ -1505,15 +1505,16 @@ pub effect Console {
   fn write_bytes(bytes: Array[u8]) -> Unit
 
   /// Writes text to the standard error at once: what is about the work of a program and not its
-  /// result, such as a log or a number that goes up in one place, as `Console.write_error("\r40%")`.
+  /// result, such as a log or a number that goes up in one place, as
+  /// `Console.write_error("\r40%")`.
   fn write_error(text: String) -> Unit
 
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   /// also: readline, input, prompt
   fn read_line() -> Option[String]
 
-  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended. At
-  /// the end, the array is empty.
+  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended.
+  /// At the end, the array is empty.
   fn read_bytes(count: usize) -> Array[u8]
 
   /// The next line, which nobody sees while it is typed.
@@ -1542,8 +1543,7 @@ pub type Terminal = {
 /// How a text looks in a terminal.
 ///
 /// Also known as `Color`, `ansi`, `chalk`.
-pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
-  deriving (Eq, Debug)
+pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -1551,8 +1551,8 @@ pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
 /// Writes the text of a value for people, its `Display`, to the standard output.
 fn print[T: Display](value: local T) -> Unit does Console
 
-/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with only
-/// `Debug`, such as an array, write `print_line(items.debug())`.
+/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with
+/// only `Debug`, such as an array, write `print_line(items.debug())`.
 ///
 /// Also known as `println`, `printf`, `puts`, `writeln`.
 fn print_line[T: Display](value: local T) -> Unit does Console
@@ -1577,18 +1577,14 @@ fn input() -> Stream[Array[u8], Console]
 /// Also known as `stdout`.
 fn output[E]() -> Writer[(Console, E)]
 
-/// `text` with the signs that make a terminal show it in a style, and only `text` if the output leads
-/// elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
+/// `text` with the signs that make a terminal show it in a style, and only `text` if the output
+/// leads elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
 ///
 /// Also known as `colored`, `color`, `paint`.
-fn styled(
-  text: String,
-  style: TextStyle,
-  part: ConsolePart = Output,
-) -> String does Console
+fn styled(text: String, style: TextStyle, part: ConsolePart = Output) -> String does Console
 
-/// Asks a person, and gives the answer. The question goes to the standard error, so that the output has
-/// only the result. `None` if the input has ended.
+/// Asks a person, and gives the answer. The question goes to the standard error, so that the output
+/// has only the result. `None` if the input has ended.
 ///
 /// Also known as `prompt`, `confirm`, `question`.
 fn ask(question: String) -> Option[String] does Console
@@ -1873,7 +1869,7 @@ pub type KeyError =
 fn new_key() -> Key does Random
 
 /// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
-/// of `Files.save_text(path, text, private: true)`.
+/// of `Files.write_text(path, text, private: true)`.
 fn key_to_text(key: local Key) -> String
 
 /// The key in a text, such as one of `key_to_text` or of `openssl rand -base64 32`. Both forms of
@@ -10831,6 +10827,8 @@ fn main() -> ExitCode does Env, Console {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `Program`
 
 ```ml
@@ -10849,8 +10847,8 @@ fn completions(program: Program) -> Program
 /// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
 fn short(program: Program, field: String, letter: Char) -> Program
 
-/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant is
-/// written as on a command line: `default("color", "auto")`.
+/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant
+/// is written as on a command line: `default("color", "auto")`.
 fn default[V: Display](program: Program, field: String, value: V) -> Program
 
 /// The environment variable that a field is read from if the arguments do not have it.
@@ -10910,10 +10908,10 @@ fn parse[T: Arguments](
   variables: Array[(String, String)] = [],
 ) -> Result[T, Stop]
 
-/// Reads the arguments that the program was started with, and runs `body` with what they say. If they
-/// are wrong, it writes why to the standard error and gives the exit code 2, and for `--help` and
-/// `--version` it writes the text to the standard output and gives 0. `body` gives nothing, or an
-/// exit code.
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0. `body` gives nothing, or
+/// an exit code.
 ///
 /// Also known as `main`, `parse_args`.
 fn run[T: Arguments, R: ToExitCode, E](
@@ -10940,16 +10938,16 @@ test "a person is greeted" {
 ```
 
 ```ml
-/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8 are
-/// `U+FFFD` here.
+/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
+/// are `U+FFFD` here.
 pub type Written = { output: String, errors: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
 ```ml
 /// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
-/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this many
-/// and shows colors.
+/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this
+/// many and shows colors.
 ///
 /// Also known as `capture`, `capsys`.
 fn collected[T, E](
@@ -10991,8 +10989,9 @@ fn text(path: String) -> String
 /// Also known as `include_bytes`.
 fn bytes(path: String) -> Array[u8]
 
-/// All files in a folder and below it, each with its path from there and its bytes, in the order of the
-/// paths. Files and folders whose name begins with a dot are left out. Each call makes the array again.
+/// All files in a folder and below it, each with its path from there and its bytes, in the order of
+/// the paths. Files and folders whose name begins with a dot are left out. Each call makes the
+/// array again.
 ///
 /// The compiler puts the text of `bytes` in the place of the path. It has for each file its path, a
 /// zero, the number of its bytes, a zero, and the bytes.
@@ -11018,6 +11017,8 @@ test "the first argument is the name" {
   assert(greeting() == "Hello, Ada!")
 }
 ```
+
+Works only in native programs.
 
 ```ml
 /// Why a variable of the environment could not be read.
@@ -11055,8 +11056,8 @@ fn in_memory[T, E](
 ```
 
 ## `std/system/files`
-Files and folders. What needs the disk is called with the name of the effect, and what one does with
-an open file stands behind its dot. `std/system/paths` changes paths as text.
+Files and folders. What needs the disk is called with the name of the effect, and what one does
+with an open file stands behind its dot. `std/system/paths` changes paths as text.
 
 ```ml
 import std/system/files with Files, FileError
@@ -11077,15 +11078,17 @@ test "the words of all texts are counted" {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `File`
 
 ```ml
-/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the array
-/// is empty.
+/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+/// array is empty.
 fn read(file: local File, count: usize) -> Array[u8] does Files, Fail[FileError]
 
-/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is not
-/// UTF-8.
+/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is
+/// not UTF-8.
 ///
 /// Also known as `readline`, `gets`.
 fn read_line(file: local File) -> Option[String] does Files, Fail[FileError]
@@ -11142,8 +11145,9 @@ fn info(file: local File) -> FileInfo does Files, Fail[FileError]
 /// Also known as `fsync`, `flush`, `sync_all`.
 fn sync(file: local File) -> Unit does Files, Fail[FileError]
 
-/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it. It
-/// ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a block.
+/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
+/// block.
 ///
 /// Also known as `flock`.
 fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError]
@@ -11156,8 +11160,8 @@ fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError
 /// Lets go of the lock of this file.
 fn unlock(file: local File) -> Unit does Files, Fail[FileError]
 
-/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or closing
-/// it twice, is a panic.
+/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or
+/// closing it twice, is a panic.
 fn close(file: File) -> Unit does Files
 ```
 
@@ -11178,8 +11182,8 @@ pub effect Files {
   /// would wait for another program.
   fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
 
-  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then the
-  /// path is as before, and a file that is not kept leaves no trace. `files.write` does both.
+  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then
+  /// the path is as before, and a file that is not kept leaves no trace. `files.write` does both.
   fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
 
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
@@ -11192,14 +11196,22 @@ pub effect Files {
 
   /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
   /// also: pread
-  fn read_part_at(file: local OpenFile, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+  fn read_part_at(
+    file: local OpenFile,
+    position: u64,
+    count: usize,
+  ) -> Array[u8] does Fail[FileError]
 
   /// Writes all bytes.
   fn write_part(file: local OpenFile, bytes: Array[u8]) -> Unit does Fail[FileError]
 
   /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
   /// also: pwrite
-  fn write_part_at(file: local OpenFile, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+  fn write_part_at(
+    file: local OpenFile,
+    position: u64,
+    bytes: Array[u8],
+  ) -> Unit does Fail[FileError]
 
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn go_to(file: local OpenFile, position: u64) -> Unit does Fail[FileError]
@@ -11216,8 +11228,8 @@ pub effect Files {
   /// also: fsync, flush, sync_all
   fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
 
-  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
-  /// It ends with `unlock`, `close`, and the program, however that ends.
+  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice
+  /// it. It ends with `unlock`, `close`, and the program, however that ends.
   /// also: flock
   fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
 
@@ -11231,8 +11243,8 @@ pub effect Files {
   /// also: fstat, len, size
   fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
 
-  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the
-  /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
+  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the whole old
+  /// file or the whole new one. It gets the permissions of the old one, unless its mode is
   /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
 
@@ -11273,8 +11285,8 @@ pub effect Files {
   /// also: realpath, canonicalize, resolve
   fn real_path(path: String) -> String does Fail[FileError]
 
-  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
-  /// It keeps its permissions and its date. A link is moved itself.
+  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this
+  /// path. It keeps its permissions and its date. A link is moved itself.
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
 
@@ -11543,10 +11555,10 @@ pub type Place =
 ```
 
 ```ml
-/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes the
-/// operation fail with this problem. `check` can also note the use, or wait. Everything that it lets
-/// through reaches the files outside, on the disk or `in_memory`. What is done with an open file
-/// counts as a use of the path that it was opened with.
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
+/// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
+/// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
+/// file counts as a use of the path that it was opened with.
 ///
 /// Also known as `spy`, `mock`, `intercept`.
 fn checked[T, E](
@@ -11581,8 +11593,8 @@ fn copy_folder(
 ) -> Unit does Files, Fail[FileError]
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
-/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
-/// in them. A link counts if it leads to a file, and no folder is in the result.
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
+/// is in them. A link counts if it leads to a file, and no folder is in the result.
 ///
 /// Also known as `glob`, `search`.
 fn find(
@@ -11600,11 +11612,11 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 /// Also known as `read_dir`, `readdir`, `list_files`, `listdir`.
 fn list(folder: String) -> Array[String] does Files, Fail[FileError]
 
-/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
-/// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
-/// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
-/// that cannot be read: `walk_results` goes on.
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of
+/// `entries`. Links are in it and are not followed, so the walk always ends and stays in the
+/// folder. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with
+/// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
+/// when it comes to a folder that cannot be read: `walk_results` goes on.
 ///
 /// Also known as `walk_dir`, `list_recursive`, `rglob`.
 fn walk(
@@ -11613,8 +11625,9 @@ fn walk(
   depth: Option[usize] = None,
 ) -> Stream[FileEntry, (Files, Fail[FileError])]
 
-/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
-/// error, and then what is behind it. If `folder` itself cannot be read, its error is all there is.
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
+/// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
+/// is.
 ///
 /// Also known as `each`, `onerror`.
 fn walk_results(
@@ -11628,9 +11641,9 @@ fn walk_results(
 /// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task
-/// that waits for the next changes can be cancelled. Links are not followed, and what the program
-/// changes itself counts too.
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
+/// task that waits for the next changes can be cancelled. Links are not followed, and what the
+/// program changes itself counts too.
 ///
 /// Also known as `notify`, `on_change`.
 fn watch(
@@ -11639,13 +11652,13 @@ fn watch(
 ) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
 
 /// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
-/// text of each one, and their folders are there too. They behave as files on a disk do, except that
-/// permissions forbid nothing, that a file is open until `close`, and that nothing waits: a watch ends
-/// when nothing changed since the last look, and `lock` fails if another open file has the lock. Each change is one second later
-/// than the one before.
+/// text of each one, and their folders are there too. They behave as files on a disk do, except
+/// that permissions forbid nothing, that a file is open until `close`, and that nothing waits: a
+/// watch ends when nothing changed since the last look, and `lock` fails if another open file has
+/// the lock. Each change is one second later than the one before.
 ///
-/// What `body` does with a path of `failing`, or with something below it, fails with the problem that
-/// is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
+/// What `body` does with a path of `failing`, or with something below it, fails with the problem
+/// that is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
 ///
 /// Also known as `mock`, `fake`, `memfs`.
 fn in_memory[T, E](
@@ -11654,7 +11667,8 @@ fn in_memory[T, E](
   body: fn() -> T does (Files, E),
 ) -> T does E
 
-/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
+/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they
+/// lead.
 ///
 /// Also known as `abspath`.
 fn absolute(path: String) -> String does Files, Fail[FileError]
@@ -11663,11 +11677,11 @@ fn absolute(path: String) -> String does Files, Fail[FileError]
 /// program may not open.
 fn exists(path: String) -> Bool does Files, Fail[FileError]
 
-/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
-/// `None` if it leads out of the folder: from the root, with `..`, or through a link.
+/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an
+/// archive. `None` if it leads out of the folder: from the root, with `..`, or through a link.
 ///
-/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the text
-/// only.
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the
+/// text only.
 ///
 /// Also known as `safe_join`, `secure_join`.
 fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
@@ -11749,7 +11763,10 @@ fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 ///
 /// Also known as `chunks`, `read_chunks`.
-fn parts(path: String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]
+fn parts(
+  path: String,
+  size: usize = 65536,
+) -> Stream[Array[u8], (Files, Fail[FileError])]
 
 /// The whole content of a file.
 ///
@@ -11790,8 +11807,8 @@ fn write_text(
 ```
 
 ## `std/system/paths`
-Paths of files as text, with `/` between folders. Nothing here looks at the disk, so it works in a
-page as well.
+Paths of files as text, with `/` between folders. Nothing here looks at the disk, so it works in
+a page as well.
 
 A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
 character and two digits, which no name has, so such a path works as every other one. `shown` is
@@ -11898,8 +11915,8 @@ fn with_name(path: String, name: String) -> String
 ```
 
 ## `std/system/processes`
-Other programs: running them, reading what they write, and stopping them. No shell is between, so
-an argument reaches the program as it is, with its spaces, quotes, and `*`.
+Other programs: running them, reading what they write, and stopping them. No shell is between,
+so an argument reaches the program as it is, with its spaces, quotes, and `*`.
 
 ```ml
 import std/system/processes with Command, ProcessError, Processes
@@ -11914,14 +11931,17 @@ fn main() -> Unit does Processes, Fail[ProcessError] {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `Input`
 
 ```ml
-/// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`, or
-/// a path with a `/`. It starts in `folder`, or in that of this program, and gets the environment
-/// variables of this program and `variables`, or `only_these_variables`. With more than `most_bytes`
-/// in one of its outputs that are `Kept`, or after `within`, it is stopped, and that is a failure.
-/// `Command.new("git", ["status"], folder: Some("shop"), within: Some(duration"10s"))`
+/// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`,
+/// or a path with a `/`. It starts in `folder`, or in that of this program, and gets the
+/// environment variables of this program and `variables`, or `only_these_variables`. With more than
+/// `most_bytes` in one of its outputs that are `Kept`, or after `within`, it is stopped, and that
+/// is a failure. `Command.new("git", ["status"], folder: Some("shop"), within:
+/// Some(duration"10s"))`
 ///
 /// Also known as `exec`, `spawn`, `system`, `subprocess`.
 fn new(
@@ -11942,8 +11962,8 @@ fn new(
 
 ```ml
 /// `next`, which reads what `command` writes, as `command | next` in a shell. The system passes the
-/// bytes on, so none of them come through this program. `next` says what is done with the output and
-/// how long all of them may take.
+/// bytes on, so none of them come through this program. `next` says what is done with the output
+/// and how long all of them may take.
 ///
 /// Also known as `pipeline`, `chain`.
 fn pipe(command: Command, next: Command) -> Command
@@ -11972,8 +11992,9 @@ fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[Process
 /// Also known as `stderr`.
 fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
 
-/// The input of the program, after what its command has for it: `process.input().write_text("yes\n")?`.
-/// Writing waits while the program reads nothing. `end_input` ends it.
+/// The input of the program, after what its command has for it:
+/// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.
+/// `end_input` ends it.
 ///
 /// Also known as `stdin`.
 fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)]
@@ -12035,8 +12056,8 @@ pub type Exit =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of the
-/// last one that failed, and `errors` has what all of them wrote there.
+/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of
+/// the last one that failed, and `errors` has what all of them wrote there.
 pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -12085,7 +12106,8 @@ pub effect Processes {
   /// Starts a program, or all of a pipe. `processes.started` also stops it.
   fn start(command: Command) -> Process does Fail[ProcessError]
 
-  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is empty.
+  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is
+  /// empty.
   fn read_part(process: Process, errors: Bool, count: usize) -> Array[u8] does Fail[ProcessError]
 
   /// Writes to the input, after what the command has for it.
@@ -12125,9 +12147,9 @@ pub type ProcessSignal =
 ```
 
 ```ml
-/// Runs `body` without running any program, for a test. `answer` gets each command, also each one of
-/// a pipe, and says how it ended and what it wrote, or why it does not run. A program that is started
-/// has written everything at once, and what is written to it goes nowhere.
+/// Runs `body` without running any program, for a test. `answer` gets each command, also each one
+/// of a pipe, and says how it ended and what it wrote, or why it does not run. A program that is
+/// started has written everything at once, and what is written to it goes nowhere.
 ///
 /// ```ml
 /// import std/system/processes with Command, Processes
@@ -12159,8 +12181,8 @@ fn finish(command: Command) -> Finished does Processes, Fail[ProcessError]
 /// Also known as `check_output`, `capture`.
 fn output(command: Command) -> String does Processes, Fail[ProcessError]
 
-/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In a
-/// pipe, each program has to end well.
+/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In
+/// a pipe, each program has to end well.
 ///
 /// Also known as `check_call`, `exec`.
 fn run(command: Command) -> Unit does Processes, Fail[ProcessError]
@@ -12229,9 +12251,9 @@ fn shuffle[T](items: Array[T]) -> Array[T] does Random
 /// Also known as `string`, `token`, `alphanumeric`.
 fn text(length: usize, characters: local String) -> String does Random
 
-/// Runs `body` with values that follow from `seed` and are the same every time, on every target. Only
-/// a test can call it: whoever knows the seed knows every value, so a password or a key made with it
-/// would be no secret.
+/// Runs `body` with values that follow from `seed` and are the same every time, on every target.
+/// Only a test can call it: whoever knows the seed knows every value, so a password or a key made
+/// with it would be no secret.
 ///
 /// Also known as `with_seed`, `reproducible`.
 fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
@@ -12268,25 +12290,11 @@ test "variables come after a file" {
 place and never with the value, which may be secret: a setting that is missing, a value that does
 not fit, and a name that no field has.
 
-- `Settings[T]`, an opaque type. The sources so far, for a record of type `T`. Also known as `Config`, `Sources`. Traits: `Eq`, `Debug`.
+Works only in native programs.
+
+### Functions of `Settings`
 
 ```ml
-/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
-/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
-/// it is `settings`.
-pub type SettingsProblem = { source: String, place: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
-/// a setting.
-pub type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// No sources yet. The type of the record follows from what `read` gives.
-fn new[T: Decode]() -> Settings[T]
-
 /// The value of a setting that no later source has. `pool.size` is the field `size` of the record
 /// `pool`. A setting without a default has to come from another source, unless its field is an
 /// `Option`.
@@ -12325,9 +12333,35 @@ fn args[T](settings: Settings[T]) -> Settings[T] does Env
 fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError]
 ```
 
+### More
+
+- `Settings[T]`, an opaque type. The sources so far, for a record of type `T`. Also known as `Config`, `Sources`. Traits: `Eq`, `Debug`.
+
+```ml
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
+pub type SettingsProblem = {
+  source: String,
+  place: String,
+  problem: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// No sources yet. The type of the record follows from what `read` gives.
+fn new[T: Decode]() -> Settings[T]
+```
+
 ## `std/system/tar`
-Tar files: many files one after the other, as `tar` writes them, in a form that is read and written
-from front to back. `std/system/zip` has the same names for the same things.
+Tar files: many files one after the other, as `tar` writes them, in a form that is read and
+written from front to back. `std/system/zip` has the same names for the same things.
 
 A `.tar.gz` is a tar file in `Gzip`: `tar.read(compress.unpack_stream(Gzip, bytes))`, and
 `compress.writer(Gzip, out)` before `tar.create`.
@@ -12353,6 +12387,8 @@ test "a folder is there again" {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `TarWriter`
 
 ```ml
@@ -12366,8 +12402,8 @@ fn add[E](
   is_executable: Bool = false,
 ) -> Unit does Fail[TarError], E
 
-/// Adds a file of `size` bytes, which come one part after the other. The size stands before them, so
-/// other than `size` bytes are a failure.
+/// Adds a file of `size` bytes, which come one part after the other. The size stands before them,
+/// so other than `size` bytes are a failure.
 fn add_stream[E](
   archive: TarWriter[E],
   name: String,
@@ -12459,8 +12495,9 @@ pub type TarKind =
 /// replaced, and one of the archive is never there by half. Fails with `TooLarge` before the files
 /// have more than `most_bytes` together. After a failure, the files before it are there.
 ///
-/// Nothing leads out of the folder: such a name is a failure, and so is a link to something outside.
-/// Links are made at the end, so that no file is written through one of them. A device is a failure.
+/// Nothing leads out of the folder: such a name is a failure, and so is a link to something
+/// outside. Links are made at the end, so that no file is written through one of them. A device is
+/// a failure.
 ///
 /// Also known as `untar`, `extractall`, `unpack`.
 fn extract[E](
@@ -12469,9 +12506,9 @@ fn extract[E](
   most_bytes: usize = 1073741824,
 ) -> Unit does Files, Fail[TarError], Fail[FileError], E
 
-/// The files of a tar file, one after the other, each with the stream of its bytes. The bytes can only
-/// be read before the next file; what nobody reads of them is passed over. Only one part of them is
-/// in memory at a time.
+/// The files of a tar file, one after the other, each with the stream of its bytes. The bytes can
+/// only be read before the next file; what nobody reads of them is passed over. Only one part of
+/// them is in memory at a time.
 ///
 /// ```ml
 /// import std/system/files with Files
@@ -12592,6 +12629,8 @@ test "a note is there again" {
 }
 ```
 
+Works only in native programs.
+
 ### Functions of `ZipArchive`
 
 ```ml
@@ -12607,19 +12646,19 @@ fn read[E](
   most_bytes: usize = 16777216,
 ) -> Array[u8] does Fail[ZipError], E
 
-/// The bytes of the file `name` in parts of at most 64 KiB. Only the end says whether they are those
-/// that were packed, so `Damaged` can come after all of them.
+/// The bytes of the file `name` in parts of at most 64 KiB. Only the end says whether they are
+/// those that were packed, so `Damaged` can come after all of them.
 fn read_stream[E](
   archive: ZipArchive[E],
   name: String,
   most_bytes: usize = 1073741824,
 ) -> Stream[Array[u8], (Fail[ZipError], E)]
 
-/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that a
-/// program can be run. A file that is there already is replaced, and one of the zip file is never
-/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A link
-/// is a failure, because it could lead out of the folder. After a failure, the files before it are
-/// there.
+/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
+/// a program can be run. A file that is there already is replaced, and one of the zip file is never
+/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A
+/// link is a failure, because it could lead out of the folder. After a failure, the files before it
+/// are there.
 ///
 /// Also known as `unzip`, `extractall`, `unpack`.
 fn extract[E](
@@ -12664,8 +12703,8 @@ fn add_file[E](
 
 /// Adds everything in the folder at `path`, with `name/` before each name, or nothing if `name` is
 /// empty. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
-/// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out, or
-/// add what they lead to with `add_file`.
+/// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out,
+/// or add what they lead to with `add_file`.
 ///
 /// Also known as `write_dir`, `zip_folder`, `recursive`.
 fn add_folder[E](
@@ -12745,8 +12784,8 @@ fn open_with[E](
   read_at: kept fn(u64, usize) -> Array[u8] does E,
 ) -> ZipArchive[E] does Fail[ZipError], E
 
-/// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the list
-/// of them comes after it. `with archive = zip.create(file.writer())?`
+/// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the
+/// list of them comes after it. `with archive = zip.create(file.writer())?`
 ///
 /// Also known as `ZipFile`, `make`, `compress`.
 fn create[T, E](

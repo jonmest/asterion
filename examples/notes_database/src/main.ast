@@ -1,10 +1,10 @@
 /// A web service that keeps notes in one file. `README.md` says how to run it.
 
 import std/database with Database, DatabaseError
-import std/system/env with Env
 import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/sqlite
+import std/system/env with Env
 import std/time with Clock, Time
 
 import notes with NewNote, Note

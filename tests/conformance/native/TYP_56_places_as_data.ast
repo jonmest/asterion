@@ -2,8 +2,8 @@
 // program can show a problem beside the part of a form or a file that has it. The same decoding
 // runs at every border: here a configuration file read with `Files`.
 
-import std/system/files with FileError, Files
 import std/json with DecodeError
+import std/system/files with FileError, Files
 
 opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))
 

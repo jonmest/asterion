@@ -68,7 +68,11 @@ pub(pkg) fn below(program: Program, level: Level, variant: Variant) -> Level doe
 }
 
 /// Adds what the parts of a record or a variant are to a level.
-pub(pkg) fn with_parts(program: Program, level: Level, parts: Array[Described]) -> Level does Fail[String] {
+pub(pkg) fn with_parts(
+  program: Program,
+  level: Level,
+  parts: Array[Described],
+) -> Level does Fail[String] {
   let mut level = level
   for part in parts {
     level = match part.shape {
@@ -119,7 +123,10 @@ pub(pkg) fn argument_of(program: Program, part: Described, kind: Kind) -> Argume
 /// Looks for mistakes in a level and every command below it. Gives the names of all fields.
 pub(pkg) fn checked_names(program: Program, level: Level) -> Array[String] does Fail[String] {
   let mut names = ["help"]
-  if content(program).version.is_some() { names = names.push("version") }
+  if content(program).version.is_some() {
+    names = names.push("version")
+  }
+
   if content(program).completes { names = names.push("completions") }
 
   let mut letters: Array[Char] = []
@@ -171,7 +178,9 @@ pub(pkg) fn checked_names(program: Program, level: Level) -> Array[String] does 
 }
 
 /// The name of an argument in a message.
-pub(pkg) fn quoted(argument: Argument) -> String { "`${shown(argument)}`" }
+pub(pkg) fn quoted(argument: Argument) -> String {
+  "`${shown(argument)}`"
+}
 
 /// `<file>`, or `--port`.
 pub(pkg) fn shown(argument: Argument) -> String {

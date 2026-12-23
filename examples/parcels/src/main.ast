@@ -2,11 +2,11 @@
 /// it.
 
 import std/async with Async
-import std/system/env with Env
 import std/grpc with Status
 import std/grpc/health
 import std/grpc/reflection
 import std/proto
+import std/system/env with Env
 
 import carrier
 import parcels with Parcel, Parcels, TrackRequest

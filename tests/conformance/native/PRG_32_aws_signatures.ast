@@ -3,8 +3,8 @@
 
 import std/async
 import std/aws with AwsError, AwsKeys, Keys, Source
-import std/system/env
 import std/http with Http, Method, Request
+import std/system/env
 import std/time with Clock, Duration, Time, Zone
 
 fn example_keys() -> Keys {

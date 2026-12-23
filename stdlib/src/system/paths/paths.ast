@@ -83,7 +83,9 @@ pub(pkg) fn parts(path: String) -> Array[String] {
 
 /// Whether the path starts at the root.
 /// also: is_rooted
-pub(pkg) fn is_absolute(path: String) -> Bool { path.starts_with("/") }
+pub(pkg) fn is_absolute(path: String) -> Bool {
+  path.starts_with("/")
+}
 
 /// The folder that all of the paths are in or are: `/a` for `/a/b` and `/a/c/d`. `None` if there is
 /// none, or no path.
@@ -140,7 +142,9 @@ pub(pkg) fn matches(path: String, pattern: String) -> Bool {
 }
 
 /// The path as text for people: `r\xe9` for a name with the byte `e9`, which is not UTF-8.
-pub(pkg) fn shown(path: String) -> String { path.replace("\u{0}", "\\x") }
+pub(pkg) fn shown(path: String) -> String {
+  path.replace("\u{0}", "\\x")
+}
 
 /// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
 /// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.

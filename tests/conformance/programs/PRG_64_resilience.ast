@@ -2,9 +2,9 @@
 
 import std/async with Async
 import std/http with HttpError, HttpProblem, Response
+import std/resilience
 import std/system/random with Random
 import std/testing with assert_panics
-import std/resilience
 import std/time with Clock, Duration, Time, Zone
 
 fn check(condition: Bool, message: String) -> Unit {

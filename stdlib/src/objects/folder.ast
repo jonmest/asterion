@@ -4,12 +4,12 @@
 
 import std/async with Async
 import std/crypto/digest with hex, sha256
-import std/system/files with FileError, Files
 import std/http
 import std/json
 import std/objects with About, Condition, Info, Item, Object, ObjectError, Objects, Part, Upload
 import std/objects/links with Links
 import std/objects/memory
+import std/system/files with FileError, Files
 import std/time with Clock, Time
 
 /// What the folder knows about an object besides its file.

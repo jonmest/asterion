@@ -1,12 +1,12 @@
 /// Writing tar files: the type `TarWriter` of `std/system/tar`.
 
-import std/time with Time
 import std/core/stream with Stream, Writer
 import std/system/files with FileError, Files
 import std/system/paths
 import std/system/tar/entry with TarError, TarKind
 import std/system/tar/inner/head with bytes_of
 import std/system/zip/inner/unpacking with is_inside
+import std/time with Time
 
 /// A tar file that is written, one file after the other. `tar.create` makes one. `E` is what
 /// writing its bytes needs.
@@ -83,8 +83,17 @@ pub fn add_file[E](
 ) -> Unit does Files, Fail[TarError], Fail[FileError], E {
   let file = Files.open(path, Read)?
   defer file.close()
+
   let info = file.info()?
-  write_head(archive, name, PlainFile, info.size, info.permissions, Some(info.changed))?
+  write_head(
+    archive,
+    name,
+    PlainFile,
+    info.size,
+    info.permissions,
+    Some(info.changed),
+  )?
+
   let mut left = info.size
   while left > 0 {
     let part = file.read(left.min(65536).to_usize())?
@@ -92,6 +101,7 @@ pub fn add_file[E](
     left -= part.len().to_u64()
     write_bytes(archive, part)
   }
+
   fill(archive, info.size)
 }
 
@@ -108,24 +118,31 @@ pub fn add_folder[E](
   for entry in Files.walk(path, leave_out:)? {
     let below = paths.relative(entry.path, path).unwrap_or(entry.path)
     let name = paths.join(name, below)
+
     match entry.kind {
       PlainFile => add_file(archive, name, entry.path)?
+
       Folder => {
         let info = Files.info(entry.path)?
         write_head(archive, name, Folder, 0, info.permissions, Some(info.changed))?
       }
+
       Link => {
         let to = Files.read_link(entry.path)?
         let changed = Files.link_info(entry.path)?.changed
         write_head(archive, name, TarKind.Link(to), 0, 0o777, Some(changed))?
       }
+
       Pipe | Socket | Device => Fail.raise(TarError.Unsupported { name, reason: "it is no file" })
     }
   }
 }
 
 fn other_size(name: String, size: u64) -> TarError {
-  TarError.Damaged { name, reason: "it did not have ${size} bytes, which stands before it" }
+  TarError.Damaged {
+    name,
+    reason: "it did not have ${size} bytes, which stands before it",
+  }
 }
 
 fn write_bytes[E](archive: TarWriter[E], bytes: Array[u8]) -> Unit does E {
@@ -137,7 +154,9 @@ fn fill[E](archive: TarWriter[E], size: u64) -> Unit does E {
   write_bytes(archive, zeros(((512 - size % 512) % 512).to_usize()))
 }
 
-fn zeros(count: usize) -> Array[u8] { (0..count).to_array().map(fn(_) 0) }
+fn zeros(count: usize) -> Array[u8] {
+  (0..count).to_array().map(fn(_) 0)
+}
 
 /// Writes what stands before the bytes of a file. What does not fit into its fields, such as a long
 /// name, comes before that in a head of its own, which every `tar` since 2001 reads.
@@ -149,12 +168,15 @@ fn write_head[E](
   permissions: u32,
   changed: Option[Time],
 ) -> Unit does Fail[TarError], E {
-  if !is_inside(name.replace("\u{0}", "x")) { Fail.raise(TarError.BadName(name)) }
+  if !is_inside(name.replace("\u{0}", "x")) {
+    Fail.raise(TarError.BadName(name))
+  }
 
   let written = match kind {
     Folder if !name.ends_with("/") => bytes_of(name).push(47)
     _ => bytes_of(name)
   }
+
   let (sign, target): (u8, Array[u8]) = match kind {
     Folder => (53, [])
     Link(to) => (50, bytes_of(to))
@@ -164,16 +186,28 @@ fn write_head[E](
 
   let micros = changed.map(fn(time) time.to_unix_micros()).unwrap_or(0)
   let has_seconds = micros >= 0 && micros % 1000000 == 0 && micros / 1000000 <= 8589934591
+
   let records = [
     if written.len() > 100 { record("path", written) } else { [] },
     if target.len() > 100 { record("linkpath", target) } else { [] },
-    if size > 8589934591 { record("size", "${size}".to_bytes()) } else { [] },
-    if has_seconds { [] } else { record("mtime", seconds_of(micros).to_bytes()) },
+    if size > 8589934591 {
+      record("size", "${size}".to_bytes())
+    } else {
+      []
+    },
+    if has_seconds {
+      []
+    } else {
+      record("mtime", seconds_of(micros).to_bytes())
+    },
   ].flatten()
 
   if !records.is_empty() {
     let count = records.len().to_u64()
-    write_bytes(archive, block_of("PaxHeaders/next".to_bytes(), 120, [], count, 0o644, 0))
+    write_bytes(
+      archive,
+      block_of("PaxHeaders/next".to_bytes(), 120, [], count, 0o644, 0),
+    )
     write_bytes(archive, records)
     fill(archive, count)
   }
@@ -214,6 +248,7 @@ fn block_of(
     octal(size, 12),
     octal(seconds, 12),
   ].flatten()
+
   let after = [
     [sign],
     field(target, 100),
@@ -238,5 +273,9 @@ fn octal(value: u64, count: usize) -> Array[u8] {
 }
 
 fn base_8(value: u64) -> String {
-  if value < 8 { "${value}" } else { "${base_8(value / 8)}${value % 8}" }
+  if value < 8 {
+    "${value}"
+  } else {
+    "${base_8(value / 8)}${value % 8}"
+  }
 }

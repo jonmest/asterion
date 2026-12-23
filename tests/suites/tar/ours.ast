@@ -33,11 +33,15 @@ fn entries(bytes: Array[u8]) -> Json does Fail[TarError] {
 
 /// A stream with parts of a size that fits no block.
 fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {
-  Stream.unfold(0, fn(at) {
-    if at >= bytes.len() { return None }
-    let end = (at + 333).min(bytes.len())
-    Some((bytes.slice(at, end), end))
-  }, fn(_) ())
+  Stream.unfold(
+    0,
+    fn(at) {
+      if at >= bytes.len() { return None }
+      let end = (at + 333).min(bytes.len())
+      Some((bytes.slice(at, end), end))
+    },
+    fn(_) (),
+  )
 }
 
 fn shown(entry: TarEntry, bytes: Array[u8]) -> Json {
@@ -46,6 +50,7 @@ fn shown(entry: TarEntry, bytes: Array[u8]) -> Json {
     HardLink(to) => "HardLink ${to}"
     other => other.debug()
   }
+
   let text = String.from_bytes(bytes).filter(fn(text) text.byte_len() <= 1000)
   Object([
     ("name", Text(entry.name)),
@@ -68,9 +73,11 @@ fn unpacked(bytes: Array[u8]) -> Json does Fail[String] {
   with files.in_memory([("secret", "x7f")])
   let done: Result[Unit, FileError] = unpack(bytes)?
   done.map_err(fn(error) "${error}")?
+
   if Files.list(".") != Ok(["out", "secret"]) || Files.read_text("secret") != Ok("x7f") {
     panic("something outside of the folder changed")
   }
+
   let found: Result[Json, FileError] = attempt {
     let mut all: Array[(String, Json)] = []
     for entry in Files.walk("out")? {
@@ -83,6 +90,7 @@ fn unpacked(bytes: Array[u8]) -> Json does Fail[String] {
     }
     Object(all)
   }
+
   found.map_err(fn(error) "${error}")?
 }
 

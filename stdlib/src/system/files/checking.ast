@@ -47,14 +47,20 @@ pub(pkg) fn checked[T, E](
       } else {
         changes("open", path)
       }
+
       let file = used.and_then(fn(path) Files.open_file(path, mode))
-      if let Ok(file) = file { opened = opened.insert(number_of_file(file), path) }
+      if let Ok(file) = file {
+        opened = opened.insert(number_of_file(file), path)
+      }
+
       resume(file)
     }
 
     Files.replace_file(path, private) => {
       let file = changes("open", path).and_then(fn(path) Files.replace_file(path, private))
-      if let Ok(file) = file { opened = opened.insert(number_of_file(file), path) }
+      if let Ok(file) = file {
+        opened = opened.insert(number_of_file(file), path)
+      }
       resume(file)
     }
 

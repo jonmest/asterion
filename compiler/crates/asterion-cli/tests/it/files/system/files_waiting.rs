@@ -248,11 +248,7 @@ const FILE_SYSTEM: &str = include_str!("../file_system.ast");
 
 fn wait_file_system(folder: &Path) -> Output {
     let source = FILE_SYSTEM
-        .replacen(
-            "n",
-            "import std/async with Async\nn",
-            1,
-        )
+        .replacen("n", "import std/async with Async\nn", 1)
         .replace(
             "fn main() -> Unit does Console, Files, Fail[FileError] {",
             "fn main() -> Unit does Async, Console, Files, Fail[FileError] {",
@@ -307,11 +303,7 @@ fn main() -> Unit does Console {
 
 fn waiting_asked() -> String {
     ASKED
-        .replacen(
-            "n",
-            "import std/async with Async\nn",
-            1,
-        )
+        .replacen("n", "import std/async with Async\nn", 1)
         .replace(
             "fn main() -> Unit does Console {",
             "fn main() -> Unit does Async, Console {",

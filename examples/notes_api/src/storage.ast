@@ -4,8 +4,8 @@
 /// the old one, after every change. A test handler keeps them in memory.
 
 import std/async with Async
-import std/system/files with FileError, Files
 import std/json with DecodeError
+import std/system/files with FileError, Files
 import std/time with Clock
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.

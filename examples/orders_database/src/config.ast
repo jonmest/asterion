@@ -1,10 +1,10 @@
 /// The settings of the service, from defaults, `orders.toml`, `ORDERS_` variables, and arguments.
 
 import std/crypto with Key
+import std/secret with Secret
 import std/system/env with Env
 import std/system/files with Files
 import std/system/settings with SettingsError
-import std/secret with Secret
 
 /// What the service needs to start.
 pub type Config = {

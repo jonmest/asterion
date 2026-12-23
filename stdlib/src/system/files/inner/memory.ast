@@ -1,11 +1,11 @@
 /// The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
 /// `Files`.
 
+import std/map with Map
 import std/system/files/inner/disk with Access, Disk
+import std/system/files/inner/trees with Walk, Watch
 import std/system/files/kinds with
   DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, FileProblem, LockKind, Place
-import std/system/files/inner/trees with Walk, Watch
-import std/map with Map
 
 /// A file that is open.
 type Opened = {
@@ -79,11 +79,7 @@ pub(pkg) fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fa
 }
 
 /// Opens a new file, whose number is then `last`, and which takes its place with `keep`.
-pub(pkg) fn replace(
-  memory: Memory,
-  path: String,
-  private: Bool,
-) -> Memory does Fail[FileError] {
+pub(pkg) fn replace(memory: Memory, path: String, private: Bool) -> Memory does Fail[FileError] {
   memory.open_as(path, None, if private { Private } else { Usual })?
 }
 
@@ -173,7 +169,11 @@ fn to_write(memory: local Memory, file: i32, tried: String) -> Opened does Fail[
 }
 
 /// The next bytes of a file, and the memory after that.
-pub(pkg) fn read(memory: Memory, file: i32, count: usize) -> (Memory, Array[u8]) does Fail[FileError] {
+pub(pkg) fn read(
+  memory: Memory,
+  file: i32,
+  count: usize,
+) -> (Memory, Array[u8]) does Fail[FileError] {
   let opened = to_read(memory, file, "read")?
   let bytes = memory.disk.bytes(opened.file).skip(opened.position).take(count)
   (moved_by(memory, file, bytes.len()), bytes)
@@ -380,7 +380,10 @@ pub(pkg) fn start_walk(
 }
 
 /// The next entry of a walk, and the memory after that.
-pub(pkg) fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[FileEntry, FileError]]) {
+pub(pkg) fn next_entry(
+  memory: Memory,
+  walk: i32,
+) -> (Memory, Option[Result[FileEntry, FileError]]) {
   let known = memory.walks.get(walk).unwrap_or_else(fn() panic("the walk is over"))
   let (next, found) = trees.next(memory.disk, known)
   ({ memory with walks: memory.walks.insert(walk, next) }, found)

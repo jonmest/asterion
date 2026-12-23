@@ -24,9 +24,15 @@ fn read(bytes: Array[u8]) -> Array[(TarEntry, String)] does Fail[TarError] {
 
 test "what is written can be read" {
   let long = "a long name of a folder/".repeat(10)
-  let files = [("a.txt", "tea"), ("empty", ""), ("${long}é.txt", "cake ".repeat(1000))]
+  let files = [
+    ("a.txt", "tea"),
+    ("empty", ""),
+    ("${long}é.txt", "cake ".repeat(1000)),
+  ]
+
   let packed = tar.pack(files.map(fn(file) (file.0, file.1.to_bytes())))?
   assert(packed.len() % 512 == 0)
+
   let found = read(packed)?
   assert(found.map(fn(one) (one.0.name, one.1)) == files)
   assert(found.map(fn(one) one.0.size) == [3, 0, 5000])
@@ -34,7 +40,12 @@ test "what is written can be read" {
 }
 
 test "dates before a second, before 1970, and without one" {
-  let dates = ["2026-12-22T10:29:18.250001Z", "1960-01-02T03:04:05.5Z", "2400-01-01T00:00:00Z"]
+  let dates = [
+    "2026-12-22T10:29:18.250001Z",
+    "1960-01-02T03:04:05.5Z",
+    "2400-01-01T00:00:00Z",
+  ]
+
   let times = dates.map(fn(date) Time.parse(date)?)?
   let packed = Writer.in_memory(fn(out) {
     with archive = tar.create(out)?
@@ -43,6 +54,7 @@ test "dates before a second, before 1970, and without one" {
     }
     archive.add("last/", [])?
   })
+
   let found = read(packed?)?.map(fn(one) one.0)
   assert(found.take(3).map(fn(entry) entry.changed) == times)
   assert(found.map(fn(entry) entry.permissions) == [0o644, 0o755, 0o644, 0o755])
@@ -82,8 +94,10 @@ test "a folder on the disk and back, packed" {
     ("site/r\u{0}e9.txt", "a name that is no UTF-8"),
     ("site/.git/config", ""),
   ])
+
   Files.set_permissions("site/bin/run.sh", 0o775)?
   Files.create_link("site/start.html", to: "index.html")?
+
   let changed = Files.info("site/index.html")?.changed
   {
     with file = files.write("site.tar.gz")?
@@ -94,11 +108,17 @@ test "a folder on the disk and back, packed" {
 
   let unpacked = compress.unpack_stream(Gzip, Files.parts("site.tar.gz"))
   tar.extract(unpacked, "again")?
-  let names = Files.walk("again").to_array()?.unwrap_or([]).map(fn(entry) entry.path.skip(11))
+
+  let names = Files.walk("again")
+    .to_array()?
+    .unwrap_or([])
+    .map(fn(entry) entry.path.skip(11))
+
   assert(names == ["", "bin", "bin/run.sh", "index.html", "r\u{0}e9.txt", "start.html"])
   assert(Files.read_text("again/site/start.html") == Ok("<p>Hello</p>"))
   assert(Files.read_link("again/site/start.html") == Ok("index.html"))
   assert(Files.info("again/site/index.html")?.changed == changed)
+
   // Others than the user may write nothing.
   assert(Files.info("again/site/bin/run.sh")?.permissions == 0o755)
 }
@@ -129,11 +149,15 @@ test "a limit holds for all files together" {
 test "a wrong check at the end of a packed one is found" {
   let packed = compress.pack(Gzip, tar.pack([("a", "tea".to_bytes())])?)
   let broken = packed.set(packed.len() - 6, 255 - packed[packed.len() - 6])
+
   let read = fn() {
     let mut count = 0
-    for (_, _) in tar.read(compress.unpack_stream(Gzip, in_parts(broken)))? { count += 1 }
+    for (_, _) in tar.read(compress.unpack_stream(Gzip, in_parts(broken)))? {
+      count += 1
+    }
     count
   }
+
   let found: Result[i32, CompressError] = read()?
   assert(found.is_err())
 }

@@ -1,8 +1,8 @@
 /// Reads the events of `orders_events` as a member of a group. `README.md` says how to run it.
 
 import std/async with Async
-import std/system/env with Env
 import std/kafka with KafkaError, Message, Messages, Received
+import std/system/env with Env
 
 import orders_events/events with OrderPlaced
 

@@ -353,7 +353,10 @@ fn is_the_same_alone(module: &str, added: &str) {
 // [PKG-24], [TST-17]
 #[test]
 fn a_changed_module_of_the_library_gives_the_same_alone() {
-    is_the_same_alone("std/system/paths/paths", "\nfn _added(a: i32) -> i32 { a + true }\n");
+    is_the_same_alone(
+        "std/system/paths/paths",
+        "\nfn _added(a: i32) -> i32 { a + true }\n",
+    );
 }
 
 // [PKG-24], [TST-17]
@@ -374,7 +377,10 @@ fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
 fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
     let library = Library::for_few();
     let compare = |module: &str, added: &str| library.compare(&sources(module, added));
-    assert_eq!(compare("std/system/paths/paths", ""), LibraryChange::Nothing);
+    assert_eq!(
+        compare("std/system/paths/paths", ""),
+        LibraryChange::Nothing
+    );
     assert_eq!(
         compare("std/system/paths/paths", "\n// A comment.\n"),
         LibraryChange::Inside
@@ -384,7 +390,10 @@ fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
         LibraryChange::Inside
     );
     let function = "\nfn _added() -> i32 { 1 }\n";
-    assert_eq!(compare("std/system/paths/paths", function), LibraryChange::Declarations);
+    assert_eq!(
+        compare("std/system/paths/paths", function),
+        LibraryChange::Declarations
+    );
     let mut fewer = sources("std/system/paths/paths", "");
     fewer.pop();
     assert_eq!(library.compare(&fewer), LibraryChange::Files);

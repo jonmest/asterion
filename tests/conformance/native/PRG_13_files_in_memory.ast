@@ -26,7 +26,10 @@ test "the old notes stay when the disk is full" {
 }
 
 test "a path and all that is below it fail" {
-  with files.in_memory([("a", "1"), ("in/b", "2")], failing: [("in", NotAllowed), ("full", NoSpace)])
+  with files.in_memory([("a", "1"), ("in/b", "2")], failing: [
+    ("in", NotAllowed),
+    ("full", NoSpace),
+  ])
   assert(Files.read_text("a")? == "1")
   assert(shown(Files.read_text("in/b")) == "cannot open `in/b`: there is no permission")
   assert(shown(Files.write_text("full", "x")) == "cannot open `full`: the disk is full")

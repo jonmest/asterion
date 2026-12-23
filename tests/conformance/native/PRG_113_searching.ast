@@ -12,11 +12,13 @@ fn searched(pattern: String) -> (String, Array[String]) {
     ("b/c/f", ""),
     ("g.txt", ""),
   ])
+
   let mut looked: Array[String] = []
   let note = fn(use: FileUse) {
     looked = looked.push(use.path)
     Ok(())
   }
+
   let found = files.checked(note) { Files.find(pattern)?.to_array() }
   (looked.first().unwrap_or("nowhere"), found.unwrap_or(["it failed"]))
 }

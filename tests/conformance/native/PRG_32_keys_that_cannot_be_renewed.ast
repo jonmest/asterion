@@ -3,9 +3,9 @@
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Keys, Source
 import std/dynamo with DynamoError, key
+import std/http with Http
 import std/system/env
 import std/system/random with Random
-import std/http with Http
 import std/time with Clock, Duration, Time, Zone
 
 fn answer(minute: i64) -> String {

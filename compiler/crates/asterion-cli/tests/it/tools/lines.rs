@@ -38,7 +38,11 @@ fn lines_run_with_the_effects_that_they_have() {
     assert_eq!((outcome.code, &*outcome.errors), (Some(0), ""));
     assert_eq!(outcome.output, "AdaAda 2\n");
 
-    let missing = run(&folder, "import std/system/files\nfiles.read_text(\"no\")\n", &[]);
+    let missing = run(
+        &folder,
+        "import std/system/files\nfiles.read_text(\"no\")\n",
+        &[],
+    );
     assert_eq!(missing.code, Some(1));
     let whole = "fn main() -> Unit does Console { print_line(\"whole\") }\n";
     assert_eq!(run(&folder, whole, &[]).output, "whole\n");

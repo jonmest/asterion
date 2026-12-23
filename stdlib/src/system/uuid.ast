@@ -17,9 +17,9 @@
 /// }
 /// ```
 
-import std/time with Clock
 import std/json with Decode, DecodeError, Encode, Json, Shape
 import std/system/random with Random
+import std/time with Clock
 
 /// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. The order is that of its text.
 /// also: UUID, Guid
@@ -143,9 +143,11 @@ fn digits(number: u64, count: usize) -> String {
 /// Its 16 bytes, the first one of the text first.
 /// also: as_bytes
 pub fn to_bytes(uuid: Uuid) -> Array[u8] {
-  [uuid.high, uuid.low].flat_map(fn(half) (0..8).to_array().map(fn(place: usize) {
-    half.shift_right((7 - place) * 8).bit_and(255).to_u8()
-  }))
+  [uuid.high, uuid.low].flat_map(
+    fn(half) (0..8).to_array().map(fn(place: usize) {
+      half.shift_right((7 - place) * 8).bit_and(255).to_u8()
+    }),
+  )
 }
 
 /// The UUID with these bytes, as `to_bytes` gives them. `None` for other than 16.

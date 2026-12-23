@@ -25,7 +25,9 @@ pub effect Random {
 pub fn number() -> u64 does Random {
   let bytes = Random.bytes(8)
   let mut number: u64 = 0
-  for place in 0..8 { number = number.shift_left(8).bit_or(bytes[7 - place].to_u64()) }
+  for place in 0..8 {
+    number = number.shift_left(8).bit_or(bytes[7 - place].to_u64())
+  }
   number
 }
 
@@ -42,10 +44,19 @@ fn between_at[N: Integer](place: local String, low: N, high: N) -> N does Random
     panic_at(place, "there is no number from ${low} to ${high}")
   }
 
-  if low >= 0 { return low + N.from_u64(at_most((high - low).to_u64())) }
+  if low >= 0 {
+    return low + N.from_u64(at_most((high - low).to_u64()))
+  }
+
   let below_zero = unsigned_abs(low)
   let above_zero = if high >= 0 { high.to_u64() } else { 0 }
-  let most = if high >= 0 { below_zero + above_zero } else { below_zero - unsigned_abs(high) }
+
+  let most = if high >= 0 {
+    below_zero + above_zero
+  } else {
+    below_zero - unsigned_abs(high)
+  }
+
   let found = at_most(most)
   if found < below_zero {
     low + N.from_u64(found)
@@ -64,7 +75,11 @@ pub fn float() -> f64 does Random {
 /// One of the elements, each with the same chance. `None` for an empty array.
 /// also: choice, choose, sample
 pub fn pick[T](items: local Array[T]) -> Option[T] does Random {
-  if items.is_empty() { None } else { items.get(place_below(items.len())) }
+  if items.is_empty() {
+    None
+  } else {
+    items.get(place_below(items.len()))
+  }
 }
 
 /// The elements in another order, each order with the same chance.
@@ -96,12 +111,16 @@ fn text_at(place: local String, length: usize, characters: local String) -> Stri
   }
 
   let mut picked: Array[Char] = []
-  for _ in 0..length { picked = picked.push(choices[place_below(choices.len())]) }
+  for _ in 0..length {
+    picked = picked.push(choices[place_below(choices.len())])
+  }
   String.from_chars(picked)
 }
 
 /// A position in something with `count` elements.
-fn place_below(count: usize) -> usize does Random { at_most(count.to_u64() - 1).to_usize() }
+fn place_below(count: usize) -> usize does Random {
+  at_most(count.to_u64() - 1).to_usize()
+}
 
 /// A number from 0 to `most`, each with the same chance. The largest numbers, which would make the
 /// small results more likely, are thrown away.

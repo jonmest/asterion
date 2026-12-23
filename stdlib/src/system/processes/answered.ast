@@ -64,7 +64,11 @@ pub(pkg) fn answered[T, E](
       let one = known(process)
       let left = if errors { one.errors } else { one.output }
       let after = left.skip(most)
-      let one = if errors { { one with errors: after } } else { { one with output: after } }
+      let one = if errors {
+        { one with errors: after }
+      } else {
+        { one with output: after }
+      }
       played = played.insert(number_of(process), one)
       resume(Ok(left.take(most)))
     }

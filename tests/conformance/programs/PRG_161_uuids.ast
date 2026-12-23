@@ -1,10 +1,10 @@
 // UUIDs of both kinds, as text and as bytes.
 
-import std/time with Clock, Time
 import std/json
 import std/system/random with Random
 import std/system/uuid with Uuid, UuidError
 import std/testing with forall
+import std/time with Clock, Time
 
 fn at[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
   time.clock_at(Time.from_unix_millis(millis), body)
@@ -34,7 +34,10 @@ test "text is read again in small letters" {
   assert(json.encode_text(id) == "\"${id}\"")
   assert(json.decode_text("\"${text}\"") == Ok(id))
   assert(Uuid.parse("00000000-0000-0000-0000-000000000000") == Ok(Uuid.nil()))
-  assert("${Uuid.parse("ffffffff-ffff-ffff-ffff-ffffffffffff")?}" == "ffffffff-ffff-ffff-ffff-ffffffffffff")
+  assert(
+    "${Uuid.parse("ffffffff-ffff-ffff-ffff-ffffffffffff")?}"
+      == "ffffffff-ffff-ffff-ffff-ffffffffffff",
+  )
 }
 
 test "other text is refused" {
@@ -51,7 +54,10 @@ test "other text is refused" {
     "0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f8-",
     "-".repeat(36),
   ]
-  for text in others { assert(Uuid.parse(text) == Err(UuidError { text })) }
+
+  for text in others {
+    assert(Uuid.parse(text) == Err(UuidError { text }))
+  }
 }
 
 test "the bytes are those of the text" {

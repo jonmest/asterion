@@ -1,5 +1,5 @@
-
 import std/system/console
+
 import expressions/template_log
 
 type SqlValue =

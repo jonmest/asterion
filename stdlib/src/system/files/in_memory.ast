@@ -2,7 +2,8 @@
 
 import std/system/files/checking with checked
 import std/system/files/effect with
-  Files, number_of_file, number_of_walk, number_of_watch, numbered_file, numbered_walk, numbered_watch
+  Files, number_of_file, number_of_walk, number_of_watch, numbered_file, numbered_walk,
+  numbered_watch
 import std/system/files/inner/disk
 import std/system/files/inner/memory
 import std/system/files/inner/trees
@@ -68,7 +69,8 @@ fn kept_in_memory[T, E](
       resume(line)
     }
 
-    Files.read_part_at(file, position, count) => resume(state.read_at(number_of_file(file), position, count))
+    Files.read_part_at(file, position, count) =>
+      resume(state.read_at(number_of_file(file), position, count))
     Files.write_part(file, bytes) => resume(done(state.write(number_of_file(file), bytes)))
 
     Files.write_part_at(file, position, bytes) => {

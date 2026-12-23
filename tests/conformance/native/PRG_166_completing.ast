@@ -33,17 +33,25 @@ type Order = Name | Date deriving (Arguments)
 
 /// What the program writes for these arguments.
 fn written(shell: String, words: Array[String]) -> String {
-  let program = Program.new("notes").version("2").completions().short("color", 'c')
-    .positional("text").positional("order")
+  let program = Program.new("notes")
+    .version("2")
+    .completions()
+    .short("color", 'c')
+    .positional("text")
+    .positional("order")
+
   with env.in_memory(vars: [("ASTERION_COMPLETE", shell)], args: words)
   let (code, written) = console.collected {
     args.run(program, fn(_: Options) { print_line("the program ran") })
   }
+
   assert(code == exit_code(0) && written.errors == "")
   written.output
 }
 
-fn offered(words: Array[String]) -> Array[String] { written("bash", words).lines() }
+fn offered(words: Array[String]) -> Array[String] {
+  written("bash", words).lines()
+}
 
 test "commands, and the options that were not given" {
   assert(offered([""]) == ["add", "list"])

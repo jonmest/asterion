@@ -15,8 +15,8 @@ import std/page/render
 import std/page/routes with Routes, route
 import std/page/session with Session
 import std/page/visit with Visit
-import std/system/random with Random
 import std/remote
+import std/system/random with Random
 import std/testing
 import std/time with Clock, Time
 

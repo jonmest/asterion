@@ -1,6 +1,5 @@
 // A test gives the program its input, and collects what it writes.
 
-
 fn ask() -> Unit does Console {
   Console.print("Name: ")
   match Console.read_line() {

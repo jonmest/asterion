@@ -1,6 +1,5 @@
 /// Writing zip files: the type `ZipWriter` of `std/system/zip`.
 
-import std/time with Time, Zone
 import std/compress
 import std/core/stream with Stream, Writer
 import std/map with Map
@@ -10,6 +9,7 @@ import std/system/zip/entry with ZipError
 import std/system/zip/inner/numbers with as_bytes, fits
 import std/system/zip/inner/state with State
 import std/system/zip/inner/unpacking with is_inside
+import std/time with Time, Zone
 
 /// A zip file that is written, one file after the other. `zip.create` makes one. `E` is what
 /// writing its bytes needs.
@@ -38,7 +38,10 @@ pub(pkg) fn create[T, E](
   out: Writer[E],
   body: fn(ZipWriter[E]) -> T does (Fail[ZipError], E),
 ) -> T does Fail[ZipError], E {
-  let archive = ZipWriter { out, state: State.new(Written { at: 0, names: Map.new(), list: [] }) }
+  let archive = ZipWriter {
+    out,
+    state: State.new(Written { at: 0, names: Map.new(), list: [] }),
+  }
   let result = body(archive)?
 
   let { at, list, .. } = archive.state.take()
@@ -102,7 +105,9 @@ pub fn add_file[E](
   let info = Files.info(path)?
   let is_executable = info.permissions.bit_and(0o111) != 0
   let mut packing = begin_stream(archive, name, Some(info.changed), is_executable)?
-  for part in Files.parts(path)? { packing = pack_part(archive, packing, part) }
+  for part in Files.parts(path)? {
+    packing = pack_part(archive, packing, part)
+  }
   end_stream(archive, packing)
 }
 
@@ -120,9 +125,15 @@ pub fn add_folder[E](
   for entry in Files.walk(path, leave_out:)? {
     let below = paths.relative(entry.path, path).unwrap_or(entry.path)
     let name = paths.join(name, below)
+
     match entry.kind {
       PlainFile => add_file(archive, name, entry.path)?
-      Folder => add(archive, "${name}/", [], changed: Some(Files.info(entry.path)?.changed))?
+      Folder => add(
+        archive,
+        "${name}/",
+        [],
+        changed: Some(Files.info(entry.path)?.changed),
+      )?
       Link => Fail.raise(ZipError.Unsupported { name, reason: "it is a link" })
       Pipe | Socket | Device => Fail.raise(ZipError.Unsupported { name, reason: "it is no file" })
     }
@@ -141,7 +152,13 @@ fn begin_stream[E](
   let head = begin(archive, name, changed, is_executable)?
   let sizes = Sizes { size: 0, packed_size: 0, crc: 0, method: 8 }
   give(archive, local_head(head, sizes, true))
-  Packing { head, worker: compress.packer(Deflate), begin: written(archive), size: 0, crc: 0 }
+  Packing {
+    head,
+    worker: compress.packer(Deflate),
+    begin: written(archive),
+    size: 0,
+    crc: 0,
+  }
 }
 
 fn pack_part[E](archive: ZipWriter[E], packing: Packing, part: Array[u8]) -> Packing does E {
@@ -156,14 +173,17 @@ fn pack_part[E](archive: ZipWriter[E], packing: Packing, part: Array[u8]) -> Pac
 fn end_stream[E](archive: ZipWriter[E], packing: Packing) -> Unit does E {
   let { head, worker, begin, size, crc } = packing
   give(archive, compress.packed(worker, [], is_last: true))
+
   let packed_size = written(archive) - begin
   let width: usize = if fits(size) && fits(packed_size) { 4 } else { 8 }
+
   let after = [
     as_bytes(134695760, 4),
     as_bytes(crc.to_u64(), 4),
     as_bytes(packed_size, width),
     as_bytes(size, width),
   ]
+
   give(archive, after.flatten())
   finish(archive, head, Sizes { size, packed_size, crc, method: 8 }, true)
 }
@@ -176,6 +196,7 @@ fn begin[E](
   is_executable: Bool,
 ) -> Head does Fail[ZipError] {
   if !is_inside(name) { Fail.raise(ZipError.BadName(name)) }
+
   let state = archive.state.take()
   let place = name.strip_suffix("/").unwrap_or(name)
   let is_new = !state.names.contains(place)
@@ -189,7 +210,14 @@ fn begin[E](
   } else {
     0o100644
   }
-  Head { name: name.to_bytes(), time: dos_time(changed), extra: exact_time(changed), mode, start: state.at }
+
+  Head {
+    name: name.to_bytes(),
+    time: dos_time(changed),
+    extra: exact_time(changed),
+    mode,
+    start: state.at,
+  }
 }
 
 /// Writes some bytes, and counts them.
@@ -239,6 +267,7 @@ fn finish[E](archive: ZipWriter[E], head: Head, sizes: Sizes, is_later: Bool) ->
     as_bytes(packed_size, 8),
     as_bytes(head.start, 8),
   ]
+
   let extra = if is_large { large.flatten().concat(head.extra) } else { head.extra }
   let shown = fn(value: u64) as_bytes(if is_large { 4294967295 } else { value }, 4)
   let version: u64 = if is_large { 45 } else { 20 }

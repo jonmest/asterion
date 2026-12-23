@@ -1,10 +1,10 @@
 // Options are a record. `parse` has no effect, so these tests need nothing.
 
+import std/core/decimal with Decimal
 import std/system/args with Arguments, Program, Reader, Stop
 import std/system/console
 import std/system/env
 import std/testing with assert_panics
-import std/core/decimal with Decimal
 
 /// Copies files.
 ///
@@ -152,7 +152,8 @@ test "variables come after arguments and before defaults" {
   let from_variables: Options = { usual with at_once: 7, verbose: true }
   assert(with_variables(["to"]) == Ok(from_variables))
   assert(with_variables(["to", "-n2"]) == Ok({ from_variables with at_once: 2 }))
-  let wrong: Result[Options, Stop] = args.parse(program(), ["to"], variables: [("COPY_AT_ONCE", "many")])
+  let wrong: Result[Options, Stop] =
+    args.parse(program(), ["to"], variables: [("COPY_AT_ONCE", "many")])
   let expected = "`COPY_AT_ONCE` cannot be `many`: this is not a number"
   assert(wrong == Err(Wrong("${expected}\n`copy --help` shows what can be given")))
 }

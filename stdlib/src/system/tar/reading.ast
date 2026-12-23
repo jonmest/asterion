@@ -1,6 +1,5 @@
 /// Reading tar files: functions of `std/system/tar`.
 
-import std/time with Time
 import std/core/stream with Stream
 import std/map with Map
 import std/system/files with FileError, Files
@@ -9,6 +8,7 @@ import std/system/tar/entry with TarEntry, TarError, TarKind
 import std/system/tar/inner/blocks with Blocks
 import std/system/tar/inner/head with Head, block, name_of, read_head, read_records
 import std/system/zip/inner/unpacking with is_inside, place_for, write_file
+import std/time with Time
 
 /// How many bytes a head with a longer name may have.
 let most_of_records: u64 = 1048576
@@ -38,11 +38,7 @@ pub(pkg) fn read[E](
   let next = fn(for_all: Said) next_entry(blocks, for_all)?.map(fn(found) {
     let (entry, for_all) = found
     let file = blocks.begin(entry.size)
-    let bytes = Stream.unfold(
-      (),
-      fn(_) blocks.of_file(file)?.map(fn(part) (part, ())),
-      fn(_) (),
-    )
+    let bytes = Stream.unfold((), fn(_) blocks.of_file(file)?.map(fn(part) (part, ())), fn(_) ())
     ((entry, bytes), for_all)
   })
   Stream.unfold(Map.new(), next, fn(_) blocks.close())
@@ -63,6 +59,7 @@ fn next_entry[E](
       if blocks.is_new() { Fail.raise(TarError.NotTar("it is empty")) }
       return None
     }
+
     let Some(head) = read_head(bytes)? else {
       blocks.to_the_end()
       return None
@@ -73,14 +70,18 @@ fn next_entry[E](
       RecordsForAll => for_all = with_records(for_all, records_of(blocks, head)?)?
       LongName => said = said.insert("path", until_zero(records_of(blocks, head)?))
       LongTarget => said = said.insert("linkpath", until_zero(records_of(blocks, head)?))
+
       Label => {
         let _ = blocks.begin(head.size)
         blocks.leave()?
       }
+
       Entry(kind) => {
-        let found = fn(key: String) said.get(key).or(for_all.get(key)).filter(fn(value) !value.is_empty())
+        let found =
+          fn(key: String) said.get(key).or(for_all.get(key)).filter(fn(value) !value.is_empty())
         return Some((entry_of(head, kind, found)?, for_all))
       }
+
       Unknown => Fail.raise(TarError.Unsupported {
         name: name_of(head.name),
         reason: "its kind `${name_of([head.kind])}` is not known",
@@ -131,11 +132,15 @@ fn records_of[E](blocks: Blocks[E], head: Head) -> Array[u8] does Fail[TarError]
 
 fn whole_file[E](blocks: Blocks[E]) -> Array[u8] does Fail[TarError], E {
   let mut bytes: Array[u8] = []
-  while let Some(part) = blocks.of_this_file()? { bytes = bytes.concat(part) }
+  while let Some(part) = blocks.of_this_file()? {
+    bytes = bytes.concat(part)
+  }
   bytes
 }
 
-fn until_zero(bytes: Array[u8]) -> Array[u8] { bytes.take_while(fn(byte) byte != 0) }
+fn until_zero(bytes: Array[u8]) -> Array[u8] {
+  bytes.take_while(fn(byte) byte != 0)
+}
 
 fn with_records(said: Said, bytes: Array[u8]) -> Said does Fail[TarError] {
   read_records(bytes)?.fold(said, fn(said, record) said.insert(record.0, record.1))
@@ -152,7 +157,12 @@ fn entry_of(
   let target = found("linkpath").unwrap_or(head.target)
 
   // The bytes of such a file are only those that are not zero, in several forms.
-  if ["GNU.sparse.major", "GNU.sparse.map", "GNU.sparse.size", "GNU.sparse.numblocks"].any(fn(key) found(key).is_some()) {
+  if [
+    "GNU.sparse.major",
+    "GNU.sparse.map",
+    "GNU.sparse.size",
+    "GNU.sparse.numblocks",
+  ].any(fn(key) found(key).is_some()) {
     Fail.raise(TarError.Unsupported { name, reason: "it is a file with holes" })
   }
 
@@ -165,9 +175,13 @@ fn entry_of(
 
   let text = fn(key: String) found(key).and_then(String.from_bytes)
   let size = match text("size") {
-    Some(size) => u64.parse(size).ok().ok_or(TarError.NotTar("the size of `${name}` is no number"))?
+    Some(size) => u64
+      .parse(size)
+      .ok()
+      .ok_or(TarError.NotTar("the size of `${name}` is no number"))?
     None => head.size
   }
+
   let changed = match text("mtime") {
     Some(time) => micros_of(time).ok_or(TarError.NotTar("the date of `${name}` is no number"))?
     None => head.seconds.min(253402300799) * 1000000
@@ -187,7 +201,9 @@ fn micros_of(text: String) -> Option[i64] {
   let (whole, part) = text.split_once(".").unwrap_or((text, ""))
   let is_number = part.chars().all(fn(digit) digit.is_digit())
   let Ok(seconds) = i64.parse(whole) else { return None }
-  if !is_number || seconds < -62135596800 || seconds > 253402300799 { return None }
+  if !is_number || seconds < -62135596800 || seconds > 253402300799 {
+    return None
+  }
   let micros = i64.parse(part.take(6).pad_end(6, '0')).ok().unwrap_or(0)
   Some(seconds * 1000000 + (if whole.starts_with("-") { 0 - micros } else { micros }))
 }
@@ -195,7 +211,10 @@ fn micros_of(text: String) -> Option[i64] {
 /// A name without `.` and without `/` at its end: `tar` writes `./a/` for the folder `a`.
 fn clean(written: Array[u8]) -> String does Fail[TarError] {
   let name = name_of(written)
-  if written.contains(0) || written.is_empty() { Fail.raise(TarError.BadName(name)) }
+  if written.contains(0) || written.is_empty() {
+    Fail.raise(TarError.BadName(name))
+  }
+
   let parts = paths.parts(name)
   if paths.is_absolute(name) {
     "/${parts.skip(1).join("/")}"
@@ -229,6 +248,7 @@ pub(pkg) fn extract[E](
     let name = entry.name
     if name != "." {
       if !is_inside(shown(name)) { Fail.raise(TarError.BadName(name)) }
+
       let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
 
       match entry.kind {
@@ -238,27 +258,36 @@ pub(pkg) fn extract[E](
           let permissions = entry.permissions.bit_and(0o755)
           write_file(path, permissions, Some(entry.changed), content)?
         }
+
         Folder => {
           Files.create_folder(path)?
           folders = folders.push((path, entry))
         }
+
         Link(to) => {
           if !stays_inside(name, to) {
             Fail.raise(TarError.Unsupported { name, reason: "it is a link out of the folder" })
           }
           links = links.push((name, to))
         }
+
         HardLink(to) => {
           if !is_inside(shown(to)) { Fail.raise(TarError.BadName(to)) }
+
           let from = Files.inside(folder, to)?.ok_or(TarError.BadName(to))?
           if Files.link_info(from).map(fn(info) info.kind) != Ok(PlainFile) {
-            Fail.raise(TarError.Damaged { name, reason: "it is a second name of `${to}`, which is not there" })
+            Fail.raise(TarError.Damaged {
+              name,
+              reason: "it is a second name of `${to}`, which is not there",
+            })
           }
+
           if from != path {
             make_room(path)?
             Files.create_hard_link(path, from)?
           }
         }
+
         Special => Fail.raise(TarError.Unsupported { name, reason: "it is a device or a pipe" })
       }
     }

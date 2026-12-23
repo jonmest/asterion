@@ -196,7 +196,10 @@ fn a_person_walks_through_a_copy_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_mistake_in_the_library_is_shown_and_goes_away() {
-    let wrong = format!("{}\npub fn added() -> i32 {{ true }}\n", text("std/system/paths/paths"));
+    let wrong = format!(
+        "{}\npub fn added() -> i32 {{ true }}\n",
+        text("std/system/paths/paths")
+    );
     let line = wrong.lines().count();
     let mut messages = vec![
         open(WORK, "paths.ast", text("std/system/paths/paths")),
@@ -213,7 +216,10 @@ fn a_mistake_in_the_library_is_shown_and_goes_away() {
 // [PKG-24]
 #[test]
 fn a_file_uses_what_another_changed_file_of_the_library_has() {
-    let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/system/paths/paths"));
+    let added = format!(
+        "{}\npub fn added() -> i32 {{ 1 }}\n",
+        text("std/system/paths/paths")
+    );
     let user = format!(
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
         with(

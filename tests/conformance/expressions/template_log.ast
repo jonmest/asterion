@@ -1,4 +1,3 @@
-
 pub type Logged = | Logged(i32)
 
 pub fn value(logged: Logged) -> i32 {

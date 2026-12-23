@@ -159,7 +159,10 @@ fn place(program: Program, top: Level, words: Array[String]) -> Place {
       { at with has_options: false }
     } else if is_option {
       let waits = named.filter(fn(option) !option.kind.is_flag && !word.contains("="))
-      { at with option: waits, given: at.given.concat(named.to_array().map(fn(one) one.name)) }
+      { at with
+        option: waits,
+        given: at.given.concat(named.to_array().map(fn(one) one.name)),
+      }
     } else {
       let command = at.level.commands.find(fn(command) command.word == word)
       match command.and_then(fn(command) below(program, at.level, command).ok()) {
@@ -174,7 +177,8 @@ fn place(program: Program, top: Level, words: Array[String]) -> Place {
 fn option_with(level: Level, word: String) -> Option[Argument] {
   level.arguments.find(fn(argument) {
     !argument.is_positional
-      && (word == "--${argument.name}" || argument.letter.map(fn(letter) "-${letter}") == Some(word))
+      && (word == "--${argument.name}" ||
+        argument.letter.map(fn(letter) "-${letter}") == Some(word))
   })
 }
 
@@ -193,11 +197,13 @@ fn options_of(program: Program, at: Place) -> Option[Array[(String, String)]] {
     let is_over = at.given.contains(argument.name) && argument.kind.count != AnyNumber
     !argument.is_positional && !is_over
   })
+
   let known = own.map(fn(argument) ("--${argument.name}", argument.about))
   let version = if content(program).version.is_some() {
     [("--version", "Shows the version.")]
   } else {
     []
   }
+
   Some(known.push(("--help", "Shows this help.")).concat(version))
 }

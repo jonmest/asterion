@@ -34,7 +34,9 @@ pub fn version(program: Program, version: String) -> Program {
 /// Adds the option `--completions`, which prints what bash, zsh, or fish needs to complete the
 /// commands, options, and values of the program with the Tab key.
 /// also: autocomplete, tab_completion
-pub fn completions(program: Program) -> Program { { program with completes: true } }
+pub fn completions(program: Program) -> Program {
+  { program with completes: true }
+}
 
 /// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
 pub fn short(program: Program, field: String, letter: Char) -> Program {
@@ -78,7 +80,12 @@ pub(pkg) type Stop =
   deriving (Eq, Debug)
 
 /// What the other files of `std/system/args` read of a program.
-pub(pkg) type About = { name: String, version: Option[String], completes: Bool, settings: Array[Setting] }
+pub(pkg) type About = {
+  name: String,
+  version: Option[String],
+  completes: Bool,
+  settings: Array[Setting],
+}
 
 pub(pkg) fn content(program: Program) -> About {
   let { name, version, completes, settings } = program

@@ -1,11 +1,11 @@
 /// Where something is, whose it is, and for how long: paths on the disk, dates, locks, and
 /// temporary files. Functions of `std/system/files`.
 
-import std/time with Time
 import std/system/files/effect with Files
 import std/system/files/file with open
 import std/system/files/kinds with FileError
 import std/system/paths
+import std/time with Time
 
 /// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
 /// program may not open.

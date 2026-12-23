@@ -39,7 +39,9 @@ pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
   let mut variables: Array[(String, String)] = []
   for setting in content(program).settings {
     if let FromVariable(name) = setting.what {
-      if let Ok(text) = Env.var(name) { variables = variables.push((name, text)) }
+      if let Ok(text) = Env.var(name) {
+        variables = variables.push((name, text))
+      }
     }
   }
 

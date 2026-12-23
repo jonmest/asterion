@@ -27,8 +27,8 @@ pub import std/system/files/folders with
   copy_folder, find, folder_size, list, walk, walk_results, watch
 pub import std/system/files/in_memory with in_memory
 pub import std/system/files/kinds with
-  ChangeKind, DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileKind, FileMode, FileProblem,
-  FileUse, LinkRule, LockKind, Place
+  ChangeKind, DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileKind, FileMode,
+  FileProblem, FileUse, LinkRule, LockKind, Place
 pub import std/system/files/places with
   absolute, exists, inside, is_same, locked, locked_now, set_dates, temporary_file, temporary_folder
 pub import std/system/files/whole with

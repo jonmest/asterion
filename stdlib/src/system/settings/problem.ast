@@ -3,7 +3,11 @@
 /// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
 /// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
 /// it is `settings`.
-pub(pkg) type SettingsProblem = { source: String, place: String, problem: String } deriving (Eq, Debug)
+pub(pkg) type SettingsProblem = {
+  source: String,
+  place: String,
+  problem: String,
+} deriving (Eq, Debug)
 
 impl Display for SettingsProblem {
   fn display(self) -> String {

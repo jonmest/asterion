@@ -1,9 +1,9 @@
 /// The effect `Files` of `std/system/files`. A program calls most of its operations by the
 /// functions that check what they get.
 
-import std/time with Time
 import std/system/files/kinds with
   DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, LinkRule, LockKind, Place
+import std/time with Time
 
 /// A file that the handler of `Files` opened. A program has a `File` around it.
 pub(pkg) opaque type OpenFile = { number: i32, held: Held }
@@ -41,14 +41,22 @@ pub(pkg) effect Files {
 
   /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
   /// also: pread
-  fn read_part_at(file: local OpenFile, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+  fn read_part_at(
+    file: local OpenFile,
+    position: u64,
+    count: usize,
+  ) -> Array[u8] does Fail[FileError]
 
   /// Writes all bytes.
   fn write_part(file: local OpenFile, bytes: Array[u8]) -> Unit does Fail[FileError]
 
   /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
   /// also: pwrite
-  fn write_part_at(file: local OpenFile, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+  fn write_part_at(
+    file: local OpenFile,
+    position: u64,
+    bytes: Array[u8],
+  ) -> Unit does Fail[FileError]
 
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn go_to(file: local OpenFile, position: u64) -> Unit does Fail[FileError]
@@ -195,14 +203,24 @@ pub(pkg) effect Files {
 }
 
 /// What a handler of `Files` in this package needs: files, walks, and watches with their numbers.
-pub(pkg) fn numbered_file(number: i32) -> OpenFile { OpenFile { number, held: Held { number } } }
+pub(pkg) fn numbered_file(number: i32) -> OpenFile {
+  OpenFile { number, held: Held { number } }
+}
 
-pub(pkg) fn number_of_file(file: local OpenFile) -> i32 { file.number }
+pub(pkg) fn number_of_file(file: local OpenFile) -> i32 {
+  file.number
+}
 
-pub(pkg) fn numbered_walk(number: i32) -> Walk { Walk { number, held: Held { number } } }
+pub(pkg) fn numbered_walk(number: i32) -> Walk {
+  Walk { number, held: Held { number } }
+}
 
 pub(pkg) fn number_of_walk(walk: local Walk) -> i32 { walk.number }
 
-pub(pkg) fn numbered_watch(number: i32) -> Watch { Watch { number, held: Held { number } } }
+pub(pkg) fn numbered_watch(number: i32) -> Watch {
+  Watch { number, held: Held { number } }
+}
 
-pub(pkg) fn number_of_watch(watch: local Watch) -> i32 { watch.number }
+pub(pkg) fn number_of_watch(watch: local Watch) -> i32 {
+  watch.number
+}

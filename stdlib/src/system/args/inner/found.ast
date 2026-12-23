@@ -19,7 +19,11 @@ pub(pkg) type Found = {
 }
 
 /// Takes the arguments apart, and gives those without a name to the fields for them.
-pub(pkg) fn found_in(program: Program, top: Level, arguments: Array[String]) -> Found does Fail[Stop] {
+pub(pkg) fn found_in(
+  program: Program,
+  top: Level,
+  arguments: Array[String],
+) -> Found does Fail[Stop] {
   let mut found = Found {
     left: arguments.to_list(),
     values: Map.new(),
@@ -69,10 +73,12 @@ fn with_named(program: Program, found: Found, argument: String) -> Found does Fa
 
   let options = found.level.arguments.filter(fn(argument) !argument.is_positional)
   let has_version = content(program).version.is_some()
+
   match options.find(fn(option) option.name == name) {
     Some(option) => with_option(found, option, written)?
     None if name == "help" => Fail.raise(Help(help(program, found.level, true)))
     None if name == "version" && has_version => show_version(program)
+
     None if name == "completions" && content(program).completes => {
       show_completions(program, found, written)
     }
@@ -172,10 +178,14 @@ fn show_completions(
     [next, ..] => Some(next)
     [] => None
   }
+
   let shell = written.or(next).unwrap_or("")
   match script(content(program).name, shell) {
     Some(script) => Fail.raise(Completions(script))
-    None => wrong(found.level, "`--completions` needs the name of a shell: ${listed(shells)}")
+    None => wrong(
+      found.level,
+      "`--completions` needs the name of a shell: ${listed(shells)}",
+    )
   }
 }
 

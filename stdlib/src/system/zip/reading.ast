@@ -69,7 +69,9 @@ pub fn read[E](
   most_bytes: usize = 16777216,
 ) -> Array[u8] does Fail[ZipError], E {
   let mut bytes: Array[u8] = []
-  for part in read_stream(archive, name, most_bytes:)? { bytes = bytes.concat(part) }
+  for part in read_stream(archive, name, most_bytes:)? {
+    bytes = bytes.concat(part)
+  }
   bytes
 }
 
@@ -84,11 +86,20 @@ pub fn read_stream[E](
     let reading = match reading {
       Waiting => {
         let place = archive.by_name.get(name).ok_or(ZipError.Missing(name))?
-        if place.entry.size > most_bytes.to_u64() { Fail.raise(ZipError.TooLarge { most_bytes }) }
-        Reading { place, bytes: bytes_of(archive, place, most_bytes)?, size: 0, crc: 0 }
+        if place.entry.size > most_bytes.to_u64() {
+          Fail.raise(ZipError.TooLarge { most_bytes })
+        }
+        Reading {
+          place,
+          bytes: bytes_of(archive, place, most_bytes)?,
+          size: 0,
+          crc: 0,
+        }
       }
+
       Begun(reading) => reading
     }
+
     next_part(reading)?.map(fn(found) (found.0, Begun(found.1)))
   }
 
@@ -107,9 +118,7 @@ type Reading[E] = { place: Place, bytes: Packed[E], size: u64, crc: u32 }
 type Packed[E] = Stream[Array[u8], (Fail[CompressError], Fail[ZipError], E)]
 
 /// The next part of a file, whose size and check are looked at when nothing comes any more.
-fn next_part[E](
-  reading: Reading[E],
-) -> Option[(Array[u8], Reading[E])] does Fail[ZipError], E {
+fn next_part[E](reading: Reading[E]) -> Option[(Array[u8], Reading[E])] does Fail[ZipError], E {
   let { place, bytes, .. } = reading
   let name = place.entry.name
   let found: Result[Option[Array[u8]], CompressError] = bytes.next()?
@@ -151,16 +160,33 @@ fn bytes_of[E](
   most_bytes: usize,
 ) -> Packed[E] does Fail[ZipError], E {
   let name = place.entry.name
-  if place.is_hidden { Fail.raise(ZipError.Unsupported { name, reason: "it has a password" }) }
+  if place.is_hidden {
+    Fail.raise(ZipError.Unsupported { name, reason: "it has a password" })
+  }
 
   let packed = packed_parts(archive, place, start_of(archive, place)?)
   match place.method {
     0 => as_they_are(packed)
     8 => compress.unpack_stream(Deflate, packed, most_bytes:)
     93 => compress.unpack_stream(Zstd, packed, most_bytes:)
+
     method => {
-      let known = [(1, "Shrink"), (6, "Implode"), (9, "Deflate64"), (12, "bzip2"), (14, "LZMA"), (95, "xz"), (98, "PPMd"), (99, "AES")]
-      let form = known.find(fn(one) one.0 == method).map(fn(one) one.1).unwrap_or("${method}")
+      let known = [
+        (1, "Shrink"),
+        (6, "Implode"),
+        (9, "Deflate64"),
+        (12, "bzip2"),
+        (14, "LZMA"),
+        (95, "xz"),
+        (98, "PPMd"),
+        (99, "AES"),
+      ]
+
+      let form = known
+        .find(fn(one) one.0 == method)
+        .map(fn(one) one.1)
+        .unwrap_or("${method}")
+
       Fail.raise(ZipError.Unsupported { name, reason: "the form ${form} is not known" })
     }
   }
@@ -177,16 +203,23 @@ fn start_of[E](archive: ZipArchive[E], place: Place) -> u64 does Fail[ZipError],
   let name = place.entry.name
   let size = 30 + place.written.len()
   let lost = ZipError.Damaged { name, reason: "it is not where the list says" }
-  if place.start > archive.size || archive.size - place.start < size.to_u64() { Fail.raise(lost) }
+
+  if place.start > archive.size || archive.size - place.start < size.to_u64() {
+    Fail.raise(lost)
+  }
 
   let head = (archive.read_at)(place.start, size)
   if number(head, 0, 4) != 67324752 { Fail.raise(lost) }
+
   if number(head, 26, 2) != place.written.len().to_u64() || head.skip(30) != place.written {
     Fail.raise(ZipError.Damaged { name, reason: "it has another name than in the list" })
   }
 
   let start = place.start + size.to_u64() + number(head, 28, 2)
-  if start > archive.size || archive.size - start < place.entry.packed_size { Fail.raise(lost) }
+  if start > archive.size || archive.size - start < place.entry.packed_size {
+    Fail.raise(lost)
+  }
+
   start
 }
 
@@ -202,10 +235,14 @@ fn packed_parts[E](
     let count = (end - at).min(65536)
     let part = (archive.read_at)(at, count.to_usize())
     if part.len().to_u64() != count {
-      Fail.raise(ZipError.Damaged { name: place.entry.name, reason: "its bytes are not there any more" })
+      Fail.raise(ZipError.Damaged {
+        name: place.entry.name,
+        reason: "its bytes are not there any more",
+      })
     }
     Some((part, at + count))
   }
+
   Stream.unfold(start, next, fn(_) ())
 }
 
@@ -223,7 +260,9 @@ pub fn extract[E](
   let mut left = most_bytes.to_u64()
   for place in archive.places {
     let { name, size, .. } = place.entry
-    if place.is_link { Fail.raise(ZipError.Unsupported { name, reason: "it is a link" }) }
+    if place.is_link {
+      Fail.raise(ZipError.Unsupported { name, reason: "it is a link" })
+    }
     if size > left { Fail.raise(ZipError.TooLarge { most_bytes }) }
     left -= size
   }

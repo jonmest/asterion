@@ -1,11 +1,11 @@
 /// The types whose values a command line can have, for `std/system/args`.
 
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/core/decimal with Decimal
 import std/system/args/reader with
   Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
   word_of
 import std/system/uuid with Uuid
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 
 /// `true` if the option is there.
 impl Arguments for Bool {
@@ -83,14 +83,11 @@ impl[T: Arguments] Arguments for Option[T] {
       _ => Impossible("an `Option` holds what is given once")
     }
 
-    reader_of(
-      shape,
-      fn(given) match given.here {
-        Words([]) => None
-        Below if given.commands.is_empty() => None
-        _ => Some(inside.read_from(given)?)
-      },
-    )
+    reader_of(shape, fn(given) match given.here {
+      Words([]) => None
+      Below if given.commands.is_empty() => None
+      _ => Some(inside.read_from(given)?)
+    })
   }
 }
 
@@ -104,12 +101,9 @@ impl[T: Arguments] Arguments for Array[T] {
       _ => Impossible("an `Array` holds what is read from one text")
     }
 
-    reader_of(
-      shape,
-      fn(given) match given.here {
-        Words(words) => words.map(fn(word) inside.read_from({ given with here: Words([word]) })?)?
-        Below => []
-      },
-    )
+    reader_of(shape, fn(given) match given.here {
+      Words(words) => words.map(fn(word) inside.read_from({ given with here: Words([word]) })?)?
+      Below => []
+    })
   }
 }

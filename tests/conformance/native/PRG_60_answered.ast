@@ -1,7 +1,6 @@
 //! Programs that `processes.answered` plays: `[PRG-60]`.
 
-import std/system/processes with
-  Command, Exit, Finished, ProcessError, ProcessProblem, Processes
+import std/system/processes with Command, Exit, Finished, ProcessError, ProcessProblem, Processes
 import std/testing with assert_panics
 import std/time with Duration
 
@@ -91,29 +90,42 @@ test "a process that was stopped is not used again" {
 }
 
 test "each program of a pipe is asked" {
-  let answer: fn(Command) -> Result[Finished, ProcessProblem] = fn(command) match command.program() {
+  let answer: fn(Command) -> Result[
+    Finished,
+    ProcessProblem,
+  ] = fn(command) match command.program() {
     "yes" => Ok(Finished { exit: Signal(13), output: [], errors: "stopped\n".to_bytes() })
-    "bad" => Ok(Finished { exit: Code(3), output: "half".to_bytes(), errors: "no\n".to_bytes() })
+    "bad" => Ok(Finished {
+      exit: Code(3),
+      output: "half".to_bytes(),
+      errors: "no\n".to_bytes(),
+    })
     "none" => Err(NotFound)
     _ => Ok(processes.prints(command.arguments().join(" ")))
   }
+
   with processes.answered(answer)
   let echo = Command.new("echo", ["a", "b"])
 
   // One that is ended because the next one reads no more did not fail.
   let fine = Command.new("yes", []).pipe(echo)
   assert(Processes.output(fine) == Ok("a b"))
+
   let finished = Processes.finish(fine)?
   assert(finished.exit == Code(0) && finished.errors == "stopped\n".to_bytes())
 
   let wrong = Command.new("yes", []).pipe(Command.new("bad", [])).pipe(echo)
   let failed: ProcessProblem = Failed { exit: Code(3), errors: "no\n" }
   assert(Processes.run(wrong) == Err(ProcessError { program: "bad", problem: failed }))
-  assert(Processes.finish(wrong)?.exit == Code(3) && Processes.finish(wrong)?.output == "a b".to_bytes())
+
+  assert(
+    Processes.finish(wrong)?.exit == Code(3) && Processes.finish(wrong)?.output == "a b".to_bytes(),
+  )
 
   // The last one of a pipe has no next one.
   let last = Processes.run(echo.pipe(Command.new("yes", [])))
   assert(last.is_err())
+
   let missing = Processes.run(echo.pipe(Command.new("none", [])))
   assert(missing == Err(ProcessError { program: "none", problem: NotFound }))
 }

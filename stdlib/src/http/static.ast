@@ -1,7 +1,7 @@
 /// The files of a page or a site, sent by a web server.
 
-import std/system/files with File, FileInfo, Files
 import std/http with Header, HttpError, HttpParts, Request, Response, Writer
+import std/system/files with File, FileInfo, Files
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
 /// `index.html`. Names with another extension get `application/octet-stream`.
@@ -140,7 +140,8 @@ fn copy_file(
   let mut left = count
 
   while left > 0 {
-    let part = file.read(left.min(65536).to_usize())
+    let part = file
+      .read(left.min(65536).to_usize())
       .map_err(fn(error) failed(error.path, error.display()))?
     if part.is_empty() {
       Fail.raise(failed("", "the file got shorter while it was sent"))

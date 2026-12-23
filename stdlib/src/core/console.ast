@@ -62,11 +62,12 @@ pub type Terminal = {
 
 /// How a text looks in a terminal.
 /// also: Color, ansi, chalk
-pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan
-  deriving (Eq, Debug)
+pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan deriving (Eq, Debug)
 
 /// Writes the text of a value for people, its `Display`, to the standard output.
-pub fn print[T: Display](value: local T) -> Unit does Console { Console.write(value.display()) }
+pub fn print[T: Display](value: local T) -> Unit does Console {
+  Console.write(value.display())
+}
 
 /// Writes the text of a value for people, its `Display`, and a line end after it. For a value with
 /// only `Debug`, such as an array, write `print_line(items.debug())`.
@@ -105,18 +106,17 @@ pub fn input() -> Stream[Array[u8], Console] {
 
 /// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
 /// also: stdout
-pub fn output[E]() -> Writer[(Console, E)] { Writer.new(fn(bytes) Console.write_bytes(bytes)) }
+pub fn output[E]() -> Writer[(Console, E)] {
+  Writer.new(fn(bytes) Console.write_bytes(bytes))
+}
 
 /// `text` with the signs that make a terminal show it in a style, and only `text` if the output
 /// leads elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
 /// also: colored, color, paint
-pub fn styled(
-  text: String,
-  style: TextStyle,
-  part: ConsolePart = Output,
-) -> String does Console {
+pub fn styled(text: String, style: TextStyle, part: ConsolePart = Output) -> String does Console {
   let is_shown = Console.terminal(part).map(fn(terminal) terminal.has_colors).unwrap_or(false)
   if !is_shown { return text }
+
   let (start, end) = match style {
     Bold => (1, 22)
     Dim => (2, 22)
@@ -127,6 +127,7 @@ pub fn styled(
     Magenta => (35, 39)
     Cyan => (36, 39)
   }
+
   "\u{1b}[${start}m${text}\u{1b}[${end}m"
 }
 

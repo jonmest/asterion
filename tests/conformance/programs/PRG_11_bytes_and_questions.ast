@@ -14,6 +14,7 @@ test "a program in a pipe reads and writes bytes" {
     out.write([0xa4, 0xff])
     size
   }
+
   // A character whose bytes come one after the other is whole.
   assert(size == 9 && written.output == "tea\ncake\nä\u{fffd}" && written.errors == "")
 }
@@ -25,8 +26,18 @@ test "lines, bytes, and the rest go on where the last one stopped" {
     let line = Console.read_line()
     let nothing = Console.read_bytes(0)
     let rest = Console.read_all()
-    (first, bytes, line, nothing.len(), rest, Console.read_line(), Console.read_bytes(9).len())
+
+    (
+      first,
+      bytes,
+      line,
+      nothing.len(),
+      rest,
+      Console.read_line(),
+      Console.read_bytes(9).len(),
+    )
   }
+
   let (first, bytes, line, nothing, rest, end, last) = found
   assert(first == Some("one") && bytes == [116, 119] && line == Some("o"))
   assert(rest == "\nfour\nfive" && end == None && nothing + last == 0)
@@ -48,13 +59,17 @@ test "colors are only for a terminal" {
     print(Console.styled("no", Red))
     Console.print_error(Console.styled("b", Bold, part: Errors))
   }
+
   let (_, written) = console.collected(columns: Some(80), body: write)
   assert(written == Written { output: "\u{1b}[31mno\u{1b}[39m", errors: "\u{1b}[1mb\u{1b}[22m\n" })
+
   let (_, written) = console.collected(body: write)
   assert(written == Written { output: "no", errors: "b\n" })
+
   let (columns, _) = console.collected(columns: Some(40)) {
     Console.terminal(Output).map(fn(terminal) terminal.columns)
   }
+
   assert(columns == Some(40))
 }
 

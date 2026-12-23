@@ -44,7 +44,9 @@ pub(pkg) opaque type Process = { number: i32, held: Held }
 type Held = { number: i32 }
 
 /// The process with a number, for `processes.answered`.
-pub(pkg) fn numbered(number: i32) -> Process { Process { number, held: Held { number } } }
+pub(pkg) fn numbered(number: i32) -> Process {
+  Process { number, held: Held { number } }
+}
 
 /// The number that the handler of `Processes` gave a process.
 pub(pkg) fn number_of(process: Process) -> i32 { process.number }
@@ -125,10 +127,7 @@ pub fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[Proc
   stream_of(process, true)
 }
 
-fn stream_of(
-  process: Process,
-  errors: Bool,
-) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+fn stream_of(process: Process, errors: Bool) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
   let next = fn(_: Unit) {
     let part = Processes.read_part(process, errors, 65536)?
     if part.is_empty() { None } else { Some((part, ())) }

@@ -1,13 +1,13 @@
 //! What a log has for each kind of value: data that can be searched, with `***` for a secret.
 
-import std/system/console
-import std/system/uuid with Uuid
 import std/core/decimal with Decimal
 import std/debug with DebugParts
 import std/http/url with Url
 import std/json with Json
 import std/log with Field, Log, Shape
 import std/secret with Secret
+import std/system/console
+import std/system/uuid with Uuid
 import std/time with Date, Duration, Time
 
 type Account = { name: String, password: Secret[String] } deriving (Debug)

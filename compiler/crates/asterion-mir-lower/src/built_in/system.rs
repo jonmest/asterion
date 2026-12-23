@@ -48,11 +48,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation(names::CLOCK, "zone", RuntimeFunction::ClockZone),
     operation(names::RANDOM, "bytes", RuntimeFunction::RandomBytes),
     operation(names::FILES, "open_file", RuntimeFunction::FilesOpen),
-    operation(
-        names::FILES,
-        "replace_file",
-        RuntimeFunction::FilesReplace,
-    ),
+    operation(names::FILES, "replace_file", RuntimeFunction::FilesReplace),
     operation(names::FILES, "read_part", RuntimeFunction::FilesRead),
     operation(names::FILES, "next_line", RuntimeFunction::FilesReadLine),
     operation(names::FILES, "read_part_at", RuntimeFunction::FilesReadAt),

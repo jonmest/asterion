@@ -1,12 +1,12 @@
 //! Entries of a log: levels, fields, blocks with fields, the lines of the standard error, and
 //! secrets. The tests play the standard error and the clock.
 
-import std/system/console
 import std/async with Async
 import std/http with Response
 import std/json
 import std/log with Entry, Log, Shape
 import std/secret with Secret
+import std/system/console
 import std/time with Clock, Duration, Time, Zone
 
 type Order = { item: String, count: i32 } deriving (Debug)

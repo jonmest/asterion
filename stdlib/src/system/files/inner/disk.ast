@@ -1,8 +1,8 @@
 /// What `files.in_memory` keeps instead of a disk: folders, files, and links by their paths. Its
 /// functions fail where a disk does, with the same words.
 
-import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/map with Map
+import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/system/paths
 import std/time with Time
 
@@ -440,7 +440,11 @@ pub(pkg) fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError] {
 }
 
 /// Changes who may do what with a file or folder.
-pub(pkg) fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[FileError] {
+pub(pkg) fn set_permissions(
+  disk: Disk,
+  path: String,
+  permissions: u32,
+) -> Disk does Fail[FileError] {
   let tried = "change the permissions of"
   if permissions > 0o777 {
     refuse(tried, path, Other("0o${octal(permissions)} is more than 0o777"))
@@ -458,7 +462,12 @@ fn octal(number: u32) -> String {
 }
 
 /// Gives a file or folder to a user and a group.
-pub(pkg) fn set_owner(disk: Disk, path: String, user: u32, group: u32) -> Disk does Fail[FileError] {
+pub(pkg) fn set_owner(
+  disk: Disk,
+  path: String,
+  user: u32,
+  group: u32,
+) -> Disk does Fail[FileError] {
   let (_, number) = known(disk, "change the owner of", path, Through)?
   change(disk, number, fn(node) { node with user, group })
 }

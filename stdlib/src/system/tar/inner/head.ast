@@ -24,11 +24,18 @@ pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
 
   // The sum is of all bytes, with spaces where it stands itself. Old programs took bytes from 128
   // on for negative ones.
-  let counted = bytes.enumerate().fold((0, 0), fn(sums: (i64, i64), item: (usize, u8)) {
-    let (place, byte) = item
-    let value = if place >= 148 && place < 156 { 32 } else { byte.to_i64() }
-    (sums.0 + value, sums.1 + (if value > 127 { value - 256 } else { value }))
-  })
+  let counted = bytes.enumerate().fold(
+    (0, 0),
+    fn(sums: (i64, i64), item: (usize, u8)) {
+      let (place, byte) = item
+      let value = if place >= 148 && place < 156 { 32 } else { byte.to_i64() }
+      (
+        sums.0 + value,
+        sums.1 + (if value > 127 { value - 256 } else { value }),
+      )
+    },
+  )
+
   let said = number(bytes, 148, 8)?.try_to_i64()
   if said != Some(counted.0) && said != Some(counted.1) {
     Fail.raise(TarError.NotTar("the check of a file in it is wrong"))
@@ -37,7 +44,12 @@ pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
   let first = text(bytes, 0, 100)
   let prefix = text(bytes, 345, 155)
   let is_posix = bytes.slice(257, 263) == [117, 115, 116, 97, 114, 0]
-  let name = if is_posix && !prefix.is_empty() { prefix.push(47).concat(first) } else { first }
+
+  let name = if is_posix && !prefix.is_empty() {
+    prefix.push(47).concat(first)
+  } else {
+    first
+  }
 
   Some(Head {
     name,
@@ -69,13 +81,16 @@ fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] 
     return rest.ok_or(wrong)?
   }
 
-  let digits = field.skip_while(fn(byte) byte == 32 || byte == 0)
+  let digits = field
+    .skip_while(fn(byte) byte == 32 || byte == 0)
     .take_while(fn(byte) byte != 32 && byte != 0)
+
   let mut value: u64 = 0
   for digit in digits {
     if digit < 48 || digit > 55 { Fail.raise(wrong) }
     value = value * 8 + (digit - 48).to_u64()
   }
+
   value
 }
 
@@ -89,15 +104,21 @@ pub(pkg) fn read_records(bytes: Array[u8]) -> Array[(String, Array[u8])] does Fa
   while at < bytes.len() {
     let mut length: usize = 0
     let mut place = at
+
     while place < bytes.len() && bytes[place] != 32 {
       let digit = bytes[place]
-      if digit < 48 || digit > 57 || length > bytes.len() { Fail.raise(wrong) }
+      if digit < 48 || digit > 57 || length > bytes.len() {
+        Fail.raise(wrong)
+      }
       length = length * 10 + (digit - 48).to_usize()
       place += 1
     }
 
     let end = at + length
-    if end > bytes.len() || end < place + 3 || bytes[end - 1] != 10 { Fail.raise(wrong) }
+    if end > bytes.len() || end < place + 3 || bytes[end - 1] != 10 {
+      Fail.raise(wrong)
+    }
+
     let record = bytes.slice(place + 1, end - 1)
     let sign = record.position(fn(byte) byte == 61).ok_or(wrong)?
     let key = String.from_bytes(record.take(sign)).ok_or(wrong)?
@@ -115,6 +136,7 @@ pub(pkg) fn name_of(bytes: Array[u8]) -> String {
 
   let mut parts: Array[String] = []
   let mut at: usize = 0
+
   while at < bytes.len() {
     let lengths: Array[usize] = [1, 2, 3, 4]
     let found = lengths.filter_map(fn(length) {
@@ -126,9 +148,11 @@ pub(pkg) fn name_of(bytes: Array[u8]) -> String {
       let byte = bytes[at].to_usize()
       "\u{0}${digits.skip(byte / 16).take(1)}${digits.skip(byte % 16).take(1)}"
     })
+
     at += found.map(fn(part) part.byte_len()).unwrap_or(1)
     parts = parts.push(part)
   }
+
   parts.join("")
 }
 
@@ -138,9 +162,12 @@ let digits: String = "0123456789abcdef"
 pub(pkg) fn bytes_of(name: String) -> Array[u8] {
   let parts = name.split("\u{0}")
   parts.skip(1).fold(parts[0].to_bytes(), fn(all, part) {
-    let byte = part.take(2).chars().fold(0, fn(sum: usize, digit) {
-      sum * 16 + digits.chars().position(fn(other) other == digit).unwrap_or(0)
-    })
+    let byte = part
+      .take(2)
+      .chars()
+      .fold(0, fn(sum: usize, digit) {
+        sum * 16 + digits.chars().position(fn(other) other == digit).unwrap_or(0)
+      })
     all.push((byte % 256).to_u8()).concat(part.skip(2).to_bytes())
   })
 }

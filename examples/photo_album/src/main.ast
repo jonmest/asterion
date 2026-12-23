@@ -6,9 +6,6 @@
 /// a server.
 
 import std/async with Async
-import std/system/env with Env
-import std/system/random with Random
-import std/system/uuid
 import std/html with Html
 import std/http with HttpServer, Refusal, Response, Route
 import std/http/route
@@ -18,6 +15,9 @@ import std/objects/folder
 import std/objects/links
 import std/objects/memory
 import std/objects/server
+import std/system/env with Env
+import std/system/random with Random
+import std/system/uuid
 import std/time with Clock, Duration
 
 /// What a page says about a photo before it sends it.

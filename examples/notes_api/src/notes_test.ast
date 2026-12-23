@@ -3,7 +3,6 @@
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
 import std/async with Async, Publisher
-import std/system/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/json with DecodeError
 import std/page/answers
@@ -11,6 +10,7 @@ import std/page/render
 import std/page/session
 import std/page/visit
 import std/remote with Answer, CallProblem, Versioned
+import std/system/files with Files
 import std/time with Clock, Duration, Time, Zone
 
 import components_page

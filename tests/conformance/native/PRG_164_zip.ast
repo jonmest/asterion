@@ -50,6 +50,7 @@ fn problem[T, E](body: fn() -> T does (Fail[ZipError], E)) -> String does E {
 test "zip files of another program" {
   let archive = zip.open(usual())?
   let changed = Some(Time.parse("2024-05-06T07:08:10Z")?)
+
   assert(archive.entries() == [
     ZipEntry {
       name: "docs/ä.txt",
@@ -68,8 +69,10 @@ test "zip files of another program" {
       changed,
     },
   ])
+
   assert(archive.read("docs/ä.txt")? == "tea ".repeat(20).to_bytes())
   assert(archive.read("s.txt")? == "hello".to_bytes())
+
   let archive = zip.open(large())?
   assert(archive.read("s.txt")? == "hello".to_bytes())
 }
@@ -105,6 +108,7 @@ test "in parts, with a time" {
   })
 
   let archive = zip.open(packed?)?
+
   // Also the odd second, which the date of DOS cannot have.
   assert(archive.entries().all(fn(entry) entry.changed == changed))
   assert(archive.entries().map(fn(entry) entry.is_executable) == [false, true, false])
@@ -209,9 +213,15 @@ test "limits" {
 }
 
 test "a folder on the disk and back" {
-  with files.in_memory([("album/a.txt", "one"), ("album/deep/run.sh", "echo"), ("album/x.tmp", "")])
+  with files.in_memory([
+    ("album/a.txt", "one"),
+    ("album/deep/run.sh", "echo"),
+    ("album/x.tmp", ""),
+  ])
+
   Files.set_permissions("album/deep/run.sh", 0o755)?
   Files.create_folder("album/empty")?
+
   let changed = Files.info("album/a.txt")?.changed
   {
     with file = files.write("album.zip")?
@@ -232,6 +242,7 @@ test "a folder on the disk and back" {
 test "a link leads nowhere" {
   with files.in_memory([("album/a.txt", "one"), ("secret/key", "x7f")])
   Files.create_link("album/link", to: "../secret/key")?
+
   let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
     with archive = zip.create(out)?
     archive.add_folder("", "album")?
@@ -241,6 +252,7 @@ test "a link leads nowhere" {
   // One that is there already, and that a file would be written through.
   Files.create_folder("out")?
   Files.create_link("out/a", to: "../secret")?
+
   let archive = zip.open(zip.pack([("a/key", "changed".to_bytes())])?)?
   let written: Result[Unit, ZipError] = archive.extract("out")?
   assert(problem(fn() written?) == "a file in a zip file cannot have the name \"a/key\"")
@@ -249,7 +261,8 @@ test "a link leads nowhere" {
 
 test "a limit holds for all files together, before one is written" {
   with files.in_memory
-  let archive = zip.open(zip.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?)?
+  let archive =
+    zip.open(zip.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?)?
   let written: Result[Unit, ZipError] = archive.extract("out", most_bytes: 100)?
   assert(written == Err(TooLarge { most_bytes: 100 }) && Files.exists("out") == Ok(false))
 }

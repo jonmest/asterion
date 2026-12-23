@@ -90,7 +90,9 @@ pub fn pipe(command: Command, next: Command) -> Command {
 pub fn program(command: Command) -> String { command.program }
 
 /// Its arguments, for `processes.answered`.
-pub fn arguments(command: Command) -> Array[String] { command.arguments }
+pub fn arguments(command: Command) -> Array[String] {
+  command.arguments
+}
 
 /// The folder that it starts in, or `None` for that of this program, for `processes.answered`.
 pub fn folder(command: Command) -> Option[String] { command.folder }

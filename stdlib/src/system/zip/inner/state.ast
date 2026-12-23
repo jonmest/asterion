@@ -8,7 +8,9 @@ extern "intrinsic" {
   fn cell_swap[T](cell: State[T], value: Option[T]) -> Option[T] does ()
 }
 
-pub(pkg) fn new[S](value: S) -> State[S] { State { value: Some(value) } }
+pub(pkg) fn new[S](value: S) -> State[S] {
+  State { value: Some(value) }
+}
 
 /// The value, which nobody else gets until `put`. Panics if somebody has it.
 pub(pkg) fn take[S](state: State[S]) -> S {

@@ -116,10 +116,7 @@ fn unknown_fields(
     let place = json.place_of_field(place, name)
     match fields.find(fn(field) field.0 == name) {
       Some((_, shape)) => unknown_names(value, shape, place)
-      None => [(
-        place,
-        unknown(name, nearest(name, fields.map(fn(field) field.0))),
-      )]
+      None => [(place, unknown(name, nearest(name, fields.map(fn(field) field.0))))]
     }
   })
 }

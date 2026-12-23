@@ -417,8 +417,7 @@ fn system_effects_are_not_in_the_prelude() {
         assert!(found.contains("error[MOD-24]"), "{code}\n{found}");
     }
     // `Console` alone is in the prelude, with `print` and `print_line`.
-    let code =
-        "import std/core/console\n\nfn main() -> Unit does Console {\n  Console.print_line(\"a\")\n  print_line(1)\n}\n";
+    let code = "import std/core/console\n\nfn main() -> Unit does Console {\n  Console.print_line(\"a\")\n  print_line(1)\n}\n";
     let compilation = program::compile(code);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
 }
@@ -1235,7 +1234,11 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "Files.remove(\"a\")",
             "`with files.in_memory([])`",
         ),
-        ("std/system/paths", "print_line(1)", "`console.collected { ... }`"),
+        (
+            "std/system/paths",
+            "print_line(1)",
+            "`console.collected { ... }`",
+        ),
         (
             "std/system/random",
             "let _ = random.float()",

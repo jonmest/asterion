@@ -1,9 +1,9 @@
 /// Folders with everything in them, on the disk of `files.in_memory`: walks, copies, and what
 /// changed.
 
+import std/map with Map
 import std/system/files/inner/disk with Disk
 import std/system/files/kinds with FileChange, FileEntry, FileError, FileProblem, LinkRule
-import std/map with Map
 import std/system/paths
 import std/system/paths/inner/pattern
 

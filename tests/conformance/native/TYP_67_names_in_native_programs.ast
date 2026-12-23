@@ -1,11 +1,11 @@
 // Names for the outside in what only a native program has: options, settings, rows of a database,
 // and items of DynamoDB.
 
+import std/database with Column, DatabaseError, sql
+import std/dynamo with DynamoError
 import std/system/args with Program
 import std/system/env
 import std/system/settings with SettingsError
-import std/database with Column, DatabaseError, sql
-import std/dynamo with DynamoError
 
 type Status as "snake_case" =
   | Open

@@ -4,12 +4,12 @@
 ///
 /// Run it with `asterion run examples/log_report -- --help`.
 
+import std/map with Map
 import std/system/args with Program
 import std/system/console
 import std/system/embed
 import std/system/env with Env
 import std/system/files with FileError, Files
-import std/map with Map
 
 /// Reports on web server logs: the busiest paths, the statuses, and the times.
 type Options = {

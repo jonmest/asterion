@@ -6,10 +6,10 @@
 /// only the call that wanted the change fails.
 
 import std/async with Async, Channel, Publisher
-import std/system/files with FileError, Files
 import std/json
 import std/remote with Versioned
 import std/session with Kept, SessionStore
+import std/system/files with FileError, Files
 import std/time with Clock
 
 import board_api with Change, Project, Stage

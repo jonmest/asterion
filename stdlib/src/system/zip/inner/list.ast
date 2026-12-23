@@ -1,10 +1,10 @@
 /// The list of a zip file, which stands at its end: APPNOTE.TXT 4.3.12 to 4.3.16.
 
-import std/time with Time
 import std/map with Map
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/numbers with length, number
 import std/system/zip/inner/unpacking with is_inside
+import std/time with Time
 
 /// Where the bytes of a file are, and how they are kept.
 pub(pkg) type Place = {
@@ -31,7 +31,9 @@ pub(pkg) fn read_list[E](
   read_at: fn(u64, usize) -> Array[u8] does E,
 ) -> Array[Place] does Fail[ZipError], E {
   let end = end_of(size, read_at)?
-  if end.size > most_of_list() { Fail.raise(ZipError.NotZip("it has too many files")) }
+  if end.size > most_of_list() {
+    Fail.raise(ZipError.NotZip("it has too many files"))
+  }
 
   // Bytes before the zip file, such as a program that unpacks it, move everything. Then the list is
   // where its size says, counted from the end, and not where the end says it is.
@@ -72,10 +74,7 @@ fn counted_places(list: Array[u8], end: End) -> Array[Place] does Fail[ZipError]
 }
 
 /// Reads the end, which stands before a text of up to 65535 bytes.
-fn end_of[E](
-  size: u64,
-  read_at: fn(u64, usize) -> Array[u8] does E,
-) -> End does Fail[ZipError], E {
+fn end_of[E](size: u64, read_at: fn(u64, usize) -> Array[u8] does E) -> End does Fail[ZipError], E {
   let tail = size.min(65557)
   let last = read_at(size - tail, tail.to_usize())
   let mut found: Option[usize] = None
@@ -90,6 +89,7 @@ fn end_of[E](
 
   let end = found.ok_or(ZipError.NotZip("its end is missing"))?
   let at = size - tail + end.to_u64()
+
   let usual = End {
     list: number(last, end + 16, 4),
     size: number(last, end + 12, 4),
@@ -100,13 +100,21 @@ fn end_of[E](
 
   // Large ones have an end with larger numbers, and 20 bytes before the usual one say where.
   let is_large = usual.count == 65535 || usual.list == 4294967295 || usual.size == 4294967295
-  if !is_large || end < 20 || number(last, end - 20, 4) != 117853008 { return usual }
+  if !is_large || end < 20 || number(last, end - 20, 4) != 117853008 {
+    return usual
+  }
 
   // Bytes before the zip file move this end too, which has 56 bytes and stands before those 20.
   let said = number(last, end - 12, 8)
   let near = at.try_sub(76).unwrap_or(0)
+
   for place in [near, said] {
-    let large = if place < at { read_at(place, (at - place).to_usize().min(56)) } else { [] }
+    let large = if place < at {
+      read_at(place, (at - place).to_usize().min(56))
+    } else {
+      []
+    }
+
     if large.len() == 56 && number(large, 0, 4) == 101075792 {
       return End {
         list: number(large, 48, 8),
@@ -117,6 +125,7 @@ fn end_of[E](
       }
     }
   }
+
   Fail.raise(ZipError.NotZip("its end is broken"))
 }
 
@@ -152,7 +161,10 @@ fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
     let name_end = at + 46 + length(list, at + 28)
     let extra_end = name_end + length(list, at + 30)
     let next = extra_end + length(list, at + 32)
-    if next > list.len() { Fail.raise(ZipError.NotZip("its list is not whole")) }
+
+    if next > list.len() {
+      Fail.raise(ZipError.NotZip("its list is not whole"))
+    }
 
     let written = list.slice(at + 46, name_end)
     let name = name_of(written)
@@ -213,7 +225,12 @@ fn place_of(
   }
 
   // Only files from Unix and macOS say what they are and who may run them.
-  let mode = if [3, 19].contains(list[at + 5]) { number(list, at + 40, 2) } else { 0 }
+  let mode = if [3, 19].contains(list[at + 5]) {
+    number(list, at + 40, 2)
+  } else {
+    0
+  }
+
   Place {
     entry: ZipEntry {
       name,

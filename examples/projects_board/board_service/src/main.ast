@@ -13,9 +13,6 @@
 ///   `/sign-in/back` in its list.
 
 import std/async with Async, Publisher
-import std/system/env with Env
-import std/system/files with Files
-import std/system/random with Random
 import std/crypto
 import std/http with Http, HttpParts, Request, Response, TlsKeys
 import std/http/route
@@ -24,6 +21,9 @@ import std/log with Log
 import std/oauth with OAuth
 import std/remote with Versioned
 import std/session with Session
+import std/system/env with Env
+import std/system/files with Files
+import std/system/random with Random
 import std/time with Clock
 
 import board_api with Change

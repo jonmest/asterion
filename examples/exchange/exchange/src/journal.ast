@@ -7,8 +7,8 @@
 /// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
 /// `Files.write_text`; `memory_journal` keeps nothing, for tests and simulation.
 
-import std/system/files with File, FileProblem, Files
 import std/json with DecodeError
+import std/system/files with File, FileProblem, Files
 
 import book
 import exchange_api with ClientId, OrderProblem, OrderView, Symbol, TradeView

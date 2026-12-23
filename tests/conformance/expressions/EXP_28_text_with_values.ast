@@ -1,4 +1,3 @@
-
 import std/system/console
 
 type Money = { euros: i64, cents: i64 }

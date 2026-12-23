@@ -239,7 +239,9 @@ fn foreign_code_of_a_dependency_of_a_dependency_needs_trust_when_it_is_reached()
             ],
         )
     };
-    let folder = files("import std/core/console\n\nfn main() -> Unit does Console { Console.print_line(pages.plain()) }\n");
+    let folder = files(
+        "import std/core/console\n\nfn main() -> Unit does Console { Console.print_line(pages.plain()) }\n",
+    );
     let outcome = run(&folder.join("shop"));
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "<p>plain</p>\n");
