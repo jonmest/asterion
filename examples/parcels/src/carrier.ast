@@ -2,22 +2,23 @@
 
 import std/async with Async
 import std/clock with Clock, Duration
-import std/grpc with Status
-import std/grpc/details with BadRequest, BadRequestFieldViolation
-import std/proto
-import std/proto/known
+import std/core/stream with Stream
+import std/encoding/proto
+import std/encoding/proto/well_known with Timestamp
+import std/net/grpc with Status
 
+import grpc_extras with BadRequest, BadRequestFieldViolation
 import parcels with Parcel, Parcels, Receipt, Step, StepKind
 
 /// The heaviest parcel, in grams.
-fn heaviest() -> i32 { 20000 }
+let heaviest: i32 = 20000
 
-fn wrong(field: String, description: String) -> Status {
+fn wrong(field: String, reason: String) -> Status {
   let violation = { BadRequestFieldViolation.empty() with
     field: field,
-    description: description,
+    description: reason,
   }
-  grpc.status(InvalidArgument, "the parcel cannot be sent: ${description}")
+  Status.new(InvalidArgument, "the parcel cannot be sent: ${reason}")
     .with_detail({ BadRequest.empty() with field_violations: [violation] })
 }
 
@@ -26,8 +27,8 @@ fn price(parcel: Parcel) -> i64 does Fail[Status] {
   if parcel.to.is_empty() {
     Fail.raise(wrong("to", "it needs an address"))
   }
-  if parcel.weight <= 0 || parcel.weight > heaviest() {
-    Fail.raise(wrong("weight", "it weighs from 1 to ${heaviest()} grams"))
+  if parcel.weight <= 0 || parcel.weight > heaviest {
+    Fail.raise(wrong("weight", "it weighs from 1 to ${heaviest} grams"))
   }
   500 + (parcel.weight / 100).to_i64() * 20
 }
@@ -51,6 +52,15 @@ pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
   }
 }
 
+/// What a parcel does next, a moment after the step before.
+fn step(kind: StepKind) -> Step does Clock, Async {
+  Async.sleep(Duration.millis(300))
+  { Step.empty() with
+    kind: kind,
+    at: Some(Timestamp.from_time(Clock.now())),
+  }
+}
+
 /// Runs `body` with `Parcels` done by the carrier.
 pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
   with scope = async.scope
@@ -62,22 +72,11 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
       },
     )
 
-    Parcels.track(request) => resume(
-      attempt {
-        if !Book.has(request.id) {
-          Fail.raise(grpc.status(NotFound, "no parcel ${request.id}"))
-        }
-
-        grpc.stream(scope, fn(out) {
-          for kind in [StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered] {
-            out.send({ Step.empty() with
-              kind: kind,
-              at: Some(known.timestamp(Clock.now())),
-            })?
-            Async.sleep(Duration.millis(300))
-          }
-        })
-      },
-    )
+    Parcels.track(request) => resume(if Book.has(request.id) {
+      let kinds = Stream.from_items([StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered])
+      grpc.messages(scope, kinds.map(step))
+    } else {
+      grpc.failed(Status.new(NotFound, "no parcel ${request.id}"))
+    })
   }
 }

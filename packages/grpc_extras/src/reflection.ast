@@ -1,0 +1,114 @@
+/// The service with which tools find out what a server has.
+
+import std/encoding/proto
+import std/encoding/proto/coding with File
+import std/net/grpc with MessageStream, Service
+import std/net/grpc/calling
+
+import grpc/reflection/v1/reflection as messages with
+  ErrorResponse, ExtensionNumberResponse, FileDescriptorResponse, ListServiceResponse,
+  ServerReflection, ServerReflectionRequest, ServerReflectionResponse,
+  ServerReflectionResponseMessageResponse, ServiceResponse, reflection_file
+
+/// The services with one more, which tells tools about all of them. Everyone who can call the server
+/// can then read what its `.proto` files say, without their comments.
+///
+/// ```ml
+/// import std/net/grpc
+///
+/// import grpc_extras
+///
+/// fn main() {
+///   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+///   grpc.serve("0.0.0.0:50051", grpc_extras.with_reflection([]))?
+/// }
+/// ```
+pub(pkg) fn with_reflection[E](services: Array[Service[E]]) -> Array[Service[E]] {
+  let files = services.map(fn(service) calling.service_file(service)).push(reflection_file)
+  let names = services
+    .map(fn(service) calling.service_name(service))
+    .concat(["grpc.reflection.v1.ServerReflection", older_name])
+  let service: Service[E] =
+    messages.server_reflection_service(fn(body) answering(names, files, body))
+  services.concat([service, service.renamed(older_name)])
+}
+
+/// The name that the service had at first, by which older tools ask for it.
+let older_name: String = "grpc.reflection.v1alpha.ServerReflection"
+
+/// Runs `body` with the questions answered for services with these names, which these files have.
+pub(pkg) fn answering[T, E](
+  names: Array[String],
+  files: Array[File],
+  body: fn() -> T does (ServerReflection, E),
+) -> T does E {
+  handle body() {
+    ServerReflection.server_reflection_info(requests) => {
+      let answers: MessageStream[ServerReflectionResponse] = requests.map(fn(request) {
+        { ServerReflectionResponse.empty() with
+          valid_host: request.host,
+          original_request: Some(request),
+          message_response: Some(answer(names, files, request)),
+        }
+      })
+      resume(answers)
+    }
+  }
+}
+
+fn answer(
+  names: Array[String],
+  files: Array[File],
+  request: ServerReflectionRequest,
+) -> ServerReflectionResponseMessageResponse {
+  let file = fn(is_wanted: fn(File) -> Bool) match found(files, is_wanted) {
+    Some(file) => {
+      let all = with_imports([], file).map(fn(file) file.description())
+      ServerReflectionResponseMessageResponse.FileDescriptorResponse(
+        { FileDescriptorResponse.empty() with file_descriptor_proto: all },
+      )
+    }
+    None => missing("the server has no such file")
+  }
+
+  match request.message_request {
+    Some(ListServices(_)) => {
+      let services = names.map(fn(name) { ServiceResponse.empty() with name: name })
+      ListServicesResponse({ ListServiceResponse.empty() with service: services })
+    }
+
+    Some(FileByFilename(path)) => file(fn(file) file.path() == path)
+    Some(FileContainingSymbol(name)) => file(fn(file) file.declares(name))
+
+    Some(AllExtensionNumbersOfType(name)) => {
+      if found(files, fn(file) file.declares(name)).is_none() {
+        return missing("the server has no such type")
+      }
+      AllExtensionNumbersResponse({ ExtensionNumberResponse.empty() with base_type_name: name })
+    }
+
+    Some(FileContainingExtension(_)) => missing("the server has no extensions")
+    None => missing("the request asks for nothing")
+  }
+}
+
+fn missing(message: String) -> ServerReflectionResponseMessageResponse {
+  // 5 is `NotFound`.
+  let error = { ErrorResponse.empty() with error_code: 5, error_message: message }
+  ServerReflectionResponseMessageResponse.ErrorResponse(error)
+}
+
+/// The first file that is wanted, of these and those that they import.
+fn found(files: Array[File], is_wanted: fn(File) -> Bool) -> Option[File] {
+  let mut all: Array[File] = []
+  for file in files { all = with_imports(all, file) }
+  all.find(is_wanted)
+}
+
+/// The files with one more and all that it imports, each once.
+fn with_imports(files: Array[File], file: File) -> Array[File] {
+  if files.any(fn(known) known.path() == file.path()) { return files }
+  let mut all = files.push(file)
+  for imported in file.imports() { all = with_imports(all, imported) }
+  all
+}

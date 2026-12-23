@@ -1,0 +1,24 @@
+import std/clock with Duration
+import std/encoding/proto
+import std/encoding/proto/well_known
+import std/net/grpc with Status
+
+import google/rpc/error_details with BadRequest, BadRequestFieldViolation, RetryInfo
+
+test "a caller finds the details of a failure by their types" {
+  let violation = { BadRequestFieldViolation.empty() with
+    field: "to",
+    description: "it is empty",
+  }
+  let wrong = { BadRequest.empty() with field_violations: [violation] }
+  let retry =
+    { RetryInfo.empty() with retry_delay: Some(well_known.from_duration(Duration.seconds(3))) }
+
+  let status = Status.new(InvalidArgument, "").with_detail(wrong).with_detail(retry)
+  assert(status.detail() == Some(wrong) && status.detail() == Some(retry))
+}
+
+test "the details are JSON, with the names that all languages have" {
+  let wrong = { BadRequest.empty() with field_violations: [BadRequestFieldViolation.empty()] }
+  assert(proto.encode_json(wrong) == Ok("{\"fieldViolations\":[{}]}"))
+}

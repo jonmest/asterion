@@ -3,12 +3,13 @@
 import std/async
 import std/clock with Clock, Time
 import std/console
-import std/grpc/details with BadRequest
-import std/proto
+import std/encoding/proto
+import std/net/grpc with Status
 
 import carrier
+import grpc_extras with BadRequest
 import main
-import parcels with Parcel, Parcels
+import parcels with Parcel, Parcels, TrackRequest
 
 /// Runs `body` with the carrier of the service, at one moment, and gives the lines that it writes.
 fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, Array[String]) {
@@ -46,4 +47,16 @@ test "a caller hears which field is wrong" {
   assert(status.code == InvalidArgument)
   let wrong: Option[BadRequest] = status.detail()
   assert(wrong.map(fn(wrong) wrong.field_violations.map(fn(one) one.field)) == Some(["weight"]))
+}
+
+test "a parcel that nobody sent cannot be followed" {
+  let (last, _) = with_carrier {
+    let mut problem = "none"
+    let steps: Result[Unit, Status] = attempt {
+      for _ in Parcels.track({ TrackRequest.empty() with id: 7 })? {}
+    }
+    if let Err(status) = steps { problem = "${status}" }
+    problem
+  }
+  assert(last == "no parcel 7 (NOT_FOUND)")
 }

@@ -1,0 +1,8 @@
+[package]
+name = "grpc_extras"
+version = "0.1.0"
+targets = ["native"]
+
+# The modules of the messages are for this package, and `src/lib.ast` passes them on.
+[proto]
+internal = true

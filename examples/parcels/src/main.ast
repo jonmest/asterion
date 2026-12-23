@@ -2,23 +2,22 @@
 /// it.
 
 import std/async with Async
+import std/encoding/proto
 import std/env with Env
-import std/grpc with Status
-import std/grpc/health
-import std/grpc/reflection
-import std/proto
+import std/net/grpc with Status, Target
+import std/net/grpc/health
 
 import carrier
+import grpc_extras
 import parcels with Parcel, Parcels, TrackRequest
 
 /// Sends a parcel, and writes each step on its way.
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
   let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })?
   print_line("parcel ${receipt.id} costs ${receipt.price} cents")
-  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })?
-  while let Some(step) = steps.next()? {
-    let time = step.at.map(fn(at) "${at.time()}").unwrap_or("some time")
-    print_line("${time} ${step.kind.debug()}")
+  for step in Parcels.track({ TrackRequest.empty() with id: receipt.id })? {
+    let time = step.at.and_then(fn(at) at.to_time()).map(fn(time) "${time}")
+    print_line("${time.unwrap_or("some time")} ${step.kind.debug()}")
   }
 }
 
@@ -27,11 +26,11 @@ fn main() {
   match (command.first(), command.get(1), command.get(2)) {
     (Some("serve"), _, _) => {
       with carrier.in_memory
-      let services = [parcels.parcels_service(carrier.carrying)]
-      grpc.serve("127.0.0.1:50051", services |> health.added() |> reflection.added())?
+      let services = health.with_health([parcels.parcels_service(carrier.carrying)])
+      grpc.serve("127.0.0.1:50051", grpc_extras.with_reflection(services))?
     }
     (Some("send"), Some(to), Some(weight)) => {
-      with parcels.parcels_at(grpc.target("http://127.0.0.1:50051"))
+      with parcels.parcels_at(Target.new("http://127.0.0.1:50051"))
       send(to, i32.parse(weight).unwrap_or(0))?
     }
     _ => print_line("parcels serve, or parcels send Lund 500")
