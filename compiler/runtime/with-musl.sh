@@ -56,8 +56,9 @@ fi
 # with the options in it. Some of their checks link a small program, which must find musl and not the
 # C library of this machine. Code for arm64 can need functions that Rust keeps in `compiler_builtins`.
 #
-# The compiler is also where our change to `librdkafka` comes in, because the script that builds it
-# copies the source and compiles the copy at once. A change that does not fit ends the build.
+# The compiler is also where our changes to `librdkafka` come in, because the script that builds it
+# copies the source and compiles the copy at once. Each has the name of the file that it changes. One that
+# does not fit ends the build.
 triple=$arch-unknown-linux-musl
 sysroot=$(cd "$runtime" && rustc --print sysroot)
 host=$(cd "$runtime" && rustc -vV | sed -n 's/^host: //p')
@@ -65,7 +66,7 @@ linker=$sysroot/lib/rustlib/$host/bin/gcc-ld/ld.lld
 builtins=$(echo "$sysroot/lib/rustlib/$triple/lib/"libcompiler_builtins-*.rlib)
 libraries=$musl/usr/lib/$arch-linux-musl
 compiler=$musl/cc
-change=$runtime/patches/librdkafka-2.16.0.patch
+changes=$runtime/patches/librdkafka-2.16.0
 cat >"$compiler.$$" <<END
 #!/bin/sh
 before="--ld-path=$linker -static -nostdlib -L$libraries $libraries/crt1.o"
@@ -73,10 +74,11 @@ after="-lc $builtins"
 for argument in "\$@"; do
     case "\$argument" in
         -c | -E | -S | -M | -MM | -r | -v | --version | -dumpmachine) before= after= ;;
-        rdkafka_msgset_reader.c)
-            if [ ! -e asterion-changed ]; then
-                patch --batch --forward --strip=1 --input="$change" >&2 || exit 1
-                touch asterion-changed
+        rdkafka_*.c)
+            change="$changes/\$argument.patch"
+            if [ -e "\$change" ] && [ ! -e "\$argument.changed" ]; then
+                patch --batch --forward --strip=1 --input="\$change" >&2 || exit 1
+                touch "\$argument.changed"
             fi
             ;;
     esac
@@ -87,9 +89,9 @@ END
 chmod +x "$compiler.$$"
 mv "$compiler.$$" "$compiler"
 
-# Cargo does not know of the change, so what was built with another one is removed.
+# Cargo does not know of the changes, so what was built with others is removed.
 built=$runtime/target/kafka
-sum=$(sha256sum <"$change")
+sum=$(cat "$changes"/*.patch | sha256sum)
 if [ "$(cat "$built/librdkafka-change" 2>/dev/null)" != "$sum" ]; then
     rm -rf "$built"/*/*/build/rdkafka-sys-* "$built"/*/*/.fingerprint/rdkafka-sys-*
     mkdir -p "$built"
