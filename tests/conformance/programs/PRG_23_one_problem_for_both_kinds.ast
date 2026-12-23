@@ -28,7 +28,7 @@ fn down() -> Result[Response, HttpError] {
 }
 
 test "an operation that can fail and one that cannot are called the same way" {
-  let (_, added) = remote.exchange(api(), Notes.through, fn() Notes.add("Tea"), Added)
+  let (_, added) = remote.exchange(api(), Notes.through, fn() Notes.add("Tea")?, Added)
   assert(added(Ok(http.response(200, "3"))) == Added(Ok(3)))
   let refused = added(Ok(http.response(422, "{\"reason\":\"a note needs a title\"}")))
   assert(refused == Added(Err(Failed(NoteProblem { reason: "a note needs a title" }))))

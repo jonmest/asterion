@@ -9,16 +9,16 @@ fn main() {
   cases.answer_all(fn(fields) {
     let operation = cases.text(fields, 0)
     let texts = (1..fields.len()).map(fn(at) cases.text(fields, at))
-    (try answer(operation, texts)).map_err(fn(problem) "${problem}")
+    answer(operation, texts).map_err(fn(problem) "${problem}")
   })
 }
 
 fn answer(operation: String, texts: Array[String]) -> String does Fail[ParseError] {
-  let first = Decimal.parse(texts[0])
+  let first = Decimal.parse(texts[0])?
   if operation == "parse" { return "${first}" }
 
-  let second = Decimal.parse(texts[1])
-  let places = usize.parse(texts[2])
+  let second = Decimal.parse(texts[1])?
+  let places = usize.parse(texts[2])?
 
   match operation {
     "add" => "${first + second}"

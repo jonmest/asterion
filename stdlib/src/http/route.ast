@@ -80,7 +80,7 @@ pub fn all[X: Display, E](
 pub fn files[E](path: String, folder: String) -> Route[(Files, HttpParts, E)] {
   get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let below: Request = { request with url: "/${encoded(request)}" }
-    static.page(folder, below)
+    static.page(folder, below)?
   })
 }
 
@@ -95,7 +95,7 @@ fn answering[X: Display, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], E),
 ) -> fn(Request) -> Response does (Fail[String], E) {
   fn(request) {
-    let answered: Result[Result[Response, X], Refusal] = try { try answer(request) }
+    let answered: Result[Result[Response, X], Refusal] = attempt { attempt { answer(request)? }? }
     match answered {
       Ok(Ok(response)) => response
       Ok(Err(problem)) => Fail.raise("${problem}")
@@ -180,7 +180,7 @@ pub fn around[X: Display, E, F](
     method: route.method,
     path: route.path,
     body: route.body,
-    answer: answering(fn(request) wrap(request, fn() (route.answer)(request))),
+    answer: answering(fn(request) wrap(request, fn() (route.answer)(request)?)?),
   })
 }
 

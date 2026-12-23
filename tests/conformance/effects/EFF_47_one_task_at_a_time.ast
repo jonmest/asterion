@@ -60,7 +60,7 @@ test "a lock is free after its body fails" {
     let lock = async.lock()
     async.scope(fn(s) {
       let failing = s.spawn(fn() {
-        let outcome: Result[String, String] = try async.alone(lock, fn() {
+        let outcome: Result[String, String] = async.alone(lock, fn() {
           Log.write("failing-start")
           Async.sleep(Duration.millis(5))
           Fail.raise("bad")

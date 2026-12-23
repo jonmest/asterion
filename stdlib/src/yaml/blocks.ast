@@ -39,7 +39,7 @@ pub(pkg) fn parse_root(
     return Null
   }
 
-  let value = parse_block(lines, final_newline, indent)
+  let value = parse_block(lines, final_newline, indent)?
   let rest = skip_blank(lines)
 
   if rest < lines.len() {
@@ -80,7 +80,7 @@ fn parse_block(
   if at >= lines.len() { return Null }
 
   let line = lines[at]
-  require_spaces(line, at + 1)
+  require_spaces(line, at + 1)?
 
   let start = text_after(line, indent)
   if start.starts_with("?") {
@@ -88,13 +88,13 @@ fn parse_block(
   }
 
   if line_starts_sequence(line, indent) {
-    parse_sequence(lines, final_newline, indent)
+    parse_sequence(lines, final_newline, indent)?
   } else if has_mapping_colon(line, indent) {
-    parse_mapping(lines, final_newline, indent)
+    parse_mapping(lines, final_newline, indent)?
   } else {
     Cursor.set_at(at + 1)
     let rest = text_after(line, indent)
-    parse_inline(lines, final_newline, rest, indent, indent, at + 1)
+    parse_inline(lines, final_newline, rest, indent, indent, at + 1)?
   }
 }
 
@@ -119,10 +119,10 @@ fn parse_nested_value(
   if at >= lines.len() { return Null }
   let (indent, _) = indent_of(lines, at)
   if indent > parent_indent {
-    return parse_block(lines, final_newline, indent)
+    return parse_block(lines, final_newline, indent)?
   }
   if indent == parent_indent && line_starts_sequence(lines[at], indent) {
-    return parse_sequence(lines, final_newline, indent)
+    return parse_sequence(lines, final_newline, indent)?
   }
   Null
 }
@@ -132,7 +132,7 @@ fn parse_sequence(
   final_newline: Bool,
   indent: usize,
 ) -> Json does Cursor, Fail[DecodeError] {
-  with deeper(Cursor.at() + 1)
+  with deeper(Cursor.at() + 1)?
   let mut items: Array[Json] = []
   let mut more = true
 
@@ -142,7 +142,7 @@ fn parse_sequence(
       more = false
     } else {
       let line = lines[at]
-      require_spaces(line, at + 1)
+      require_spaces(line, at + 1)?
 
       let (current_indent, _) = indent_of(lines, at)
       if current_indent != indent || !line_starts_sequence(line, indent) {
@@ -159,23 +159,23 @@ fn parse_sequence(
           let next = skip_blank(lines)
           if next < lines.len() && indent_of(lines, next).0 > indent {
             let (next_indent, _) = indent_of(lines, next)
-            items = items.push(parse_block(lines, final_newline, next_indent))
+            items = items.push(parse_block(lines, final_newline, next_indent)?)
           } else {
             items = items.push(Null)
           }
         } else if starts_sequence_text(text) {
           let rewritten = lines.set(at, "${" ".repeat(column)}${text}")
           Cursor.set_at(at)
-          items = items.push(parse_sequence(rewritten, final_newline, column))
+          items = items.push(parse_sequence(rewritten, final_newline, column)?)
         } else if is_mapping_text(text) && !text.starts_with("{") && !text.starts_with("[") {
           Cursor.set_at(at + 1)
-          let value = parse_mapping_entry(lines, final_newline, column, text, at + 1, column)
+          let value = parse_mapping_entry(lines, final_newline, column, text, at + 1, column)?
           items = items.push(value)
-          let tail = parse_mapping_tail(lines, final_newline, column, value, at + 1)
+          let tail = parse_mapping_tail(lines, final_newline, column, value, at + 1)?
           items = items.set(items.len() - 1, tail)
         } else {
           Cursor.set_at(at + 1)
-          let value = parse_inline(lines, final_newline, text, indent, indent + 1, at + 1)
+          let value = parse_inline(lines, final_newline, text, indent, indent + 1, at + 1)?
           items = items.push(value)
         }
       }
@@ -194,8 +194,8 @@ fn parse_mapping(
   let line = lines[at]
   Cursor.set_at(at + 1)
   let text = text_after(line, indent)
-  let first = parse_mapping_entry(lines, final_newline, indent, text, at + 1, indent + 1)
-  parse_mapping_tail(lines, final_newline, indent, first, at + 1)
+  let first = parse_mapping_entry(lines, final_newline, indent, text, at + 1, indent + 1)?
+  parse_mapping_tail(lines, final_newline, indent, first, at + 1)?
 }
 
 fn parse_mapping_tail(
@@ -216,7 +216,7 @@ fn parse_mapping_tail(
   let mut state = Folding { fields: [], explicit: [] }
   for pair in initial {
     let (name, value) = pair
-    state = add_pair(state, name, value, first_line, indent + 1)
+    state = add_pair(state, name, value, first_line, indent + 1)?
   }
 
   let mut more = true
@@ -226,7 +226,7 @@ fn parse_mapping_tail(
       more = false
     } else {
       let line = lines[at]
-      require_spaces(line, at + 1)
+      require_spaces(line, at + 1)?
 
       let (current_indent, _) = indent_of(lines, at)
       if current_indent != indent || line_starts_sequence(line, indent) {
@@ -243,12 +243,12 @@ fn parse_mapping_tail(
           text_after(line, indent),
           at + 1,
           indent + 1,
-        )
+        )?
 
         match entry {
           Object(pairs) => for pair in pairs {
             let (name, value) = pair
-            state = add_pair(state, name, value, at + 1, indent + 1)
+            state = add_pair(state, name, value, at + 1, indent + 1)?
           }
           other => {
             let _ = other
@@ -270,13 +270,13 @@ fn parse_mapping_entry(
   line: usize,
   column: usize,
 ) -> Json does Cursor, Fail[DecodeError] {
-  with deeper(line)
+  with deeper(line)?
   match split_entry(text) {
     Some((raw_key, rest, _)) => {
       let key = if raw_key.trim() == "<<" {
         "<<"
       } else {
-        parse_key(raw_key, line, column)
+        parse_key(raw_key, line, column)?
       }
 
       let _spaces = count_leading_spaces(rest, lines, line)
@@ -284,9 +284,9 @@ fn parse_mapping_entry(
       let stripped = strip_comment(rest)
 
       let value = if stripped.trim().is_empty() {
-        parse_nested_value(lines, final_newline, indent, line)
+        parse_nested_value(lines, final_newline, indent, line)?
       } else {
-        parse_inline(lines, final_newline, stripped, indent, indent + 1, line)
+        parse_inline(lines, final_newline, stripped, indent, indent + 1, line)?
       }
 
       Object([(key, value)])
@@ -322,13 +322,13 @@ fn parse_key(raw: local String, line: usize, column: usize) -> String does Fail[
   }
 
   if key.starts_with("\"") {
-    match parse_quoted(key, line, column) {
+    match parse_quoted(key, line, column)? {
       Some((value, end)) if end == key.chars().len() => value
       Some(_) => fail(line, column, "there is more after the name")
       None => fail(line, column, "the name is not closed")
     }
   } else if key.starts_with("'") {
-    match parse_quoted(key, line, column) {
+    match parse_quoted(key, line, column)? {
       Some((value, end)) if end == key.chars().len() => value
       Some(_) => fail(line, column, "there is more after the name")
       None => fail(line, column, "the name is not closed")
@@ -366,29 +366,29 @@ fn parse_inline(
       base_indent,
       continuation_indent,
       line,
-    )
+    )?
   }
 
   if trimmed.starts_with("*") {
-    let name = alias_name(trimmed, line)
-    return resolve_alias(name, line)
+    let name = alias_name(trimmed, line)?
+    return resolve_alias(name, line)?
   }
 
   if trimmed.starts_with("|") || trimmed.starts_with(">") {
-    return parse_block_scalar(lines, final_newline, trimmed, base_indent, line)
+    return parse_block_scalar(lines, final_newline, trimmed, base_indent, line)?
   }
 
   if trimmed.starts_with("[") || trimmed.starts_with("{") {
     let (flow_text, next) = gather_flow(lines, trimmed, Cursor.at())
     Cursor.set_at(next)
-    return parse_flow(flow_text, line)
+    return parse_flow(flow_text, line)?
   }
 
   if trimmed.starts_with("\"") || trimmed.starts_with("'") {
     let (quoted_text, next) = gather_quoted(lines, trimmed, Cursor.at(), continuation_indent)
     Cursor.set_at(next)
 
-    match parse_quoted(quoted_text, line, 1) {
+    match parse_quoted(quoted_text, line, 1)? {
       Some((value, end)) => {
         let rest = String.from_chars(quoted_text.chars().skip(end)).trim()
         if !rest.is_empty() && !rest.starts_with("#") {
@@ -401,13 +401,13 @@ fn parse_inline(
   }
 
   let plain_start = strip_comment(trimmed).trim()
-  let (raw, next) = gather_plain(lines, plain_start, Cursor.at(), continuation_indent)
+  let (raw, next) = gather_plain(lines, plain_start, Cursor.at(), continuation_indent)?
   Cursor.set_at(next)
 
   let plain = fold_scalar_text(raw)
   let value = plain_scalar(plain)
   let _ = Cursor.take(1)
-  check_budget(line)
+  check_budget(line)?
   value
 }
 
@@ -419,11 +419,11 @@ fn parse_anchor(
   continuation_indent: usize,
   line: usize,
 ) -> Json does Cursor, Fail[DecodeError] {
-  with deeper(line)
-  let (name, rest) = anchor_name(trimmed, line)
+  with deeper(line)?
+  let (name, rest) = anchor_name(trimmed, line)?
 
   let value = if rest.is_empty() {
-    parse_nested_value(lines, final_newline, base_indent, line)
+    parse_nested_value(lines, final_newline, base_indent, line)?
   } else {
     parse_inline(
       lines,
@@ -432,7 +432,7 @@ fn parse_anchor(
       base_indent,
       continuation_indent,
       line,
-    )
+    )?
   }
 
   Cursor.remember(name, value)

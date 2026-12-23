@@ -41,15 +41,15 @@ test "a link writes and reads an object until its time is over" {
   assert(answer(use_link(up, "tea"), 160).status == 403)
   assert(answer(use_link(up, "teas"), 159).status == 403)
   assert(answer(use_link({ up with headers: [] }, "tea"), 159).status == 403)
-  assert(objects.find("a") == None)
+  assert(objects.find("a")? == None)
   assert(answer(use_link(up, "tea"), 159).status == 200)
   assert(answer(use_link(up, "tea"), 159).status == 412)
-  assert(objects.get("a").text() == "tea")
+  assert(objects.get("a")?.text()? == "tea")
 
   let down = link(Download { key: "a", save_as: Some("ä.txt") })
   let given = answer(use_link(down, ""), 159)
   assert(given.status == 200)
-  assert(given.text() == "tea")
+  assert(given.text()? == "tea")
   assert(given.header("content-type") == Some("text/plain"))
 
   assert(
@@ -81,24 +81,24 @@ test "a link that somebody else made or changed" {
 
 test "parts by links" {
   with memory.keep
-  let upload = Objects.begin("large", about("text/plain"))
+  let upload = Objects.begin("large", about("text/plain"))?
   for (number, text) in [(1, "te"), (2, "a")] {
     let link = link(UploadPart { upload, number, size: None })
     assert(answer(use_link(link, text), 101).status == 200)
   }
-  Objects.finish(upload, Objects.parts(upload), Always)
-  assert(objects.get("large").text() == "tea")
+  Objects.finish(upload, Objects.parts(upload)?, Always)?
+  assert(objects.get("large")?.text()? == "tea")
 }
 
 /// A function of a program that is tested without a server.
 fn rename(from: String, to: String) -> Unit does Objects, Fail[ObjectError] {
-  objects.copy(from, to)
-  objects.delete(from)
+  objects.copy(from, to)?
+  objects.delete(from)?
 }
 
 test "a program is tested in memory" {
   with memory.keep
-  objects.put("a", "tea".to_bytes(), about("text/plain"))
-  rename("a", "b")
-  assert(objects.page(objects.search("")).items.map(fn(item) item.key) == ["b"])
+  objects.put("a", "tea".to_bytes(), about("text/plain"))?
+  rename("a", "b")?
+  assert(objects.page(objects.search(""))?.items.map(fn(item) item.key) == ["b"])
 }

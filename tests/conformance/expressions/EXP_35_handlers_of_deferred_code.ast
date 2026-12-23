@@ -38,7 +38,7 @@ test "the handler that stopped the block" {
 
 test "a handler in the deferred code" {
   let result = handle {
-    defer { let _: Result[Unit, i32] = try Fail.raise(1) }
+    defer { let _: Result[Unit, i32] = attempt { Fail.raise(1) } }
     Count.next()
   } {
     Count.next() => resume(4)

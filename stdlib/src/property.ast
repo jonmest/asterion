@@ -96,7 +96,7 @@ fn failure[T, X: Display, E](
 ) -> Option[String] does E {
   let mut failed: Option[String] = None
   let panicked = catch_panic(fn() {
-    if let Err(error) = try property(value) {
+    if let Err(error) = property(value) {
       failed = Some("it failed with ${error}")
     }
   })
@@ -490,7 +490,7 @@ impl Arbitrary for Time {
 /// From the year 1 to the year 9999. With only zeros, it is the first day of 1970.
 impl Arbitrary for Date {
   fn arbitrary() -> Date does Choices {
-    let Ok(first) = try Date.of(1970, 1, 1) else { panic("there is no first day of 1970") }
+    let Ok(first) = Date.of(1970, 1, 1) else { panic("there is no first day of 1970") }
     first.plus_days(days())
   }
 }

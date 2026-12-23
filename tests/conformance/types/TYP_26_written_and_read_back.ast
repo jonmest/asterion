@@ -32,7 +32,7 @@ fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
 
 fn same[T: Encode + Decode + Eq + Debug](value: T) -> Unit {
   let text = json.encode_text(value)
-  let back: Result[T, DecodeError] = try json.decode_text(text)
+  let back: Result[T, DecodeError] = json.decode_text(text)
   if back != Ok(value) {
     panic("${value.debug()} was written as ${text} and read as ${back.debug()}")
   }
@@ -80,12 +80,12 @@ test "times and dates" {
 }
 
 fn try_zone(name: String) -> Zone {
-  (try zone.named(name)).expect("a zone")
+  zone.named(name).expect("a zone")
 }
 
 test "a URL" {
   for text in ["https://shop.example:8080/a%20b/?q=%26#top", "http://[::1]"] {
-    let read: Url = (try url.parse(text)).expect("a URL")
+    let read: Url = url.parse(text).expect("a URL")
     same(read)
     same([read])
     same(Map.from_array([(1, read)]))
@@ -94,7 +94,7 @@ test "a URL" {
 
 test "a UUID" {
   let text = "0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"
-  comes_back((try Uuid.parse(text)).expect("a UUID"))
+  comes_back(Uuid.parse(text).expect("a UUID"))
 }
 
 type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
@@ -160,6 +160,6 @@ fn comes_back_with_null(value: Note) -> Unit {
 }
 
 test "a key that the check refuses is named" {
-  let back: Result[Map[Name, i32], DecodeError] = try json.decode_text("{\"\":1}")
+  let back: Result[Map[Name, i32], DecodeError] = json.decode_text("{\"\":1}")
   assert(back.map_err(fn(error) "${error}") == Err("[\"\"]: a name has a letter"))
 }

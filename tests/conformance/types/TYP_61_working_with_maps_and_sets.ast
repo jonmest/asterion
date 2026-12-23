@@ -53,7 +53,7 @@ test "mapping map values passes keys and values in key order" {
   }
 
   assert(ordered.to_array() == [(1, "1:1=10"), (2, "2:2=20"), (3, "3:3=30")])
-  assert(try Map.from_array([(1, 10), (2, -1)]).map_values(positive_entry) == Err("negative"))
+  assert(Map.from_array([(1, 10), (2, -1)]).map_values(positive_entry) == Err("negative"))
 }
 
 test "filtering a map visits entries in key order" {
@@ -82,7 +82,7 @@ test "filtering a map visits entries in key order" {
 
   assert(visited == [(1, 1), (2, 2), (3, 3), (4, 4)])
   assert(matching.to_array() == [(1, 10), (2, 20)])
-  assert(try Map.from_array([(1, 1), (2, -1)]).filter(non_negative_entry) == Err("negative"))
+  assert(Map.from_array([(1, 1), (2, -1)]).filter(non_negative_entry) == Err("negative"))
 }
 
 test "folding a map combines entries in key order" {
@@ -105,7 +105,7 @@ test "folding a map combines entries in key order" {
   }
   assert(with_effect == "1(1=a)2(2=b)3(3=c)")
 
-  let failed = try map.fold(0, fn(acc, key, value) {
+  let failed = map.fold(0, fn(acc, key, value) {
     if value == "b" { Fail.raise("stop") }
     acc + key
   })
@@ -231,9 +231,9 @@ test "filtering and folding a set visit elements in order" {
   }
   assert(folded == "1:1;2:2;3:3;4:4;")
 
-  assert(try Set.from_array([2, -1]).filter(positive_item) == Err("negative"))
+  assert(Set.from_array([2, -1]).filter(positive_item) == Err("negative"))
 
-  let fold_failed = try set.fold(0, fn(acc, item) {
+  let fold_failed = set.fold(0, fn(acc, item) {
     if item == 3 { Fail.raise("stop") }
     acc + item
   })
@@ -421,10 +421,10 @@ test "getting a value with a fallback function" {
   }
   assert(missing == 99 && calls == 1)
 
-  let ok_existing = try scores.get_or_else("Ben", fn() Fail.raise("missing"))
+  let ok_existing = scores.get_or_else("Ben", fn() Fail.raise("missing"))
   assert(ok_existing == Ok(20))
 
-  let failed_missing = try scores.get_or_else("Cleo", fn() Fail.raise("missing"))
+  let failed_missing = scores.get_or_else("Cleo", fn() Fail.raise("missing"))
   assert(failed_missing == Err("missing"))
 }
 
@@ -454,7 +454,7 @@ test "updating a map entry" {
   }
   assert(with_effect.to_array() == [("a", 2), ("b", 10)])
 
-  let failed = try bumped.update("a", fn(old) {
+  let failed = bumped.update("a", fn(old) {
     if old.is_some() { Fail.raise("exists") }
     0
   })
@@ -518,7 +518,7 @@ test "merging maps with a combining function" {
   assert(merged_tag.to_array()[0].0.tag == "first")
   assert(merged_tag.to_array()[0].1 == 12)
 
-  let failed = try left.merge_with(right, fn(mine, theirs) {
+  let failed = left.merge_with(right, fn(mine, theirs) {
     if mine == 30 { Fail.raise("boom") }
     mine + theirs
   })
@@ -556,7 +556,7 @@ test "mapping a set visits elements in order and keeps every result" {
   assert(order_seen == [(1, 1), (2, 2), (3, 3), (4, 4)])
   assert(with_effect == [2, 4, 6, 8])
 
-  let failed = try set.map(fn(n) {
+  let failed = set.map(fn(n) {
     if n == 3 { Fail.raise("bad") }
     n
   })

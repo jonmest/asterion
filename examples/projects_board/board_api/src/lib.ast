@@ -125,10 +125,10 @@ pub effect Board {
 pub fn api() -> Api { Api { path: "/api/board", version: "1" } }
 
 test "a name, a password, and a title are checked" {
-  assert((try name("  ")) == Err("a name is needed"))
-  assert((try name(" Ada ")).map(fn(name) "${name}") == Ok("Ada"))
-  assert((try password("short")) == Err("a password has at least 10 characters"))
-  assert((try password("correct horse")).is_ok())
-  assert((try title("")) == Err("a project needs a title"))
-  assert((try title("å".repeat(81))) == Err("a title has at most 80 characters"))
+  assert(name("  ") == Err("a name is needed"))
+  assert(name(" Ada ").map(fn(name) "${name}") == Ok("Ada"))
+  assert(password("short") == Err("a password has at least 10 characters"))
+  assert(password("correct horse").is_ok())
+  assert(title("") == Err("a project needs a title"))
+  assert(title("å".repeat(81)) == Err("a title has at most 80 characters"))
 }

@@ -14,7 +14,7 @@ fn round() -> Unit does Async {
         s.start {
           let mut n = 0
           while n < 1000 {
-            let _ = try numbers.send("v${n}")
+            let _ = numbers.send("v${n}")
             n = n + 1
           }
         }

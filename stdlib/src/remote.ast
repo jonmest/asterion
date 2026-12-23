@@ -185,14 +185,14 @@ pub fn reply[T: Encode](value: T) -> Answer { Value(value.encode()) }
 
 /// The answer with the result of `body`, or with the failure that it raised.
 pub fn reply_failing[T: Encode, X: Encode, E](body: fn() -> T does (Fail[X], E)) -> Answer does E {
-  match try body() {
+  match body() {
     Ok(value) => Value(value.encode())
     Err(failure) => Refusal(failure.encode())
   }
 }
 
 fn decoded[T: Decode](json: Json) -> T does Fail[CallProblem] {
-  match try T.decode(json) {
+  match T.decode(json) {
     Ok(value) => value
     Err(error) => Fail.raise(Unreadable(error.display()))
   }
@@ -206,7 +206,7 @@ fn not_one() -> String {
 /// The result in the answer to an operation that cannot fail.
 pub fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem] {
   match answer {
-    Value(json) => decoded(json)
+    Value(json) => decoded(json)?
     Refusal(_) => Fail.raise(Unreadable("the service refused an operation that cannot fail"))
     Values(_) => Fail.raise(Unreadable(not_one()))
   }
@@ -215,8 +215,8 @@ pub fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem] {
 /// The result or the failure in the answer to an operation that can fail.
 pub fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem] {
   match answer {
-    Value(json) => Ok(decoded(json))
-    Refusal(json) => Err(decoded(json))
+    Value(json) => Ok(decoded(json)?)
+    Refusal(json) => Err(decoded(json)?)
     Values(_) => Fail.raise(Unreadable(not_one()))
   }
 }
@@ -260,7 +260,7 @@ pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
     Values(Read { source, decode }) => {
       let read = fn(json) {
         match decode(json) {
-          Ok(inner) => (try T.decode(inner)).map_err(fn(error) error.display())
+          Ok(inner) => T.decode(inner).map_err(fn(error) error.display())
           Err(reason) => Err(reason)
         }
       }
@@ -269,7 +269,7 @@ pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
 
     Values(Local(channel)) => Read {
       source: Pulled { pull: fn() channel.receive(), stop: fn() channel.close() },
-      decode: fn(json) (try T.decode(json)).map_err(fn(error) error.display()),
+      decode: fn(json) T.decode(json).map_err(fn(error) error.display()),
     }
 
     Value(_) | Refusal(_) => {
@@ -288,9 +288,9 @@ pub fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProble
     Read { source, decode } => {
       let json = match source {
         Pulled { pull, stop: _ } => pull()
-        Body(body) => match try events.next(body) {
+        Body(body) => match events.next(body) {
           Ok(None) => None
-          Ok(Some(event)) => match try json.parse(event.data) {
+          Ok(Some(event)) => match json.parse(event.data) {
             Ok(json) => Some(json)
             Err(error) => Fail.raise(Unreadable(error.display()))
           }
@@ -521,7 +521,7 @@ fn call_in[C: Decode + Call](
   operation: String,
   limit: usize,
 ) -> Result[C, Response] {
-  try call_or_refusal(api, origins, request, operation, limit)
+  call_or_refusal(api, origins, request, operation, limit)
 }
 
 fn call_or_refusal[C: Decode + Call](
@@ -564,12 +564,12 @@ fn call_or_refusal[C: Decode + Call](
   }
 
   let arguments = match request.method {
-    Post => body_arguments(request)
-    Get if reads => query_arguments(request)
+    Post => body_arguments(request)?
+    Get if reads => query_arguments(request)?
 
     _ => {
       // Another method for an operation that does not exist is still 404.
-      let only_named: Result[C, DecodeError] = try C.decode(named([]))
+      let only_named: Result[C, DecodeError] = C.decode(named([]))
       match only_named {
         Err(error) if error.place == "type" => Fail.raise(missing())
         Ok(_) | Err(_) => ()
@@ -583,7 +583,7 @@ fn call_or_refusal[C: Decode + Call](
     }
   }
 
-  let decoded: Result[C, DecodeError] = try C.decode(named(arguments))
+  let decoded: Result[C, DecodeError] = C.decode(named(arguments))
   match decoded {
     Ok(call) => call
     Err(error) if error.place == "type" => Fail.raise(missing())
@@ -603,7 +603,7 @@ fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response]
     Some(text) => if text.trim().is_empty() { "{}" } else { text }
     None => Fail.raise(problem(400, "the body is not text in UTF-8"))
   }
-  match try json.parse(text) {
+  match json.parse(text) {
     Ok(Object(fields)) => fields
     Ok(_) => Fail.raise(problem(400, "the arguments are not a JSON object"))
     Err(error) => Fail.raise(problem(400, error.display()))
@@ -617,7 +617,7 @@ fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response
   let mut arguments: Array[(String, Json)] = []
 
   for (name, value) in http.decode_query(query) {
-    match try json.parse(value) {
+    match json.parse(value) {
       Ok(json) => arguments = arguments.push((name, json))
       Err(_) => {
         let text = "the argument `${name}` in the query is not JSON; a text is in quotes, as in `${name}=%22tea%22`"
@@ -888,9 +888,9 @@ fn event_text(json: Json) -> String { events.json(json).written() }
 /// stream is closed however the answer ends, as when the caller goes away.
 fn send_events(api: Api, stream: Stream[Json]) -> Response does Http, HttpParts, Async {
   let headers = event_headers(api)
-  let sent = try http.response_stream(200, headers, fn(out) {
+  let sent = http.response_stream(200, headers, fn(out) {
     defer close(stream)
-    write_events(out, stream)
+    write_events(out, stream)?
   })
   sent.unwrap_or(Response { status: 200, headers, body: [] })
 }
@@ -899,10 +899,10 @@ fn write_events(
   out: Writer,
   stream: Stream[Json],
 ) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
-  let next_event = fn() next(stream).map(fn(json) events.json(json))
+  let next_event = fn() next(stream)?.map(fn(json) events.json(json))
   // What the stream reads broke off, so this answer breaks off too, and the caller learns it.
   let broken = fn(problem: CallProblem) HttpError { url: "", problem: NoAnswer(problem.display()) }
-  let sent: Result[Unit, CallProblem] = try events.send_from(out, next_event)
+  let sent: Result[Unit, CallProblem] = attempt { events.send_from(out, next_event)? }?
   sent.map_err(broken)?
 }
 
@@ -952,7 +952,7 @@ pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, C
   }
 
   let parsed = match String.from_bytes(response.body) {
-    Some(text) => (try json.parse(text)).map_err(fn(error) error.display())
+    Some(text) => json.parse(text).map_err(fn(error) error.display())
     None => Err("the answer is not text in UTF-8")
   }
 
@@ -987,10 +987,10 @@ fn opens_stream(status: u16, headers: Array[Header]) -> Bool {
 /// The rest of the body of `body`.
 fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError] {
   let mut parts: List[Array[u8]] = []
-  let mut part = Http.read(body, 65536)
+  let mut part = Http.read(body, 65536)?
   while part.len() > 0 {
     parts = [part, ..parts]
-    part = Http.read(body, 65536)
+    part = Http.read(body, 65536)?
   }
   parts.reverse().to_array().flatten()
 }
@@ -1002,7 +1002,7 @@ pub fn send[C: Encode + Call](
   address: String,
   call: C,
 ) -> Answer does Http, Fail[CallProblem] {
-  let body = match try Http.open(request(api, address, call)) {
+  let body = match Http.open(request(api, address, call)) {
     Ok(body) => body
     Err(error) => return Fail.raise(Unreachable(error.display()))
   }
@@ -1011,7 +1011,7 @@ pub fn send[C: Encode + Call](
     return Values(Read { source: Body(body), decode: fn(json) Ok(json) })
   }
 
-  let whole = try rest(body)
+  let whole = rest(body)
   let response =
     whole.map(fn(bytes) Response { status: body.status(), headers: body.headers(), body: bytes })
   Http.close(body)
@@ -1032,7 +1032,7 @@ pub fn send_within[C: Encode + Call](
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem] {
   let url = request(api, address, call).url
-  match async.timeout(limit, fn() try send(api, address, call)) {
+  match async.timeout(limit, fn() send(api, address, call)) {
     Some(answered) => answered?
     None => {
       let ran_out = HttpError { url, problem: TimedOut("no answer within ${limit}") }
@@ -1057,9 +1057,9 @@ pub fn exchange[C: Encode + Call, T, X, R, Msg](
   ask: kept fn() -> T does (Fail[X], R),
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
-  let caught = fn() -> Result[T, X] does R { try ask() }
-  let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = try {
-    try through(fn(call) Fail.raise(Sent { call }), caught)
+  let caught = fn() -> Result[T, X] does R { ask() }
+  let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
+    attempt { through(fn(call) Fail.raise(Sent { call }), caught)? }?
   }
 
   let call = match found {
@@ -1073,17 +1073,19 @@ pub fn exchange[C: Encode + Call, T, X, R, Msg](
 
       Ok(answer) => {
         let mut calls = 0
-        let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = try {
-          try through(
-            fn(_) {
-              calls += 1
-              if calls > 1 {
-                Fail.raise(Unreadable("the body of `exchange` made a second call"))
-              }
-              answer
-            },
-            caught,
-          )
+        let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
+          attempt {
+            through(
+              fn(_) {
+                calls += 1
+                if calls > 1 {
+                  Fail.raise(Unreadable("the body of `exchange` made a second call"))
+                }
+                answer
+              },
+              caught,
+            )?
+          }?
         }
 
         message(flat(replayed))
@@ -1122,8 +1124,8 @@ pub fn listen[C: Encode + Call, T, R, Msg](
   ask: kept fn() -> Stream[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg) {
-  let found: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
-    try through(fn(call) Fail.raise(Sent { call }), ask)
+  let found: Result[Result[Stream[T], CallProblem], Sent[C]] = attempt {
+    attempt { through(fn(call) Fail.raise(Sent { call }), ask)? }?
   }
 
   let call = match found {
@@ -1131,8 +1133,8 @@ pub fn listen[C: Encode + Call, T, R, Msg](
     Ok(_) => panic("the body of `listen` makes no call")
   }
 
-  let replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
-    try through(fn(_) Values(nothing()), ask)
+  let replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = attempt {
+    attempt { through(fn(_) Values(nothing()), ask)? }?
   }
 
   let decode = fn(json: Json) -> Result[T, String] {
@@ -1158,7 +1160,7 @@ fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> He
     }
 
     Data(text) => {
-      let parsed = (try json.parse(text)).map_err(fn(error) error.display())
+      let parsed = json.parse(text).map_err(fn(error) error.display())
       match parsed.and_then(decode) {
         Ok(value) => Next(value)
         Err(reason) => Lost(Unreadable(reason))
@@ -1175,7 +1177,7 @@ fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> He
 /// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
 /// stream is given whole, and nothing comes after it.
 pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E {
-  let body = match try Http.open(request) {
+  let body = match Http.open(request) {
     Ok(body) => body
     Err(error) => return each(Broken(error))
   }
@@ -1185,7 +1187,7 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
   let headers = body.headers()
 
   if !opens_stream(status, headers) {
-    match try rest(body) {
+    match rest(body) {
       Ok(bytes) => each(Answered(Response { status, headers, body: bytes }))
       Err(error) => each(Broken(error))
     }
@@ -1194,7 +1196,7 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
 
   each(Answered(Response { status, headers, body: [] }))
   while true {
-    match try events.next(body) {
+    match events.next(body) {
       Ok(Some(event)) => each(Data(event.data))
       Ok(None) => return each(End)
       Err(Broke(error)) => return each(Broken(error))

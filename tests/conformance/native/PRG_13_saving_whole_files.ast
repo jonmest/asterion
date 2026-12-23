@@ -3,7 +3,7 @@
 import std/files with FileError, Files
 
 fn failed(change: fn() -> Unit does (Files, Fail[FileError])) -> String does Files {
-  match try change() {
+  match change() {
     Ok(_) => "fine"
     Err(error) => "${error}"
   }
@@ -11,38 +11,40 @@ fn failed(change: fn() -> Unit does (Files, Fail[FileError])) -> String does Fil
 
 test "a text and bytes take the place of a file" {
   with files.in_memory([("notes.json", "old")])
-  Files.save_text("notes.json", "é")
-  assert(Files.read_bytes("notes.json") == [195, 169])
-  Files.save_bytes("notes.json", [1, 2])
-  assert(Files.read_bytes("notes.json") == [1, 2])
-  assert(Files.list(".") == ["notes.json"])
+  Files.save_text("notes.json", "é")?
+  assert(Files.read_bytes("notes.json")? == [195, 169])
+  Files.save_bytes("notes.json", [1, 2])?
+  assert(Files.read_bytes("notes.json")? == [1, 2])
+  assert(Files.list(".")? == ["notes.json"])
 }
 
 test "the path is as before until the file is kept" {
   with files.in_memory([("a", "old")])
-  let file = Files.open("a", Replace)
-  file.write_text("new")
-  assert(Files.read_text("a") == "old")
-  Files.keep(file)
-  assert(Files.read_text("a") == "new")
-  assert(failed(fn() file.write_text("more")) == "cannot write `a`: it was not opened for this")
-  assert(failed(fn() Files.keep(file)) == "cannot keep `a`: it was not opened for this")
+  let file = Files.open("a", Replace)?
+  file.write_text("new")?
+  assert(Files.read_text("a")? == "old")
+  Files.keep(file)?
+  assert(Files.read_text("a")? == "new")
+  assert(failed(fn() file.write_text("more")?) == "cannot write `a`: it was not opened for this")
+  assert(failed(fn() Files.keep(file)?) == "cannot keep `a`: it was not opened for this")
   Files.close(file)
 }
 
 test "what cannot be kept fails, and the error names its path" {
   with files.in_memory([("locked", "old")])
-  let saved = files.failing("locked", NotAllowed) { failed(fn() Files.save_text("locked", "x")) }
+  let saved = files.failing("locked", NotAllowed) { failed(fn() Files.save_text("locked", "x")?) }
   assert(saved == "cannot open `locked`: there is no permission")
-  assert(Files.read_text("locked") == "old")
+  assert(Files.read_text("locked")? == "old")
 }
 
 test "what is not written to its end is not kept" {
   with files.in_memory([("data", "old")])
-  let failed: Result[Unit, String] = try Files.save("data", fn(file) {
-    file.write_text("half")
-    Fail.raise("no more")
-  })
+  let failed: Result[Unit, String] = attempt {
+    Files.save("data", fn(file) {
+      file.write_text("half")?
+      Fail.raise("no more")
+    })?
+  }?
   assert(failed == Err("no more"))
-  assert(Files.read_text("data") == "old" && Files.list(".") == ["data"])
+  assert(Files.read_text("data")? == "old" && Files.list(".")? == ["data"])
 }

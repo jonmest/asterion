@@ -12,7 +12,7 @@ fn main() {
     _ => http.settings()
   }
 
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
@@ -20,7 +20,7 @@ fn main() {
   http.serve_with(address, settings, [
     route.get("/routed", fn(_) http.response(200, "routed")),
     route.all(answer),
-  ])
+  ])?
 }
 
 fn answer(request: Request) -> Response {

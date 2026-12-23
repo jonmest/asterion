@@ -48,7 +48,7 @@ pub fn with_files(files: Array[(String, String)]) -> Memory {
 /// The number of what was opened last.
 pub fn last(memory: local Memory) -> i32 { memory.count }
 
-fn refuse[T](tried: String, path: String, problem: FileProblem) -> T does Fail[FileError] {
+fn refuse(tried: String, path: String, problem: FileProblem) -> Never does Fail[FileError] {
   Fail.raise(FileError { path, tried, problem })
 }
 
@@ -57,7 +57,7 @@ pub fn on_disk(
   memory: Memory,
   change: fn(Disk) -> Disk does Fail[FileError],
 ) -> Memory does Fail[FileError] {
-  { memory with disk: change(memory.disk) }
+  { memory with disk: change(memory.disk)? }
 }
 
 /// The disk.
@@ -79,9 +79,9 @@ pub fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[Fi
   }
 
   let (disk, file, place) = if mode == Read {
-    (memory.disk, memory.disk.file("open", path), "")
+    (memory.disk, memory.disk.file("open", path)?, "")
   } else {
-    let (place, old) = memory.disk.for_file("open", path)
+    let (place, old) = memory.disk.for_file("open", path)?
     match old {
       Some(file) if mode != Replace => {
         let emptied = if mode == Write {
@@ -155,7 +155,7 @@ fn to_write(memory: local Memory, file: i32, tried: String) -> Opened does Fail[
 
 /// The next bytes of a file, and the memory after that.
 pub fn read(memory: Memory, file: i32, count: usize) -> (Memory, Array[u8]) does Fail[FileError] {
-  let opened = to_read(memory, file, "read")
+  let opened = to_read(memory, file, "read")?
   let bytes = memory.disk.bytes(opened.file).skip(opened.position).take(count)
   (moved_by(memory, file, bytes.len()), bytes)
 }
@@ -172,13 +172,13 @@ pub fn read_at(
   position: u64,
   count: usize,
 ) -> Array[u8] does Fail[FileError] {
-  let opened = to_read(memory, file, "read")
+  let opened = to_read(memory, file, "read")?
   memory.disk.bytes(opened.file).skip(place(position)).take(count)
 }
 
 /// The next line of a file without its line end, and the memory after that, also if it is no text.
 pub fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[String], FileError]) {
-  let opened = match try to_read(memory, file, "read") {
+  let opened = match to_read(memory, file, "read") {
     Ok(opened) => opened
     Err(error) => return (memory, Err(error))
   }
@@ -223,7 +223,7 @@ fn resized(bytes: Array[u8], size: usize) -> Array[u8] {
 
 /// Writes bytes where the program is in the file.
 pub fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError] {
-  let opened = to_write(memory, file, "write")
+  let opened = to_write(memory, file, "write")?
   let old = memory.disk.bytes(opened.file)
   let from = if opened.mode == Append { old.len() } else { opened.position }
   let disk = memory.disk.with_bytes(opened.file, written(old, from, bytes))
@@ -237,7 +237,7 @@ pub fn write_at(
   position: u64,
   bytes: Array[u8],
 ) -> Memory does Fail[FileError] {
-  let opened = to_write(memory, file, "write")
+  let opened = to_write(memory, file, "write")?
   if opened.mode == Append {
     refuse("write at a place in", opened.path, WrongMode)
   }
@@ -247,7 +247,7 @@ pub fn write_at(
 
 /// Cuts a file, or makes it longer with zeros.
 pub fn set_size(memory: Memory, file: i32, size: u64) -> Memory does Fail[FileError] {
-  let opened = to_write(memory, file, "set the size of")
+  let opened = to_write(memory, file, "set the size of")?
   let new = resized(memory.disk.bytes(opened.file), place(size))
   { memory with disk: memory.disk.with_bytes(opened.file, new) }
 }
@@ -320,7 +320,7 @@ pub fn keep(memory: Memory, file: i32) -> Memory does Fail[FileError] {
   if opened.mode != Replace || opened.is_kept {
     refuse("keep", opened.path, WrongMode)
   }
-  let (place, _) = memory.disk.for_file("replace", opened.path)
+  let (place, _) = memory.disk.for_file("replace", opened.path)?
   let disk = memory.disk.put_file(place, opened.file, opened.access)
   with_opened({ memory with disk }, file, { opened with is_kept: true })
 }
@@ -332,15 +332,15 @@ pub fn copy_file(
   to: String,
   keep_dates: Bool,
 ) -> Memory does Fail[FileError] {
-  let source = memory.disk.file("copy", from)
-  let (place, _) = memory.disk.for_file("copy `${from}` to", to)
+  let source = memory.disk.file("copy", from)?
+  let (place, _) = memory.disk.for_file("copy `${from}` to", to)?
   let about = memory.disk.about(source)
   let bytes = memory.disk.bytes(source)
   let (disk, new) = memory.disk.with_file()
   let disk = disk.with_bytes(new, bytes).put_file(place, new, Like(about.permissions))
 
   let disk = if keep_dates {
-    disk.set_dates(to, Some(about.changed), Some(about.read))
+    disk.set_dates(to, Some(about.changed), Some(about.read))?
   } else {
     disk
   }
@@ -356,7 +356,7 @@ pub fn start_walk(
   depth: Option[usize],
 ) -> Memory does Fail[FileError] {
   let count = memory.count + 1
-  let walk = trees.walk(memory.disk, folder, leave_out, depth)
+  let walk = trees.walk(memory.disk, folder, leave_out, depth)?
   { memory with walks: memory.walks.insert(count, walk), count }
 }
 
@@ -374,7 +374,7 @@ pub fn start_watch(
   leave_out: Array[String],
 ) -> Memory does Fail[FileError] {
   let count = memory.count + 1
-  let watch = trees.watch(memory.disk, path, leave_out)
+  let watch = trees.watch(memory.disk, path, leave_out)?
   { memory with watches: memory.watches.insert(count, watch), count }
 }
 
@@ -391,7 +391,7 @@ pub fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[FileCha
 pub fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fail[FileError] {
   let count = memory.count + 1
   let path = "/tmp/asterion-${count}"
-  let disk = memory.disk.create_folder(path).set_permissions(path, 0o700)
+  let disk = memory.disk.create_folder(path)?.set_permissions(path, 0o700)?
   ({ memory with disk, count }, path)
 }
 
@@ -409,8 +409,7 @@ pub fn folder(place: Place) -> String {
 
 /// The room on the disk: a gibibyte, of which half is free. Fails if there is nothing at the path.
 pub fn space(memory: local Memory, path: String) -> DiskSpace does Fail[FileError] {
-  let _ = (try memory.disk.info(path, Through)).map_err(fn(error) { error with
-    tried: "look at the disk of",
-  })?
+  let _ =
+    memory.disk.info(path, Through).map_err(fn(error) { error with tried: "look at the disk of" })?
   DiskSpace { free: 536870912, whole: 1073741824 }
 }

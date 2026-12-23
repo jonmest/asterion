@@ -132,13 +132,13 @@ import std/inspect with Inspect
 import std/postgres with Postgres
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL"))
+  let options = postgres.options(Env.var("DATABASE_URL")?)
   let few = { options with connections: 1, limit: Duration.millis(500) }
   postgres.connect_with(few, fn() {
     print_line(Inspect.numbers().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
-        scope.start(fn() { let _ = try database.execute(sql"select sleep") })
+        scope.start(fn() { let _ = database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
       print_line(Inspect.numbers().databases.debug())
@@ -146,7 +146,7 @@ fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], F
         if line.contains("database") { print_line(line) }
       }
     })
-  })
+  })?
 }
 "#;
 
@@ -201,7 +201,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let answered = "import std/database with sql\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = database.answered(fn(_) database.changed(1)) {\n    \
-                    try database.execute(sql\"delete from orders\")\n  }\n  \
+                    database.execute(sql\"delete from orders\")\n  }\n  \
                     Console.print_line(done.debug())\n}\n";
     assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
 }
@@ -278,7 +278,7 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let outer = Postgres.begin(pool, None, AsSet)
   let inner = Postgres.begin(pool, Some(outer), AsSet)
   Postgres.finish(outer)
-  match try Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
+  match Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
     Ok(_) => Console.print_line("unexpected")
     Err(error) => Console.print_line("${error}")
   }
@@ -355,7 +355,7 @@ fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL"))
   let pool = Postgres.open(options)
-  match try Postgres.run(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
+  match Postgres.run(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
     Ok(_) => Console.print_line("unexpected")
     Err(error) => Console.print_line("${error}")
   }

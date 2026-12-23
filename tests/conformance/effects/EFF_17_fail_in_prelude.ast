@@ -1,13 +1,13 @@
 fn fail(n: i32) -> String does Fail[i32] { Fail.raise(n) }
 
 test "the prelude defines Fail" {
-  match try fail(3) {
+  match fail(3) {
     Ok(_) => panic("expected a failure")
     Err(n) => assert(n == 3)
   }
 }
 
 test "Fail.raise returns Never" {
-  let result: Result[String, i32] = try fail(4)
+  let result: Result[String, i32] = fail(4)
   assert(result == Err(4))
 }

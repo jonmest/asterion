@@ -78,13 +78,13 @@ test "follow gives the answer, the data of each event, and the end, to the funct
             remote.follow(request, fn(event) { events = events.push(shown(event)) })
             events
           }
-          changes.send(Change { title: "tea" })
+          changes.send(Change { title: "tea" })?
           changes.close()
           reader.wait()
-        })
-      }
-    })
-  }
+        })?
+      }?
+    })?
+  }?
 
   assert(heard == ["answered 200", "{\"title\":\"tea\"}", "end"])
 }

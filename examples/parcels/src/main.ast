@@ -13,10 +13,10 @@ import parcels with Parcel, Parcels, TrackRequest
 
 /// Sends a parcel, and writes each step on its way.
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
-  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })
+  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })?
   print_line("parcel ${receipt.id} costs ${receipt.price} cents")
-  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })
-  while let Some(step) = steps.next() {
+  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })?
+  while let Some(step) = steps.next()? {
     let time = step.at.map(fn(at) "${at.time()}").unwrap_or("some time")
     print_line("${time} ${step.kind.debug()}")
   }
@@ -28,11 +28,11 @@ fn main() {
     (Some("serve"), _, _) => {
       with carrier.in_memory
       let services = [parcels.parcels_service(carrier.carrying)]
-      grpc.serve("127.0.0.1:50051", services |> health.added() |> reflection.added())
+      grpc.serve("127.0.0.1:50051", services |> health.added() |> reflection.added())?
     }
     (Some("send"), Some(to), Some(weight)) => {
       with parcels.parcels_at(grpc.target("http://127.0.0.1:50051"))
-      send(to, (try i32.parse(weight)).unwrap_or(0))
+      send(to, i32.parse(weight).unwrap_or(0))?
     }
     _ => print_line("parcels serve, or parcels send Lund 500")
   }

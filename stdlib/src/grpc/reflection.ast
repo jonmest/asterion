@@ -170,21 +170,25 @@ impl proto.Message for ServerReflectionRequest {
     ServerReflectionRequest {
       host: read.read_one(1, proto.string)?,
       message_request: match read.read_which([3, 4, 5, 6, 7]) {
-        3 => Some(ServerReflectionRequestMessageRequest.FileByFilename(
-          read.read_one(3, proto.string)?,
-        ))
+        3 => Some(ServerReflectionRequestMessageRequest.FileByFilename(read.read_one(
+          3,
+          proto.string,
+        )?))
 
-        4 => Some(ServerReflectionRequestMessageRequest.FileContainingSymbol(
-          read.read_one(4, proto.string)?,
-        ))
+        4 => Some(ServerReflectionRequestMessageRequest.FileContainingSymbol(read.read_one(
+          4,
+          proto.string,
+        )?))
 
-        5 => Some(ServerReflectionRequestMessageRequest.FileContainingExtension(
-          read.read_one(5, proto.message())?,
-        ))
+        5 => Some(ServerReflectionRequestMessageRequest.FileContainingExtension(read.read_one(
+          5,
+          proto.message(),
+        )?))
 
-        6 => Some(ServerReflectionRequestMessageRequest.AllExtensionNumbersOfType(
-          read.read_one(6, proto.string)?,
-        ))
+        6 => Some(ServerReflectionRequestMessageRequest.AllExtensionNumbersOfType(read.read_one(
+          6,
+          proto.string,
+        )?))
 
         7 =>
           Some(ServerReflectionRequestMessageRequest.ListServices(read.read_one(7, proto.string)?))
@@ -266,21 +270,25 @@ impl proto.Message for ServerReflectionResponse {
       valid_host: read.read_one(1, proto.string)?,
       original_request: read.read_optional(2, proto.message())?,
       message_response: match read.read_which([4, 5, 6, 7]) {
-        4 => Some(ServerReflectionResponseMessageResponse.FileDescriptorResponse(
-          read.read_one(4, proto.message())?,
-        ))
+        4 => Some(ServerReflectionResponseMessageResponse.FileDescriptorResponse(read.read_one(
+          4,
+          proto.message(),
+        )?))
 
-        5 => Some(ServerReflectionResponseMessageResponse.AllExtensionNumbersResponse(
-          read.read_one(5, proto.message())?,
-        ))
+        5 => Some(ServerReflectionResponseMessageResponse.AllExtensionNumbersResponse(read.read_one(
+          5,
+          proto.message(),
+        )?))
 
-        6 => Some(ServerReflectionResponseMessageResponse.ListServicesResponse(
-          read.read_one(6, proto.message())?,
-        ))
+        6 => Some(ServerReflectionResponseMessageResponse.ListServicesResponse(read.read_one(
+          6,
+          proto.message(),
+        )?))
 
-        7 => Some(ServerReflectionResponseMessageResponse.ErrorResponse(
-          read.read_one(7, proto.message())?,
-        ))
+        7 => Some(ServerReflectionResponseMessageResponse.ErrorResponse(read.read_one(
+          7,
+          proto.message(),
+        )?))
 
         _ => None
       },
@@ -458,12 +466,12 @@ fn answering(
   with scope = async.scope
   handle body() {
     ServerReflection.server_reflection_info(requests) => resume(Ok(grpc.stream(scope, fn(out) {
-      while let Some(request) = requests.next() {
+      while let Some(request) = requests.next()? {
         out.send({ ServerReflectionResponse.empty() with
           valid_host: request.host,
           original_request: Some(request),
           message_response: Some(answer(names, files, request)),
-        })
+        })?
       }
     })))
   }

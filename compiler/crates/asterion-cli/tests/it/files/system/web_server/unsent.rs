@@ -21,30 +21,30 @@ fn routes() -> Array[Route[(HttpParts, Async)]] {
     route.get("/name", fn(_) http.empty(200).with_header("x y", "1")),
     route.get("/status", fn(_) http.empty(7)),
     route.get("/begun", fn(_) http.response_stream(200, [], fn(out) {
-      out.write_text("one")
+      out.write_text("one")?
       // Until the start of the answer is on its way.
       Async.sleep(Duration.millis(100))
       Fail.raise(HttpError { url: "the disk", problem: NotText })
-    })),
+    })?),
     route.get("/not-begun", fn(_) {
-      http.response_stream(200, [http.Header { name: "x", value: "a\nb" }], fn(out) out.write_text("one"))
+      http.response_stream(200, [http.Header { name: "x", value: "a\nb" }], fn(out) out.write_text("one")?)?
     }),
     route.get("/left", fn(_) http.response_stream(200, [], fn(out) {
       while true {
-        out.write_text("one")
+        out.write_text("one")?
         Async.sleep(Duration.millis(5))
       }
-    })),
+    })?),
     route.get("/fine", fn(_) http.response(200, "fine")),
   ]
 }
 
 fn main() -> Unit does Async, Console, HttpServer, HttpParts, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve(address, routes())
+  http.serve(address, routes())?
 }
 "#;
 

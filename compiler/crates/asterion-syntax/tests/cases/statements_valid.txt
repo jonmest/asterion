@@ -94,7 +94,7 @@ let x = -2.abs()
 ----
 match try place(order) { Ok(id) => id, Err(problem) => 0 }
 ----
-let saved = try {
+let saved = attempt {
   check(order)
   save(order)
 }

@@ -116,7 +116,7 @@ fn with_variables[T, E](
 }
 
 fn source(variables: Array[(String, String)]) -> Result[Source, AwsError] {
-  with_variables(variables) { try aws.source_from_env() }
+  with_variables(variables) { aws.source_from_env() }
 }
 
 test "the environment says where the keys come from" {
@@ -196,7 +196,7 @@ test "temporary keys are kept, and renewed some minutes before they end" {
     async.simulate {
       at_minutes([0, 10, 54, 56, 70]) {
         aws.with_keys(Machine("http://machine")) {
-          let id = fn() (try AwsKeys.current()).map(fn(keys) keys.debug())
+          let id = fn() AwsKeys.current().map(fn(keys) keys.debug())
           let first = [id(), id(), id(), id()]
           assert(AwsKeys.refused(aws.keys("another", "s")))
           first
@@ -216,7 +216,7 @@ fn from_container(answer: String) -> Result[Keys, AwsError] {
   with async.simulate
   let source = Source.Container { url: "http://role", token: Some("t") }
 
-  handle aws.with_keys(source, fn() try AwsKeys.current()) {
+  handle aws.with_keys(source, fn() AwsKeys.current()) {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
 

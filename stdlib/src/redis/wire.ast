@@ -44,7 +44,7 @@ pub fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8] {
 }
 
 /// Reads one reply.
-pub fn reply() -> Reply does Incoming, Fail[Broken] { inner(0) }
+pub fn reply() -> Reply does Incoming, Fail[Broken] { inner(0)? }
 
 fn inner(depth: usize) -> Reply does Incoming, Fail[Broken] {
   let line = Incoming.line()
@@ -54,20 +54,20 @@ fn inner(depth: usize) -> Reply does Incoming, Fail[Broken] {
     // `+`, `-`, `:`, `$`, and `*`.
     Some(43) => Data(rest)
     Some(45) => refused(String.from_bytes(rest).unwrap_or("the server refused the command"))
-    Some(58) => Count(number(rest))
+    Some(58) => Count(number(rest)?)
 
-    Some(36) => match length(rest) {
+    Some(36) => match length(rest)? {
       Some(count) => Data(Incoming.exactly(count))
       None => Nothing
     }
 
-    Some(42) => match length(rest) {
+    Some(42) => match length(rest)? {
       Some(count) => {
         if depth >= deepest() {
           Fail.raise(Broken("replies that are too deep"))
         }
         let mut items: Array[Reply] = []
-        for _ in 0..count { items = items.push(inner(depth + 1)) }
+        for _ in 0..count { items = items.push(inner(depth + 1)?) }
         Several(items)
       }
       None => Nothing
@@ -78,7 +78,7 @@ fn inner(depth: usize) -> Reply does Incoming, Fail[Broken] {
 }
 
 fn number(digits: local Array[u8]) -> i64 does Fail[Broken] {
-  match try i64.parse(String.from_bytes(digits).unwrap_or("")) {
+  match i64.parse(String.from_bytes(digits).unwrap_or("")) {
     Ok(number) => number
     Err(_) => Fail.raise(Broken("a number that is none"))
   }
@@ -86,9 +86,9 @@ fn number(digits: local Array[u8]) -> i64 does Fail[Broken] {
 
 /// A length, or `None` for -1, which stands for no value.
 fn length(digits: local Array[u8]) -> Option[usize] does Fail[Broken] {
-  let count = number(digits)
+  let count = number(digits)?
   if count == -1 { return None }
-  Some(count.try_to_usize().or_fail(Broken("a wrong length")))
+  Some(count.try_to_usize().ok_or(Broken("a wrong length"))?)
 }
 
 /// A refusal such as `WRONGTYPE Operation against a key`.

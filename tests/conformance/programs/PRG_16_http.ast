@@ -129,13 +129,13 @@ fn fake_server[T, E](body: fn() -> T does (Http, E)) -> (T, ServerLog) does E {
 }
 
 test "send reads several parts and closes the stream once" {
-  let (outcome, log) = fake_server(fn() try http.get("https://example.test/parts"))
+  let (outcome, log) = fake_server(fn() http.get("https://example.test/parts"))
   match outcome {
     Err(_) => assert(false)
     Ok(response) => {
       assert(response.status == 200)
       assert(response.is_ok())
-      assert(try response.text() == Ok("hello world"))
+      assert(response.text() == Ok("hello world"))
       assert(response.header("content-type") == Some("text/plain"))
       assert(response.header("CONTENT-TYPE") == Some("text/plain"))
       assert(response.header("X-TAG") == Some("first"))
@@ -160,9 +160,9 @@ test "request builders and post pass method, headers, and body" {
   assert(with_utf8.body == "café".to_bytes())
 
   let (_, log) = fake_server(fn() {
-    let _ = try http.send(built)
-    let _ = try http.post("https://example.test/echo", "hi")
-    let empty = try http.get("https://example.test/empty")
+    let _ = http.send(built)
+    let _ = http.post("https://example.test/echo", "hi")
+    let empty = http.get("https://example.test/empty")
     match empty {
       Ok(response) => assert(response.status == 204 && response.body == [])
       Err(_) => assert(false)
@@ -179,22 +179,21 @@ test "request builders and post pass method, headers, and body" {
 
 test "opened exposes stream fields and closes on return and Fail" {
   let (outcome, log) = fake_server(fn() {
-    let normal = try http.opened(http.request(Get, "https://example.test/parts"), fn(stream) {
+    let normal = http.opened(http.request(Get, "https://example.test/parts"), fn(stream) {
       let seen_id = stream.number()
       let seen_status = stream.status()
       let seen_headers = stream.headers()
-      let first = Http.read(stream, 2)
+      let first = Http.read(stream, 2)?
       (seen_id, seen_status, seen_headers.len(), first)
     })
 
-    let failed: Result[Unit, String] = try {
-      let _: Result[Unit, HttpError] = try http.opened(
-        http.request(Get, "https://example.test/parts"),
-        fn(stream) {
+    let failed: Result[Unit, String] = attempt {
+      let _: Result[Unit, HttpError] = attempt {
+        http.opened(http.request(Get, "https://example.test/parts"), fn(stream) {
           let _ = stream.status()
           Fail.raise("stop early")
-        },
-      )
+        })?
+      }?
       ()
     }
 
@@ -208,13 +207,13 @@ test "opened exposes stream fields and closes on return and Fail" {
 }
 
 test "status 404 is not a failure and is_ok checks 200 through 299" {
-  let (outcome, log) = fake_server(fn() try http.get("https://example.test/missing"))
+  let (outcome, log) = fake_server(fn() http.get("https://example.test/missing"))
   match outcome {
     Err(_) => assert(false)
     Ok(response) => {
       assert(response.status == 404)
       assert(!response.is_ok())
-      assert(try response.text() == Ok("not here"))
+      assert(response.text() == Ok("not here"))
     }
   }
 
@@ -226,10 +225,10 @@ test "status 404 is not a failure and is_ok checks 200 through 299" {
 
 test "BadUrl, NoAnswer, bad UTF-8, and Display" {
   let (outcome, log) = fake_server(fn() {
-    let bad = try http.get("ftp://example.test")
-    let no_url = try http.get("not a url")
-    let missing = try http.get("https://unknown.test")
-    let raw = try http.get("https://example.test/bad-utf8")
+    let bad = http.get("ftp://example.test")
+    let no_url = http.get("not a url")
+    let missing = http.get("https://unknown.test")
+    let raw = http.get("https://example.test/bad-utf8")
     (bad, no_url, missing, raw)
   })
 
@@ -243,7 +242,7 @@ test "BadUrl, NoAnswer, bad UTF-8, and Display" {
 
   match raw {
     Err(_) => assert(false)
-    Ok(response) => assert(try response.text() == Err(HttpError { url: "", problem: NotText }))
+    Ok(response) => assert(response.text() == Err(HttpError { url: "", problem: NotText }))
   }
 
   assert(log.opened == 1 && log.closed == [1])
@@ -271,14 +270,14 @@ test "waiting own handler runs under async.simulate and timeout closes open stre
 
     let answer = handle {
       let both = async.scope(fn(scope) {
-        let a = scope.spawn(fn() try http.get("https://example.test/fast"))
-        let b = scope.spawn(fn() try http.get("https://example.test/fast"))
+        let a = scope.spawn(fn() http.get("https://example.test/fast"))
+        let b = scope.spawn(fn() http.get("https://example.test/fast"))
         (a.wait(), b.wait())
       })
 
       let slow = async.timeout(Duration.millis(10), fn() {
-        try http.opened(http.request(Get, "https://example.test/slow"), fn(stream) {
-          Http.read(stream, 16)
+        http.opened(http.request(Get, "https://example.test/slow"), fn(stream) {
+          Http.read(stream, 16)?
         })
       })
 

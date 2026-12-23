@@ -25,15 +25,18 @@ fn deferring(count: i64, name: String) -> i64 does Log {
 fn failing(count: i64, text: String) -> String does Fail[String] {
   if count == 0 { Fail.raise(text) }
 
-  let inner: Result[String, String] = try {
-    if count < 9 { return failing(count - 1, "${text}${count}") }
+  let inner: Result[String, String] = handle {
+    if count < 9 { return failing(count - 1, "${text}${count}")? }
     "none"
+  } {
+    return value => Ok(value)
+    Fail.raise(error) => Err(error)
   }
 
   match inner {
     Ok(found) => found
     Err(error) => if count == 3 {
-      failing(9, "${error}.")
+      failing(9, "${error}.")?
     } else {
       Fail.raise("(${error})")
     }
@@ -89,9 +92,9 @@ test "deferred code runs after the call" {
 }
 
 test "a call in the code of a `try`" {
-  let failed: Result[String, String] = try failing(3, "")
+  let failed: Result[String, String] = failing(3, "")
   assert(failed == Ok("none"))
-  let failed: Result[String, String] = try failing(2, "")
+  let failed: Result[String, String] = failing(2, "")
   assert(failed == Err("((21))"))
 }
 

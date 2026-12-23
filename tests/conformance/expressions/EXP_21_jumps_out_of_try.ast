@@ -9,12 +9,16 @@ fn summed() -> i32 does Tick {
 
   while i < 5 {
     i = i + 1
-    let _: Result[Unit, String] = try {
+
+    let _: Result[Unit, String] = handle {
       Tick.tick(i)
       if i == 2 { continue }
       if i == 4 { break }
       if i == 99 { Fail.raise("no") }
       sum = sum + i
+    } {
+      return value => Ok(value)
+      Fail.raise(error) => Err(error)
     }
   }
 

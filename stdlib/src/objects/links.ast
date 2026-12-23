@@ -47,7 +47,7 @@ fn seal(links: Links, text: String) -> String {
 
 /// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
 pub fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, Clock, E)]] {
-  let path = match try url.parse(links.address) {
+  let path = match url.parse(links.address) {
     Ok(address) => url.path_text(address)
     Err(_) => links.address
   }
@@ -61,43 +61,45 @@ pub fn answer(links: Links, request: Request) -> Response does Objects, Clock {
   let refused = http.response(403, "this link is not valid, or its time is over")
   let Some(purpose) = purpose_of(links, request) else { return refused }
 
-  let done: Result[Response, ObjectError] = try match purpose {
-    Download { key, save_as } => {
-      if request.method != Get && request.method != Head { return refused }
+  let done: Result[Response, ObjectError] = attempt {
+    match purpose {
+      Download { key, save_as } => {
+        if request.method != Get && request.method != Head { return refused }
 
-      let object = objects.get(key)
-      let about = match save_as {
-        Some(name) => { object.info.about with disposition: Some(objects.save_as(name)) }
-        None => object.info.about
+        let object = objects.get(key)?
+        let about = match save_as {
+          Some(name) => { object.info.about with disposition: Some(objects.save_as(name)) }
+          None => object.info.about
+        }
+
+        let headers = [
+          ("content-type", Some(about.kind)),
+          ("etag", Some("\"${object.info.version}\"")),
+          ("cache-control", about.cache),
+          ("content-disposition", about.disposition),
+          ("content-encoding", about.encoding),
+          ("x-content-type-options", Some("nosniff")),
+        ].filter_map(fn(header) match header {
+          (name, Some(value)) => Some(Header { name, value })
+          _ => None
+        })
+
+        Response { status: 200, headers, body: object.bytes }
       }
 
-      let headers = [
-        ("content-type", Some(about.kind)),
-        ("etag", Some("\"${object.info.version}\"")),
-        ("cache-control", about.cache),
-        ("content-disposition", about.disposition),
-        ("content-encoding", about.encoding),
-        ("x-content-type-options", Some("nosniff")),
-      ].filter_map(fn(header) match header {
-        (name, Some(value)) => Some(Header { name, value })
-        _ => None
-      })
-
-      Response { status: 200, headers, body: object.bytes }
-    }
-
-    UploadWhole { key, about, only, size } => {
-      if !fits(request, size) || request.header("content-type") != Some(about.kind) {
-        return refused
+      UploadWhole { key, about, only, size } => {
+        if !fits(request, size) || request.header("content-type") != Some(about.kind) {
+          return refused
+        }
+        Objects.put(key, request.body, about, only)?
+        http.response(200, "")
       }
-      Objects.put(key, request.body, about, only)
-      http.response(200, "")
-    }
 
-    UploadPart { upload, number, size } => {
-      if !fits(request, size) { return refused }
-      let part = Objects.add(upload, number, request.body)
-      http.response(200, "").with_header("etag", "\"${part.version}\"")
+      UploadPart { upload, number, size } => {
+        if !fits(request, size) { return refused }
+        let part = Objects.add(upload, number, request.body)?
+        http.response(200, "").with_header("etag", "\"${part.version}\"")
+      }
     }
   }
 
@@ -131,6 +133,6 @@ fn purpose_of(links: Links, request: Request) -> Option[Purpose] does Clock {
   }
   let written =
     crypto.from_base64_url(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
-  let promise: Option[Promise] = (try json.decode_text(written)).ok()
+  let promise: Option[Promise] = json.decode_text(written).ok()
   promise.filter(fn(promise) Clock.now() < promise.until).map(fn(promise) promise.purpose)
 }

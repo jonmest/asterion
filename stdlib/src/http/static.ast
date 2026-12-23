@@ -96,7 +96,7 @@ fn page_file(folder: String, parts: Array[String]) -> Option[(String, FileInfo)]
   while index < parts.len() {
     path = "${path}/${parts[index]}"
 
-    let info = match try Files.link_info(path) {
+    let info = match Files.link_info(path) {
       Ok(info) => info
       Err(_) => return None
     }
@@ -140,12 +140,12 @@ fn copy_file(
   let mut left = count
 
   while left > 0 {
-    let part = (try Files.read(file, left.min(65536).try_to_usize().unwrap_or(65536)))
+    let part = Files.read(file, left.min(65536).try_to_usize().unwrap_or(65536))
       .map_err(fn(error) failed(error.path, error.display()))?
     if part.is_empty() {
       Fail.raise(failed("", "the file got shorter while it was sent"))
     }
-    http.write(out, part)
+    http.write(out, part)?
     left -= part.len().to_u64()
   }
 }
@@ -167,7 +167,7 @@ fn range_of(request: Request, tag: String, size: u64) -> Range {
   let Some(wanted) = wanted.filter(fn(_) is_this) else { return All }
   let Some((first, last)) = wanted.split_once("-") else { return All }
 
-  match (try u64.parse(first.trim()), last.trim(), try u64.parse(last.trim())) {
+  match (u64.parse(first.trim()), last.trim(), u64.parse(last.trim())) {
     // `-500` is the last 500 bytes.
     (Err(_), _, Ok(count)) if first.trim().is_empty() => {
       if count == 0 || size == 0 {
@@ -239,15 +239,15 @@ pub fn page(folder: String, request: Request) -> Response does Files, HttpParts,
     return Response { status, headers, body: [] }
   }
 
-  let opened = match try Files.open(file_path, Read) {
+  let opened = match Files.open(file_path, Read) {
     Ok(opened) => opened
     Err(_) => return http.response(404, "not found")
   }
   defer Files.close(opened)
 
-  if first > 0 && (try Files.seek(opened, first)).is_err() {
+  if first > 0 && Files.seek(opened, first).is_err() {
     return http.response(404, "not found")
   }
 
-  http.response_stream(status, headers, fn(out) copy_file(opened, count, out))
+  http.response_stream(status, headers, fn(out) copy_file(opened, count, out)?)?
 }

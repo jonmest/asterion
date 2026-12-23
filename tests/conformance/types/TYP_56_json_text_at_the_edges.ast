@@ -1,14 +1,14 @@
 import std/json with Json
 
 fn read(text: String) -> Json {
-  match try Json.parse(text) {
+  match Json.parse(text) {
     Ok(json) => json
     Err(error) => panic("${error}")
   }
 }
 
 fn problem(text: String) -> String {
-  match try Json.parse(text) {
+  match Json.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }

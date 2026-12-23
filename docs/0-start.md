@@ -37,7 +37,7 @@ type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 /// Reads one line.
 fn purchase(line: String) -> Purchase does Fail[String] {
   let Some((what, text)) = line.split_once(",") else { Fail.raise("`${line}` has no comma") }
-  let price = (try Decimal.parse(text.trim())).ok().or_fail("`${line}` has no price")
+  let price = Decimal.parse(text.trim()).ok_or("`${line}` has no price")?
   Purchase { what: what.trim(), price }
 }
 
@@ -48,8 +48,8 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 }
 
 fn main() {
-  let file = Env.args().first().or_fail("name a file, as in `asterion run spending week.txt`")
-  let purchases = Files.read_text(file).lines().map(purchase)
+  let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
+  let purchases = Files.read_text(file)?.lines().map(purchase)?
   print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
     print_line("${what}: ${total(group).with_places(2)}")
@@ -57,12 +57,12 @@ fn main() {
 }
 
 test "a line becomes a purchase" {
-  assert(purchase("tea, 4.50") == Purchase { what: "tea", price: decimal"4.5" })
+  assert(purchase("tea, 4.50")? == Purchase { what: "tea", price: decimal"4.5" })
 }
 
 test "a line without a price says what is wrong" {
-  assert((try purchase("tea")) == Err("`tea` has no comma"))
-  assert((try purchase("tea, much")) == Err("`tea, much` has no price"))
+  assert(purchase("tea") == Err("`tea` has no comma"))
+  assert(purchase("tea, much") == Err("`tea, much` has no price"))
 }
 ```
 
@@ -174,10 +174,10 @@ impl Display for Mistake {
 fn share() -> Decimal does Ask, Fail[Mistake] {
   let total = Ask.text("Total?")
   let people = Ask.text("People?")
-  let amount = (try Decimal.parse(total)).ok().or_fail(NotAnAmount(total))
-  let count = (try i64.parse(people)).unwrap_or(0)
+  let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
+  let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
+  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
 }
 
 /// Runs `body` with answers from the terminal.
@@ -191,13 +191,13 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
 }
 
 fn main() {
-  let each = asking { share() }
+  let each = asking { share()? }?
   print_line("Each one pays ${each}.")
 }
 
 /// Runs `share` with these answers, and gives its result.
 fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
-  handle try share() {
+  handle share() {
     Ask.text(question) => resume(if question == "Total?" { total } else { people })
   }
 }
@@ -286,8 +286,8 @@ pub fn checked(text: String) -> String does Fail[String] {
 }
 
 test "a name is needed" {
-  assert((try checked(" Ada ")) == Ok("Ada"))
-  assert((try checked("  ")) == Err("Write a name first."))
+  assert(checked(" Ada ") == Ok("Ada"))
+  assert(checked("  ") == Err("Write a name first."))
 }
 ```
 
@@ -370,7 +370,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   handle body() {
     Guests.all() => resume(names)
     Guests.sign(text) => {
-      let checked = try guests_api.checked(text)
+      let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
       resume(checked.map(fn(_) ()))
     }
@@ -378,18 +378,18 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("GUESTS_FILES")
+  let folder = Env.var("GUESTS_FILES")?
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS"), [
+  http.serve(Env.var("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     route.files("/", folder),
-  ])
+  ])?
 }
 
 test "a name that was signed is in the book" {
   let names = in_memory {
-    let _ = try Guests.sign(" Ada ")
-    let _ = try Guests.sign("")
+    let _ = Guests.sign(" Ada ")
+    let _ = Guests.sign("")
     Guests.all()
   }
   assert(names == ["Ada"])
@@ -431,7 +431,7 @@ test "a person signs, and sees the name" {
   }) {
     Guests.all() => resume(names)
     Guests.sign(name) => {
-      let checked = try guests_api.checked(name)
+      let checked = guests_api.checked(name)
       if let Ok(name) = checked { names = names.push(name) }
       resume(checked.map(fn(_) ()))
     }

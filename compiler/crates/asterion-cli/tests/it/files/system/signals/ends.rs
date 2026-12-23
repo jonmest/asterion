@@ -99,7 +99,7 @@ import std/clock with Duration
 
 fn main() -> Unit does Async, Console {
   defer print_line("last")
-  let _ = try {
+  let _ = attempt {
     defer {
       print_line("start")
       Async.sleep(Duration.millis(300))
@@ -138,7 +138,7 @@ fn endless(name: &str, lines: &str) -> PathBuf {
     let source = format!(
         "import std/async with Async\nimport std/files with Files\n\n\
          fn main() -> Unit does Async, Console, Files {{\n  \
-         defer {{ let _ = try Files.save_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
+         defer {{ let _ = Files.save_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
     );
     built(name, &source)
 }
@@ -238,8 +238,8 @@ import std/files with FileError, Files
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
     scope.start { print("") }
-    print_line(Files.read_text("/proc/self/smaps"))
-  })
+    print_line(Files.read_text("/proc/self/smaps")?)
+  })?
 }
 "#;
     let output = Command::new(built("ends_reserved", source))

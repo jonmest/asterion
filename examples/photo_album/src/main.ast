@@ -49,7 +49,7 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
     { about(photo.kind) with cache: Some("private, max-age=3600") },
     only: IfAbsent,
     size: Some(photo.size),
-  )
+  )?
 
   let headers = link.headers.map(fn(header) (header.name, header.value))
   http.json(200, Place { url: link.url, headers })
@@ -57,20 +57,20 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
 
 /// The page, with a link for each photo that lasts an hour.
 fn album() -> Response does Objects, Fail[ObjectError] {
-  let found = Objects.page({ objects.search("photos/") with limit: 100 }).items
+  let found = Objects.page({ objects.search("photos/") with limit: 100 })?.items
   let newest = found.sort_by_key(fn(photo) photo.changed).reverse()
   let photos = newest.map(fn(photo) {
-    let url = Objects.download_link(photo.key, Duration.seconds(3600))
+    let url = Objects.download_link(photo.key, Duration.seconds(3600))?
     html"<img src=\"${url}\" alt=\"\" width=\"240\">"
-  })
+  })?
   http.html(200, page(photos))
 }
 
 /// What the service answers, except the links that it made itself.
 pub fn routes[E]() -> Array[Route[(Objects, Random, E)]] {
   [
-    route.get("/", fn(_) album()),
-    route.post("/photos", fn(request) place(request.read_json())),
+    route.get("/", fn(_) album()?),
+    route.post("/photos", fn(request) place(request.read_json()?)?),
   ]
 }
 
@@ -115,14 +115,14 @@ effect Service = HttpServer, Async, Clock, Random
 
 fn main() {
   Console.print_line("the album is at http://localhost:8092")
-  if (try Env.var("OBJECTS_ADDRESS")).is_ok() {
-    with server.keep(server.options_from_env())
-    http.serve("127.0.0.1:8092", routes())
+  if Env.var("OBJECTS_ADDRESS").is_ok() {
+    with server.keep(server.options_from_env()?)
+    http.serve("127.0.0.1:8092", routes())?
   } else {
     // A folder has no server, so the service answers its links itself.
     let own = links.at("http://localhost:8092/files", Random.bytes(32))
     with folder.keep("photos", links: Some(own))
-    http.serve("127.0.0.1:8092", routes().concat(links.routes(own, most: 10485760)))
+    http.serve("127.0.0.1:8092", routes().concat(links.routes(own, most: 10485760)))?
   }
 }
 
@@ -136,25 +136,25 @@ fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[String] {
   http.answer(
     routes(),
     http.request(Post, "/photos").with_json(Photo { kind, size }),
-  )
+  )?
 }
 
 test "a photo gets a link for its kind and size" {
   with in_test
-  let place: Place = ask("image/png", 3).decode()
+  let place: Place = ask("image/png", 3)?.decode()?
   assert(place.url.contains("/photos/30303030-3030-4030-b030-303030303030"))
   assert(place.headers == [("content-type", "image/png")])
 }
 
 test "what is no photo gets no link" {
   with in_test
-  assert(ask("text/html", 3).status == 415)
-  assert(ask("image/png", 10485761).status == 413)
+  assert(ask("text/html", 3)?.status == 415)
+  assert(ask("image/png", 10485761)?.status == 413)
 }
 
 test "the page shows the photos" {
   with in_test
-  objects.put("photos/a", [], about("image/png"))
-  let page = http.answer(routes(), http.request(Get, "/")).text()
+  objects.put("photos/a", [], about("image/png"))?
+  let page = http.answer(routes(), http.request(Get, "/"))?.text()?
   assert(page.contains("<img src=\"https://objects.example/photos/a?lasting=3600\""))
 }

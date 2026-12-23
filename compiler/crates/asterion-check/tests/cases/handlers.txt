@@ -28,7 +28,10 @@ fn g() -> i32 { handle work() { Store.load(_) => { let again = resume; 1 } } }
 fn h() -> i32 { handle Fail.raise("a") { Fail.raise(_) => resume(1) } }
 fn i() -> i32 { handle work() { Store.load(x) => match x { _ if resume(1) == 1 => 1, _ => 2 } } }
 fn j() -> i32 { handle work() { Store.load(_) => handle 1 { Fail.raise(_) => 1, return _ => resume(1) } } }
-fn k() -> i32 { handle work() { Store.load(_) => { let x: Result[i32, i32] = try { Fail.raise(1); resume(1) }; 2 } } }
+fn k() -> i32 { handle work() { Store.load(_) => { let x: Result[i32, i32] = handle { Fail.raise(1); resume(1) } {
+return value => Ok(value)
+Fail.raise(error) => Err(error)
+}; 2 } } }
 ----
 effect State[S] { fn get() -> S }
 fn both() -> i32 does State[i32], State[Bool] { if State.get() { State.get() } else { 1 } }
@@ -42,8 +45,8 @@ effect Many[E] { fn run(code: fn() -> Unit does E) -> Unit }
 effect Any { fn any[T]() -> T }
 effect Both = Log
 effect Db { fn query(text: String) -> i32 does Fail[String] }
-fn a() -> i32 does Db { Db.query("a") }
-fn b() -> i32 does Fail[String] { handle Db.query("a") { Db.query(_) => resume(1) } }
+fn a() -> i32 does Db { Db.query("a")? }
+fn b() -> i32 does Fail[String] { handle Db.query("a")? { Db.query(_) => resume(1) } }
 fn c() -> Unit does Both {}
 ----
 effect Two = Fail[i32], Fail[String]
@@ -77,9 +80,9 @@ fn on_purpose() -> Bool {
 }
 ----
 effect Store { fn name() -> String; fn sell(id: i32) -> i32 does Fail[String]; fn has(id: i32) -> Bool }
-fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1), Store.has(1)) }
+fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1)?, Store.has(1)) }
 fn forgotten() -> Unit does Fail[String] {
-  handle work() { Store.name() => "Ada", Store.sell(id) => id, Store.has(_) => if true { true } else { resume(false) } }
+  handle work()? { Store.name() => "Ada", Store.sell(id) => id, Store.has(_) => if true { true } else { resume(false) } }
 }
 fn returned() -> i32 {
   handle { let _ = (Store.name(), Store.has(1)); 1 } {

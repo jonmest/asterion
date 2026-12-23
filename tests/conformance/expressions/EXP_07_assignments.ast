@@ -93,7 +93,7 @@ test "deferred code and handlers share the variable" {
     defer { log = "${log}b" }
     log = "${log}a"
   }
-  let failed = try {
+  let failed = attempt {
     log = "${log}c"
     if log == "abc" { Fail.raise("stop") }
   }

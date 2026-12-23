@@ -189,7 +189,7 @@ pub fn request[X: Display, E](
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
 
-  let answered: Result[Response, X] = try http.or_refused(body)
+  let answered: Result[Response, X] = http.or_refused(body)
   match answered {
     Ok(response) => {
       ending = Some(Ending { status: response.status, failure: None })

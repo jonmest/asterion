@@ -121,11 +121,11 @@ fn refuse(when: String) -> Unit does Console, Fail[String] {
 }
 
 fn main() -> Unit does Console, IO, Fail[String] {
-  match try now(refuse) {
+  match now(refuse) {
     Ok(_) => Console.print_line("no failure")
     Err(text) => Console.print_line("caught: ${text}")
   }
-  later(refuse)
+  later(refuse)?
   Console.print_line("main is done")
 }
 "#;

@@ -42,14 +42,14 @@ type Msg =
 
 /// Sends the answer, unless the caller stopped waiting and closed the channel.
 fn answer_on[T](channel: Channel[T], value: T) -> Unit does Async {
-  let _ = try channel.send(value)
+  let _ = channel.send(value)
 }
 
 /// Sends `question` with a fresh answer channel, and waits for the answer.
 fn ask[T](inbox: Channel[Msg], question: fn(Channel[T]) -> Msg) -> Option[T] does Async {
   async.scope(fn(s) {
     let channel: Channel[T] = s.channel(1)
-    match try inbox.send(question(channel)) {
+    match inbox.send(question(channel)) {
       Ok(_) => channel.receive()
       Err(_) => None
     }
@@ -86,23 +86,23 @@ fn do_hold(
   quantity: Quantity,
 ) -> Result[Unit, ClearingProblem] does Clearing {
   let outcome: Result[Unit, ClearingProblem] =
-    try Clearing.hold(order, trader, side, symbol, price, quantity)
+    Clearing.hold(order, trader, side, symbol, price, quantity)
   outcome
 }
 
 fn do_release(order: i32) -> Result[Unit, ClearingProblem] does Clearing {
-  let outcome: Result[Unit, ClearingProblem] = try Clearing.release(order)
+  let outcome: Result[Unit, ClearingProblem] = Clearing.release(order)
   outcome
 }
 
 fn do_account(trader: Trader) -> Result[AccountView, ClearingProblem] does Clearing {
-  let outcome: Result[AccountView, ClearingProblem] = try Clearing.account(trader)
+  let outcome: Result[AccountView, ClearingProblem] = Clearing.account(trader)
   outcome
 }
 
 /// Tries to settle one trade. A failure leaves the trade unsettled for a later message.
 fn settles(trade: TradeView) -> Bool does Clearing {
-  match try Clearing.settle(trade) {
+  match Clearing.settle(trade) {
     Ok(_) => true
     Err(_) => false
   }

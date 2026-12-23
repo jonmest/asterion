@@ -7,22 +7,22 @@ fn told(
   path: String,
   mode: FileMode,
 ) -> Unit does Console, Files, Fail[FileError] {
-  let file = Files.open(path, mode)
+  let file = Files.open(path, mode)?
   defer Files.close(file)
-  file.write_text("secret")
-  let unfinished = Files.list(".").filter(fn(name) name.starts_with(".asterion-"))
-  let before = unfinished.map(fn(name) Files.info(name).permissions == 0o600)
-  Files.keep(file)
-  let after = Files.info(path).permissions
+  file.write_text("secret")?
+  let unfinished = Files.list(".")?.filter(fn(name) name.starts_with(".asterion-"))
+  let before = unfinished.map(fn(name) Files.info(name)?.permissions == 0o600)?
+  Files.keep(file)?
+  let after = Files.info(path)?.permissions
   print_line("${what}: ${before.debug()} ${after / 64}${after / 8 % 8}${after % 8}")
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  told("new", "new", Replace)
-  told("new, private", "key", Private(Replace))
-  told("in place of a private one", "key", Replace)
-  told("in place of an open one", "new", Replace)
-  told("private, in place of an open one", "new", Private(Replace))
-  Files.save_text("/dev/null", "gone", private: true)
-  files.opened("/dev/null", Private(Write), fn(file) file.write_text("gone"))
+  told("new", "new", Replace)?
+  told("new, private", "key", Private(Replace))?
+  told("in place of a private one", "key", Replace)?
+  told("in place of an open one", "new", Replace)?
+  told("private, in place of an open one", "new", Private(Replace))?
+  Files.save_text("/dev/null", "gone", private: true)?
+  files.opened("/dev/null", Private(Write), fn(file) file.write_text("gone")?)?
 }

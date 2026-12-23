@@ -38,7 +38,7 @@ test "a span belongs to the one around it, and all to one trace" {
 test "a span that a failure leaves has failed, and tasks belong to the span around them" {
   let (result, spans) = async.simulate {
     trace.collected {
-      try trace.span("all", []) {
+      trace.span("all", []) {
         with scope = async.scope
         let task = scope.spawn { trace.span("task", []) { Async.sleep(Duration.seconds(1)) } }
         task.wait()
@@ -77,7 +77,7 @@ let caller: String = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 fn service(request: Request) -> Response does Trace, Http {
   with trace.request(request)
   with trace.passed_on
-  let answer = try http.get("http://stock/left")
+  let answer = http.get("http://stock/left")
   http.response(if answer.is_ok() { 200 } else { 503 }, "")
 }
 
@@ -165,7 +165,7 @@ test "spans are sent as OTLP in JSON" {
       log.field("count", 2),
       log.field("share", 0.5),
     ]
-    let _ = try trace.span("place", fields.push(log.field("tags", ["a", "b"]))) { Fail.raise(1) }
+    let _ = trace.span("place", fields.push(log.field("tags", ["a", "b"]))) { Fail.raise(1) }
   }
 
   let attributes = [

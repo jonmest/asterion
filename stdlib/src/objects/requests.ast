@@ -77,7 +77,7 @@ pub fn call(
 
   for round in 0..options.tries {
     if round > 0 { pause(round) }
-    match try sent(options, request, most) {
+    match sent(options, request, most) {
       Ok((response, keys)) => {
         let error = problem_of(response)
         if response.is_ok() && error.is_none() || expected.contains(response.status) {
@@ -118,13 +118,13 @@ fn sent(
   request: Request,
   most: usize,
 ) -> (Response, Keys) does Client, Fail[Lost] {
-  let keys = match try AwsKeys.current() {
+  let keys = match AwsKeys.current() {
     Ok(keys) => keys
     Err(error) => Fail.raise(Lost { error: NotAllowed("${error}"), can_pass: false })
   }
 
   let signed = aws.sign(request, keys, options.region, "s3", Clock.now())
-  match async.timeout(options.request_limit, fn() try http.send_at_most(signed, most)) {
+  match async.timeout(options.request_limit, fn() http.send_at_most(signed, most)) {
     Some(Ok(response)) => (response, keys)
 
     Some(Err(error)) => {
@@ -278,7 +278,7 @@ fn http_time(text: String) -> Time {
 
 /// A time that the server gave, or the start of 1970 if it cannot be read.
 pub fn time_of(text: String) -> Time {
-  (try Time.parse(text)).unwrap_or(Time.from_unix_millis(0))
+  Time.parse(text).unwrap_or(Time.from_unix_millis(0))
 }
 
 /// The insides of all elements with this name in XML, which no element with the same name is in.

@@ -50,7 +50,7 @@ fn config(variables: Array[(String, String)], arguments: Array[String]) -> Resul
     )
 
   let read: Result[Config, SettingsError] = handle {
-    try sources.with_env("SHOP").with_args(arguments).read()
+    sources.with_env("SHOP").with_args(arguments).read()
   } {
     Env.var(name) => {
       let found = variables.find(fn(variable) variable.0 == name)
@@ -94,7 +94,7 @@ test "a row is read from the columns with these names" {
 
   let read = fn(names: Array[String]) {
     let ticket: Result[Ticket, DatabaseError] =
-      try database.answered(fn(_) rows(names)) { database.one(sql"") }
+      database.answered(fn(_) rows(names)) { database.one(sql"")? }
     ticket
   }
   assert(read(["ticketId", "end"]) == Ok(Ticket { id: 7, status: Closed }))
@@ -116,6 +116,6 @@ test "an item has attributes with these names" {
   let item = Item { user_id: "u7", status: InProgress }
   let attribute = item.to_attribute()
   assert(attribute == Object([("UserId", Text("u7")), ("Status", Text("in_progress"))]))
-  let again: Result[Item, DynamoError] = try dynamo.read(attribute)
+  let again: Result[Item, DynamoError] = dynamo.read(attribute)
   assert(again == Ok(item))
 }

@@ -44,14 +44,14 @@ fn failing() -> String does (Async, Fail[String], Log2) {
       Fail.raise("failed".to_upper())
     })
     "never"
-  })
+  })?
 }
 
 effect Log2 { fn note(entry: String) -> Unit }
 
 test "a failure of a task cancels the others and goes on" {
   let mut notes: Array[String] = []
-  let result = handle async.simulate(fn() { try failing() }) {
+  let result = handle async.simulate(fn() { failing() }) {
     Log2.note(entry) => {
       notes = notes.push(entry)
       resume(())

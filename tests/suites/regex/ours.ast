@@ -9,7 +9,7 @@ import values
 fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
-    match try regex.compile(cases.text(fields, 0)) {
+    match regex.compile(cases.text(fields, 0)) {
       Ok(pattern) => Ok(values.written(about(pattern, text)))
       // A page has only a part of the syntax, and says so.
       Err(problem) if problem.problem.contains("only the native target") => Ok("\"not here\"")

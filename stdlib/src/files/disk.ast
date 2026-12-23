@@ -68,7 +68,7 @@ fn from_root(path: String) -> String {
   if paths.is_absolute(path) { path } else { paths.join(current, path) }
 }
 
-fn refuse[T](tried: String, path: String, problem: FileProblem) -> T does Fail[FileError] {
+fn refuse(tried: String, path: String, problem: FileProblem) -> Never does Fail[FileError] {
   Fail.raise(FileError { path, tried, problem })
 }
 
@@ -172,7 +172,7 @@ fn known(
   path: String,
   last: Last,
 ) -> (String, usize) does Fail[FileError] {
-  let place = (try find(disk, path, last)).map_err(fn(problem) FileError { path, tried, problem })?
+  let place = find(disk, path, last).map_err(fn(problem) FileError { path, tried, problem })?
   match disk.places.get(place) {
     Some(number) => (place, number)
     None => refuse(tried, path, NotFound)
@@ -186,7 +186,7 @@ fn new_place(
   path: String,
   last: Last,
 ) -> String does Fail[FileError] {
-  let found = (try find(disk, path, last)).map_err(fn(problem) match problem {
+  let found = find(disk, path, last).map_err(fn(problem) match problem {
     NotFound if !path.is_empty() => FileProblem.NoFolder
     other => other
   })
@@ -199,7 +199,7 @@ pub fn for_file(
   tried: String,
   path: String,
 ) -> (String, Option[usize]) does Fail[FileError] {
-  let place = new_place(disk, tried, path, Through)
+  let place = new_place(disk, tried, path, Through)?
   if is_folder(disk, place) || path.ends_with("/") {
     refuse(tried, path, IsFolder)
   }
@@ -208,14 +208,14 @@ pub fn for_file(
 
 /// The number of a file that is there.
 pub fn file(disk: local Disk, tried: String, path: String) -> usize does Fail[FileError] {
-  let (place, number) = known(disk, tried, path, Through)
+  let (place, number) = known(disk, tried, path, Through)?
   if is_folder(disk, place) { refuse(tried, path, IsFolder) }
   number
 }
 
 /// Whether nothing is at a path, not even a link.
 pub fn is_free(disk: local Disk, path: String) -> Bool {
-  match try find(disk, path, Itself) {
+  match find(disk, path, Itself) {
     Ok(place) => !disk.places.contains(place)
     Err(_) => true
   }
@@ -286,12 +286,12 @@ pub fn about(disk: local Disk, number: usize) -> FileInfo {
 
 /// Describes what is at a path.
 pub fn info(disk: local Disk, path: String, last: Last) -> FileInfo does Fail[FileError] {
-  about(disk, known(disk, "look at", path, last).1)
+  about(disk, known(disk, "look at", path, last)?.1)
 }
 
 /// The number of what is at a path, and the change of the disk that it had last.
 pub fn version(disk: local Disk, path: String) -> Option[(usize, i64)] {
-  let place = (try find(disk, path, Itself)).ok()
+  let place = find(disk, path, Itself).ok()
   let number = place.and_then(fn(place) disk.places.get(place))
   number.map(fn(number) (number, disk.nodes[number].version))
 }
@@ -302,7 +302,7 @@ pub fn entries(
   tried: String,
   folder: String,
 ) -> Array[FileEntry] does Fail[FileError] {
-  let (place, _) = known(disk, tried, folder, Through)
+  let (place, _) = known(disk, tried, folder, Through)?
   if !is_folder(disk, place) { refuse(tried, folder, NotFolder) }
   inside(disk, place).map(fn(place) FileEntry {
     path: paths.join(folder, paths.name(place)),
@@ -335,7 +335,7 @@ pub fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError] {
       above.join("/")
     }
 
-    match try find(disk, part, Through) {
+    match find(disk, part, Through) {
       Ok(place) if is_folder(disk, place) => {}
       Ok(place) if disk.places.contains(place) => {
         refuse(tried, path, if count == names.len() { Exists } else { NoFolder })
@@ -351,23 +351,23 @@ pub fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError] {
 
 /// Makes a link that leads to `to`, whether something is there or not.
 pub fn create_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError] {
-  let place = place_for_link(disk, path)
+  let place = place_for_link(disk, path)?
   let (next, number) = with_node(disk, Leads(to), 0o777)
   put(next, place, number)
 }
 
 /// Gives a file another path.
 pub fn create_hard_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError] {
-  let (from, number) = known(disk, "create a link to", to, Itself)
+  let (from, number) = known(disk, "create a link to", to, Itself)?
   if is_folder(disk, from) {
     refuse("create a link to", to, IsFolder)
   }
-  let place = place_for_link(disk, path)
+  let place = place_for_link(disk, path)?
   put(disk, place, number).change(number, fn(node) node)
 }
 
 fn place_for_link(disk: local Disk, path: String) -> String does Fail[FileError] {
-  let place = new_place(disk, "create the link", path, Itself)
+  let place = new_place(disk, "create the link", path, Itself)?
   if disk.places.contains(place) {
     refuse("create the link", path, Exists)
   }
@@ -376,7 +376,7 @@ fn place_for_link(disk: local Disk, path: String) -> String does Fail[FileError]
 
 /// Where a link leads, as it is written.
 pub fn read_link(disk: local Disk, path: String) -> String does Fail[FileError] {
-  match disk.nodes[known(disk, "read the link", path, Itself).1].body {
+  match disk.nodes[known(disk, "read the link", path, Itself)?.1].body {
     Leads(to) => to
     Bytes(_) | Inside => refuse("read the link", path, Other("it is no link"))
   }
@@ -384,14 +384,14 @@ pub fn read_link(disk: local Disk, path: String) -> String does Fail[FileError] 
 
 /// The path of something from the root, without links.
 pub fn real_path(disk: local Disk, path: String) -> String does Fail[FileError] {
-  known(disk, "find", path, Through).0
+  known(disk, "find", path, Through)?.0
 }
 
 /// Gives a file or folder a new path.
 pub fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileError] {
-  let (old, number) = known(disk, "move", from, Itself)
+  let (old, number) = known(disk, "move", from, Itself)?
   let tried = "move `${from}` to"
-  let new = new_place(disk, tried, to, Itself)
+  let new = new_place(disk, tried, to, Itself)?
   if disk.places.get(new) == Some(number) { return disk }
 
   if paths.is_inside(new, old) {
@@ -420,7 +420,7 @@ pub fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileError] {
 
 /// Removes a file, a link, or a folder that is empty.
 pub fn remove(disk: Disk, path: String) -> Disk does Fail[FileError] {
-  let (place, _) = known(disk, "remove", path, Itself)
+  let (place, _) = known(disk, "remove", path, Itself)?
   if !inside(disk, place).is_empty() {
     refuse("remove", path, NotEmpty)
   }
@@ -429,7 +429,7 @@ pub fn remove(disk: Disk, path: String) -> Disk does Fail[FileError] {
 
 /// Removes what is at a path and below it, if there is something.
 pub fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError] {
-  match try find(disk, path, Itself) {
+  match find(disk, path, Itself) {
     Ok("/") => refuse("remove", path, Other("that would remove everything"))
     Ok(place) => {
       later({ disk with places: disk.places.filter(fn(other, _) !paths.is_inside(other, place)) })
@@ -445,7 +445,7 @@ pub fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does 
   if permissions > 0o777 {
     refuse(tried, path, Other("0o${octal(permissions)} is more than 0o777"))
   }
-  let (_, number) = known(disk, tried, path, Through)
+  let (_, number) = known(disk, tried, path, Through)?
   change(disk, number, fn(node) { node with permissions })
 }
 
@@ -459,7 +459,7 @@ fn octal(number: u32) -> String {
 
 /// Gives a file or folder to a user and a group.
 pub fn set_owner(disk: Disk, path: String, user: u32, group: u32) -> Disk does Fail[FileError] {
-  let (_, number) = known(disk, "change the owner of", path, Through)
+  let (_, number) = known(disk, "change the owner of", path, Through)?
   change(disk, number, fn(node) { node with user, group })
 }
 
@@ -470,7 +470,7 @@ pub fn set_dates(
   changed: Option[Time],
   read: Option[Time],
 ) -> Disk does Fail[FileError] {
-  let (_, number) = known(disk, "change the dates of", path, Through)
+  let (_, number) = known(disk, "change the dates of", path, Through)?
   let millis = fn(time: Option[Time], old: i64) time.map(fn(time) time.unix_millis()).unwrap_or(old)
   change(disk, number, fn(node) {
     { node with

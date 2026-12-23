@@ -98,7 +98,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       let errors = if form.errors.client_id.is_none() {
         form.errors
       } else {
-        { form.errors with client_id: (try client_id(text)).err() }
+        { form.errors with client_id: client_id(text).err() }
       }
       { form with draft: { form.draft with client_id: text }, errors }
     }
@@ -144,7 +144,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
 
 /// The order that `draft` describes for `trader`, or the reason beside each field that is wrong.
 pub fn checked(draft: Draft, trader: Trader) -> Result[OrderInput, DraftErrors] {
-  let id: Result[ClientId, String] = try client_id(draft.client_id)
+  let id: Result[ClientId, String] = client_id(draft.client_id)
   let price: Result[Price, String] = parse_price(draft.price)
   let quantity: Result[Quantity, String] = parse_quantity(draft.quantity)
 
@@ -257,7 +257,7 @@ test "a problem from the service about a field goes beside that field" {
 }
 
 fn trader_for_test() -> Trader {
-  match try trader("ada") {
+  match trader("ada") {
     Ok(trader) => trader
     Err(_) => panic("the test trader is not valid")
   }

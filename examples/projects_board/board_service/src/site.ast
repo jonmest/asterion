@@ -7,5 +7,5 @@ import std/http/static as folders
 
 /// The file of the page in `folder` that `request` asks for.
 pub fn answer(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
-  folders.page(folder, request)
+  folders.page(folder, request)?
 }

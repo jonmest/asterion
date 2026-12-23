@@ -49,11 +49,11 @@ test "every change of the notes is published, with the stats after it" {
   let published = live_service(fn(_) {
     let mine = Changes.subscribe()
     routes.serving {
-      let _ = try Notes.add(input("Tea", "green"))
-      let _ = try Notes.change(1, input("Tea", "black"))
-      let _ = try Notes.change(9, input("Refused", "so not published"))
-      let _ = try Notes.remove(1)
-      let _ = try Notes.remove(1)
+      let _ = Notes.add(input("Tea", "green"))
+      let _ = Notes.change(1, input("Tea", "black"))
+      let _ = Notes.change(9, input("Refused", "so not published"))
+      let _ = Notes.remove(1)
+      let _ = Notes.remove(1)
     }
     all(mine)
   })
@@ -98,7 +98,7 @@ fn titles(page: Visit) -> Array[String] {
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
   let left = live_service(fn(changes) {
     with remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) })
-    let _ = try async.scope(fn(scope) {
+    let _ = async.scope(fn(scope) {
       let heard: Channel[Heard[Versioned[Change]]] = scope.channel(16)
       let mut seen = visit.open(app.app(), "/")
       let listening = app.changes()

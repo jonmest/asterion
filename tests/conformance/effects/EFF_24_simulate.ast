@@ -154,7 +154,7 @@ test "simulate with a waiting outer handler runs inner defer when cancelled" {
 }
 
 test "failure raised inside simulate can be caught outside simulate" {
-  let result: Result[i32, String] = try async.simulate(fn() {
+  let result: Result[i32, String] = async.simulate(fn() {
     Async.sleep(Duration.millis(10))
     Fail.raise("escaped")
   })

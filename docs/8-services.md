@@ -20,16 +20,16 @@ A page with a service behind it is in [Start](0-start.md), and part 8 of [the la
 import std/http with Http, HttpError
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
-  let response = Http.get(url)
+  let response = Http.get(url)?
   if response.is_ok() {
-    response.text()
+    response.text()?
   } else {
     "no title (${response.status})"
   }
 }
 
 test "a missing book has no title" {
-  let found = http.answered(fn(_) http.empty(404)) { try title("https://example.com/books/2") }
+  let found = http.answered(fn(_) http.empty(404)) { title("https://example.com/books/2") }
   assert(found == Ok("no title (404)"))
 }
 ```
@@ -48,7 +48,7 @@ type NewBook = { title: String } deriving (Codec)
 
 fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
   let shop = client.at("https://shop.example.com/api").with_bearer("the token")
-  shop.put("/books/${id}", NewBook { title })
+  shop.put("/books/${id}", NewBook { title })?
 }
 ```
 
@@ -70,15 +70,15 @@ effect Orders {
 }
 
 fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-  let id: u32 = request.part("id")
+  let id: u32 = request.part("id")?
   http.json(
     200,
-    Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")),
+    Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?,
   )
 }
 
 fn place(request: Request) -> Response does Orders, Fail[Refusal] {
-  let order: NewOrder = request.read_json()
+  let order: NewOrder = request.read_json()?
   http.json(201, Orders.place(order))
 }
 
@@ -103,13 +103,13 @@ A test asks the routes without a server:
 ```ml
 test "an order is found, or there is none" {
   let ask = fn(path) {
-    handle http.answer(routes(), http.request(Get, path)) {
+    handle http.answer(routes(), http.request(Get, path))? {
       Orders.find(id) => resume(if id == 7 { Some(Order { id, item: "tea" }) } else { None })
       Orders.place(new) => resume(Order { id: 8, item: new.item })
     }
   }
-  assert(ask("/orders/7").text() == "{\"id\":7,\"item\":\"tea\"}")
-  assert(ask("/orders/8").status == 404 && ask("/orders/x").status == 404)
+  assert(ask("/orders/7")?.text()? == "{\"id\":7,\"item\":\"tea\"}")
+  assert(ask("/orders/8")?.status == 404 && ask("/orders/x")?.status == 404)
 }
 ```
 
@@ -137,7 +137,7 @@ fn hello(request: Request) -> Response {
 
 test "a name is only text" {
   let page = hello(http.request(Get, "/?who=<script>"))
-  assert(page.text().contains("<h1>Hello &lt;script&gt;</h1>"))
+  assert(page.text()?.contains("<h1>Hello &lt;script&gt;</h1>"))
 }
 ```
 
@@ -161,13 +161,13 @@ fn mine() -> Array[Route[Caller]] {
 
 fn service() -> Array[Route[()]] {
   let signed_in = mine() |> route.around(fn(request, next) {
-    let name = request.cookie("session").or_fail(around.signed_out())
-    handle next() { Caller.name() => resume(name) }
+    let name = request.cookie("session").ok_or(around.signed_out())?
+    handle next()? { Caller.name() => resume(name) }
   })
   signed_in |> route.around_all(fn(request, next) {
     with around.safe_headers
     with around.cors(request, around.for_pages_of(["https://shop.example.com"]))
-    next()
+    next()?
   })
 }
 ```
@@ -189,7 +189,7 @@ fn routes() -> Array[Route[Visits]] {
 
 fn main() {
   let mut visits = 0
-  handle http.serve("127.0.0.1:8080", routes()) {
+  handle http.serve("127.0.0.1:8080", routes())? {
     Visits.next() => {
       visits += 1
       resume(visits)
@@ -212,11 +212,11 @@ effect Notes {
 
 /// Runs `body` with notes in the file at `path`.
 fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files, E {
-  let mut notes = (try Files.read_text(path)).unwrap_or("")
+  let mut notes = Files.read_text(path).unwrap_or("")
   handle body() {
     Notes.add(note) => {
       let changed = "${notes}${note}\n"
-      let saved = try Files.save_text(path, changed)
+      let saved = Files.save_text(path, changed)
       if saved.is_ok() { notes = changed }
       resume(saved)
     }
@@ -224,20 +224,20 @@ fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files,
 }
 
 fn add(request: Request) -> Response does Notes, Fail[FileError] {
-  Notes.add(request.query("note").unwrap_or("nothing"))
+  Notes.add(request.query("note").unwrap_or("nothing"))?
   http.empty(204)
 }
 
 fn main() {
   with in_file("notes.txt")
-  http.serve("127.0.0.1:8080", [route.post("/notes", add)])
+  http.serve("127.0.0.1:8080", [route.post("/notes", add)])?
 }
 
 test "a failed save is a failure of the one who saves" {
   with files.in_memory([])
   with files.failing("notes.txt", Other("the disk is full"))
   with in_file("notes.txt")
-  assert((try Notes.add("tea")).is_err())
+  assert(Notes.add("tea").is_err())
 }
 ```
 
@@ -323,31 +323,31 @@ fn tables() -> Array[Migration] {
 }
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  Database.query(sql"select id, customer, note from orders where customer = ${customer}")
+  Database.query(sql"select id, customer, note from orders where customer = ${customer}")?
 }
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
     let count =
-      Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
+      Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")?
     if count == 0 { Fail.raise(DatabaseError.NoRow) }
-  }
+  }?
 }
 
 fn main() {
-  with sqlite.connect("shop.db")
-  let _ = Database.migrate(tables())
-  Database.execute(sql"insert into orders (customer) values (${"Ada"})")
-  print_line("${orders_of("Ada").len()} orders")
+  with sqlite.connect("shop.db")?
+  let _ = Database.migrate(tables())?
+  Database.execute(sql"insert into orders (customer) values (${"Ada"})")?
+  print_line("${orders_of("Ada")?.len()} orders")
 }
 
 test "an order moves to somebody else" {
-  let moved: Result[usize, DatabaseError] = try {
+  let moved: Result[usize, DatabaseError] = attempt {
     with sqlite.in_memory
-    let _ = Database.migrate(tables())
-    Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")
-    move_order(7, "Ben")
-    orders_of("Ben").len()
+    let _ = Database.migrate(tables())?
+    Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
+    move_order(7, "Ben")?
+    orders_of("Ben")?.len()
   }
   assert(moved == Ok(1))
 }
@@ -376,21 +376,21 @@ import std/redis/scores
 type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
 
 fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
-  let visits = Redis.increase("visits:${name}")
+  let visits = Redis.increase("visits:${name}")?
   Redis.set(
     "session:${session}",
     Visitor { name, visits },
     ends: After(Duration.minutes(30)),
-  )
-  let _ = scores.set("most_visits", name, visits.round_to_f64())
+  )?
+  let _ = scores.set("most_visits", name, visits.round_to_f64())?
   visits
 }
 
 fn main() {
-  with redis.connect(Env.var("REDIS_URL"))
-  print_line("visit ${welcome("a1", "Ada")}")
-  let visitor: Option[Visitor] = Redis.get("session:a1")
-  let length: i64 = Redis.ask(cmd"strlen ${"session:a1"}")
+  with redis.connect(Env.var("REDIS_URL")?)?
+  print_line("visit ${welcome("a1", "Ada")?}")
+  let visitor: Option[Visitor] = Redis.get("session:a1")?
+  let length: i64 = Redis.ask(cmd"strlen ${"session:a1"}")?
   print_line("${visitor.is_some()} ${length > 0}")
 }
 ```
@@ -411,21 +411,21 @@ type Link = {
 } deriving (ToAttribute, FromAttribute)
 
 fn keep(link: Link) -> Unit does Dynamo, Fail[DynamoError] {
-  Dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))
+  Dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))?
 }
 
 fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
-  Dynamo.write_and_get(dynamo.update("links", key("code", code), expr"add visits ${1}"))
+  Dynamo.write_and_get(dynamo.update("links", key("code", code), expr"add visits ${1}"))?
 }
 
 fn popular() -> Array[Link] does Dynamo, Fail[DynamoError] {
-  Dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })
+  Dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })?
 }
 
 fn main() {
-  with dynamo.connect(dynamo.options_from_env())
-  keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })
-  print_line("${visit("tea").is_some()} ${popular().len()}")
+  with dynamo.connect(dynamo.options_from_env()?)
+  keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })?
+  print_line("${visit("tea")?.is_some()} ${popular()?.len()}")
 }
 ```
 
@@ -445,14 +445,14 @@ fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectEr
     letter.to_bytes(),
     about("text/plain"),
     only: IfAbsent,
-  )
+  )?
 }
 
 fn main() {
-  with server.keep(server.options_from_env())
-  keep_letter("tea.txt", "Dear Ada")
-  print_line(Objects.get("letters/tea.txt").text())
-  print_line(Objects.download_link("letters/tea.txt", Duration.minutes(10)))
+  with server.keep(server.options_from_env()?)
+  keep_letter("tea.txt", "Dear Ada")?
+  print_line(Objects.get("letters/tea.txt")?.text()?)
+  print_line(Objects.download_link("letters/tea.txt", Duration.minutes(10))?)
 }
 ```
 
@@ -504,15 +504,15 @@ openssl rand -base64 32
 Put it into the environment, and never into the code. The program reads it at its start:
 
 <!-- with
-fn _read() -> Key does Env, Fail[String] { key() }
+fn _read() -> Key does Env, Fail[String] { key()? }
 -->
 ```ml
 import std/crypto with Key
 import std/env with Env
 
 fn key() -> Key does Env, Fail[String] {
-  let text = (try Env.var("SHOP_KEY")).ok().or_fail("set SHOP_KEY")
-  (try crypto.key_from_text(text)).map_err(fn(error) "SHOP_KEY: ${error}")?
+  let text = Env.var("SHOP_KEY").ok_or("set SHOP_KEY")?
+  crypto.key_from_text(text).map_err(fn(error) "SHOP_KEY: ${error}")?
 }
 ```
 
@@ -546,8 +546,8 @@ fn leave(_request: Request) -> Response does Session[Unit] {
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   [route.get("/me", me), route.post("/leave", leave)]
   |> route.around(fn(request, next) {
-    with session.sealed(session.settings(key), request)
-    next()
+    with session.sealed(session.settings(key), request)?
+    next()?
   })
 }
 ```
@@ -600,7 +600,7 @@ import std/oauth/api with Bearer
 import std/oauth/providers
 
 fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
-  api.needs("orders:write")
+  api.needs("orders:write")?
   http.response(201, "for ${Bearer.access().subject.unwrap_or("nobody")}")
 }
 
@@ -611,8 +611,8 @@ fn orders() -> Array[Route[(OAuth, Clock)]] {
   )
   [route.post("/orders", place)]
   |> route.around(fn(request, next) {
-    with api.checked(guard, request)
-    next()
+    with api.checked(guard, request)?
+    next()?
   })
 }
 ```
@@ -632,7 +632,7 @@ fn made(name: String, key: SigningKey) -> String does Clock, Random {
 }
 
 fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-  token.check(text, [key], token.rules(audience: "board")).subject
+  token.check(text, [key], token.rules(audience: "board"))?.subject
 }
 ```
 
@@ -685,9 +685,9 @@ let orders =
   orders_routes(settings)
   |> route.around_all(fn(request, next) {
     with log.request(request)
-    with metrics.request(request)
+    with metrics.request(request)?
     with trace.request(request)
-    next()
+    next()?
   })
 ```
 
@@ -702,7 +702,7 @@ import std/inspect with Inspect, InspectError
 
 fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
   match request.path() {
-    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10)))
+    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10))?)
     "/inspect/memory" => file(Inspect.memory())
     _ => http.response(200, Inspect.tasks())
   }
@@ -723,21 +723,21 @@ import std/kafka with KafkaError, Messages, Received
 type Placed = { id: i64, customer: String } deriving (Codec)
 
 fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
-  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))?
 }
 
 fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
-  let read: Result[Placed, KafkaError] = try received.decode()
+  let read: Result[Placed, KafkaError] = received.decode()
   match read {
     Ok(order) => print_line("a bill for ${order.customer}")
-    Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+    Err(_) => { let _ = kafka.send(received.forward("orders-unread"))? }
   }
 }
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS"))
-  place(Placed { id: 7, customer: "Ada" })
-  kafka.consume(kafka.group("billing", ["orders"]), bill)
+  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  place(Placed { id: 7, customer: "Ada" })?
+  kafka.consume(kafka.group("billing", ["orders"]), bill)?
 }
 ```
 
@@ -768,10 +768,10 @@ The module has a record for each message and an effect for the service. The call
 ```ml
 /// Sends a parcel, and writes each step on its way.
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
-  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })
+  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })?
   print_line("parcel ${receipt.id} costs ${receipt.price} cents")
-  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })
-  while let Some(step) = steps.next() {
+  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })?
+  while let Some(step) = steps.next()? {
     let time = step.at.map(fn(at) "${at.time()}").unwrap_or("some time")
     print_line("${time} ${step.kind.debug()}")
   }
@@ -786,14 +786,14 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
   with scope = async.scope
   handle body() {
     Parcels.send(parcel) => resume(
-      try {
-        let price = price(parcel)
+      attempt {
+        let price = price(parcel)?
         { Receipt.empty() with id: Book.add(parcel), price: price }
       },
     )
 
     Parcels.track(request) => resume(
-      try {
+      attempt {
         if !Book.has(request.id) {
           Fail.raise(grpc.status(NotFound, "no parcel ${request.id}"))
         }
@@ -803,7 +803,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
             out.send({ Step.empty() with
               kind: kind,
               at: Some(known.timestamp(Clock.now())),
-            })
+            })?
             Async.sleep(Duration.millis(300))
           }
         })
@@ -833,11 +833,11 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
   let mut second = 0
   events.response(fn(send) {
     while true {
-      send(events.json(second))
+      send(events.json(second))?
       Async.sleep(Duration.seconds(1))
       second += 1
     }
-  })
+  })?
 }
 ```
 
@@ -852,13 +852,13 @@ fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Re
   let mut sizes: Array[String] = []
   http.each_part(request, form.limits(), fn(part, next) {
     let mut size = 0
-    let mut bytes = next()
+    let mut bytes = next()?
     while !bytes.is_empty() {
       size += bytes.len()
-      bytes = next()
+      bytes = next()?
     }
     sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
-  })
+  })?
 
   http.json(200, sizes)
 }
@@ -877,8 +877,8 @@ import std/http/socket
 
 fn repeat(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
   socket.accept(request, socket.settings(), fn(chat) {
-    while let Some(message) = chat.next() { chat.send(message) }
-  })
+    while let Some(message) = chat.next()? { chat.send(message)? }
+  })?
 }
 ```
 
@@ -891,9 +891,9 @@ import std/http/socket with Message, SocketError
 import std/random with Random
 
 fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail[SocketError] {
-  with chat = socket.connect(address)
-  chat.send(Text("hello"))
-  chat.next()
+  with chat = socket.connect(address)?
+  chat.send(Text("hello"))?
+  chat.next()?
 }
 ```
 
@@ -909,7 +909,7 @@ import std/http/route
 fn main() {
   let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
   let hello = route.get("/", fn(_) http.response(200, "hello over TLS"))
-  http.serve_with("0.0.0.0:8443", http.settings().with_keys(keys), [hello])
+  http.serve_with("0.0.0.0:8443", http.settings().with_keys(keys), [hello])?
 }
 ```
 

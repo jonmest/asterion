@@ -20,13 +20,13 @@ test "Duration supports Eq, Ord, Debug, and Add" {
 }
 
 fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {
-  match try action() {
+  match action() {
     Ok(value) => value
     Err(error) => if attempts <= 1 {
       Fail.raise(error)
     } else {
       Async.sleep(Duration.seconds(1))
-      retry(attempts - 1, action)
+      retry(attempts - 1, action)?
     }
   }
 }
@@ -35,10 +35,10 @@ test "sleep waits between retries" {
   let mut tries = 0
   let mut slept: Array[i64] = []
 
-  let result: Result[String, String] = handle (try retry(4, fn() {
+  let result: Result[String, String] = handle retry(4, fn() {
     tries = tries + 1
     if tries < 3 { Fail.raise("later") } else { "ok" }
-  })) {
+  }) {
     Async.sleep(duration) => {
       slept = slept.push(duration.to_millis())
       resume(())

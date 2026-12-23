@@ -26,12 +26,12 @@ fn saving_keeps_permissions_and_links() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  Files.save_text(\"run.sh\", \"echo b\")
-  Files.save_text(\"link\", \"through a link\")
-  Files.save_text(\"into/link\", \"new\")
-  Files.save_text(\"/dev/null\", \"gone\")
-  Files.copy(\"run.sh\", \"page.html\")
-  print_line(Files.list(\".\").join(\" \"))
+  Files.save_text(\"run.sh\", \"echo b\")?
+  Files.save_text(\"link\", \"through a link\")?
+  Files.save_text(\"into/link\", \"new\")?
+  Files.save_text(\"/dev/null\", \"gone\")?
+  Files.copy(\"run.sh\", \"page.html\")?
+  print_line(Files.list(\".\")?.join(\" \"))
 }
 ";
     let (ran, place) = run("saving_keeps", main, |place| {
@@ -63,18 +63,18 @@ import std/json
 import std/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for entry in Files.walk(\"lossy\") { print_line(paths.shown(entry.path)) }
-  let [name] = Files.find(\"lossy/*.txt\") else { return }
-  print_line(Files.read_text(name))
-  print_line((try Files.read_text(\"${name}x\")).map_err(fn(error) error.display()).debug())
+  for entry in Files.walk(\"lossy\")? { print_line(paths.shown(entry.path)) }
+  let [name] = Files.find(\"lossy/*.txt\")? else { return }
+  print_line(Files.read_text(name)?)
+  print_line(Files.read_text(\"${name}x\").map_err(fn(error) error.display()).debug())
   // The path survives a file with a list of paths.
-  Files.save_text(\"list\", json.encode_text([name]))
-  let saved: Result[Array[String], json.DecodeError] = try json.decode_text(Files.read_text(\"list\"))
+  Files.save_text(\"list\", json.encode_text([name]))?
+  let saved: Result[Array[String], json.DecodeError] = json.decode_text(Files.read_text(\"list\")?)
   print_line((saved == Ok([name])).debug())
-  Files.copy_folder(\"lossy\", \"copy\")
-  Files.move(name, paths.with_extension(name, \"md\"))
-  Files.remove_all(\"lossy/in\")
-  print_line((try Files.open(\"a\\u{0}2fb\", Read)).is_err().debug())
+  Files.copy_folder(\"lossy\", \"copy\")?
+  Files.move(name, paths.with_extension(name, \"md\"))?
+  Files.remove_all(\"lossy/in\")?
+  print_line(Files.open(\"a\\u{0}2fb\", Read).is_err().debug())
 }
 ";
     let (ran, place) = run("lossy_names", main, |place| {
@@ -106,7 +106,7 @@ fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
+  for found in Files.walk_results(\"sample\", leave_out: [\".git\"])? {
     match found {
       Ok(entry) => print_line(entry.path)
       Err(error) => print_line(error)
@@ -143,17 +143,17 @@ fn a_folder_moves_to_another_disk_with_its_dates_and_permissions() {
         "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {{
-  let old = Files.info(\"album/a.sh\")
-  Files.set_permissions(\"album/a.sh\", 0o755)
-  Files.move(\"album\", \"{other}\")
-  let new = Files.info(\"{other}/a.sh\")
+  let old = Files.info(\"album/a.sh\")?
+  Files.set_permissions(\"album/a.sh\", 0o755)?
+  Files.move(\"album\", \"{other}\")?
+  let new = Files.info(\"{other}/a.sh\")?
   print_line((new.changed == old.changed && new.size == old.size).debug())
-  print_line((Files.info(\"{other}/a.sh\").permissions == 0o755).debug())
-  print_line(Files.exists(\"album\").debug())
-  if let Err(error) = try Files.move(\"{other}\", \"none/album\") {{ print_line(error) }}
-  Files.move(\"{other}/a.sh\", \"b.sh\")
-  print_line(Files.read_text(\"b.sh\"))
-  Files.remove_all(\"{other}\")
+  print_line((Files.info(\"{other}/a.sh\")?.permissions == 0o755).debug())
+  print_line(Files.exists(\"album\")?.debug())
+  if let Err(error) = Files.move(\"{other}\", \"none/album\") {{ print_line(error) }}
+  Files.move(\"{other}/a.sh\", \"b.sh\")?
+  print_line(Files.read_text(\"b.sh\")?)
+  Files.remove_all(\"{other}\")?
 }}
 ",
         other = other.display()
@@ -176,9 +176,9 @@ fn what_the_system_makes_up_and_pipes_are_read_as_files_are() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  print_line(Files.read_text(\"/proc/self/status\").contains(\"VmPeak\").debug())
-  print(Files.read_text(\"/dev/stdin\"))
-  Files.save_text(\"/dev/stderr\", \"end\")
+  print_line(Files.read_text(\"/proc/self/status\")?.contains(\"VmPeak\").debug())
+  print(Files.read_text(\"/dev/stdin\")?)
+  Files.save_text(\"/dev/stderr\", \"end\")?
 }
 ";
     let folder = commands::package("pipes", main);
@@ -205,7 +205,7 @@ fn main() -> Unit does Console, StandardError, Env, Fail[ZoneError] {
   StandardError.print(\"\\r40%\")
   StandardError.print(\"\\r80%\")
   StandardError.print_line(\"\")
-  print_line(\"${Env.zone()} ${Console.is_terminal()}\")
+  print_line(\"${Env.zone()?} ${Console.is_terminal()}\")
 }
 ";
     let folder = commands::package("zone_and_progress", main);

@@ -107,7 +107,7 @@ pub fn regex(fragments: Array[String], values: Array[Part]) -> Pattern {
     index += 1
   }
 
-  match try compile(text) {
+  match compile(text) {
     Ok(pattern) => pattern
     Err(error) => panic("${error}")
   }

@@ -1395,7 +1395,7 @@ fn note_page(id: i32) -> Unit does View { intent.line("Note ${id}") }
 fn app() -> Routes {
   routes.routes([
     route("/", notes_page),
-    route_with("/notes/:id", fn(text) (try i32.parse(text)).ok(), note_page),
+    route_with("/notes/:id", fn(text) i32.parse(text).ok(), note_page),
   ])
 }
 ```

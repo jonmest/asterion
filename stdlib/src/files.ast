@@ -255,7 +255,7 @@ pub fn number(file: local File) -> i32 { file.number }
 /// The next value of a stream, and `None` at the end. A `for` loop does this.
 pub fn next[T](stream: Stream[T]) -> Option[T] does Files, Fail[FileError] {
   let Stream(ask) = stream
-  ask()
+  ask()?
 }
 
 /// All values of a stream that are left, together.
@@ -272,7 +272,7 @@ pub fn opened[T, E](
   mode: FileMode,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  let file = Files.open(path, mode)
+  let file = Files.open(path, mode)?
   defer Files.close(file)
   body(file)
 }
@@ -281,16 +281,16 @@ pub fn opened[T, E](
 /// `for line in Files.lines("server.log") { ... }`
 /// also: read_lines, readlines
 pub fn lines(path: String) -> Stream[String] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)
-  Stream(fn() Files.read_line(file))
+  let file = Files.open(path, Read)?
+  Stream(fn() Files.read_line(file)?)
 }
 
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 /// also: chunks, read_chunks
 pub fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)
+  let file = Files.open(path, Read)?
   Stream(fn() {
-    let part = Files.read(file, size)
+    let part = Files.read(file, size)?
     if part.is_empty() { None } else { Some(part) }
   })
 }
@@ -299,7 +299,7 @@ pub fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files,
 /// also: read, read_file
 pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
   let mut all: Array[u8] = []
-  for part in parts(path, size: 1048576) { all = all.concat(part) }
+  for part in parts(path, size: 1048576)? { all = all.concat(part) }
   all
 }
 
@@ -311,8 +311,8 @@ pub fn read_text(path: String) -> String does Files, Fail[FileError] {
   let error = FileError { path, tried: "read", problem: NotText }
 
   // A part at a time, so that no large array of bytes is kept.
-  for part in parts(path) {
-    let (text, left) = String.from_part(rest.concat(part)).or_fail(error)
+  for part in parts(path)? {
+    let (text, left) = String.from_part(rest.concat(part)).ok_or(error)?
     texts = texts.push(text)
     rest = left
   }
@@ -324,7 +324,7 @@ pub fn read_text(path: String) -> String does Files, Fail[FileError] {
 /// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
 /// program may not open.
 pub fn exists(path: String) -> Bool does Files, Fail[FileError] {
-  match try Files.info(path) {
+  match Files.info(path) {
     Ok(_) => true
     Err({ problem: NotFound, .. }) => false
     Err(error) => Fail.raise(error)
@@ -334,19 +334,19 @@ pub fn exists(path: String) -> Bool does Files, Fail[FileError] {
 /// Whether two paths lead to the same file or folder.
 /// also: samefile, same_file
 pub fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError] {
-  Files.info(path).id == Files.info(other).id
+  Files.info(path)?.id == Files.info(other)?.id
 }
 
 /// The names in a folder, without the path, in the order of `Ord` for `String`.
 /// also: read_dir, readdir, list_files, listdir
 pub fn list(folder: String) -> Array[String] does Files, Fail[FileError] {
-  Files.entries(folder).map(fn(entry) paths.name(entry.path))
+  Files.entries(folder)?.map(fn(entry) paths.name(entry.path))
 }
 
 /// Writes text to a file as UTF-8.
 /// also: write, write_file
 pub fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError] {
-  Files.write(file, text.to_bytes())
+  Files.write(file, text.to_bytes())?
 }
 
 /// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
@@ -356,7 +356,7 @@ pub fn save_text(
   text: local String,
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
-  save_bytes(path, text.to_bytes(), private:)
+  save_bytes(path, text.to_bytes(), private:)?
 }
 
 /// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
@@ -366,8 +366,8 @@ pub fn save_bytes(
   bytes: Array[u8],
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
-  with file = save(path, private:)
-  Files.write(file, bytes)
+  with file = save(path, private:)?
+  Files.write(file, bytes)?
 }
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
@@ -380,10 +380,10 @@ pub fn save[T, E](
   private: Bool = false,
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  let file = Files.open(path, mode_for(Replace, private:))
+  let file = Files.open(path, mode_for(Replace, private:))?
   defer Files.close(file)
   let result = body(file)
-  Files.keep(file)
+  Files.keep(file)?
   result
 }
 
@@ -399,7 +399,7 @@ pub fn append_text(
   text: local String,
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
-  opened(path, mode_for(Append, private:), fn(file) Files.write(file, text.to_bytes()))
+  opened(path, mode_for(Append, private:), fn(file) Files.write(file, text.to_bytes())?)?
 }
 
 /// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
@@ -411,7 +411,7 @@ pub fn copy(
   to: String,
   keep_dates: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
-  Files.copy_file(from, to, keep_dates)
+  Files.copy_file(from, to, keep_dates)?
 }
 
 /// Changes when a file or folder was changed and read. `None` keeps a date.
@@ -422,7 +422,7 @@ pub fn set_dates(
   changed: Option[Time] = None,
   read: Option[Time] = None,
 ) -> Unit does Files, Fail[FileError] {
-  Files.change_dates(path, changed, read)
+  Files.change_dates(path, changed, read)?
 }
 
 /// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
@@ -435,7 +435,7 @@ pub fn copy_folder(
   links: LinkRule = Kept,
   leave_out: Array[String] = [],
 ) -> Unit does Files, Fail[FileError] {
-  Files.copy_tree(from, to, links, leave_out)
+  Files.copy_tree(from, to, links, leave_out)?
 }
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
@@ -449,8 +449,8 @@ pub fn walk(
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
 ) -> Stream[FileEntry] does Files, Fail[FileError] {
-  let walk = Files.start_walk(folder, leave_out, depth)
-  Stream(fn() Files.next_entry(walk).map(fn(found) found.or_fail()))
+  let walk = Files.start_walk(folder, leave_out, depth)?
+  Stream(fn() Files.next_entry(walk).map(fn(found) found?)?)
 }
 
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
@@ -461,7 +461,7 @@ pub fn walk_results(
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
 ) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError] {
-  let walk = Files.start_walk(folder, leave_out, depth)
+  let walk = Files.start_walk(folder, leave_out, depth)?
   Stream(fn() Files.next_entry(walk))
 }
 
@@ -474,22 +474,25 @@ pub fn find(
   leave_out: Array[String] = [],
 ) -> Array[String] does Files, Fail[FileError] {
   let { folder, depth, leave_out: hidden } = search(pattern)
-  if !exists(folder) || Files.info(folder).kind != Folder { return [] }
+  if !exists(folder)? || Files.info(folder)?.kind != Folder {
+    return []
+  }
 
   let mut found: Array[String] = []
-  for entry in walk(folder, leave_out: leave_out.concat(hidden), depth:) {
+  for entry in walk(folder, leave_out: leave_out.concat(hidden), depth:)? {
     let path = entry.path.strip_prefix("./").unwrap_or(entry.path)
     if paths.matches(path, pattern) && is_file(entry) {
       found = found.push(path)
     }
   }
+
   found
 }
 
 fn is_file(entry: FileEntry) -> Bool does Files {
   match entry.kind {
     PlainFile => true
-    Link => (try Files.info(entry.path)).map(fn(info) info.kind) == Ok(PlainFile)
+    Link => Files.info(entry.path).map(fn(info) info.kind) == Ok(PlainFile)
     Folder | Pipe | Socket | Device => false
   }
 }
@@ -500,9 +503,9 @@ pub fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
   let mut size: u64 = 0
   let mut seen: Map[String, Unit] = Map.new()
 
-  for entry in walk(folder) {
+  for entry in walk(folder)? {
     if entry.kind == PlainFile {
-      let info = Files.link_info(entry.path)
+      let info = Files.link_info(entry.path)?
       if info.links == 1 || !seen.contains(info.id) { size += info.size }
       if info.links > 1 { seen = seen.insert(info.id, ()) }
     }
@@ -522,8 +525,8 @@ pub fn watch(
   path: String,
   leave_out: Array[String] = [],
 ) -> Stream[Array[FileChange]] does Files, Fail[FileError] {
-  let watch = Files.start_watch(path, leave_out)
-  Stream(fn() Files.next_changes(watch))
+  let watch = Files.start_watch(path, leave_out)?
+  Stream(fn() Files.next_changes(watch)?)
 }
 
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
@@ -532,7 +535,7 @@ pub fn absolute(path: String) -> String does Files, Fail[FileError] {
   let whole = if paths.is_absolute(path) {
     path
   } else {
-    paths.join(Files.folder(Current), path)
+    paths.join(Files.folder(Current)?, path)
   }
   "/${paths.parts(whole).skip(1).join("/")}"
 }
@@ -544,18 +547,18 @@ pub fn absolute(path: String) -> String does Files, Fail[FileError] {
 /// only.
 /// also: safe_join, secure_join
 pub fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError] {
-  let root = Files.real_path(folder)
+  let root = Files.real_path(folder)?
   let Some(place) = paths.inside(folder, path) else { return None }
   let mut near = place
 
   // What does not exist yet will be where the nearest folder above it is.
   while true {
-    match try Files.real_path(near) {
+    match Files.real_path(near) {
       Ok(real) => return if paths.is_inside(real, root) { Some(place) } else { None }
 
       Err({ problem: NotFound, .. }) => {
         // A link that leads to nothing can lead anywhere.
-        if (try Files.link_info(near)).is_ok() { return None }
+        if Files.link_info(near).is_ok() { return None }
         near = paths.parent(near).unwrap_or(folder)
       }
 
@@ -574,8 +577,8 @@ pub fn locked[T, E](
   path: String,
   body: fn() -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  with file = opened(path, ReadWrite)
-  Files.lock(file, Alone)
+  with file = opened(path, ReadWrite)?
+  Files.lock(file, Alone)?
   body()
 }
 
@@ -584,8 +587,8 @@ pub fn locked_now[T, E](
   path: String,
   body: fn() -> T does (Files, E),
 ) -> Option[T] does Files, Fail[FileError], E {
-  with file = opened(path, ReadWrite)
-  if Files.lock_now(file, Alone) { Some(body()) } else { None }
+  with file = opened(path, ReadWrite)?
+  if Files.lock_now(file, Alone)? { Some(body()) } else { None }
 }
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
@@ -594,8 +597,8 @@ pub fn locked_now[T, E](
 pub fn temporary_folder[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  let folder = Files.create_temporary_folder()
-  defer { let _ = try Files.remove_all(folder) }
+  let folder = Files.create_temporary_folder()?
+  defer { let _ = Files.remove_all(folder) }
   body(folder)
 }
 
@@ -605,9 +608,9 @@ pub fn temporary_folder[T, E](
 pub fn temporary_file[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
-  with folder = temporary_folder
+  with folder = temporary_folder?
   let path = paths.join(folder, "file")
-  Files.close(Files.open(path, Private(CreateNew)))
+  Files.close(Files.open(path, Private(CreateNew))?)
   body(path)
 }
 
@@ -624,21 +627,19 @@ pub fn in_memory[T, E](
   let done = fn(result: Result[memory.Memory, FileError]) result.map(fn(next) { state = next })
 
   let on_disk = fn(change: fn(disk.Disk) -> disk.Disk does Fail[FileError]) {
-    done(try state.on_disk(change))
+    done(state.on_disk(change))
   }
 
   handle body() {
     Files.open(path, mode) => {
-      let opened = done(try state.open(path, mode))
+      let opened = done(state.open(path, mode))
       resume(opened.map(fn(_) file(state.last())))
     }
 
-    Files.read(file, count) => resume(
-      (try state.read(file.number, count)).map(fn(found) {
-        state = found.0
-        found.1
-      }),
-    )
+    Files.read(file, count) => resume(state.read(file.number, count).map(fn(found) {
+      state = found.0
+      found.1
+    }))
 
     Files.read_line(file) => {
       let (next, line) = state.read_line(file.number)
@@ -646,18 +647,18 @@ pub fn in_memory[T, E](
       resume(line)
     }
 
-    Files.read_at(file, position, count) => resume(try state.read_at(file.number, position, count))
-    Files.write(file, bytes) => resume(done(try state.write(file.number, bytes)))
+    Files.read_at(file, position, count) => resume(state.read_at(file.number, position, count))
+    Files.write(file, bytes) => resume(done(state.write(file.number, bytes)))
 
     Files.write_at(file, position, bytes) => {
-      resume(done(try state.write_at(file.number, position, bytes)))
+      resume(done(state.write_at(file.number, position, bytes)))
     }
 
     Files.seek(file, position) => resume(done(Ok(state.seek(file.number, position))))
     Files.position(file) => resume(Ok(state.position(file.number)))
-    Files.set_size(file, size) => resume(done(try state.set_size(file.number, size)))
+    Files.set_size(file, size) => resume(done(state.set_size(file.number, size)))
     Files.sync(file) => resume(Ok(state.sync(file.number)))
-    Files.lock(file, kind) => resume(done(try state.lock(file.number, kind)))
+    Files.lock(file, kind) => resume(done(state.lock(file.number, kind)))
 
     Files.lock_now(file, kind) => {
       let (next, is_taken) = state.lock_now(file.number, kind)
@@ -667,55 +668,53 @@ pub fn in_memory[T, E](
 
     Files.unlock(file) => resume(done(Ok(state.unlock(file.number))))
     Files.file_info(file) => resume(Ok(state.file_info(file.number)))
-    Files.keep(file) => resume(done(try state.keep(file.number)))
+    Files.keep(file) => resume(done(state.keep(file.number)))
 
     Files.close(file) => {
       state = state.close(file.number)
       resume(())
     }
 
-    Files.info(path) => resume(try state.disk_of().info(path, Through))
-    Files.link_info(path) => resume(try state.disk_of().info(path, Itself))
-    Files.entries(path) => resume(try state.disk_of().entries("list", path))
-    Files.create_folder(path) => resume(on_disk(fn(disk) disk.create_folder(path)))
-    Files.create_link(path, to) => resume(on_disk(fn(disk) disk.create_link(path, to)))
-    Files.create_hard_link(path, to) => resume(on_disk(fn(disk) disk.create_hard_link(path, to)))
-    Files.read_link(path) => resume(try state.disk_of().read_link(path))
-    Files.real_path(path) => resume(try state.disk_of().real_path(path))
-    Files.move(from, to) => resume(on_disk(fn(disk) disk.move(from, to)))
-    Files.copy_file(from, to, keep_dates) => resume(done(try state.copy_file(from, to, keep_dates)))
+    Files.info(path) => resume(state.disk_of().info(path, Through))
+    Files.link_info(path) => resume(state.disk_of().info(path, Itself))
+    Files.entries(path) => resume(state.disk_of().entries("list", path))
+    Files.create_folder(path) => resume(on_disk(fn(disk) disk.create_folder(path)?))
+    Files.create_link(path, to) => resume(on_disk(fn(disk) disk.create_link(path, to)?))
+    Files.create_hard_link(path, to) => resume(on_disk(fn(disk) disk.create_hard_link(path, to)?))
+    Files.read_link(path) => resume(state.disk_of().read_link(path))
+    Files.real_path(path) => resume(state.disk_of().real_path(path))
+    Files.move(from, to) => resume(on_disk(fn(disk) disk.move(from, to)?))
+    Files.copy_file(from, to, keep_dates) => resume(done(state.copy_file(from, to, keep_dates)))
 
     Files.copy_tree(from, to, links, leave_out) => {
-      resume(on_disk(fn(disk) trees.copy(disk, from, to, links, leave_out)))
+      resume(on_disk(fn(disk) trees.copy(disk, from, to, links, leave_out)?))
     }
 
-    Files.remove(path) => resume(on_disk(fn(disk) disk.remove(path)))
-    Files.remove_all(path) => resume(on_disk(fn(disk) disk.remove_all(path)))
+    Files.remove(path) => resume(on_disk(fn(disk) disk.remove(path)?))
+    Files.remove_all(path) => resume(on_disk(fn(disk) disk.remove_all(path)?))
 
     Files.set_permissions(path, permissions) => {
-      resume(on_disk(fn(disk) disk.set_permissions(path, permissions)))
+      resume(on_disk(fn(disk) disk.set_permissions(path, permissions)?))
     }
 
     Files.set_owner(path, user, group) => {
-      resume(on_disk(fn(disk) disk.set_owner(path, user, group)))
+      resume(on_disk(fn(disk) disk.set_owner(path, user, group)?))
     }
 
     Files.change_dates(path, changed, read) => {
-      resume(on_disk(fn(disk) disk.set_dates(path, changed, read)))
+      resume(on_disk(fn(disk) disk.set_dates(path, changed, read)?))
     }
 
-    Files.create_temporary_folder() => resume(
-      (try state.create_temporary_folder()).map(fn(made) {
-        state = made.0
-        made.1
-      }),
-    )
+    Files.create_temporary_folder() => resume(state.create_temporary_folder().map(fn(made) {
+      state = made.0
+      made.1
+    }))
 
     Files.folder(place) => resume(Ok(memory.folder(place)))
-    Files.space(path) => resume(try state.space(path))
+    Files.space(path) => resume(state.space(path))
 
     Files.start_walk(folder, leave_out, depth) => {
-      let begun = done(try state.start_walk(folder, leave_out, depth))
+      let begun = done(state.start_walk(folder, leave_out, depth))
       let number = state.last()
       resume(begun.map(fn(_) Walk { number, held: Held { number } }))
     }
@@ -727,7 +726,7 @@ pub fn in_memory[T, E](
     }
 
     Files.start_watch(path, leave_out) => {
-      let begun = done(try state.start_watch(path, leave_out))
+      let begun = done(state.start_watch(path, leave_out))
       let number = state.last()
       resume(begun.map(fn(_) Watch { number, held: Held { number } }))
     }
@@ -758,19 +757,19 @@ pub fn checked[T, E](
     path
   }
 
-  let reads = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: false })
-  let changes = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: true })
+  let reads = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: false })?
+  let changes = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: true })?
 
   // A file that was opened outside is not known here.
   let read_of = fn(tried: String, file: local File) {
     if let Some(path) = opened.get(file.number) {
-      let _ = reads(tried, path)
+      let _ = reads(tried, path)?
     }
   }
 
   let change_of = fn(tried: String, file: local File) {
     if let Some(path) = opened.get(file.number) {
-      let _ = changes(tried, path)
+      let _ = changes(tried, path)?
     }
   }
 
@@ -778,121 +777,148 @@ pub fn checked[T, E](
     Files.open(path, mode) => {
       let is_read = mode == Read || mode == Private(Read)
       let used = if is_read {
-        try reads("open", path)
+        reads("open", path)
       } else {
-        try changes("open", path)
+        changes("open", path)
       }
-      let file = used.and_then(fn(path) try Files.open(path, mode))
+      let file = used.and_then(fn(path) Files.open(path, mode))
       if let Ok(file) = file { opened = opened.insert(file.number, path) }
       resume(file)
     }
 
     Files.read(file, count) => resume(
-      try {
-        read_of("read", file)
-        Files.read(file, count)
+      attempt {
+        read_of("read", file)?
+        Files.read(file, count)?
       },
     )
 
     Files.read_line(file) => resume(
-      try {
-        read_of("read", file)
-        Files.read_line(file)
+      attempt {
+        read_of("read", file)?
+        Files.read_line(file)?
       },
     )
 
     Files.read_at(file, position, count) => resume(
-      try {
-        read_of("read", file)
-        Files.read_at(file, position, count)
+      attempt {
+        read_of("read", file)?
+        Files.read_at(file, position, count)?
       },
     )
 
     Files.write(file, bytes) => resume(
-      try {
-        change_of("write", file)
-        Files.write(file, bytes)
+      attempt {
+        change_of("write", file)?
+        Files.write(file, bytes)?
       },
     )
 
     Files.write_at(file, position, bytes) => resume(
-      try {
-        change_of("write", file)
-        Files.write_at(file, position, bytes)
+      attempt {
+        change_of("write", file)?
+        Files.write_at(file, position, bytes)?
       },
     )
 
     Files.set_size(file, size) => resume(
-      try {
-        change_of("set the size of", file)
-        Files.set_size(file, size)
+      attempt {
+        change_of("set the size of", file)?
+        Files.set_size(file, size)?
       },
     )
 
     Files.keep(file) => resume(
-      try {
-        change_of("keep", file)
-        Files.keep(file)
+      attempt {
+        change_of("keep", file)?
+        Files.keep(file)?
       },
     )
 
-    Files.seek(file, position) => resume(try Files.seek(file, position))
-    Files.position(file) => resume(try Files.position(file))
-    Files.sync(file) => resume(try Files.sync(file))
-    Files.lock(file, kind) => resume(try Files.lock(file, kind))
-    Files.lock_now(file, kind) => resume(try Files.lock_now(file, kind))
-    Files.unlock(file) => resume(try Files.unlock(file))
-    Files.file_info(file) => resume(try Files.file_info(file))
+    Files.seek(file, position) => resume(Files.seek(file, position))
+    Files.position(file) => resume(Files.position(file))
+    Files.sync(file) => resume(Files.sync(file))
+    Files.lock(file, kind) => resume(Files.lock(file, kind))
+    Files.lock_now(file, kind) => resume(Files.lock_now(file, kind))
+    Files.unlock(file) => resume(Files.unlock(file))
+    Files.file_info(file) => resume(Files.file_info(file))
     Files.close(file) => resume(Files.close(file))
-    Files.info(path) => resume(try Files.info(reads("look at", path)))
-    Files.link_info(path) => resume(try Files.link_info(reads("look at", path)))
-    Files.entries(path) => resume(try Files.entries(reads("list", path)))
-    Files.read_link(path) => resume(try Files.read_link(reads("read the link", path)))
-    Files.real_path(path) => resume(try Files.real_path(reads("find", path)))
-    Files.space(path) => resume(try Files.space(reads("look at the disk of", path)))
-    Files.create_folder(path) => resume(try Files.create_folder(changes("create the folder", path)))
+    Files.info(path) => resume(attempt { Files.info(reads("look at", path)?)? })
+    Files.link_info(path) => resume(attempt { Files.link_info(reads("look at", path)?)? })
+    Files.entries(path) => resume(attempt { Files.entries(reads("list", path)?)? })
+    Files.read_link(path) => resume(attempt { Files.read_link(reads("read the link", path)?)? })
+    Files.real_path(path) => resume(attempt { Files.real_path(reads("find", path)?)? })
+    Files.space(path) => resume(attempt { Files.space(reads("look at the disk of", path)?)? })
+    Files.create_folder(path) =>
+      resume(attempt { Files.create_folder(changes("create the folder", path)?)? })
     Files.create_link(path, to) =>
-      resume(try Files.create_link(changes("create the link", path), to))
-    Files.remove(path) => resume(try Files.remove(changes("remove", path)))
-    Files.remove_all(path) => resume(try Files.remove_all(changes("remove", path)))
-    Files.set_permissions(path, permissions) =>
-      resume(try Files.set_permissions(changes("change the permissions of", path), permissions))
-    Files.set_owner(path, user, group) =>
-      resume(try Files.set_owner(changes("change the owner of", path), user, group))
-    Files.change_dates(path, changed, read) =>
-      resume(try Files.change_dates(changes("change the dates of", path), changed, read))
+      resume(attempt { Files.create_link(changes("create the link", path)?, to)? })
+    Files.remove(path) => resume(attempt { Files.remove(changes("remove", path)?)? })
+    Files.remove_all(path) => resume(attempt { Files.remove_all(changes("remove", path)?)? })
+
+    Files.set_permissions(path, permissions) => resume(
+      attempt {
+        Files.set_permissions(changes("change the permissions of", path)?, permissions)?
+      },
+    )
+
+    Files.set_owner(path, user, group) => resume(
+      attempt {
+        Files.set_owner(changes("change the owner of", path)?, user, group)?
+      },
+    )
+
+    Files.change_dates(path, changed, read) => resume(
+      attempt {
+        Files.change_dates(changes("change the dates of", path)?, changed, read)?
+      },
+    )
 
     Files.create_hard_link(path, to) => {
       resume(
-        try Files.create_hard_link(changes("create the link", path), reads("create a link to", to)),
+        attempt {
+          Files.create_hard_link(changes("create the link", path)?, reads("create a link to", to)?)?
+        },
       )
     }
 
     Files.move(from, to) => {
-      resume(try Files.move(changes("move", from), changes("move `${from}` to", to)))
+      resume(
+        attempt {
+          Files.move(changes("move", from)?, changes("move `${from}` to", to)?)?
+        },
+      )
     }
 
     Files.copy_file(from, to, keep_dates) => {
       let target = "copy `${from}` to"
-      resume(try Files.copy_file(reads("copy", from), changes(target, to), keep_dates))
+      resume(
+        attempt {
+          Files.copy_file(reads("copy", from)?, changes(target, to)?, keep_dates)?
+        },
+      )
     }
 
     Files.copy_tree(from, to, links, leave_out) => {
       let target = "copy `${from}` to"
-      resume(try Files.copy_tree(reads("copy", from), changes(target, to), links, leave_out))
+      resume(
+        attempt {
+          Files.copy_tree(reads("copy", from)?, changes(target, to)?, links, leave_out)?
+        },
+      )
     }
 
     Files.create_temporary_folder() => resume(
-      try {
-        let _ = changes("create a folder in", Files.folder(Temporary))
-        Files.create_temporary_folder()
+      attempt {
+        let _ = changes("create a folder in", Files.folder(Temporary)?)?
+        Files.create_temporary_folder()?
       },
     )
 
-    Files.folder(place) => resume(try Files.folder(place))
+    Files.folder(place) => resume(Files.folder(place))
 
     Files.start_walk(folder, leave_out, depth) => {
-      resume(try Files.start_walk(reads("list", folder), leave_out, depth))
+      resume(attempt { Files.start_walk(reads("list", folder)?, leave_out, depth)? })
     }
 
     // A folder that `check` refuses is as one that the system closes: its entry, and then the error.
@@ -905,7 +931,7 @@ pub fn checked[T, E](
       None => {
         let found = next_outside(walk, closed.get(walk.number))
         if let Some(Ok(FileEntry { path, kind: Folder })) = found {
-          if let Err(error) = try reads("list", path) {
+          if let Err(error) = reads("list", path) {
             errors = errors.insert(walk.number, error)
             closed = closed.insert(walk.number, path)
           }
@@ -915,10 +941,10 @@ pub fn checked[T, E](
     }
 
     Files.start_watch(path, leave_out) => {
-      resume(try Files.start_watch(reads("watch", path), leave_out))
+      resume(attempt { Files.start_watch(reads("watch", path)?, leave_out)? })
     }
 
-    Files.next_changes(watch) => resume(try Files.next_changes(watch))
+    Files.next_changes(watch) => resume(Files.next_changes(watch))
   }
 }
 

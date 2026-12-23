@@ -54,7 +54,7 @@ effect Log { fn write(x: i32) -> Unit }
 fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
 fn open() -> i32 { let run = fn() handle ?body { Ask.ask() => resume(1) }; run() }
 fn deferred() -> Unit does Fail[String] { defer ?later; () }
-fn tried() -> Result[i32, String] { try ?body }
+fn tried() -> Result[i32, String] { attempt { ?body } }
 fn in_closure() -> fn() -> i32 does Ask { fn() ?rest }
 fn unknown() -> i32 { let f = fn() ?rest; f() }
 ----

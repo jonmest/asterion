@@ -95,8 +95,8 @@ fn says(request: Request, name: String, word: String) -> Bool {
 /// fn echo() -> Route[(HttpParts, Async)] {
 ///   route.get("/echo", fn(request) {
 ///     socket.accept(request, socket.settings(), fn(chat) {
-///       while let Some(message) = chat.next() { chat.send(message) }
-///     })
+///       while let Some(message) = chat.next()? { chat.send(message)? }
+///     })?
 ///   })
 /// }
 /// ```
@@ -128,10 +128,12 @@ pub fn accept[E](
     Header { name: "sec-websocket-accept", value: accepted(key) },
   ]
 
-  let gone_on: Result[Response, HttpError] = try http.go_on(headers, fn(input, output) {
-    let socket = Socket { input, output, settings, secret: None }
-    let _ = try used(socket, fn() body(socket))
-  })
+  let gone_on: Result[Response, HttpError] = attempt {
+    http.go_on(headers, fn(input, output) {
+      let socket = Socket { input, output, settings, secret: None }
+      let _ = used(socket, fn() body(socket)?)
+    })?
+  }?
 
   // If the other side went away before it got the answer, there is nobody to tell.
   gone_on.unwrap_or(http.empty(101))
@@ -148,9 +150,9 @@ pub fn accept[E](
 /// import std/random with Random
 ///
 /// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
-///   with chat = socket.connect("wss://chat.example.com/")
-///   chat.send(Text("hello"))
-///   chat.next()
+///   with chat = socket.connect("wss://chat.example.com/")?
+///   chat.send(Text("hello"))?
+///   chat.next()?
 /// }
 /// ```
 pub fn connect[T, E](
@@ -158,7 +160,7 @@ pub fn connect[T, E](
   headers: Array[Header] = [],
   body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
 ) -> T does HttpParts, Async, Random, Fail[SocketError], E {
-  connect_with(address, settings(), headers:, body:)
+  connect_with(address, settings(), headers:, body:)?
 }
 
 /// `connect` with other settings than `settings()`.
@@ -183,11 +185,11 @@ pub fn connect_with[T, E](
   ]
 
   let request: Request = { http.request(Get, url) with headers: asked.concat(headers) }
-  let output = (try HttpParts.send(request)).map_err(fn(error) Broke(error))?
+  let output = HttpParts.send(request).map_err(Broke)?
   defer HttpParts.stop(output)
 
-  let input = match async.timeout(settings.quiet, fn() try HttpParts.reply(output)) {
-    Some(input) => input.map_err(fn(error) Broke(error))?
+  let input = match async.timeout(settings.quiet, fn() HttpParts.reply(output)) {
+    Some(input) => input.map_err(Broke)?
     None => return Fail.raise(Broke(HttpError { url: address, problem: TimedOut("no answer") }))
   }
 
@@ -197,7 +199,7 @@ pub fn connect_with[T, E](
   }
 
   let socket = Socket { input, output, settings, secret: Some(Random.bytes(16)) }
-  used(socket, fn() body(socket))
+  used(socket, fn() body(socket)?)?
 }
 
 /// Runs `body`, and tells the other side how it ended. If `body` is stopped, as when the program ends,
@@ -211,7 +213,7 @@ fn used[T, E](
     let _ = async.timeout(Duration.seconds(1), fn() say_goodbye(socket, 1001))
   }
 
-  let ended: Result[T, SocketError] = try body()
+  let ended: Result[T, SocketError] = body()
   has_ended = true
 
   let code: u16 = match ended {
@@ -227,27 +229,27 @@ fn used[T, E](
 
 /// Closes the socket with a reason. The connection may be gone already, or closed by the other side.
 fn say_goodbye(socket: Socket, code: u16) -> Unit does HttpParts {
-  let _ = try write(socket, 8, [low_byte((code / 256).to_usize()), low_byte(code.to_usize())])
-  let _ = try HttpParts.end(socket.output)
+  let _ = write(socket, 8, [low_byte((code / 256).to_usize()), low_byte(code.to_usize())])
+  let _ = HttpParts.end(socket.output)
 }
 
 /// Sends a message, and returns when the connection can take more.
 pub fn send(socket: Socket, message: Message) -> Unit does HttpParts, Fail[SocketError] {
   match message {
-    Text(text) => write(socket, 1, text.to_bytes())
-    Bytes(bytes) => write(socket, 2, bytes)
+    Text(text) => write(socket, 1, text.to_bytes())?
+    Bytes(bytes) => write(socket, 2, bytes)?
   }
 }
 
 /// Sends a text.
 pub fn send_text(socket: Socket, text: String) -> Unit does HttpParts, Fail[SocketError] {
-  socket.send(Text(text))
+  socket.send(Text(text))?
 }
 
 /// Writes one frame with all of `content`.
 fn write(socket: Socket, kind: u8, content: Array[u8]) -> Unit does HttpParts, Fail[SocketError] {
   let bytes = frame(kind, content, socket.secret)
-  (try HttpParts.write(socket.output, bytes)).map_err(fn(error) Broke(error))?
+  HttpParts.write(socket.output, bytes).map_err(Broke)?
 }
 
 /// The bytes of a frame. A client changes the content with a mask that nobody can guess, so that no
@@ -363,12 +365,12 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
   let mut size = 0
 
   while true {
-    let head = match head_of(bytes, socket) {
+    let head = match head_of(bytes, socket)? {
       Some(head) if head.kind < 8 && size + head.length > most =>
         return Fail.raise(TooLarge { most })
       Some(head) if bytes.len() >= head.size + head.length => head
 
-      _ => match more(socket) {
+      _ => match more(socket)? {
         Some(part) => {
           bytes = bytes.concat(part)
           continue
@@ -387,7 +389,7 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
 
     match head.kind {
       8 => return None
-      9 => write(socket, 10, content)
+      9 => write(socket, 10, content)?
       10 => ()
 
       0 | 1 | 2 => {
@@ -423,7 +425,7 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
 /// The next bytes of the connection, or `None` at its end. If nothing comes for a while, it asks the
 /// other side whether it is still there.
 fn more(socket: Socket) -> Option[Array[u8]] does HttpParts, Async, Fail[SocketError] {
-  let read = fn() try HttpParts.read(socket.input, 65536)
+  let read = fn() HttpParts.read(socket.input, 65536)
   let mut has_asked = false
 
   while true {
@@ -438,7 +440,7 @@ fn more(socket: Socket) -> Option[Array[u8]] does HttpParts, Async, Fail[SocketE
       }
 
       None => {
-        write(socket, 9, [])
+        write(socket, 9, [])?
         has_asked = true
       }
     }
@@ -469,7 +471,7 @@ pub fn tried[E](
   }
 
   let reading = { socket with secret: mask }
-  handle body(socket) {
+  handle body(socket)? {
     HttpParts.read(_, _) => {
       let bytes = left
       left = []
@@ -477,7 +479,7 @@ pub fn tried[E](
     }
 
     HttpParts.write(_, bytes) => {
-      if let Ok(Some(head)) = try head_of(bytes, reading) {
+      if let Ok(Some(head)) = head_of(bytes, reading) {
         let content = bytes.skip(head.size)
         match head.kind {
           1 => sent = sent.push(Text(String.from_bytes(content).unwrap_or("")))

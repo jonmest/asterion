@@ -33,7 +33,7 @@ Wrong:
 ```ml
 fn age(text: String) -> i32 {
   print_line("reading ${text}")
-  i32.parse(text)
+  i32.parse(text)?
 }
 ```
 
@@ -44,7 +44,7 @@ import std/number with ParseError
 
 fn age(text: String) -> i32 does Console, Fail[ParseError] {
   print_line("reading ${text}")
-  i32.parse(text)
+  i32.parse(text)?
 }
 ```
 
@@ -56,13 +56,13 @@ Wrong:
 <!-- with
 import std/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt").lines().first().unwrap_or("nobody")
+  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 <!-- wrong: MOD-23 -->
 ```ml
 test "the first name is found" {
-  assert(first_name() == "Ada")
+  assert(first_name()? == "Ada")
 }
 ```
 
@@ -71,13 +71,13 @@ A test reaches nothing outside of the program, so that it gives the same result 
 <!-- with
 import std/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt").lines().first().unwrap_or("nobody")
+  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 ```ml
 test "the first name is found" {
   with files.in_memory([("names.txt", "Ada\nBen\n")])
-  assert(first_name() == "Ada")
+  assert(first_name()? == "Ada")
 }
 ```
 

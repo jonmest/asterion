@@ -45,7 +45,7 @@ test "a name for several effects stands for them in a row" {
 
 test "a name can stand for another name and more effects" {
   let within = fn() -> i32 does App {
-    match try steps(5) {
+    match steps(5) {
       Ok(sum) => sum
       Err(_) => 0
     }
@@ -53,7 +53,7 @@ test "a name can stand for another name and more effects" {
   assert(run(within) == "step 1;step 2; 3")
 
   let over = fn() -> i32 does App {
-    match try steps(1) {
+    match steps(1) {
       Ok(sum) => sum
       Err(_) => 0
     }

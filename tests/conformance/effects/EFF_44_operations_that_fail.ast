@@ -4,7 +4,7 @@ type Problem = NoTable | Busy { seconds: i32 } deriving (Debug)
 
 effect Db { fn query(table: i32) -> i32 does Fail[Problem] }
 
-fn sum() -> i32 does Db, Fail[Problem] { Db.query(1) + Db.query(2) }
+fn sum() -> i32 does Db, Fail[Problem] { Db.query(1)? + Db.query(2)? }
 
 fn run[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
   handle code() {
@@ -26,19 +26,19 @@ fn seconds(result: Result[i32, Problem]) -> i32 {
   }
 }
 
-test "the code gets the value" { assert(seconds(try run(sum)) == 30) }
+test "the code gets the value" { assert(seconds(run(sum)) == 30) }
 
 test "the failure of one call can be caught" {
-  let result = run(fn() seconds(try Db.query(3)) + Db.query(1))
+  let result = run(fn() seconds(Db.query(3)) + Db.query(1)?)?
   assert(result == 110)
 }
 
 test "the handler can stop the code" {
-  assert(run(fn() Db.query(5)) == -1)
+  assert(run(fn() Db.query(5)?)? == -1)
 }
 
 test "the failure can leave the handle" {
-  assert(seconds(try run(fn() Db.query(4))) == 4)
+  assert(seconds(run(fn() Db.query(4)?)) == 4)
 }
 
 // panics: it failed with NoTable
@@ -46,14 +46,14 @@ test "the failure can leave the handle" {
 // |   effects/EFF_44_operations_that_fail.ast:10 in EFF_44_operations_that_fail.run
 // |   effects/EFF_44_operations_that_fail.ast:49 in test "nothing catches the failure"
 test "nothing catches the failure" {
-  let _ = run(fn() Db.query(3))
+  let _ = run(fn() Db.query(3)?)?
 }
 
 effect Log { fn log(text: String) -> Unit }
 
 fn logged() -> i32 does Db, Log, Fail[Problem] {
   Log.log("query")
-  Db.query(3)
+  Db.query(3)?
 }
 
 fn quiet[T, E](code: fn() -> T does (Log, E)) -> T does E {
@@ -61,9 +61,9 @@ fn quiet[T, E](code: fn() -> T does (Log, E)) -> T does E {
 }
 
 fn answered() -> i32 does Log, Fail[Problem] {
-  handle logged() { Db.query(_) => resume(Err(NoTable)) }
+  handle logged()? { Db.query(_) => resume(Err(NoTable)) }
 }
 
 test "the failure leaves a handle that passes on two other effects" {
-  assert(seconds(try quiet(answered)) == 100)
+  assert(seconds(quiet(answered)) == 100)
 }

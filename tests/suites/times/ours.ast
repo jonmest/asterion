@@ -11,23 +11,24 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
-      "moment" => match try Time.parse(text) {
+      "moment" => match Time.parse(text) {
         Ok(time) => Ok("${time.unix_millis()}")
         Err(problem) => Err("${problem}")
       }
 
       "moment written" => Ok("${Time.from_unix_millis(number(text))}")
-      "http" => or_text(try format.http().parse(text, zone.utc()).unix_millis().display())
+      "http" => or_text(attempt { format.http().parse(text, zone.utc())?.unix_millis().display() })
       "http written" => Ok(format.http().format(Time.from_unix_millis(number(text)), zone.utc()))
-      "time of day" => or_text(try TimeOfDay.parse(text).since_midnight().to_millis().display())
-      "date" => or_text(try about(Date.parse(text)))
+      "time of day" =>
+        or_text(attempt { TimeOfDay.parse(text)?.since_midnight().to_millis().display() })
+      "date" => or_text(attempt { about(Date.parse(text)?)? })
 
       "months" => {
         let count = number(cases.text(fields, 2)).try_to_i32().expect("few months")
-        or_text(try "${Date.parse(text).plus_months(count)}")
+        or_text(attempt { "${Date.parse(text)?.plus_months(count)}" })
       }
 
-      "days" => or_text(try "${Date.parse(text).plus_days(number(cases.text(fields, 2)))}")
+      "days" => or_text(attempt { "${Date.parse(text)?.plus_days(number(cases.text(fields, 2)))}" })
       other => panic("there is no ${other}")
     }
   })
@@ -38,12 +39,12 @@ fn or_text(result: Result[String, DateError]) -> Result[String, String] {
 }
 
 fn number(text: String) -> i64 {
-  (try i64.parse(text)).expect("a number")
+  i64.parse(text).expect("a number")
 }
 
 /// The date, the days since 1970, the day of the week, and the week.
 fn about(day: Date) -> String does Fail[DateError] {
-  let start = Date.of(1970, 1, 1)
+  let start = Date.of(1970, 1, 1)?
   let week = day.week()
   "${day} ${day.days_since(start)} ${day.weekday()} ${week.year} ${week.number}"
 }

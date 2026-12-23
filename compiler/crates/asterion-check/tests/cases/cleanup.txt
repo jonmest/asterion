@@ -3,28 +3,28 @@ effect Log { fn write(text: String) -> Unit }
 fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
 fn leave() -> Unit does Exit { Exit.quit() }
 fn a() -> Unit { defer 1 }
-fn b() -> Unit does Fail[String] { defer check(1) }
-fn c() -> Unit { defer check(1) }
+fn b() -> Unit does Fail[String] { defer check(1)? }
+fn c() -> Unit { defer check(1)? }
 fn d(x: Result[Unit, i32]) -> Unit does Fail[i32] { defer x? }
 fn e() -> Unit does Exit { defer Exit.quit() }
 fn g() -> Unit does Exit { defer leave() }
 fn h[E](code: fn() -> Unit does E) -> Unit does E { defer code() }
-fn i() -> Unit { defer try check(1) }
+fn i() -> Unit { defer check(1) }
 fn k() -> Unit { defer Log.write("a") }
 fn l() -> i32 does Log { handle { Log.write("a"); 1 } { Log.write(_) => { defer { let _ = resume(()) }; 2 } } }
-fn o() -> Unit { defer { let later = fn(x) check(x); later(1) } }
+fn o() -> Unit { defer { let later = fn(x) check(x)?; later(1)? } }
 ----
 effect Exit { fn quit() -> Never }
 effect Log { fn write(text: String) -> Unit }
 fn cleanup[E: NoFail](close: fn() -> Unit does E) -> Unit does E { defer close() }
-fn both[X, E: NoFail](close: fn() -> Unit does (Fail[X], E)) -> Unit does Fail[X], E { defer close() }
+fn both[X, E: NoFail](close: fn() -> Unit does (Fail[X], E)) -> Unit does Fail[X], E { defer close()? }
 fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
-fn a() -> Unit does Fail[String] { cleanup(fn() check(1)) }
+fn a() -> Unit does Fail[String] { cleanup(fn() check(1)?)? }
 fn b() -> Unit does Exit { cleanup(fn() Exit.quit()) }
 fn c[F](close: fn() -> Unit does F) -> Unit does F { cleanup(close) }
-fn d() -> Unit does Log, Fail[String] { let run = cleanup; run(fn() { Log.write("a"); check(1) }) }
+fn d() -> Unit does Log, Fail[String] { let run = cleanup; run(fn() { Log.write("a"); check(1)? })? }
 fn e[T: NoFail](value: T) -> T { value }
 fn f[E: NoFail + Nothing](close: fn() -> Unit does E) -> Unit does E { close() }
 trait Own {}
 fn g[E: Own](close: fn() -> Unit does E) -> Unit does E { close() }
-fn h() -> Unit { cleanup(fn() check(1)) }
+fn h() -> Unit { cleanup(fn() check(1)?)? }

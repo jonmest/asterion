@@ -18,30 +18,30 @@ import std/http/route
 import std/http/socket
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   defer print_line("main is over")
   let routes = [
     route.get("/slow/:millis", fn(request) {
       defer print_line("a slow one is over")
-      Async.sleep(Duration.millis(request.part("millis")))
+      Async.sleep(Duration.millis(request.part("millis")?))
       http.response(200, "whole")
     }),
     route.get("/events", fn(_) {
       defer print_line("the events are over")
       events.response(fn(send) {
         while true {
-          send(events.json(1))
+          send(events.json(1))?
           Async.sleep(Duration.millis(10))
         }
-      })
+      })?
     }),
     route.get("/chat", fn(request) {
       defer print_line("the chat is over")
       socket.accept(request, socket.settings(), fn(chat) {
-        while let Some(message) = chat.next() { chat.send(message) }
-      })
+        while let Some(message) = chat.next()? { chat.send(message)? }
+      })?
     }),
   ]
   print_line(address)

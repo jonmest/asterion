@@ -145,20 +145,20 @@ import std/net with Net, NetError
 
 fn echo(connection: net.Connection) -> Unit does Net, Async, Fail[NetError] {
   defer Net.close(connection)
-  while let Some(line) = net.read_line(connection) {
-    net.write_text(connection, "${line}\n")
+  while let Some(line) = net.read_line(connection)? {
+    net.write_text(connection, "${line}\n")?
   }
 }
 
 fn main() -> Unit does Async, Console, Net, Fail[NetError] {
-  let probe = Net.listen("127.0.0.1:0")
+  let probe = Net.listen("127.0.0.1:0")?
   let address = net.address(probe)
   Net.stop(probe)
   async.scope(fn(scope) {
-    scope.start(fn() net.serve(address, echo))
+    scope.start(fn() net.serve(address, echo)?)
     Async.sleep(Duration.millis(50))
     Console.print_line(address)
-  })
+  })?
 }
 "#;
 
@@ -188,10 +188,10 @@ fn a_client_connects_writes_text_and_reads_a_line() {
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
-  let connection = Net.connect("__ADDRESS__")
+  let connection = Net.connect("__ADDRESS__")?
   defer Net.close(connection)
-  net.write_text(connection, "hello\n")
-  let line = net.read_line(connection)
+  net.write_text(connection, "hello\n")?
+  let line = net.read_line(connection)?
   Console.print_line("${line == Some("world")} ${net.peer(connection) == "__ADDRESS__"}")
 }
 "#
@@ -210,28 +210,28 @@ import std/console with Console
 import std/net with Net, NetError
 
 fn main() -> Unit does Async, Console, Net, Fail[NetError] {
-  let listener = Net.listen("127.0.0.1:0")
+  let listener = Net.listen("127.0.0.1:0")?
   let address = net.address(listener)
   async.scope(fn(scope) {
     scope.start(fn() {
       defer Net.stop(listener)
-      let connection = Net.accept(listener)
+      let connection = Net.accept(listener)?
       defer Net.close(connection)
-      match net.read_line(connection) {
-        Some(line) => net.write_text(connection, "echo:${line}\n")
+      match net.read_line(connection)? {
+        Some(line) => net.write_text(connection, "echo:${line}\n")?
         None => ()
       }
     })
     scope.start(fn() {
-      let connection = Net.connect(address)
+      let connection = Net.connect(address)?
       defer Net.close(connection)
-      net.write_text(connection, "hi\n")
-      match net.read_line(connection) {
+      net.write_text(connection, "hi\n")?
+      match net.read_line(connection)? {
         Some(line) => Console.print_line(line)
         None => Console.print_line("none")
       }
     })
-  })
+  })?
 }
 "#;
     let output = run("system_net_two_tasks", source);
@@ -267,15 +267,15 @@ fn five_megabytes_are_sent_and_counted() {
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
-  let connection = Net.connect("__ADDRESS__")
+  let connection = Net.connect("__ADDRESS__")?
   defer Net.close(connection)
   let chunk = "x".repeat(65536).to_bytes()
   let mut sent = 0
   while sent < 80 {
-    Net.write(connection, chunk)
+    Net.write(connection, chunk)?
     sent = sent + 1
   }
-  let answer = net.read_line(connection)
+  let answer = net.read_line(connection)?
   Console.print_line("${answer == Some("counted")}")
 }
 "#
@@ -309,13 +309,13 @@ fn describe[T](result: Result[T, NetError]) -> String {
 }
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
-  let first = Net.listen("127.0.0.1:0")
+  let first = Net.listen("127.0.0.1:0")?
   let address = net.address(first)
-  let twice = try Net.listen(address)
-  let listen_name = try Net.listen("nonsense")
-  let connect_name = try Net.connect("nonsense")
-  let listen_port = try Net.listen("host:99999")
-  let connect_port = try Net.connect("host:99999")
+  let twice = Net.listen(address)
+  let listen_name = Net.listen("nonsense")
+  let connect_name = Net.connect("nonsense")
+  let listen_port = Net.listen("host:99999")
+  let connect_port = Net.connect("host:99999")
   Console.print_line(
     "${describe(twice)} ${describe(listen_name)} ${describe(connect_name)} ${describe(listen_port)} ${describe(connect_port)}",
   )
@@ -338,29 +338,29 @@ import std/clock with Duration
 import std/net with Connection, Net, NetError
 
 fn echo(connection: Connection) -> Unit does Net, Async, Fail[NetError] {
-  let line = net.read_line(connection)
-  net.write_text(connection, "${line.unwrap_or("nothing")}\n")
+  let line = net.read_line(connection)?
+  net.write_text(connection, "${line.unwrap_or("nothing")}\n")?
 }
 
 fn main() -> Unit does Async, Console, Net, Fail[NetError] {
-  let probe = Net.listen("127.0.0.1:0")
+  let probe = Net.listen("127.0.0.1:0")?
   let address = net.address(probe)
   Net.stop(probe)
   async.scope(fn(scope) {
-    scope.start(fn() net.serve(address, echo))
+    scope.start(fn() net.serve(address, echo)?)
     for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
       let connection = connected(address)
-      Net.write(connection, bytes)
-      print_line(net.read_line(connection).unwrap_or("closed"))
+      Net.write(connection, bytes)?
+      print_line(net.read_line(connection)?.unwrap_or("closed"))
       Net.close(connection)
     }
     Fail.raise(NetError { address, problem: Closed })
-  })
+  })?
 }
 
 fn connected(address: String) -> Connection does Net, Async {
   while true {
-    if let Ok(connection) = try Net.connect(address) { return connection }
+    if let Ok(connection) = Net.connect(address) { return connection }
     Async.sleep(Duration.millis(5))
   }
   panic("the loop does not end")
@@ -384,7 +384,7 @@ fn a_refused_connection_fails_with_refused() {
 import std/net with Net
 
 fn main() -> Unit does Console, Net {
-  let result = try Net.connect("__ADDRESS__")
+  let result = Net.connect("__ADDRESS__")
   let problem = match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
@@ -415,12 +415,12 @@ fn writing_after_the_other_side_went_away_fails_with_closed() {
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
-  let connection = Net.connect("__ADDRESS__")
+  let connection = Net.connect("__ADDRESS__")?
   let chunk = "a".repeat(65536).to_bytes()
   let mut sent = 0
   let mut answer = "none"
   while sent < 1000 && answer == "none" {
-    match try Net.write(connection, chunk) {
+    match Net.write(connection, chunk) {
       Ok(_) => sent = sent + 1
       Err(error) => match error.problem {
         Closed => answer = "Closed"
@@ -448,9 +448,9 @@ import std/console with Console
 import std/net with Net, NetError
 
 fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
-  let listener = Net.listen("127.0.0.1:0")
+  let listener = Net.listen("127.0.0.1:0")?
   let start = Clock.now().unix_millis()
-  let result = async.timeout(Duration.millis(50), fn() Net.accept(listener))
+  let result = async.timeout(Duration.millis(50), fn() Net.accept(listener)?)?
   let missed = match result {
     None => true
     Some(_) => false
@@ -475,7 +475,7 @@ fn a_program_ending_with_an_open_listener_stops_at_once() {
 import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
-  let listener = Net.listen("127.0.0.1:0")
+  let listener = Net.listen("127.0.0.1:0")?
   Console.print_line(net.address(listener))
 }
 "#;

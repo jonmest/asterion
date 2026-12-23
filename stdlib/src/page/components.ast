@@ -109,18 +109,18 @@ pub fn held[T: Decode](cell: Cell[T], json: Option[Json]) -> T {
 fn from_outside[T: Decode](json: Json) -> Option[T] {
   let forms = match json {
     Text(text) => {
-      let written = (try Json.parse(text)).ok().map(fn(json) [json]).unwrap_or([])
+      let written = Json.parse(text).ok().map(fn(json) [json]).unwrap_or([])
       [json, Json.Object([("type", json)])].concat(written)
     }
     _ => [json]
   }
-  forms.find_map(fn(form) (try Decode.decode(form)).ok())
+  forms.find_map(fn(form) Decode.decode(form).ok())
 }
 
 /// The value that `json` holds, which `state` wrote, so that it has the type of the state. A place
 /// whose value has another type is a mistake of the library, not of the page.
 pub fn decoded[T: Decode](json: Json, place: String) -> T {
-  match try Decode.decode(json) {
+  match Decode.decode(json) {
     Ok(value) => value
     Err(problem) => panic("the state at `${place}` does not have its type: ${problem}")
   }

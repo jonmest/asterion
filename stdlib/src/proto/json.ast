@@ -23,24 +23,24 @@ pub fn to_text[T: Message](message: T) -> String {
 /// The message in JSON. Fails with the place of a field that the message does not have, or whose
 /// value does not fit.
 pub fn from_json[T: Message](json: Json) -> T does Fail[ProtoError] {
-  proto.decode(wire.join(read(T.file(), T.full_name(), json, 0)))
+  proto.decode(wire.join(read(T.file(), T.full_name(), json, 0)?))?
 }
 
 /// The message in the text of JSON.
 pub fn from_text[T: Message](text: local String) -> T does Fail[ProtoError] {
-  match try json.parse(text) {
-    Ok(json) => from_json(json)
+  match json.parse(text) {
+    Ok(json) => from_json(json)?
     Err(error) => failed(error.display())
   }
 }
 
-fn failed[T](problem: String) -> T does Fail[ProtoError] {
+fn failed(problem: String) -> Never does Fail[ProtoError] {
   wire.broken(problem)
 }
 
 /// Runs `body`. If it fails, the place of the failure is inside of `part`.
 fn inside[T](part: String, body: fn() -> T does Fail[ProtoError]) -> T does Fail[ProtoError] {
-  match try body() {
+  match body() {
     Ok(value) => value
     Err(error) => {
       let place = if error.place.is_empty() || error.place.starts_with("[") {
@@ -108,14 +108,14 @@ fn unpacked(holds: Holds, value: Wire) -> Array[Wire] {
     Plain(_) | Named(_) => 0
   }
   match value {
-    Bytes(bytes) => (try wire.unpack(bytes, code)).unwrap_or([])
+    Bytes(bytes) => wire.unpack(bytes, code).unwrap_or([])
     Varint(_) | Fixed64(_) | Fixed32(_) | Group(_) => [value]
   }
 }
 
 /// An entry of a map: its key as a text, and its value.
 fn entry_written(file: File, shape: Shape, value: Wire) -> (String, Json) {
-  let fields = (try wire.split(bytes_of(value).unwrap_or([]))).unwrap_or([])
+  let fields = wire.split(bytes_of(value).unwrap_or([])).unwrap_or([])
   let part = fn(number: u32) {
     let field = shape.fields.find(fn(field) field.number == number)
     let found = fields.filter(fn(found) found.number == number).last()
@@ -150,7 +150,7 @@ fn value_written(file: File, holds: Holds, value: Wire) -> Json {
     Plain(kind) => special.plain_written(kind, value)
 
     Inside(name) => {
-      let fields = (try wire.split(bytes_of(value).unwrap_or([]))).unwrap_or([])
+      let fields = wire.split(bytes_of(value).unwrap_or([])).unwrap_or([])
       written(file, name, fields)
     }
 
@@ -184,7 +184,7 @@ fn any_written(file: File, fields: Array[Field]) -> Json {
 
   let name = url.split("/").last().unwrap_or("")
   let type_field = ("@type", Json.Text(url))
-  let inside = try wire.split(of(2))
+  let inside = wire.split(of(2))
   let is_known = file.message(name).is_some() || special.written(name, []).is_some()
 
   match inside {
@@ -226,17 +226,17 @@ fn first_of(shape: Option[Shape], of: fn(FieldShape) -> Option[Json]) -> Option[
 /// The fields of a message in JSON.
 fn read(file: File, name: String, json: Json, depth: u32) -> Array[Field] does Fail[ProtoError] {
   if depth > wire.deepest() { wire.too_deep() }
-  if let Some(fields) = special.read(name, json) { return fields }
+  if let Some(fields) = special.read(name, json)? { return fields }
 
   match name {
-    "google.protobuf.Any" => return any_read(file, json, depth)
-    "google.protobuf.Struct" => return entries_read(file, name, json, depth)
-    "google.protobuf.ListValue" => return entries_read(file, name, json, depth)
-    "google.protobuf.Value" => return value_read(file, json, depth)
+    "google.protobuf.Any" => return any_read(file, json, depth)?
+    "google.protobuf.Struct" => return entries_read(file, name, json, depth)?
+    "google.protobuf.ListValue" => return entries_read(file, name, json, depth)?
+    "google.protobuf.Value" => return value_read(file, json, depth)?
     _ => ()
   }
 
-  let shape = file.message(name).or_fail(unknown_type(name))
+  let shape = file.message(name).ok_or(unknown_type(name))?
   let Object(entries) = json else { failed("expected an object") }
   let mut fields: Array[Field] = []
   let mut choices: Array[u64] = []
@@ -245,18 +245,18 @@ fn read(file: File, name: String, json: Json, depth: u32) -> Array[Field] does F
   for (key, value) in entries {
     let known = fn(field: FieldShape) field.json_name == key || field.name == key
     let Some(field) = shape.fields.find(known) else {
-      inside(key, fn() failed("the message has no such field"))
+      inside(key, fn() failed("the message has no such field"))?
     }
     if value == Null && !takes_null(field) { continue }
 
     if seen.contains(field.number) ||
       field.choice.map(fn(choice) choices.contains(choice)) == Some(true) {
-      inside(key, fn() failed("the field, or another one in its place, is there already"))
+      inside(key, fn() failed("the field, or another one in its place, is there already"))?
     }
 
     seen = seen.push(field.number)
     if let Some(choice) = field.choice { choices = choices.push(choice) }
-    fields = fields.concat(inside(key, fn() field_read(file, field, value, depth)))
+    fields = fields.concat(inside(key, fn() field_read(file, field, value, depth)?)?)
   }
 
   fields
@@ -287,7 +287,7 @@ fn field_read(
   let one = fn(json: Json) {
     Field {
       number: field.number,
-      value: value_of(file, field.holds, json, depth),
+      value: value_of(file, field.holds, json, depth)?,
     }
   }
 
@@ -297,7 +297,7 @@ fn field_read(
         let part = fn(number: u32, json: Json) match shape.fields.find(
           fn(field) field.number == number,
         ) {
-          Some(part) => value_of(file, part.holds, json, depth)
+          Some(part) => value_of(file, part.holds, json, depth)?
           None => failed("the map has no such part")
         }
 
@@ -309,44 +309,44 @@ fn field_read(
 
         let is_text =
           shape.fields.any(fn(field) field.number == 1 && field.holds == Plain("string"))
-        let key = part(1, if is_text { Text(found.0) } else { key })
+        let key = part(1, if is_text { Text(found.0) } else { key })?
 
         let pair = [
           Field { number: 1, value: key },
-          Field { number: 2, value: part(2, found.1) },
+          Field { number: 2, value: part(2, found.1)? },
         ]
 
         Field { number: field.number, value: Bytes(wire.join(pair)) }
-      })
-    })
+      })?
+    })?
 
     (Some(_), _) => failed("expected an object")
 
     (None, List(items)) if field.is_repeated => {
-      items.enumerate().map(fn(item) inside("[${item.0}]", fn() one(item.1)))
+      items.enumerate().map(fn(item) inside("[${item.0}]", fn() one(item.1)?)?)?
     }
 
     (None, _) if field.is_repeated => failed("expected a list")
-    (None, _) => [one(json)]
+    (None, _) => [one(json)?]
   }
 }
 
 fn value_of(file: File, holds: Holds, json: Json, depth: u32) -> Wire does Fail[ProtoError] {
   match holds {
-    Plain(kind) => special.plain_read(kind, json)
-    Inside(name) => Bytes(wire.join(read(file, name, json, depth + 1)))
-    InGroup(name) => Group(read(file, name, json, depth + 1))
+    Plain(kind) => special.plain_read(kind, json)?
+    Inside(name) => Bytes(wire.join(read(file, name, json, depth + 1)?))
+    InGroup(name) => Group(read(file, name, json, depth + 1)?)
     Named("google.protobuf.NullValue") if json == Null => Varint(0)
 
     Named(name) => match json {
       Text(text) => {
         let names = file.names(name).unwrap_or([])
         match names.find(fn(known) known.1 == text) {
-          Some((number, _)) => special.plain_read("int32", Json.Number(number.to_f64()))
+          Some((number, _)) => special.plain_read("int32", Json.Number(number.to_f64()))?
           None => failed("`${text}` is not a value of `${name}`")
         }
       }
-      _ => special.plain_read("int32", json)
+      _ => special.plain_read("int32", json)?
     }
   }
 }
@@ -366,7 +366,7 @@ fn any_read(file: File, json: Json, depth: u32) -> Array[Field] does Fail[ProtoE
     Json.Object(entries.filter(fn(entry) entry.0 != "@type"))
   }
 
-  let bytes = wire.join(read(file, name, rest, depth + 1))
+  let bytes = wire.join(read(file, name, rest, depth + 1)?)
   [
     Field { number: 1, value: Bytes(url.to_bytes()) },
     Field { number: 2, value: Bytes(bytes) },
@@ -381,21 +381,21 @@ fn entries_read(
   depth: u32,
 ) -> Array[Field] does Fail[ProtoError] {
   match file.message(name).and_then(fn(shape) shape.fields.first()) {
-    Some(field) => field_read(file, field, json, depth)
+    Some(field) => field_read(file, field, json, depth)?
     None => Fail.raise(unknown_type(name))
   }
 }
 
 /// The fields of a `Value`, whose numbers say what kind of JSON it is.
 fn value_read(file: File, json: Json, depth: u32) -> Array[Field] does Fail[ProtoError] {
-  let below = fn(name: String) Wire.Bytes(wire.join(read(file, name, json, depth + 1)))
+  let below = fn(name: String) Wire.Bytes(wire.join(read(file, name, json, depth + 1)?))
   let (number, value) = match json {
     Null => (1u32, Wire.Varint(0))
     Number(number) => (2u32, Wire.Fixed64(number.to_bits()))
     Text(text) => (3u32, Wire.Bytes(text.to_bytes()))
     Boolean(value) => (4u32, Wire.Varint(if value { 1 } else { 0 }))
-    Object(_) => (5u32, below("google.protobuf.Struct"))
-    List(_) => (6u32, below("google.protobuf.ListValue"))
+    Object(_) => (5u32, below("google.protobuf.Struct")?)
+    List(_) => (6u32, below("google.protobuf.ListValue")?)
   }
   [Field { number, value }]
 }

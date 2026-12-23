@@ -22,7 +22,7 @@ fn main() {
 
 /// The codes from one number to another for which `is_wanted`, as ranges.
 fn those(range: String, is_wanted: fn(Char) -> Bool) -> String {
-  let numbers = range.split(" ").map(fn(text) (try u32.parse(text)).expect("a number"))
+  let numbers = range.split(" ").map(fn(text) u32.parse(text).expect("a number"))
   let mut ranges: Array[String] = []
   let mut start: Option[u32] = None
 

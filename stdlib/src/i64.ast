@@ -54,7 +54,7 @@ pub fn to_hex(value: i64) -> String { signed_hex(value) }
 /// in the text, not even `0x`.
 /// also: from_hex, from_str_radix
 pub fn parse_hex(text: local String) -> i64 does Fail[ParseError] {
-  parse_signed_hex(text)
+  parse_signed_hex(text)?
 }
 
 pub fn round_to_f64(value: i64) -> f64 { convert_i64_to_f64(value) }

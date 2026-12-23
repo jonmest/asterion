@@ -100,11 +100,11 @@ import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
 fn answer(request: Request) -> Response {
-  let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
+  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
   http.response(200, "${120 / count} ${count / 2}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)]) }
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)])? }
 "#;
 
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }
@@ -783,7 +783,7 @@ fn a_type_that_has_to_be_written_can_be_added() {
     let code = "import std/json with Decode, DecodeError\n\n\
                 type User = { name: String } deriving (Decode)\n\n\
                 fn f(text: String) -> String {\n  \
-                  let found = try json.decode_text(text)\n  \
+                  let found = json.decode_text(text)\n  \
                   match found { Ok(it) => it.name, Err(_) => \"\" }\n}\n";
     let (titles, changed) = fixed(code, "it.name");
     let line = "let found: Result[User, DecodeError] = ";

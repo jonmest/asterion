@@ -60,7 +60,7 @@ fn value(words: Array[String], at: usize) -> (Json, usize) {
   }
 
   let is_list = word.starts_with("[")
-  let count = (try usize.parse(word.skip(1))).expect("a count")
+  let count = usize.parse(word.skip(1)).expect("a count")
   let mut at = at + 1
   let mut items: Array[Json] = []
   let mut fields: Array[(String, Json)] = []
@@ -87,6 +87,6 @@ fn number_of(text: String) -> f64 {
     "inf" => f64.from_bits(0x7FF0000000000000)
     "-inf" => f64.from_bits(0xFFF0000000000000)
     "nan" => f64.from_bits(0x7FF8000000000000)
-    _ => (try f64.parse(text)).expect("a number")
+    _ => f64.parse(text).expect("a number")
   }
 }

@@ -39,23 +39,23 @@ fn names(archive: local Archive[()]) -> Array[String] {
 
 /// The text of what went wrong.
 fn problem[T, E](body: fn() -> T does (Fail[ZipError], E)) -> String does E {
-  match try body() {
+  match body() {
     Ok(_) => "nothing"
     Err(error) => "${error}"
   }
 }
 
 test "zip files of another program" {
-  let archive = zip.open(usual())
-  let changed = Some(Time.parse("2024-05-06T07:08:10Z"))
+  let archive = zip.open(usual())?
+  let changed = Some(Time.parse("2024-05-06T07:08:10Z")?)
   assert(zip.entries(archive) == [
     Entry { name: "docs/ä.txt", size: 80, packed: 9, changed },
     Entry { name: "s.txt", size: 5, packed: 5, changed },
   ])
-  assert(zip.read(archive, "docs/ä.txt") == "tea ".repeat(20).to_bytes())
-  assert(zip.read(archive, "s.txt") == "hello".to_bytes())
-  let archive = zip.open(large())
-  assert(zip.read(archive, "s.txt") == "hello".to_bytes())
+  assert(zip.read(archive, "docs/ä.txt")? == "tea ".repeat(20).to_bytes())
+  assert(zip.read(archive, "s.txt")? == "hello".to_bytes())
+  let archive = zip.open(large())?
+  assert(zip.read(archive, "s.txt")? == "hello".to_bytes())
 }
 
 test "what is written can be read" {
@@ -65,52 +65,52 @@ test "what is written can be read" {
     ("c/", []),
   ]
 
-  let packed = zip.pack(files)
+  let packed = zip.pack(files)?
   assert(packed.len() < 2000)
 
-  let archive = zip.open(packed)
+  let archive = zip.open(packed)?
   assert(names(archive) == ["a ä.txt", "b/two.txt", "c/"])
 
   for (name, content) in files {
-    assert(zip.read(archive, name) == content)
+    assert(zip.read(archive, name)? == content)
   }
 
-  assert(names(zip.open(zip.pack([]))) == [])
+  assert(names(zip.open(zip.pack([])?)?) == [])
 }
 
 test "in parts, with a time" {
   let mut parts: List[Array[u8]] = []
-  let changed = Some(Time.parse("2026-12-22T10:29:18Z"))
+  let changed = Some(Time.parse("2026-12-22T10:29:18Z")?)
 
   let count = {
-    with add = zip.pack_parts(fn(part) { parts = [part, ..parts] }, changed:)
+    with add = zip.pack_parts(fn(part) { parts = [part, ..parts] }, changed:)?
     for number in 1..=3 {
       add("${number}.txt", fn(write) {
-        for _ in 0..number { write("line\n".to_bytes()) }
-      })
+        for _ in 0..number { write("line\n".to_bytes())? }
+      })?
     }
     3
   }
   assert(count == 3)
 
-  let archive = zip.open(parts.reverse().to_array().flatten())
+  let archive = zip.open(parts.reverse().to_array().flatten())?
   assert(zip.entries(archive).all(fn(entry) entry.changed == changed))
-  assert(zip.read(archive, "3.txt") == "line\nline\nline\n".to_bytes())
+  assert(zip.read(archive, "3.txt")? == "line\nline\nline\n".to_bytes())
 }
 
 test "a zip file somewhere else is read piece by piece" {
   let whole = zip.pack([
     ("a.txt", "tea".to_bytes()),
     ("b.bin", "0123456789".repeat(100000).to_bytes()),
-  ])
+  ])?
 
   let mut asked: usize = 0
   let archive = zip.open_parts(whole.len().to_u64(), fn(from, count) {
     let start = from.try_to_usize().unwrap_or(0)
     whole.slice(start, start + count)
-  })
+  })?
 
-  zip.read_parts(archive, "b.bin", fn(part) { asked = asked + part.len() })
+  zip.read_parts(archive, "b.bin", fn(part) { asked = asked + part.len() })?
   assert(asked == 1000000)
 }
 
@@ -120,7 +120,7 @@ test "names that lead out of the folder" {
     "0000000539a6588316dc8c01000000010000000400000000000000000000008001000000002e2e2f61504b05",
     "06000000000100010032000000230000000000",
   ])
-  assert(problem(fn() zip.open(out)) == "a file in a zip file cannot have the name \"../a\"")
+  assert(problem(fn() zip.open(out)?) == "a file in a zip file cannot have the name \"../a\"")
 
   let bad = [
     "",
@@ -138,13 +138,13 @@ test "names that lead out of the folder" {
 
   for name in bad {
     assert(
-      problem(fn() zip.pack([(name, [])]))
+      problem(fn() zip.pack([(name, [])])?)
         == "a file in a zip file cannot have the name ${name.debug()}",
     )
   }
 
-  assert(problem(fn() zip.pack([("..a/b..", [])])) == "nothing")
-  assert(problem(fn() zip.pack([("a", []), ("a", [])])) == "`a` is there twice")
+  assert(problem(fn() zip.pack([("..a/b..", [])])?) == "nothing")
+  assert(problem(fn() zip.pack([("a", []), ("a", [])])?) == "`a` is there twice")
 }
 
 test "a name in the letters of old programs" {
@@ -153,37 +153,37 @@ test "a name in the letters of old programs" {
     "1400000000000539a6588316dc8c01000000010000000700000000000000000000008001000000005a81722e",
     "747874504b0506000000000100010035000000260000000000",
   ])
-  assert(names(zip.open(old)) == ["Zür.txt"])
+  assert(names(zip.open(old)?) == ["Zür.txt"])
 }
 
 test "broken zip files" {
-  assert(problem(fn() zip.open([])) == "this is not a zip file: its end is missing")
+  assert(problem(fn() zip.open([])?) == "this is not a zip file: its end is missing")
 
   let whole = usual()
 
   // Without its beginning, no place is right any more.
-  assert(problem(fn() zip.open(whole.skip(60))).starts_with("this is not a zip file: "))
+  assert(problem(fn() zip.open(whole.skip(60))?).starts_with("this is not a zip file: "))
 
   // Another letter in `hello`, which is not packed.
-  let changed = zip.open(usual().set(105, 0))
-  assert(problem(fn() zip.read(changed, "s.txt")) == "`s.txt` is broken: its bytes were changed")
+  let changed = zip.open(usual().set(105, 0))?
+  assert(problem(fn() zip.read(changed, "s.txt")?) == "`s.txt` is broken: its bytes were changed")
 
   // Every byte that is another one gives a failure or the same content, and never a panic.
   for position in 0..whole.len() {
     let other = whole.set(position, 255 - whole[position])
     let _ = problem(fn() {
-      let archive = zip.open(other)
-      for name in names(archive) { let _ = zip.read(archive, name) }
+      let archive = zip.open(other)?
+      for name in names(archive) { let _ = zip.read(archive, name)? }
     })
   }
 }
 
 test "limits" {
-  let archive = zip.open(zip.pack([("a", "0".repeat(1000).to_bytes())]))
+  let archive = zip.open(zip.pack([("a", "0".repeat(1000).to_bytes())])?)?
   assert(
-    problem(fn() zip.read(archive, "a", most: 999))
+    problem(fn() zip.read(archive, "a", most: 999)?)
       == "there are more bytes than the limit of 999 bytes",
   )
-  assert(problem(fn() zip.read(archive, "a", most: 1000)) == "nothing")
-  assert(problem(fn() zip.read(archive, "b")) == "there is no `b` in the zip file")
+  assert(problem(fn() zip.read(archive, "a", most: 1000)?) == "nothing")
+  assert(problem(fn() zip.read(archive, "b")?) == "there is no `b` in the zip file")
 }

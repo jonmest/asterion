@@ -32,5 +32,5 @@ pub fn load() -> Config does Env, Files, Fail[SettingsError] {
     .with_optional_file("orders.toml")
     .with_env("ORDERS")
     .with_args(Env.args())
-    .read()
+    .read()?
 }

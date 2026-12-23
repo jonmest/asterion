@@ -22,7 +22,7 @@ fn main() {
     }
 
     let checked = clock.at(Time.from_unix_millis(0)) {
-      try token.check(cases.text(fields, 1), keys, rules)
+      token.check(cases.text(fields, 1), keys, rules)
     }
 
     match checked {

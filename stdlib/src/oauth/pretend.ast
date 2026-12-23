@@ -93,7 +93,7 @@ pub fn connect[T, E](
     }
   }
 
-  with http.answered(fn(request) without_failure(fn() answer(request)))
+  with http.answered(fn(request) without_failure(fn() answer(request))?)
   with oauth.connect
 
   body()
@@ -119,7 +119,7 @@ pub fn decline(started: Response) -> Request does Http {
 fn returned(started: Response, chosen: (String, String)) -> Request does Http {
   let link = http.header(started, "location").expect("the answer sends nobody to a provider")
   let request = http.request(Get, "${link}&${http.encode_query([chosen])}")
-  let answer = (try http.send(request.without_redirects())).expect("the provider is not reached")
+  let answer = http.send(request.without_redirects()).expect("the provider is not reached")
   let to = http.header(answer, "location").or(http.header(answer, "x-pretend-form"))
 
   let Some(to) = to else {
@@ -127,7 +127,7 @@ fn returned(started: Response, chosen: (String, String)) -> Request does Http {
     return panic("the provider sends nobody back: ${answer.status} ${words}")
   }
 
-  let place = (try url.parse(to)).expect("the address to come back to is wrong")
+  let place = url.parse(to).expect("the address to come back to is wrong")
   let path = "${url.path_text(place)}?${http.encode_query(place.query)}"
 
   let request = if answer.status == 303 {
@@ -143,7 +143,7 @@ fn returned(started: Response, chosen: (String, String)) -> Request does Http {
 }
 
 fn origin_of(link: String) -> String {
-  let place = (try url.parse(link)).expect("the address of the provider is wrong")
+  let place = url.parse(link).expect("the address of the provider is wrong")
   "${place.scheme}://${place.host}"
 }
 
@@ -356,13 +356,13 @@ fn proves(there: Pretend, request: Request, body: Array[(String, String)]) -> Bo
     Signed(key) => {
       let known = [token.checking(key, app.id)]
       let audience = addresses(there).tokens.unwrap_or("")
-      (try token.check(value(body, "client_assertion"), known, token.rules(audience))).is_ok()
+      token.check(value(body, "client_assertion"), known, token.rules(audience)).is_ok()
     }
 
     SignedForTeam(team, key) => {
       let known = [token.checking(key, team)]
       let rules = token.rules(app.provider.issuer)
-      (try token.check(value(body, "client_secret"), known, rules)).is_ok()
+      token.check(value(body, "client_secret"), known, rules).is_ok()
     }
   }
 }
@@ -504,7 +504,7 @@ fn user(there: Pretend, request: Request, is_list: Bool) -> Response does Work {
     )
   }
 
-  let id = match (there.app.provider.person, try f64.parse(person.subject)) {
+  let id = match (there.app.provider.person, f64.parse(person.subject)) {
     (FromGitHub, Ok(number)) => ("id", Json.Number(number))
     _ => ("sub", Json.Text(person.subject))
   }

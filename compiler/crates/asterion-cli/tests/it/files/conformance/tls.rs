@@ -71,17 +71,17 @@ fn kind(problem: HttpProblem) -> String {
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Ok(response) => "${response.status} ${http.text(response).unwrap_or("?")}"
     Err(error) => kind(error.problem)
   }
 }
 
 fn main() -> Unit does Http, Console {
-  print_line(shown(try http.get("https://localhost:GOOD/good")))
-  print_line(shown(try http.get("https://127.0.0.1:GOOD/wrong")))
-  print_line(shown(try http.get("https://localhost:STRANGER/stranger")))
-  print_line(shown(try http.get("https://localhost:EXPIRED/expired")))
-  print_line(shown(try http.get("https://localhost:CLOSER/closer")))
+  print_line(shown(http.get("https://localhost:GOOD/good")))
+  print_line(shown(http.get("https://127.0.0.1:GOOD/wrong")))
+  print_line(shown(http.get("https://localhost:STRANGER/stranger")))
+  print_line(shown(http.get("https://localhost:EXPIRED/expired")))
+  print_line(shown(http.get("https://localhost:CLOSER/closer")))
 }
 "#;
 
@@ -92,7 +92,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
   match result {
     Ok(response) => {
       let many = http.header_values(response, "x-many").debug()
-      "${response.status} ${many} ${(try http.text(response)).unwrap_or("?")}"
+      "${response.status} ${many} ${http.text(response).unwrap_or("?")}"
     }
     Err(error) => error.problem.debug()
   }
@@ -100,22 +100,22 @@ fn shown(result: Result[Response, HttpError]) -> String {
 
 fn main() -> Unit does Http, Console, Fail[HttpError] {
   let base = "https://localhost:BOTH"
-  print_line(shown(try http.get("${base}/a")))
-  print_line(shown(try http.post("${base}/b", "hello")))
+  print_line(shown(http.get("${base}/a")))
+  print_line(shown(http.post("${base}/b", "hello")))
   http.opened(http.request(Get, "${base}/events"), fn(stream) {
     let kinds = http.headers(stream).filter(fn(header) header.name == "content-type")
     print_line("events: ${http.status(stream)} ${kinds.map(fn(header) header.value).debug()}")
-    let first = Http.read(stream, 100)
+    let first = Http.read(stream, 100)?
     print_line("first: ${String.from_bytes(first).unwrap_or("?").trim()}")
-    print_line(shown(try http.get("${base}/release")))
+    print_line(shown(http.get("${base}/release")))
     let mut rest = ""
-    let mut part = Http.read(stream, 100)
+    let mut part = Http.read(stream, 100)?
     while part.len() > 0 {
       rest = "${rest}${String.from_bytes(part).unwrap_or("?")}"
-      part = Http.read(stream, 100)
+      part = Http.read(stream, 100)?
     }
     print_line("rest: ${rest.trim().replace("\n\n", " ")}")
-  })
+  })?
 }
 "#;
 
@@ -125,10 +125,10 @@ const PARTS: &str = r#"import std/http with HttpError, Http, HttpParts
 fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
   let request = http.request(Put, "https://localhost:BOTH/c")
   let response = http.send_stream(request, fn(out) {
-    http.write_text(out, "abcde")
-    http.write_text(out, "fgh")
-  })
-  print_line("${response.status} ${http.text(response)}")
+    http.write_text(out, "abcde")?
+    http.write_text(out, "fgh")?
+  })?
+  print_line("${response.status} ${http.text(response)?}")
 }
 "#;
 
@@ -154,7 +154,7 @@ const ASKING: &str = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Http, Console, Fail[HttpError] {
   for port in [PORTS] {
-    print_line(http.get("https://localhost:${port}/").text())
+    print_line(http.get("https://localhost:${port}/")?.text()?)
   }
 }
 "#;
@@ -311,22 +311,22 @@ fn the_client_agrees_on_keys_that_a_quantum_computer_cannot_find_if_the_server_c
 const NET: &str = r#"import std/net with Connection, Net, NetError
 
 fn answer(address: String) -> String does Net, Fail[NetError] {
-  let connection = Net.connect_tls(address)
-  Net.write(connection, "GET /net HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n".to_bytes())
+  let connection = Net.connect_tls(address)?
+  Net.write(connection, "GET /net HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n".to_bytes())?
   let mut text = ""
-  let mut part = Net.read(connection, 1000)
+  let mut part = Net.read(connection, 1000)?
   while !part.is_empty() {
     text = "${text}${String.from_bytes(part).unwrap_or("?")}"
-    part = Net.read(connection, 1000)
+    part = Net.read(connection, 1000)?
   }
   text
 }
 
 fn main() -> Unit does Net, Console {
-  let answered = try answer("localhost:GOOD")
+  let answered = answer("localhost:GOOD")
   print_line("${answered.unwrap_or("nothing").contains("hello over TLS at /net")}")
   for address in ["127.0.0.1:GOOD", "localhost:STRANGER", "localhost:EXPIRED"] {
-    match try answer(address) {
+    match answer(address) {
       Ok(_) => print_line("the certificate of ${address} was accepted")
       Err(error) => print_line("${error}".contains("certificate").debug())
     }

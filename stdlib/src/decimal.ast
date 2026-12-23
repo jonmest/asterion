@@ -28,12 +28,12 @@ pub fn zero() -> Decimal {
 /// assert((price + price).with_places(2) == "4.70")
 /// ```
 pub fn decimal(text: Array[String], _values: Array[Never]) -> Decimal {
-  (try parse(text.join(""))).expect("a number")
+  parse(text.join("")).expect("a number")
 }
 
 /// A whole number.
 pub fn from(number: i64) -> Decimal {
-  match try parse("${number}") {
+  match parse("${number}") {
     Ok(decimal) => decimal
     Err(_) => zero()
   }
@@ -43,7 +43,7 @@ pub fn from(number: i64) -> Decimal {
 /// numbers.
 pub fn from_f64(number: f64) -> Option[Decimal] {
   if number.is_finite() {
-    (try parse(without_exponent("${number}"))).ok()
+    parse(without_exponent("${number}")).ok()
   } else {
     None
   }

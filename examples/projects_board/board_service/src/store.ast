@@ -98,12 +98,12 @@ pub fn sessions[T, E](
   body: fn() -> T does (SessionStore, E),
 ) -> T does Store, Clock, Fail[String], E {
   let change = fn(next: kept fn(Array[Entry]) -> Array[Entry]) {
-    Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ()))
+    Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ()))?
   }
 
   let change_one = fn(id: String, next: kept fn(Kept) -> Kept) change(fn(all) {
     all.map(fn(one) if one.id == id { { one with record: next(one.record) } } else { one })
-  })
+  })?
 
   handle body() {
     SessionStore.find(id) => {
@@ -113,19 +113,19 @@ pub fn sessions[T, E](
 
     SessionStore.add(id, record) => {
       let now = Clock.now()
-      resume(change(fn(all) all.filter(fn(one) one.record.ends > now).push(Entry { id, record })))
+      resume(change(fn(all) all.filter(fn(one) one.record.ends > now).push(Entry { id, record }))?)
     }
 
-    SessionStore.change(id, value) => resume(change_one(id, fn(record) { record with value }))
+    SessionStore.change(id, value) => resume(change_one(id, fn(record) { record with value })?)
 
     SessionStore.renew(id, used, ends) => {
-      resume(change_one(id, fn(record) { record with used, ends }))
+      resume(change_one(id, fn(record) { record with used, ends })?)
     }
 
-    SessionStore.delete(id) => resume(change(fn(all) all.filter(fn(one) one.id != id)))
+    SessionStore.delete(id) => resume(change(fn(all) all.filter(fn(one) one.id != id))?)
 
     SessionStore.delete_all(person) => {
-      resume(change(fn(all) all.filter(fn(one) one.record.person != person)))
+      resume(change(fn(all) all.filter(fn(one) one.record.person != person))?)
     }
   }
 }
@@ -231,9 +231,9 @@ pub fn holding[T, E](
     Store.now() => resume(Versioned { version, value: stored })
 
     Store.change(next) => resume(
-      try async.alone(changing) {
+      async.alone(changing) {
         let (changed, learned) = next(stored)
-        if changed != stored { save(changed) }
+        if changed != stored { save(changed)? }
 
         let all = changes_between(stored.projects, changed.projects)
         let still = changed.sessions.map(fn(session) session.id)
@@ -269,8 +269,8 @@ pub fn holding[T, E](
 
 /// What the file at `path` holds, or nothing if there is no file yet.
 pub fn read(path: String) -> Stored does Files, Fail[FileError] {
-  match try Files.read_text(path) {
-    Ok(text) => match try json.decode_text(text) {
+  match Files.read_text(path) {
+    Ok(text) => match json.decode_text(text) {
       Ok(stored) => stored
       Err(error) =>
         Fail.raise(FileError { path, tried: "read", problem: Other("not a board: ${error}") })

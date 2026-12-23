@@ -12,7 +12,7 @@ import cases
 fn main() {
   cases.answer_all(fn(fields) {
     let bytes = fn(at: usize) fields[at]
-    let number = fn(at: usize) (try u32.parse(cases.text(fields, at))).expect("a number")
+    let number = fn(at: usize) u32.parse(cases.text(fields, at)).expect("a number")
     let size = fn(at: usize) number(at).to_usize()
 
     match cases.text(fields, 0) {

@@ -36,20 +36,20 @@ fn answer(news: Publisher[Change], request: Request) -> Response does Http, Http
 
 /// Opens the stream, adds two notes, and reads their changes as they come.
 fn read(address: String) -> Array[String] does Http, Async, Fail[CallProblem] {
-  Notes.through(fn(call) remote.send(api(), address, call)) {
+  Notes.through(fn(call) remote.send(api(), address, call)?) {
     let changes = Notes.changes()
     Notes.add("tea")
     Notes.add("cake")
     let mut titles: Array[String] = []
     for _ in 0..2 {
-      match changes.next() {
+      match changes.next()? {
         Some(change) => titles = titles.push(change.title)
         None => titles = titles.push("the end")
       }
     }
     changes.close()
     titles
-  }
+  }?
 }
 
 /// Waits until the service has no subscriber, for at most ten seconds.
@@ -65,14 +65,14 @@ fn left(news: Publisher[Change]) -> usize does Async {
 type Done = | Done
 
 fn main() -> Unit does Async, Console, Http, HttpParts, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  let _ = try async.scope(fn(scope) {
+  let _ = async.scope(fn(scope) {
     let news: Publisher[Change] = scope.publisher()
-    scope.start { let _ = try http.serve(address, [route.all(fn(request) answer(news, request))]) }
+    scope.start { let _ = http.serve(address, [route.all(fn(request) answer(news, request))]) }
     Async.sleep(Duration.millis(50))
-    Console.print_line((try read("http://${address}")).debug())
+    Console.print_line(read("http://${address}").debug())
     Console.print_line("subscribers left: ${left(news)}")
     Fail.raise(Done)
   })

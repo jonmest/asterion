@@ -77,7 +77,7 @@ effect Check {
 }
 
 fn take_first() -> i32 does Check, Fail[String] {
-  Check.take([7, 8]) + Check.take([])
+  Check.take([7, 8])? + Check.take([])?
 }
 
 fn checking[R, E](code: fn() -> R does (Check, E)) -> R does E {
@@ -91,11 +91,11 @@ fn checking[R, E](code: fn() -> R does (Check, E)) -> R does E {
 }
 
 test "an operation with type parameters can fail" {
-  let result: Result[i32, String] = try checking(take_first)
+  let result: Result[i32, String] = checking(take_first)
   assert(result == Err("empty"))
-  let first: Result[i32, String] = try checking(fn() Check.take([7]))
+  let first: Result[i32, String] = checking(fn() Check.take([7])?)
   assert(first == Ok(7))
-  let rejected: Result[Unit, i64] = try checking(fn() Check.reject(12))
+  let rejected: Result[Unit, i64] = checking(fn() Check.reject(12)?)
   assert(rejected == Err(12))
 }
 

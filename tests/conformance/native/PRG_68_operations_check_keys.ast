@@ -42,29 +42,29 @@ fn is_refused[T](result: Result[T, ObjectError]) -> Bool {
 fn refuses(key: String) -> Unit does Objects {
   let upload = Upload { key, id: "1.2" }
   let kind = about("text/plain")
-  assert(is_refused(try Objects.delete(key)))
-  assert(is_refused(try Objects.put(key, [], kind, Always)))
-  assert(is_refused(try Objects.put(key, [], kind, IfAbsent)))
-  assert(is_refused(try Objects.info(key)))
-  assert(is_refused(try Objects.read(key, 0, 10, None)))
-  assert(is_refused(try Objects.copy(key, "a", None)))
-  assert(is_refused(try Objects.copy("a", key, None)))
-  assert(is_refused(try Objects.begin(key, kind)))
-  assert(is_refused(try Objects.add(upload, 1, [])))
-  assert(is_refused(try Objects.parts(upload)))
-  assert(is_refused(try Objects.finish(upload, [], Always)))
-  assert(is_refused(try Objects.cancel(upload)))
+  assert(is_refused(Objects.delete(key)))
+  assert(is_refused(Objects.put(key, [], kind, Always)))
+  assert(is_refused(Objects.put(key, [], kind, IfAbsent)))
+  assert(is_refused(Objects.info(key)))
+  assert(is_refused(Objects.read(key, 0, 10, None)))
+  assert(is_refused(Objects.copy(key, "a", None)))
+  assert(is_refused(Objects.copy("a", key, None)))
+  assert(is_refused(Objects.begin(key, kind)))
+  assert(is_refused(Objects.add(upload, 1, [])))
+  assert(is_refused(Objects.parts(upload)))
+  assert(is_refused(Objects.finish(upload, [], Always)))
+  assert(is_refused(Objects.cancel(upload)))
 
   let minute = Duration.seconds(60)
-  assert(is_refused(try Objects.link(Download { key, save_as: None }, minute)))
-  assert(is_refused(try Objects.link(UploadPart { upload, number: 1, size: None }, minute)))
+  assert(is_refused(Objects.link(Download { key, save_as: None }, minute)))
+  assert(is_refused(Objects.link(UploadPart { upload, number: 1, size: None }, minute)))
 
   let whole: Purpose = UploadWhole { key, about: kind, only: Always, size: None }
-  assert(is_refused(try Objects.link(whole, minute)))
+  assert(is_refused(Objects.link(whole, minute)))
 }
 
 test "removing the object without a name does not remove the bucket" {
-  let asked = sent { let _ = try Objects.delete("") }
+  let asked = sent { let _ = Objects.delete("") }
   assert(asked == [])
 }
 
@@ -77,19 +77,19 @@ test "a server is asked nothing for a key that is none" {
 
 test "a storage in memory refuses the same keys" {
   with memory.keep
-  objects.put("a", [], about("text/plain"))
+  objects.put("a", [], about("text/plain"))?
   for key in ["", "a//b", "/a", "a/../b", ".", "..", "a\nb"] {
     refuses(key)
   }
-  assert(objects.find("a").is_some())
+  assert(objects.find("a")?.is_some())
 }
 
 test "metadata that the functions refuse is refused by the operations" {
   let wrong = { about("text/plain") with metadata: [("A b", "1")] }
   let asked = sent {
-    assert(is_refused(try Objects.put("a", [], wrong, Always)))
-    assert(is_refused(try Objects.begin("a", wrong)))
-    assert(is_refused(try Objects.copy("a", "b", Some(wrong))))
+    assert(is_refused(Objects.put("a", [], wrong, Always)))
+    assert(is_refused(Objects.begin("a", wrong)))
+    assert(is_refused(Objects.copy("a", "b", Some(wrong))))
   }
   assert(asked == [])
 }

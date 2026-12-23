@@ -15,13 +15,13 @@ fn parts(
   let mut seen: Array[(String, Option[String], Option[String], usize)] = []
   http.each_part(request, limits, fn(part, next) {
     let mut size = 0
-    let mut some = next()
+    let mut some = next()?
     while !some.is_empty() {
       size = size + some.len()
-      some = next()
+      some = next()?
     }
     seen = seen.push((part.name, part.file, part.kind, size))
-  })
+  })?
 
   seen
 }
@@ -34,7 +34,7 @@ fn read(
   let read: Result[
     Result[Array[(String, Option[String], Option[String], usize)], HttpError],
     Refusal,
-  ] = http.without_server { try { try parts(request, limits) } }
+  ] = http.without_server { attempt { attempt { parts(request, limits)? }? } }
   match read {
     Ok(Ok(seen)) => Ok(seen)
     Ok(Err(error)) => panic("${error}")
@@ -67,8 +67,10 @@ test "every part comes with its name, its kind, and its content" {
 test "what the program does not read is left out" {
   let names = http.without_server {
     let mut names: Array[String] = []
-    let _: Result[Result[Unit, HttpError], Refusal] = try {
-      try http.each_part(upload(), form.limits(), fn(part, _) names = names.push(part.name))
+    let _: Result[Result[Unit, HttpError], Refusal] = attempt {
+      attempt {
+        http.each_part(upload(), form.limits(), fn(part, _) names = names.push(part.name))?
+      }?
     }
     names
   }
@@ -125,12 +127,12 @@ test "a form that is broken or none is refused, and never stops the program" {
 type Photo = { title: String, is_open: Bool } deriving (Eq, Debug, Decode)
 
 test "the texts of a form with files are read into a record" {
-  let photo: Result[Photo, Refusal] = try upload().read_form()
+  let photo: Result[Photo, Refusal] = upload().read_form()
   assert(photo == Ok(Photo { title: "tea & cake", is_open: false }))
 }
 
 test "a boundary is one that no part has" {
   let (kind, body) = form.whole([form.text("a", "--asterion-1")])
   assert(kind == "multipart/form-data; boundary=asterion-2")
-  assert(form.texts(kind, body) == [("a", "--asterion-1")])
+  assert(form.texts(kind, body)? == [("a", "--asterion-1")])
 }

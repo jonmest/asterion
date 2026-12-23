@@ -11,9 +11,9 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
-      "url" => shown(try url.parse(text))
-      "join" => shown(try joined(cases.text(fields, 2), text))
-      "url again" => shown(try url.parse("${url.parse(text)}"))
+      "url" => shown(url.parse(text))
+      "join" => shown(joined(cases.text(fields, 2), text))
+      "url again" => shown(attempt { url.parse("${url.parse(text)?}")? })
       "query" => Ok(values.written(pairs(http.decode_query(text))))
       "query written" => Ok(http.encode_query(pairs_of(values.read(text))))
       "segment" => Ok(http.decode_segment(text))
@@ -24,7 +24,7 @@ fn main() {
 }
 
 fn joined(base: String, to: String) -> Url does Fail[UrlError] {
-  url.parse(base).join(to)
+  url.parse(base)?.join(to)?
 }
 
 /// The parts of a URL, without `%` codes.

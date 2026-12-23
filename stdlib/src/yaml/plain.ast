@@ -145,7 +145,7 @@ fn number_scalar(text: local String) -> Option[Json] {
 
   if is_integer_text(rest) {
     let signed = if negative { "-${rest}" } else { rest }
-    return match try i64.parse(signed) {
+    return match i64.parse(signed) {
       Ok(value) => Some(integer_json(value))
       Err(_) => None
     }
@@ -156,7 +156,7 @@ fn number_scalar(text: local String) -> Option[Json] {
     if cleaned.starts_with(".") { cleaned = "0${cleaned}" }
     if cleaned.ends_with(".") { cleaned = "${cleaned}0" }
     if negative { cleaned = "-${cleaned}" }
-    return match try f64.parse(cleaned) {
+    return match f64.parse(cleaned) {
       Ok(value) => Some(Number(value))
       Err(_) => None
     }

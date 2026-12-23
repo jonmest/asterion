@@ -692,7 +692,7 @@ pub fn type_name(any: local Any) -> String {
 /// The message inside, or `None` if it is one of another type. Fails if its bytes are broken.
 pub fn unpacked[T: proto.Message](any: local Any) -> Option[T] does Fail[proto.ProtoError] {
   if type_name(any) == T.full_name() {
-    Some(proto.decode(any.value))
+    Some(proto.decode(any.value)?)
   } else {
     None
   }

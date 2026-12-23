@@ -73,13 +73,13 @@ fn flow_is_complete(text: local String) -> Bool {
 
 pub(pkg) fn parse_flow(text: local String, line: usize) -> Json does Cursor, Fail[DecodeError] {
   let characters = text.chars()
-  let (value, end) = flow_value(characters, 0, line, 0)
+  let (value, end) = flow_value(characters, 0, line, 0)?
   let rest = String.from_chars(characters.skip(end)).trim()
   if !rest.is_empty() && !rest.starts_with("#") {
     fail(line, end + 1, "there is more text after a flow value")
   }
   let _ = Cursor.take(1)
-  check_budget(line)
+  check_budget(line)?
   value
 }
 
@@ -109,7 +109,7 @@ fn flow_value(
 
       let mut more = true
       while more {
-        let (item, end) = flow_value(characters, position, line, depth + 1)
+        let (item, end) = flow_value(characters, position, line, depth + 1)?
         items = items.push(item)
         position = skip_flow_space(characters, end)
 
@@ -139,7 +139,7 @@ fn flow_value(
       let mut more = true
       while more {
         let key_position = position
-        let key_value = flow_key(characters, position, line)
+        let key_value = flow_key(characters, position, line)?
         let key = key_value.0
         position = skip_flow_space(characters, key_value.1)
 
@@ -153,10 +153,10 @@ fn flow_value(
           && (characters[position] == ',' || characters[position] == '}') {
           (Json.Null, position)
         } else {
-          flow_value(characters, position, line, depth + 1)
+          flow_value(characters, position, line, depth + 1)?
         }
 
-        state = add_pair(state, key, value, line, key_position + 1)
+        state = add_pair(state, key, value, line, key_position + 1)?
         position = skip_flow_space(characters, end)
 
         if position < characters.len() && characters[position] == ',' {
@@ -176,7 +176,7 @@ fn flow_value(
 
     '"' | '\'' => {
       let start = String.from_chars(characters.skip(position))
-      match parse_quoted(start, line, position + 1) {
+      match parse_quoted(start, line, position + 1)? {
         Some((value, end)) => (Text(value), position + end)
         None => fail(line, position + 1, "the text is not closed on this line")
       }
@@ -186,8 +186,8 @@ fn flow_value(
 
     '*' => {
       let rest = String.from_chars(characters.skip(position))
-      let name = alias_name(rest, line)
-      let value = resolve_alias(name, line)
+      let name = alias_name(rest, line)?
+      let value = resolve_alias(name, line)?
       let mut end = position + 1 + name.chars().len()
       while end < characters.len() && (characters[end] == ' ' || characters[end] == '\t') {
         end += 1
@@ -197,7 +197,7 @@ fn flow_value(
 
     '&' => {
       let rest = String.from_chars(characters.skip(position))
-      let (name, _after) = anchor_name(rest, line)
+      let (name, _after) = anchor_name(rest, line)?
       let after_chars = rest.chars()
       let mut gap = 1 + name.chars().len()
 
@@ -208,7 +208,7 @@ fn flow_value(
       let (value, end) = if gap >= after_chars.len() {
         fail(line, position + 1, "an anchor in a flow value needs a value")
       } else {
-        flow_value(characters, position + gap, line, depth + 1)
+        flow_value(characters, position + gap, line, depth + 1)?
       }
 
       Cursor.remember(name, value)
@@ -249,7 +249,7 @@ fn flow_key(
   let character = characters[position]
   if character == '"' || character == '\'' {
     let start = String.from_chars(characters.skip(position))
-    match parse_quoted(start, line, position + 1) {
+    match parse_quoted(start, line, position + 1)? {
       Some((value, end)) => (value, position + end)
       None => fail(line, position + 1, "the name is not closed")
     }

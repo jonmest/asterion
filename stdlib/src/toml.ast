@@ -22,8 +22,8 @@ type Node =
 pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let normalized = text.replace("\r\n", "\n")
   let characters = normalized.chars()
-  check_controls(characters)
-  let root = document(characters)
+  check_controls(characters)?
+  let root = document(characters)?
   to_json(root)
 }
 
@@ -43,7 +43,7 @@ fn check_controls(characters: local Array[Char]) -> Unit does Fail[DecodeError] 
 /// Reads a value of a type from TOML text through `Decode`.
 /// also: deserialize, unmarshal
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
-  T.decode(parse(text))
+  T.decode(parse(text)?)?
 }
 
 /// Writes a JSON value as TOML text. The value at the top has to be an object.
@@ -75,7 +75,7 @@ fn kind_of(json: local Json) -> String {
   }
 }
 
-fn fail[T](text: local Array[Char], at: usize, problem: String) -> T does Fail[DecodeError] {
+fn fail(text: local Array[Char], at: usize, problem: String) -> Never does Fail[DecodeError] {
   let mut line: usize = 1
   let mut column: usize = 1
   let mut position = 0
@@ -170,7 +170,7 @@ fn document(text: local Array[Char]) -> Node does Fail[DecodeError] {
     if text[at] == '[' {
       let is_array = at + 1 < text.len() && text[at + 1] == '['
       let start = if is_array { at + 2 } else { at + 1 }
-      let (path, after) = key_path(text, skip_space(text, start))
+      let (path, after) = key_path(text, skip_space(text, start))?
       let mut after = skip_space(text, after)
 
       if is_array {
@@ -195,19 +195,19 @@ fn document(text: local Array[Char]) -> Node does Fail[DecodeError] {
         fail(text, end, "expected the end of the line after the table")
       }
 
-      root = set_header(root, path, is_array, text, at)
+      root = set_header(root, path, is_array, text, at)?
       current = path
       at = skip_blank(text, line_end)
     } else {
       let key_at = at
-      let (keys, after_key) = key_path(text, at)
+      let (keys, after_key) = key_path(text, at)?
       let after_space = skip_space(text, after_key)
 
       if !(after_space < text.len() && text[after_space] == '=') {
         fail(text, after_space, "expected `=` after the name of a setting")
       }
 
-      let (value, end) = value(text, skip_space(text, after_space + 1), 0)
+      let (value, end) = value(text, skip_space(text, after_space + 1), 0)?
       let end = skip_space(text, end)
 
       if end < text.len() && !is_newline(text[end]) && text[end] != '#' {
@@ -219,7 +219,7 @@ fn document(text: local Array[Char]) -> Node does Fail[DecodeError] {
         fail(text, end, "expected the end of the line after the value")
       }
 
-      root = assign_current(root, current, keys, value, text, key_at)
+      root = assign_current(root, current, keys, value, text, key_at)?
       at = skip_blank(text, line_end)
     }
   }
@@ -233,7 +233,7 @@ fn key_path(text: local Array[Char], at: usize) -> (Array[String], usize) does F
   let mut more = true
 
   while more {
-    let (key, after) = key_part(text, at)
+    let (key, after) = key_part(text, at)?
     keys = keys.push(key)
     let space = skip_space(text, after)
     if space < text.len() && text[space] == '.' {
@@ -253,12 +253,12 @@ fn key_part(text: local Array[Char], at: usize) -> (String, usize) does Fail[Dec
     if at + 2 < text.len() && text[at + 1] == '"' && text[at + 2] == '"' {
       fail(text, at, "a name cannot be a text of several lines")
     }
-    string_part(text, at + 1, false, false)
+    string_part(text, at + 1, false, false)?
   } else if text[at] == '\'' {
     if at + 2 < text.len() && text[at + 1] == '\'' && text[at + 2] == '\'' {
       fail(text, at, "a name cannot be a text of several lines")
     }
-    string_part(text, at + 1, true, false)
+    string_part(text, at + 1, true, false)?
   } else {
     let mut end = at
     while end < text.len() && is_bare_key(text[end]) { end += 1 }
@@ -355,7 +355,7 @@ fn set_header(
                 if inner_kind == Inline {
                   fail(text, at, "the table `${name}` is an inline table")
                 } else {
-                  set_header(child, rest, is_array, text, at)
+                  set_header(child, rest, is_array, text, at)?
                 }
               }
 
@@ -365,7 +365,7 @@ fn set_header(
                 }
                 let position = items.len() - 1
                 let last = items[position]
-                let updated = set_header(last, rest, is_array, text, at)
+                let updated = set_header(last, rest, is_array, text, at)?
                 ArrayTables(items.set(position, updated))
               }
 
@@ -376,7 +376,7 @@ fn set_header(
           }
 
           None => {
-            let created = set_header(Table([], Implicit), rest, is_array, text, at)
+            let created = set_header(Table([], Implicit), rest, is_array, text, at)?
             Table(fields.push((name, created)), kind)
           }
         }
@@ -396,7 +396,7 @@ fn assign_current(
   at: usize,
 ) -> Node does Fail[DecodeError] {
   if current.len() == 0 {
-    return assign_fields(node, keys, value, text, at)
+    return assign_fields(node, keys, value, text, at)?
   }
 
   let name = current[0]
@@ -407,10 +407,10 @@ fn assign_current(
       Some(position) => {
         let (_, child) = fields[position]
         let updated = match child {
-          Table(_, _) => assign_current(child, rest, keys, value, text, at)
+          Table(_, _) => assign_current(child, rest, keys, value, text, at)?
           ArrayTables(items) if items.len() > 0 => {
             let last = items.len() - 1
-            let updated = assign_current(items[last], rest, keys, value, text, at)
+            let updated = assign_current(items[last], rest, keys, value, text, at)?
             ArrayTables(items.set(last, updated))
           }
           ArrayTables(_) => fail(text, at, "the array of tables `${name}` has no table")
@@ -454,7 +454,7 @@ fn assign_fields(
             let (_, child) = fields[position]
             match child {
               Table(_, inner_kind) if inner_kind == Dotted || inner_kind == Implicit => {
-                let updated = assign_fields(child, rest, value, text, at)
+                let updated = assign_fields(child, rest, value, text, at)?
                 Table(fields.set(position, (name, updated)), kind)
               }
               Table(_, _) => fail(text, at, "the table `${name}` is already defined")
@@ -464,7 +464,7 @@ fn assign_fields(
           }
 
           None => {
-            let created = assign_fields(Table([], Dotted), rest, value, text, at)
+            let created = assign_fields(Table([], Dotted), rest, value, text, at)?
             Table(fields.push((name, created)), kind)
           }
         }
@@ -485,29 +485,29 @@ fn value(text: local Array[Char], at: usize, depth: usize) -> (Node, usize) does
   match character {
     '"' => {
       if at + 2 < text.len() && text[at + 1] == '"' && text[at + 2] == '"' {
-        let (string, end) = multiline_basic(text, at + 3)
+        let (string, end) = multiline_basic(text, at + 3)?
         (Scalar(Text(string)), end)
       } else {
-        let (string, end) = string_part(text, at + 1, false, false)
+        let (string, end) = string_part(text, at + 1, false, false)?
         (Scalar(Text(string)), end)
       }
     }
 
     '\'' => {
       if at + 2 < text.len() && text[at + 1] == '\'' && text[at + 2] == '\'' {
-        let (string, end) = multiline_literal(text, at + 3)
+        let (string, end) = multiline_literal(text, at + 3)?
         (Scalar(Text(string)), end)
       } else {
-        let (string, end) = string_part(text, at + 1, true, false)
+        let (string, end) = string_part(text, at + 1, true, false)?
         (Scalar(Text(string)), end)
       }
     }
 
-    '[' => array_value(text, at + 1, depth)
-    '{' => inline_table(text, at + 1, depth)
-    't' => (Scalar(Boolean(true)), word(text, at, "true"))
-    'f' => (Scalar(Boolean(false)), word(text, at, "false"))
-    _ => scalar(text, at)
+    '[' => array_value(text, at + 1, depth)?
+    '{' => inline_table(text, at + 1, depth)?
+    't' => (Scalar(Boolean(true)), word(text, at, "true")?)
+    'f' => (Scalar(Boolean(false)), word(text, at, "false")?)
+    _ => scalar(text, at)?
   }
 }
 
@@ -562,7 +562,7 @@ fn string_part(
     }
 
     if character == '\\' && !literal {
-      let (piece, end) = escape(text, position + 1)
+      let (piece, end) = escape(text, position + 1)?
       let extra = piece.chars()
       let mut index = 0
       while index < extra.len() {
@@ -585,22 +585,22 @@ fn string_part(
 fn escape(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
   if at >= text.len() { fail(text, at, "a text ends after `\\`") }
   match text[at] {
-    'b' => (character(8), at + 1)
-    't' => (character(9), at + 1)
-    'n' => (character(10), at + 1)
-    'f' => (character(12), at + 1)
-    'r' => (character(13), at + 1)
+    'b' => (character(8)?, at + 1)
+    't' => (character(9)?, at + 1)
+    'n' => (character(10)?, at + 1)
+    'f' => (character(12)?, at + 1)
+    'r' => (character(13)?, at + 1)
     '"' => ("\"", at + 1)
     '\\' => ("\\", at + 1)
 
     'u' => {
-      let (code, end) = hex_digits(text, at + 1, 4)
-      (character(code), end)
+      let (code, end) = hex_digits(text, at + 1, 4)?
+      (character(code)?, end)
     }
 
     'U' => {
-      let (code, end) = hex_digits(text, at + 1, 8)
-      (character(code), end)
+      let (code, end) = hex_digits(text, at + 1, 8)?
+      (character(code)?, end)
     }
 
     _ => fail(text, at, "this is not an escape in TOML")
@@ -712,7 +712,7 @@ fn multiline_basic(text: local Array[Char], at: usize) -> (String, usize) does F
           fail(text, next, "a backslash needs a line end to join two lines")
         }
       } else {
-        let (piece, end) = escape(text, next)
+        let (piece, end) = escape(text, next)?
         let extra = piece.chars()
         let mut index = 0
         while index < extra.len() {
@@ -790,8 +790,8 @@ fn array_value(
 
   let mut more = true
   while more {
-    let (item, end) = value(text, at, depth + 1)
-    items = items.push(node_value(item, text, at))
+    let (item, end) = value(text, at, depth + 1)?
+    items = items.push(node_value(item, text, at)?)
     at = skip_blank(text, end)
 
     if at < text.len() && text[at] == ',' {
@@ -835,15 +835,15 @@ fn inline_table(
     }
 
     let key_at = at
-    let (keys, after) = key_path(text, at)
+    let (keys, after) = key_path(text, at)?
     let after = skip_space(text, after)
 
     if !(after < text.len() && text[after] == '=') {
       fail(text, after, "expected `=` after the name of a setting")
     }
 
-    let (item, end) = value(text, skip_space(text, after + 1), depth + 1)
-    table = assign_fields(table, keys, item, text, key_at)
+    let (item, end) = value(text, skip_space(text, after + 1), depth + 1)?
+    table = assign_fields(table, keys, item, text, key_at)?
     at = skip_space(text, end)
 
     if at < text.len() && text[at] == ',' {
@@ -863,14 +863,14 @@ fn inline_table(
 
 fn scalar(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeError] {
   if looks_like_date(text, at) {
-    let (written, end) = date_time(text, at)
+    let (written, end) = date_time(text, at)?
     return (Scalar(Text(written)), end)
   }
   if looks_like_time(text, at) {
-    let (written, end) = local_time(text, at)
+    let (written, end) = local_time(text, at)?
     return (Scalar(Text(written)), end)
   }
-  number(text, at)
+  number(text, at)?
 }
 
 fn digit_count(text: local Array[Char], at: usize) -> usize {
@@ -907,7 +907,7 @@ fn date_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[De
 
   let written = String.from_chars(text.slice(at, end))
   let trimmed = written.trim_end()
-  check_date_time(text, at, trimmed)
+  check_date_time(text, at, trimmed)?
   (trimmed, at + trimmed.chars().len())
 }
 
@@ -920,12 +920,12 @@ fn check_date_time(
   if characters.len() < 10 {
     fail(text, at, "this is not a date or a time")
   }
-  check_date(text, at, characters)
+  check_date(text, at, characters)?
   if characters.len() == 10 { return () }
   if characters[10] != 'T' && characters[10] != 't' && characters[10] != ' ' {
     fail(text, at, "this is not a date or a time")
   }
-  check_time_part(text, at, characters, 11, true)
+  check_time_part(text, at, characters, 11, true)?
 }
 
 fn check_date(
@@ -937,9 +937,9 @@ fn check_date(
     fail(text, at, "this is not a date")
   }
 
-  let year = digits_value(text, at, characters, 0, 4)
-  let month = digits_value(text, at, characters, 5, 2)
-  let day = digits_value(text, at, characters, 8, 2)
+  let year = digits_value(text, at, characters, 0, 4)?
+  let month = digits_value(text, at, characters, 5, 2)?
+  let day = digits_value(text, at, characters, 8, 2)?
 
   if year < 0 || month < 1 || month > 12 {
     fail(text, at, "the month is not from 1 to 12")
@@ -1010,9 +1010,9 @@ fn check_time_part(
     fail(text, at, "this is not a time")
   }
 
-  let hour = digits_value(text, at, characters, start, 2)
-  let minute = digits_value(text, at, characters, start + 3, 2)
-  let second = digits_value(text, at, characters, start + 6, 2)
+  let hour = digits_value(text, at, characters, start, 2)?
+  let minute = digits_value(text, at, characters, start + 3, 2)?
+  let second = digits_value(text, at, characters, start + 6, 2)?
 
   if hour > 23 || minute > 59 || second > 60 {
     fail(text, at, "this is not a time")
@@ -1047,8 +1047,8 @@ fn check_time_part(
     if characters[position + 3] != ':' {
       fail(text, at, "the offset of a time is not `+HH:MM`")
     }
-    let hour = digits_value(text, at, characters, position + 1, 2)
-    let minute = digits_value(text, at, characters, position + 4, 2)
+    let hour = digits_value(text, at, characters, position + 1, 2)?
+    let minute = digits_value(text, at, characters, position + 4, 2)?
     if hour > 23 || minute > 59 {
       fail(text, at, "the offset of a time is out of range")
     }
@@ -1064,7 +1064,7 @@ fn local_time(text: local Array[Char], at: usize) -> (String, usize) does Fail[D
     end += 1
   }
   let written = String.from_chars(text.slice(at, end))
-  check_time_part(text, at, written.chars(), 0, false)
+  check_time_part(text, at, written.chars(), 0, false)?
   (written, end)
 }
 
@@ -1113,12 +1113,12 @@ fn number(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeE
       2
     }
 
-    let value = digits_in_base(text, at, unsigned, radix)
+    let value = digits_in_base(text, at, unsigned, radix)?
     return (Scalar(integer_json(value)), end)
   }
 
   if unsigned.contains(".") || unsigned.contains("e") || unsigned.contains("E") {
-    check_float_syntax(text, at, written)
+    check_float_syntax(text, at, written)?
 
     let cleaned = written.replace("_", "")
     let cleaned = if cleaned.starts_with("+") {
@@ -1127,15 +1127,15 @@ fn number(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeE
       cleaned
     }
 
-    match try f64.parse(cleaned) {
+    match f64.parse(cleaned) {
       Ok(value) => (Scalar(Number(value)), end)
       Err(_) => fail(text, at, "this is not a number")
     }
   } else {
-    check_decimal_syntax(text, at, unsigned)
+    check_decimal_syntax(text, at, unsigned)?
     let cleaned = unsigned.replace("_", "")
     let digits = if text[at] == '-' { "-${cleaned}" } else { cleaned }
-    match try i64.parse(digits) {
+    match i64.parse(digits) {
       Ok(value) => (Scalar(integer_json(value)), end)
       Err(_) => fail(text, at, "the whole number does not fit an `i64`")
     }
@@ -1236,7 +1236,7 @@ fn check_float_syntax(
     fail(text, at, "a number has no `0` in front")
   }
 
-  check_underscores(text, at, written, integer_start, position)
+  check_underscores(text, at, written, integer_start, position)?
   if position < characters.len() && characters[position] == '.' {
     has_dot = true
     position += 1
@@ -1251,7 +1251,7 @@ fn check_float_syntax(
     }
 
     if count == 0 { fail(text, at, "a number has digits after its `.`") }
-    check_underscores(text, at, written, fraction_start, position)
+    check_underscores(text, at, written, fraction_start, position)?
   }
 
   if position < characters.len() && (characters[position] == 'e' || characters[position] == 'E') {
@@ -1272,7 +1272,7 @@ fn check_float_syntax(
     }
 
     if count == 0 { fail(text, at, "an exponent needs digits") }
-    check_underscores(text, at, written, exp_start, position)
+    check_underscores(text, at, written, exp_start, position)?
   }
 
   if position != characters.len() || !(has_dot || has_exp) {

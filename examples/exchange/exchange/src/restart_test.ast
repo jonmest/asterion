@@ -6,7 +6,7 @@ import scenarios
 import sim
 
 fn symbol_ok(text: String) -> Symbol {
-  match try symbol(text) {
+  match symbol(text) {
     Ok(value) => value
     Err(_) => panic("the test symbol `${text}` is not valid")
   }

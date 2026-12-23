@@ -54,7 +54,7 @@ pub fn to_hex(value: u64) -> String { hex(value) }
 /// text, not even `0x`.
 /// also: from_hex, from_str_radix
 pub fn parse_hex(text: local String) -> u64 does Fail[ParseError] {
-  number.parse_hex(text)
+  number.parse_hex(text)?
 }
 
 pub fn round_to_f64(value: u64) -> f64 { convert_u64_to_f64(value) }

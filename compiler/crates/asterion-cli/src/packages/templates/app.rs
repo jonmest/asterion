@@ -38,8 +38,8 @@ pub fn checked(text: String) -> String does Fail[String] {
 }
 
 test "a task needs a title" {
-  assert((try checked(" Buy tea ")) == Ok("Buy tea"))
-  assert((try checked(" ")) == Err("Write what there is to do."))
+  assert(checked(" Buy tea ") == Ok("Buy tea"))
+  assert(checked(" ") == Err("Write what there is to do."))
 }
 "#;
 
@@ -111,7 +111,7 @@ test "Enter adds a task, and a task without a title says why" {
   }) {
     Tasks.all() => resume(titles)
     Tasks.add(text) => {
-      let checked = try PACKAGE_NAME_api.checked(text)
+      let checked = PACKAGE_NAME_api.checked(text)
       if let Ok(title) = checked { titles = titles.push(title) }
       resume(checked.map(fn(_) ()))
     }
@@ -158,7 +158,7 @@ fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
   handle body() {
     Tasks.all() => resume(titles)
     Tasks.add(text) => {
-      let checked = try PACKAGE_NAME_api.checked(text)
+      let checked = PACKAGE_NAME_api.checked(text)
       if let Ok(title) = checked { titles = titles.push(title) }
       resume(checked.map(fn(_) ()))
     }
@@ -166,18 +166,18 @@ fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("PACKAGE_UPPER_FILES")
+  let folder = Env.var("PACKAGE_UPPER_FILES")?
   with in_memory
-  http.serve(Env.var("PACKAGE_UPPER_ADDRESS"), [
+  http.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
     remote.route(PACKAGE_NAME_api.api(), Tasks.serve),
     route.files("/", folder),
-  ])
+  ])?
 }
 
 test "a task that was added is in the list" {
   let titles = in_memory {
-    let _ = try Tasks.add(" Buy tea ")
-    let _ = try Tasks.add("")
+    let _ = Tasks.add(" Buy tea ")
+    let _ = Tasks.add("")
     Tasks.all()
   }
   assert(titles == ["Buy tea"])

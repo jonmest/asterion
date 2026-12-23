@@ -6,7 +6,7 @@ import std/http/route
 import std/http/socket
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
@@ -14,9 +14,9 @@ fn main() {
   let settings = { socket.settings() with most: 100000 }
   http.serve(address, [route.get("/", fn(request) {
     socket.accept(request, settings, fn(connection) {
-      while let Some(message) = connection.next() {
-        connection.send(message)
+      while let Some(message) = connection.next()? {
+        connection.send(message)?
       }
-    })
-  })])
+    })?
+  })])?
 }

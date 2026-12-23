@@ -35,10 +35,10 @@ fn through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.list(query) => resume(remote.value(send(List { query })))
-    Notes.add(title) => resume(remote.outcome(send(Add { title })))
-    Notes.rename(id, title) => resume(remote.outcome(send(Rename { id, title })))
-    Notes.count() => resume(remote.value(send(Count)))
+    Notes.list(query) => resume(remote.value(send(List { query })?)?)
+    Notes.add(title) => resume(remote.outcome(send(Add { title })?)?)
+    Notes.rename(id, title) => resume(remote.outcome(send(Rename { id, title })?)?)
+    Notes.count() => resume(remote.value(send(Count)?)?)
   }
 }
 
@@ -46,8 +46,8 @@ fn through[T, E](
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
     List { query } => remote.reply(Notes.list(query))
-    Add { title } => remote.reply_failing(fn() Notes.add(title))
-    Rename { id, title } => remote.reply_failing(fn() Notes.rename(id, title))
+    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
+    Rename { id, title } => remote.reply_failing(fn() Notes.rename(id, title)?)
     Count => remote.reply(Notes.count())
   }
 }
@@ -79,15 +79,15 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 
 /// Code of the caller, which knows only the effect.
 fn work() -> (Array[String], Result[i32, NoteProblem], Result[Unit, NoteProblem]) does Notes {
-  let _ = try Notes.add("tea")
-  let _ = try Notes.add("toast")
-  let missing = try Notes.add("")
-  let renamed = try Notes.rename(7, "cake")
+  let _ = Notes.add("tea")
+  let _ = Notes.add("toast")
+  let missing = Notes.add("")
+  let renamed = Notes.rename(7, "cake")
   (Notes.list("t"), missing, renamed)
 }
 
 test "the caller's code runs against the service's handler, through calls" {
-  let result = in_memory { try through(fn(call) serve(call), work) }
+  let result = in_memory { through(fn(call) serve(call), work) }
   assert(result == Ok((["tea", "toast"], Err(NoTitle), Err(NoNote { id: 7 }))))
 }
 
@@ -98,7 +98,7 @@ test "without the handler of calls, the same code runs against the service's han
 test "each operation becomes the call with its name and its arguments" {
   let mut sent: Array[NotesCall] = []
   let _ = in_memory {
-    try through(
+    through(
       fn(call) {
         sent = sent.push(call)
         serve(call)
@@ -117,7 +117,7 @@ test "each operation becomes the call with its name and its arguments" {
 }
 
 test "a problem on the way ends the code that made the call, and the failure of an operation does not" {
-  let down: Result[usize, CallProblem] = try through(
+  let down: Result[usize, CallProblem] = through(
     fn(_) Fail.raise(CallProblem.Unreachable("down")),
   ) {
     Notes.count()
@@ -125,8 +125,8 @@ test "a problem on the way ends the code that made the call, and the failure of 
   assert(down == Err(Unreachable("down")))
 
   let refused = in_memory {
-    try through(fn(call) serve(call)) {
-      let first = try Notes.add("")
+    through(fn(call) serve(call)) {
+      let first = Notes.add("")
       (first, Notes.count())
     }
   }
@@ -137,12 +137,12 @@ test "a problem on the way ends the code that made the call, and the failure of 
 fn refuse() -> usize does Fail[NoteProblem] { Fail.raise(NoTitle) }
 
 test "an answer that does not fit the operation is unreadable" {
-  let wrong: Result[usize, CallProblem] = try through(fn(_) remote.reply("many")) {
+  let wrong: Result[usize, CallProblem] = through(fn(_) remote.reply("many")) {
     Notes.count()
   }
   assert(wrong.is_err())
 
-  let refusal = try through(fn(_) remote.reply_failing(refuse)) {
+  let refusal = through(fn(_) remote.reply_failing(refuse)) {
     Notes.count()
   }
   assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))

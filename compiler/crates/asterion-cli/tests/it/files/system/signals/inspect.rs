@@ -270,11 +270,11 @@ fn spin(start: i64) -> i64 {
 
 fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[FileError] {
   let all = many(200000)
-  files.save_bytes("memory.pb.gz", Inspect.memory())
+  files.save_bytes("memory.pb.gz", Inspect.memory())?
   async.scope(fn(scope) {
-    let profile = scope.spawn(fn() Inspect.processor(Duration.millis(600)))
+    let profile = scope.spawn(fn() Inspect.processor(Duration.millis(600))?)
     Async.sleep(Duration.millis(100))
-    match try Inspect.processor(Duration.millis(1)) {
+    match Inspect.processor(Duration.millis(1)) {
       Ok(_) => print_line("two at once")
       Err(error) => print_line("${error}")
     }
@@ -284,9 +284,9 @@ fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[
       async.check()
     }
     print_line("${sum > 0} ${all.len()}")
-    files.save_bytes("processor.pb.gz", profile.wait())
-  })
-  let after = Inspect.processor(Duration.millis(1))
+    files.save_bytes("processor.pb.gz", profile.wait())?
+  })?
+  let after = Inspect.processor(Duration.millis(1))?
   print_line("${after.len() > 0}")
 }
 "#;
@@ -379,9 +379,9 @@ fn main() -> Unit does Async, Inspect, Console, Fail[InspectError] {
         }
       }
     }
-    for _ in 0..30 { let _ = Inspect.processor(Duration.millis(40)) }
+    for _ in 0..30 { let _ = Inspect.processor(Duration.millis(40))? }
     print_line("done")
-  })
+  })?
 }
 "#;
 

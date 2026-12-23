@@ -99,39 +99,39 @@ const FOLDERS: &str = "import std/files with FileError, Files
 import std/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  let all = Files.walk(\"tree\").to_array().map(fn(entry) \"${entry.path} ${entry.kind.debug()}\")
+  let all = Files.walk(\"tree\")?.to_array()?.map(fn(entry) \"${entry.path} ${entry.kind.debug()}\")
   print_line(all.join(\"\\n\"))
-  print_line((try Files.entries(\"tree/a.txt\")).debug())
-  print_line((try Files.walk(\"missing\")).map(fn(_) ()).debug())
+  print_line(Files.entries(\"tree/a.txt\").debug())
+  print_line(Files.walk(\"missing\").map(fn(_) ()).debug())
 
-  files.append_text(\"log\", \"one\\n\")
-  files.append_text(\"log\", \"two\\n\")
-  files.copy(\"log\", \"copy\")
-  files.copy(\"copy\", \"copy\")
-  print(files.read_text(\"copy\"))
-  Files.set_permissions(\"copy\", 0o640)
-  assert(Files.info(\"copy\").permissions == 0o640)
-  print_line((try Files.set_permissions(\"copy\", 0o1777)).debug())
+  files.append_text(\"log\", \"one\\n\")?
+  files.append_text(\"log\", \"two\\n\")?
+  files.copy(\"log\", \"copy\")?
+  files.copy(\"copy\", \"copy\")?
+  print(files.read_text(\"copy\")?)
+  Files.set_permissions(\"copy\", 0o640)?
+  assert(Files.info(\"copy\")?.permissions == 0o640)
+  print_line(Files.set_permissions(\"copy\", 0o1777).debug())
 
   let gone = files.temporary_folder(fn(folder) {
-    assert(Files.info(folder).permissions == 0o700)
-    Files.create_folder(paths.join(folder, \"a/b\"))
-    files.save_text(paths.join(folder, \"a/b/c.txt\"), \"c\")
+    assert(Files.info(folder)?.permissions == 0o700)
+    Files.create_folder(paths.join(folder, \"a/b\"))?
+    files.save_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
     folder
-  })
-  print_line((try Files.info(gone)).is_err().debug())
-  let failed: Result[Never, String] = try files.temporary_file(fn(file) {
-    assert(files.read_text(file).is_empty())
+  })?
+  print_line(Files.info(gone).is_err().debug())
+  let failed: Result[Never, String] = attempt { files.temporary_file(fn(file) {
+    assert(files.read_text(file)?.is_empty())
     Fail.raise(file)
-  })
+  })? }?
   match failed {
-    Err(file) => print_line((try Files.info(file)).is_err().debug())
+    Err(file) => print_line(Files.info(file).is_err().debug())
   }
 
-  Files.remove_all(\"tree\")
-  Files.remove_all(\"tree\")
-  print_line(Files.list(\".\").debug())
-  print_line(files.read_text(\"outside/kept.txt\"))
+  Files.remove_all(\"tree\")?
+  Files.remove_all(\"tree\")?
+  print_line(Files.list(\".\")?.debug())
+  print_line(files.read_text(\"outside/kept.txt\")?)
 }
 ";
 

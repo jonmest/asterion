@@ -7,7 +7,7 @@ fn cleaning_up[T, E: NoFail, X](
   body: fn() -> T does (Fail[X], E),
 ) -> T does Fail[X], E {
   defer close()
-  body()
+  body()?
 }
 
 // The steps in the order in which they happen, as the digits of a number.
@@ -24,7 +24,7 @@ fn order(code: fn() -> Unit does Log) -> i32 {
 
 test "cleanup with effects" {
   let steps = order(fn() {
-    let result: Result[i32, String] = try cleaning_up(fn() Log.write(2), fn() {
+    let result: Result[i32, String] = cleaning_up(fn() Log.write(2), fn() {
       Log.write(1)
       3
     })
@@ -39,7 +39,7 @@ test "cleanup with effects" {
 
 test "cleanup after a failure" {
   let steps = order(fn() {
-    let result: Result[i32, i32] = try cleaning_up(fn() Log.write(2), fn() {
+    let result: Result[i32, i32] = cleaning_up(fn() Log.write(2), fn() {
       Log.write(1)
       Fail.raise(3)
     })

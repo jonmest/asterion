@@ -28,7 +28,7 @@ fn sign_up(
   let is_new = Store.change(fn(stored) match store.with_account(stored, account) {
     Some(changed) => (changed, true)
     None => (stored, false)
-  })
+  })?
   if !is_new { Fail.raise(AccountProblem.NameTaken) }
   Session.start(name, ())
 }
@@ -47,16 +47,16 @@ fn sign_in(
 
   // An unknown name, which has `None`, takes as long as a wrong password.
   if !password.matches(secret, stored) {
-    Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))
+    Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))?
     Fail.raise(AccountProblem.WrongPassword)
   }
 
-  Store.change(fn(stored) (store.successful_try(stored, name), ()))
+  Store.change(fn(stored) (store.successful_try(stored, name), ()))?
 
   // A hash with less work than new ones have is made again while the password is there.
   if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
     let renewed = password.hash(secret)
-    Store.change(fn(stored) (store.with_new_hash(stored, name, renewed), ()))
+    Store.change(fn(stored) (store.with_new_hash(stored, name, renewed), ()))?
   }
 
   Session.start(name, ())
@@ -69,8 +69,10 @@ fn serving[T, E](
   handle body() {
     Board.me() => resume(Session.current().map(fn(found) found.person))
     Board.provider() => resume(Provider.name())
-    Board.sign_up(name, password) => resume(try sign_up("${name}", board_api.secret(password)))
-    Board.sign_in(name, password) => resume(try sign_in("${name}", board_api.secret(password)))
+    Board.sign_up(name, password) =>
+      resume(attempt { sign_up("${name}", board_api.secret(password))? }?)
+    Board.sign_in(name, password) =>
+      resume(attempt { sign_in("${name}", board_api.secret(password))? }?)
     Board.sign_out() => resume(Session.stop())
 
     Board.projects() => {
@@ -81,18 +83,18 @@ fn serving[T, E](
 
     Board.add(title) => {
       let owner = signed_in().person
-      resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner)))
+      resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner))?)
     }
 
     Board.move_to(id, stage) => {
       let _ = signed_in()
-      let moved = Store.change(fn(stored) store.moved(stored, id, stage))
+      let moved = Store.change(fn(stored) store.moved(stored, id, stage))?
       resume(moved.ok_or(NoProject { id }))
     }
 
     Board.delete(id) => {
       let _ = signed_in()
-      let was_there = Store.change(fn(stored) store.deleted(stored, id))
+      let was_there = Store.change(fn(stored) store.deleted(stored, id))?
       resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
     }
 
@@ -106,5 +108,5 @@ pub fn answer(
 ) -> Option[Response]
   does (Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async, Fail[String])
 {
-  Board.receive(request, serving)
+  Board.receive(request, serving)?
 }

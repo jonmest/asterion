@@ -32,7 +32,7 @@ fn g() -> Unit {
   let name = some_function_with_a_long_name(first_argument, second_argument, third_argument, 4)
   let long = some_function_with_a_long_name(first_argument, second_argument, third_argument, fourth_argument, 5)
   x|>f(_,1)|>g()?
-  let saved=try   {check(order);save(order)}
+  let saved=attempt {check(order);save(order)}
   x
     // explain
     |> f() // trailing

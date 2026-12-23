@@ -7,7 +7,7 @@ import std/json with Decode
 type Visit = { at: Time, count: i64 } deriving (Eq, Debug, Codec)
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match try json.decode_text(text) {
+  match json.decode_text(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }

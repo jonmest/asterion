@@ -30,13 +30,13 @@ import std/clock with Duration
 import std/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
-  Files.create_folder(\"in\")
+  Files.create_folder(\"in\")?
   let nothing = async.timeout(Duration.millis(60)) {
-    for changes in Files.watch(\"in\") { print_line(changes.debug()) }
-  }
+    for changes in Files.watch(\"in\")? { print_line(changes.debug()) }
+  }?
   print_line((nothing == None).debug())
 
-  let changes = Files.watch(\"in\")
+  let changes = Files.watch(\"in\")?
   with scope = async.scope
   scope.start {
     for changes in changes {
@@ -46,14 +46,14 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
     }
   }
   scope.start {
-    Files.create_folder(\"in/a/b\")
-    Files.save_text(\"in/a/b/1\", \"1\")
+    Files.create_folder(\"in/a/b\")?
+    Files.save_text(\"in/a/b/1\", \"1\")?
     Async.sleep(Duration.millis(200))
     // The folder is watched since it was found.
-    for number in 0..5 { Files.save_text(\"in/a/b/2\", \"${number}\") }
-    Files.remove(\"in/a/b/1\")
+    for number in 0..5 { Files.save_text(\"in/a/b/2\", \"${number}\")? }
+    Files.remove(\"in/a/b/1\")?
     Async.sleep(Duration.millis(200))
-    Files.save_text(\"in/last\", \"\")
+    Files.save_text(\"in/last\", \"\")?
   }
 }
 ";
@@ -85,13 +85,13 @@ fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
     [\"hold\"] => Files.locked(\"lock\") {
       print_line(\"holds\")
       let _ = Console.read_line()
-    }
-    [\"try\"] => print_line(Files.locked_now(\"lock\", fn() 1).debug())
+    }?
+    [\"try\"] => print_line(Files.locked_now(\"lock\", fn() 1)?.debug())
     [\"short\"] => {
-      let waited = async.timeout(Duration.millis(60)) { Files.locked(\"lock\", fn() 1) }
+      let waited = async.timeout(Duration.millis(60)) { Files.locked(\"lock\", fn() 1)? }?
       print_line(waited.debug())
     }
-    _ => print_line(Files.locked(\"lock\", fn() \"got it\"))
+    _ => print_line(Files.locked(\"lock\", fn() \"got it\")?)
   }
 }
 ";
@@ -142,13 +142,13 @@ fn a_named_pipe_is_told_apart_and_holds_nobody_up() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for entry in Files.walk(\"in\") { print_line(\"${entry.path} ${entry.kind.debug()}\") }
-  if let Err(error) = try Files.read_text(\"in/pipe\") { print_line(error) }
-  if let Err(error) = try Files.append_text(\"in/pipe\", \"x\") { print_line(error) }
-  if let Err(error) = try Files.copy(\"in/pipe\", \"x\") { print_line(error) }
-  print_line(Files.find(\"in/*\").debug())
-  Files.copy_folder(\"in\", \"out\")
-  print_line(Files.list(\"out\").debug())
+  for entry in Files.walk(\"in\")? { print_line(\"${entry.path} ${entry.kind.debug()}\") }
+  if let Err(error) = Files.read_text(\"in/pipe\") { print_line(error) }
+  if let Err(error) = Files.append_text(\"in/pipe\", \"x\") { print_line(error) }
+  if let Err(error) = Files.copy(\"in/pipe\", \"x\") { print_line(error) }
+  print_line(Files.find(\"in/*\")?.debug())
+  Files.copy_folder(\"in\", \"out\")?
+  print_line(Files.list(\"out\")?.debug())
 }
 ";
     let (executable, place) = built("pipe_in_folder", main);
@@ -173,24 +173,24 @@ fn small_pieces_of_a_saved_file_are_written_together() {
 
 fn calls() -> i64 does Files, Fail[FileError] {
   let mut count: i64 = 0
-  for line in Files.lines(\"/proc/self/io\") {
+  for line in Files.lines(\"/proc/self/io\")? {
     if let Some(number) = line.strip_prefix(\"syscw: \") {
-      count = (try i64.parse(number)).unwrap_or(0)
+      count = i64.parse(number).unwrap_or(0)
     }
   }
   count
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  let before = calls()
+  let before = calls()?
   {
-    with file = Files.save(\"numbers\")
-    for number in 0..20000 { file.write_text(\"${number}\\n\") }
+    with file = Files.save(\"numbers\")?
+    for number in 0..20000 { file.write_text(\"${number}\\n\")? }
   }
-  let after = calls()
+  let after = calls()?
   print_line((after - before < 20).debug())
   let mut sum = 0
-  for line in Files.lines(\"numbers\") { sum += (try i32.parse(line)).unwrap_or(0) }
+  for line in Files.lines(\"numbers\")? { sum += i32.parse(line).unwrap_or(0) }
   print_line(sum)
 }
 ";

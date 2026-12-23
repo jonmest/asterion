@@ -7,14 +7,14 @@ import std/zone with ZoneError
 fn port() -> String does Env, Fail[EnvError] {
   match Env.args() {
     [first, ..] => first
-    _ => Env.var("PORT")
+    _ => Env.var("PORT")?
   }
 }
 
 fn started[T, E](arguments: Array[String], code: fn() -> T does (Env, E)) -> T does E {
   handle code() {
     Env.args() => resume(arguments)
-    Env.zone() => resume(try zone.named("Asia/Tokyo"))
+    Env.zone() => resume(zone.named("Asia/Tokyo"))
     Env.var(name) => if name == "PORT" {
       resume(Ok("80"))
     } else {
@@ -24,24 +24,24 @@ fn started[T, E](arguments: Array[String], code: fn() -> T does (Env, E)) -> T d
 }
 
 test "the arguments come first" {
-  assert(try started(["8080"], port) == Ok("8080"))
+  assert(started(["8080"], port) == Ok("8080"))
 }
 
 test "a variable is read" {
-  assert(try started([], port) == Ok("80"))
+  assert(started([], port) == Ok("80"))
 }
 
 test "a variable that is not set is a failure" {
-  let found = try started([], fn() Env.var("HOME"))
+  let found = started([], fn() Env.var("HOME")?)
   assert(found == Err(Missing("HOME")))
 }
 
 fn hour() -> i32 does Env, Fail[ZoneError] {
-  Env.zone().at(Time.from_unix_millis(0)).time.hour()
+  Env.zone()?.at(Time.from_unix_millis(0)).time.hour()
 }
 
 test "times are shown in the zone that the test chooses" {
-  assert(try started([], hour) == Ok(9))
+  assert(started([], hour) == Ok(9))
 }
 
 test "the failure says which variable" {

@@ -42,12 +42,12 @@ test "replace with a function, split, and compile" {
   assert(changed == "a[12]b[3]")
   assert(regex",\s*".split("a, b,c") == ["a", "b", "c"])
   assert(regex"x".split("abc") == ["abc"])
-  let pattern = match try re.compile("\\b[a-z]+") {
+  let pattern = match re.compile("\\b[a-z]+") {
     Ok(pattern) => pattern
     Err(_) => panic("a valid pattern")
   }
   assert(pattern.is_match("abc"))
-  match try re.compile("[") {
+  match re.compile("[") {
     Ok(_) => assert(false)
     Err(error) => assert(error.display().contains("is not a regular expression"))
   }

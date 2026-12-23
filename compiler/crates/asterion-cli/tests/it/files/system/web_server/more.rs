@@ -19,11 +19,11 @@ fn handler(request: Request) -> Response does Fail[String] {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_failure", source);
@@ -59,11 +59,11 @@ fn handler(request: Request) -> Response does Fail[Missing] {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_failure_inside", source);
@@ -89,11 +89,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_too_large", source);
@@ -127,9 +127,9 @@ import std/console with Console
 import std/http with HttpError, HttpProblem, HttpServer
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let first = HttpServer.listen("127.0.0.1:0")
+  let first = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(first)
-  let twice = match try HttpServer.listen(address) {
+  let twice = match HttpServer.listen(address) {
     Ok(_) => "ok"
     Err(error) => match error.problem {
       HttpProblem.InUse => "InUse"
@@ -161,11 +161,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  let result = async.timeout(Duration.millis(100), fn() http.serve(address, [route.all(handler)]))
+  let result = async.timeout(Duration.millis(100), fn() http.serve(address, [route.all(handler)])?)?
   Console.print_line("${result == None}")
 }
 "#;
@@ -196,28 +196,28 @@ fn handler(request: Request) -> Response {
 }
 
 fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
-  match try http.get(url) {
-    Ok(response) => response.text()
+  match http.get(url) {
+    Ok(response) => response.text()?
     Err(error) => if tries == 0 {
       Fail.raise(error)
     } else {
       Async.sleep(Duration.millis(10))
-      get_when_ready(url, tries - 1)
+      get_when_ready(url, tries - 1)?
     }
   }
 }
 
 fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)]))
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)])?)?
     })
-    get_when_ready("http://${address}/self?x=1", 1000)
-  })
+    get_when_ready("http://${address}/self?x=1", 1000)?
+  })?
   Console.print_line(answer)
 }
 "#;
@@ -245,11 +245,11 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, [route.all(handler)])
+  http.serve(address, [route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_unknown_method", source);
@@ -272,7 +272,7 @@ fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
 import std/http with HttpProblem, HttpServer
 
 fn main() -> Unit does Console, HttpServer {
-  let result = try HttpServer.listen("not an address")
+  let result = HttpServer.listen("not an address")
   let problem = match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
@@ -309,15 +309,15 @@ fn serve_texts[E](
   address: String,
   answer: kept fn(Request) -> Response does (Async, Fail[String], E),
 ) -> Unit does Async, HttpServer, Fail[HttpError], E {
-  http.serve(address, [route.all(answer)])
+  http.serve(address, [route.all(answer)])?
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  let _ = handle async.timeout(Duration.seconds(60), fn() serve_texts(address, handler)) {
+  let _ = handle async.timeout(Duration.seconds(60), fn() serve_texts(address, handler)?)? {
     Fail[i32].raise(code) => {
       Console.print_line("caught ${code}")
       None

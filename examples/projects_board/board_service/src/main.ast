@@ -35,7 +35,7 @@ import store with Store, Stored
 
 /// The keys for TLS, if both files are named.
 fn keys() -> Option[TlsKeys] does Env {
-  match (try Env.var("BOARD_CERTIFICATE"), try Env.var("BOARD_KEY")) {
+  match (Env.var("BOARD_CERTIFICATE"), Env.var("BOARD_KEY")) {
     (Ok(certificate), Ok(key)) => Some(TlsKeys { certificate, key })
     _ => None
   }
@@ -43,17 +43,17 @@ fn keys() -> Option[TlsKeys] does Env {
 
 /// The API, and the files of the page for every other path.
 fn answer(folder: String, request: Request) -> Response does App, Fail[String] {
-  match routes.answer(request) {
+  match routes.answer(request)? {
     Some(response) => response
-    None => (try site.answer(folder, request)).map_err(fn(error) "${error}").or_fail()
+    None => site.answer(folder, request).map_err(fn(error) "${error}")?
   }
 }
 
 /// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
 /// read it.
 fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
-  let saved = try Files.save_text(path, json.encode_text(stored), private: true)
-  saved.map_err(fn(error) "${error}").or_fail()
+  let saved = Files.save_text(path, json.encode_text(stored), private: true)
+  saved.map_err(fn(error) "${error}")?
 }
 
 /// What a route of the board can do.
@@ -62,19 +62,19 @@ effect App =
 
 fn main() {
   with log.to_standard_error(Info, ByTerminal)
-  let address = Env.var("BOARD_ADDRESS")
-  let folder = Env.var("BOARD_FILES")
-  let data = (try Env.var("BOARD_DATA")).unwrap_or("board.json")
+  let address = Env.var("BOARD_ADDRESS")?
+  let folder = Env.var("BOARD_FILES")?
+  let data = Env.var("BOARD_DATA").unwrap_or("board.json")
 
   // It seals what a browser keeps while somebody signs in at the provider, so a new one for each
   // start is enough.
   let key = crypto.new_key()
   let plan = elsewhere.plan(key)
-  let start = store.read(data)
+  let start = store.read(data)?
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
 
-  with store.holding(start, fn(stored) save(data, stored), changes)
+  with store.holding(start, fn(stored) save(data, stored)?, changes)
   with oauth.connect
   with elsewhere.named(plan)
 
@@ -87,16 +87,16 @@ fn main() {
   let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
   Console.print_line("the board is at ${scheme}://${address}")
 
-  let board = [route.all(fn(request) answer(folder, request))].concat(elsewhere.routes(plan))
+  let board = [route.all(fn(request) answer(folder, request)?)].concat(elsewhere.routes(plan))
   http.serve_with(
     address,
     settings,
     board
     |> route.around_all(fn(request, next) {
       with log.request(request)
-      with store.sessions
+      with store.sessions?
       with session.stored(sessions, request)
-      next()
+      next()?
     }),
-  )
+  )?
 }

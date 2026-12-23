@@ -4,18 +4,18 @@ import std/files with Files
 
 test "one writes alone, and several read" {
   with files.in_memory([("data", "")])
-  with one = files.opened("data", ReadWrite)
-  with other = files.opened("data", Read)
-  assert(Files.lock_now(one, Shared) && Files.lock_now(other, Shared))
-  assert(!Files.lock_now(one, Alone))
-  Files.unlock(other)
-  assert(Files.lock_now(one, Alone) && !Files.lock_now(other, Shared))
+  with one = files.opened("data", ReadWrite)?
+  with other = files.opened("data", Read)?
+  assert(Files.lock_now(one, Shared)? && Files.lock_now(other, Shared)?)
+  assert(!Files.lock_now(one, Alone)?)
+  Files.unlock(other)?
+  assert(Files.lock_now(one, Alone)? && !Files.lock_now(other, Shared)?)
 }
 
 test "a block has the lock until it ends" {
   with files.in_memory([])
-  let inner = Files.locked("lock") { Files.locked_now("lock", fn() 1) }
-  assert(inner == None && Files.locked_now("lock", fn() 1) == Some(1))
-  let failed: Result[Unit, String] = try Files.locked("lock") { Fail.raise("no") }
-  assert(failed == Err("no") && Files.locked_now("lock", fn() 1) == Some(1))
+  let inner = Files.locked("lock") { Files.locked_now("lock", fn() 1)? }?
+  assert(inner == None && Files.locked_now("lock", fn() 1)? == Some(1))
+  let failed: Result[Unit, String] = attempt { Files.locked("lock") { Fail.raise("no") }? }?
+  assert(failed == Err("no") && Files.locked_now("lock", fn() 1)? == Some(1))
 }

@@ -15,18 +15,18 @@ fn answer(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpEr
   if path == "/upload" {
     let mut total = 0
     http.reading(request, fn(next) {
-      let mut part = next()
+      let mut part = next()?
       while !part.is_empty() {
         total = total + part.len()
-        part = next()
+        part = next()?
       }
-    })
+    })?
     http.response(200, "read ${total} bytes in parts")
   } else if path == "/parts" {
     http.response_stream(201, [Header { name: "content-type", value: "text/plain" }], fn(out) {
-      http.write_text(out, "one ")
-      http.write_text(out, "two")
-    })
+      http.write_text(out, "one ")?
+      http.write_text(out, "two")?
+    })?
   } else if path == "/fail" {
     Fail.raise(HttpError { url: path, problem: BadUrl })
   } else {
@@ -39,35 +39,35 @@ fn shown(result: Result[Response, HttpError]) -> String {
   match result {
     Ok(response) => {
       let kind = http.header(response, "content-type").unwrap_or("-")
-      "${response.status} ${kind} ${(try http.text(response)).unwrap_or("?")}"
+      "${response.status} ${kind} ${http.text(response).unwrap_or("?")}"
     }
     Err(error) => error.problem.debug()
   }
 }
 
 fn main() -> Unit does Http, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let server = HttpServer.listen("127.0.0.1:0")
+  let ended = async.scope(fn(scope) {
+    let server = HttpServer.listen("127.0.0.1:0")?
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(answer).in_parts()]))
-    let mut first = try http.get("${base}/missing")
+    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(answer).in_parts()])?)
+    let mut first = http.get("${base}/missing")
     while first.is_err() {
       Async.sleep(Duration.millis(10))
-      first = try http.get("${base}/missing")
+      first = http.get("${base}/missing")
     }
     print_line(shown(first))
     let asked = http.request(Post, "${base}/x").with_text("hello").with_header("x-test", "yes")
-    print_line(shown(try http.send(asked)))
-    print_line(shown(try http.send_stream(http.request(Put, "${base}/upload"), fn(out) {
-      http.write_text(out, "abcde")
-      http.write_text(out, "fgh")
+    print_line(shown(http.send(asked)))
+    print_line(shown(http.send_stream(http.request(Put, "${base}/upload"), fn(out) {
+      http.write_text(out, "abcde")?
+      http.write_text(out, "fgh")?
     })))
-    print_line(shown(try http.get("${base}/parts")))
-    print_line(shown(try http.get("${base}/fail")))
-    print_line(shown(try http.get("http://127.0.0.1:1/")))
-    print_line(shown(try http.get("/relative")))
-    print_line(shown(try http.send_stream(http.request(Get, "${base}/x"), fn(_) ())))
+    print_line(shown(http.get("${base}/parts")))
+    print_line(shown(http.get("${base}/fail")))
+    print_line(shown(http.get("http://127.0.0.1:1/")))
+    print_line(shown(http.get("/relative")))
+    print_line(shown(http.send_stream(http.request(Get, "${base}/x"), fn(_) ())))
     Fail.raise(HttpError { url: "the end", problem: BadUrl })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
@@ -110,15 +110,15 @@ fn slow(request: Request) -> Response does Async, Console {
 }
 
 fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let server = HttpServer.listen("127.0.0.1:0")
+  let ended = async.scope(fn(scope) {
+    let server = HttpServer.listen("127.0.0.1:0")?
     let address = http.address(server)
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(address, [route.all(slow)]))
-    while (try http.get("http://${address}/ready")).is_err() {
+    async.start(scope, fn() http.serve(address, [route.all(slow)])?)
+    while http.get("http://${address}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
-    let answer = async.timeout(Duration.millis(300), fn() try http.get("http://${address}/left"))
+    let answer = async.timeout(Duration.millis(300), fn() http.get("http://${address}/left"))
     print_line("the client left: ${answer.is_none()}")
     Async.sleep(Duration.millis(300))
     print_line("the scope ends")

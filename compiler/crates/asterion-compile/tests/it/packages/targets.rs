@@ -34,7 +34,7 @@ fn problems(package: Package) -> Vec<String> {
 
 const FILES: &str = "import std/files with Files\n\n\
                      pub fn there(path: String) -> Bool does Files {\n  \
-                     (try Files.info(path)).is_ok()\n}\n";
+                     Files.info(path).is_ok()\n}\n";
 
 const PAGE: &str = "import std/foreign with IO\n\n\
                     extern \"js\" from \"./page.js\" { pub fn show(text: String) -> Unit does IO }\n";

@@ -20,18 +20,18 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn add(name: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into things (name) values (${name})")
+  database.affected_rows(sql"insert into things (name) values (${name})")?
 }
 
 fn count() -> i64 does Database, Fail[DatabaseError] {
-  database.value(sql"select count(*) from things")
+  database.value(sql"select count(*) from things")?
 }
 
 /// A statement that never ends by itself.
 fn endless() -> i64 does Database, Fail[DatabaseError] {
   database.value(
     sql"with recursive n (i) as (select 1 union all select i + 1 from n) select count(*) from n",
-  )
+  )?
 }
 
 /// Nobody waits for a transaction that only reads, and who reads waits for none that writes.
@@ -39,25 +39,25 @@ fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError
   async.scope(fn(scope) {
     scope.start {
       database.transaction_at(ReadOnly) {
-        let before = count()
+        let before = count()?
         Async.sleep(Duration.millis(300))
-        print_line("${before} and still ${count()}")
-      }
+        print_line("${before} and still ${count()?}")
+      }?
     }
     Async.sleep(Duration.millis(100))
-    let _ = add("meanwhile")
-    print_line("${count()} is there")
-  })
+    let _ = add("meanwhile")?
+    print_line("${count()?} is there")
+  })?
   async.scope(fn(scope) {
     scope.start {
       database.transaction {
-        let _ = add("open")
+        let _ = add("open")?
         Async.sleep(Duration.millis(300))
-      }
+      }?
     }
     Async.sleep(Duration.millis(100))
-    print_line("${count()} while another one writes")
-  })
+    print_line("${count()?} while another one writes")
+  })?
 }
 
 /// Tasks take turns, also those with a transaction inside of the same one.
@@ -65,59 +65,59 @@ fn many() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   async.scope(fn(scope) {
     for number in 0..40 {
       scope.start {
-        let _ = database.transaction { add("${number}") + add("${number} again") }
-        let _ = count()
+        let _ = database.transaction { add("${number}")? + add("${number} again")? }?
+        let _ = count()?
       }
     }
-  })
+  })?
   database.transaction {
     async.scope(fn(scope) {
       for number in 40..50 {
-        scope.start { let _ = database.transaction { add("${number}") } }
+        scope.start { let _ = database.transaction { add("${number}")? }? }
       }
-    })
-  }
-  print_line("${count()} things")
+    })?
+  }?
+  print_line("${count()?} things")
 }
 
 fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
   let start = Clock.now()
   let cut = async.timeout(Duration.millis(200)) {
     database.transaction {
-      let _ = add("cancelled")
-      endless()
-    }
-  }
+      let _ = add("cancelled")?
+      endless()?
+    }?
+  }?
   print_line(cut.debug())
-  let cut = async.timeout(Duration.millis(200)) { endless() }
+  let cut = async.timeout(Duration.millis(200)) { endless()? }?
   print_line(cut.debug())
-  show(try endless())
-  show(try database.transaction { endless() })
+  show(endless())
+  show(database.transaction { endless()? })
   assert(Clock.now().since(start).to_millis() < 5000)
-  print_line("${count()} things")
+  print_line("${count()?} things")
 }
 
 /// A second program could do the same.
 fn two_writers(path: String) -> Unit does Sqlite, Database, Console, Fail[DatabaseError] {
   let options = { sqlite.options(path) with wait: Duration.millis(200) }
   database.transaction {
-    let _ = add("first")
-    show(try sqlite.connect_with(options) { add("second") })
-  }
+    let _ = add("first")?
+    show(sqlite.connect_with(options) { add("second")? })
+  }?
 }
 
 fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail[DatabaseError] {
   let names = async.scope(fn(scope) {
-    let first = scope.spawn { database.migrate(migrations()) }
-    let second = scope.spawn { database.migrate(migrations()) }
+    let first = scope.spawn { database.migrate(migrations())? }
+    let second = scope.spawn { database.migrate(migrations())? }
     first.wait().len() + second.wait().len()
-  })
+  })?
   print_line("${names} migration")
-  reading_meanwhile()
-  many()
-  stopped()
-  two_writers(path)
-  let mode: String = database.value(sql"pragma journal_mode")
+  reading_meanwhile()?
+  many()?
+  stopped()?
+  two_writers(path)?
+  let mode: String = database.value(sql"pragma journal_mode")?
   print_line(mode)
 }
 
@@ -127,16 +127,16 @@ fn main() -> Unit
   let path = "${folder}/things.db"
   let options = { sqlite.options(path) with limit: Duration.millis(500) }
   sqlite.connect_with(options) {
-    work(path)
-    print_line("${Files.list(folder).len()} files")
-    database.execute(sql"vacuum into ${"${folder}/copy.db"}")
-  }
-  print_line(Files.list(folder).sort().debug())
-  show(try sqlite.connect("${folder}/copy.db", count))
+    work(path)?
+    print_line("${Files.list(folder)?.len()} files")
+    database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
+  }?
+  print_line(Files.list(folder)?.sort().debug())
+  show(sqlite.connect("${folder}/copy.db", count))
   files.save_text(
     "${folder}/letter.txt",
     "Dear Ada, this is a letter and no database, so it is not one.",
-  )
-  show(try sqlite.connect("${folder}/letter.txt", count))
-  show(try sqlite.connect("${folder}/nowhere/a.db", count))
+  )?
+  show(sqlite.connect("${folder}/letter.txt", count))
+  show(sqlite.connect("${folder}/nowhere/a.db", count))
 }

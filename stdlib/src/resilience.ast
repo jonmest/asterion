@@ -81,7 +81,7 @@ pub fn retry[T, X, E](
   let mut attempt: usize = 1
 
   while true {
-    match try body() {
+    match body() {
       Ok(value) => return value
 
       Err(problem) => {
@@ -169,7 +169,7 @@ pub fn retry_after(response: Response, now: Time) -> Option[Duration] {
     None => return None
   }
 
-  match try i64.parse(text) {
+  match i64.parse(text) {
     Ok(seconds) if seconds >= 0 => Some(seconds_wait(seconds))
     Ok(_) => None
     Err(_) => match http_date(text) {
@@ -194,7 +194,7 @@ fn http_date(text: local String) -> Option[Time] {
   let [day_of_week, day, month, year, clock, zone] = parts else { return None }
   if !day_of_week.ends_with(",") || zone != "GMT" { return None }
   let number = month_number(month)
-  let time = match try Time.parse("${year}-${number}-${day}T${clock}Z") {
+  let time = match Time.parse("${year}-${number}-${day}T${clock}Z") {
     Ok(time) => time
     Err(_) => return None
   }
@@ -603,7 +603,7 @@ pub fn breaker[T, X, E](
         let mut has_ended = false
         defer if !has_ended { let _ = Shared.breaker_end(key, now, Ignored) }
 
-        match try body() {
+        match body() {
           Ok(value) => {
             has_ended = true
             let ended = clock.steady()

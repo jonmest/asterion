@@ -58,7 +58,7 @@ import std/env with Env
 
 fn main() {
   let text = Env.args().first().unwrap_or("0")
-  let divisor = (try i32.parse(text)).unwrap_or(0)
+  let divisor = i32.parse(text).unwrap_or(0)
   match i32.checked_div(100, divisor) {
     Some(value) => print_line("100 / ${divisor} = ${value}")
     None => print_line("cannot divide 100 by ${divisor}")
@@ -74,7 +74,7 @@ import std/env with Env
 fn main() {
   let items = [10, 20, 30]
   let text = Env.args().first().unwrap_or("0")
-  let position = (try usize.parse(text)).unwrap_or(0)
+  let position = usize.parse(text).unwrap_or(0)
   match items.get(position) {
     Some(item) => print_line("${item}")
     None => print_line("no item at position ${position}")
@@ -140,7 +140,7 @@ import std/env with Env
 
 fn main() {
   let text = Env.args().first().unwrap_or("1")
-  let count = (try i32.parse(text)).unwrap_or(1)
+  let count = i32.parse(text).unwrap_or(1)
   print_line("${120 / count}")
 }
 ```

@@ -37,11 +37,15 @@ fn inside_of_an_expression(x: i32) -> i32 {
 fn next(x: i32) -> i32 { x + 1 }
 
 fn out_of_a_try(x: i32) -> i32 {
-  let result = try {
+  let result = handle {
     if x == 0 { return -1 }
     if x == 1 { Fail.raise("one") }
     x
+  } {
+    return value => Ok(value)
+    Fail.raise(error) => Err(error)
   }
+
   match result {
     Ok(x) => x
     Err(_) => 0
@@ -73,8 +77,10 @@ test "it ends the function from anywhere inside of it" {
 test "it ends only the closure that contains it" {
   let sign = fn(x: i32) {
     if x < 0 { return "minus" }
-    let text =
-      "${try { if x == 0 { return "zero" }; if x > 5 { Fail.raise("plus") }; x } == Err("plus")}"
+    let text = "${handle { if x == 0 { return "zero" }; if x > 5 { Fail.raise("plus") }; x } {
+return value => Ok(value)
+Fail.raise(error) => Err(error)
+} == Err("plus")}"
     text
   }
   assert(sign(-1) == "minus" && sign(0) == "zero" && sign(1) == "false" && sign(6) == "true")

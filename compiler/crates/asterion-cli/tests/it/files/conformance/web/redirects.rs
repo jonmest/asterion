@@ -17,7 +17,7 @@ type Item = { id: String }
   deriving (ToAttribute)
 
 fn free() -> String does HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")
+  let server = HttpServer.listen("127.0.0.1:0")?
   defer HttpServer.stop(server)
   http.address(server)
 }
@@ -37,12 +37,12 @@ fn routes(address: String) -> Array[Route[Console]] {
 
 fn main() -> Unit
   does Http, HttpParts, HttpServer, Async, Clock, Random, Console, Fail[HttpError] {
-  let address = free()
-  let ended = try async.scope(fn(tasks) {
-    async.start(tasks, fn() http.serve(address, routes(address)))
-    while (try http.get("http://${address}/")).is_err() { Async.sleep(Duration.millis(10)) }
-    ask("http://${address}/302")
-    ask("http://${address}/307")
+  let address = free()?
+  let ended = async.scope(fn(tasks) {
+    async.start(tasks, fn() http.serve(address, routes(address))?)
+    while http.get("http://${address}/").is_err() { Async.sleep(Duration.millis(10)) }
+    ask("http://${address}/302")?
+    ask("http://${address}/307")?
     // Ends the server.
     Fail.raise(HttpError { url: "the end", problem: BadUrl })
   })
@@ -51,17 +51,17 @@ fn main() -> Unit
 
 fn ask(url: String) -> Unit
   does Http, HttpParts, Async, Clock, Random, Console, Fail[HttpError] {
-  let response = http.send(http.request(Post, url).with_text("mine").without_redirects())
+  let response = http.send(http.request(Post, url).with_text("mine").without_redirects())?
   print_line("${response.status} ${response.header("location").is_some()}")
   let request = http.request(Post, url).without_redirects()
-  let response = http.send_stream(request, fn(out) out.write_text("mine"))
+  let response = http.send_stream(request, fn(out) out.write_text("mine")?)?
   print_line("${response.status}")
   let keys = aws.keys("id", "secret").with_session("session")
   let options = { dynamo.options("eu-north-1", Given(keys)) with endpoint: Some(url) }
-  let written = dynamo.connect(options, fn() try dynamo.write(dynamo.put("t", Item { id: "1" })))
+  let written = dynamo.connect(options, fn() dynamo.write(dynamo.put("t", Item { id: "1" })))
   print_line(written.debug())
   let source = Source.Container { url, token: Some("t") }
-  let loaded = aws.with_keys(source, fn() try AwsKeys.current())
+  let loaded = aws.with_keys(source, fn() AwsKeys.current())
   print_line(loaded.is_err().debug())
 }
 "#;
@@ -72,7 +72,7 @@ const HEADER: &str = r#"import std/http with Http
 fn main() -> Unit does Http, Console {
   for value in ["SECRET\nPART", "SECRET\u{0}"] {
     let request = http.request(Get, "http://127.0.0.1:18399/").with_header("x-token", value)
-    print_line((try http.send(request)).map_err(fn(error) error.problem).debug())
+    print_line(http.send(request).map_err(fn(error) error.problem).debug())
   }
 }
 "#;

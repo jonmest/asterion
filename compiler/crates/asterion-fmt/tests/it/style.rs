@@ -263,10 +263,10 @@ fn calls_are_on_one_line_when_they_fit() {
 // [ARC-24]
 #[test]
 fn the_last_argument_hugs_the_call_only_if_the_others_fit() {
-    let code = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = try http.with_stream(\
+    let code = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = http.with_stream(\
                 http.request(Get, \"https://example.test/parts\"), fn(stream) {\n    \
                 stream.status()\n    done()\n  })\n}\n";
-    let broken = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = try http.with_stream(\n    \
+    let broken = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = http.with_stream(\n    \
                   http.request(Get, \"https://example.test/parts\"),\n    fn(stream) {\n      \
                   stream.status()\n      done()\n    },\n  )\n}\n";
     assert_eq!(tidy(code), broken);
@@ -278,10 +278,10 @@ fn the_last_argument_hugs_the_call_only_if_the_others_fit() {
 // [ARC-24]
 #[test]
 fn a_value_moves_to_the_next_line_before_its_type_breaks() {
-    let code = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] = try \
+    let code = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] = \
                 json.decode_text_of_an_answer(text)\n";
     let moved = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] =\n  \
-                 try json.decode_text_of_an_answer(text)\n";
+                 json.decode_text_of_an_answer(text)\n";
     assert_eq!(tidy(code), moved);
 }
 

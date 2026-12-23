@@ -9,7 +9,7 @@ opaque type OrderId = i64 deriving (Eq, Debug, ToPart)
 
 impl FromColumn for OrderId {
   fn from_column(cell: Cell) -> Self does Fail[String] {
-    let number = i64.from_column(cell)
+    let number = i64.from_column(cell)?
     if number < 1 {
       Fail.raise("${number} is not the number of an order")
     }
@@ -29,13 +29,13 @@ fn column(name: String, kind: String) -> Column {
 
 /// What reading a value of a type gives.
 fn read[T: FromColumn](value: Value, kind: String) -> Result[T, String] {
-  try T.from_column(Cell { value, kind })
+  T.from_column(Cell { value, kind })
 }
 
 /// Reads one order from a row.
 fn order(columns: Array[Column], row: Array[Value]) -> Result[Order, DatabaseError] {
-  try database.answered(fn(_) database.rows(columns, [row])) {
-    database.one(sql"select * from orders")
+  database.answered(fn(_) database.rows(columns, [row])) {
+    database.one(sql"select * from orders")?
   }
 }
 
@@ -177,11 +177,11 @@ test "an opaque type is a column, and its function checks what is read" {
     ]
     let row: Array[Value] = [Text(name), Null, Text("Europe/Stockholm"), Text("a")]
     let booking: Result[Booking, DatabaseError] =
-      try database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"") }
+      database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"")? }
     booking
   }
 
-  let zone = (try zone.named("Europe/Stockholm")).expect("a zone")
+  let zone = zone.named("Europe/Stockholm").expect("a zone")
   let booking = Booking { room: Room("Blue"), doors: Doors(None), zone, sign: Some('a') }
   assert(read_booking("Blue") == Ok(booking))
   assert(read_booking("") == Err(BadColumn { column: "room", problem: "a room has a name" }))
@@ -211,21 +211,21 @@ fn counted(query: Query) -> Rows {
 
 test "one, maybe, value, and affected_rows look at the number of rows" {
   let results = database.answered(counted) {
-    let none: Result[i64, DatabaseError] = try database.value(sql"${0}")
-    let one: Result[i64, DatabaseError] = try database.value(sql"${1}")
-    let two: Result[i64, DatabaseError] = try database.value(sql"${2}")
-    let all: Result[Array[i64], DatabaseError] = try database.column_of(sql"${2}")
-    (none, one, two, all, try database.affected_rows(sql"${2}"))
+    let none: Result[i64, DatabaseError] = database.value(sql"${0}")
+    let one: Result[i64, DatabaseError] = database.value(sql"${1}")
+    let two: Result[i64, DatabaseError] = database.value(sql"${2}")
+    let all: Result[Array[i64], DatabaseError] = database.column_of(sql"${2}")
+    (none, one, two, all, database.affected_rows(sql"${2}"))
   }
   assert(results == (Err(NoRow), Ok(0), Err(ManyRows(2)), Ok([0, 1]), Ok(2)))
 }
 
 test "maybe_value can find nothing, and execute gives nothing" {
   let results = database.answered(counted) {
-    let none: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${0}")
-    let one: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${1}")
-    let two: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${2}")
-    (none, one, two, try database.execute(sql"${2}"))
+    let none: Result[Option[i64], DatabaseError] = database.maybe_value(sql"${0}")
+    let one: Result[Option[i64], DatabaseError] = database.maybe_value(sql"${1}")
+    let two: Result[Option[i64], DatabaseError] = database.maybe_value(sql"${2}")
+    (none, one, two, database.execute(sql"${2}"))
   }
   assert(results == (Ok(None), Ok(Some(0)), Err(ManyRows(2)), Ok(())))
 }
@@ -270,14 +270,14 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
 
 test "a transaction is committed at its end and only finished after a failure" {
   let (result, asked) = log {
-    try database.transaction {
-      database.execute(sql"a")
-      let inner = try database.transaction {
-        database.execute(sql"b")
+    database.transaction {
+      database.execute(sql"a")?
+      let inner = database.transaction {
+        database.execute(sql"b")?
         if true { Fail.raise(DatabaseError.NoRow) }
       }
       assert(inner == Err(NoRow))
-      database.execute(sql"c")
+      database.execute(sql"c")?
       5
     }
   }
@@ -302,7 +302,7 @@ test "migrations that are new are applied, and the others have to be the same" {
   let other = Migration { name: "first", statements: [sql"create table c ()"] }
 
   let migrate = fn(migrations: Array[Migration]) {
-    try database.answered(applied, fn() database.migrate(migrations))
+    database.answered(applied, fn() database.migrate(migrations)?)
   }
 
   assert(migrate([first]) == Ok([]))
@@ -317,14 +317,14 @@ test "migrations that are new are applied, and the others have to be the same" {
 }
 
 test "a UUID is read from its text and shown in small letters" {
-  let id = try uuid.parse("0192F3C1-7C4E-7B0A-9D53-0C6A2B1E4F88")
+  let id = uuid.parse("0192F3C1-7C4E-7B0A-9D53-0C6A2B1E4F88")
   assert(id.map(fn(id) "${id}") == Ok("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"))
   for wrong in [
     "",
     "0192f3c17c4e7b0a9d530c6a2b1e4f88",
     "g192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88",
   ] {
-    assert((try uuid.parse(wrong)).is_err())
+    assert(uuid.parse(wrong).is_err())
   }
 }
 
@@ -359,7 +359,7 @@ test "a type whose variants all hold nothing is text or an enum" {
     ]
     let row = [status, Null, Items([Text("Open"), Text("InProgress")])]
     let ticket: Result[Ticket, DatabaseError] =
-      try database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"") }
+      database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"")? }
     ticket
   }
 

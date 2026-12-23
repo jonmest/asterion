@@ -155,7 +155,7 @@ pub effect Notes {
 } deriving (Remote)
 
 fn sent() -> i32 does Notes {
-  (try Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: \"a\" }))).unwrap_or(0)
+  Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: \"a\" })).unwrap_or(0)
 }
 ";
 

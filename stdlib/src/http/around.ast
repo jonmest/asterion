@@ -17,7 +17,7 @@
 ///     with log.request(request)
 ///     with around.safe_headers
 ///     with around.within(Duration.seconds(20))
-///     next()
+///     next()?
 ///   })
 /// }
 /// ```
@@ -155,7 +155,7 @@ pub fn same_site[E](
     && http.is_from_another_site(request, origins) {
     return http.refuse(403, "a page of another site cannot change anything here")
   }
-  body()
+  body()?
 }
 
 /// The token in the header `authorization: Bearer <token>`, or a refusal with status 401 that asks for
@@ -202,13 +202,12 @@ pub fn packed[E](
   let response = handle http.adding_headers([vary], body) {
     HttpParts.answer(asked, status, headers) => {
       let answer = Response { status, headers, body: [] }
-      let size =
-        http.header(answer, "content-length").and_then(fn(text) (try usize.parse(text)).ok())
+      let size = http.header(answer, "content-length").and_then(fn(text) usize.parse(text).ok())
       if waiting.is_none() && can_shrink(answer) && size.map(fits).unwrap_or(false) {
         waiting = Some((asked, answer))
         resume(Ok(http.writer(0)))
       } else {
-        resume(try HttpParts.answer(asked, status, headers))
+        resume(HttpParts.answer(asked, status, headers))
       }
     }
 
@@ -216,23 +215,23 @@ pub fn packed[E](
       parts = [bytes, ..parts]
       resume(Ok(()))
     } else {
-      resume(try HttpParts.write(out, bytes))
+      resume(HttpParts.write(out, bytes))
     }
 
     HttpParts.end(out) => match waiting {
       Some((asked, answer)) if http.writer_number(out) == 0 => {
         let whole: Response = { answer with body: parts.reverse().to_array().flatten() }
         parts = []
-        resume(try send_whole(asked, shrunk(whole, format)))
+        resume(send_whole(asked, shrunk(whole, format)))
       }
-      _ => resume(try HttpParts.end(out))
+      _ => resume(HttpParts.end(out))
     }
 
     // An answer that was broken off was never sent, so its connection is closed.
     HttpParts.stop(out) => resume(if http.writer_number(out) != 0 { HttpParts.stop(out) })
-    HttpParts.read(stream, count) => resume(try HttpParts.read(stream, count))
-    HttpParts.send(request) => resume(try HttpParts.send(request))
-    HttpParts.reply(out) => resume(try HttpParts.reply(out))
+    HttpParts.read(stream, count) => resume(HttpParts.read(stream, count))
+    HttpParts.send(request) => resume(HttpParts.send(request))
+    HttpParts.reply(out) => resume(HttpParts.reply(out))
   }
 
   if response.status == 304 {
@@ -254,10 +253,10 @@ fn fits(size: usize) -> Bool { size >= 1024 && size <= most_packed() }
 /// Sends an answer at once that was meant to go in parts.
 fn send_whole(asked: Asked, answer: Response) -> Unit does HttpParts, Fail[HttpError] {
   let length = Header { name: "content-length", value: "${answer.body.len()}" }
-  let out = HttpParts.answer(asked, answer.status, answer.headers.push(length))
+  let out = HttpParts.answer(asked, answer.status, answer.headers.push(length))?
   defer HttpParts.stop(out)
-  HttpParts.write(out, answer.body)
-  HttpParts.end(out)
+  HttpParts.write(out, answer.body)?
+  HttpParts.end(out)?
 }
 
 /// The form in which a client wants an answer most, as the header `accept-encoding` says, or `None` if
@@ -266,7 +265,7 @@ fn wanted(request: Request) -> Option[Format] {
   let asked = http.header(request, "accept-encoding").unwrap_or("").to_lower()
   let weights = asked.split(",").map(fn(one) {
     let (name, rest) = one.split_once(";").unwrap_or((one, "q=1"))
-    let weight = try f64.parse(rest.trim().strip_prefix("q=").unwrap_or("1").trim())
+    let weight = f64.parse(rest.trim().strip_prefix("q=").unwrap_or("1").trim())
     (name.trim(), weight.unwrap_or(0.0))
   })
 

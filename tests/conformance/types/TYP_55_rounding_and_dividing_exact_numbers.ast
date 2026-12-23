@@ -1,7 +1,7 @@
 import std/decimal with Decimal
 
 fn exact(text: String) -> Decimal {
-  (try Decimal.parse(text)).expect("a number")
+  Decimal.parse(text).expect("a number")
 }
 
 fn rounded(text: String, places: usize) -> String {

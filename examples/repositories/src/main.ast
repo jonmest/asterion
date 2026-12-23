@@ -13,15 +13,15 @@ type Repository = { branch: String, changed: usize, last: String } deriving (Eq,
 /// the way of a `git` that somebody else runs there.
 fn git(folder: String, arguments: Array[String]) -> String does Processes, Fail[ProcessError] {
   let command = process.command("git", ["--no-optional-locks"].concat(arguments))
-  Processes.output({ command with folder: Some(folder) })
+  Processes.output({ command with folder: Some(folder) })?
 }
 
 /// Asks `git` about the repository of a folder.
 fn read(folder: String) -> Repository does Processes, Fail[ProcessError] {
   Repository {
-    branch: git(folder, ["branch", "--show-current"]).trim(),
-    changed: git(folder, ["status", "--porcelain"]).lines().len(),
-    last: git(folder, ["log", "-1", "--format=%s (%ar)"]).trim(),
+    branch: git(folder, ["branch", "--show-current"])?.trim(),
+    changed: git(folder, ["status", "--porcelain"])?.lines().len(),
+    last: git(folder, ["log", "-1", "--format=%s (%ar)"])?.trim(),
   }
 }
 
@@ -40,7 +40,7 @@ fn main() -> ExitCode does Env, Processes, Console, StandardError {
   } else {
     folders
   } {
-    match try read(folder) {
+    match read(folder) {
       Ok(repository) => print_line(line(folder, repository))
       Err(error) => {
         StandardError.print_line("${folder}: ${error}")
@@ -64,13 +64,13 @@ fn played(command: Command) -> Result[Finished, ProcessProblem] {
 }
 
 test "a repository is read from what git writes" {
-  let read = process.answered(played) { try read("shop") }
+  let read = process.answered(played) { read("shop") }
   let expected = Repository { branch: "main", changed: 2, last: "Add b (2 hours ago)" }
   assert(read == Ok(expected))
   assert(line("shop", expected) == "shop: main, 2 changed, Add b (2 hours ago)")
 }
 
 test "a program without git says so" {
-  let read = process.answered(fn(_) Err(NotFound)) { try read("shop") }
+  let read = process.answered(fn(_) Err(NotFound)) { read("shop") }
   assert(read.map_err(fn(error) "${error}") == Err("there is no program `git`"))
 }

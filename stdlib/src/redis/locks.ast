@@ -63,16 +63,18 @@ pub fn alone[T, E](
   wait: Duration,
   body: fn(i64) -> T does (Async, E),
 ) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E {
-  let (number, since) = taken(name, ends, wait)
+  let (number, since) = taken(name, ends, wait)?
   defer {
-    let _: Result[Unit, RedisError] = try script(giving(), [key(name)], ["${number}"])
+    let _: Result[Unit, RedisError] = script(giving(), [key(name)], ["${number}"])
   }
 
-  let ended: Result[Never, Done[T]] = try async.scope(fn(scope) {
-    scope.start { keep(name, number, ends, since) }
-    // The failure ends the task that keeps the lock.
-    Fail.raise(Done(body(number)))
-  })
+  let ended: Result[Never, Done[T]] = attempt {
+    async.scope(fn(scope) {
+      scope.start { keep(name, number, ends, since)? }
+      // The failure ends the task that keeps the lock.
+      Fail.raise(Done(body(number)))
+    })?
+  }?
 
   match ended {
     Err(Done(value)) => value
@@ -98,7 +100,7 @@ fn taken(
     let asked_at = clock.steady()
     let got: Option[i64] = script(taking(), [key(name), "{${name}}:number"], [
       "${ends.to_millis().max(1)}",
-    ])
+    ])?
     if let Some(number) = got { return (number, asked_at) }
     let left = wait.to_millis() - clock.steady().since(start).to_millis()
     if left <= 0 { Fail.raise(NotFree(name)) }
@@ -126,7 +128,7 @@ fn keep(
     let left = ends.checked_sub(now.since(kept_at)).unwrap_or(Duration.millis(0))
 
     let kept_now: Option[Result[Bool, RedisError]] = async.timeout(left) {
-      try script(keeping(), [key(name)], ["${number}", "${ends.to_millis().max(1)}"])
+      script(keeping(), [key(name)], ["${number}", "${ends.to_millis().max(1)}"])
     }
 
     let has_time = clock.steady().since(kept_at).to_millis() + third.to_millis() < ends.to_millis()

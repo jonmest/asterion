@@ -32,7 +32,7 @@ pub fn walk(
   leave_out: Array[String],
   depth: Option[usize],
 ) -> Walk does Fail[FileError] {
-  let entries = wanted(disk.entries("list", folder), leave_out)
+  let entries = wanted(disk.entries("list", folder)?, leave_out)
   let wanted = if depth == Some(0) { [] } else { entries }
   let waiting = wanted.map(fn(entry) (1, entry)).to_list()
   Walk { waiting, entering: None, leave_out, depth }
@@ -43,7 +43,7 @@ pub fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[FileEntry, Fil
   // A folder that was removed meanwhile has nothing in it any more.
   let inside = match walk.entering {
     Some((deep, folder)) => {
-      let entries = wanted((try disk.entries("list", folder)).unwrap_or([]), walk.leave_out)
+      let entries = wanted(disk.entries("list", folder).unwrap_or([]), walk.leave_out)
       entries.map(fn(entry) (deep + 1, entry))
     }
     None => []
@@ -61,7 +61,7 @@ pub fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[FileEntry, Fil
 
 /// Everything below a folder.
 fn all_in(disk: local Disk, folder: String, leave_out: Array[String]) -> Array[FileEntry] {
-  let Ok(first) = try walk(disk, folder, leave_out, None) else { return [] }
+  let Ok(first) = walk(disk, folder, leave_out, None) else { return [] }
   let mut found: Array[FileEntry] = []
   let mut state = first
   while let (after, Some(Ok(entry))) = next(disk, state) {
@@ -85,7 +85,7 @@ pub fn watch(
   root: String,
   leave_out: Array[String],
 ) -> Watch does Fail[FileError] {
-  let _ = (try disk.info(root, Through)).map_err(fn(error) { error with tried: "watch" })?
+  let _ = disk.info(root, Through).map_err(fn(error) { error with tried: "watch" })?
   Watch { root, leave_out, seen: seen_in(disk, root, leave_out) }
 }
 
@@ -94,7 +94,7 @@ pub fn watch(
 fn seen_in(disk: local Disk, root: String, leave_out: Array[String]) -> Map[String, (usize, i64)] {
   let below = all_in(disk, root, leave_out)
   let states = [FileEntry { path: root, kind: Folder }].concat(below).filter_map(fn(entry) {
-    let is_folder = (try disk.info(entry.path, Itself)).map(fn(info) info.kind) == Ok(Folder)
+    let is_folder = disk.info(entry.path, Itself).map(fn(info) info.kind) == Ok(Folder)
     disk.version(entry.path).map(fn(state) (
       entry.path,
       (state.0, if is_folder { 0 } else { state.1 }),
@@ -139,19 +139,19 @@ pub fn copy(
 ) -> Disk does Fail[FileError] {
   let tried = "copy `${from}` to"
   // This fails first if there is no such folder.
-  let _ = disk.entries("copy", from)
-  let near = (try disk.find(to, Through)).unwrap_or(to)
-  if paths.is_inside(near, disk.real_path(from)) {
+  let _ = disk.entries("copy", from)?
+  let near = disk.find(to, Through).unwrap_or(to)
+  if paths.is_inside(near, disk.real_path(from)?) {
     let problem = FileProblem.Other("it would be inside of `${from}`")
     Fail.raise(FileError { path: to, tried, problem })
   }
 
-  copy_folder(disk, from, to, Copying { from, links, leave_out, above: [] })
+  copy_folder(disk, from, to, Copying { from, links, leave_out, above: [] })?
 }
 
 fn copy_folder(disk: Disk, from: String, to: String, how: Copying) -> Disk does Fail[FileError] {
   let tried = "copy `${how.from}` to"
-  let real = disk.real_path(from)
+  let real = disk.real_path(from)?
 
   if how.above.contains(real) {
     let problem = FileProblem.Other("its links lead in a circle")
@@ -160,41 +160,41 @@ fn copy_folder(disk: Disk, from: String, to: String, how: Copying) -> Disk does 
 
   let how = { how with above: how.above.push(real) }
   let is_new = disk.is_free(to)
-  let made = (try disk.create_folder(to)).map_err(fn(error) { error with tried })?
+  let made = disk.create_folder(to).map_err(fn(error) { error with tried })?
 
-  let copied = wanted(disk.entries("copy", from), how.leave_out).fold(made, fn(disk, entry) {
-    copy_entry(disk, entry, paths.join(to, paths.name(entry.path)), how)
-  })
+  let copied = wanted(disk.entries("copy", from)?, how.leave_out).fold(made, fn(disk, entry) {
+    copy_entry(disk, entry, paths.join(to, paths.name(entry.path)), how)?
+  })?
 
-  if is_new { with_facts_of(copied, from, to) } else { copied }
+  if is_new { with_facts_of(copied, from, to)? } else { copied }
 }
 
 fn copy_entry(disk: Disk, entry: FileEntry, to: String, how: Copying) -> Disk does Fail[FileError] {
   let kind = if entry.kind == Link && how.links == Followed {
-    disk.info(entry.path, Through).kind
+    disk.info(entry.path, Through)?.kind
   } else {
     entry.kind
   }
 
   match kind {
     Folder => {
-      if (try disk.info(to, Itself)).map(fn(info) info.kind != Folder) == Ok(true) {
+      if disk.info(to, Itself).map(fn(info) info.kind != Folder) == Ok(true) {
         let tried = "copy `${how.from}` to"
         Fail.raise(FileError { path: to, tried, problem: NotFolder })
       }
-      copy_folder(disk, entry.path, to, how)
+      copy_folder(disk, entry.path, to, how)?
     }
 
     PlainFile => {
-      let bytes = disk.bytes(disk.file("copy", entry.path))
-      let (disk, new) = free_file(disk, to, "copy `${how.from}` to").with_file()
+      let bytes = disk.bytes(disk.file("copy", entry.path)?)
+      let (disk, new) = free_file(disk, to, "copy `${how.from}` to")?.with_file()
       let copied = disk.with_bytes(new, bytes).put_file(place_in(disk, to), new, Usual)
-      with_facts_of(copied, entry.path, to)
+      with_facts_of(copied, entry.path, to)?
     }
 
     Link if how.links == Kept => {
-      let target = disk.read_link(entry.path)
-      free_file(disk, to, "copy `${how.from}` to").create_link(to, target)
+      let target = disk.read_link(entry.path)?
+      free_file(disk, to, "copy `${how.from}` to")?.create_link(to, target)?
     }
 
     Link | Pipe | Socket | Device => disk
@@ -204,21 +204,21 @@ fn copy_entry(disk: Disk, entry: FileEntry, to: String, how: Copying) -> Disk do
 /// Makes room for a file or a link at a path: what is there goes, unless it is a folder.
 fn free_file(disk: Disk, path: String, tried: String) -> Disk does Fail[FileError] {
   if disk.is_free(path) { return disk }
-  if disk.info(path, Itself).kind == Folder {
+  if disk.info(path, Itself)?.kind == Folder {
     Fail.raise(FileError { path, tried, problem: IsFolder })
   }
-  disk.remove(path)
+  disk.remove(path)?
 }
 
 /// The place of a path whose last name is no link.
 fn place_in(disk: local Disk, path: String) -> String {
-  (try disk.find(path, Itself)).unwrap_or(path)
+  disk.find(path, Itself).unwrap_or(path)
 }
 
 /// Gives what is at `to` the permissions, the owner, and the dates of what is at `from`.
 fn with_facts_of(disk: Disk, from: String, to: String) -> Disk does Fail[FileError] {
-  let old = disk.info(from, Through)
-  disk.set_permissions(to, old.permissions)
-    .set_owner(to, old.user, old.group)
-    .set_dates(to, Some(old.changed), Some(old.read))
+  let old = disk.info(from, Through)?
+  disk.set_permissions(to, old.permissions)?
+    .set_owner(to, old.user, old.group)?
+    .set_dates(to, Some(old.changed), Some(old.read))?
 }

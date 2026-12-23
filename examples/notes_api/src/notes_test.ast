@@ -134,21 +134,21 @@ fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
 
 test "notes are added, listed, found, changed, counted, and removed through the effect" {
   let result = service_alone {
-    try Notes.through(send) {
-      let first = try Notes.add(input("First", "one two"))
+    Notes.through(send) {
+      let first = Notes.add(input("First", "one two"))
       assert(first == Ok(note(1, "First", "one two", 1000.0)))
 
-      let _ = try Notes.add(input("Second", "three"))
+      let _ = Notes.add(input("Second", "three"))
       assert(Notes.list("").value.map(fn(note) note.title) == ["Second", "First"])
       assert(Notes.list("two").value.map(fn(note) note.title) == ["First"])
       assert(Notes.list("SECOND").value.map(fn(note) note.title) == ["Second"])
       assert(Notes.list("absent").value == [])
 
-      let changed = try Notes.change(1, input("First edited", "changed"))
+      let changed = Notes.change(1, input("First edited", "changed"))
       assert(changed == Ok(note(1, "First edited", "changed", 1000.0)))
-      assert((try Notes.remove(2)).map(fn(note) note.id) == Ok(2))
-      assert(try Notes.remove(2) == Err(NoNote { id: 2 }))
-      assert(try Notes.change(2, input("A", "")) == Err(NoNote { id: 2 }))
+      assert(Notes.remove(2).map(fn(note) note.id) == Ok(2))
+      assert(Notes.remove(2) == Err(NoNote { id: 2 }))
+      assert(Notes.change(2, input("A", "")) == Err(NoNote { id: 2 }))
       Notes.stats().value
     }
   }
@@ -159,7 +159,7 @@ test "notes are added, listed, found, changed, counted, and removed through the 
 test "the same code runs with the real handler directly, without calls" {
   let titles = service_alone {
     routes.serving {
-      let _ = try Notes.add(input("Tea", ""))
+      let _ = Notes.add(input("Tea", ""))
       Notes.list("").value.map(fn(note) note.title)
     }
   }
@@ -175,7 +175,7 @@ test "the page's components run against the real service in one process" {
         .click("Add")
 
       // The note is gone before the page knows, as when another page deleted it.
-      let _ = try Notes.at("") { try Notes.remove(1) }
+      let _ = Notes.at("") { Notes.remove(1) }
 
       // A title that does not fit stays on the page; the delete reaches the service.
       added
@@ -278,14 +278,14 @@ test "the service refuses a title or a text that does not fit, with the place of
 }
 
 fn text_of(response: Response) -> String {
-  match try response.text() {
+  match response.text() {
     Ok(text) => text
     Err(error) => panic("the answer is not text: ${error.display()}")
   }
 }
 
 fn decode_import(response: Response) -> forms.ImportResult {
-  let decoded: Result[forms.ImportResult, DecodeError] = try json.decode_text(text_of(response))
+  let decoded: Result[forms.ImportResult, DecodeError] = json.decode_text(text_of(response))
   match decoded {
     Ok(result) => result
     Err(error) => panic("not an import result: ${error.display()}")
@@ -294,7 +294,7 @@ fn decode_import(response: Response) -> forms.ImportResult {
 
 fn check_error(response: Response, status: u16) -> Unit {
   assert(response.status == status)
-  let decoded: Result[forms.ApiError, DecodeError] = try json.decode_text(text_of(response))
+  let decoded: Result[forms.ApiError, DecodeError] = json.decode_text(text_of(response))
   match decoded {
     Ok(error) => assert(!error.error.is_empty())
     Err(error) => panic("not an error answer: ${error.display()}")
@@ -307,9 +307,9 @@ fn titles() -> Array[String] does Notes {
 
 test "a search with spaces, signs, and letters outside ASCII finds its note" {
   let outcome = service_alone {
-    try Notes.through(send) {
-      let _ = try Notes.add(input("Fish & chips = 100%", "caf\u{e9} \"x\"?q=1"))
-      let _ = try Notes.add(input("Other", ""))
+    Notes.through(send) {
+      let _ = Notes.add(input("Fish & chips = 100%", "caf\u{e9} \"x\"?q=1"))
+      let _ = Notes.add(input("Other", ""))
       assert(Notes.list("& chips = 100%").value.map(fn(note) note.title) == ["Fish & chips = 100%"])
       assert(Notes.list("caf\u{e9} \"x\"?q=1").value.len() == 1)
       assert(Notes.list("a+b").value.len() == 0)
@@ -449,7 +449,7 @@ test "cancelling a save frees the lock for the next one" {
         assert(Store.all().len() == 1)
       }
     }
-  }) {
+  })? {
     Fail.raise(error) => panic("the file failed: ${error.display()}")
   }
 }

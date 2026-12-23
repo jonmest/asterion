@@ -8,7 +8,7 @@ fn a() -> i32 does Fail[String] { serve(both) }
 ----
 fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
 fn both() -> i32 does Fail[String], Fail[i32] { 1 }
-fn a() -> i32 does Fail[i32] { serve(fn() { both() }) }
+fn a() -> i32 does Fail[i32] { serve(fn() { both()? }) }
 ----
 effect State[T] { fn get() -> T }
 fn run[T, E](f: fn() -> i32 does (State[T], E)) -> i32 does E { 1 }
@@ -19,5 +19,5 @@ fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
 fn both() -> i32 does Fail[String], Fail[i32] { 1 }
 fn a() -> i32 does Fail[i32] {
   let s: fn(fn() -> i32 does (Fail[String], Fail[i32])) -> i32 does Fail[i32] = serve
-  s(both)
+  s(both)?
 }

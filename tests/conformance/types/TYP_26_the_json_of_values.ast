@@ -6,14 +6,14 @@ import std/set with Set
 fn text[T: Encode](value: T) -> String { json.encode_text(value) }
 
 fn half() -> Decimal {
-  match try Decimal.parse("0.5") {
+  match Decimal.parse("0.5") {
     Ok(half) => half
     Err(_) => Decimal.zero()
   }
 }
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match try json.decode_text(text) {
+  match json.decode_text(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }

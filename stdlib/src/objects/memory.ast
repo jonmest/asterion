@@ -61,7 +61,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
 
     Objects.delete(key) => {
       stored = stored.remove(key)
-      resume((try objects.checked(key)).map(fn(_) ()))
+      resume(objects.checked(key).map(fn(_) ()))
     }
 
     Objects.list(search) => {
@@ -84,7 +84,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
     })
 
     Objects.link(purpose, lasting) =>
-      resume((try objects.checked_purpose(purpose)).map(fn(purpose) link(purpose, lasting)))
+      resume(objects.checked_purpose(purpose).map(fn(purpose) link(purpose, lasting)))
 
     Objects.begin(key, about) => resume(match wrong(key, about) {
       Some(error) => Err(error)
@@ -135,7 +135,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
 
     Objects.cancel(upload) => {
       begun = begun.remove(upload.id)
-      resume((try objects.checked(upload.key)).map(fn(_) ()))
+      resume(objects.checked(upload.key).map(fn(_) ()))
     }
   }
 }
@@ -146,12 +146,12 @@ fn unknown(upload: Upload) -> ObjectError {
 
 /// Why no object can have this key, or be what `about` says.
 fn wrong(key: String, about: About) -> Option[ObjectError] {
-  (try objects.checked(key)).err().or((try objects.checked_about(about)).err())
+  objects.checked(key).err().or(objects.checked_about(about).err())
 }
 
 /// Why there is no object with this key.
 fn missing(key: String) -> ObjectError {
-  (try objects.checked(key)).err().unwrap_or(NotFound(key))
+  objects.checked(key).err().unwrap_or(NotFound(key))
 }
 
 /// Why an object cannot be written, if its condition does not hold.

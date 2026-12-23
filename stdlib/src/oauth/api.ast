@@ -11,7 +11,7 @@
 ///
 /// fn orders() -> Array[Route[Bearer]] {
 ///   let all = route.get("/orders", fn(_) {
-///     api.needs("orders:read")
+///     api.needs("orders:read")?
 ///     http.response(200, "none")
 ///   })
 ///   [all]
@@ -21,8 +21,8 @@
 ///   let provider = providers.openid("https://id.example.com")
 ///   let guard = api.guard(provider, "https://orders.example.com")
 ///   orders() |> route.around(fn(request, next) {
-///     with api.checked(guard, request)
-///     next()
+///     with api.checked(guard, request)?
+///     next()?
 ///   })
 /// }
 /// ```
@@ -93,7 +93,7 @@ pub fn checked[E](
   request: Request,
   body: fn() -> Response does (Bearer, E),
 ) -> Response does OAuth, Clock, Fail[Refusal], E {
-  let access = access_of(guard, request)
+  let access = access_of(guard, request)?
   handle body() { Bearer.access() => resume(access) }
 }
 
@@ -119,23 +119,23 @@ pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fa
     )
   }
 
-  let token = around.bearer(request)
+  let token = around.bearer(request)?
   let wrong = fn(words: String) refuse(401, "invalid_token", words)
-  if token.byte_len() > 16384 { return wrong("the token is too long") }
+  if token.byte_len() > 16384 { return wrong("the token is too long")? }
 
   let found = match guard.way {
-    WithKeys => try with_keys(guard, token)
-    ByAsking(app, life) => try by_asking(guard, app, life, token)
+    WithKeys => with_keys(guard, token)
+    ByAsking(app, life) => by_asking(guard, app, life, token)
   }
 
   match found {
     Ok(access) => access
-    Err(BadToken(error)) => wrong("${error}")
+    Err(BadToken(error)) => wrong("${error}")?
     Err(_) => http.refuse(503, "tokens cannot be checked at the moment")
   }
 }
 
-fn refuse[T](status: u16, code: String, words: String) -> T does Fail[Refusal] {
+fn refuse(status: u16, code: String, words: String) -> Never does Fail[Refusal] {
   let challenge = "Bearer error=\"${code}\", error_description=\"${words}\""
   Fail.raise(http.refusal(status, words) |> http.with_header("www-authenticate", challenge))
 }
@@ -146,8 +146,8 @@ fn with_keys(guard: Guard, text: String) -> Access does OAuth, Clock, Fail[OAuth
     _ => "JWT"
   }
   let rules = { token.rules(guard.audience) with kind: kind, leeway: guard.leeway }
-  let claims = check(guard.provider, text, rules)
-  access_from(claims.subject, claims.more)
+  let claims = check(guard.provider, text, rules)?
+  access_from(claims.subject, claims.more)?
 }
 
 fn is_access(kind: Json) -> Bool {
@@ -164,21 +164,21 @@ pub fn check(
   text: String,
   rules: Rules,
 ) -> Claims does OAuth, Clock, Fail[OAuthError] {
-  let read = token.read_without_checking(text).or_fail(OAuthError.BadToken(NotGenuine))
+  let read = token.read_without_checking(text).ok_or(OAuthError.BadToken(NotGenuine))?
   let name = match json.field(read.0, "kid") {
     Some(Text(name)) => Some(name)
     _ => None
   }
 
-  let keys = OAuth.keys(provider, name)
-  let claims = (try token.check(text, keys, rules)).map_err(fn(error) OAuthError.BadToken(error))?
+  let keys = OAuth.keys(provider, name)?
+  let claims = token.check(text, keys, rules).map_err(OAuthError.BadToken)?
 
   let tenant = match field(claims.more, "tid") {
     Some(Text(tenant)) => tenant
     _ => "{tenantid}"
   }
 
-  let issuer = OAuth.addresses(provider).issuer.replace("{tenantid}", tenant)
+  let issuer = OAuth.addresses(provider)?.issuer.replace("{tenantid}", tenant)
   if claims.issuer != Some(issuer) { Fail.raise(BadToken(WrongIssuer)) }
   claims
 }
@@ -220,10 +220,10 @@ fn by_asking(
   life: Duration,
   text: String,
 ) -> Access does OAuth, Clock, Fail[OAuthError] {
-  let address = OAuth.addresses(app.provider).introspect
-  let address = address.or_fail(OAuthError.NotOffered("asking about tokens"))
+  let address = OAuth.addresses(app.provider)?.introspect
+  let address = address.ok_or(OAuthError.NotOffered("asking about tokens"))?
   let form = [("token", text), ("token_type_hint", "access_token")]
-  let answer = OAuth.send(app, address, form, For(life))
+  let answer = OAuth.send(app, address, form, For(life))?
 
   let Object(said) = answer.json else {
     return Fail.raise(Unreadable("it did not say whether the token holds"))
@@ -247,7 +247,7 @@ fn by_asking(
       .floor()
       .try_to_i64()
       .map(fn(all) clock.from_unix_millis(all))
-    let end = end.or_fail(OAuthError.Unreadable("the end of the token is no time"))
+    let end = end.ok_or(OAuthError.Unreadable("the end of the token is no time"))?
     if end.plus(guard.leeway) <= Clock.now() {
       Fail.raise(BadToken(Expired(end)))
     }
@@ -258,5 +258,5 @@ fn by_asking(
     _ => None
   }
 
-  access_from(subject, said)
+  access_from(subject, said)?
 }

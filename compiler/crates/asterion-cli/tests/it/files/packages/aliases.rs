@@ -71,7 +71,7 @@ test \"functions and traits\" {
 
 test \"json and debug\" {
   let page = Page { views: [View { id: 1, status: Open }], first: Closed(2) }
-  let back: Result[Page, json.DecodeError] = try json.decode_text(json.encode_text(page))
+  let back: Result[Page, json.DecodeError] = json.decode_text(json.encode_text(page))
   assert(back == Ok(page))
   assert(Card { id: 1, status: Open }.debug() == \"View { id: 1, status: Open }\")
 }

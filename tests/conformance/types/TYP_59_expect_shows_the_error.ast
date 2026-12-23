@@ -6,7 +6,7 @@ import std/testing with assert_panics
 type Problem = | Broken { code: i32, key: Secret[String] } deriving (Debug)
 
 test "the panic has the message and the error" {
-  let read = assert_panics { let _ = (try i32.parse("x1")).expect("the port is wrong") }
+  let read = assert_panics { let _ = i32.parse("x1").expect("the port is wrong") }
   assert(read.starts_with("the port is wrong: NotANumber"))
   let failed: Result[i32, Problem] = Err(Broken { code: 7, key: secret.new("abc123") })
   let shown = assert_panics { let _ = failed.expect("no answer") }

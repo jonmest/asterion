@@ -70,13 +70,13 @@ pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does
 
 /// Submits `input` and gives the answer, without letting the failure leave the scenario.
 pub fn submit(input: OrderInput) -> Result[OrderView, OrderProblem] does Exchange {
-  let outcome: Result[OrderView, OrderProblem] = try Exchange.submit(input)
+  let outcome: Result[OrderView, OrderProblem] = Exchange.submit(input)
   outcome
 }
 
 /// Cancels `id` and gives the answer.
 pub fn cancel(id: i32) -> Result[OrderView, CancelProblem] does Exchange {
-  let outcome: Result[OrderView, CancelProblem] = try Exchange.cancel(id)
+  let outcome: Result[OrderView, CancelProblem] = Exchange.cancel(id)
   outcome
 }
 
@@ -87,7 +87,7 @@ test "the simulation runs a resting order and a fill with the same code as the s
     let taker = order_input("b1", "ada", "TEA", Side.Buy, "10.50", 3)
     let second = submit(taker)
     let book = Exchange.book(symbol_of("TEA")).value
-    let accounts: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
+    let accounts: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()
     (first, second, book, accounts)
   })
 
@@ -106,14 +106,14 @@ test "the simulation runs a resting order and a fill with the same code as the s
 }
 
 fn symbol_of(text: String) -> Symbol {
-  match try symbol(text) {
+  match symbol(text) {
     Ok(symbol) => symbol
     Err(_) => panic("the test symbol `${text}` is not valid")
   }
 }
 
 fn trader_of(text: String) -> Trader {
-  match try trader(text) {
+  match trader(text) {
     Ok(trader) => trader
     Err(_) => panic("the test trader `${text}` is not valid")
   }
@@ -127,14 +127,14 @@ fn price_of(text: String) -> Price {
 }
 
 fn quantity_of(count: i32) -> Quantity {
-  match try quantity(count) {
+  match quantity(count) {
     Ok(quantity) => quantity
     Err(_) => panic("the test quantity ${count} is not valid")
   }
 }
 
 fn client_of(text: String) -> ClientId {
-  match try client_id(text) {
+  match client_id(text) {
     Ok(id) => id
     Err(_) => panic("the test client id `${text}` is not valid")
   }

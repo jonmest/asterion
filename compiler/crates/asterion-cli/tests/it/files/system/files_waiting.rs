@@ -42,10 +42,10 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
       }
     })
     scope.start(fn() {
-      let text = files.read_text("book.txt")
+      let text = files.read_text("book.txt")?
       Console.print_line("read ${text.byte_len()}")
     })
-  })
+  })?
 }
 "#;
 
@@ -225,14 +225,14 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
     scope.start(fn() {
-      files.opened("one.txt", Write, fn(file) file.write_text(first))
+      files.opened("one.txt", Write, fn(file) file.write_text(first)?)?
     })
     scope.start(fn() {
-      files.opened("two.txt", Write, fn(file) file.write_text(second))
+      files.opened("two.txt", Write, fn(file) file.write_text(second)?)?
     })
-  })
-  let one = files.read_text("one.txt")
-  let two = files.read_text("two.txt")
+  })?
+  let one = files.read_text("one.txt")?
+  let two = files.read_text("two.txt")?
   Console.print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
 }
 "#;
@@ -391,9 +391,9 @@ import std/files with FileError, Files
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   Console.print_line("start")
   let result = async.timeout(Duration.millis(30), fn() {
-    let _ = Files.read_text("/dev/stdin")
+    let _ = Files.read_text("/dev/stdin")?
     Console.print_line("read")
-  })
+  })?
   Console.print_line("${result == None}")
 }
 "#;

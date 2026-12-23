@@ -9,8 +9,8 @@ import cases
 fn main() {
   cases.answer_all(fn(fields) {
     let name = cases.text(fields, 1)
-    let numbers = cases.text(fields, 2).split(" ").filter_map(fn(text) (try i64.parse(text)).ok())
-    match try answer(cases.text(fields, 0), name, numbers) {
+    let numbers = cases.text(fields, 2).split(" ").filter_map(fn(text) i64.parse(text).ok())
+    match answer(cases.text(fields, 0), name, numbers) {
       Ok(text) => Ok(text)
       Err(problem) => Err("${problem}")
     }
@@ -18,7 +18,7 @@ fn main() {
 }
 
 fn answer(operation: String, name: String, numbers: Array[i64]) -> String does Fail[ZoneError] {
-  let zone = Zone.named(name)
+  let zone = Zone.named(name)?
   let parts = if operation == "offsets" {
     numbers.map(fn(second) "${zone.offset(moment(second))}")
   } else {

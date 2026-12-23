@@ -43,7 +43,7 @@ type Sent = { user: String, key: Secret[Uuid], names: Secret[Map[String, i32]] }
 
 fn problem(key: String, names: String) -> String {
   let sent: Result[Sent, DecodeError] =
-    try json.decode_text("{\"user\":\"ada\",\"key\":${key},\"names\":${names}}")
+    json.decode_text("{\"user\":\"ada\",\"key\":${key},\"names\":${names}}")
   match sent {
     Ok(_) => "none"
     Err(error) => "${error} ${error.debug()}"

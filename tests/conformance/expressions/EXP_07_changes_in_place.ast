@@ -241,12 +241,12 @@ test "a failure half way" {
   let mut items: Array[i32] = []
   let mut saved: Array[i32] = []
 
-  let result = try {
+  let result = attempt {
     for i in 0..10 {
       items = items.push(i)
       if i == 3 {
         saved = items
-        stopped(items)
+        stopped(items)?
       }
     }
   }

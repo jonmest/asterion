@@ -92,8 +92,8 @@ fn main() -> Unit does Async, Console {
   let trait_fixed = with_db(fn() read_repo(FixedRepo {}, 6))
   let nest_a = with_db(fn() with_cache(fn() "${Cache.get(1)}+${find(1)}"))
   let nest_b = with_cache(fn() with_db(fn() "${Cache.get(2)}+${find(2)}"))
-  let err_in: Result[String, String] = with_db(fn() try find_or_fail(-1))
-  let err_out: Result[String, String] = try with_db(fn() find_or_fail(-2))
+  let err_in: Result[String, String] = with_db(fn() find_or_fail(-1))
+  let err_out: Result[String, String] = with_db(fn() find_or_fail(-2)?)
   let after_resume = handle find(7) {
     Db.load(id) => {
       let answer = resume("ok ${id}")

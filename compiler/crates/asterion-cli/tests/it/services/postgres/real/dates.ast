@@ -22,28 +22,28 @@ fn back(shift: Shift) -> Shift does Database, Fail[DatabaseError] {
   database.one(sql"""
     select ${shift.day}::date as day, ${shift.start}::time as start, ${shift.made}::timestamp as made,
       ${shift.at}::timestamptz as at, ${shift.free}::date[] as free, ${shift.end}::time as "end"
-    """)
+    """)?
 }
 
 fn main() -> Unit
   does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError], Fail[DateError] {
-  postgres.connect(Env.var("DATABASE_URL")) {
+  postgres.connect(Env.var("DATABASE_URL")?) {
     for day in ["2026-12-22", "0001-01-01", "-004000-02-29", "+020000-12-31"] {
-      let (day, start) = (date.parse(day), TimeOfDay.parse("23:59:59.999"))
+      let (day, start) = (date.parse(day)?, TimeOfDay.parse("23:59:59.999")?)
       let made = DateTime { date: day, time: start }
       let free = [day, day.plus_days(1)]
       let shift = Shift { day, start, made, at: date.as_utc(made), free, end: None }
-      assert(back(shift) == shift)
-      let text: String = database.value(sql"select ${made}::timestamp::text")
+      assert(back(shift)? == shift)
+      let text: String = database.value(sql"select ${made}::timestamp::text")?
       print_line(text)
     }
-    let shown: DateTime = database.value(sql"select timestamp '2026-12-22 09:30:00.123456'")
+    let shown: DateTime = database.value(sql"select timestamp '2026-12-22 09:30:00.123456'")?
     print_line("${shown}")
     let endless: Result[Named, DatabaseError] =
-      try database.one(sql"select 'infinity'::date as name")
+      database.one(sql"select 'infinity'::date as name")
     print_line(endless.debug())
-    let other: Result[Named, DatabaseError] = try database.one(sql"select now() as name")
+    let other: Result[Named, DatabaseError] = database.one(sql"select now() as name")
     print_line(other.debug())
-    print_line((try database.affected_rows(sql"select ${date.midnight()}::date")).debug())
-  }
+    print_line(database.affected_rows(sql"select ${date.midnight()}::date").debug())
+  }?
 }

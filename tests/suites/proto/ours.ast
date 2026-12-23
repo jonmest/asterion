@@ -14,10 +14,10 @@ fn main() {
     let from = cases.text(fields, 0)
     let to = cases.text(fields, 1)
     let answer = if cases.text(fields, 2) == "proto2" {
-      let message: Result[TestAllTypesProto2, ProtoError] = try read(from, fields[4])
+      let message: Result[TestAllTypesProto2, ProtoError] = read(from, fields[4])
       message.map(fn(message) written(to, message))
     } else {
-      let message: Result[TestAllTypesProto3, ProtoError] = try read(from, fields[4])
+      let message: Result[TestAllTypesProto3, ProtoError] = read(from, fields[4])
       message.map(fn(message) written(to, message))
     }
     answer.map_err(fn(problem) "${problem}")
@@ -26,9 +26,9 @@ fn main() {
 
 fn read[T: Message](from: String, input: Array[u8]) -> T does Fail[ProtoError] {
   if from == "binary" {
-    proto.decode(input)
+    proto.decode(input)?
   } else {
-    json.from_text(String.from_bytes(input).unwrap_or("not UTF-8"))
+    json.from_text(String.from_bytes(input).unwrap_or("not UTF-8"))?
   }
 }
 

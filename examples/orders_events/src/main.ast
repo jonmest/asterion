@@ -22,37 +22,39 @@ fn routes() -> Array[Route[(Messages, Random)]] {
 
 /// An order is taken when Kafka keeps its event.
 fn take(request: Request) -> Response does Messages, Random, Fail[Refusal], Fail[KafkaError] {
-  let NewOrder { customer, item, quantity } = request.read_json()
+  let NewOrder { customer, item, quantity } = request.read_json()?
   let id = "${uuid.new_random()}"
-  let place = kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))
+  let place = kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))?
   http.json(202, Taken { id, event: "${place}" })
 }
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   Console.print_line("the service is at http://127.0.0.1:8085")
-  http.serve("127.0.0.1:8085", routes())
+  http.serve("127.0.0.1:8085", routes())?
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
 fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[String] {
   let (answered, messages) = kafka.in_memory([], fn() {
-    try handle http.answer(routes(), http.request(Post, "/orders").with_json(order)) {
-      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+    attempt {
+      handle http.answer(routes(), http.request(Post, "/orders").with_json(order))? {
+        Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+      }
     }
   })
   (answered?, messages)
 }
 
 test "an order is taken with an event of its customer" {
-  let (response, messages) = posted(NewOrder { customer: "Ada", item: "tea", quantity: 2 })
+  let (response, messages) = posted(NewOrder { customer: "Ada", item: "tea", quantity: 2 })?
   assert(response.status == 202)
   assert(messages.map(fn(message) message.topic) == ["orders"])
   assert(messages.map(fn(message) message.key) == [Some("Ada".to_bytes())])
 }
 
 test "what is no order gives no event" {
-  let (response, messages) = posted(Map.from_array([("customer", "Ada")]))
+  let (response, messages) = posted(Map.from_array([("customer", "Ada")]))?
   assert(response.status == 422)
   assert(messages.is_empty())
 }

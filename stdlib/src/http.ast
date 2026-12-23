@@ -483,7 +483,7 @@ pub fn opened[T, E](
   request: Request,
   body: fn(local Stream) -> T does (Http, E),
 ) -> T does Http, Fail[HttpError], E {
-  let stream = Http.open(request)
+  let stream = Http.open(request)?
   defer Http.close(stream)
   body(stream)
 }
@@ -500,7 +500,7 @@ fn read_whole(
 ) -> Response does Http, Fail[HttpError] {
   let mut parts: List[Array[u8]] = []
   let mut left = most
-  let mut part = Http.read(stream, 1048576)
+  let mut part = Http.read(stream, 1048576)?
 
   while part.len() > 0 {
     if part.len() > left {
@@ -509,7 +509,7 @@ fn read_whole(
     }
     left -= part.len()
     parts = [part, ..parts]
-    part = Http.read(stream, 1048576)
+    part = Http.read(stream, 1048576)?
   }
 
   let body = match parts {
@@ -524,13 +524,13 @@ fn read_whole(
 /// Sends `request`, reads its whole body, and closes the stream. Fails if the body has more than
 /// 100 MiB: `send_at_most` takes another limit, and `opened` gives the body in parts.
 pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
-  send_at_most(request, most_bytes())
+  send_at_most(request, most_bytes())?
 }
 
 /// Sends `request` and reads its whole body, as `send` does, but fails if the body has more than
 /// `most` bytes.
 pub fn send_at_most(request: Request, most: usize) -> Response does Http, Fail[HttpError] {
-  opened(request, fn(stream) read_whole(stream, request.url, most))
+  opened(request, fn(stream) read_whole(stream, request.url, most)?)?
 }
 
 /// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
@@ -540,8 +540,8 @@ pub fn with_certificate[T, E](
   body: fn() -> T does (Http, E),
 ) -> T does Http, HttpsClient, E {
   handle body() {
-    Http.open(request) => resume(try HttpsClient.open(request, keys))
-    Http.read(stream, count) => resume(try Http.read(stream, count))
+    Http.open(request) => resume(HttpsClient.open(request, keys))
+    Http.read(stream, count) => resume(Http.read(stream, count))
     Http.close(stream) => resume(Http.close(stream))
   }
 }
@@ -552,22 +552,22 @@ pub fn send_stream[E](
   request: Request,
   body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
 ) -> Response does Http, HttpParts, Fail[HttpError], E {
-  let out = HttpParts.send(request)
+  let out = HttpParts.send(request)?
   defer HttpParts.stop(out)
-  body(out)
-  let stream = HttpParts.reply(out)
+  body(out)?
+  let stream = HttpParts.reply(out)?
   defer Http.close(stream)
-  read_whole(stream, request.url, most_bytes())
+  read_whole(stream, request.url, most_bytes())?
 }
 
 /// Sends `bytes` as the next part of a body, and returns when the platform can take more.
 pub fn write(out: local Writer, bytes: Array[u8]) -> Unit does HttpParts, Fail[HttpError] {
-  HttpParts.write(out, bytes)
+  HttpParts.write(out, bytes)?
 }
 
 /// Sends `text` in UTF-8 as the next part of a body.
 pub fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[HttpError] {
-  HttpParts.write(out, text.to_bytes())
+  HttpParts.write(out, text.to_bytes())?
 }
 
 /// Reads the body of `request` in parts, so that it is never all in memory: `body` gets a function
@@ -593,13 +593,13 @@ pub fn reading[T, E](
 
   let mut left = request.body
   body(fn() match stream {
-    Some(stream) => HttpParts.read(stream, 65536)
+    Some(stream) => HttpParts.read(stream, 65536)?
     None => {
       let given = left
       left = []
       given
     }
-  })
+  })?
 }
 
 /// Gives each part of a form with files to `each`, with a function that waits for the next bytes of
@@ -615,8 +615,8 @@ pub fn each_part[E](
 ) -> Unit does HttpParts, Fail[HttpError], Fail[Refusal], E {
   let kind = header(request, "content-type").unwrap_or("")
   let read: Result[Unit, FormError] =
-    try reading(request, fn(next) form.read(kind, limits, each, next))
-  read.map_err(fn(error) form_refusal(error))?
+    attempt { reading(request, fn(next) form.read(kind, limits, each, next)?)? }?
+  read.map_err(form_refusal)?
 }
 
 fn form_refusal(error: FormError) -> Refusal {
@@ -659,16 +659,16 @@ pub fn response_stream[E](
 ) -> Response does HttpParts, Fail[HttpError], E {
   let asked = match http_answering() {
     Some(asked) => asked
-    None if http_asked().is_none() => return collected(status, headers, body)
+    None if http_asked().is_none() => return collected(status, headers, body)?
     None => panic("the request of this task is answered already")
   }
 
   let method = asked.request.method
   let headers = with_missing(headers, waiting_headers(asked))
-  let out = HttpParts.answer(asked, status, headers)
+  let out = HttpParts.answer(asked, status, headers)?
   defer HttpParts.stop(out)
-  if method != Head { body(out) }
-  HttpParts.end(out)
+  if method != Head { body(out)? }
+  HttpParts.end(out)?
   Response { status, headers, body: [] }
 }
 
@@ -694,9 +694,9 @@ pub fn go_on[E](
 
   // What was kept for the request makes room for what comes from the connection.
   let _ = http_kept(asked)
-  let out = HttpParts.answer(asked, 101, headers)
+  let out = HttpParts.answer(asked, 101, headers)?
   defer HttpParts.stop(out)
-  body(input, out)
+  body(input, out)?
   Response { status: 101, headers, body: [] }
 }
 
@@ -753,9 +753,9 @@ fn collected[E](
   let mut parts: List[Array[u8]] = []
   let mut left: usize = 16777216
 
-  let written = handle try body(writer(0)) {
+  let written = handle body(writer(0)) {
     HttpParts.write(out, bytes) => if writer_number(out) != 0 {
-      resume(try HttpParts.write(out, bytes))
+      resume(HttpParts.write(out, bytes))
     } else if bytes.len() > left {
       resume(Err(HttpError { url: "", problem: Closed("the client went away") }))
     } else {
@@ -764,12 +764,12 @@ fn collected[E](
       resume(Ok(()))
     }
 
-    HttpParts.read(stream, count) => resume(try HttpParts.read(stream, count))
-    HttpParts.answer(asked, status, headers) => resume(try HttpParts.answer(asked, status, headers))
+    HttpParts.read(stream, count) => resume(HttpParts.read(stream, count))
+    HttpParts.answer(asked, status, headers) => resume(HttpParts.answer(asked, status, headers))
 
     // Not passed on, so that a program that only answers needs no client.
     HttpParts.send(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
-    HttpParts.end(out) => resume(try HttpParts.end(out))
+    HttpParts.end(out) => resume(HttpParts.end(out))
     HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed }))
     HttpParts.stop(out) => resume(HttpParts.stop(out))
   }
@@ -785,12 +785,12 @@ fn collected[E](
 /// Sends a `Get` request to `url` and reads its whole answer.
 /// also: fetch
 pub fn get(url: String) -> Response does Http, Fail[HttpError] {
-  send(request(Get, url))
+  send(request(Get, url))?
 }
 
 /// Sends a `Post` request to `url` with `text` as UTF-8 and reads its whole answer.
 pub fn post(url: String, text: local String) -> Response does Http, Fail[HttpError] {
-  send(request(Post, url).with_text(text))
+  send(request(Post, url).with_text(text))?
 }
 
 /// Whether the status of `response` is from 200 to 299.
@@ -946,7 +946,7 @@ pub fn text(response: local Response) -> String does Fail[HttpError] {
 /// The value of the body of `response` in JSON. A status that is not from 200 to 299 fails with
 /// `Unexpected`, which has the whole answer, and another body with `Unreadable`.
 pub fn decode[T: Decode](response: Response) -> T does Fail[HttpError] {
-  decode_of("", response)
+  decode_of("", response)?
 }
 
 /// `decode` for the answer of `url`, which its failures name.
@@ -957,7 +957,7 @@ pub fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[Http
   let Some(text) = String.from_bytes(response.body) else {
     return Fail.raise(HttpError { url, problem: NotText })
   }
-  match try values.decode_text(text) {
+  match values.decode_text(text) {
     Ok(value) => value
     Err(error) => Fail.raise(HttpError { url, problem: Unreadable(error) })
   }
@@ -1061,13 +1061,13 @@ impl HasHeaders for Refusal {
   }
 }
 
-/// A refusal, as for `orders.find(id).or_fail(http.refusal(404, "there is no such order"))`.
+/// A refusal, as for `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
 pub fn refusal(status: u16, message: String) -> Refusal {
   Refusal { status, message, mistakes: [], headers: [] }
 }
 
 /// Ends the function of a route with this answer.
-pub fn refuse[T](status: u16, message: String) -> T does Fail[Refusal] {
+pub fn refuse(status: u16, message: String) -> Never does Fail[Refusal] {
   Fail.raise(refusal(status, message))
 }
 
@@ -1102,7 +1102,7 @@ pub fn refused(refusal: Refusal) -> Response {
 
 /// Runs `body`, and turns a refusal into the answer that it is, as every route does.
 pub fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
-  let answered: Result[Response, Refusal] = try body()
+  let answered: Result[Response, Refusal] = body()
   match answered {
     Ok(response) => response
     Err(refusal) => refused(refusal)
@@ -1145,7 +1145,7 @@ pub fn part[T: Decode](request: Request, name: local String) -> T does Fail[Refu
   let Some((_, text)) = request.parts.find(fn(part) part.0 == name) else {
     return refuse(500, "the route of `${request.path()}` has no part `:${name}`")
   }
-  match try fields.read_one(text) {
+  match fields.read_one(text) {
     Ok(value) => value
     Err(error) => Fail.raise(refusal(
       404,
@@ -1158,13 +1158,13 @@ pub fn part[T: Decode](request: Request, name: local String) -> T does Fail[Refu
 /// with `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every
 /// mistake.
 pub fn read_query[T: Decode](request: Request) -> T does Fail[Refusal] {
-  read_pairs(400, "the query does not fit", decode_query(query_text(request)))
+  read_pairs(400, "the query does not fit", decode_query(query_text(request)))?
 }
 
 /// The headers as a record, in the same way: the field `user_agent` is the header `user-agent`.
 pub fn read_headers[T: Decode](request: Request) -> T does Fail[Refusal] {
   let pairs = request.headers.map(fn(entry) (entry.name.to_lower().replace("-", "_"), entry.value))
-  read_pairs(400, "the headers do not fit", pairs)
+  read_pairs(400, "the headers do not fit", pairs)?
 }
 
 fn read_pairs[T: Decode](
@@ -1175,7 +1175,7 @@ fn read_pairs[T: Decode](
   if pairs.len() > most_fields() {
     return refuse(413, "there are more than ${most_fields()} fields")
   }
-  (try fields.read(pairs)).map_err(fn(error) unfit(status, message, error))?
+  fields.read(pairs).map_err(fn(error) unfit(status, message, error))?
 }
 
 /// How many fields a query or a form can have.
@@ -1206,8 +1206,8 @@ pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
     return refuse(400, "the body is not text in UTF-8")
   }
 
-  let json = (try values.parse(text)).map_err(fn(error) unfit(400, "the body is not JSON", error))?
-  (try T.decode(json)).map_err(fn(error) unfit(422, "the body does not fit", error))?
+  let json = values.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
+  T.decode(json).map_err(fn(error) unfit(422, "the body does not fit", error))?
 }
 
 /// The fields of a form of a page as a record, in the same way as `read_query`, also of a form with
@@ -1222,10 +1222,10 @@ pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
     decode_query(text)
   } else {
     let whole = header(request, "content-type").unwrap_or("")
-    (try form.texts(whole, request.body)).map_err(form_refusal)?
+    form.texts(whole, request.body).map_err(form_refusal)?
   }
 
-  read_pairs(422, "the form does not fit", pairs)
+  read_pairs(422, "the form does not fit", pairs)?
 }
 
 fn hex_value(character: Char) -> Option[u8] {
@@ -1528,7 +1528,7 @@ pub fn answer[E](routes: Array[Route[E]], request: Request) -> Response does Fai
   let (route, request) = chosen(routes, request)
   match route.body {
     Whole { most } if request.body.len() > most => too_large(most)
-    _ => for_method(request, (route.answer)(request))
+    _ => for_method(request, (route.answer)(request)?)
   }
 }
 
@@ -1543,7 +1543,7 @@ pub fn serve[E](
   routes: Array[Route[E]],
 ) -> Unit does HttpServer, Async, Fail[HttpError], E {
   check(routes)
-  serve_on(HttpServer.listen(address), routes)
+  serve_on(HttpServer.listen(address)?, routes)?
 }
 
 /// Like `serve`, but with settings, as for `https` or for clients with certificates:
@@ -1554,7 +1554,7 @@ pub fn serve_with[E](
   routes: Array[Route[E]],
 ) -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError], E {
   check(routes)
-  serve_on(HttpSetup.listen(address, settings), routes)
+  serve_on(HttpSetup.listen(address, settings)?, routes)?
 }
 
 /// Panics if two routes answer the same requests, so that a server does not start with them.
@@ -1582,23 +1582,23 @@ fn serve_on[E](
   defer HttpServer.stop(server)
   async.scope(fn(scope) {
     while true {
-      let asked = HttpServer.next(server)
+      let asked = HttpServer.next(server)?
       async.start(scope, fn() {
-        let answered = http_call_handler(asked, fn(request) try served(asked, routes, request))
+        let answered = http_call_handler(asked, fn(request) served(asked, routes, request))
         if let Some(response) = answered { send_answer(asked, response) }
       })
     }
-  })
+  })?
 }
 
 /// Sends an answer. If its status or a header of it cannot be sent, that is written as other failures
 /// of a request are, and the client gets a 500.
 fn send_answer(asked: Asked, response: Response) -> Unit does HttpServer {
-  if (try HttpServer.answer(asked, response)).is_ok() { return () }
+  if HttpServer.answer(asked, response).is_ok() { return () }
   let Request { method, .. } = asked.request
   let path = path(asked.request)
   http_write_failure("the answer to ${method} ${path} cannot be sent: ${wrong_with(response)}")
-  let _ = try HttpServer.answer(asked, empty(500))
+  let _ = HttpServer.answer(asked, empty(500))
 }
 
 /// Why an answer cannot be sent, without the value of a header, which can be a secret.
@@ -1619,13 +1619,13 @@ fn served[E](
 ) -> Response does HttpServer, Fail[String], E {
   let (route, request) = chosen(routes, request)
   let Whole { most } = route.body else {
-    let response = (route.answer)(request)
+    let response = (route.answer)(request)?
     leave_out(asked, request, response)
     return for_method(request, response)
   }
 
-  match try whole_body(asked, request, most) {
-    Ok(Some(body)) => for_method(request, (route.answer)({ request with body: body }))
+  match whole_body(asked, request, most) {
+    Ok(Some(body)) => for_method(request, (route.answer)({ request with body: body })?)
     Ok(None) => {
       let response = too_large(most)
       leave_out(asked, request, response)
@@ -1651,7 +1651,7 @@ fn leave_out(asked: local Asked, request: Request, response: Response) -> Unit d
 
   let mut left = most_left_out()
   while left > 0 {
-    match try HttpServer.read(asked, left.min(65536)) {
+    match HttpServer.read(asked, left.min(65536)) {
       Ok(part) if !part.is_empty() => left -= part.len()
       _ => return ()
     }
@@ -1668,7 +1668,7 @@ fn has_body(request: Request) -> Bool {
 
 /// How many bytes a request says that its body has, or 0.
 fn length_of(request: Request) -> usize {
-  header(request, "content-length").and_then(fn(text) (try usize.parse(text)).ok()).unwrap_or(0)
+  header(request, "content-length").and_then(fn(text) usize.parse(text).ok()).unwrap_or(0)
 }
 
 /// The body of `asked`, or `None` if it has more than `most` bytes.
@@ -1687,13 +1687,13 @@ fn whole_body(
 
   let mut parts: List[Array[u8]] = []
   let mut left = most
-  let mut part = HttpServer.read(asked, 65536)
+  let mut part = HttpServer.read(asked, 65536)?
 
   while !part.is_empty() {
     if part.len() > left { return None }
     left -= part.len()
     parts = [part, ..parts]
-    part = HttpServer.read(asked, 65536)
+    part = HttpServer.read(asked, 65536)?
   }
 
   Some(match parts {
@@ -1754,7 +1754,7 @@ pub fn answered[T, X, E](
   }
 
   let ask = fn(request: Request) {
-    let given: Result[Response, X] = try without_server(fn() answer(request))
+    let given: Result[Response, X] = without_server(fn() answer(request)?)
     let response = given.unwrap_or(empty(500))
     stream(keep(request, response.body), response.status, response.headers)
   }

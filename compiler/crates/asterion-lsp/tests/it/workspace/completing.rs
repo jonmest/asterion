@@ -77,7 +77,7 @@ import std/async with Async
 import std/http with Http, Response
 import std/list
 
-pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request) }
+pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request)? }
 
 pub fn none() -> usize { list.len([1].to_list()) }
 ";

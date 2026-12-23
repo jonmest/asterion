@@ -96,9 +96,9 @@ test "shared variables work together with handlers and failures" {
     tries
   }
 
-  let first: Result[i32, String] = try attempt()
-  let second: Result[i32, String] = try attempt()
-  let third: Result[i32, String] = try attempt()
+  let first: Result[i32, String] = attempt()
+  let second: Result[i32, String] = attempt()
+  let third: Result[i32, String] = attempt()
   assert(first == Err("again") && second == Err("again") && third == Ok(3))
 }
 

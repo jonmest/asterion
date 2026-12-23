@@ -39,14 +39,14 @@ fn service[T, E](body: fn() -> T does (Shop, E)) -> (T, Array[String]) does E {
 }
 
 test "a Quantity made on the page arrives as the same Quantity" {
-  let made = match try quantity(5) {
+  let made = match quantity(5) {
     Ok(value) => value
     Err(_) => panic("five is a valid quantity")
   }
 
   let (result, seen) = service {
     http.answered(route) {
-      try Shop.through(fn(call) remote.send(api(), "", call)) { Shop.pass_quantity(made) }
+      Shop.through(fn(call) remote.send(api(), "", call)?) { Shop.pass_quantity(made) }
     }
   }
 

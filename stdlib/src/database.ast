@@ -350,7 +350,7 @@ pub fn answered[T, E](
   body: fn() -> T does (Database, E),
 ) -> T does E {
   handle body() {
-    Database.run(_, query) => resume(try answer(query))
+    Database.run(_, query) => resume(answer(query))
     Database.begin(_, _) => resume(Ok(Transaction { number: 0, held: Held { number: 0 } }))
     Database.commit(_) => resume(Ok(()))
     Database.finish(_) => resume(())
@@ -364,7 +364,7 @@ pub fn answered[T, E](
 pub fn transaction[T, E](
   body: fn() -> T does (Database, E),
 ) -> T does Database, Fail[DatabaseError], E {
-  transaction_at(AsSet, body)
+  transaction_at(AsSet, body)?
 }
 
 /// `transaction` with a level. Only the outermost transaction can have one.
@@ -372,15 +372,15 @@ pub fn transaction_at[T, E](
   isolation: Isolation,
   body: fn() -> T does (Database, E),
 ) -> T does Database, Fail[DatabaseError], E {
-  let own = Database.begin(None, isolation)
+  let own = Database.begin(None, isolation)?
   defer Database.finish(own)
   let value = handle body() {
-    Database.run(within, query) => resume(try Database.run(within.or(Some(own)), query))
-    Database.begin(within, inner) => resume(try Database.begin(within.or(Some(own)), inner))
-    Database.commit(inner) => resume(try Database.commit(inner))
+    Database.run(within, query) => resume(Database.run(within.or(Some(own)), query))
+    Database.begin(within, inner) => resume(Database.begin(within.or(Some(own)), inner))
+    Database.commit(inner) => resume(Database.commit(inner))
     Database.finish(inner) => resume(Database.finish(inner))
   }
-  Database.commit(own)
+  Database.commit(own)?
   value
 }
 
@@ -398,13 +398,13 @@ pub fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[
     None => Fail.raise(BadColumn { column: "${name}", problem: "the answer has no such column" })
     Some(_) if found.len() > 1 =>
       Fail.raise(BadColumn { column: "${name}", problem: "the answer has more than one" })
-    Some((position, column)) => read(column, row.values[position])
+    Some((position, column)) => read(column, row.values[position])?
   }
 }
 
 /// Reads one value.
 fn read[T: FromColumn](column: Column, value: Value) -> T does Fail[DatabaseError] {
-  match try T.from_column(Cell { value, kind: column.kind }) {
+  match T.from_column(Cell { value, kind: column.kind }) {
     Ok(read) => read
     Err(problem) => Fail.raise(BadColumn { column: column.name, problem })
   }
@@ -419,47 +419,47 @@ fn each(rows: local Rows) -> Array[Row] {
 /// Runs a query and reads each row of its answer.
 /// also: all, fetch_all, query_all, select
 pub fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
-  Database.run(None, query).each().map(fn(row) T.from_row(row))
+  Database.run(None, query)?.each().map(fn(row) T.from_row(row)?)?
 }
 
 /// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
 /// also: fetch_one, query_one, get_one, single
 pub fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError] {
-  maybe(query).or_fail(NoRow)
+  maybe(query)?.ok_or(NoRow)?
 }
 
 /// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
 /// also: fetch_optional, query_optional, first, query_row
 pub fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
-  let rows = Database.run(None, query).each()
+  let rows = Database.run(None, query)?.each()
   if rows.len() > 1 { Fail.raise(ManyRows(rows.len())) }
   match rows.first() {
-    Some(row) => Some(T.from_row(row))
+    Some(row) => Some(T.from_row(row)?)
     None => None
   }
 }
 
 /// Runs a query whose answer has one column, and reads it for each row.
 pub fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
-  let rows = Database.run(None, query)
+  let rows = Database.run(None, query)?
   let column = match rows.columns {
     [only] => only
     [] => Fail.raise(BadColumn { column: "1", problem: "the answer has no such column" })
     [_, second, ..] =>
       Fail.raise(BadColumn { column: second.name, problem: "only one column was expected" })
   }
-  rows.rows.map(fn(values) read(column, values[0]))
+  rows.rows.map(fn(values) read(column, values[0])?)?
 }
 
 /// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
 pub fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError] {
-  maybe_value(query).or_fail(NoRow)
+  maybe_value(query)?.ok_or(NoRow)?
 }
 
 /// The same as `value`, for an answer that can have no row, as in
 /// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
 pub fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
-  let values = column_of(query)
+  let values = column_of(query)?
   if values.len() > 1 { Fail.raise(ManyRows(values.len())) }
   values.first()
 }
@@ -467,7 +467,7 @@ pub fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail
 /// Runs a statement whose answer does not matter, such as `create table` or `insert`.
 /// also: run, exec
 pub fn execute(query: Query) -> Unit does Database, Fail[DatabaseError] {
-  let _ = Database.run(None, query)
+  let _ = Database.run(None, query)?
 }
 
 /// Runs a statement and gives the number of rows that it changed, as in
@@ -475,7 +475,7 @@ pub fn execute(query: Query) -> Unit does Database, Fail[DatabaseError] {
 /// number of rows that were found.
 /// also: rows_affected, row_count
 pub fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError] {
-  Database.run(None, query).count
+  Database.run(None, query)?.count
 }
 
 /// A change of the tables, with a name that no other one in its list has.
@@ -495,30 +495,30 @@ pub fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fai
         statements text not null,
         applied_at text not null default current_timestamp
       )
-      """)
+      """)?
 
     let known = Database.run(
       None,
       sql"select name, statements from asterion_migrations order by position",
-    ).each()
+    )?.each()
 
     for (position, row) in known.enumerate() {
       check_applied(
         migrations.get(position),
-        column(row, "name"),
-        column(row, "statements"),
-      )
+        column(row, "name")?,
+        column(row, "statements")?,
+      )?
     }
 
     let new = migrations.skip(known.len())
     for (position, migration) in new.enumerate() {
-      for statement in migration.statements { execute(statement) }
+      for statement in migration.statements { execute(statement)? }
       let place = known.len() + position
-      execute(sql"insert into asterion_migrations (position, name, statements) values (${place}, ${migration.name}, ${written(migration)})")
+      execute(sql"insert into asterion_migrations (position, name, statements) values (${place}, ${migration.name}, ${written(migration)})")?
     }
 
     new.map(fn(migration) migration.name)
-  }
+  }?
 }
 
 /// The statements of a migration as one text, so that every database can keep them.

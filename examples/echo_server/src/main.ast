@@ -9,13 +9,13 @@ import std/net with Net, NetError
 /// Sends each line of `connection` back, and closes it when the other side has ended.
 pub fn echo(connection: net.Connection) -> Unit does Net, Fail[NetError] {
   defer Net.close(connection)
-  while let Some(line) = Net.read_line(connection) {
-    Net.write_text(connection, "${line}\n")
+  while let Some(line) = Net.read_line(connection)? {
+    Net.write_text(connection, "${line}\n")?
   }
 }
 
 fn main() {
-  net.serve("127.0.0.1:8080", echo)
+  net.serve("127.0.0.1:8080", echo)?
 }
 
 type Incoming = {
@@ -138,10 +138,10 @@ test "the server echoes each line of every connection" {
     closed: false,
   }
 
-  let outcome: Result[(Option[Unit], Log), NetError] = try async.simulate {
+  let outcome: Result[(Option[Unit], Log), NetError] = async.simulate {
     with fake_net([first, second], [1, 2])
     with async.timeout(Duration.millis(50))
-    net.serve("127.0.0.1:0", echo)
+    net.serve("127.0.0.1:0", echo)?
   }
 
   match outcome {

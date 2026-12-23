@@ -315,7 +315,7 @@ fn items_of(tag: u8, bytes: local Array[u8]) -> Option[Array[Item]] {
 
 /// The pieces that `bytes` consist of.
 fn items_in(bytes: local Array[u8]) -> Option[Array[Item]] {
-  (try read_items(bytes)).ok()
+  read_items(bytes).ok()
 }
 
 /// The same, or a failure. The length of a piece is one byte below 128, or else 128 and
@@ -326,12 +326,12 @@ fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
 
   while at < bytes.len() {
     let tag = bytes[at]
-    let first = bytes.get(at + 1).or_fail(()).to_usize()
+    let first = bytes.get(at + 1).ok_or(())?.to_usize()
     let more = if first < 128 { 0 } else { first - 128 }
     if first == 128 || more > 3 { Fail.raise(()) }
 
     let mut length = if more == 0 { first } else { 0 }
-    for next in bytes.checked_slice(at + 2, at + 2 + more).or_fail(()) {
+    for next in bytes.checked_slice(at + 2, at + 2 + more).ok_or(())? {
       length = length * 256 + next.to_usize()
     }
 
@@ -339,7 +339,7 @@ fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
     if start != at + 2 + length_after(length) { Fail.raise(()) }
 
     // A piece can be a private key.
-    let content = crypto_hide(bytes.checked_slice(start, start + length).or_fail(()))
+    let content = crypto_hide(bytes.checked_slice(start, start + length).ok_or(())?)
     items = items.push(Item { tag, content, whole: crypto_hide(bytes.slice(at, start + length)) })
     at = start + length
   }

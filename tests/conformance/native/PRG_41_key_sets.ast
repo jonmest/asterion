@@ -9,7 +9,7 @@ import std/json
 import std/random with Random
 
 fn read(text: String, issuer: Option[String]) -> Array[CheckingKey] {
-  key_set.read((try json.parse(text)).expect("JSON"), issuer)
+  key_set.read(json.parse(text).expect("JSON"), issuer)
 }
 
 fn names(keys: Array[CheckingKey]) -> Array[String] {
@@ -72,8 +72,7 @@ test "a key that is written and read checks what its other half signs, for its o
       }
 
       let rules = { token.rules("") with audience: None }
-      let check =
-        fn(issuer: String) try token.check(token.sign(claims(issuer), signer), known, rules)
+      let check = fn(issuer: String) token.check(token.sign(claims(issuer), signer), known, rules)
       assert(check("https://a.test").is_ok())
       assert(check("https://b.test").is_err())
     }

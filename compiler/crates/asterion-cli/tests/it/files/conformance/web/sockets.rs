@@ -13,7 +13,7 @@ import std/http/socket with Socket, SocketError
 import std/random with Random
 
 fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
-  while let Some(message) = chat.next() { chat.send(message) }
+  while let Some(message) = chat.next()? { chat.send(message)? }
 }
 
 /// What the server saw before the program printed its address.
@@ -35,17 +35,17 @@ fn seeing[T, E](body: fn() -> T does (Seen, E)) -> T does E {
 
 fn routes() -> Array[Route[(Async, Seen, HttpParts)]] {
   [
-    route.get("/echo", fn(request) socket.accept(request, socket.settings(), echo)),
+    route.get("/echo", fn(request) socket.accept(request, socket.settings(), echo)?),
     route.get("/small", fn(request) {
-      socket.accept(request, { socket.settings() with most: 5 }, echo)
+      socket.accept(request, { socket.settings() with most: 5 }, echo)?
     }),
     route.get("/quiet", fn(request) {
       let settings = { socket.settings() with quiet: Duration.millis(100) }
       socket.accept(request, settings, fn(chat) {
-        let ended = try echo(chat)
+        let ended = echo(chat)
         Seen.add("quiet: ${ended.is_err()}")
         ended?
-      })
+      })?
     }),
   ]
 }
@@ -53,17 +53,17 @@ fn routes() -> Array[Route[(Async, Seen, HttpParts)]] {
 fn told(address: String) -> String does HttpParts, Async, Random {
   let talk = fn(chat: Socket) -> String does (HttpParts, Async, Fail[SocketError]) {
     async.scope(fn(scope) {
-      scope.start { for n in 0..3 { let _ = try chat.send_text("${n}") } }
+      scope.start { for n in 0..3 { let _ = chat.send_text("${n}") } }
       let mut seen: Array[String] = []
       while seen.len() < 3 {
-        if let Some(Text(text)) = chat.next() { seen = seen.push(text) }
+        if let Some(Text(text)) = chat.next()? { seen = seen.push(text) }
       }
-      chat.send(Bytes("x".repeat(200000).to_bytes()))
-      let large = match chat.next() { Some(Bytes(bytes)) => bytes.len(), _ => 0 }
+      chat.send(Bytes("x".repeat(200000).to_bytes()))?
+      let large = match chat.next()? { Some(Bytes(bytes)) => bytes.len(), _ => 0 }
       "${seen.join(" ")} ${large}"
-    })
+    })?
   }
-  match try socket.connect(address, body: talk) {
+  match socket.connect(address, body: talk) {
     Ok(text) => text
     Err(error) => "${error}".replace(address, "")
   }
@@ -73,15 +73,15 @@ fn main() -> Unit
   does Async, Console, HttpParts, HttpServer, HttpSetup, Random, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let secure = { http.settings().with_keys(keys) with connections: 3 }
-  let address = free()
-  let other = free()
+  let address = free()?
+  let other = free()?
   with seeing
   async.scope(fn(scope) {
-    scope.start { http.serve_with(other, secure, routes()) }
-    scope.start { http.serve(address, routes()) }
+    scope.start { http.serve_with(other, secure, routes())? }
+    scope.start { http.serve(address, routes())? }
     Async.sleep(Duration.millis(300))
     let asleep = fn(_) Async.sleep(Duration.millis(500))
-    let quiet = try socket.connect("ws://${address}/quiet", body: asleep)
+    let quiet = socket.connect("ws://${address}/quiet", body: asleep)
     let lines = [
       "plain: ${told("ws://${address}/echo")}",
       "tls: ${told("wss://localhost:${other.split(":")[1]}/echo")}",
@@ -91,11 +91,11 @@ fn main() -> Unit
     ]
     print_line(address)
     for line in lines.concat(Seen.all()) { print_line(line) }
-  })
+  })?
 }
 
 fn free() -> String does HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   address

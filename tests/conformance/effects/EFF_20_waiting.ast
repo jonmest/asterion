@@ -67,10 +67,10 @@ fn fail_after_wait(should_fail: Bool) -> i32 does Async, Fail[String] {
 }
 
 test "try and Fail across a wait" {
-  let (bad, bad_seen) = collect(fn() try fail_after_wait(true))
+  let (bad, bad_seen) = collect(fn() fail_after_wait(true))
   assert(bad == Err("stopped"))
   assert(bad_seen == [4])
-  let (good, good_seen) = collect(fn() try fail_after_wait(false))
+  let (good, good_seen) = collect(fn() fail_after_wait(false))
   assert(good == Ok(7))
   assert(good_seen == [4, 6])
 }
@@ -91,7 +91,7 @@ fn with_defers(should_fail: Bool) -> Unit does Async, Fail[String], Log {
 test "defer runs in reverse order across waits and failures" {
   let mut steps: Array[i32] = []
   let (result, seen) = collect(fn() {
-    handle (try with_defers(true)) {
+    handle with_defers(true) {
       Log.write(step) => {
         steps = steps.push(step)
         resume(())
@@ -254,12 +254,16 @@ fn jump_across_try_and_handle() -> i32 does Async {
 
   while i < 4 {
     i = i + 1
-    let _: Result[Unit, String] = try {
+
+    let _: Result[Unit, String] = handle {
       sleep_ms(i.to_i64())
       if i == 2 { continue }
       if i == 3 { break }
       if i == 99 { Fail.raise("no") }
       sum = sum + i
+    } {
+      return value => Ok(value)
+      Fail.raise(error) => Err(error)
     }
   }
 

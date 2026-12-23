@@ -1,7 +1,7 @@
 import std/json with Json
 
 fn problem(text: String) -> String {
-  match try Json.parse(text) {
+  match Json.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }

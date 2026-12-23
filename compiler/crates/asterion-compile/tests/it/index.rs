@@ -189,7 +189,7 @@ pub effect Notes {
 import shared with Note, Notes, NotesCall
 
 pub fn sent() -> i32 does Notes {
-  (try Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: "a" }))).unwrap_or(0)
+  Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: "a" })).unwrap_or(0)
 }
 
 pub fn call() -> NotesCall { NotesCall.Add { note: Note { title: "b" } } }

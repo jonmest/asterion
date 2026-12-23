@@ -10,10 +10,10 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     let read = match cases.text(fields, 0) {
-      "read" => (try yaml.parse(text)).map(values.written)
-      "read all" => (try yaml.parse_all(text)).map(fn(all) values.written(List(all)))
+      "read" => yaml.parse(text).map(values.written)
+      "read all" => yaml.parse_all(text).map(fn(all) values.written(List(all)))
       "write" => Ok(yaml.to_text(value(text)))
-      "write and read" => (try yaml.parse(yaml.to_text(value(text)))).map(values.written)
+      "write and read" => yaml.parse(yaml.to_text(value(text))).map(values.written)
       other => panic("there is no ${other}")
     }
     read.map_err(fn(error) "${error}")

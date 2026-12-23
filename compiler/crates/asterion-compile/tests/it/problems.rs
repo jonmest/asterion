@@ -498,7 +498,7 @@ fn channels_cannot_carry_local_values() {
                let mut count = 0\n  \
                async.scope(fn(s) {\n    \
                  let jobs: Channel[fn() -> Unit] = s.channel(1)\n    \
-                 let _ = try jobs.send(fn() { count = count + 1 })\n  \
+                 let _ = jobs.send(fn() { count = count + 1 })\n  \
                })\n\
              }\n",
             "MODE-20",
@@ -510,7 +510,7 @@ fn channels_cannot_carry_local_values() {
              fn run(tx: local Tx) -> Unit does Async {\n  \
                async.scope(fn(s) {\n    \
                  let txs: Channel[Tx] = s.channel(1)\n    \
-                 let _ = try txs.send(tx)\n  \
+                 let _ = txs.send(tx)\n  \
                })\n\
              }\n",
             "MODE-05",
@@ -870,13 +870,13 @@ fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
                 type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
                 effect Keep { fn all() -> Array[Problem] }\n\
                 pub fn service() -> Array[Route[(Database, Clock)]] { [] }\n\
-                fn read(text: String) -> Option[Search] { (try json.decode_text(text)).ok() }\n\
+                fn read(text: String) -> Option[Search] { json.decode_text(text).ok() }\n\
                 fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
                   match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
                 fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
                 fn wrong() -> i32 does Keep {\n\
                   let opened = open(NoItems, fn(request) request.name.trim())\n\
-                  let tried = try waits { 1 }\n\
+                  let tried = waits { 1 }\n\
                   opened.len() + Keep.all().map(fn(one) one.size).sum()\n}\n";
     let found = program::problems(&program::compile(code));
     let errors: Vec<_> = found
@@ -1077,8 +1077,8 @@ fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
          fn missing() -> Date { date\"2027-02-29\" }\n\
          fn other() -> Date { date\"31.12.2027\" }\n\
          fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
-         fn read() -> Date { Date.parse(\"2027-01-31\") }\n\
-         fn from_outside(text: String) -> Date { Date.parse(text) }\n"
+         fn read() -> Date { Date.parse(\"2027-01-31\")? }\n\
+         fn from_outside(text: String) -> Date { Date.parse(text)? }\n"
     ));
 }
 
@@ -1099,8 +1099,8 @@ fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
          fn good() -> Decimal { decimal\"-2.35\" }\n\
          fn wrong() -> Decimal { decimal\"2,35\" }\n\
          fn made(amount: i32) -> Decimal { decimal\"${amount}.50\" }\n\
-         fn read() -> Decimal { Decimal.parse(\"2.35\") }\n\
-         fn from_outside(text: String) -> Decimal { Decimal.parse(text) }\n"
+         fn read() -> Decimal { Decimal.parse(\"2.35\")? }\n\
+         fn from_outside(text: String) -> Decimal { Decimal.parse(text)? }\n"
     ));
 }
 

@@ -6,7 +6,7 @@ import std/clock with Duration, DurationError
 /// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
 /// space between them. Only seconds can have up to three digits after a point.
 pub fn parse(text: String) -> Duration does Fail[DurationError] {
-  match try sum_of_units(text) {
+  match sum_of_units(text) {
     Ok(millis) => Duration.millis(millis)
     Err(()) => Fail.raise(DurationError { text })
   }
@@ -31,7 +31,7 @@ fn sum_of_units(text: String) -> i64 does Fail[Unit] {
     let number = rest.take(end.unwrap_or(characters.len()))
     let after = rest.skip(number.byte_len())
     if after.starts_with(unit) && !(unit == "m" && after.starts_with("ms")) {
-      total = total.checked_add(millis_of_unit(number, size)).or_fail(())
+      total = total.checked_add(millis_of_unit(number, size)?).ok_or(())?
       rest = after.skip(unit.byte_len())
       if rest.starts_with(" ") && rest != " " { rest = rest.skip(1) }
     }
@@ -49,10 +49,10 @@ fn millis_of_unit(number: String, size: i64) -> i64 does Fail[Unit] {
   if whole != number && (size != 1000 || part.is_empty() || part.byte_len() > 3) {
     Fail.raise(())
   }
-  let whole = (try i64.parse(whole)).ok().or_fail(())
-  let part = (try i64.parse(part.pad_end(3, '0'))).ok().or_fail(())
+  let whole = i64.parse(whole).ok_or(())?
+  let part = i64.parse(part.pad_end(3, '0')).ok_or(())?
   whole
     .checked_mul(size)
     .and_then(fn(product) product.checked_add(part))
-    .or_fail(())
+    .ok_or(())?
 }

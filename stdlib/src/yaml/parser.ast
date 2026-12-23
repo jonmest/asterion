@@ -10,7 +10,7 @@ import std/yaml/lines with has_content, lines_of, marker_text
 /// also: loads
 pub(pkg) fn parse(text: local String) -> Json does Fail[DecodeError] {
   let (lines, final_newline) = lines_of(text)
-  parse_lines(lines, final_newline)
+  parse_lines(lines, final_newline)?
 }
 
 /// Reads all documents of a YAML text, in order. An empty text has none.
@@ -24,13 +24,13 @@ pub(pkg) fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError] 
     let marker = marker_text(line)
     if marker == "---" {
       if has_document || has_content(current) {
-        documents = [parse_lines(current, true), ..documents]
+        documents = [parse_lines(current, true)?, ..documents]
       }
       current = []
       has_document = true
     } else if marker == "..." {
       if has_document || has_content(current) {
-        documents = [parse_lines(current, true), ..documents]
+        documents = [parse_lines(current, true)?, ..documents]
       }
       current = []
       has_document = false
@@ -40,7 +40,7 @@ pub(pkg) fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError] 
   }
 
   if has_document || has_content(current) {
-    documents = [parse_lines(current, final_newline), ..documents]
+    documents = [parse_lines(current, final_newline)?, ..documents]
   }
 
   documents.reverse().to_array()
@@ -52,7 +52,7 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
   let mut budget: usize = most_values()
   let mut depth: usize = 0
 
-  handle parse_root(lines, final_newline) {
+  handle parse_root(lines, final_newline)? {
     Cursor.at() => resume(at)
 
     Cursor.set_at(next) => {
@@ -91,5 +91,5 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
 /// Reads a value of a type from YAML text through `Decode`.
 /// also: deserialize, unmarshal
 pub(pkg) fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
-  T.decode(parse(text))
+  T.decode(parse(text)?)?
 }

@@ -20,7 +20,7 @@ impl[T] Check for List[T] {
 }
 
 fn checked[T: Check](value: T, other: T, is_fine: Bool) -> T {
-  match try value.check(is_fine) {
+  match value.check(is_fine) {
     Ok(_) => other
     Err(value) => value
   }
@@ -33,10 +33,13 @@ test "a trait can fail with `Self`" {
 
 // The list and the value fail with different types, which have to be told apart.
 fn which[A, T: Check](list: List[A], value: T) -> i32 {
-  let result: Result[Result[T, List[A]], T] = try try {
-    let _ = list.whole()
-    value.check(false)
+  let result: Result[Result[T, List[A]], T] = attempt {
+    attempt {
+      let _ = list.whole()?
+      value.check(false)?
+    }?
   }
+
   match result {
     Ok(Err(_)) => 1
     Err(_) => 2

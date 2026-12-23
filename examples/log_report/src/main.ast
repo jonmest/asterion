@@ -68,10 +68,10 @@ pub fn parse_line(line: String) -> Option[Entry] {
     _ => return None
   }
 
-  let Ok(status) = try u16.parse(status_text) else { return None }
+  let Ok(status) = u16.parse(status_text) else { return None }
   let Some(number) = time_text.strip_suffix("ms") else { return None }
 
-  let duration = match try i64.parse(number) {
+  let duration = match i64.parse(number) {
     Ok(value) if value >= 0 => value
     Ok(_) | Err(_) => return None
   }
@@ -145,8 +145,8 @@ pub fn format_report(report: Report) -> String {
 
 /// The log files that a path stands for: itself, or those in the folder.
 fn log_files(place: String) -> Array[String] does Files, Fail[FileError] {
-  if Files.info(place).kind == Folder {
-    Files.find("${place}/**/*.log")
+  if Files.info(place)?.kind == Folder {
+    Files.find("${place}/**/*.log")?
   } else {
     [place]
   }
@@ -161,8 +161,8 @@ fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[Fi
 
   let mut entries = if options.sample { parse_entries(sample) } else { [] }
   for place in options.logs {
-    for file in log_files(place) {
-      for line in Files.lines(file) {
+    for file in log_files(place)? {
+      for line in Files.lines(file)? {
         if let Some(entry) = parse_line(line) {
           entries = entries.push(entry)
         }
@@ -172,7 +172,7 @@ fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[Fi
 
   let report = format_report(report_from(entries, options.top))
   match options.save {
-    Some(file) => Files.save_text(file, "${report}\n")
+    Some(file) => Files.save_text(file, "${report}\n")?
     None => print_line(report)
   }
 
@@ -180,7 +180,7 @@ fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[Fi
 }
 
 fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
-  args.run(program(), run)
+  args.run(program(), run)?
 }
 
 test "the options have a default and names for people" {
@@ -264,8 +264,8 @@ test "the logs of a folder are read, and the report is saved" {
     ("logs/notes.txt", "GET /c 500 1ms\n"),
   ])
   let options = Options { top: 10, save: Some("report.txt"), sample: false, logs: ["logs"] }
-  let (_, written) = console.collected { run(options) }
+  let (_, written) = console.collected { run(options)? }?
   assert(written.output == "" && written.errors == "")
-  let report = Files.read_text("report.txt")
+  let report = Files.read_text("report.txt")?
   assert(report == "top paths:\n  2 /a\nstatuses:\n  200 2\np50: 10ms\np99: 30ms\n")
 }

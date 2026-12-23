@@ -3,7 +3,7 @@
 
 /// Catches the failure of `body` and gives its `Display` text.
 fn guard[X: Display, E](body: fn() -> i32 does (Fail[X], E)) -> Result[i32, String] does E {
-  match try body() {
+  match body() {
     Ok(value) => Ok(value)
     Err(error) => Err(error.display())
   }
@@ -11,7 +11,7 @@ fn guard[X: Display, E](body: fn() -> i32 does (Fail[X], E)) -> Result[i32, Stri
 
 /// Catches the failure of `body` and gives its `Debug` text.
 fn guard_debug[X: Debug](body: fn() -> i32 does Fail[X]) -> Result[i32, String] {
-  match try body() {
+  match body() {
     Ok(value) => Ok(value)
     Err(error) => Err(error.debug())
   }

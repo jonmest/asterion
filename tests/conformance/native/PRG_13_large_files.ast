@@ -5,14 +5,14 @@ import std/files with FileError, Files
 test "a loop goes through the lines of a file" {
   with files.in_memory([("log", "one\r\ntwo\n\nlast")])
   let mut found: Array[String] = []
-  for line in Files.lines("log") { found = found.push(line) }
+  for line in Files.lines("log")? { found = found.push(line) }
   assert(found == ["one", "two", "", "last"])
 }
 
 test "a loop can end before the file does" {
   with files.in_memory([("log", "one\ntwo\nthree\n")])
   let mut count = 0
-  for line in Files.lines("log") {
+  for line in Files.lines("log")? {
     if line == "one" { continue }
     count += 1
     if line == "two" { break }
@@ -22,10 +22,10 @@ test "a loop can end before the file does" {
 
 test "a line that is no text fails where it is reached" {
   with files.in_memory([])
-  Files.save_bytes("log", [97, 10, 255, 10])
+  Files.save_bytes("log", [97, 10, 255, 10])?
   let mut found: Array[String] = []
-  let read: Result[Unit, FileError] = try {
-    for line in Files.lines("log") { found = found.push(line) }
+  let read: Result[Unit, FileError] = attempt {
+    for line in Files.lines("log")? { found = found.push(line) }
   }
   assert(found == ["a"])
   assert(read == Err(FileError { path: "log", tried: "read a line of", problem: NotText }))
@@ -33,22 +33,22 @@ test "a line that is no text fails where it is reached" {
 
 test "the parts of a file" {
   with files.in_memory([("data", "0123456789")])
-  assert(Files.parts("data", size: 4).to_array().map(fn(part) part.len()) == [4, 4, 2])
-  let parts = Files.parts("data", size: 6)
-  assert(parts.next().map(fn(part) part.len()) == Some(6))
-  assert(parts.to_array() == ["6789".to_bytes()])
-  assert(parts.next() == None)
+  assert(Files.parts("data", size: 4)?.to_array()?.map(fn(part) part.len()) == [4, 4, 2])
+  let parts = Files.parts("data", size: 6)?
+  assert(parts.next()?.map(fn(part) part.len()) == Some(6))
+  assert(parts.to_array()? == ["6789".to_bytes()])
+  assert(parts.next()? == None)
 }
 
 test "text is read in parts, even in the middle of a character" {
   with files.in_memory([])
   for before in 65533..=65536 {
     let text = "${"x".repeat(before)}😀é"
-    Files.save_text("a", text)
-    assert(Files.read_text("a") == text)
+    Files.save_text("a", text)?
+    assert(Files.read_text("a")? == text)
   }
-  Files.save_bytes("a", "é".to_bytes().take(1))
-  assert((try Files.read_text("a")).is_err())
+  Files.save_bytes("a", "é".to_bytes().take(1))?
+  assert(Files.read_text("a").is_err())
 }
 
 test "the text of a part, and what it only begins" {

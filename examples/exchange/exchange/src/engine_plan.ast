@@ -226,21 +226,21 @@ fn must_plan(result: Result[OrderPlan, OrderProblem]) -> OrderPlan {
 fn with_parts(body: fn() -> Unit) -> Unit { body() }
 
 fn symbol_ok(text: String) -> Symbol {
-  match try symbol(text) {
+  match symbol(text) {
     Ok(value) => value
     Err(_) => panic("the test symbol `${text}` is not valid")
   }
 }
 
 fn trader_ok(text: String) -> Trader {
-  match try trader(text) {
+  match trader(text) {
     Ok(value) => value
     Err(_) => panic("the test trader `${text}` is not valid")
   }
 }
 
 fn client_id_ok(text: String) -> ClientId {
-  match try client_id(text) {
+  match client_id(text) {
     Ok(value) => value
     Err(_) => panic("the test client id `${text}` is not valid")
   }
@@ -254,7 +254,7 @@ fn price_ok(text: String) -> Price {
 }
 
 fn quantity_ok(count: i32) -> Quantity {
-  match try quantity(count) {
+  match quantity(count) {
     Ok(value) => value
     Err(_) => panic("the test quantity ${count} is not valid")
   }

@@ -13,7 +13,7 @@ pub(pkg) fn add_pair(
   column: usize,
 ) -> Folding does Fail[DecodeError] {
   if name == "<<" {
-    return merge_source(state, value, line, column)
+    return merge_source(state, value, line, column)?
   }
 
   if has_name(state.explicit, name) {

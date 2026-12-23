@@ -22,31 +22,31 @@ fn answer(request: Request) -> Response does Http, HttpParts, Fail[HttpError] {
   if http.path(request) == "/events" {
     let headers = [Header { name: "content-type", value: "text/event-stream" }]
     return http.response_stream(200, headers, fn(out) {
-      out.write_text("data: 1\n\n")
-      out.write_text("data: 2\n\n")
-    })
+      out.write_text("data: 1\n\n")?
+      out.write_text("data: 2\n\n")?
+    })?
   }
   let mut total: usize = 0
   http.reading(request, fn(next) {
-    let mut part = next()
+    let mut part = next()?
     while !part.is_empty() {
       total = total + part.len()
-      part = next()
+      part = next()?
     }
-  })
+  })?
   let host = http.header(request, "host").unwrap_or("-").split(":").first().unwrap_or("-")
   http.response(200, "${request.method.debug()} ${request.url} ${total} bytes, host ${host}")
 }
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Ok(response) => "${response.status} ${http.text(response).unwrap_or("?")}"
     Err(error) => error.display()
   }
 }
 
 fn tried(keys: TlsKeys) -> String does HttpServer, HttpSetup {
-  match try HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys)) {
+  match HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys)) {
     Ok(server) => {
       HttpServer.stop(server)
       "listens"
@@ -61,18 +61,18 @@ fn main() -> Unit does Http, HttpParts, HttpServer, HttpSetup, Async, Console, F
   print_line(tried({ keys with certificate: "CERTS/none.pem" }).replace("CERTS", "."))
   print_line(tried({ keys with key: "CERTS/root.pem" }).replace("CERTS", "."))
   print_line(tried({ keys with certificate: "CERTS/root.pem" }).replace("CERTS", "."))
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))
+  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
   let port = http.address(probe).split(":").last().unwrap_or("")
   HttpServer.stop(probe)
   let base = "https://localhost:${port}"
-  let ended = try async.scope(fn(scope) {
-    async.start(scope, fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()]))
-    while (try http.get("${base}/ready")).is_err() {
+  let ended = async.scope(fn(scope) {
+    async.start(scope, fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()])?)
+    while http.get("${base}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
-    print_line(shown(try http.get("${base}/hello?x=1")))
-    print_line(shown(try http.send(http.request(Post, "${base}/upload").with_text("hello"))))
-    print_line(shown(try http.get("${base}/events")))
+    print_line(shown(http.get("${base}/hello?x=1")))
+    print_line(shown(http.send(http.request(Post, "${base}/upload").with_text("hello"))))
+    print_line(shown(http.get("${base}/events")))
     Fail.raise(HttpError { url: "the end", problem: BadUrl })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
@@ -107,9 +107,9 @@ fn answer(request: Request) -> Response does HttpParts, Fail[HttpError] {
   if http.path(request) == "/events" {
     let headers = [Header { name: "content-type", value: "text/event-stream" }]
     return http.response_stream(200, headers, fn(out) {
-      out.write_text("data: 1\n\n")
-      out.write_text("data: 2\n\n")
-    })
+      out.write_text("data: 1\n\n")?
+      out.write_text("data: 2\n\n")?
+    })?
   }
   let host = http.header(request, "host").unwrap_or("-").split(":").first().unwrap_or("-")
   http.response(200, "${request.method.debug()} ${request.url} ${request.body.len()} bytes, host ${host}")
@@ -117,12 +117,12 @@ fn answer(request: Request) -> Response does HttpParts, Fail[HttpError] {
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, HttpParts, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))
+  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
   let address = http.address(probe)
   HttpServer.stop(probe)
   defer print_line("closed")
   print_line(address)
-  http.serve_with(address, http.settings().with_keys(keys), [route.all(answer)])
+  http.serve_with(address, http.settings().with_keys(keys), [route.all(answer)])?
 }
 "#;
 

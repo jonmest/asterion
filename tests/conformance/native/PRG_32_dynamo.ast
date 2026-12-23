@@ -57,7 +57,7 @@ fn order() -> Order {
 }
 
 fn exact(text: String) -> Decimal {
-  match try Decimal.parse(text) {
+  match Decimal.parse(text) {
     Ok(number) => number
     Err(_) => panic(text)
   }
@@ -65,7 +65,7 @@ fn exact(text: String) -> Decimal {
 
 /// What reading an attribute as a type gives, with the failure as text.
 fn read[T: FromAttribute](attribute: Attribute) -> Result[T, String] {
-  let read: Result[T, DynamoError] = try dynamo.read(attribute)
+  let read: Result[T, DynamoError] = dynamo.read(attribute)
   read.map_err(fn(error) "${error}")
 }
 
@@ -170,25 +170,25 @@ fn small_table(request: Request) -> Answer does Fail[DynamoError] {
 test "an own handler answers instead of DynamoDB" {
   dynamo.answered(small_table) {
     let found: Result[Option[Order], DynamoError] =
-      try dynamo.get("orders", key("code", "a").and("day", 1))
+      dynamo.get("orders", key("code", "a").and("day", 1))
     assert(found == Ok(Some(order())))
-    let missing: Result[Option[Order], DynamoError] = try dynamo.get("orders", key("code", "b"))
+    let missing: Result[Option[Order], DynamoError] = dynamo.get("orders", key("code", "b"))
     assert(missing == Ok(None))
     let put = dynamo.put("orders", order())
-    assert((try dynamo.write(put)) == Err(ConditionFailed { write: 0 }))
-    assert((try dynamo.write(put.only_if(expr"attribute_not_exists(code)"))) == Ok(()))
+    assert(dynamo.write(put) == Err(ConditionFailed { write: 0 }))
+    assert(dynamo.write(put.only_if(expr"attribute_not_exists(code)")) == Ok(()))
   }
 }
 
 test "a search is read page by page, or whole" {
   dynamo.answered(small_table) {
     let search = dynamo.query("lines", expr"order = ${1}")
-    let first: Result[dynamo.Page[Line], DynamoError] = try dynamo.page(search)
+    let first: Result[dynamo.Page[Line], DynamoError] = dynamo.page(search)
     assert(first == Ok(dynamo.Page {
       items: [Line { item: "tea", count: 1 }],
       next: Some({ search with start: Some(key("item", "tea")) }),
     }))
-    let all: Result[Array[Line], DynamoError] = try dynamo.all(search)
+    let all: Result[Array[Line], DynamoError] = dynamo.all(search)
     assert(all.map(fn(lines) lines.map(fn(line) line.item)) == Ok(["tea", "cake"]))
   }
 }

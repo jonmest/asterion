@@ -92,9 +92,9 @@ fn fails(count: i32) -> i32 does Fail[String] {
 }
 
 test "a failure is not a panic" {
-  let result: Result[String, String] = try assert_panics { fails(1) }
+  let result: Result[String, String] = assert_panics { fails(1)? }
   assert(result == Err("no"))
-  let panicked: Result[String, String] = try assert_panics { fails(0) }
+  let panicked: Result[String, String] = assert_panics { fails(0)? }
   assert(panicked.is_ok())
 }
 

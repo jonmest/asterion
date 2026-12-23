@@ -50,7 +50,7 @@ pub fn finished[S](state: S, body: Story[S]) -> Done[S] does Http, Async, Clock,
       current = changed
       resume(learned)
     }
-    Flow.send(request) => resume(try http.send(request))
+    Flow.send(request) => resume(http.send(request))
     Flow.start(body) => {
       started = started.push(body)
       resume(())
@@ -155,12 +155,12 @@ pub fn story[S, X, E](
   async.scope(fn(inner) {
     let stop: Channel[Unit] = inner.channel(1)
     let before: Channel[S] = inner.channel(1)
-    let _ = try handles.send(stop)
+    let _ = handles.send(stop)
 
     handle body() {
       Flow.decide(change) => {
         let step = Step { id, key, change: fn(state) change(state).0, before }
-        let _ = try inbox.send(Stepped(step))
+        let _ = inbox.send(Stepped(step))
         match before.receive() {
           Some(state) => resume(change(state).1)
           None => ()
@@ -173,12 +173,12 @@ pub fn story[S, X, E](
       }
 
       Flow.start(body) => {
-        let _ = try inbox.send(Started(body))
+        let _ = inbox.send(Started(body))
         resume(())
       }
     }
 
-    let _ = try inbox.send(Ended(id))
+    let _ = inbox.send(Ended(id))
   })
 }
 
@@ -188,7 +188,7 @@ fn waited[E](
   request: Request,
   send: kept fn(Request) -> Result[Response, HttpError] does (Async, E),
 ) -> Option[Result[Response, HttpError]] does Async, E {
-  let raced = try async.scope(fn(inner) {
+  let raced = async.scope(fn(inner) {
     let first: Channel[Option[Result[Response, HttpError]]] = inner.channel(2)
     inner.start { let _ = first.try_send(Some(send(request))) }
     inner.start {

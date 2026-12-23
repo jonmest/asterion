@@ -8,7 +8,7 @@ import std/clock with Duration
 test "a scope that is cancelled while a failure waits for the other tasks gives None" {
   let outcome = async.simulate {
     async.timeout(Duration.millis(5), fn() {
-      let inner: Result[Unit, String] = try async.scope(fn(s) {
+      let inner: Result[Unit, String] = async.scope(fn(s) {
         s.start(fn() {
           defer Async.sleep(Duration.millis(20))
           Async.sleep(Duration.millis(100))
@@ -25,7 +25,7 @@ test "a scope that is cancelled while a failure waits for the other tasks gives 
 test "a task that is cancelled while its deferred code runs after a failure stops" {
   let outcome = async.simulate {
     async.timeout(Duration.millis(5), fn() {
-      let inner: Result[Unit, String] = try {
+      let inner: Result[Unit, String] = attempt {
         defer Async.sleep(Duration.millis(20))
         Fail.raise("failed at ${1}")
       }
@@ -37,7 +37,7 @@ test "a task that is cancelled while its deferred code runs after a failure stop
 
 test "a task that fails while another failure waits for it keeps the first" {
   let outcome: Result[Unit, String] = async.simulate {
-    try async.scope(fn(s) {
+    async.scope(fn(s) {
       s.start(fn() {
         defer Async.sleep(Duration.millis(10))
         Fail.raise("first ${1}")

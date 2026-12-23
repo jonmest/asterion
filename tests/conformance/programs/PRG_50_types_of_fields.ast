@@ -20,7 +20,7 @@ type Line = {
 
 fn read(row: String) -> String {
   let text = "item,mark,price,sold,every,day,start,shown,id\n${row}\n"
-  let lines: Result[Array[Line], CsvError] = try csv.parse_records(text, csv.options())
+  let lines: Result[Array[Line], CsvError] = csv.parse_records(text, csv.options())
   match lines {
     Ok(lines) => lines[0].debug()
     Err(error) => "${error}"
@@ -49,7 +49,7 @@ type Order = { item: String, size: Size, gift: Option[Size] } deriving (Debug, F
 test "a type whose variants all hold nothing is the name of a variant" {
   let read = fn(text: String) {
     let orders: Result[Array[Order], CsvError] =
-      try csv.parse_records("item,size,gift\n${text}\n", csv.options())
+      csv.parse_records("item,size,gift\n${text}\n", csv.options())
     match orders {
       Ok(orders) => orders[0].debug()
       Err(error) => "${error}"
@@ -60,7 +60,7 @@ test "a type whose variants all hold nothing is the name of a variant" {
 }
 
 fn uuid_problem(text: String) -> String {
-  match try Uuid.parse(text) {
+  match Uuid.parse(text) {
     Ok(_) => ""
     Err(problem) => "${problem}"
   }

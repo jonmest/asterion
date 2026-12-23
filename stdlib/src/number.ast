@@ -39,18 +39,18 @@ pub(pkg) fn signed_hex(value: i64) -> String {
 /// Reads hexadecimal digits after an optional `-`, for `parse_hex` of the types that have no
 /// number below 0.
 pub(pkg) fn parse_hex(text: local String) -> u64 does Fail[ParseError] {
-  let (is_negative, size) = hex_parts(text)
+  let (is_negative, size) = hex_parts(text)?
   if is_negative && size > 0 { Fail.raise(ParseError.OutOfRange) }
   size
 }
 
 /// The same for the types that have numbers below 0.
 pub(pkg) fn parse_signed_hex(text: local String) -> i64 does Fail[ParseError] {
-  let (is_negative, size) = hex_parts(text)
+  let (is_negative, size) = hex_parts(text)?
   if is_negative && size > 0 {
-    -(size - 1).try_to_i64().or_fail(ParseError.OutOfRange) - 1
+    -(size - 1).try_to_i64().ok_or(ParseError.OutOfRange)? - 1
   } else {
-    size.try_to_i64().or_fail(ParseError.OutOfRange)
+    size.try_to_i64().ok_or(ParseError.OutOfRange)?
   }
 }
 
@@ -61,7 +61,7 @@ fn hex_parts(text: local String) -> (Bool, u64) does Fail[ParseError] {
   let digits = if is_negative { characters.skip(1) } else { characters }
   if digits.is_empty() { Fail.raise(ParseError.NotANumber) }
 
-  let values = digits.map(fn(digit) hex_value(digit).or_fail(ParseError.NotANumber))
+  let values = digits.map(fn(digit) hex_value(digit).ok_or(ParseError.NotANumber)?)?
   let mut size: u64 = 0
 
   for value in values {
@@ -100,7 +100,7 @@ pub(pkg) fn without_exponent(text: String) -> String {
 
 /// The count that an exponent has.
 fn count_of(digits: String) -> usize {
-  (try usize.parse(digits)).unwrap_or(1)
+  usize.parse(digits).unwrap_or(1)
 }
 
 /// The text of a number without an exponent, with `places` digits after the `.`. In the middle

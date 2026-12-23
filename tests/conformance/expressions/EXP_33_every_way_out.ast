@@ -63,7 +63,7 @@ test "loops" {
 test "failure" {
   assert(
     logged(fn() {
-      match try fails(1) {
+      match fails(1) {
         Ok(v) => assert(v == 1)
         Err(_) => panic("no")
       }
@@ -73,7 +73,7 @@ test "failure" {
 
   assert(
     logged(fn() {
-      match try fails(5) {
+      match fails(5) {
         Ok(_) => panic("no")
         Err(e) => assert(e == "too big")
       }

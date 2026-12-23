@@ -31,7 +31,7 @@ test "retry tries named failures again with growing waits" {
   let mut now: i64 = 0
 
   let result: Result[i32, String] = handle {
-    try async.simulate(fn() {
+    async.simulate(fn() {
       let mut tries = 0
       with resilience.retry(
         { resilience.retry_policy() with most: 5, chance: 0.0 },
@@ -41,7 +41,7 @@ test "retry tries named failures again with growing waits" {
           resilience.Decision.Stop
         },
         report: Some(fn(event: resilience.RetryEvent) Saw.note(event.debug())),
-      )
+      )?
 
       tries = tries + 1
       if tries < 3 { Fail.raise("busy") } else { tries }
@@ -72,7 +72,7 @@ test "retry tries named failures again with growing waits" {
 test "retry stops on a failure that the program does not name and after most tries" {
   let mut fired = 0
   let stopped: Result[i32, String] = handle {
-    try async.simulate(fn() {
+    async.simulate(fn() {
       with resilience.retry(
         { resilience.retry_policy() with most: 5, chance: 0.0 },
         fn(problem: String) if problem == "busy" {
@@ -80,7 +80,7 @@ test "retry stops on a failure that the program does not name and after most tri
         } else {
           resilience.Decision.Stop
         },
-      )
+      )?
       fired = fired + 1
       Fail.raise("fatal")
     })
@@ -93,11 +93,11 @@ test "retry stops on a failure that the program does not name and after most tri
 
   let mut tried = 0
   let spent: Result[i32, String] = handle {
-    try async.simulate(fn() {
+    async.simulate(fn() {
       with resilience.retry(
         { resilience.retry_policy() with most: 3, chance: 0.0 },
         fn(_problem: String) resilience.Decision.Again,
-      )
+      )?
       tried = tried + 1
       Fail.raise("busy")
     })
@@ -115,7 +115,7 @@ test "retry limits all tries together and respects retry-after" {
   let mut tried = 0
 
   let spent: Result[i32, String] = handle {
-    try async.simulate(fn() {
+    async.simulate(fn() {
       with resilience.retry(
         { resilience.retry_policy() with
           most: 9,
@@ -123,7 +123,7 @@ test "retry limits all tries together and respects retry-after" {
           limit: Duration.seconds(5),
         },
         fn(_problem: String) resilience.Decision.Again,
-      )
+      )?
       tried = tried + 1
       Fail.raise("busy")
     })
@@ -139,7 +139,7 @@ test "retry limits all tries together and respects retry-after" {
 
   let mut waits: Array[i64] = []
   let delivered: Result[i32, String] = handle {
-    try async.simulate(fn() {
+    async.simulate(fn() {
       let mut tries = 0
       with resilience.retry(
         { resilience.retry_policy() with
@@ -152,7 +152,7 @@ test "retry limits all tries together and respects retry-after" {
           WillRetry { wait, .. } => Saw.note("${wait.to_millis()}")
           GaveUp { .. } => ()
         }),
-      )
+      )?
 
       tries = tries + 1
       if tries < 2 { Fail.raise("busy") } else { 4 }
@@ -163,7 +163,7 @@ test "retry limits all tries together and respects retry-after" {
     Random.bytes(count) => resume(zeros(count))
 
     Saw.note(text) => {
-      let number = match try i64.parse(text) {
+      let number = match i64.parse(text) {
         Ok(number) => number
         Err(_) => 0
       }
@@ -177,7 +177,7 @@ test "retry limits all tries together and respects retry-after" {
   assert(resilience.retry_after(response, Time.from_unix_millis(0)) == Some(Duration.seconds(3)))
 
   let dated = http.response(503, "").with_header("retry-after", "Sun, 06 Nov 1994 08:49:37 GMT")
-  let before = match try Time.parse("1994-11-06T08:48:37Z") {
+  let before = match Time.parse("1994-11-06T08:48:37Z") {
     Ok(at) => at
     Err(_) => panic("time")
   }
@@ -192,19 +192,19 @@ test "retry limits all tries together and respects retry-after" {
 fn waits(chance: f64, byte: u8, decision: resilience.Decision) -> Array[Duration] {
   let mut waits: Array[Duration] = []
   let result: Result[Unit, String] = handle {
-    try async.simulate_at(Time.from_unix_millis(0)) {
+    async.simulate_at(Time.from_unix_millis(0)) {
       with resilience.retry(
         { resilience.retry_policy() with chance: chance },
         fn(_problem: String) decision,
         report: Some(fn(event: resilience.RetryEvent) Saw.note(event.debug())),
-      )
+      )?
       Fail.raise("busy")
     }
   } {
     Random.bytes(count) => resume(bytes(byte, count))
     Saw.note(text) => {
       if let Some((_, wait)) = text.split_once("wait: ") {
-        let wait = try Duration.parse(wait.replace(" }", ""))
+        let wait = Duration.parse(wait.replace(" }", ""))
         waits = waits.push(wait.unwrap_or(Duration.days(1)))
       }
       resume(())
@@ -241,7 +241,7 @@ test "a request is tried again if it can work a moment later" {
 test "a program tries its requests again with one line" {
   let mut asked = 0
   let load = fn() -> Response does (Async, Clock, Random, Fail[HttpError]) {
-    with resilience.retry(resilience.retry_policy(), resilience.for_http)
+    with resilience.retry(resilience.retry_policy(), resilience.for_http)?
     asked += 1
     let response = http.response(503, "").with_header("retry-after", "2")
     if asked < 3 {
@@ -253,7 +253,7 @@ test "a program tries its requests again with one line" {
   let start = Time.from_unix_millis(0)
   let (response, took) = handle {
     async.simulate_at(start) {
-      let response = try load()
+      let response = load()
       (response, Clock.now().since(start))
     }
   } {
@@ -267,7 +267,7 @@ test "retry policies with impossible values are panics" {
   let base = resilience.retry_policy()
   let one = assert_panics {
     handle async.simulate(fn() {
-      let _: Result[Unit, String] = try resilience.retry(
+      let _: Result[Unit, String] = resilience.retry(
         { base with most: 0 },
         fn(_problem: String) resilience.Decision.Stop,
       ) {
@@ -283,7 +283,7 @@ test "retry policies with impossible values are panics" {
 
   let two = assert_panics {
     handle async.simulate(fn() {
-      let _: Result[Unit, String] = try resilience.retry(
+      let _: Result[Unit, String] = resilience.retry(
         { base with grow: 0.5 },
         fn(_problem: String) resilience.Decision.Stop,
       ) {
@@ -299,7 +299,7 @@ test "retry policies with impossible values are panics" {
 
   let three = assert_panics {
     handle async.simulate(fn() {
-      let _: Result[Unit, String] = try resilience.retry(
+      let _: Result[Unit, String] = resilience.retry(
         { base with chance: 2.0 },
         fn(_problem: String) resilience.Decision.Stop,
       ) {
@@ -330,7 +330,7 @@ test "breaker opens after failures, waits, and closes after success" {
       let counts = fn(problem: String) problem == "down"
       let report = Some(fn(event: resilience.BreakerEvent) Saw.note(event.debug()))
 
-      let first: Result[i32, String] = try resilience.breaker(
+      let first: Result[i32, String] = resilience.breaker(
         "service",
         policy,
         counts,
@@ -339,7 +339,7 @@ test "breaker opens after failures, waits, and closes after success" {
         Fail.raise("down")
       }
 
-      let second: Result[i32, String] = try resilience.breaker(
+      let second: Result[i32, String] = resilience.breaker(
         "service",
         policy,
         counts,
@@ -348,7 +348,7 @@ test "breaker opens after failures, waits, and closes after success" {
         Fail.raise("down")
       }
 
-      let ignored: Result[i32, String] = try resilience.breaker(
+      let ignored: Result[i32, String] = resilience.breaker(
         "service",
         policy,
         counts,
@@ -358,7 +358,7 @@ test "breaker opens after failures, waits, and closes after success" {
       }
       now = 1000
 
-      let third: Result[i32, String] = try resilience.breaker(
+      let third: Result[i32, String] = resilience.breaker(
         "service",
         policy,
         counts,
@@ -616,19 +616,14 @@ test "after the open time one call tries the breaker and the others wait for its
       let counts = fn(problem: String) problem == "down"
       let report = Some(fn(event: resilience.BreakerEvent) Saw.note(event.debug()))
 
-      let first: Result[i32, String] = try resilience.breaker(
-        "half",
-        policy,
-        counts,
-        report: report,
-      ) {
+      let first: Result[i32, String] = resilience.breaker("half", policy, counts, report: report) {
         Fail.raise("down")
       }
       now = 20000
 
       async.scope(fn(scope) {
         scope.start(fn() {
-          let result: Result[i32, String] = try resilience.breaker(
+          let result: Result[i32, String] = resilience.breaker(
             "half",
             policy,
             counts,
@@ -644,7 +639,7 @@ test "after the open time one call tries the breaker and the others wait for its
         })
 
         scope.start(fn() {
-          let result: Result[i32, String] = try resilience.breaker(
+          let result: Result[i32, String] = resilience.breaker(
             "half",
             policy,
             counts,
@@ -657,7 +652,7 @@ test "after the open time one call tries the breaker and the others wait for its
         })
 
         scope.start(fn() {
-          let result: Result[i32, String] = try resilience.breaker(
+          let result: Result[i32, String] = resilience.breaker(
             "half",
             policy,
             counts,

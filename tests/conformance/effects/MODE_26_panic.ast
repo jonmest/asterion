@@ -6,7 +6,7 @@ fn broken() -> i32 does Fail[i32] { panic("boom") }
 // |   effects/MODE_26_panic.ast:3 in MODE_26_panic.broken
 // |   effects/MODE_26_panic.ast:9 in test "a failure handler cannot catch a panic"
 test "a failure handler cannot catch a panic" {
-  let _: Result[i32, i32] = try broken()
+  let _: Result[i32, i32] = broken()
 }
 
 // panics: boom

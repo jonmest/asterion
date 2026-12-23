@@ -118,7 +118,7 @@ pub(pkg) fn parse_block_scalar(
   }
 
   let _ = Cursor.take(1)
-  check_budget(line)
+  check_budget(line)?
   Text(text)
 }
 

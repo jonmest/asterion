@@ -26,7 +26,7 @@ test "a name of dots deletes nothing else" {
   let shop = client.at("https://shop.example/api")
   let urls = asked {
     for name in ["..", ".", ""] {
-      let deleted: Result[Unit, HttpError] = try shop.delete(url.path(["users", name]))
+      let deleted: Result[Unit, HttpError] = attempt { shop.delete(url.path(["users", name])?)? }
       assert(is_bad(deleted))
     }
   }
@@ -41,16 +41,16 @@ test "a step that is none is refused, and every other text is escaped" {
     ["users", ""],
     ["", "a"],
   ] {
-    assert(is_bad(try url.path(steps)))
+    assert(is_bad(url.path(steps)))
   }
 
-  assert(url.path(["users", "../x", "...", ".a"]) == "/users/..%2Fx/.../.a")
-  assert(url.path([]) == "/")
+  assert(url.path(["users", "../x", "...", ".a"])? == "/users/..%2Fx/.../.a")
+  assert(url.path([])? == "/")
 
-  let shop = url.parse("https://shop.example/api/")
-  assert(is_bad(try shop.below(["books", ".."])))
-  assert(is_bad(try shop.below([""])))
-  assert("${shop.below(["books", "a/b"])}" == "https://shop.example/api/books/a%2Fb")
+  let shop = url.parse("https://shop.example/api/")?
+  assert(is_bad(shop.below(["books", ".."])))
+  assert(is_bad(shop.below([""])))
+  assert("${shop.below(["books", "a/b"])?}" == "https://shop.example/api/books/a%2Fb")
 }
 
 test "a client refuses a path that leads up, however it is written" {
@@ -63,7 +63,7 @@ test "a client refuses a path that leads up, however it is written" {
       "/./users",
       "/users/..?all=1",
     ] {
-      let deleted: Result[Unit, HttpError] = try shop.delete(path)
+      let deleted: Result[Unit, HttpError] = shop.delete(path)
       assert(is_bad(deleted))
     }
 
@@ -72,11 +72,11 @@ test "a client refuses a path that leads up, however it is written" {
       "/users/.\n./x",
       "https://shop.example/api/../admin",
     ] {
-      let deleted: Result[Unit, HttpError] = try shop.delete(path)
+      let deleted: Result[Unit, HttpError] = shop.delete(path)
       assert(is_bad(deleted))
     }
 
-    let deleted: Result[Unit, HttpError] = try shop.delete("/users/a..b?back=/../x#/..")
+    let deleted: Result[Unit, HttpError] = shop.delete("/users/a..b?back=/../x#/..")
     assert(deleted.is_ok())
   }
 

@@ -3,7 +3,7 @@
 import std/json with DecodeError, Json
 
 fn parsed(text: String) -> Json {
-  (try json.parse(text)).expect("JSON")
+  json.parse(text).expect("JSON")
 }
 
 test "a value inside of others" {
@@ -29,7 +29,7 @@ test "nothing where there is nothing" {
 
 test "a place of a mistake leads to the value" {
   let order = parsed("[{\"count\":\"x\"}]")
-  let read: Result[Array[Line], DecodeError] = try Array.decode(order)
+  let read: Result[Array[Line], DecodeError] = Array.decode(order)
   let place = read.map_err(fn(error) error.at).err().unwrap_or([])
   assert(place == ["0", "count"] && order.at(place) == Some(Text("x")))
 }
@@ -63,8 +63,8 @@ test "text for people has a line for each value" {
 test "bytes" {
   let line = Line { count: 3 }
   assert(json.encode_bytes(line) == "{\"count\":3}".to_bytes())
-  let read: Result[Line, DecodeError] = try json.decode_bytes("{\"count\":3}".to_bytes())
+  let read: Result[Line, DecodeError] = json.decode_bytes("{\"count\":3}".to_bytes())
   assert(read.debug() == "Ok(Line { count: 3 })")
-  let wrong: Result[Line, DecodeError] = try json.decode_bytes([123, 255])
+  let wrong: Result[Line, DecodeError] = json.decode_bytes([123, 255])
   assert(wrong.map_err(fn(error) "${error}").debug() == "Err(\"the bytes are not text in UTF-8\")")
 }

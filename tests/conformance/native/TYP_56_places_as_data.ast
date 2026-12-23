@@ -36,7 +36,7 @@ fn error_of[T](result: Result[T, DecodeError]) -> DecodeError {
 }
 
 fn config_error(text: String) -> DecodeError {
-  let result: Result[Config, DecodeError] = try json.decode_text(text)
+  let result: Result[Config, DecodeError] = json.decode_text(text)
   error_of(result)
 }
 
@@ -72,20 +72,21 @@ test "a place outside of every value is empty as data" {
   assert(error.at == [])
   let missing = config_error("{\"items\":[],\"limits\":{}}")
   assert(missing.at == ["name"] && missing.problem == "the field `name` is missing")
-  let shape: Result[Shape, DecodeError] = try json.decode_text("{\"type\":\"Square\"}")
+  let shape: Result[Shape, DecodeError] = json.decode_text("{\"type\":\"Square\"}")
   let variant = error_of(shape)
   assert(variant.at == ["type"] && variant.place == "type")
 }
 
 /// The configuration in the file at `path`.
 fn load(path: String) -> Config does Files, Fail[FileError], Fail[DecodeError] {
-  json.decode_text(Files.read_text(path))
+  json.decode_text(Files.read_text(path)?)?
 }
 
 /// What loading the configuration gave, as a test compares it.
 fn loaded(content: String) -> Result[Config, Array[String]] {
   files.in_memory([("config.json", content)]) {
-    let read: Result[Result[Config, FileError], DecodeError] = try { try load("config.json") }
+    let read: Result[Result[Config, FileError], DecodeError] =
+      attempt { attempt { load("config.json")? }? }
     match read {
       Ok(Ok(config)) => Ok(config)
       Ok(Err(error)) => Err(["file", error.display()])

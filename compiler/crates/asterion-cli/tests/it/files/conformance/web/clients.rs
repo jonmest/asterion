@@ -22,15 +22,15 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let tls = Tls { keys, clients: CLIENTS("CERTS/clients.pem") }
   let settings = { http.settings() with tls: Some(tls) }
   let missing = Tls { keys, clients: CLIENTS("none.pem") }
-  let tried = try HttpSetup.listen("127.0.0.1:0", { settings with tls: Some(missing) })
+  let tried = HttpSetup.listen("127.0.0.1:0", { settings with tls: Some(missing) })
   match tried {
     Ok(_) => print_line("it listens")
     Err(error) => if error.problem == NoAnswer("the certificate `none.pem` cannot be read") {
-      let server = HttpSetup.listen("127.0.0.1:0", settings)
+      let server = HttpSetup.listen("127.0.0.1:0", settings)?
       let address = http.address(server)
       HttpServer.stop(server)
       print_line(address)
-      http.serve_with(address, settings, [route.all(answer)])
+      http.serve_with(address, settings, [route.all(answer)])?
     } else {
       print_line(error.display())
     }
@@ -45,7 +45,7 @@ import std/http with Http, HttpError, HttpsClient, Response, TlsKeys
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => (try http.text(response)).unwrap_or("?")
+    Ok(response) => http.text(response).unwrap_or("?")
     Err(error) => match error.problem {
       NoAnswer(message) => message
       problem => problem.debug()
@@ -73,23 +73,23 @@ fn main() -> Unit does Async, Console, Http, HttpsClient {
   let nameless = { keys with certificate: "CERTS/client_without_name.pem" }
   let stranger = { keys with certificate: "CERTS/client_stranger.pem" }
   let missing = { keys with certificate: "none.pem" }
-  while (try http.get("${optional}/")).is_err() { Async.sleep(Duration.millis(10)) }
-  while (try http.with_certificate(keys, fn() http.get("${required}/"))).is_err() {
+  while http.get("${optional}/").is_err() { Async.sleep(Duration.millis(10)) }
+  while http.with_certificate(keys, fn() http.get("${required}/")?).is_err() {
     Async.sleep(Duration.millis(10))
   }
-  print_line(shown(try http.get("${optional}/")))
-  print_line(shown(try http.with_certificate(keys, fn() http.get("${optional}/"))))
-  print_line(shown(try http.with_certificate(nameless, fn() http.get("${optional}/"))))
-  print_line(shown(try http.get("${optional}/")))
-  print_line(refused(try http.with_certificate(stranger, fn() http.get("${optional}/"))).debug())
-  print_line(shown(try http.with_certificate(missing, fn() http.get("${optional}/"))))
-  print_line(shown(try http.get("${required}/")))
-  print_line(shown(try http.with_certificate(keys, fn() http.post("${required}/", "hello"))))
-  print_line(refused(try http.with_certificate(stranger, fn() http.get("${required}/"))).debug())
+  print_line(shown(http.get("${optional}/")))
+  print_line(shown(http.with_certificate(keys, fn() http.get("${optional}/")?)))
+  print_line(shown(http.with_certificate(nameless, fn() http.get("${optional}/")?)))
+  print_line(shown(http.get("${optional}/")))
+  print_line(refused(http.with_certificate(stranger, fn() http.get("${optional}/")?)).debug())
+  print_line(shown(http.with_certificate(missing, fn() http.get("${optional}/")?)))
+  print_line(shown(http.get("${required}/")))
+  print_line(shown(http.with_certificate(keys, fn() http.post("${required}/", "hello")?)))
+  print_line(refused(http.with_certificate(stranger, fn() http.get("${required}/")?)).debug())
   let to_itself = "${optional}/?to=/"
-  print_line(shown(try http.with_certificate(keys, fn() http.get(to_itself))))
+  print_line(shown(http.with_certificate(keys, fn() http.get(to_itself)?)))
   let to_another = "${optional}/?to=${http.encode_segment(required)}"
-  print_line((try http.with_certificate(keys, fn() http.get(to_another))).is_err().debug())
+  print_line(http.with_certificate(keys, fn() http.get(to_another)?).is_err().debug())
 }
 "#;
 
@@ -137,9 +137,9 @@ test "an own handler gives the name of a client" {
   let mut answers: Array[String] = []
   let result: Result[Option[Unit], HttpError] = async.simulate(fn() {
     let mut given = false
-    try handle async.timeout(Duration.millis(20), fn() {
-      http.serve("a:1", [route.all(fn(request: Request) http.response(200, http.client_name(request).debug()))])
-    }) {
+    attempt { handle async.timeout(Duration.millis(20), fn() {
+      http.serve("a:1", [route.all(fn(request: Request) http.response(200, http.client_name(request).debug()))])?
+    })? {
       HttpServer.listen(address) => resume(Ok(http.server(1, address)))
       HttpServer.next(_) => {
         if given { Async.sleep(Duration.seconds(1)) }
@@ -150,11 +150,11 @@ test "an own handler gives the name of a client" {
       }
       HttpServer.read(_, _) => resume(Ok([]))
     HttpServer.answer(_, response) => {
-        answers = answers.push((try http.text(response)).unwrap_or("?"))
+        answers = answers.push(http.text(response).unwrap_or("?"))
         resume(Ok(()))
       }
       HttpServer.stop(_) => resume(())
-    }
+    } }
   })
   assert(result == Ok(None))
   assert(answers == ["Some(\"Ada\")"])
@@ -162,7 +162,7 @@ test "an own handler gives the name of a client" {
 
 test "with_certificate sends each request with the certificate" {
   let keys = TlsKeys { certificate: "a.pem", key: "b.pem" }
-  let result = try handle http.with_certificate(keys, fn() http.get("https://a.test/")) {
+  let result = attempt { handle http.with_certificate(keys, fn() http.get("https://a.test/")?)? {
     HttpsClient.open(request, given) => {
       assert(given == keys && request.url == "https://a.test/")
       resume(Ok(http.stream(1, 204, [])))
@@ -170,7 +170,7 @@ test "with_certificate sends each request with the certificate" {
     Http.open(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
     Http.read(_, _) => resume(Ok([]))
     Http.close(_) => resume(())
-  }
+  } }
   assert(result.map(fn(response) response.status) == Ok(204))
 }
 "#;

@@ -24,7 +24,7 @@ fn fails() -> i32 does Log, Fail[String] {
 
 test "a failure" {
   let steps = order(fn() {
-    let result = try fails()
+    let result = fails()
     Log.write(match result {
       Ok(_) => 8
       Err(_) => 4
@@ -39,19 +39,19 @@ fn unwrap(value: Result[i32, String]) -> i32 does Log, Fail[String] {
 }
 
 test "a question mark" {
-  assert(order(fn() { let _ = try unwrap(Err("no")) }) == 1)
-  assert(order(fn() { let _ = try unwrap(Ok(1)) }) == 1)
+  assert(order(fn() { let _ = unwrap(Err("no")) }) == 1)
+  assert(order(fn() { let _ = unwrap(Ok(1)) }) == 1)
 }
 
 test "all blocks up to the handler" {
   let steps = order(fn() {
-    let _ = try {
+    let _ = attempt {
       defer Log.write(4)
       {
         defer Log.write(9)
         ()
       }
-      fails()
+      fails()?
     }
     Log.write(5)
   })
@@ -78,7 +78,7 @@ test "a clause without resume" {
 
 test "a clause that waits for the rest of the code" {
   let steps = order(fn() {
-    let _: Result[i32, Bool] = try {
+    let _: Result[i32, Bool] = attempt {
       handle {
         let x = Ask.ask()
         defer Log.write(1)
@@ -102,7 +102,7 @@ test "a clause that waits for the rest of the code" {
 
 test "clauses that wait stop from the last to the first" {
   let steps = order(fn() {
-    let _: Result[i32, Bool] = try {
+    let _: Result[i32, Bool] = attempt {
       handle {
         Ask.ask() + Ask.ask()
       } {

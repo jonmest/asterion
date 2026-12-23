@@ -18,7 +18,7 @@ fn main() -> Unit does (Console, Async) {
   let mut round = 0
   while round < 50 {
     let seed = round
-    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+    let outcome: Result[Unit, String] = async.scope(fn(s) {
       let never: Channel[String] = s.channel(1)
       s.start { Fail.raise("stopped after ${work(seed)}") }
       while true {

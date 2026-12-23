@@ -10,12 +10,12 @@ fn main() {
     let bytes = fields[2]
 
     let answer = match cases.text(fields, 0) {
-      "unpack" => try compress.unpack(form, bytes)
-      "unpack 1000" => try compress.unpack(form, bytes, most: 1000)
-      "unpack in parts" => try in_parts(form, bytes)
-      "pack" => try compress.unpack(form, compress.pack(form, bytes))
-      "pack fast" => try compress.unpack(form, compress.pack(form, bytes, level: Fast))
-      "pack small" => try compress.unpack(form, compress.pack(form, bytes, level: Small))
+      "unpack" => compress.unpack(form, bytes)
+      "unpack 1000" => compress.unpack(form, bytes, most: 1000)
+      "unpack in parts" => in_parts(form, bytes)
+      "pack" => compress.unpack(form, compress.pack(form, bytes))
+      "pack fast" => compress.unpack(form, compress.pack(form, bytes, level: Fast))
+      "pack small" => compress.unpack(form, compress.pack(form, bytes, level: Small))
       other => panic("there is no ${other}")
     }
 
@@ -41,8 +41,8 @@ fn in_parts(form: Format, bytes: Array[u8]) -> Array[u8] does Fail[CompressError
     form,
     fn(part) { found = [part, ..found] },
     body: fn(write) {
-      for part in bytes.chunks(7) { write(part) }
+      for part in bytes.chunks(7) { write(part)? }
     },
-  )
+  )?
   found.reverse().to_array().flatten()
 }

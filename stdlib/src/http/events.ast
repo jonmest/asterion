@@ -63,7 +63,7 @@ pub fn response[E](
     E,
   ),
 ) -> Response does HttpParts, Fail[HttpError], E {
-  http.response_stream(200, headers(), fn(out) body(fn(event) out.write_text(written(event))))
+  http.response_stream(200, headers(), fn(out) body(fn(event) out.write_text(written(event))?)?)?
 }
 
 /// Answers the request of this task with the events that `next` waits for, such as those of a channel,
@@ -72,7 +72,7 @@ pub fn response[E](
 pub fn response_from[E](
   next: fn() -> Option[Event] does (Async, E),
 ) -> Response does HttpParts, Async, Fail[HttpError], E {
-  http.response_stream(200, headers(), fn(out) send_from(out, next))
+  http.response_stream(200, headers(), fn(out) send_from(out, next)?)?
 }
 
 /// Writes the events that `next` waits for to `out`, as `response_from` does. `next` can wait for
@@ -83,13 +83,13 @@ pub fn send_from[E](
 ) -> Unit does HttpParts, Async, Fail[HttpError], E {
   async.scope(fn(tasks) {
     let sent: Channel[Unit] = async.channel(tasks, 1)
-    async.start(tasks, fn() keep_alive(out, sent))
+    async.start(tasks, fn() keep_alive(out, sent)?)
     while let Some(event) = next() {
-      out.write_text(written(event))
+      out.write_text(written(event))?
       let _ = sent.try_send(())
     }
     sent.close()
-  })
+  })?
 }
 
 /// Writes a comment to `out` each time that nothing came through `sent` for a while, until that is
@@ -97,7 +97,7 @@ pub fn send_from[E](
 fn keep_alive(out: Writer, sent: Channel[Unit]) -> Unit does HttpParts, Async, Fail[HttpError] {
   while true {
     match async.timeout(heartbeat(), fn() sent.receive()) {
-      None => out.write_text(":\n\n")
+      None => out.write_text(":\n\n")?
       Some(Some(_)) => ()
       Some(None) => return ()
     }
@@ -154,7 +154,7 @@ pub fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError] {
     if end == bytes.len() {
       if size + (end - start) > longest() { Fail.raise(Overlong) }
 
-      let part = (try Http.read(stream, 65536)).map_err(fn(error) Broke(error))?
+      let part = Http.read(stream, 65536).map_err(Broke)?
       if part.is_empty() {
         if end > start { Fail.raise(Cut) }
         return if data.is_empty() {

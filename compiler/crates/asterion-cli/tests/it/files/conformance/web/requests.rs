@@ -20,13 +20,13 @@ fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Re
   let mut seen: Array[(String, Option[String], usize)] = []
   http.each_part(request, { form.limits() with file: 1000000 }, fn(part, next) {
     let mut size = 0
-    let mut some = next()
+    let mut some = next()?
     while !some.is_empty() {
       size = size + some.len()
-      some = next()
+      some = next()?
     }
     seen = seen.push((part.name, part.file, size))
-  })
+  })?
   http.json(200, seen)
 }
 
@@ -35,7 +35,7 @@ fn routes() -> Array[Route[(Async, Files, HttpParts)]] {
     route.files("/files", "public"),
     route.post("/upload", upload).in_parts(),
     route.post("/entries", fn(request) {
-      let entry: Entry = request.read_json()
+      let entry: Entry = request.read_json()?
       http.json(201, entry)
     }),
     route.get("/away", fn(_) http.redirect(302, "/login")),
@@ -43,13 +43,13 @@ fn routes() -> Array[Route[(Async, Files, HttpParts)]] {
       let name = request.cookie("name").unwrap_or("nobody")
       http.response(200, "hello ${name}").with_cookie(http.new_cookie("name", "Ada; L"))
     }),
-    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("in parts"))),
+    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("in parts")?)?),
   ]
-    |> route.around_all(fn(_, next) around.safe_headers(next))
+    |> route.around_all(fn(_, next) around.safe_headers(next)?)
 }
 
 fn shown(request: Request, names: Array[String]) -> String does Http {
-  match try http.send(request) {
+  match http.send(request) {
     Ok(response) => {
       let headers = names.map(fn(name) response.header(name).unwrap_or("-")).join(" ")
       let text = String.from_bytes(response.body).unwrap_or("?")
@@ -61,13 +61,13 @@ fn shown(request: Request, names: Array[String]) -> String does Http {
 }
 
 fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   let base = "http://${address}"
-  let ended: Result[Unit, HttpError] = try async.scope(fn(scope) {
-    scope.start { http.serve(address, routes()) }
-    while (try http.get("${base}/login")).is_err() { Async.sleep(Duration.millis(10)) }
+  let ended: Result[Unit, HttpError] = async.scope(fn(scope) {
+    scope.start { http.serve(address, routes())? }
+    while http.get("${base}/login").is_err() { Async.sleep(Duration.millis(10)) }
     let asking = fn(range: String) {
       let request = http.request(Get, "${base}/files/text.txt").with_header("range", range)
       print_line(shown(request, ["content-range", "accept-ranges"]))
@@ -150,31 +150,31 @@ fn routes() -> Array[Route[(Files, HttpParts)]] {
   let routes: Array[Route[(Files, HttpParts)]] = [
     route.files("/files", "public"),
     route.get("/json", fn(_) http.json(200, "x".repeat(5000))),
-    route.get("/events", fn(_) events.response(fn(send) send(events.json("x".repeat(5000))))),
+    route.get("/events", fn(_) events.response(fn(send) send(events.json("x".repeat(5000)))?)?),
     route.get("/broken", fn(_) {
       let headers = [
         Header { name: "content-type", value: "text/plain" },
         Header { name: "content-length", value: "5000" },
       ]
       http.response_stream(200, headers, fn(out) {
-        out.write_text("x".repeat(3000))
+        out.write_text("x".repeat(3000))?
         Fail.raise(HttpError { url: "the source", problem: NotText })
-      })
+      })?
     }),
   ]
   routes |> route.around_all(fn(request, next) {
     with around.packed(request)
-    next()
+    next()?
   })
 }
 
 fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   let base = "http://${address}"
   let ask = fn(method: Method, path: String) {
-    match try http.send(http.request(method, "${base}${path}")) {
+    match http.send(http.request(method, "${base}${path}")) {
       Ok(got) => {
         let text = String.from_bytes(got.body).unwrap_or("?")
         let is_right = text == "x".repeat(5000)
@@ -186,9 +186,9 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
       Err(_) => print_line("${path} broke")
     }
   }
-  let ended: Result[Unit, HttpError] = try async.scope(fn(scope) {
-    scope.start { http.serve(address, routes()) }
-    while (try http.get("${base}/json")).is_err() { Async.sleep(Duration.millis(10)) }
+  let ended: Result[Unit, HttpError] = async.scope(fn(scope) {
+    scope.start { http.serve(address, routes())? }
+    while http.get("${base}/json").is_err() { Async.sleep(Duration.millis(10)) }
     ask(Get, "/json")
     ask(Get, "/files/text.txt")
     ask(Head, "/files/text.txt")

@@ -58,11 +58,11 @@ type Theme = { name: String } deriving (Eq, Debug, Codec)
 fn pages() -> Array[Route[(Session[Theme], HttpParts)]] {
   [
     route.post("/in/:who", fn(request) {
-      Session.start(request.part("who"), Theme { name: "light" })
+      Session.start(request.part("who")?, Theme { name: "light" })
       http.empty(204)
     }),
     route.post("/theme/:name", fn(request) {
-      Session.change(Theme { name: request.part("name") })
+      Session.change(Theme { name: request.part("name")? })
       http.empty(204)
     }),
     route.post("/out", fn(_) {
@@ -70,10 +70,10 @@ fn pages() -> Array[Route[(Session[Theme], HttpParts)]] {
       http.empty(204)
     }),
     route.get("/me", fn(_) http.response(200, shown(Session.current()))),
-    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("parts"))),
+    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("parts")?)?),
     route.get("/form", fn(_) http.response(200, Session.form_token())),
     route.post("/form", fn(request) {
-      session.check_form(request)
+      session.check_form(request)?
       http.empty(204)
     }),
   ]
@@ -104,22 +104,22 @@ fn go[E](
 
 fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
   with http.without_server
-  http.answer(pages(), request)
+  http.answer(pages(), request)?
 }
 
 fn by_cookie(request: Request) -> Response does Clock, Random, World {
-  let served: Result[Response, String] = try session.sealed_since(
+  let served: Result[Response, String] = session.sealed_since(
     settings(),
     request,
     fn(_) World.ended(),
   ) {
-    answer(request)
+    answer(request)?
   }
   served.expect("no failure")
 }
 
 fn by_store(request: Request) -> Response does SessionStore, Clock, Random {
-  let served: Result[Response, String] = try session.stored(settings(), request) { answer(request) }
+  let served: Result[Response, String] = session.stored(settings(), request) { answer(request)? }
   served.expect("no failure")
 }
 
@@ -302,7 +302,7 @@ test "a key can be changed, and a value can be too long for a cookie" {
   world {
     let request = post("/in/ada")
     let served = fn(settings: Settings, request: Request) {
-      try session.sealed(settings, request) { answer(request) }
+      session.sealed(settings, request) { answer(request)? }
     }
 
     let first = served(settings(), request).expect("no failure")

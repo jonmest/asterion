@@ -19,9 +19,9 @@ pub fn through_http[T, E](
 ) -> T does (Http, Async, E) {
   handle body() {
     Clearing.hold(order, trader, side, symbol, price, quantity) => {
-      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
+      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = Clearing.at(url) {
         let inside: Result[Unit, ClearingProblem] =
-          try Clearing.hold(order, trader, side, symbol, price, quantity)
+          Clearing.hold(order, trader, side, symbol, price, quantity)
         inside
       }
       resume(match outcome {
@@ -31,8 +31,8 @@ pub fn through_http[T, E](
     }
 
     Clearing.settle(trade) => {
-      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
-        let inside: Result[Unit, ClearingProblem] = try Clearing.settle(trade)
+      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = Clearing.at(url) {
+        let inside: Result[Unit, ClearingProblem] = Clearing.settle(trade)
         inside
       }
       resume(match outcome {
@@ -42,8 +42,8 @@ pub fn through_http[T, E](
     }
 
     Clearing.release(order) => {
-      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
-        let inside: Result[Unit, ClearingProblem] = try Clearing.release(order)
+      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = Clearing.at(url) {
+        let inside: Result[Unit, ClearingProblem] = Clearing.release(order)
         inside
       }
       resume(match outcome {
@@ -53,10 +53,8 @@ pub fn through_http[T, E](
     }
 
     Clearing.account(trader) => {
-      let outcome: Result[Result[AccountView, ClearingProblem], CallProblem] = try Clearing.at(
-        url,
-      ) {
-        let inside: Result[AccountView, ClearingProblem] = try Clearing.account(trader)
+      let outcome: Result[Result[AccountView, ClearingProblem], CallProblem] = Clearing.at(url) {
+        let inside: Result[AccountView, ClearingProblem] = Clearing.account(trader)
         inside
       }
       resume(match outcome {
@@ -66,11 +64,10 @@ pub fn through_http[T, E](
     }
 
     Clearing.ledger() => {
-      let outcome: Result[
-        Result[Array[AccountView], ClearingProblem],
-        CallProblem,
-      ] = try Clearing.at(url) {
-        let inside: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
+      let outcome: Result[Result[Array[AccountView], ClearingProblem], CallProblem] = Clearing.at(
+        url,
+      ) {
+        let inside: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()
         inside
       }
 

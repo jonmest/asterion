@@ -191,7 +191,7 @@ pub fn value_at(session: Session, place: String) -> Option[Json] {
       let found = query_of(session.address).find(fn(pair) pair.0 == name)
       found.map(fn(pair) Text(pair.1))
     }
-    InStorage(name) => session.stored.get(name).and_then(fn(text) (try Json.parse(text)).ok())
+    InStorage(name) => session.stored.get(name).and_then(fn(text) Json.parse(text).ok())
   }
 }
 

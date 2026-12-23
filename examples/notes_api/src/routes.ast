@@ -135,10 +135,10 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
     Notes.add(input) => resume(Ok(forms.view(Store.create("${input.title}", "${input.text}"))))
 
     Notes.change(id, input) => {
-      resume(try found(id, Store.update(id, "${input.title}", "${input.text}")))
+      resume(found(id, Store.update(id, "${input.title}", "${input.text}")))
     }
 
-    Notes.remove(id) => resume(try found(id, Store.remove(id)))
+    Notes.remove(id) => resume(found(id, Store.remove(id)))
 
     Notes.stats() => {
       let version = Changes.version()

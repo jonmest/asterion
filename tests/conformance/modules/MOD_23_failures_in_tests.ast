@@ -16,14 +16,14 @@ type Silent = { id: i32 }
 type Hidden = { key: Secret[String] } deriving (Debug)
 
 fn find(depth: i32) -> Unit does Fail[Problem] {
-  if depth > 0 { return find(depth - 1) }
+  if depth > 0 { return find(depth - 1)? }
   Fail.raise(Broken { id: 1, names: ["a", "b"], pair: (2, 1.0) })
 }
 
 // panics: it failed with Broken { id: 1, names: ["a", "b"], pair: (2, 1.0) }
 // |   modules/MOD_23_failures_in_tests.ast:20 in MOD_23_failures_in_tests.find
 // |   modules/MOD_23_failures_in_tests.ast:26 in test "the message has the text of Debug and the calls"
-test "the message has the text of Debug and the calls" { find(0) }
+test "the message has the text of Debug and the calls" { find(0)? }
 
 // panics: it failed with NotFound
 // |   modules/MOD_23_failures_in_tests.ast:30 in test "a failure without fields"

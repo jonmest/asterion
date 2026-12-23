@@ -386,7 +386,7 @@ impl Debug for Time {
 /// Digits after the milliseconds are dropped, and the second 60 is the first second of the next
 /// minute.
 pub fn parse(text: String) -> Time does Fail[TimeError] {
-  match try moment(written(text.chars())) {
+  match (attempt { moment(written(text.chars())?)? }) {
     Ok(time) => time
     Err(problem) => Fail.raise(TimeError { text, problem })
   }
@@ -499,14 +499,14 @@ fn year_text(year: i64) -> String {
 
 /// The parts of the text, which has to have the form of RFC 3339.
 fn written(characters: local Array[Char]) -> Written does Fail[TimeProblem] {
-  let (year, at) = written_year(characters)
-  let month = field(characters, at, ['-'])
-  let day = field(characters, at + 3, ['-'])
-  let hour = field(characters, at + 6, ['T', 't'])
-  let minute = field(characters, at + 9, [':'])
-  let second = field(characters, at + 12, [':'])
-  let (millis, after_fraction) = fraction(characters, at + 15)
-  let (offset, end) = written_offset(characters, after_fraction)
+  let (year, at) = written_year(characters)?
+  let month = field(characters, at, ['-'])?
+  let day = field(characters, at + 3, ['-'])?
+  let hour = field(characters, at + 6, ['T', 't'])?
+  let minute = field(characters, at + 9, [':'])?
+  let second = field(characters, at + 12, [':'])?
+  let (millis, after_fraction) = fraction(characters, at + 15)?
+  let (offset, end) = written_offset(characters, after_fraction)?
 
   if end != characters.len() {
     Fail.raise(NotATime)
@@ -533,11 +533,11 @@ fn written_year(characters: local Array[Char]) -> (i64, usize) does Fail[TimePro
       if end < 7 || end > 10 {
         Fail.raise(NotATime)
       }
-      let size = digits(characters, 1, end - 1)
+      let size = digits(characters, 1, end - 1)?
       (if sign == '-' { -size } else { size }, end)
     }
 
-    Some(_) | None => (digits(characters, 0, 4), 4)
+    Some(_) | None => (digits(characters, 0, 4)?, 4)
   }
 }
 
@@ -548,7 +548,7 @@ fn field(
   marks: local Array[Char],
 ) -> i64 does Fail[TimeProblem] {
   match characters.get(at) {
-    Some(mark) if marks.contains(mark) => digits(characters, at + 1, 2)
+    Some(mark) if marks.contains(mark) => digits(characters, at + 1, 2)?
     Some(_) | None => Fail.raise(NotATime)
   }
 }
@@ -580,7 +580,7 @@ fn fraction(characters: local Array[Char], at: usize) -> (i64, usize) does Fail[
   let mut weight: i64 = 100
 
   while end < characters.len() && characters[end].is_digit() {
-    millis += weight * digits(characters, end, 1)
+    millis += weight * digits(characters, end, 1)?
     weight /= 10
     end += 1
   }
@@ -598,8 +598,8 @@ fn written_offset(characters: local Array[Char], at: usize) -> (i64, usize) does
     Some(zone) if zone == 'Z' || zone == 'z' => (0, at + 1)
 
     Some(sign) if sign == '+' || sign == '-' => {
-      let hours = digits(characters, at + 1, 2)
-      let minutes = field(characters, at + 3, [':'])
+      let hours = digits(characters, at + 1, 2)?
+      let minutes = field(characters, at + 3, [':'])?
       if hours > 23 || minutes > 59 {
         Fail.raise(OutOfRange)
       }

@@ -23,7 +23,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    Add { title } => remote.reply_failing(fn() Notes.add(title))
+    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
     Count => remote.reply(Notes.count())
   }
 }
@@ -68,32 +68,32 @@ import std/http with Http, HttpError, HttpServer, Request, Response
 import std/remote with Answer, Api, CallProblem
 
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
-  let first = try Notes.add("tea")
-  let refused = try Notes.add("")
+  let first = Notes.add("tea")
+  let refused = Notes.add("")
   (first, refused, Notes.count())
 }
 
 fn calls(api: Api, address: String) -> String does Http {
-  let result = try through(fn(call) remote.send(api, address, call), work)
+  let result = through(fn(call) remote.send(api, address, call)?, work)
   result.debug()
 }
 
 fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")
+  let server = HttpServer.listen("127.0.0.1:0")?
   let address = "http://${http.address(server)}"
   in_memory {
     async.scope(fn(scope) {
       scope.start {
         for _ in 0..4 {
-          let asked = HttpServer.next(server)
-          let body = HttpServer.read(asked, 65536)
-          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body)))
+          let asked = HttpServer.next(server)?
+          let body = HttpServer.read(asked, 65536)?
+          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body)))?
         }
         HttpServer.stop(server)
       }
       Console.print_line(calls(api(), address))
       Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
-    })
+    })?
   }
   Console.print_line(calls(api(), address))
 }
@@ -106,11 +106,11 @@ import std/http/route
 import std/remote with Answer, Api
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  in_memory { http.serve(address, [route.all(answer)]) }
+  in_memory { http.serve(address, [route.all(answer)])? }
 }
 "#;
 

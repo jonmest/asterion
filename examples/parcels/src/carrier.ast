@@ -56,14 +56,14 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
   with scope = async.scope
   handle body() {
     Parcels.send(parcel) => resume(
-      try {
-        let price = price(parcel)
+      attempt {
+        let price = price(parcel)?
         { Receipt.empty() with id: Book.add(parcel), price: price }
       },
     )
 
     Parcels.track(request) => resume(
-      try {
+      attempt {
         if !Book.has(request.id) {
           Fail.raise(grpc.status(NotFound, "no parcel ${request.id}"))
         }
@@ -73,7 +73,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
             out.send({ Step.empty() with
               kind: kind,
               at: Some(known.timestamp(Clock.now())),
-            })
+            })?
             Async.sleep(Duration.millis(300))
           }
         })

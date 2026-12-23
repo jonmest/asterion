@@ -150,7 +150,7 @@ fn opened(target: Target, method: String, limit: Option[Duration]) -> Link does 
     headers,
     limit: limit.map(fn(limit) limit.to_millis()),
     most: target.most,
-  })
+  })?
 }
 
 /// Calls a method with one message for one message. `asterion proto` writes the calls of this and
@@ -160,7 +160,7 @@ pub fn ask[Q: Message, A: Message](
   method: String,
   request: Q,
 ) -> A does Grpc, Async, Fail[Status] {
-  ask_with_headers(target, method, request).answer
+  ask_with_headers(target, method, request)?.answer
 }
 
 /// The same as `ask`, with what the server said besides the answer.
@@ -169,12 +169,12 @@ pub fn ask_with_headers[Q: Message, A: Message](
   method: String,
   request: Q,
 ) -> Replied[A] does Grpc, Async, Fail[Status] {
-  let link = opened(target, method, target.limit)
+  let link = opened(target, method, target.limit)?
   defer open.stop(link)
   // If the server takes nothing any more, its answer says why.
   let _ = open.sent(link, request, target.compresses)
   open.done(link)
-  open.replied(link, target.most)
+  open.replied(link, target.most)?
 }
 
 /// Calls a method with one message for a stream.
@@ -183,7 +183,7 @@ pub fn ask_for_many[Q: Message, A: Message](
   method: String,
   request: Q,
 ) -> Stream[A] does Grpc, Async, Fail[Status] {
-  let link = opened(target, method, None)
+  let link = opened(target, method, None)?
   let _ = open.sent(link, request, target.compresses)
   open.done(link)
   open.stream_on(link, target.most)
@@ -208,8 +208,10 @@ pub fn sending[T, E](body: fn(local Scope[E], Over) -> T does (Async, E)) -> T d
 /// Sends the messages of a stream on a call. What makes the messages fail breaks the call off.
 fn send_all[Q: Message](link: Link, requests: Stream[Q], is_small: Bool) -> Unit does Async {
   defer requests.close()
-  let ended: Result[Unit, Status] = try while let Some(request) = requests.next() {
-    if !open.sent(link, request, is_small) { return () }
+  let ended: Result[Unit, Status] = attempt {
+    while let Some(request) = requests.next()? {
+      if !open.sent(link, request, is_small) { return () }
+    }
   }
   if ended.is_ok() { open.done(link) } else { open.stop(link) }
 }
@@ -223,7 +225,7 @@ fn send_beside[Q: Message, E](
   is_small: Bool,
 ) -> Unit does Async {
   scope.start(fn() {
-    let _: Result[Unit, Stopped] = try async.scope(fn(scope) {
+    let _: Result[Unit, Stopped] = async.scope(fn(scope) {
       scope.start(fn() {
         let _ = over.channel.receive()
         Fail.raise(Stopped)
@@ -242,12 +244,12 @@ pub fn send_many[Q: Message, A: Message, E](
   method: String,
   requests: Stream[Q],
 ) -> A does Grpc, Async, Fail[Status] {
-  let link = opened(target, method, None)
+  let link = opened(target, method, None)?
   defer open.stop(link)
   // The answer can come before all messages were sent, and then nobody wants the rest.
   defer requests.close()
   send_beside(scope, over, link, requests, target.compresses)
-  let replied: Replied[A] = open.replied(link, target.most)
+  let replied: Replied[A] = open.replied(link, target.most)?
   replied.answer
 }
 
@@ -259,7 +261,7 @@ pub fn exchange_many[Q: Message, A: Message, E](
   method: String,
   requests: Stream[Q],
 ) -> Stream[A] does Grpc, Async, Fail[Status] {
-  let link = opened(target, method, None)
+  let link = opened(target, method, None)?
   send_beside(scope, over, link, requests, target.compresses)
   open.stream_on(link, target.most)
 }
@@ -271,9 +273,9 @@ pub fn with_headers[T, E](
   body: fn() -> T does (Grpc, E),
 ) -> T does Grpc, E {
   handle body() {
-    Grpc.open(call) => resume(try Grpc.open({ call with headers: call.headers.concat(headers) }))
-    Grpc.listen(address, settings) => resume(try Grpc.listen(address, settings))
-    Grpc.next(server) => resume(try Grpc.next(server))
+    Grpc.open(call) => resume(Grpc.open({ call with headers: call.headers.concat(headers) }))
+    Grpc.listen(address, settings) => resume(Grpc.listen(address, settings))
+    Grpc.next(server) => resume(Grpc.next(server))
     Grpc.stop(server) => resume(Grpc.stop(server))
   }
 }
@@ -284,7 +286,7 @@ pub fn within[T, E](
   limit: Duration,
   body: fn() -> T does (Async, Fail[Status], E),
 ) -> T does Async, Fail[Status], E {
-  match async.timeout(limit, body) {
+  match async.timeout(limit, body)? {
     Some(value) => value
     None => Fail.raise(status(DeadlineExceeded, "the time for the call is up"))
   }
@@ -396,7 +398,7 @@ fn ending[E](
   call: Call,
   body: fn() -> Unit does (Async, Fail[Status], E),
 ) -> Answered does Async, E {
-  let ended: Result[Unit, Status] = try body()
+  let ended: Result[Unit, Status] = body()
   let status = ended.err()
   open.end(call.link, status)
   Answered { status }
@@ -404,13 +406,13 @@ fn ending[E](
 
 /// The only message of the caller, which has to come in time.
 fn request_of[Q: Message](call: Call) -> Q does Async, Fail[Status] {
-  within(patience(), fn() open.only(call.link, call.most))
+  within(patience(), fn() open.only(call.link, call.most)?)?
 }
 
 /// Sends the messages of an answer as the caller takes them.
 fn send_answers[A: Message](call: Call, answers: Stream[A]) -> Unit does Async, Fail[Status] {
   defer answers.close()
-  while let Some(answer) = answers.next() {
+  while let Some(answer) = answers.next()? {
     if !open.sent(call.link, answer, call.is_small) { return () }
   }
 }
@@ -422,7 +424,7 @@ pub fn answer[Q: Message, A: Message, E](
   code: fn(Q) -> A does (Fail[Status], E),
 ) -> Answered does Async, E {
   ending(call, fn() {
-    let _ = open.sent(call.link, code(request_of(call)), call.is_small)
+    let _ = open.sent(call.link, code(request_of(call)?)?, call.is_small)
   })
 }
 
@@ -431,7 +433,7 @@ pub fn answer_with_many[Q: Message, A: Message, E](
   call: Call,
   code: fn(Q) -> Stream[A] does (Fail[Status], E),
 ) -> Answered does Async, E {
-  ending(call, fn() send_answers(call, code(request_of(call))))
+  ending(call, fn() send_answers(call, code(request_of(call)?)?)?)
 }
 
 /// Answers a call with a stream with one message.
@@ -440,7 +442,11 @@ pub fn answer_many[Q: Message, A: Message, E](
   code: fn(Stream[Q]) -> A does (Fail[Status], E),
 ) -> Answered does Async, E {
   ending(call, fn() {
-    let _ = open.sent(call.link, code(open.stream_on(call.link, call.most)), call.is_small)
+    let _ = open.sent(
+      call.link,
+      code(open.stream_on(call.link, call.most))?,
+      call.is_small,
+    )
   })
 }
 
@@ -449,7 +455,7 @@ pub fn answer_many_with_many[Q: Message, A: Message, E](
   call: Call,
   code: fn(Stream[Q]) -> Stream[A] does (Fail[Status], E),
 ) -> Answered does Async, E {
-  ending(call, fn() send_answers(call, code(open.stream_on(call.link, call.most))))
+  ending(call, fn() send_answers(call, code(open.stream_on(call.link, call.most))?)?)
 }
 
 /// Answers a call of a method that the service does not have.
@@ -465,7 +471,7 @@ pub fn serve[E](
   address: String,
   services: Array[Service[E]],
 ) -> Unit does Grpc, Async, Fail[Status], E {
-  serve_with(address, settings(), services)
+  serve_with(address, settings(), services)?
 }
 
 /// The same with settings.
@@ -474,9 +480,9 @@ pub fn serve_with[E](
   settings: Settings,
   services: Array[Service[E]],
 ) -> Unit does Grpc, Async, Fail[Status], E {
-  let server = Grpc.listen(address, settings)
+  let server = Grpc.listen(address, settings)?
   defer Grpc.stop(server)
-  answer_calls(server, settings, services)
+  answer_calls(server, settings, services)?
 }
 
 /// Answers the calls of a server that listens already, until that is cancelled.
@@ -487,10 +493,10 @@ pub fn answer_calls[E](
 ) -> Unit does Grpc, Async, Fail[Status], E {
   async.scope(fn(scope) {
     while true {
-      let arrived = Grpc.next(server)
+      let arrived = Grpc.next(server)?
       scope.start(fn() take(arrived, settings.most, services))
     }
-  })
+  })?
 }
 
 /// Why the code of a service stops: its caller left.
@@ -517,7 +523,7 @@ fn take[E](arrived: Arrived, most: usize, services: Array[Service[E]]) -> Unit d
   }
 
   let code = service.answer
-  let _: Result[Unit, Gone] = try async.scope(fn(scope) {
+  let _: Result[Unit, Gone] = async.scope(fn(scope) {
     scope.start(fn() if open.left(link) { Fail.raise(Gone) })
 
     let answered = with_caller(arrived, fn() match arrived.limit {

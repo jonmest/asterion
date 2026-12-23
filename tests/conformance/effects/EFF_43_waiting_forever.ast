@@ -30,9 +30,9 @@ test "each task that waits has a line" {
       let first: Channel[i32] = s.channel(1)
       let second: Channel[i32] = s.channel(1)
       let sender = s.spawn(fn() {
-        let _ = try {
-          second.send(1)
-          second.send(2)
+        let _ = attempt {
+          second.send(1)?
+          second.send(2)?
         }
       })
       s.start(fn() sender.wait())
@@ -53,7 +53,7 @@ test "a consumer that nobody closes the channel for" {
       s.start(fn() {
         while let Some(_) = numbers.receive() { () }
       })
-      let _ = try numbers.send(1)
+      let _ = numbers.send(1)
     })
   })
 }
@@ -64,7 +64,7 @@ test "a task that sleeps can still wake the others" {
       let numbers: Channel[i32] = s.channel(1)
       s.start(fn() {
         Async.sleep(Duration.seconds(3600))
-        let _ = try numbers.send(4)
+        let _ = numbers.send(4)
       })
       numbers.receive()
     })

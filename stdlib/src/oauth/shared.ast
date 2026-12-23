@@ -86,7 +86,7 @@ pub fn get[V, X, E](
 
       _ => {
         let tries = entry.tries.wrapping_add(1)
-        match try make(entry.held) {
+        match make(entry.held) {
           Ok((value, life)) => {
             let made = Clock.now()
             let held = Held { value, made, until: made.checked_plus(life).unwrap_or(made) }
@@ -100,5 +100,5 @@ pub fn get[V, X, E](
         }
       }
     }
-  }
+  }?
 }

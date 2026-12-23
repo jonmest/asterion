@@ -55,17 +55,17 @@ test "a rate waits for the oldest call at every look" {
   ])
 }
 
-fn failing[T]() -> T does Fail[String] { Fail.raise("down") }
+fn failing() -> Never does Fail[String] { Fail.raise("down") }
 
 test "a trial call that is cancelled leaves the way free for another one" {
   let result = set_back {
     with resilience.shared
     let policy = resilience.Breaker { failures: 1, open_for: Duration.seconds(1) }
-    let first: Result[Unit, String] = try resilience.breaker("x", policy, fn(_) true) { failing() }
+    let first: Result[Unit, String] = resilience.breaker("x", policy, fn(_) true) { failing() }
     assert(first == Err("down"))
 
     let trial: Option[Result[Unit, String]] = async.timeout(Duration.seconds(5)) {
-      try resilience.breaker("x", policy, fn(_) true) {
+      resilience.breaker("x", policy, fn(_) true) {
         Async.sleep(Duration.seconds(60))
         failing()
       }
@@ -73,7 +73,7 @@ test "a trial call that is cancelled leaves the way free for another one" {
     assert(trial == None)
 
     let after: Option[Result[String, String]] = async.timeout(Duration.seconds(100)) {
-      try resilience.breaker("x", policy, fn(_) true) {
+      resilience.breaker("x", policy, fn(_) true) {
         if millis() > 0 { "up" } else { failing() }
       }
     }

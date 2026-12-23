@@ -21,7 +21,7 @@ pub effect Provider {
 
 /// The provider that the environment names, if it names one.
 pub fn plan(key: Key) -> Option[SignIn] does Env {
-  let set = fn(name: String) (try Env.var(name)).ok()
+  let set = fn(name: String) Env.var(name).ok()
   match (set("BOARD_PROVIDER"), set("BOARD_PROVIDER_ID"), set("BOARD_URL")) {
     (Some(issuer), Some(id), Some(url)) => {
       let provider = providers.openid(issuer)
@@ -48,7 +48,7 @@ pub fn routes[E](
   sign_in.routes(plan, "/sign-in", fn(_, found) match found {
     Ok({ person, .. }) => {
       let wanted = name_for(person)
-      let name = Store.change(fn(stored) store.for_person(stored, person.key(), wanted))
+      let name = Store.change(fn(stored) store.for_person(stored, person.key(), wanted))?
       Session.start(name, ())
       http.redirect(303, "/")
     }

@@ -46,14 +46,14 @@ fn network(body: fn() -> Unit does (Net, Async)) -> Array[i32] {
 
 fn greet(connection: Connection) -> Unit does Net, Async, Fail[NetError] {
   defer Net.close(connection)
-  connection.write_text("hello\n")
+  connection.write_text("hello\n")?
   Async.sleep(Duration.millis(50))
-  connection.write_text("bye\n")
+  connection.write_text("bye\n")?
 }
 
 test "a connection that fails does not end the server" {
   let closed = network {
-    let ended: Result[Unit, NetError] = try net.serve("127.0.0.1:0", greet)
+    let ended: Result[Unit, NetError] = net.serve("127.0.0.1:0", greet)
     panic("the server ended: ${ended.debug()}")
   }
   assert(closed == [1, 2, 3])
@@ -62,17 +62,17 @@ test "a connection that fails does not end the server" {
 test "a failure that is not of the network ends the server" {
   let mut ended: Result[Unit, String] = Ok(())
   let closed = network {
-    ended = try no_network {
+    ended = no_network {
       net.serve("127.0.0.1:0", fn(connection) {
         defer Net.close(connection)
         Fail.raise("the disk is full")
-      })
+      })?
     }
   }
   assert(ended == Err("the disk is full") && closed == [1])
 }
 
 fn no_network[E](body: fn() -> Unit does (Fail[NetError], E)) -> Unit does E {
-  let ended: Result[Unit, NetError] = try body()
+  let ended: Result[Unit, NetError] = body()
   if let Err(error) = ended { panic("${error}") }
 }

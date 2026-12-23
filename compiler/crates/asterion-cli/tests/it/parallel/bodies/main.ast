@@ -37,7 +37,7 @@ fn ways(me: i32) -> Unit does (Console, Async) {
   })
   Console.print_line(first)
 
-  let failed: Result[i32, String] = try async.scope(fn(s) {
+  let failed: Result[i32, String] = async.scope(fn(s) {
     s.start {
       Async.sleep(Duration.millis(1))
       Fail.raise("task ${me} failed")

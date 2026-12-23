@@ -9,8 +9,8 @@ import values
 fn main() {
   cases.answer_all(fn(fields) {
     let answer = match cases.text(fields, 0) {
-      "read" => try content(fields[1])
-      "write" => try content(zip.pack(files(values.read(cases.text(fields, 1)))))
+      "read" => content(fields[1])
+      "write" => attempt { content(zip.pack(files(values.read(cases.text(fields, 1))))?)? }
       other => panic("there is no ${other}")
     }
     answer.map(values.written).map_err(fn(problem) "${problem}")
@@ -19,9 +19,9 @@ fn main() {
 
 /// Every file with its bytes as a text, or null if they cannot be read.
 fn content(bytes: Array[u8]) -> Json does Fail[ZipError] {
-  let archive = zip.open(bytes)
+  let archive = zip.open(bytes)?
   Object(archive.entries().map(fn(entry) {
-    let read = (try archive.read(entry.name)).ok()
+    let read = archive.read(entry.name).ok()
     (
       entry.name,
       read.map(fn(bytes) Json.Text(shown(bytes))).unwrap_or(Null),

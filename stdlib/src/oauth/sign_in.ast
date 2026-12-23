@@ -132,7 +132,7 @@ pub fn routes[X: Display, E](
   path: String,
   body: kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E),
 ) -> Array[Route[(OAuth, Clock, Random, E)]] {
-  let back = match try url.parse(plan.back) {
+  let back = match url.parse(plan.back) {
     Ok(back) => url.path_text(back)
     Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
   }
@@ -146,14 +146,14 @@ pub fn routes[X: Display, E](
   [
     route.get(path, fn(request) {
       let to = request.query("to").unwrap_or("/")
-      match try start(plan, request, to) {
+      match start(plan, request, to) {
         Ok(answer) => answer
-        Err(problem) => body(request, Err(problem))
+        Err(problem) => body(request, Err(problem))?
       }
     }),
     route.on(method, back, fn(request) {
       with found = finish(plan, request)
-      body(request, found)
+      body(request, found)?
     }),
   ]
 }
@@ -185,10 +185,10 @@ pub fn start(
   to: String,
 ) -> Response does OAuth, Clock, Random, Fail[OAuthError] {
   let provider = plan.app.provider
-  let addresses = OAuth.addresses(provider)
-  let address = addresses.start.or_fail(OAuthError.NotOffered("signing in"))
-  oauth.check_address(address)
-  oauth.check_address(plan.back)
+  let addresses = OAuth.addresses(provider)?
+  let address = addresses.start.ok_or(OAuthError.NotOffered("signing in"))?
+  oauth.check_address(address)?
+  oauth.check_address(plan.back)?
 
   let attempt = Attempt {
     state: base64_url(Random.bytes(24)),
@@ -276,7 +276,7 @@ fn attempts(plan: SignIn, request: Request, now: Time) -> Array[Attempt] {
     .and_then(fn(text) from_base64_url(text))
     .and_then(fn(sealed) key.open(sealed, bound: name))
     .and_then(fn(bytes) String.from_bytes(bytes))
-  let read: Result[Array[Attempt], DecodeError] = try json.decode_text(text.unwrap_or("[]"))
+  let read: Result[Array[Attempt], DecodeError] = json.decode_text(text.unwrap_or("[]"))
   read.unwrap_or([]).filter(fn(attempt) now.since(attempt.begun) < plan.lives)
 }
 
@@ -300,9 +300,9 @@ pub fn finish[E](
   body: fn(Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E),
 ) -> Response does OAuth, Clock, Random, E {
   let read: Result[Back, Refusal] = if plan.app.provider.posts_back {
-    try request.read_form()
+    request.read_form()
   } else {
-    try request.read_query()
+    request.read_query()
   }
 
   let open = attempts(plan, request, Clock.now())
@@ -310,7 +310,7 @@ pub fn finish[E](
   let attempt = open.find(fn(attempt) Some(attempt.state) == state)
 
   let found = match (read, attempt) {
-    (Ok(back), Some(attempt)) => try complete(plan, back, attempt)
+    (Ok(back), Some(attempt)) => complete(plan, back, attempt)
     _ => Err(NotStarted)
   }
 
@@ -318,7 +318,7 @@ pub fn finish[E](
   with http.adding_headers(http.empty(200).with_cookie(left).headers)
   with http.or_refused
 
-  body(found)
+  body(found)?
 }
 
 fn complete(
@@ -327,7 +327,7 @@ fn complete(
   attempt: Attempt,
 ) -> SignedIn does OAuth, Clock, Fail[OAuthError] {
   let app = plan.app
-  let addresses = OAuth.addresses(app.provider)
+  let addresses = OAuth.addresses(app.provider)?
 
   // Without this, one provider could make us send it the code of another one.
   match back.iss {
@@ -349,21 +349,21 @@ fn complete(
 
   let form = [
     ("grant_type", "authorization_code"),
-    ("code", back.code.or_fail(OAuthError.Unreadable("it sent no code"))),
+    ("code", back.code.ok_or(OAuthError.Unreadable("it sent no code"))?),
     ("redirect_uri", plan.back),
     ("code_verifier", secret_of(plan, "verifier", attempt)),
   ]
 
-  let address = addresses.tokens.or_fail(OAuthError.NotOffered("tokens"))
-  let tokens = tokens_of(OAuth.send(app, address, form, Not), plan.scopes)
+  let address = addresses.tokens.ok_or(OAuthError.NotOffered("tokens"))?
+  let tokens = tokens_of(OAuth.send(app, address, form, Not)?, plan.scopes)?
 
   let person = match (app.provider.person, tokens.id) {
-    (FromGitHub, _) => person_of(app, tokens)
+    (FromGitHub, _) => person_of(app, tokens)?
     (_, None) => return Fail.raise(Unreadable("it sent no ID token"))
     (source, Some(id)) => {
-      let person = check(app, id, Some(secret_of(plan, "nonce", attempt)))
+      let person = check(app, id, Some(secret_of(plan, "nonce", attempt)))?
       if source == FromUserInfo && addresses.user.is_some() {
-        with_more(person, person_of(app, tokens))
+        with_more(person, person_of(app, tokens)?)?
       } else {
         with_name(person, back.user)
       }
@@ -383,7 +383,7 @@ pub fn check(
   nonce: Option[String],
 ) -> Person does OAuth, Clock, Fail[OAuthError] {
   let rules = { token.rules(app.id) with leeway: Duration.seconds(60) }
-  let claims = api.check(app.provider, id, rules)
+  let claims = api.check(app.provider, id, rules)?
   let text = fn(name: String) text_of(claims.more, name)
 
   // A token for several is only for the one that it names.
@@ -396,7 +396,7 @@ pub fn check(
     Fail.raise(WrongPerson)
   }
 
-  let subject = claims.subject.or_fail(OAuthError.Unreadable("the ID token names nobody"))
+  let subject = claims.subject.ok_or(OAuthError.Unreadable("the ID token names nobody"))?
   person_from(claims.issuer.unwrap_or(""), subject, claims.more)
 }
 
@@ -434,7 +434,7 @@ fn with_more(person: Person, asked: Person) -> Person does Fail[OAuthError] {
 
 /// The person with the name that the browser brought, which nobody signed.
 fn with_name(person: Person, user: Option[String]) -> Person {
-  let Some(said) = user.and_then(fn(text) (try json.parse(text)).ok()) else { return person }
+  let Some(said) = user.and_then(fn(text) json.parse(text).ok()) else { return person }
   let part = fn(name: String) {
     match json.field(said, "name").and_then(fn(names) json.field(names, name)) {
       Some(Text(text)) => [text]
@@ -452,15 +452,15 @@ fn with_name(person: Person, user: Option[String]) -> Person {
 
 /// Who has these tokens, as the provider says when it is asked.
 pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError] {
-  let addresses = OAuth.addresses(app.provider)
-  let address = addresses.user.or_fail(OAuthError.NotOffered("asking who somebody is"))
+  let addresses = OAuth.addresses(app.provider)?
+  let address = addresses.user.ok_or(OAuthError.NotOffered("asking who somebody is"))?
 
-  let Object(said) = OAuth.read(address, tokens.access) else {
+  let Object(said) = OAuth.read(address, tokens.access)? else {
     return Fail.raise(Unreadable("it did not say who has the token"))
   }
 
   if app.provider.person != FromGitHub {
-    let subject = text_of(said, "sub").or_fail(OAuthError.Unreadable("it names nobody"))
+    let subject = text_of(said, "sub").ok_or(OAuthError.Unreadable("it names nobody"))?
     return person_from(addresses.issuer, subject, said)
   }
 
@@ -472,7 +472,7 @@ pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError
   let named = person.name.or(text_of(said, "login"))
 
   // The address of the profile is any that the person wrote there. This list says which are theirs.
-  let main = match try OAuth.read("${address}/emails", tokens.access) {
+  let main = match OAuth.read("${address}/emails", tokens.access) {
     Ok(List(all)) => all.find(fn(one) json.field(one, "primary") == Some(Json.Boolean(true)))
     _ => None
   }
@@ -496,10 +496,10 @@ pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError
 /// some providers ask the person first. Where a provider offers no signing out, as Google, the
 /// browser goes to `to` at once. The own session of the service ends with `Session.stop`.
 pub fn sign_out(app: App, id: Option[String], to: String) -> Response does OAuth, Fail[OAuthError] {
-  let Some(address) = OAuth.addresses(app.provider).sign_out else {
+  let Some(address) = OAuth.addresses(app.provider)?.sign_out else {
     return http.redirect(303, to)
   }
-  oauth.check_address(address)
+  oauth.check_address(address)?
   let hint = id.map(fn(id) [("id_token_hint", id)]).unwrap_or([])
   let asked = [("client_id", app.id), ("post_logout_redirect_uri", to)].concat(hint)
   let start = if address.contains("?") { "${address}&" } else { "${address}?" }

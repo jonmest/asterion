@@ -9,7 +9,7 @@ fn numbers(count: i32, body: fn(Channel[(i32, String)]) -> i32 does Async) -> i3
       let line: Channel[(i32, String)] = s.channel(2)
       s.start {
         defer line.close()
-        let _ = try for n in 1..=count { line.send((n, "${n}")) }
+        let _ = attempt { for n in 1..=count { line.send((n, "${n}"))? } }
       }
       body(line)
     })

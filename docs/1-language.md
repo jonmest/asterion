@@ -159,7 +159,7 @@ ages.get("Ada").map(fn(age) age + 1)   // Some(37)
 ```ml
 fn entry(line: String) -> Option[(String, i32)] {
   let [name, amount] = line.split(",") else { return None }
-  let Ok(number) = try i32.parse(amount) else { return None }
+  let Ok(number) = i32.parse(amount) else { return None }
   Some((name, number))
 }
 
@@ -213,7 +213,7 @@ let tea = """
     "note": "say \"please\""
   }
   """
-json.parse(tea).field("item")   // Some(Text("tea"))
+json.parse(tea)?.field("item")   // Some(Text("tea"))
 ```
 
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
@@ -228,7 +228,7 @@ fn orders_of(name: String) -> Array[Order] does Database, Fail[DatabaseError] {
     select id, total
     from orders
     where customer = ${name}
-    """)
+    """)?
 }
 ```
 
@@ -241,7 +241,7 @@ count.to_f64() / 2.0   // 3.5
 count.to_i64()   // 7
 let many: i64 = 5000000000
 many.try_to_i32()   // None
-i32.parse("12")   // 12
+i32.parse("12")?   // 12
 7 / 2   // 3
 3.max(4)   // 4
 2.pow(10)   // 1024
@@ -256,7 +256,7 @@ Money is a `Decimal`, which is exact. The compiler checks a number that is writt
 import std/decimal with Decimal
 
 decimal"0.1" + decimal"0.2" == decimal"0.3"   // true
-Decimal.parse("84.50").divided(Decimal.from(4), 2)   // Some(21.13)
+Decimal.parse("84.50")?.divided(Decimal.from(4), 2)   // Some(21.13)
 decimal"1.5".with_places(2)   // "1.50"
 ```
 
@@ -349,7 +349,7 @@ fn check(total: i32) -> i32 does Fail[Problem] {
 }
 
 fn sum_of_checked(first: i32, second: i32) -> i32 does Fail[Problem] {
-  check(first) + check(second)
+  check(first)? + check(second)?
 }
 ```
 
@@ -360,7 +360,7 @@ To look at a failure, write `try`. It gives a `Result`, which is `Ok` or `Err`:
 <!-- goes on -->
 ```ml
 fn answer(total: i32) -> String {
-  match try check(total) {
+  match check(total) {
     Ok(total) => "we ship it for ${total}"
     Err(Empty) => "add something first"
     Err(problem) => "sorry: ${problem}"
@@ -374,8 +374,8 @@ answer(500)   // "sorry: the order is above 100"
 `try` takes everything that follows it. Put it into parentheses to go on with the `Result`:
 
 ```ml
-(try i32.parse("many")).unwrap_or(1)   // 1
-(try i32.parse("12")).ok()   // Some(12)
+i32.parse("many").unwrap_or(1)   // 1
+i32.parse("12").ok()   // Some(12)
 ```
 
 These change one form into another:
@@ -395,7 +395,7 @@ A failure that leaves `main` is written to the error output, and the program end
 import std/env with Env
 
 fn main() {
-  let file = Env.args().first().or_fail("name a file, as in `asterion run report sales.csv`")
+  let file = Env.args().first().ok_or("name a file, as in `asterion run report sales.csv`")?
   print_line("reading ${file}")
 }
 ```
@@ -407,9 +407,9 @@ import std/files with FileError, Files
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)
+  let file = Files.open(path, Read)?
   defer Files.close(file)
-  Files.read_line(file)
+  Files.read_line(file)?
 }
 ```
 
@@ -501,7 +501,7 @@ fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   }
 }
 
-open_shop { try Shop.buy("cake") }   // Err("we have no cake")
+open_shop { Shop.buy("cake") }   // Err("we have no cake")
 ```
 
 If the work of a clause can fail itself, write `resume(try save(order))`. Then the failure goes to the code that called the operation. Without `try`, it goes to where the handler stands and ends all code under it.
@@ -550,22 +550,22 @@ import std/console
 import std/files with FileError, Files
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
-  let names = Files.read_text("names.txt")
-  Files.save_text("names.txt", "${names}${name}\n")
+  let names = Files.read_text("names.txt")?
+  Files.save_text("names.txt", "${names}${name}\n")?
   print_line("added ${name}")
 }
 
 test "a name is added" {
   with files.in_memory([("names.txt", "Ada\n")])
-  let (_, written) = console.collected { add_name("Ben") }
-  assert(Files.read_text("names.txt") == "Ada\nBen\n")
+  let (_, written) = console.collected { add_name("Ben")? }?
+  assert(Files.read_text("names.txt")? == "Ada\nBen\n")
   assert(written.output == "added Ben\n")
 }
 
 test "the old names stay when the disk is full" {
   with files.in_memory([("names.txt", "Ada\n")])
-  let added = try files.failing("names.txt", Other("the disk is full")) {
-    console.collected { add_name("Ben") }
+  let added = files.failing("names.txt", Other("the disk is full")) {
+    console.collected { add_name("Ben")? }?
   }
   assert(added.is_err())
 }
@@ -643,29 +643,29 @@ import std/files with Files
 import std/paths
 
 fn main() {
-  let report = Files.read_text("sales.csv").lines().take(10).join("\n")
-  Files.save_text("report.txt", report)
-  Files.save_text("token.txt", "a secret", private: true)
+  let report = Files.read_text("sales.csv")?.lines().take(10).join("\n")
+  Files.save_text("report.txt", report)?
+  Files.save_text("token.txt", "a secret", private: true)?
 
   {
-    with file = Files.save("large.csv")
-    for number in 0..1000 { file.write_text("${number}\n") }
+    with file = Files.save("large.csv")?
+    for number in 0..1000 { file.write_text("${number}\n")? }
   }
 
   let mut count = 0
-  for line in Files.lines("large.csv") {
+  for line in Files.lines("large.csv")? {
     if line.ends_with("7") { count += 1 }
   }
   print_line(count)
 
-  Files.copy_folder("photos", "/mnt/backup/photos", leave_out: ["*.tmp"])
-  Files.move("report.txt", "/mnt/backup/report.txt")
+  Files.copy_folder("photos", "/mnt/backup/photos", leave_out: ["*.tmp"])?
+  Files.move("report.txt", "/mnt/backup/report.txt")?
 
-  for entry in Files.walk(".", leave_out: [".git"]) {
+  for entry in Files.walk(".", leave_out: [".git"])? {
     if entry.kind == PlainFile { print_line(entry.path) }
   }
-  for page in Files.find("docs/**/*.md") {
-    print_line("${paths.stem(page)}: ${Files.info(page).size} bytes")
+  for page in Files.find("docs/**/*.md")? {
+    print_line("${paths.stem(page)}: ${Files.info(page)?.size} bytes")
   }
 }
 ```
@@ -684,7 +684,7 @@ fn main() {
 import std/files with Files
 
 fn main() {
-  for changes in Files.watch("src", leave_out: ["*.tmp"]) {
+  for changes in Files.watch("src", leave_out: ["*.tmp"])? {
     for change in changes { print_line("${change.kind.debug()} ${change.path}") }
   }
 }
@@ -696,7 +696,7 @@ With a lock, a program runs only once at a time, also if the last one was killed
 import std/files with Files
 
 fn main() {
-  let done = Files.locked_now("backup.lock") { print_line("backing up") }
+  let done = Files.locked_now("backup.lock") { print_line("backing up") }?
   if done == None { print_line("another backup runs") }
 }
 ```
@@ -714,9 +714,9 @@ import std/json
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
 
 json.encode_text(Item { name: "tea", count: 2, note: None })   // "{\"name\":\"tea\",\"count\":2,\"note\":null}"
-let item: Item = json.decode_text("{\"name\":\"tea\",\"count\":2}")
+let item: Item = json.decode_text("{\"name\":\"tea\",\"count\":2}")?
 item.count   // 2
-let wrong: Result[Array[Item], json.DecodeError] = try json.decode_text("[{\"name\":\"tea\"}]")
+let wrong: Result[Array[Item], json.DecodeError] = json.decode_text("[{\"name\":\"tea\"}]")
 wrong.map_err(fn(error) "${error}")   // Err("[0]: the field `count` is missing")
 ```
 
@@ -748,7 +748,7 @@ JSON without a type of yours is a `Json`:
 ```ml
 import std/json
 
-let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")
+let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")?
 user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
 ```
 
@@ -777,7 +777,7 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
     .with_optional_file("shop.toml")
     .with_env("SHOP")
     .with_args(Env.args())
-    .read()
+    .read()?
 }
 ```
 
@@ -798,11 +798,11 @@ import std/clock with Duration, Time
 import std/date
 import std/zone
 
-Duration.parse("1m 30s").to_seconds()   // 90
-let start = Time.parse("2026-12-22T09:00:00Z")
+Duration.parse("1m 30s")?.to_seconds()   // 90
+let start = Time.parse("2026-12-22T09:00:00Z")?
 "${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000Z"
 "${date"2027-01-31".plus_months(1)}"   // "2027-02-28"
-"${zone.named("Europe/Stockholm").at(start).time}"   // "10:00:00"
+"${zone.named("Europe/Stockholm")?.at(start).time}"   // "10:00:00"
 ```
 
 `Clock.now()` is the present moment. `Clock.elapsed_nanos()` never goes back, so it is for measuring. `Env.zone()` is the time zone of the machine. `std/format` writes and reads dates with a pattern: `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. Keep the name of the zone with a date in the future, because countries change their clocks. A `Duration` is never negative: use `time.minus(duration)` to go back.
@@ -813,7 +813,7 @@ import std/process with ProcessError, Processes
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
   let git = process.command("git", ["branch", "--show-current"])
-  Processes.output({ git with folder: Some(folder) }).trim()
+  Processes.output({ git with folder: Some(folder) })?.trim()
 }
 ```
 
@@ -835,12 +835,12 @@ import std/clock with Duration
 import std/http with Http, HttpError
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
-  async.map(addresses, fn(address) Http.get(address).body.len(), at_once: 8)
+  async.map(addresses, fn(address) Http.get(address)?.body.len(), at_once: 8)?
 }
 
 fn main() {
   let limit = Duration.seconds(5)
-  let found = async.timeout(limit) { sizes(["https://example.com", "https://example.org"]) }
+  let found = async.timeout(limit) { sizes(["https://example.com", "https://example.org"])? }?
   match found {
     Some(sizes) => print_line(sizes.debug())
     None => print_line("that took longer than ${limit}")
@@ -942,7 +942,7 @@ fn total(count: i32) -> i32 does Async {
   let numbers: Channel[i32] = scope.channel(8)
   scope.start {
     defer numbers.close()
-    let _ = try for number in 1..=count { numbers.send(number) }
+    let _ = attempt { for number in 1..=count { numbers.send(number)? } }
   }
   let mut sum = 0
   for number in numbers { sum += number }
@@ -1129,7 +1129,7 @@ fn load(query: String) -> Call[Array[String], Never] {
 }
 
 fn save(title: String) -> Call[Unit, String] {
-  remote.exchange(api(), Notes.through, fn() Notes.add(title), fn(result) result)
+  remote.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
 }
 
 test "the page's calls are answered by the service's code in this process" {
@@ -1149,7 +1149,7 @@ Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, wh
 ```ml
 let add = fn() {
   if let Some(input) = checked(draft) {
-    let added = ask(Notes.exchange) { Notes.add(input) }
+    let added = ask(Notes.exchange) { Notes.add(input)? }
     if let Some(note) = taken(draft, added) {
       draft.send(Cleared)
       focus("Title")
@@ -1306,7 +1306,7 @@ The real code of the order service is an ordinary handler of `Orders`. It uses `
 ```ml
 fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
   if count < 1 { Fail.raise(NoCount) }
-  match try Stock.reserve(item, count) {
+  match Stock.reserve(item, count) {
     Ok(_) => Book.keep(item, count)
     Err(problem) => Fail.raise(refused(problem))
   }
@@ -1314,7 +1314,7 @@ fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem]
 
 pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
-    Orders.place(item, count) => resume(try place(item, count))
+    Orders.place(item, count) => resume(place(item, count))
     Orders.placed() => resume(Book.all())
   }
 }
@@ -1327,12 +1327,12 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])
-  }
+    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
+  }?
 }
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  let answered = Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
     Ok(None) => http.response(404, "not found")
@@ -1351,9 +1351,9 @@ test "an order takes the items from the stock, and the stock refuses more than i
   let result = shelf.shelf(rows()) {
     with taking.in_memory
     with taking.taking_orders
-    let first = try Orders.place("tea", 2)
-    let second = try Orders.place("tea", 2)
-    let none = try Orders.place("tea", 0)
+    let first = Orders.place("tea", 2)
+    let second = Orders.place("tea", 2)
+    let none = Orders.place("tea", 0)
     (first, second, none, Orders.placed(), Stock.left("tea"))
   }
 

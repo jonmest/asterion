@@ -125,10 +125,10 @@ fn written(
       let news: Publisher[Change] = s.publisher()
       let mut seen: Array[(Array[String], usize)] = []
 
-      let _ = try fake(gone) {
+      let _ = fake(gone) {
         async.scope(fn(inner) {
           inner.start {
-            let _ = try http.serve("127.0.0.1:8083", [route.all(fn(request) answer(news, request))])
+            let _ = http.serve("127.0.0.1:8083", [route.all(fn(request) answer(news, request))])
           }
 
           inner.start { meanwhile(news) }
@@ -142,7 +142,7 @@ fn written(
           }
 
           Fail.raise(Done)
-        })
+        })?
       }
 
       seen

@@ -64,13 +64,13 @@ fn an_effect_is_added_to_the_type_of_the_function() {
 #[test]
 fn try_is_written_before_a_call() {
     let title = "Write `try` before the call";
-    let compared = "pub fn age(text: String) -> i32 {\n  match ^i32.parse(text) {\n    Ok(age) => age\n    Err(_) => 0\n  }\n}\n";
+    let compared = "pub fn age(text: String) -> i32 {\n  match ^i32.parse(text)? {\n    Ok(age) => age\n    Err(_) => 0\n  }\n}\n";
     assert!(fixed(compared, title).contains("match try i32.parse(text) {"));
-    let method = "pub fn age(text: String) -> i32 { ^i32.parse(text).unwrap_or(0) }\n";
+    let method = "pub fn age(text: String) -> i32 { ^i32.parse(text)?.unwrap_or(0) }\n";
     assert!(fixed(method, title).contains("{ (try i32.parse(text)).unwrap_or(0) }"));
-    let moved = "pub fn age(text: String) -> i32 { try ^i32.parse(text).unwrap_or(0) }\n";
+    let moved = "pub fn age(text: String) -> i32 { ^i32.parse(text)?.unwrap_or(0) }\n";
     assert!(fixed(moved, title).contains("{ (try i32.parse(text)).unwrap_or(0) }"));
-    let failure = "pub fn check(text: String) -> Bool {\n  let _ = ^i32.parse(text)\n  true\n}\n";
+    let failure = "pub fn check(text: String) -> Bool {\n  let _ = ^i32.parse(text)?\n  true\n}\n";
     let main = fixed(failure, "Catch the failure with `try`");
     assert!(main.contains("let _ = try i32.parse(text)"));
 }

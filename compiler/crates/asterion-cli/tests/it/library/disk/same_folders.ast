@@ -14,204 +14,204 @@ fn facts(info: FileInfo) -> (String, u64, String, u64) {
 }
 
 fn about(place: String) -> Unit does Console, Files {
-  print_line("${place}: ${(try Files.info(place)).map(facts).debug()}")
-  print_line("${place}: ${(try Files.link_info(place)).map(facts).debug()}")
+  print_line("${place}: ${Files.info(place).map(facts).debug()}")
+  print_line("${place}: ${Files.link_info(place).map(facts).debug()}")
 }
 
 /// Everything below a folder, with what is in the files and where the links lead.
 fn tree(folder: String) -> Unit does Console, Files, Fail[FileError] {
-  for entry in Files.walk(folder) {
+  for entry in Files.walk(folder)? {
     let more = match entry.kind {
-      PlainFile => Files.read_text(entry.path)
-      Link => "-> ${Files.read_link(entry.path)}"
+      PlainFile => Files.read_text(entry.path)?
+      Link => "-> ${Files.read_link(entry.path)?}"
       _ => ""
     }
-    print_line("${entry.path} ${Files.link_info(entry.path).permissions} ${more}")
+    print_line("${entry.path} ${Files.link_info(entry.path)?.permissions} ${more}")
   }
 }
 
 /// A path without the folder of the program, which is another one in memory.
 fn from_here(real: String) -> String does Files, Fail[FileError] {
-  paths.relative(real, Files.real_path(".")).unwrap_or("elsewhere")
+  paths.relative(real, Files.real_path(".")?).unwrap_or("elsewhere")
 }
 
 fn links() -> Unit does Console, Files, Fail[FileError] {
-  Files.create_folder("l/in/deep")
-  Files.save_text("l/file", "content")
-  Files.create_link("l/link", to: "file")
-  Files.create_link("l/way", to: "in/deep")
-  Files.create_link("l/lost", to: "nowhere/at/all")
-  Files.create_link("l/round", to: "round")
-  Files.create_link("l/in/up", to: "../file")
-  Files.create_hard_link("l/twin", to: "l/file")
+  Files.create_folder("l/in/deep")?
+  Files.save_text("l/file", "content")?
+  Files.create_link("l/link", to: "file")?
+  Files.create_link("l/way", to: "in/deep")?
+  Files.create_link("l/lost", to: "nowhere/at/all")?
+  Files.create_link("l/round", to: "round")?
+  Files.create_link("l/in/up", to: "../file")?
+  Files.create_hard_link("l/twin", to: "l/file")?
 
   for place in ["l/link", "l/way", "l/lost", "l/round", "l/in/up", "l/twin", "l/way/..", "none"] {
     about(place)
-    tell(try Files.read_link(place))
-    tell(try from_here(Files.real_path(place)))
-    tell(try Files.exists(place))
+    tell(Files.read_link(place))
+    tell(attempt { from_here(Files.real_path(place)?)? })
+    tell(Files.exists(place))
   }
 
-  tell(try Files.create_link("l/file", to: "x"))
-  tell(try Files.create_link("none/link", to: "x"))
-  tell(try Files.create_hard_link("l/file", to: "l/link"))
-  tell(try Files.create_hard_link("l/new", to: "l/in"))
-  tell(try Files.create_hard_link("l/new", to: "l/none"))
-  tell(try Files.create_hard_link("none/new", to: "l/file"))
+  tell(Files.create_link("l/file", to: "x"))
+  tell(Files.create_link("none/link", to: "x"))
+  tell(Files.create_hard_link("l/file", to: "l/link"))
+  tell(Files.create_hard_link("l/new", to: "l/in"))
+  tell(Files.create_hard_link("l/new", to: "l/none"))
+  tell(Files.create_hard_link("none/new", to: "l/file"))
 
-  tell(try Files.is_same("l/file", "l/twin"))
-  tell(try Files.is_same("l/file", "l/link"))
-  tell(try Files.is_same("l/file", "l/in"))
+  tell(Files.is_same("l/file", "l/twin"))
+  tell(Files.is_same("l/file", "l/link"))
+  tell(Files.is_same("l/file", "l/in"))
 
   // Writing through a link and to a file with two paths.
-  Files.save_text("l/link", "through")
-  Files.append_text("l/twin", "+")
-  tell(try Files.save_text("l/lost", "x"))
-  Files.create_link("l/soon", to: "in/soon")
-  Files.save_text("l/soon", "x")
-  Files.save_text("l/in/new", "y")
-  tree("l")
+  Files.save_text("l/link", "through")?
+  Files.append_text("l/twin", "+")?
+  tell(Files.save_text("l/lost", "x"))
+  Files.create_link("l/soon", to: "in/soon")?
+  Files.save_text("l/soon", "x")?
+  Files.save_text("l/in/new", "y")?
+  tree("l")?
   about("l/twin")
-  Files.create_folder("l/way/more")
-  tell(try Files.create_folder("l/link/more"))
-  Files.move("l/link", "l/moved")
-  Files.remove("l/way")
-  tree("l")
+  Files.create_folder("l/way/more")?
+  tell(Files.create_folder("l/link/more"))
+  Files.move("l/link", "l/moved")?
+  Files.remove("l/way")?
+  tree("l")?
 }
 
 fn walks() -> Unit does Console, Files, Fail[FileError] {
   for place in ["w/b/2.md", "w/a.md", "w/b/c/3.md", "w/.git/x.md", "w/b/c/4.txt", "w/d.tmp/5.md"] {
-    Files.create_folder(paths.parent(place).unwrap_or("."))
-    Files.save_text(place, place)
+    Files.create_folder(paths.parent(place).unwrap_or("."))?
+    Files.save_text(place, place)?
   }
-  Files.create_link("w/link.md", to: "a.md")
-  Files.create_link("w/loop.md", to: "../w")
+  Files.create_link("w/link.md", to: "a.md")?
+  Files.create_link("w/loop.md", to: "../w")?
 
-  tell(try Files.walk("w").to_array())
-  tell(try Files.walk("w/", leave_out: [".*", "*.tmp"], depth: Some(2)).to_array())
-  tell(try Files.walk("w", depth: Some(0)).to_array())
-  tell(try Files.walk("w/a.md").to_array())
-  tell(try Files.walk("none").to_array())
-  tell(try Files.walk("w/loop.md", depth: Some(1)).to_array())
-  tell(try Files.entries("w/b"))
+  tell(attempt { Files.walk("w")?.to_array()? })
+  tell(attempt { Files.walk("w/", leave_out: [".*", "*.tmp"], depth: Some(2))?.to_array()? })
+  tell(attempt { Files.walk("w", depth: Some(0))?.to_array()? })
+  tell(attempt { Files.walk("w/a.md")?.to_array()? })
+  tell(attempt { Files.walk("none")?.to_array()? })
+  tell(attempt { Files.walk("w/loop.md", depth: Some(1))?.to_array()? })
+  tell(Files.entries("w/b"))
 
   for pattern in ["w/*.md", "w/**/*.md", "**/*.md", "w/**/.git/*", "none/*", "w/b/{2,3}.md", "w/a.md", "w/?/c/*"] {
-    print_line("${pattern}: ${Files.find(pattern).debug()}")
+    print_line("${pattern}: ${Files.find(pattern)?.debug()}")
   }
-  tell(try Files.find("w/**", leave_out: ["c", "*.tmp"]))
-  tell(try Files.folder_size("w"))
-  Files.create_hard_link("w/twin", to: "w/a.md")
-  tell(try Files.folder_size("w"))
-  Files.remove_all("w/loop.md")
-  tell(try Files.exists("w/a.md"))
-  let walk = Files.walk("w")
-  tell(try walk.next())
-  Files.remove_all("w")
-  tell(try walk.to_array())
+  tell(Files.find("w/**", leave_out: ["c", "*.tmp"]))
+  tell(Files.folder_size("w"))
+  Files.create_hard_link("w/twin", to: "w/a.md")?
+  tell(Files.folder_size("w"))
+  Files.remove_all("w/loop.md")?
+  tell(Files.exists("w/a.md"))
+  let walk = Files.walk("w")?
+  tell(walk.next())
+  Files.remove_all("w")?
+  tell(walk.to_array())
 }
 
 fn copies() -> Unit does Console, Files, Fail[FileError] {
-  Files.create_folder("c/from/in")
-  Files.save_text("c/from/run.sh", "echo")
-  Files.set_permissions("c/from/run.sh", 0o755)
-  Files.save_text("c/from/in/key", "secret", private: true)
-  Files.save_text("c/from/in/x.tmp", "")
-  Files.create_link("c/from/link", to: "in")
-  Files.set_dates("c/from/run.sh", changed: Some(Time.from_unix_millis(1234567)))
-  Files.set_permissions("c/from/in", 0o750)
+  Files.create_folder("c/from/in")?
+  Files.save_text("c/from/run.sh", "echo")?
+  Files.set_permissions("c/from/run.sh", 0o755)?
+  Files.save_text("c/from/in/key", "secret", private: true)?
+  Files.save_text("c/from/in/x.tmp", "")?
+  Files.create_link("c/from/link", to: "in")?
+  Files.set_dates("c/from/run.sh", changed: Some(Time.from_unix_millis(1234567)))?
+  Files.set_permissions("c/from/in", 0o750)?
 
-  Files.copy_folder("c/from", "c/new/to", leave_out: ["*.tmp"])
-  tree("c/new")
-  print_line("${Files.info("c/new/to/run.sh").changed}")
-  Files.save_text("c/new/to/extra", "stays")
-  Files.save_text("c/new/to/run.sh", "changed")
-  Files.set_permissions("c/new/to", 0o700)
-  Files.copy_folder("c/from", "c/new/to", links: LinkRule.LeftOut)
-  tree("c/new")
-  Files.copy_folder("c/from", "c/all", links: Followed)
-  tree("c/all")
+  Files.copy_folder("c/from", "c/new/to", leave_out: ["*.tmp"])?
+  tree("c/new")?
+  print_line("${Files.info("c/new/to/run.sh")?.changed}")
+  Files.save_text("c/new/to/extra", "stays")?
+  Files.save_text("c/new/to/run.sh", "changed")?
+  Files.set_permissions("c/new/to", 0o700)?
+  Files.copy_folder("c/from", "c/new/to", links: LinkRule.LeftOut)?
+  tree("c/new")?
+  Files.copy_folder("c/from", "c/all", links: Followed)?
+  tree("c/all")?
 
-  tell(try Files.copy_folder("c/from", "c/from/in/again"))
-  tell(try Files.copy_folder("c/from", "c/from"))
-  tell(try Files.copy_folder("none", "c/x"))
-  tell(try Files.copy_folder("c/from/run.sh", "c/x"))
-  tell(try Files.copy_folder("c/from", "c/from/run.sh"))
-  Files.create_folder("c/other/run.sh")
-  tell(try Files.copy_folder("c/from", "c/other"))
-  Files.create_folder("c/trap")
-  Files.create_link("c/trap/in", to: "../new")
-  tell(try Files.copy_folder("c/from", "c/trap"))
-  Files.create_link("c/from/in/round", to: "..")
-  tell(try Files.copy_folder("c/from", "c/circle", links: Followed))
+  tell(Files.copy_folder("c/from", "c/from/in/again"))
+  tell(Files.copy_folder("c/from", "c/from"))
+  tell(Files.copy_folder("none", "c/x"))
+  tell(Files.copy_folder("c/from/run.sh", "c/x"))
+  tell(Files.copy_folder("c/from", "c/from/run.sh"))
+  Files.create_folder("c/other/run.sh")?
+  tell(Files.copy_folder("c/from", "c/other"))
+  Files.create_folder("c/trap")?
+  Files.create_link("c/trap/in", to: "../new")?
+  tell(Files.copy_folder("c/from", "c/trap"))
+  Files.create_link("c/from/in/round", to: "..")?
+  tell(Files.copy_folder("c/from", "c/circle", links: Followed))
 
-  Files.copy("c/from/run.sh", "c/one")
-  Files.copy("c/from/in/key", "c/key")
-  Files.copy("c/from/run.sh", "c/key", keep_dates: true)
-  print_line("${Files.info("c/one").permissions} ${Files.info("c/key").permissions}")
-  print_line("${Files.info("c/key").changed} ${Files.info("c/one").changed == Files.info("c/key").changed}")
-  tell(try Files.copy("c/from", "c/x"))
-  tell(try Files.copy("c/one", "c/from"))
-  tell(try Files.copy("c/one", "none/x"))
-  tell(try Files.copy("none", "c/x"))
+  Files.copy("c/from/run.sh", "c/one")?
+  Files.copy("c/from/in/key", "c/key")?
+  Files.copy("c/from/run.sh", "c/key", keep_dates: true)?
+  print_line("${Files.info("c/one")?.permissions} ${Files.info("c/key")?.permissions}")
+  print_line("${Files.info("c/key")?.changed} ${Files.info("c/one")?.changed == Files.info("c/key")?.changed}")
+  tell(Files.copy("c/from", "c/x"))
+  tell(Files.copy("c/one", "c/from"))
+  tell(Files.copy("c/one", "none/x"))
+  tell(Files.copy("none", "c/x"))
 }
 
 fn places() -> Unit does Console, Files, Fail[FileError] {
-  Files.create_folder("p/in")
-  Files.save_text("p/secret", "")
-  Files.create_link("p/in/out", to: "../secret")
-  Files.create_link("p/in/here", to: "../in")
-  Files.create_link("p/in/lost", to: "../../none")
+  Files.create_folder("p/in")?
+  Files.save_text("p/secret", "")?
+  Files.create_link("p/in/out", to: "../secret")?
+  Files.create_link("p/in/here", to: "../in")?
+  Files.create_link("p/in/lost", to: "../../none")?
 
   for given in ["a", "a/b/c", "../secret", "/etc", "out", "here/a", "here/../../secret", "lost", "lost/a", ".", ""] {
-    tell(try Files.inside("p/in", given))
+    tell(Files.inside("p/in", given))
   }
-  tell(try Files.inside("none", "a"))
-  tell(try from_here(Files.absolute("p/./in//x")))
-  tell((try Files.space("p")).map(fn(space) space.free <= space.whole))
-  tell((try Files.space("none")).map(fn(_) ()))
-  tell(try Files.copy_folder("p/none", "/"))
-  tell(try Files.set_owner("p", Files.info("p").user, Files.info("p").group))
+  tell(Files.inside("none", "a"))
+  tell(attempt { from_here(Files.absolute("p/./in//x")?)? })
+  tell(Files.space("p").map(fn(space) space.free <= space.whole))
+  tell(Files.space("none").map(fn(_) ()))
+  tell(Files.copy_folder("p/none", "/"))
+  tell(attempt { Files.set_owner("p", Files.info("p")?.user, Files.info("p")?.group)? })
 }
 
 fn open_files() -> Unit does Console, Files, Fail[FileError] {
-  let file = Files.open("data", ReadWrite)
-  let other = Files.open("data", ReadWrite)
-  file.write_text("one\ntwo\nthree\n")
-  tell(try Files.read_line(other))
-  tell(try Files.position(other))
-  other.write_text("TWO")
-  tell(try Files.read_line(other))
-  tell(try Files.read_line(other))
-  tell(try Files.read_at(other, 1, 3))
-  tell(try Files.write_at(file, 20, [65]))
-  tell(try Files.position(file))
-  tell((try Files.file_info(other)).map(facts))
-  tell(try Files.set_size(file, 3))
-  tell(try Files.read_bytes("data"))
-  tell(try Files.read(other, 1))
-  tell(try Files.sync(file))
+  let file = Files.open("data", ReadWrite)?
+  let other = Files.open("data", ReadWrite)?
+  file.write_text("one\ntwo\nthree\n")?
+  tell(Files.read_line(other))
+  tell(Files.position(other))
+  other.write_text("TWO")?
+  tell(Files.read_line(other))
+  tell(Files.read_line(other))
+  tell(Files.read_at(other, 1, 3))
+  tell(Files.write_at(file, 20, [65]))
+  tell(Files.position(file))
+  tell(Files.file_info(other).map(facts))
+  tell(Files.set_size(file, 3))
+  tell(Files.read_bytes("data"))
+  tell(Files.read(other, 1))
+  tell(Files.sync(file))
 
-  tell(try Files.lock_now(file, Shared))
-  tell(try Files.lock_now(other, Shared))
-  tell(try Files.lock_now(other, Alone))
-  tell(try Files.unlock(file))
-  tell(try Files.lock_now(other, Alone))
-  tell(try Files.lock_now(file, Shared))
-  tell(try Files.locked_now("data", fn() 1))
+  tell(Files.lock_now(file, Shared))
+  tell(Files.lock_now(other, Shared))
+  tell(Files.lock_now(other, Alone))
+  tell(Files.unlock(file))
+  tell(Files.lock_now(other, Alone))
+  tell(Files.lock_now(file, Shared))
+  tell(Files.locked_now("data", fn() 1))
   Files.close(other)
-  tell(try Files.lock(file, Alone))
+  tell(Files.lock(file, Alone))
   Files.close(file)
-  tell(try Files.locked("data", fn() 1))
+  tell(Files.locked("data", fn() 1))
 
-  let new = Files.open("data", Replace)
-  for number in 0..1000 { new.write_text("${number} ${"x".repeat(100)}\n") }
-  tell(try Files.position(new))
-  tell(try Files.write_at(new, 0, [66]))
-  tell((try Files.file_info(new)).map(fn(info) info.size))
-  Files.keep(new)
+  let new = Files.open("data", Replace)?
+  for number in 0..1000 { new.write_text("${number} ${"x".repeat(100)}\n")? }
+  tell(Files.position(new))
+  tell(Files.write_at(new, 0, [66]))
+  tell(Files.file_info(new).map(fn(info) info.size))
+  Files.keep(new)?
   Files.close(new)
   let mut count = 0
-  for line in Files.lines("data") { count += line.byte_len() }
+  for line in Files.lines("data")? { count += line.byte_len() }
   print_line("${count}")
 }
 
@@ -221,61 +221,61 @@ fn show(changes: Option[Array[FileChange]]) -> Unit does Console {
 }
 
 fn watches() -> Unit does Console, Files, Fail[FileError] {
-  Files.create_folder("v/old/in")
-  Files.save_text("v/old/in/a", "a")
-  Files.save_text("v/b", "b")
-  let changes = Files.watch("v", leave_out: ["*.tmp", ".git"])
+  Files.create_folder("v/old/in")?
+  Files.save_text("v/old/in/a", "a")?
+  Files.save_text("v/b", "b")?
+  let changes = Files.watch("v", leave_out: ["*.tmp", ".git"])?
 
-  Files.save_text("v/b", "changed")
-  Files.save_text("v/new", "n")
-  Files.save_text("v/x.tmp", "n")
-  Files.save_text("v/short", "n")
-  Files.remove("v/short")
-  show(changes.next())
+  Files.save_text("v/b", "changed")?
+  Files.save_text("v/new", "n")?
+  Files.save_text("v/x.tmp", "n")?
+  Files.save_text("v/short", "n")?
+  Files.remove("v/short")?
+  show(changes.next()?)
 
-  Files.create_folder("v/one/two")
-  Files.save_text("v/one/two/three", "3")
-  Files.create_folder("v/.git/x")
-  show(changes.next())
+  Files.create_folder("v/one/two")?
+  Files.save_text("v/one/two/three", "3")?
+  Files.create_folder("v/.git/x")?
+  show(changes.next()?)
 
-  Files.append_text("v/one/two/three", "4")
-  Files.move("v/old", "v/older")
-  show(changes.next())
+  Files.append_text("v/one/two/three", "4")?
+  Files.move("v/old", "v/older")?
+  show(changes.next()?)
 
-  Files.save_text("v/older/in/a", "again")
-  Files.set_permissions("v/b", 0o600)
-  Files.remove_all("v/one")
-  show(changes.next())
+  Files.save_text("v/older/in/a", "again")?
+  Files.set_permissions("v/b", 0o600)?
+  Files.remove_all("v/one")?
+  show(changes.next()?)
 
-  let one = Files.watch("v/b")
-  Files.save_text("v/other", "")
-  Files.save_text("v/b", "c")
-  show(one.next())
-  Files.remove("v/b")
-  show(one.next())
-  tell((try Files.watch("none")).map(fn(_) ()))
+  let one = Files.watch("v/b")?
+  Files.save_text("v/other", "")?
+  Files.save_text("v/b", "c")?
+  show(one.next()?)
+  Files.remove("v/b")?
+  show(one.next()?)
+  tell(Files.watch("none").map(fn(_) ()))
 
-  show(changes.next())
-  Files.remove_all("v")
-  show(changes.next())
-  print_line((changes.next() == None).debug())
+  show(changes.next()?)
+  Files.remove_all("v")?
+  show(changes.next()?)
+  print_line((changes.next()? == None).debug())
 }
 
 fn all() -> Unit does Console, Files, Fail[FileError] {
-  links()
-  walks()
-  copies()
-  places()
-  open_files()
-  watches()
+  links()?
+  walks()?
+  copies()?
+  places()?
+  open_files()?
+  watches()?
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  let (_, disk): (Unit, Written) = console.collected { all() }
+  let (_, disk): (Unit, Written) = console.collected { all()? }?
   let (_, memory): (Unit, Written) = console.collected {
     with files.in_memory([])
-    all()
-  }
+    all()?
+  }?
   for (left, right) in disk.output.lines().zip(memory.output.lines()) {
     if left != right { print_line("disk:   ${left}\nmemory: ${right}") }
   }

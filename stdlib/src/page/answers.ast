@@ -95,7 +95,7 @@ pub fn script(answers: Array[Answered]) -> String {
 /// The answers in the text of the element of `script`, or none if the text is empty or not theirs.
 pub fn read(text: String) -> Array[Answered] {
   if text.is_empty() { return [] }
-  (try json.decode_text(text)).unwrap_or([])
+  json.decode_text(text).unwrap_or([])
 }
 
 fn get(url: String) -> Request {

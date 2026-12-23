@@ -12,14 +12,14 @@ type Server = {
 } deriving (Eq, Debug, Encode, Decode)
 
 fn failure(text: String) -> String {
-  match try yaml.parse(text) {
+  match yaml.parse(text) {
     Ok(json) => "read ${json.debug()}"
     Err(error) => "${error.place}: ${error.problem}"
   }
 }
 
 fn field(text: String, name: String) -> Option[Json] does Fail[DecodeError] {
-  match yaml.parse(text) {
+  match yaml.parse(text)? {
     Object(fields) => fields.find(fn(field) field.0 == name).map(fn(field) field.1)
     _ => None
   }
@@ -31,7 +31,7 @@ test "a whole number is written as one" {
   assert(text.contains("\"port\": 8080\n"))
   assert(text.contains("\"share\": 0.5\n"))
   assert(text.contains("- 1048576\n"))
-  assert(yaml.decode_text(text) == server)
+  assert(yaml.decode_text(text)? == server)
   assert(yaml.to_text(Number(-3.0)) == "-3\n")
   assert(yaml.to_text(Number(1.0 / 0.0)) == ".inf\n")
 }
@@ -47,26 +47,26 @@ test "a setting with a wrong indent does not become text of the one before" {
 
   // A text over several lines stays one, also with a `:` that no space follows.
   assert(
-    field("a: one\n  two http://x.example\n  12:30\n", "a")
+    field("a: one\n  two http://x.example\n  12:30\n", "a")?
       == Some(Text("one two http://x.example 12:30")),
   )
 }
 
 test "an apostrophe in a word does not hide a comment, and does not hide a name" {
-  assert(field("note: it's late # remove this\n", "note") == Some(Text("it's late")))
-  assert(field("note: say \"no\" # remove this\n", "note") == Some(Text("say \"no\"")))
-  assert(field("don't: 1\n", "don't") == Some(Number(1.0)))
-  assert(field("a: [it's, 'x # y'] # z\n", "a") == Some(List([Text("it's"), Text("x # y")])))
-  assert(field("a: 'x # y' # z\n", "a") == Some(Text("x # y")))
+  assert(field("note: it's late # remove this\n", "note")? == Some(Text("it's late")))
+  assert(field("note: say \"no\" # remove this\n", "note")? == Some(Text("say \"no\"")))
+  assert(field("don't: 1\n", "don't")? == Some(Number(1.0)))
+  assert(field("a: [it's, 'x # y'] # z\n", "a")? == Some(List([Text("it's"), Text("x # y")])))
+  assert(field("a: 'x # y' # z\n", "a")? == Some(Text("x # y")))
 
-  assert(yaml.parse("- - 'x # y' # z\n- \"b: # c\": 1 # d\n") == List([
+  assert(yaml.parse("- - 'x # y' # z\n- \"b: # c\": 1 # d\n")? == List([
     List([Text("x # y")]),
     Object([("b: # c", Number(1.0))]),
   ]))
 
-  assert(field("a: &one 'x # y' # z\n", "a") == Some(Text("x # y")))
+  assert(field("a: &one 'x # y' # z\n", "a")? == Some(Text("x # y")))
   assert(
-    field("a: {b: it's, c: 'd'}\n", "a") == Some(Object([("b", Text("it's")), ("c", Text("d"))])),
+    field("a: {b: it's, c: 'd'}\n", "a")? == Some(Object([("b", Text("it's")), ("c", Text("d"))])),
   )
 }
 
@@ -81,5 +81,5 @@ test "a wrong escape is a mistake, and not another character" {
   for text in ["\"\\xZZ\"", "\"\\u12G4\"", "\"\\u12\"", "\"\\ud800\"", "\"\\q\""] {
     assert(failure(text).starts_with("line 1"))
   }
-  assert(yaml.parse("\"\\ud83d\\ude00\\x41\\u00e9\\U0001F600\"") == Text("😀Aé😀"))
+  assert(yaml.parse("\"\\ud83d\\ude00\\x41\\u00e9\\U0001F600\"")? == Text("😀Aé😀"))
 }

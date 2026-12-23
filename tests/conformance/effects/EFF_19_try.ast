@@ -6,7 +6,7 @@ fn check(number: i32) -> i32 does Fail[Problem] {
 }
 
 fn checked(number: i32) -> i32 {
-  match try check(number) {
+  match check(number) {
     Ok(number) => number
     Err(Negative(number)) => 0 - number
     Err(TooLarge) => 100
@@ -20,18 +20,18 @@ test "a value is in Ok, and an error in Err" {
 }
 
 fn both(first: i32, second: i32) -> i32 does Fail[Problem] {
-  check(first) + check(second)
+  check(first)? + check(second)?
 }
 
 test "a failure passes through functions without try" {
-  match try both(1, 101) {
+  match both(1, 101) {
     Err(TooLarge) => ()
     _ => panic("expected a failure")
   }
 }
 
 test "the code after a failure does not run" {
-  let result: Result[i32, Bool] = try {
+  let result: Result[i32, Bool] = attempt {
     Fail.raise(true)
     panic("not reached")
   }
@@ -42,8 +42,8 @@ test "the code after a failure does not run" {
 }
 
 test "the innermost try catches" {
-  let outer: Result[i32, i32] = try {
-    let inner: Result[i32, i32] = try Fail.raise(1)
+  let outer: Result[i32, i32] = attempt {
+    let inner: Result[i32, i32] = attempt { Fail.raise(1) }
     match inner {
       Ok(_) => 0
       Err(error) => Fail.raise(error + 1)
@@ -63,8 +63,8 @@ fn two_kinds(number: i32) -> i32 does Fail[i32], Fail[Bool] {
 }
 
 fn kind(number: i32) -> i32 {
-  let outer: Result[i32, Bool] = try {
-    let inner: Result[i32, i32] = try two_kinds(number)
+  let outer: Result[i32, Bool] = attempt {
+    let inner: Result[i32, i32] = attempt { two_kinds(number)? }?
     match inner {
       Ok(_) => 10
       Err(_) => 20
@@ -84,11 +84,11 @@ test "other kinds of failure pass through" {
 }
 
 fn count_down(number: i32) -> i32 does Fail[i32] {
-  if number == 0 { Fail.raise(5) } else { count_down(number - 1) }
+  if number == 0 { Fail.raise(5) } else { count_down(number - 1)? }
 }
 
 test "a loop can fail" {
-  match try count_down(1000000) {
+  match count_down(1000000) {
     Err(error) => assert(error == 5)
     Ok(_) => panic("expected a failure")
   }

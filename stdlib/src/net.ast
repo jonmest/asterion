@@ -118,21 +118,21 @@ pub fn serve[E](
   handler: kept fn(Connection) -> Unit does (Net, Async, Fail[NetError], E),
 ) -> Unit does Net, Async, Fail[NetError], E {
   async.scope(fn(scope) {
-    let listener = Net.listen(address)
+    let listener = Net.listen(address)?
     defer Net.stop(listener)
 
     while true {
-      let connection = Net.accept(listener)
+      let connection = Net.accept(listener)?
       async.start(scope, fn() {
         let peer = connection.peer()
-        match try handler(connection) {
+        match handler(connection) {
           Ok(_) => ()
           Err(NetError { address, problem: Closed }) if address == peer => ()
           Err(error) => http_write_failure("a connection failed: ${error}")
         }
       })
     }
-  })
+  })?
 }
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
@@ -140,7 +140,7 @@ pub fn connected[T, E](
   address: String,
   body: fn(local Connection) -> T does (Net, E),
 ) -> T does Net, Fail[NetError], E {
-  let connection = Net.connect(address)
+  let connection = Net.connect(address)?
   defer Net.close(connection)
   body(connection)
 }
@@ -149,12 +149,12 @@ pub fn connected[T, E](
 pub fn read_line(connection: local Connection) -> Option[String] does Net, Fail[NetError] {
   let mut bytes: Array[u8] = []
   while true {
-    let part = Net.read(connection, 1)
+    let part = Net.read(connection, 1)?
     if part.len() == 0 {
       if bytes.len() == 0 {
         return None
       }
-      return Some(line_text(connection, bytes))
+      return Some(line_text(connection, bytes)?)
     }
 
     let byte = part[0]
@@ -164,7 +164,7 @@ pub fn read_line(connection: local Connection) -> Option[String] does Net, Fail[
       } else {
         bytes
       }
-      return Some(line_text(connection, without_end))
+      return Some(line_text(connection, without_end)?)
     }
 
     bytes = bytes.push(byte)
@@ -188,5 +188,5 @@ pub fn write_text(
   connection: local Connection,
   text: local String,
 ) -> Unit does Net, Fail[NetError] {
-  Net.write(connection, text.to_bytes())
+  Net.write(connection, text.to_bytes())?
 }

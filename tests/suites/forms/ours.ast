@@ -11,11 +11,11 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
-      "form" => (try parts(text, fields[2], fields[2].len().max(1)))
+      "form" => parts(text, fields[2], fields[2].len().max(1))
         .map(values.written)
         .map_err(fn(problem) "${problem}")
 
-      "form in parts" => (try parts(text, fields[2], 5))
+      "form in parts" => parts(text, fields[2], 5)
         .map(values.written)
         .map_err(fn(problem) "${problem}")
 
@@ -24,7 +24,7 @@ fn main() {
           form.text(text, "a\r\nb"),
           form.file(text, text, "text/plain", "x".to_bytes()),
         ])
-        (try parts(kind, body, body.len())).map(values.written).map_err(fn(problem) "${problem}")
+        parts(kind, body, body.len()).map(values.written).map_err(fn(problem) "${problem}")
       }
 
       "cookie" => {
@@ -53,11 +53,11 @@ fn parts(kind: String, body: Array[u8], size: usize) -> Json does Fail[FormError
     form.limits(),
     fn(part, content) {
       let mut bytes: Array[u8] = []
-      let mut some = content()
+      let mut some = content()?
 
       while !some.is_empty() {
         bytes = bytes.concat(some)
-        some = content()
+        some = content()?
       }
 
       found = found.push(List([
@@ -72,7 +72,7 @@ fn parts(kind: String, body: Array[u8], size: usize) -> Json does Fail[FormError
       left = left.skip(size)
       given
     },
-  )
+  )?
 
   List(found)
 }

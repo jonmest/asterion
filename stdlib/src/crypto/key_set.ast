@@ -18,7 +18,7 @@ fn most_keys() -> usize { 100 }
 /// issuer it is for, as those of Microsoft do, checks only the tokens of that one.
 pub fn read(set: Json, issuer: Option[String]) -> Array[CheckingKey] {
   let Some(List(keys)) = json.field(set, "keys") else { return [] }
-  keys.take(most_keys()).filter_map(fn(key) (try read_one(key, issuer)).ok())
+  keys.take(most_keys()).filter_map(fn(key) read_one(key, issuer).ok())
 }
 
 fn text(key: Json, name: String) -> Option[String] {
@@ -32,16 +32,16 @@ fn text(key: Json, name: String) -> Option[String] {
 fn read_one(key: Json, issuer: Option[String]) -> CheckingKey does Fail[Unit] {
   if text(key, "use").unwrap_or("sig") != "sig" { Fail.raise(()) }
 
-  let public = public_key(key)
+  let public = public_key(key)?
   let rsa = match keys.public_kind(public) {
-    Rsa => Some(rsa_scheme(text(key, "alg").unwrap_or("RS256")))
+    Rsa => Some(rsa_scheme(text(key, "alg").unwrap_or("RS256"))?)
     _ => None
   }
 
   // An issuer with a part to fill in, as `{tenantid}`, says nothing of one issuer.
   let own = text(key, "issuer").filter(fn(own) !own.contains("{"))
   let issuer = own.or(issuer)
-  let made = token.checking_key(public, issuer.unwrap_or(""), rsa: rsa).or_fail(())
+  let made = token.checking_key(public, issuer.unwrap_or(""), rsa: rsa).ok_or(())?
   let made = if issuer.is_none() { token.of_any_issuer(made) } else { made }
 
   match text(key, "kid") {
@@ -64,30 +64,30 @@ fn rsa_scheme(name: String) -> Scheme does Fail[Unit] {
 
 fn public_key(key: Json) -> PublicKey does Fail[Unit] {
   let bytes = fn(name: String) {
-    text(key, name).and_then(fn(text) from_base64_url(text)).or_fail(())
+    text(key, name).and_then(fn(text) from_base64_url(text)).ok_or(())?
   }
 
   let point = fn(kind: Kind) {
     let start: Array[u8] = [4]
-    keys.public_from_bytes(kind, start.concat(bytes("x")).concat(bytes("y")))
+    keys.public_from_bytes(kind, start.concat(bytes("x")?).concat(bytes("y")?))
   }
 
-  let found = match (text(key, "kty").or_fail(()), text(key, "crv").unwrap_or("")) {
-    ("RSA", _) => keys.rsa_public_key(bytes("n"), bytes("e"))
-    ("EC", "P-256") => point(P256)
-    ("EC", "P-384") => point(P384)
-    ("OKP", "Ed25519") => keys.public_from_bytes(Ed25519, bytes("x"))
+  let found = match (text(key, "kty").ok_or(())?, text(key, "crv").unwrap_or("")) {
+    ("RSA", _) => keys.rsa_public_key(bytes("n")?, bytes("e")?)
+    ("EC", "P-256") => point(P256)?
+    ("EC", "P-384") => point(P384)?
+    ("OKP", "Ed25519") => keys.public_from_bytes(Ed25519, bytes("x")?)
     _ => None
   }
 
-  found.or_fail(())
+  found.ok_or(())?
 }
 
 /// A set of these keys, each with its name (`kid`), for others who check the tokens that this program
 /// signs. The algorithm is the one that `token.signing_key` has for the kind. Keys that cannot sign
 /// are left out.
 pub fn write(all: Array[(String, PublicKey)]) -> Json {
-  let written = all.filter_map(fn(named) (try write_one(named.0, named.1)).ok())
+  let written = all.filter_map(fn(named) write_one(named.0, named.1).ok())
   Json.Object([("keys", Json.List(written))])
 }
 
@@ -104,7 +104,7 @@ fn write_one(id: String, key: PublicKey) -> Json does Fail[Unit] {
     P384 => ("EC", "ES384", point_of("P-384", key))
 
     Rsa => {
-      let (modulus, exponent) = keys.rsa_numbers(key).or_fail(())
+      let (modulus, exponent) = keys.rsa_numbers(key).ok_or(())?
       (
         "RSA",
         "RS256",

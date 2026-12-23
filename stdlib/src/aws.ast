@@ -56,7 +56,7 @@ impl Display for AwsError {
 
 /// The value of a variable that is set and not empty.
 fn variable(name: String) -> Option[String] does Env {
-  (try Env.var(name)).ok().filter(fn(value) !value.is_empty())
+  Env.var(name).ok().filter(fn(value) !value.is_empty())
 }
 
 /// The region that `AWS_REGION` or `AWS_DEFAULT_REGION` names.
@@ -64,7 +64,7 @@ pub fn region_from_env() -> String does Env, Fail[AwsError] {
   match variable("AWS_REGION") {
     Some(region) => region
     None => variable("AWS_DEFAULT_REGION")
-      .or_fail(NotSet("the environment variable `AWS_REGION` is not set"))
+      .ok_or(NotSet("the environment variable `AWS_REGION` is not set"))?
   }
 }
 
@@ -124,7 +124,7 @@ fn is_of_this_machine(url: String) -> Bool {
     None => authority.split(":").first().unwrap_or("")
   }
 
-  let numbers = host.split(".").map(fn(part) (try u8.parse(part)).ok())
+  let numbers = host.split(".").map(fn(part) u8.parse(part).ok())
   let near = [
     "localhost",
     "[::1]",
@@ -193,7 +193,7 @@ pub fn with_keys[T, E](
           // One task asks, for a short time, and the others go on with the old keys.
           if pause.map(fn(end) end <= now).unwrap_or(true) {
             pause = Some(now.plus(Duration.seconds(60)))
-            if let Some(Ok(loaded)) = async.timeout(Duration.seconds(2), fn() try load(source)) {
+            if let Some(Ok(loaded)) = async.timeout(Duration.seconds(2), fn() load(source)) {
               held = Some(loaded)
             }
           }
@@ -206,7 +206,7 @@ pub fn with_keys[T, E](
               return ()
             }
 
-            match try load(source) {
+            match load(source) {
               Ok(loaded) => { held = Some(loaded) }
               Err(error) => {
                 held = None
@@ -253,18 +253,18 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
       read_keys(asked(match token {
         Some(token) => request.with_header("authorization", token)
         None => request
-      }))
+      })?)?
     }
 
     Machine(address) => {
       let first = http.request(Put, "${address}/latest/api/token")
-      let token = asked(first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"))
+      let token = asked(first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"))?
       let folder = "${address}/latest/meta-data/iam/security-credentials/"
       let get = fn(url: String) {
-        asked(http.request(Get, url).with_header("x-aws-ec2-metadata-token", token))
+        asked(http.request(Get, url).with_header("x-aws-ec2-metadata-token", token))?
       }
-      let role = get(folder).trim()
-      read_keys(get("${folder}${role}"))
+      let role = get(folder)?.trim()
+      read_keys(get("${folder}${role}")?)?
     }
   }
 }
@@ -277,8 +277,8 @@ fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
 
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
-    match async.timeout(Duration.seconds(2), fn() try http.send(request.without_redirects())) {
-      Some(Ok(response)) if response.is_ok() => match try response.text() {
+    match async.timeout(Duration.seconds(2), fn() http.send(request.without_redirects())) {
+      Some(Ok(response)) if response.is_ok() => match response.text() {
         Ok(text) => return text
         Err(error) => { problem = "${error}" }
       }
@@ -293,22 +293,22 @@ fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
 
 /// Reads keys from the JSON that containers and virtual machines give.
 fn read_keys(text: String) -> Loaded does Fail[AwsError] {
-  let json = (try json.parse(text)).unwrap_or(Json.Null)
+  let json = json.parse(text).unwrap_or(Json.Null)
   let field = fn(name: String) match json.field(name) {
     Some(Text(value)) => value
     _ => Fail.raise(NoKeys("the answer with the keys has no `${name}`"))
   }
 
-  let ends = field("Expiration")
-  let until = match try Time.parse(ends) {
+  let ends = field("Expiration")?
+  let until = match Time.parse(ends) {
     Ok(time) => time
     Err(error) => Fail.raise(NoKeys("${error}"))
   }
 
   let keys = Keys {
-    id: field("AccessKeyId"),
-    secret: field("SecretAccessKey"),
-    session: Some(field("Token")),
+    id: field("AccessKeyId")?,
+    secret: field("SecretAccessKey")?,
+    session: Some(field("Token")?),
   }
 
   Loaded { keys, until: Some(until) }

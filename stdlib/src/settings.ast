@@ -17,7 +17,7 @@
 ///     .with_optional_file("shop.toml")
 ///     .with_env("SHOP")
 ///     .with_args(Env.args())
-///     .read()
+///     .read()?
 /// }
 /// ```
 ///
@@ -107,7 +107,7 @@ pub fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sou
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says.
 pub fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files {
-  match try Files.read_text(path) {
+  match Files.read_text(path) {
     Ok(text) => with_text(sources, path, text)
     Err(error) => without_source(sources, path, "", "${error}")
   }
@@ -115,7 +115,7 @@ pub fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files 
 
 /// The same as `with_file`, but a file that is not there says nothing.
 pub fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files {
-  match try Files.read_text(path) {
+  match Files.read_text(path) {
     Ok(text) => with_text(sources, path, text)
     Err(FileError { problem: NotFound, .. }) => sources
     Err(error) => without_source(sources, path, "", "${error}")
@@ -128,11 +128,11 @@ pub fn with_text[T](sources: Sources[T], name: String, text: local String) -> So
   let is_yaml = small.ends_with(".yaml") || small.ends_with(".yml")
 
   if small.ends_with(".toml") {
-    with_layer(sources, name, try toml.parse(text))
+    with_layer(sources, name, toml.parse(text))
   } else if is_yaml {
-    with_layer(sources, name, try yaml.parse(text))
+    with_layer(sources, name, yaml.parse(text))
   } else if small.ends_with(".json") {
-    with_layer(sources, name, try json.parse(text))
+    with_layer(sources, name, json.parse(text))
   } else {
     let problem = "the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`"
     without_source(sources, name, "", problem)
@@ -148,7 +148,7 @@ pub fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env {
   let mut sources = { sources with prefix: Some(prefix) }
   for setting in settings_in(sources.shape, []) {
     let name = variable(prefix, setting.at)
-    if let Ok(text) = try Env.var(name) {
+    if let Ok(text) = Env.var(name) {
       sources = given(sources, setting, text, "environment variable ${name}")
     }
   }
@@ -206,7 +206,7 @@ pub fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 /// The record that the sources make together, or everything that is wrong with them.
 pub fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError] {
   let whole = with_records(sources.value, sources.shape, 0)
-  match try T.decode(whole) {
+  match T.decode(whole) {
     Ok(value) => {
       if !sources.problems.is_empty() {
         Fail.raise(SettingsError { problems: sources.problems })
@@ -352,8 +352,10 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
       _ => Err("expected `true` or `false`")
     }
 
-    Numeric =>
-      (try f64.parse(text)).map(fn(number) Json.Number(number)).map_err(fn(_) "expected a number")
+    Numeric => f64
+      .parse(text)
+      .map(fn(number) Json.Number(number))
+      .ok_or("expected a number")
 
     Variants(variants) if shape.is_a_name() => {
       let names = variants().map(fn(variant) variant.0)
@@ -363,7 +365,7 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
       }
     }
 
-    _ => (try yaml.parse(text)).map_err(fn(error) "this is not YAML, at ${error.place}")
+    _ => yaml.parse(text).map_err(fn(error) "this is not YAML, at ${error.place}")
   }
 }
 

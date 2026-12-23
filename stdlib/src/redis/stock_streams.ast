@@ -40,7 +40,7 @@ pub fn answer(
     ("xlen", [_]) => (log, Count(log.entries.len().to_u64().try_to_i64().unwrap_or(0)))
 
     ("xadd", _) => {
-      let star = words.position(fn(word) word == "*").or_fail(unknown(name))
+      let star = words.position(fn(word) word == "*").ok_or(unknown(name))?
       let id = next_id(log.last, now)
       let entry = Entry { id, fields: given.skip(star + 1) }
       let entries = log.entries.push(entry)
@@ -66,10 +66,10 @@ pub fn answer(
       ({ log with groups }, Data("OK".to_bytes()))
     }
 
-    ("xreadgroup", ["group", group, member, ..]) => read(log, group, member, words, now)
+    ("xreadgroup", ["group", group, member, ..]) => read(log, group, member, words, now)?
 
     ("xack", [_, group, ..]) => {
-      let found = group_of(log, group)
+      let found = group_of(log, group)?
       let gone = words.skip(2).map(id_of)
       let pending = found.pending.filter(fn(one) !gone.contains(one.id))
       let count = found.pending.len() - pending.len()
@@ -78,7 +78,7 @@ pub fn answer(
     }
 
     ("xautoclaim", [_, group, member, again, _, "count", most]) => {
-      let found = group_of(log, group)
+      let found = group_of(log, group)?
       let limit = Duration.millis(number(again).unwrap_or(0).to_u64().try_to_i64().unwrap_or(0))
 
       let late = found.pending
@@ -118,7 +118,7 @@ fn read(
   words: Array[String],
   now: Time,
 ) -> (Log, Reply) does Fail[Reply] {
-  let found = group_of(log, group)
+  let found = group_of(log, group)?
   let most = after(words, "count").and_then(number).unwrap_or(10)
   let stream = after(words, "streams").unwrap_or("")
   let from = words.last().unwrap_or("")
@@ -154,7 +154,7 @@ fn unknown(name: String) -> Reply {
 
 fn group_of(log: local Log, name: String) -> Group does Fail[Reply] {
   let missing = "No such key or consumer group '${name}'"
-  log.groups.get(name).or_fail(Refused { code: "NOGROUP", message: missing })
+  log.groups.get(name).ok_or(Refused { code: "NOGROUP", message: missing })?
 }
 
 /// The word after another one.
@@ -163,7 +163,7 @@ fn after(words: local Array[String], word: String) -> Option[String] {
 }
 
 fn number(digits: String) -> Option[usize] {
-  match try usize.parse(digits) {
+  match usize.parse(digits) {
     Ok(number) => Some(number)
     Err(_) => None
   }
@@ -183,7 +183,7 @@ fn text(id: Id) -> String { "${id.millis}-${id.number}" }
 /// The name in text such as `1798104600250-0` or `0`. The first one stands for text that is none.
 fn id_of(text: String) -> Id {
   let (millis, number) = text.split_once("-").unwrap_or((text, "0"))
-  match (try i64.parse(millis), try i64.parse(number)) {
+  match (i64.parse(millis), i64.parse(number)) {
     (Ok(millis), Ok(number)) => Id { millis, number }
     _ => first_id()
   }

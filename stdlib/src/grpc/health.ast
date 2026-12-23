@@ -261,13 +261,13 @@ fn answering[E](
 
     Health.watch(request) => resume(Ok(grpc.stream(scope, fn(out) {
       let mut last = answer(request.service)
-      out.send(last)
+      out.send(last)?
       while true {
         Async.sleep(pause())
         let now = answer(request.service)
         if now != last {
           last = now
-          out.send(now)
+          out.send(now)?
         }
       }
     })))

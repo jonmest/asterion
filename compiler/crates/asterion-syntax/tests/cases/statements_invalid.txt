@@ -40,7 +40,7 @@ if a b
 ----
 handle x { foo() => 1 }
 ----
-let x = try
+let x = attempt { try }
 ----
 let try = 1
 ----

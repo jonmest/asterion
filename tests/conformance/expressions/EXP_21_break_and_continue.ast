@@ -90,11 +90,16 @@ test "they run deferred code and leave `try`" {
   while round < 3 {
     round = round + 1
     defer { log = "${log}${round}" }
-    let result = try {
+
+    let result = handle {
       if round == 1 { continue }
       if round == 2 { Fail.raise("failed") }
       break
+    } {
+      return value => Ok(value)
+      Fail.raise(error) => Err(error)
     }
+
     log = match result { Err(text) => "${log}${text}" }
   }
 

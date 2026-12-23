@@ -22,35 +22,35 @@ fn show(result: Result[Response, HttpError]) -> String {
 }
 
 fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let server = HttpServer.listen("127.0.0.1:0")
+  let ended = async.scope(fn(scope) {
+    let server = HttpServer.listen("127.0.0.1:0")?
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)).in_parts()]))
-    let mut root = try http.get("${base}/")
+    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)?).in_parts()])?)
+    let mut root = http.get("${base}/")
     while root.is_err() {
       Async.sleep(Duration.millis(10))
-      root = try http.get("${base}/")
+      root = http.get("${base}/")
     }
     let tag = match root {
       Ok(response) => http.header(response, "etag").unwrap_or("")
       Err(_) => ""
     }
     print_line(show(root))
-    print_line(show(try http.send(http.request(Head, "${base}/"))))
-    print_line(show(try http.get("${base}/dist/main.js")))
-    print_line(show(try http.get("${base}/data.json?x=1")))
-    print_line(show(try http.get("${base}/big.txt")))
-    print_line(show(try http.get("${base}/missing")))
-    print_line(show(try http.get("${base}/.hidden")))
-    print_line(show(try http.get("${base}/link.txt")))
-    print_line(show(try http.get("${base}/dirlink/inside.txt")))
-    print_line(show(try http.get("${base}/sub")))
-    print_line(show(try http.send(http.request(Post, "${base}/"))))
-    print_line(show(try http.send(http.request(Get, "${base}/").with_header("if-none-match", tag))))
+    print_line(show(http.send(http.request(Head, "${base}/"))))
+    print_line(show(http.get("${base}/dist/main.js")))
+    print_line(show(http.get("${base}/data.json?x=1")))
+    print_line(show(http.get("${base}/big.txt")))
+    print_line(show(http.get("${base}/missing")))
+    print_line(show(http.get("${base}/.hidden")))
+    print_line(show(http.get("${base}/link.txt")))
+    print_line(show(http.get("${base}/dirlink/inside.txt")))
+    print_line(show(http.get("${base}/sub")))
+    print_line(show(http.send(http.request(Post, "${base}/"))))
+    print_line(show(http.send(http.request(Get, "${base}/").with_header("if-none-match", tag))))
     print_line("${static.file_path("/").debug()} ${static.file_path("/../secret").debug()} ${static.file_path("/%2e%2e/secret").debug()} ${static.file_path("/%2fsecret").debug()} ${static.file_path("/.hidden").debug()} ${static.file_path("/dist/main.js").debug()}")
     match root {
-      Ok(response) => print_line((try response.text()).unwrap_or("-").trim())
+      Ok(response) => print_line(response.text().unwrap_or("-").trim())
       Err(_) => print_line("-")
     }
     Fail.raise(HttpError { url: "the end", problem: BadUrl })

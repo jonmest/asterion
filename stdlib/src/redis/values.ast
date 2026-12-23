@@ -11,14 +11,14 @@ pub trait FromReply {
   /// Reads an array of the type.
   fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
     match reply {
-      Several(items) => items.map(fn(item) Self.from_reply(item))
+      Several(items) => items.map(fn(item) Self.from_reply(item)?)?
       _ => unfit(reply, "an array")
     }
   }
 }
 
 /// Fails because a reply is not what was asked for.
-pub fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String] {
+pub fn unfit(reply: local Reply, wanted: local String) -> Never does Fail[String] {
   let found = match reply {
     Nothing => "nothing"
     Count(_) => "a number"
@@ -51,7 +51,7 @@ impl FromReply for i64 {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
     match reply {
       Count(number) => number
-      Data(digits) => match try i64.parse(String.from_bytes(digits).unwrap_or("")) {
+      Data(digits) => match i64.parse(String.from_bytes(digits).unwrap_or("")) {
         Ok(number) => number
         Err(_) => unfit(reply, "a whole number")
       }
@@ -62,7 +62,7 @@ impl FromReply for i64 {
 
 impl FromReply for usize {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
-    match i64.from_reply(reply).try_to_usize() {
+    match i64.from_reply(reply)?.try_to_usize() {
       Some(number) => number
       None => unfit(reply, "a number without a sign")
     }
@@ -73,7 +73,7 @@ impl FromReply for f64 {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
     match reply {
       Count(number) => number.round_to_f64()
-      Data(digits) => match try f64.parse(String.from_bytes(digits).unwrap_or("")) {
+      Data(digits) => match f64.parse(String.from_bytes(digits).unwrap_or("")) {
         Ok(number) => number
         Err(_) => unfit(reply, "a number")
       }
@@ -98,7 +98,7 @@ impl FromReply for String {
 /// An array of `u8` is read from one value.
 impl FromReply for u8 {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
-    match i64.from_reply(reply).try_to_u8() {
+    match i64.from_reply(reply)?.try_to_u8() {
       Some(number) => number
       None => unfit(reply, "a number below 256")
     }
@@ -116,14 +116,14 @@ impl[T: FromReply] FromReply for Option[T] {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
     match reply {
       Nothing => None
-      _ => Some(T.from_reply(reply))
+      _ => Some(T.from_reply(reply)?)
     }
   }
 }
 
 impl[T: FromReply] FromReply for Array[T] {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
-    T.array_from_reply(reply)
+    T.array_from_reply(reply)?
   }
 }
 
@@ -138,7 +138,7 @@ pub fn stored[T: Encode](value: T) -> Array[u8] {
 
 /// Whether text that is a value of another type than `String` is read back as that text.
 fn is_plain(text: local String) -> Bool {
-  match try json.parse(text) {
+  match json.parse(text) {
     Ok(Number(_)) => true
     Ok(_) => false
     Err(_) => true
@@ -147,18 +147,18 @@ fn is_plain(text: local String) -> Bool {
 
 /// Reads the bytes that `stored` made, or another program.
 pub fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String] {
-  let text = String.from_bytes(bytes).or_fail("the value is no text in UTF-8")
+  let text = String.from_bytes(bytes).ok_or("the value is no text in UTF-8")?
   let read = if T.shape().is_any_text() {
-    try T.decode(Json.Text(text))
+    T.decode(Json.Text(text))
   } else {
-    match try json.parse(text) {
+    match json.parse(text) {
       // Large whole numbers are exact only as text.
-      Ok(Number(number)) => match try T.decode(Json.Text(text)) {
+      Ok(Number(number)) => match T.decode(Json.Text(text)) {
         Ok(value) => Ok(value)
-        Err(_) => try T.decode(Json.Number(number))
+        Err(_) => T.decode(Json.Number(number))
       }
-      Ok(json) => try T.decode(json)
-      Err(_) => try T.decode(Json.Text(text))
+      Ok(json) => T.decode(json)
+      Err(_) => T.decode(Json.Text(text))
     }
   }
 

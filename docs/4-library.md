@@ -112,7 +112,8 @@ pub trait Iter {
   fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
 }
 
-/// Functions with this effect can fail. `try` catches the failure.
+/// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
+/// the failure on.
 pub effect Fail[E] {
   /// also: throw, fail
   fn raise(err: E) -> Never
@@ -146,6 +147,17 @@ fn exit_code(code: i32) -> ExitCode
 
 /// The number of an exit code, from 0 to 255.
 fn exit_number(code: local ExitCode) -> i32
+
+/// Runs a block of several calls that can fail, and gives one `Result` for all of them. The first
+/// failure ends the block.
+///
+/// ```ml
+/// let sum = attempt { i32.parse("4")? + i32.parse("x")? }
+/// assert(sum.is_err())
+/// ```
+///
+/// Also known as `try`, `catch`, `except`, `rescue`.
+fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
 
 /// Stops the program, because it has a bug. The message also says where the call is.
 ///
@@ -548,7 +560,7 @@ fn find_map[A, B, E](
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
 ///
 /// ```ml
-/// assert(["1", "x", "3"].filter_map(fn(text) (try i32.parse(text)).ok()) == [1, 3])
+/// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
 /// ```
 ///
 /// Also known as `compact_map`, `map_not_null`.
@@ -2519,9 +2531,9 @@ pub trait FromColumn {
   fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
     let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
     match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
+      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind })?)?
       Text(text) if cell.is_loose() =>
-        elements(text).map(fn(value) Self.from_column(Cell { value, kind: "ANY" }))
+        elements(text)?.map(fn(value) Self.from_column(Cell { value, kind: "ANY" })?)?
       _ => unfit(cell, "an array")
     }
   }
@@ -2530,7 +2542,7 @@ pub trait FromColumn {
 
 ```ml
 /// Fails because a value cannot be read as the type `wanted`.
-fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+fn unfit(cell: local Cell, wanted: local String) -> Never does Fail[String]
 ```
 
 ## `std/date`
@@ -2806,8 +2818,8 @@ pub trait FromAttribute {
   fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
     match attribute {
       List(items) => items.enumerate().map(fn(numbered) {
-        inside_element(numbered.0, fn() Self.from_attribute(numbered.1))
-      })
+        inside_element(numbered.0, fn() Self.from_attribute(numbered.1)?)?
+      })?
       _ => unfit("a list", attribute)
     }
   }
@@ -3005,7 +3017,7 @@ fn name(name: String) -> Expression
 fn join(pieces: Array[Expression], between: Expression) -> Expression
 
 /// Fails because an attribute is not what a type needs.
-fn unfit[T](wanted: local String, found: local Attribute) -> T does Fail[DecodeError]
+fn unfit(wanted: local String, found: local Attribute) -> Never does Fail[DecodeError]
 
 /// Reads the attribute `name` of an item, for `deriving (FromAttribute)`.
 fn decode_field[T: FromAttribute](
@@ -3024,7 +3036,7 @@ fn decode_value[T: FromAttribute](
 ) -> T does Fail[DecodeError]
 
 /// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
-fn unknown_variant[T](item: local Attribute, name: local String) -> T does Fail[DecodeError]
+fn unknown_variant(item: local Attribute, name: local String) -> Never does Fail[DecodeError]
 
 /// Passes a value to the function that checks it, for `FromAttribute(parse)`.
 fn checked[A, T, X: Display](
@@ -5972,11 +5984,11 @@ fn path(request: local Request) -> String
 /// characters they stand for. `read_query` reads the whole query into a record.
 fn query(request: local Request, name: local String) -> Option[String]
 
-/// A refusal, as for `orders.find(id).or_fail(http.refusal(404, "there is no such order"))`.
+/// A refusal, as for `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
 fn refusal(status: u16, message: String) -> Refusal
 
 /// Ends the function of a route with this answer.
-fn refuse[T](status: u16, message: String) -> T does Fail[Refusal]
+fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 
 /// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has
 /// its place as `at` and what is wrong as `problem`.
@@ -6109,7 +6121,7 @@ fn service() -> Array[Route[App]] {
     with log.request(request)
     with around.safe_headers
     with around.within(Duration.seconds(20))
-    next()
+    next()?
   })
 }
 ```
@@ -6206,8 +6218,8 @@ type Book = { id: i64, title: String } deriving (Decode)
 
 fn added(token: String) -> Book does Http, Async, Fail[HttpError] {
   let shop = client.at("https://shop.example.com/api").with_bearer(token)
-  let _seventh: Book = shop.get("/books/7")
-  shop.post("/books", NewBook { title: "Dune" })
+  let _seventh: Book = shop.get("/books/7")?
+  shop.post("/books", NewBook { title: "Dune" })?
 }
 ```
 
@@ -6627,8 +6639,8 @@ fn settings() -> Settings
 /// fn echo() -> Route[(HttpParts, Async)] {
 ///   route.get("/echo", fn(request) {
 ///     socket.accept(request, socket.settings(), fn(chat) {
-///       while let Some(message) = chat.next() { chat.send(message) }
-///     })
+///       while let Some(message) = chat.next()? { chat.send(message)? }
+///     })?
 ///   })
 /// }
 /// ```
@@ -6649,9 +6661,9 @@ fn accept[E](
 /// import std/random with Random
 ///
 /// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
-///   with chat = socket.connect("wss://chat.example.com/")
-///   chat.send(Text("hello"))
-///   chat.next()
+///   with chat = socket.connect("wss://chat.example.com/")?
+///   chat.send(Text("hello"))?
+///   chat.next()?
 /// }
 /// ```
 fn connect[T, E](
@@ -7570,7 +7582,7 @@ fn encode_bytes[T: Encode](value: T) -> Array[u8]
 fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
-fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError]
+fn expected(what: local String, found: local Json) -> Never does Fail[DecodeError]
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
 /// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
@@ -8529,7 +8541,7 @@ fn main() {
   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
     Ok(found) => http.redirect(303, found.to)
     Err(problem) => Fail.raise(sign_in.refusal(problem))
-  }))
+  }))?
 }
 ```
 
@@ -8773,7 +8785,7 @@ import std/oauth/access
 fn orders(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
   let orders = access.service(app, "https://orders.example.com", ["orders:read"])
   with access.to(orders)
-  client.at(orders.address).get("/orders")
+  client.at(orders.address).get("/orders")?
 }
 ```
 
@@ -8873,7 +8885,7 @@ import std/oauth/providers
 
 fn orders() -> Array[Route[Bearer]] {
   let all = route.get("/orders", fn(_) {
-    api.needs("orders:read")
+    api.needs("orders:read")?
     http.response(200, "none")
   })
   [all]
@@ -8883,8 +8895,8 @@ fn service() -> Array[Route[(OAuth, Clock)]] {
   let provider = providers.openid("https://id.example.com")
   let guard = api.guard(provider, "https://orders.example.com")
   orders() |> route.around(fn(request, next) {
-    with api.checked(guard, request)
-    next()
+    with api.checked(guard, request)?
+    next()?
   })
 }
 ```
@@ -9796,7 +9808,7 @@ fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B]
 /// Uses `next` to make the next step from the value, if there is one.
 ///
 /// ```ml
-/// assert(Some("7").and_then(fn(text) (try i32.parse(text)).ok()) == Some(7))
+/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
 /// ```
 ///
 /// Also known as `flat_map`, `bind`, `chain`.
@@ -9830,26 +9842,13 @@ fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A do
 /// Also known as `to_result`.
 fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
 
-/// The value, or fails with `error` if there is none.
-///
-/// ```ml
-/// fn port(text: Option[String]) -> String does Fail[String] {
-///   text.or_fail("give a port")
-/// }
-///
-/// assert((try port(None)) == Err("give a port"))
-/// ```
-///
-/// Also known as `or_raise`, `or_throw`.
-fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E]
-
 /// An array with the value if there is one, and no elements otherwise.
 fn to_array[A](option: local Option[A]) -> Array[A]
 
 /// The value, or stops the program with `message` if there is none.
 ///
 /// Only for a value that can be missing because of a bug. For a value that input can make missing,
-/// `unwrap_or` gives a default, and `ok_or` and `or_fail` give an error.
+/// `unwrap_or` gives a default, and `ok_or` gives an error.
 ///
 /// Also known as `unwrap`, `get`.
 fn expect[A](option: local Option[A], message: local String) -> A
@@ -10817,7 +10816,7 @@ fn deepest() -> u32
 fn most_fields() -> usize
 
 /// Fails because bytes are not a message.
-fn broken[T](problem: String) -> T does Fail[ProtoError]
+fn broken(problem: String) -> Never does Fail[ProtoError]
 
 /// The bytes of fields, one after the other.
 fn join(fields: Array[Field]) -> Array[u8]
@@ -10829,7 +10828,7 @@ fn pack(values: Array[Wire]) -> Array[u8]
 fn split(bytes: local Array[u8]) -> Array[Field] does Fail[ProtoError]
 
 /// Fails because messages are too deep inside of each other.
-fn too_deep[T]() -> T does Fail[ProtoError]
+fn too_deep() -> Never does Fail[ProtoError]
 
 /// The values in the bytes of a packed field, whose numbers have the form `code`.
 fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError]
@@ -11369,7 +11368,7 @@ fn answered(
   request: Request,
   service: fn(Request) -> Response does SessionStore,
 ) -> Response does Redis, Fail[redis.RedisError] {
-  with sessions.keep
+  with sessions.keep?
   service(request)
 }
 ```
@@ -11557,7 +11556,7 @@ pub trait FromReply {
   /// Reads an array of the type.
   fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
     match reply {
-      Several(items) => items.map(fn(item) Self.from_reply(item))
+      Several(items) => items.map(fn(item) Self.from_reply(item)?)?
       _ => unfit(reply, "an array")
     }
   }
@@ -11566,7 +11565,7 @@ pub trait FromReply {
 
 ```ml
 /// Fails because a reply is not what was asked for.
-fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String]
+fn unfit(reply: local Reply, wanted: local String) -> Never does Fail[String]
 
 /// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
 /// else as JSON.
@@ -12335,8 +12334,8 @@ fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) 
 /// The value as `Some` if it is `Ok`, and `None` otherwise.
 ///
 /// ```ml
-/// assert((try i32.parse("12")).ok() == Some(12))
-/// assert((try i32.parse("x")).ok() == None)
+/// assert(i32.parse("12").ok() == Some(12))
+/// assert(i32.parse("x").ok() == None)
 /// ```
 ///
 /// Also known as `to_option`.
@@ -12347,16 +12346,21 @@ fn ok[T, E](result: local Result[T, E]) -> Option[T]
 /// Also known as `error`.
 fn err[T, E](result: local Result[T, E]) -> Option[E]
 
-/// The value if it is `Ok`, and fails with the error if it is `Err`.
+/// The value, or `error` in place of the error that is there. For an error that is made from the old
+/// one, or that is costly to make, there is `map_err`.
 ///
-/// Also known as `or_fail_with`, `or_raise`, `or_throw`.
-fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E]
+/// ```ml
+/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
+/// ```
+///
+/// Also known as `or_error`, `with_error`.
+fn ok_or[T, E, F](result: local Result[T, E], error: F) -> Result[T, F]
 
 /// The value, or stops the program with `message` and the error if it is `Err`. A `Secret` in the error
 /// is shown as `***`.
 ///
 /// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
-/// gives a default, and `or_fail` gives the error.
+/// gives a default, and `?` passes the failure on.
 ///
 /// Also known as `unwrap`, `get`.
 fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T
@@ -12406,8 +12410,8 @@ fn me(_request: Request) -> Response does Session[String] {
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   [route.get("/me", me)] |> route.around_all(fn(request, next) {
-    with session.sealed(session.settings(key), request)
-    next()
+    with session.sealed(session.settings(key), request)?
+    next()?
   })
 }
 ```
@@ -12662,7 +12666,7 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
     .with_optional_file("shop.toml")
     .with_env("SHOP")
     .with_args(Env.args())
-    .read()
+    .read()?
 }
 ```
 

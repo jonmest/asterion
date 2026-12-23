@@ -35,7 +35,7 @@ fn base() -> Sources[Config] {
 
 /// What `sources` say, or the text of what is wrong.
 fn said[T: Decode + Debug](sources: Sources[T]) -> String {
-  match try settings.read(sources) {
+  match settings.read(sources) {
     Ok(config) => config.debug()
     Err(error) => "${error}"
   }
@@ -73,7 +73,7 @@ test "environment variables and the command line come after a file" {
       .with_text("extra.yaml", "port: 6000\n")
       .with_env("APP")
       .with_args(["--host", "from-cli", "--is-open"])
-    let config: Result[Config, SettingsError] = try sources.read()
+    let config: Result[Config, SettingsError] = sources.read()
     let config = config.expect("no problem")
     "${config.host} ${config.port} ${config.is_open} ${config.password.reveal()}"
   }
@@ -100,8 +100,8 @@ fn kinds() -> Kinds {
     text: "80",
     optional: Some("true"),
     exact: 9_007_199_254_740_993,
-    price: (try Decimal.parse("12.50")).expect("a number"),
-    day: (try Date.parse("2026-12-22")).expect("a date"),
+    price: Decimal.parse("12.50").expect("a number"),
+    day: Date.parse("2026-12-22").expect("a date"),
     is_on: true,
     level: VeryLoud,
     pool: Pool { size: 3, wait: None },
@@ -128,13 +128,13 @@ test "each kind of field is read from the environment" {
       ("ALL_TAGS", "[a, b]"),
       ("ALL_LIMITS", "ada: 1"),
     ],
-  ) { try settings.new().with_env("ALL").read() }
+  ) { settings.new().with_env("ALL").read() }
 
   assert(found == Ok(kinds()))
 }
 
 test "each kind of field is read from the command line" {
-  let found: Result[Kinds, SettingsError] = try settings.new()
+  let found: Result[Kinds, SettingsError] = settings.new()
     .with_args([
       "--text=80",
       "--optional",
@@ -156,7 +156,7 @@ test "each kind of field is read from the command line" {
 }
 
 test "each kind of field is read from a file" {
-  let found: Result[Kinds, SettingsError] = try settings.new()
+  let found: Result[Kinds, SettingsError] = settings.new()
     .with_text("all.toml", """
     text = "80"
     optional = "true"
@@ -287,7 +287,7 @@ test "all problems at once, each with where it came from, and no secret in any" 
 }
 
 fn bad_yaml(text: String) -> String {
-  let read: Result[Json, DecodeError] = try yaml.parse(text)
+  let read: Result[Json, DecodeError] = yaml.parse(text)
   match read {
     Ok(_) => "no problem"
     Err(error) => "${error}"

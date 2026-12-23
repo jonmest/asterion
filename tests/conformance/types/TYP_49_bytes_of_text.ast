@@ -17,7 +17,7 @@ test "functions of built-in types work in all forms" {
   let count = "ab" |> String.byte_len()
   let size = String.byte_len
   assert(count == 2 && size("abcd") == 4)
-  assert((try order_id("ab")) == Err("an order ID has 3 characters"))
+  assert(order_id("ab") == Err("an order ID has 3 characters"))
 }
 
 type Wrapped = { text: String }

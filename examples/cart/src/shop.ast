@@ -19,8 +19,8 @@ pub let products: Array[Product] = [
 
 /// The amount that the text says, or nothing if it is not an amount of money.
 pub fn price(text: String) -> Money {
-  let amount = (try Decimal.parse(text)).unwrap_or(Decimal.zero())
-  (try money(amount)).unwrap_or(no_money)
+  let amount = Decimal.parse(text).unwrap_or(Decimal.zero())
+  money(amount).unwrap_or(no_money)
 }
 
 /// `count` times the price.
@@ -50,7 +50,7 @@ fn placed(order: NewOrder, number: i32) -> Result[OrderId, OrderError] {
   // An order ID has 26 characters.
   let digits = "${1000 + number}"
   let id = "ORDER-${"0".repeat(20 - digits.byte_len())}${digits}"
-  Ok((try order_id(id)).expect("an order ID"))
+  Ok(order_id(id).expect("an order ID"))
 }
 
 /// Runs `body` with `Http` answered by the shop, which reads each request as a service would, and
@@ -71,9 +71,9 @@ pub fn open_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
   open(fn() handle body() {
     Http.open(request) => {
       Async.sleep(Duration.millis(800))
-      resume(try Http.open(request))
+      resume(Http.open(request))
     }
-    Http.read(stream, count) => resume(try Http.read(stream, count))
+    Http.read(stream, count) => resume(Http.read(stream, count))
     Http.close(stream) => resume(Http.close(stream))
   })
 }
@@ -94,7 +94,7 @@ fn answered(order: String) -> (u16, String) {
   let request = http.request(Post, "/api/shop/place")
     .with_text("{\"order\":${order}}")
     .with_header("api-version", "1")
-  let response = open { try Http.send(request) }.expect("an answer")
+  let response = open { Http.send(request) }.expect("an answer")
   (response.status, String.from_bytes(response.body).unwrap_or(""))
 }
 

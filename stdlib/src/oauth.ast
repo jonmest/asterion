@@ -20,7 +20,7 @@
 ///   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
 ///     Ok(found) => http.redirect(303, found.to)
 ///     Err(problem) => Fail.raise(sign_in.refusal(problem))
-///   }))
+///   }))?
 /// }
 /// ```
 
@@ -270,16 +270,16 @@ pub type Answer = { json: Json, at: Time } deriving (Eq)
 pub fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {
   with shared.in_memory(10000)
   handle body() {
-    OAuth.addresses(provider) => resume(try addresses_of(provider))
-    OAuth.keys(provider, id) => resume(try keys_of(provider, id))
-    OAuth.send(app, address, form, keep) => resume(try sent(app, address, form, keep))
+    OAuth.addresses(provider) => resume(addresses_of(provider))
+    OAuth.keys(provider, id) => resume(keys_of(provider, id))
+    OAuth.send(app, address, form, keep) => resume(sent(app, address, form, keep))
 
     OAuth.read(address, token) => resume(
-      try {
+      attempt {
         let request =
           http.request(Get, address)
           |> http.with_header("authorization", "Bearer ${token}")
-        json_of(address, asked(request))
+        json_of(address, asked(request)?)?
       },
     )
   }
@@ -296,7 +296,7 @@ effect Asking = Shelf[Fact, OAuthError], Http, Async, Clock, Random
 
 /// The answer to one request, which goes to no other address and is not waited for without end.
 fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
-  check_address(request.url)
+  check_address(request.url)?
   let limit = Duration.seconds(10)
   // GitHub answers in JSON only if it is asked for, and wants to know the name of a program.
   let request =
@@ -304,13 +304,13 @@ fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
     |> http.with_header("accept", "application/json")
     |> http.with_header("user-agent", "asterion")
   let late = HttpError { url: request.url, problem: TimedOut("no answer within ${limit}") }
-  let answered = async.timeout(limit, fn() try http.send_at_most(request, 1048576))
-  answered.unwrap_or(Err(late)).map_err(fn(error) NoAnswer(error))?
+  let answered = async.timeout(limit, fn() http.send_at_most(request, 1048576))
+  answered.unwrap_or(Err(late)).map_err(NoAnswer)?
 }
 
 /// The JSON of an answer. A failure of OAuth in it, which can come with any status, is one here.
 fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
-  let read = (try http.text(response)).ok().and_then(fn(text) (try json.parse(text)).ok())
+  let read = http.text(response).ok().and_then(fn(text) json.parse(text).ok())
   let text = fn(name: String) match read.and_then(fn(value) json.field(value, name)) {
     Some(Text(text)) => Some(text)
     _ => None
@@ -325,7 +325,7 @@ fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
     Fail.raise(NoAnswer(HttpError { url, problem: Unexpected(response) }))
   }
 
-  read.or_fail(Unreadable("the answer is not JSON"))
+  read.ok_or(Unreadable("the answer is not JSON"))?
 }
 
 /// A text from outside that a person or a log can be shown.
@@ -341,7 +341,7 @@ pub fn shown(text: String) -> String {
 /// Fails unless what goes to `address` is hidden on its way: it starts with `https://`, or stays on
 /// this machine.
 pub fn check_address(address: String) -> Unit does Fail[OAuthError] {
-  let is_safe = match try url.parse(address) {
+  let is_safe = match url.parse(address) {
     Ok(url) => url.scheme == "https" ||
       url.scheme == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(url.host)
     Err(_) => false
@@ -354,13 +354,13 @@ fn addresses_of(provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
 
   let fresh = fn(held: Held[Fact], now: Time) now < held.until
   let found = shared.get("at ${provider.issuer}", fresh, fn(before) {
-    match (try told_by(provider), before) {
+    match (told_by(provider), before) {
       (Ok(addresses), _) => (Fact.Places(addresses), Duration.days(1))
       // A provider that is away for a while still has its addresses.
       (Err(_), Some(held)) => (held.value, Duration.minutes(1))
       (Err(error), None) => Fail.raise(error)
     }
-  })
+  })?
 
   match found {
     Places(addresses) => addresses
@@ -385,19 +385,19 @@ type Told = {
 fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
   let issuer = provider.issuer.strip_suffix("/").unwrap_or(provider.issuer)
   let address = "${issuer}/.well-known/openid-configuration"
-  let first = asked(http.request(Get, address))
+  let first = asked(http.request(Get, address))?
 
   let said = if first.status == 404 {
-    let place = (try url.parse(issuer)).map_err(fn(_) OAuthError.NotSecure(issuer))?
+    let place = url.parse(issuer).ok_or(OAuthError.NotSecure(issuer))?
     let steps = [".well-known", "oauth-authorization-server"].concat(place.path)
     let steps = steps.filter(fn(step) !step.is_empty())
     let address = "${{ place with path: steps }}"
-    json_of(address, asked(http.request(Get, address)))
+    json_of(address, asked(http.request(Get, address))?)?
   } else {
-    json_of(address, first)
+    json_of(address, first)?
   }
 
-  let told: Told = (try Told.decode(said)).map_err(fn(error) Unreadable("${error}"))?
+  let told: Told = Told.decode(said).map_err(fn(error) Unreadable("${error}"))?
 
   // Who can change this answer could send people elsewhere, so it is for this issuer or for nobody.
   if provider.addresses != ToldWithIssuer && told.issuer != provider.issuer {
@@ -422,8 +422,8 @@ fn keys_of(
   provider: Provider,
   id: Option[String],
 ) -> Array[CheckingKey] does Asking, Fail[OAuthError] {
-  let addresses = addresses_of(provider)
-  let address = addresses.keys.or_fail(OAuthError.NotOffered("its keys"))
+  let addresses = addresses_of(provider)?
+  let address = addresses.keys.ok_or(OAuthError.NotOffered("its keys"))?
 
   let has = fn(fact: Fact) match (fact, id) {
     (Keys(keys), Some(id)) => keys.any(fn(key) token.name_of_key(key) == Some(id))
@@ -436,7 +436,10 @@ fn keys_of(
   }
 
   let found = shared.get("keys at ${address}", is_right, fn(before) {
-    match (try json_of(address, asked(http.request(Get, address))), before) {
+    match (
+      attempt { json_of(address, asked(http.request(Get, address))?)? },
+      before,
+    ) {
       (Ok(set), _) => {
         let issuer = if addresses.issuer.contains("{") {
           None
@@ -448,7 +451,7 @@ fn keys_of(
       (Err(_), Some(held)) => (held.value, Duration.minutes(1))
       (Err(error), None) => Fail.raise(error)
     }
-  })
+  })?
 
   match found {
     Keys(keys) => keys
@@ -462,7 +465,7 @@ fn sent(
   form: Array[(String, String)],
   keep: Keep,
 ) -> Answer does Asking, Fail[OAuthError] {
-  if keep == Not { return send_now(app, address, form) }
+  if keep == Not { return send_now(app, address, form)? }
 
   // The name is a digest, because the form can have a token in it.
   let question = "${app.id} ${address} ${http.encode_query(form)}"
@@ -474,7 +477,7 @@ fn sent(
   }
 
   let found = shared.get(name, fresh, fn(_) {
-    let answer = send_now(app, address, form)
+    let answer = send_now(app, address, form)?
     let good = useful_life(answer.json)
     let life = match (keep, good) {
       (For(life), Some(good)) => if good < life { good } else { life }
@@ -482,7 +485,7 @@ fn sent(
       _ => good.unwrap_or(Duration.seconds(0))
     }
     (Fact.Answered(answer), life)
-  })
+  })?
 
   match found {
     Answered(answer) => answer
@@ -515,12 +518,12 @@ fn send_now(
 
   let request = { request with headers: request.headers.concat(headers) }
   let at = Clock.now()
-  let response = asked(request)
+  let response = asked(request)?
 
   // Ending a token is answered without a body.
   let is_empty = response.is_ok() && response.body.is_empty()
   Answer {
-    json: if is_empty { Json.Null } else { json_of(address, response) },
+    json: if is_empty { Json.Null } else { json_of(address, response)? },
     at,
   }
 }

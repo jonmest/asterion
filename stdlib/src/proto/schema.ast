@@ -78,12 +78,12 @@ let types: Array[String] = [
 /// something else, because only `asterion proto` writes it.
 pub fn file(text: String, imports: Array[File]) -> File {
   let bytes = encoding.from_base64(text).expect("the description of a `.proto` file is broken")
-  let read: Result[File, ProtoError] = try read_file(bytes, imports)
+  let read: Result[File, ProtoError] = read_file(bytes, imports)
   read.expect("the description of a `.proto` file is broken")
 }
 
 fn read_file(bytes: Array[u8], imports: Array[File]) -> File does Fail[ProtoError] {
-  let fields = wire.split(bytes)
+  let fields = wire.split(bytes)?
   let package = text(fields, 2)
   let within = if package.is_empty() { "" } else { "${package}." }
 
@@ -93,15 +93,15 @@ fn read_file(bytes: Array[u8], imports: Array[File]) -> File does Fail[ProtoErro
     imports,
     messages: Map.new(),
     enums: Map.new(),
-    services: all(fields, 6).map(fn(service) "${within}${text(service, 1)}"),
+    services: all(fields, 6)?.map(fn(service) "${within}${text(service, 1)}"),
   }
 
-  for message in all(fields, 4) {
-    found = with_message(found, within, message)
+  for message in all(fields, 4)? {
+    found = with_message(found, within, message)?
   }
 
-  for enumeration in all(fields, 5) {
-    found = with_enum(found, within, enumeration)
+  for enumeration in all(fields, 5)? {
+    found = with_enum(found, within, enumeration)?
   }
 
   found
@@ -109,23 +109,23 @@ fn read_file(bytes: Array[u8], imports: Array[File]) -> File does Fail[ProtoErro
 
 fn with_message(file: File, within: String, message: Array[Field]) -> File does Fail[ProtoError] {
   let name = "${within}${text(message, 1)}"
-  let is_entry = all(message, 7).any(fn(options) number(options, 7) == Some(1))
-  let shape = Shape { fields: all(message, 2).map(field_shape), is_entry }
+  let is_entry = all(message, 7)?.any(fn(options) number(options, 7) == Some(1))
+  let shape = Shape { fields: all(message, 2)?.map(field_shape), is_entry }
   let mut found = { file with messages: file.messages.insert(name, shape) }
 
-  for inside in all(message, 3) {
-    found = with_message(found, "${name}.", inside)
+  for inside in all(message, 3)? {
+    found = with_message(found, "${name}.", inside)?
   }
 
-  for inside in all(message, 4) {
-    found = with_enum(found, "${name}.", inside)
+  for inside in all(message, 4)? {
+    found = with_enum(found, "${name}.", inside)?
   }
 
   found
 }
 
 fn with_enum(file: File, within: String, enumeration: Array[Field]) -> File does Fail[ProtoError] {
-  let values = all(enumeration, 2).map(fn(value) {
+  let values = all(enumeration, 2)?.map(fn(value) {
     let number = number(value, 2).unwrap_or(0) % 4294967296
     let number = number.try_to_i64().unwrap_or(0)
     let number = if number > 2147483647 { number - 4294967296 } else { number }
@@ -172,9 +172,9 @@ fn number(fields: Array[Field], number: u32) -> Option[u64] {
 
 fn all(fields: Array[Field], number: u32) -> Array[Array[Field]] does Fail[ProtoError] {
   fields.filter(fn(field) field.number == number).filter_map(fn(field) match field.value {
-    Bytes(bytes) => Some(wire.split(bytes))
+    Bytes(bytes) => Some(wire.split(bytes)?)
     _ => None
-  })
+  })?
 }
 
 /// The path of the file, such as `shop/v1/orders.proto`.

@@ -10,7 +10,7 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = fields[1]
     let answer = match cases.text(fields, 0) {
-      "read" => (try json.decode_bytes(text)).map(values.written)
+      "read" => json.decode_bytes(text).map(values.written)
       "write" => Ok(json.to_text(values.read(cases.text(fields, 1))))
       "i64" => read(text, fn(number: i64) "${number}")
       "u64" => read(text, fn(number: u64) "${number}")
@@ -27,5 +27,5 @@ fn main() {
 }
 
 fn read[T: Decode](text: Array[u8], shown: fn(T) -> String) -> Result[String, DecodeError] {
-  (try json.decode_bytes(text)).map(shown)
+  json.decode_bytes(text).map(shown)
 }

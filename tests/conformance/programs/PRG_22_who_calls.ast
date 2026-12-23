@@ -22,7 +22,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    Add { title } => remote.reply_failing(fn() Notes.add(title))
+    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
     Count => remote.reply(Notes.count())
   }
 }
@@ -47,7 +47,7 @@ fn guarded[T, E](body: fn() -> T does (Notes, E)) -> T does Notes, Caller, E {
       if Caller.header("Authorization") != Some("Bearer friend") {
         Caller.deny("sign in to add notes")
       }
-      resume(try Notes.add(title))
+      resume(Notes.add(title))
     }
     Notes.count() => resume(Notes.count())
   }
@@ -71,7 +71,7 @@ fn add(token: String) -> Result[Result[i32, NoteProblem], CallProblem] does Note
 
   let response = route(signed)
   match remote.read(api(), Ok(response)) {
-    Ok(answer) => try remote.outcome(answer)
+    Ok(answer) => remote.outcome(answer)
     Err(problem) => Err(problem)
   }
 }

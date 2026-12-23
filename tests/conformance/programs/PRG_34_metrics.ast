@@ -13,7 +13,7 @@ let sizes: Histogram =
   metrics.histogram("order_size", "Items of an order.", ["item"], [1.0, 2.5, 10.0])
 
 fn page() -> String does Metrics {
-  match try metrics.page().text() {
+  match metrics.page().text() {
     Ok(text) => text
     Err(problem) => panic("${problem}")
   }
@@ -95,7 +95,7 @@ fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
 
 test "requests are measured by method and status, and those that run are counted" {
   let answered = fn(body: fn() -> Response does (Metrics, Fail[String])) {
-    try metrics.request(http.request(Get, "/orders"), body)
+    metrics.request(http.request(Get, "/orders"), body)
   }
 
   let mut during = ""
@@ -125,7 +125,7 @@ test "a request that is stopped runs no more and is not measured" {
     with timed
     with metrics.in_memory
     let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
-      try metrics.request(http.request(Get, "/slow")) {
+      metrics.request(http.request(Get, "/slow")) {
         Async.sleep(Duration.seconds(9))
         http.response(200, "")
       }

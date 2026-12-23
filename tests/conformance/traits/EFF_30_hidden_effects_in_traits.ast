@@ -5,11 +5,11 @@ trait Runner { fn run[E](self, code: fn() -> i32 does E) -> i32 does Fail[i32], 
 impl Runner for i32 { fn run[E](self, code: fn() -> i32 does E) -> i32 does E { code() } }
 
 fn caught[T: Runner, E](runner: T, code: fn() -> i32 does E) -> Result[i32, i32] does E {
-  try runner.run(code)
+  runner.run(code)
 }
 
 fn caught_directly[E](code: fn() -> i32 does E) -> Result[i32, i32] does E {
-  try 1.run(code)
+  1.run(code)
 }
 
 fn is_outside(result: Result[Result[i32, i32], i32]) -> Bool {
@@ -20,6 +20,6 @@ fn is_outside(result: Result[Result[i32, i32], i32]) -> Bool {
 }
 
 test "`try` does not catch a failure that a type parameter hides" {
-  assert(is_outside(try caught(1, fn() Fail.raise(99))))
-  assert(is_outside(try caught_directly(fn() Fail.raise(99))))
+  assert(is_outside(caught(1, fn() Fail.raise(99))))
+  assert(is_outside(caught_directly(fn() Fail.raise(99))))
 }

@@ -51,12 +51,12 @@ pub fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError] {
 /// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
 /// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
 pub fn date(text: Array[String], _values: Array[Never]) -> Date {
-  (try parse(text.join(""))).expect("the date is out of range")
+  parse(text.join("")).expect("the date is out of range")
 }
 
 /// Reads a date such as `2026-12-22`.
 pub fn parse(text: String) -> Date does Fail[DateError] {
-  in_utc(read("${text}T00:00:00Z", text, "a date such as `2026-12-22`")).date
+  in_utc(read("${text}T00:00:00Z", text, "a date such as `2026-12-22`")?).date
 }
 
 /// The year. The year before 1 is 0.
@@ -238,7 +238,7 @@ impl Encode for Date { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for Date {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value), fn(text) parse(text))
+    json.checked(String.decode(value)?, fn(text) parse(text)?)?
   }
 
   fn shape() -> Shape { FormedText }
@@ -248,7 +248,7 @@ impl Encode for TimeOfDay { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for TimeOfDay {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value), fn(text) TimeOfDay.parse(text))
+    json.checked(String.decode(value)?, fn(text) TimeOfDay.parse(text)?)?
   }
 
   fn shape() -> Shape { FormedText }
@@ -258,7 +258,7 @@ impl Encode for DateTime { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for DateTime {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value), fn(text) DateTime.parse(text))
+    json.checked(String.decode(value)?, fn(text) DateTime.parse(text)?)?
   }
 
   fn shape() -> Shape { FormedText }
@@ -304,7 +304,7 @@ pub(pkg) fn with_seconds(time: String) -> String {
 
 /// Reads `full` as a time of RFC 3339. A failure is about `text`, which is not `form`.
 pub(pkg) fn read(full: String, text: String, form: String) -> Time does Fail[DateError] {
-  match try clock.parse(full) {
+  match clock.parse(full) {
     Ok(time) => time
     Err({ problem: NotATime, .. }) => Fail.raise(NotRead { text, form })
     Err({ problem: OutOfRange, .. }) => Fail.raise(OutOfRange { text })

@@ -71,7 +71,7 @@ pub fn simulated_outage(trade: TradeView) -> ClearingProblem {
 
 test "the memory clearing house starts every known trader with cash and all the symbols" {
   memory(fn() {
-    let account = match try Clearing.account(first_trader()) {
+    let account = match Clearing.account(first_trader()) {
       Ok(account) => account
       Err(problem) => panic("the memory clearing house should have the account: ${problem}")
     }

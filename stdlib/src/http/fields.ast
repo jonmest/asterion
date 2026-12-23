@@ -19,14 +19,14 @@ type Field = {
 /// `false`, `off`, `no`, and `0`, and also when it does not come, as a box in a form that is not
 /// ticked. An empty text is `None` for a number that may be missing. The failure has every mistake.
 pub fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError] {
-  read_fields(grouped(pairs))
+  read_fields(grouped(pairs))?
 }
 
 /// Reads one value from a text in the same way, as a part of a path.
 pub fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
   let mut problem: Option[DecodeError] = None
   for json in ways([text]) {
-    match try T.decode(json) {
+    match T.decode(json) {
       Ok(value) => return value
       Err(error) => {
         if problem == None || error.by_check { problem = Some(error) }
@@ -126,7 +126,7 @@ fn number(word: String) -> Option[Json] {
     return None
   }
 
-  match try f64.parse(word) {
+  match f64.parse(word) {
     Ok(number) if number - number == 0.0 => Some(Json.Number(number))
     _ => None
   }
@@ -150,7 +150,7 @@ fn read_fields[T: Decode](given: Array[Field]) -> T does Fail[DecodeError] {
       [] => None
     }))
 
-    let error = match try T.decode(json) {
+    let error = match T.decode(json) {
       Ok(value) => return value
       Err(error) => error
     }

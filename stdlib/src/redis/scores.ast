@@ -7,23 +7,23 @@ import std/redis/values with stored
 
 /// Gives a value a score, and says whether the value is new.
 pub fn set[T: Encode](scores: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError] {
-  ask(cmd"zadd ${scores} ${score} ${stored(value)}")
+  ask(cmd"zadd ${scores} ${score} ${stored(value)}")?
 }
 
 /// Adds to the score of a value, which is 0 if it is new, and gives the sum.
 pub fn increase[T: Encode](scores: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError] {
-  ask(cmd"zincrby ${scores} ${by} ${stored(value)}")
+  ask(cmd"zincrby ${scores} ${by} ${stored(value)}")?
 }
 
 /// The score of a value, or `None` if it is not there.
 pub fn get[T: Encode](scores: String, value: T) -> Option[f64] does Redis, Fail[RedisError] {
-  ask(cmd"zscore ${scores} ${stored(value)}")
+  ask(cmd"zscore ${scores} ${stored(value)}")?
 }
 
 /// How many values have a higher score, so 0 for the best one. Of values with the same score, the
 /// one whose text is later comes first.
 pub fn rank[T: Encode](scores: String, value: T) -> Option[usize] does Redis, Fail[RedisError] {
-  ask(cmd"zrevrank ${scores} ${stored(value)}")
+  ask(cmd"zrevrank ${scores} ${stored(value)}")?
 }
 
 /// The values with the highest scores, the highest first.
@@ -32,7 +32,7 @@ pub fn top[T: Decode](
   count: usize,
 ) -> Array[(T, f64)] does Redis, Fail[RedisError] {
   if count == 0 { return [] }
-  pairs(ask(cmd"zrevrange ${scores} 0 ${count - 1} withscores"))
+  pairs(ask(cmd"zrevrange ${scores} 0 ${count - 1} withscores")?)?
 }
 
 /// The values with a score from `low` to `high`, both included, the lowest first.
@@ -42,7 +42,7 @@ pub fn between[T: Decode](
   high: f64,
   most: usize = 1000,
 ) -> Array[(T, f64)] does Redis, Fail[RedisError] {
-  pairs(ask(cmd"zrangebyscore ${scores} ${low} ${high} withscores limit 0 ${most}"))
+  pairs(ask(cmd"zrangebyscore ${scores} ${low} ${high} withscores limit 0 ${most}")?)?
 }
 
 /// Values and their scores one after the other.
@@ -51,11 +51,11 @@ fn pairs[T: Decode](parts: Array[Array[u8]]) -> Array[(T, f64)] does Fail[RedisE
   let mut index: usize = 0
 
   while index + 1 < parts.len() {
-    let score = match try f64.from_reply(Data(parts[index + 1])) {
+    let score = match f64.from_reply(Data(parts[index + 1])) {
       Ok(score) => score
       Err(problem) => Fail.raise(Unreadable(problem))
     }
-    found = found.push((read(parts[index]), score))
+    found = found.push((read(parts[index])?, score))
     index += 2
   }
 
@@ -64,15 +64,15 @@ fn pairs[T: Decode](parts: Array[Array[u8]]) -> Array[(T, f64)] does Fail[RedisE
 
 /// Removes a value, and says whether it was there.
 pub fn remove[T: Encode](scores: String, value: T) -> Bool does Redis, Fail[RedisError] {
-  ask(cmd"zrem ${scores} ${stored(value)}")
+  ask(cmd"zrem ${scores} ${stored(value)}")?
 }
 
 /// Removes the values with a score from `low` to `high`, both included, and gives their number.
 pub fn remove_between(scores: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError] {
-  ask(cmd"zremrangebyscore ${scores} ${low} ${high}")
+  ask(cmd"zremrangebyscore ${scores} ${low} ${high}")?
 }
 
 /// How many values there are.
 pub fn len(scores: String) -> usize does Redis, Fail[RedisError] {
-  ask(cmd"zcard ${scores}")
+  ask(cmd"zcard ${scores}")?
 }

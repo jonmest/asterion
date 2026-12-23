@@ -42,7 +42,7 @@ fn fake_tls[T, E](
     HttpServer.read(_, _) => resume(Ok([]))
 
     HttpServer.answer(asked, response) => {
-      let text = (try http.text(response)).unwrap_or("?")
+      let text = http.text(response).unwrap_or("?")
       answers = answers.push("${http.request_of(asked).url} ${response.status} ${text}")
       resume(Ok(()))
     }
@@ -66,10 +66,10 @@ test "serve_with listens with the keys and answers with the operations of HttpSe
   let settings = http.settings().with_keys(keys)
 
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
-    try fake_tls(http.request(Get, "/a"), fn() {
+    fake_tls(http.request(Get, "/a"), fn() {
       async.timeout(Duration.millis(20)) {
-        http.serve_with("127.0.0.1:0", settings, [route.all(hello)])
-      }
+        http.serve_with("127.0.0.1:0", settings, [route.all(hello)])?
+      }?
     })
   })
 

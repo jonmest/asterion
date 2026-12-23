@@ -40,14 +40,16 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
 
 /// Ten minutes of work under a lock that lasts 10 seconds.
 fn held() -> Result[Unit, LockError] does Redis, Async, Clock, Fail[RedisError] {
-  try locks.alone("a", Duration.seconds(10), Duration.seconds(5), fn(_) {
-    Async.sleep(Duration.seconds(600))
-  })
+  attempt {
+    locks.alone("a", Duration.seconds(10), Duration.seconds(5), fn(_) {
+      Async.sleep(Duration.seconds(600))
+    })?
+  }?
 }
 
 test "code under a lock is stopped before the lock can have ended" {
   let (lost, millis) = alone_with_a_lost_server {
-    let ended: Result[Result[Unit, LockError], RedisError] = try held()
+    let ended: Result[Result[Unit, LockError], RedisError] = held()
     ended
   }
   assert(lost == Ok(Err(Lost("a"))))

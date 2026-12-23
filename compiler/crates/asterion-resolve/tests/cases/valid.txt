@@ -85,7 +85,7 @@ fn f(x: Option[i32]) -> i32 {
 fn f(x: Result[i32, i32]) -> i32 { match x { Ok(n) | Err(n) => n } }
 ----
 fn f[E](g: local fn() -> i32 does (Fail[String], E)) -> Option[i32] does E {
-  handle Some(g()) {
+  handle Some(g()?) {
     Fail.raise(_) => None
     return x => x
   }
@@ -103,7 +103,7 @@ fn f() -> i32 {
 }
 ----
 fn f() -> List[i32] { List.empty() }
-fn g(text: String) -> i32 { i32.parse(text) }
+fn g(text: String) -> i32 { i32.parse(text)? }
 fn h(x: i32) -> String { Show.show(x) }
 fn i[T](x: T) -> T { T.copy(x) }
 ----
@@ -137,7 +137,7 @@ impl[T: Shape] Shape for Option[T] {
 }
 impl Shape for i32 {
   fn area(local self) -> i32 { self }
-  fn unit() -> i32 { Self.parse("1") + ("1" |> Self.parse()) }
+  fn unit() -> i32 { Self.parse("1")? + ("1" |> Self.parse()?) }
 }
 opaque type Side = i32
 impl Shape for Side {

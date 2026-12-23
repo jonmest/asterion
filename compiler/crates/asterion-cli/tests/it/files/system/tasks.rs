@@ -343,7 +343,7 @@ fn main() -> Unit does Async, Console, Fail[String] {
       Async.sleep(Duration.millis(15))
       Fail.raise("disk full")
     })
-  })
+  })?
 }
 "#;
     run_and_build(
@@ -439,7 +439,7 @@ import std/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
-  files.opened(path, Write, fn(file) file.write_text("0"))
+  files.opened(path, Write, fn(file) file.write_text("0")?)?
   let lock = async.lock()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
@@ -447,15 +447,15 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
     while index < 50 {{
       tasks = tasks.push(s.spawn(fn() {{
         async.alone(lock, fn() {{
-          let text = files.read_text(path)
+          let text = files.read_text(path)?
           Async.sleep(Duration.millis(1))
-          let value = match try i32.parse(text) {{
+          let value = match i32.parse(text) {{
             Ok(number) => number
             Err(_) => panic("the file is not a number")
           }}
-          files.opened(path, Write, fn(file) file.write_text("${{value + 1}}"))
+          files.opened(path, Write, fn(file) file.write_text("${{value + 1}}")?)?
           value + 1
-        }})
+        }})?
       }}))
       index = index + 1
     }}
@@ -465,8 +465,8 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
       if value > last {{ last = value }}
     }}
     last
-  }})
-  Console.print_line("${{last}} ${{files.read_text(path)}}")
+  }})?
+  Console.print_line("${{last}} ${{files.read_text(path)?}}")
 }}
 "#,
         counter.display()
@@ -493,10 +493,10 @@ fn main() -> Unit does Async, Console {
     let numbers: Channel[i32] = s.channel(2)
     s.start(fn() {
       defer numbers.close()
-      let _ = try for n in 1..=4 {
+      let _ = attempt { for n in 1..=4 {
         Async.sleep(Duration.millis(5))
-        numbers.send(n)
-      }
+        numbers.send(n)?
+      } }
     })
     while let Some(n) = numbers.receive() { Console.print_line("got ${n}") }
     Console.print_line("closed")
@@ -522,8 +522,8 @@ fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(1)
     s.start(fn() {
-      let _ = try numbers.send(1)
-      let _ = try numbers.send(2)
+      let _ = numbers.send(1)
+      let _ = numbers.send(2)
     })
     Console.print_line("waiting")
     let _ = numbers.receive()

@@ -56,26 +56,26 @@ fn page(text: String) -> (String, String) {
 
 /// Makes the whole site, and gives the number of its pages.
 fn build(options: Options) -> usize does Files, Fail[FileError] {
-  let layout = Files.read_text(paths.join(options.from, "layout.html"))
-  Files.copy_folder(options.from, options.to, leave_out: ["*.md", "layout.html"])
+  let layout = Files.read_text(paths.join(options.from, "layout.html"))?
+  Files.copy_folder(options.from, options.to, leave_out: ["*.md", "layout.html"])?
 
-  let texts = Files.find("${options.from}/**/*.md")
+  let texts = Files.find("${options.from}/**/*.md")?
   for file in texts {
-    let (title, content) = page(Files.read_text(file))
+    let (title, content) = page(Files.read_text(file)?)
     let below = paths.relative(file, options.from).unwrap_or(file)
     let place = paths.with_extension(paths.join(options.to, below), "html")
-    Files.save_text(place, layout.replace("TITLE", title).replace("CONTENT", content))
+    Files.save_text(place, layout.replace("TITLE", title).replace("CONTENT", content))?
   }
   texts.len()
 }
 
 /// Makes the site after each change. A mistake in a file is shown, and does not end it.
 fn follow(options: Options) -> Unit does Console, StandardError, Files, Fail[FileError] {
-  for changes in Files.watch(options.from) {
+  for changes in Files.watch(options.from)? {
     for change in changes {
       print_line("${change.kind.debug()} ${paths.shown(change.path)}")
     }
-    match try build(options) {
+    match build(options) {
       Ok(count) => print_line("${count} pages")
       Err(problem) => StandardError.print_line("error: ${problem}")
     }
@@ -83,13 +83,13 @@ fn follow(options: Options) -> Unit does Console, StandardError, Files, Fail[Fil
 }
 
 fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[FileError] {
-  print_line("${build(options)} pages")
-  if options.watch { follow(options) }
+  print_line("${build(options)?} pages")
+  if options.watch { follow(options)? }
   exit_code(0)
 }
 
 fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
-  args.run(program(), run)
+  args.run(program(), run)?
 }
 
 /// Runs code with a small site in memory.
@@ -105,29 +105,29 @@ fn with_site[E](body: fn(Options) -> Unit does (Files, E)) -> Unit does E {
 
 test "texts become pages, and other files are copied" {
   with options = with_site
-  assert(build(options) == 2)
-  let index = Files.read_text("out/index.html")
+  assert(build(options)? == 2)
+  let index = Files.read_text("out/index.html")?
   assert(
     index
       == "<title>Hello</title><h1>Hello</h1>\n<p>One &lt; two</p>\n<ul><li>a</li><li>b</li></ul>",
   )
-  assert(Files.list("out") == ["index.html", "notes", "style.css"])
+  assert(Files.list("out")? == ["index.html", "notes", "style.css"])
 }
 
 test "a change makes the site again, and a mistake does not end it" {
   with options = with_site
 
   // In memory, a watch ends when nothing changed since the last look.
-  let changes = Files.watch("in")
-  Files.save_text("in/notes/2.md", "# Second\n")
+  let changes = Files.watch("in")?
+  Files.save_text("in/notes/2.md", "# Second\n")?
 
   assert(
-    changes.next().map(fn(changes) changes.map(fn(change) change.path)) == Some(["in/notes/2.md"]),
+    changes.next()?.map(fn(changes) changes.map(fn(change) change.path)) == Some(["in/notes/2.md"]),
   )
 
-  assert(build(options) == 3 && Files.exists("out/notes/2.html"))
-  Files.remove("in/layout.html")
+  assert(build(options)? == 3 && Files.exists("out/notes/2.html")?)
+  Files.remove("in/layout.html")?
 
-  let failed = (try build(options)).map_err(fn(problem) "${problem}")
+  let failed = build(options).map_err(fn(problem) "${problem}")
   assert(failed == Err("cannot open `in/layout.html`: it does not exist"))
 }

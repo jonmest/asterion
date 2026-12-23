@@ -29,7 +29,7 @@ fn asterion(arguments: &[&str], folder: &Path) -> Said {
 
 const FILES: &str = "import std/files with Files\n\n\
                      fn main() -> Unit does Console, Files {\n  \
-                     print_line(\"${(try Files.info(\"none\")).is_ok()}\")\n}\n";
+                     print_line(\"${Files.info(\"none\").is_ok()}\")\n}\n";
 
 const PLAIN: &str = "fn main() -> Unit does Console { print_line(\"plain\") }\n\n\
                      test \"one\" { assert(1 == 1) }\n";
@@ -75,7 +75,7 @@ fn a_program_is_native_unless_its_package_is_for_the_browser() {
 #[test]
 fn a_library_works_everywhere_unless_it_says_otherwise() {
     let library = "import std/files with Files\n\n\
-                   pub fn there(path: String) -> Bool does Files { (try Files.info(path)).is_ok() }\n\n\
+                   pub fn there(path: String) -> Bool does Files { Files.info(path).is_ok() }\n\n\
                    test \"two\" { assert(1 + 1 == 2) }\n";
     let folder = helpers::folder_with(
         "targets_library",

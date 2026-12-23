@@ -47,7 +47,7 @@ fn against[T](
   let mut answer: Array[u8] = []
   with async.simulate
 
-  handle server.keep(options, fn() try body()) {
+  handle server.keep(options, fn() body()) {
     Http.open(request) => {
       let reply = replies.get(asked.len()).unwrap_or(Says(500, [], ""))
       asked = asked.push(request)
@@ -96,7 +96,7 @@ test "where a request goes, and its headers" {
   let write = fn() {
     objects.put("a b/ä+.txt", "tea".to_bytes(), { about("text/plain") with
       metadata: [("by", "Zoë")],
-    })
+    })?
   }
 
   let (answer, asked) = against([Says(200, [], "")], write, options())
@@ -126,7 +126,7 @@ test "where a request goes, and its headers" {
 }
 
 test "a request is sent again when it got no answer, or the server has too much to do" {
-  let remove = fn() objects.delete("a")
+  let remove = fn() objects.delete("a")?
   let replies = [
     Breaks(Closed("gone")),
     Hangs,
@@ -151,7 +151,7 @@ test "a request is sent again when it got no answer, or the server has too much 
 }
 
 test "a write with a condition whose answer was lost is not somebody else's" {
-  let write = fn() objects.put("a", "tea".to_bytes(), about("text/plain"), only: IfAbsent)
+  let write = fn() objects.put("a", "tea".to_bytes(), about("text/plain"), only: IfAbsent)?
   let missing = Says(404, [], "")
   let lost = [missing, Hangs, failure(412, "PreconditionFailed")]
   let (answer, asked) = against(lost.push(Says(200, [mark()], "")), write, options())
@@ -175,7 +175,7 @@ test "a write with a condition whose answer was lost is not somebody else's" {
 test "an object in parts whose last answer was lost" {
   let upload = Upload { key: "a", id: "${mark().1}.u/1" }
   let part = objects.Part { number: 1, version: "v", size: 1 }
-  let finish = fn() Objects.finish(upload, [part], Always)
+  let finish = fn() Objects.finish(upload, [part], Always)?
 
   let ok = Says(
     200,
@@ -215,8 +215,8 @@ test "an object in parts that is stopped leaves nothing behind" {
 
   let write = fn() {
     with async.timeout(Duration.seconds(10))
-    with write = objects.put_parts("a", about("text/plain"))
-    write("0123456789abcdef".repeat(327680).to_bytes())
+    with write = objects.put_parts("a", about("text/plain"))?
+    write("0123456789abcdef".repeat(327680).to_bytes())?
     Async.sleep(Duration.seconds(20))
   }
 
@@ -236,7 +236,7 @@ test "bytes that were changed on the way" {
     ("content-range", "bytes 0-2/3"),
     ("x-amz-meta-sha256", "00"),
   ]
-  let (answer, asked) = against([Says(206, head, "tea")], fn() objects.get("a"), options())
+  let (answer, asked) = against([Says(206, head, "tea")], fn() objects.get("a")?, options())
   assert(answer == Err(Damaged("a")))
   assert(asked[0].header("range") == Some("bytes=0-4194303"))
   assert(asked[0].header("accept-encoding") == Some("identity"))
@@ -252,7 +252,7 @@ test "a list" {
   """
 
   let search = { objects.search("") with by_folder: true, limit: 2 }
-  let ask = fn() objects.page({ search with start: Some("a/=") })
+  let ask = fn() objects.page({ search with start: Some("a/=") })?
 
   let (answer, asked) = against(
     [Says(200, [("content-type", "application/xml")], xml)],
@@ -281,7 +281,7 @@ test "links go to the address that others use, and nothing is sent for them" {
       about("image/png"),
       only: IfAbsent,
       size: Some(3),
-    )
+    )?
   }
 
   let (answer, asked) = against([], make, options)

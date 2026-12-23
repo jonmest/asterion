@@ -77,8 +77,8 @@ pub fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does
 /// also: to_option
 ///
 /// ```ml
-/// assert((try i32.parse("12")).ok() == Some(12))
-/// assert((try i32.parse("x")).ok() == None)
+/// assert(i32.parse("12").ok() == Some(12))
+/// assert(i32.parse("x").ok() == None)
 /// ```
 pub fn ok[T, E](result: local Result[T, E]) -> Option[T] {
   match result {
@@ -96,12 +96,17 @@ pub fn err[T, E](result: local Result[T, E]) -> Option[E] {
   }
 }
 
-/// The value if it is `Ok`, and fails with the error if it is `Err`.
-/// also: or_fail_with, or_raise, or_throw
-pub fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E] {
+/// The value, or `error` in place of the error that is there. For an error that is made from the old
+/// one, or that is costly to make, there is `map_err`.
+/// also: or_error, with_error
+///
+/// ```ml
+/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
+/// ```
+pub fn ok_or[T, E, F](result: local Result[T, E], error: F) -> Result[T, F] {
   match result {
-    Ok(value) => value
-    Err(error) => Fail.raise(error)
+    Ok(value) => Ok(value)
+    Err(_) => Err(error)
   }
 }
 
@@ -110,7 +115,7 @@ pub fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E] {
 /// also: unwrap, get
 ///
 /// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
-/// gives a default, and `or_fail` gives the error.
+/// gives a default, and `?` passes the failure on.
 pub fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T {
   expect_at("", result, message)
 }

@@ -51,7 +51,7 @@ pub fn add(link: NewLink) -> Bool does Dynamo, Clock, Fail[DynamoError] {
   }
 
   let is_free = expr"attribute_not_exists(code) or ends <= ${now}"
-  match try Dynamo.write(dynamo.put("links", new).only_if(is_free)) {
+  match Dynamo.write(dynamo.put("links", new).only_if(is_free)) {
     Ok(_) => true
     Err(ConditionFailed { .. }) => false
     Err(error) => Fail.raise(error)
@@ -62,7 +62,7 @@ pub fn add(link: NewLink) -> Bool does Dynamo, Clock, Fail[DynamoError] {
 pub fn visit(code: String) -> Option[String] does Dynamo, Clock, Fail[DynamoError] {
   let change = dynamo.update("links", key("code", code), expr"add visits ${1}")
     .only_if(expr"attribute_exists(code) and ends > ${now()}")
-  let changed: Result[Option[Link], DynamoError] = try Dynamo.write_and_get(change)
+  let changed: Result[Option[Link], DynamoError] = Dynamo.write_and_get(change)
   match changed {
     Ok(link) => link.map(fn(link) link.url)
     Err(ConditionFailed { .. }) => None
@@ -78,7 +78,7 @@ pub fn of_owner(owner: String, after: Option[String]) -> Links does Dynamo, Fail
   }
 
   let start = after.map(fn(code) key("code", code).and("owner", owner))
-  let page: dynamo.Page[Link] = Dynamo.page({ first with start: start })
+  let page: dynamo.Page[Link] = Dynamo.page({ first with start: start })?
   let last = page.next.and_then(fn(next) next.start).and_then(fn(start) start.field("code"))
 
   let after = match last {

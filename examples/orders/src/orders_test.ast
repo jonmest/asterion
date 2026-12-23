@@ -21,9 +21,9 @@ test "an order takes the items from the stock, and the stock refuses more than i
   let result = shelf.shelf(rows()) {
     with taking.in_memory
     with taking.taking_orders
-    let first = try Orders.place("tea", 2)
-    let second = try Orders.place("tea", 2)
-    let none = try Orders.place("tea", 0)
+    let first = Orders.place("tea", 2)
+    let second = Orders.place("tea", 2)
+    let none = Orders.place("tea", 0)
     (first, second, none, Orders.placed(), Stock.left("tea"))
   }
 

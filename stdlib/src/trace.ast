@@ -131,9 +131,9 @@ pub fn passed_on[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E 
         Some(place) => http.with_header(request, "traceparent", place_text(place))
         None => request
       }
-      resume(try Http.open(request))
+      resume(Http.open(request))
     }
-    Http.read(stream, count) => resume(try Http.read(stream, count))
+    Http.read(stream, count) => resume(Http.read(stream, count))
     Http.close(stream) => resume(Http.close(stream))
   }
 }
@@ -338,8 +338,7 @@ fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Ht
     .with_header("content-type", "application/json")
     .with_text(spans_json(service, spans).to_text())
 
-  let sent: Option[Result[Response, HttpError]] =
-    async.timeout(patience(), fn() try http.send(request))
+  let sent: Option[Result[Response, HttpError]] = async.timeout(patience(), fn() http.send(request))
   let problem = match sent {
     Some(Ok(response)) if response.is_ok() => None
     Some(Ok(response)) => Some("`${url}` answered with status ${response.status}")

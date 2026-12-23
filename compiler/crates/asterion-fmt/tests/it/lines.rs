@@ -181,13 +181,13 @@ fn a_call_after_a_closing_bracket_stands_under_it() {
 #[test]
 fn the_function_of_a_module_stays_with_its_name() {
     let code =
-        "import std/crypto\n\nlet key = crypto\n  .key_from_text(text)\n  .or_fail(\"no key\")\n";
+        "import std/crypto\n\nlet key = crypto\n  .key_from_text(text)?\n";
     let lines =
-        "import std/crypto\n\nlet key = crypto.key_from_text(text)\n  .or_fail(\"no key\")\n";
+        "import std/crypto\n\nlet key = crypto.key_from_text(text)?\n";
     assert_eq!(tidy(code), lines);
     // `order` is a value.
     stays("import std/crypto\n\nlet key = order\n  .key(text)\n  .or_fail(\"no key\")\n");
-    stays("import std/crypto as c\n\nlet key = c.key_from_text(text)\n  .or_fail(\"no key\")\n");
+    stays("import std/crypto as c\n\nlet key = c.key_from_text(text)?\n");
 }
 
 // [ARC-24]

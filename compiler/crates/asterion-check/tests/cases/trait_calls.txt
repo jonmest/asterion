@@ -97,7 +97,7 @@ impl Shape for i32 { fn unit() -> Self { 1 }; fn area(self) -> i32 { self } }
 impl Shape for (i32, i32) { fn unit() -> Self { Self.new() }; fn area(self) -> i32 { Self.unit() } }
 fn circle() -> Circle { Circle { radius: 1 } }
 fn one() -> Unit { let _ = Circle.unit(); let _ = Square.hidden(); let _ = List.size(); let _ = Circle.crcle() }
-fn two() -> Unit { let _ = i32.parse("1"); let _ = Circle.radius(); let _: Bool = i32.unit() }
+fn two() -> Unit { let _ = i32.parse("1")?; let _ = Circle.radius(); let _: Bool = i32.unit() }
 ----
 trait Empty { fn empty() -> Self }
 impl[T] Empty for Option[T] { fn empty() -> Self { None } }

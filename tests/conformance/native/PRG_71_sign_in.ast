@@ -64,11 +64,11 @@ fn there(app: App) -> Pretend {
 
 fn signed_in(app: App, subject: String, path: String) -> String {
   let answer: Result[Response, String] = still {
-    try {
+    attempt {
       with pretend.connect(there(app))
       let routes = routes(plan(app))
-      let started = http.answer(routes, http.request(Get, path))
-      http.answer(routes, pretend.agree(started, subject))
+      let started = http.answer(routes, http.request(Get, path))?
+      http.answer(routes, pretend.agree(started, subject))?
     }
   }
 
@@ -106,14 +106,14 @@ test "somebody signs in at each provider" {
 
 test "a provider that is away is a failure that the program sees" {
   let answer: Result[Response, String] = still {
-    try {
+    attempt {
       with http.answered(fn(_) http.empty(503))
       with http.without_server
       with oauth.connect
       http.answer(
         routes(plan(oauth.app(providers.google(), "board", "s"))),
         http.request(Get, "/in"),
-      )
+      )?
     }
   }
 

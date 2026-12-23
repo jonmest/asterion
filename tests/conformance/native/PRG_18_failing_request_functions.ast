@@ -60,18 +60,20 @@ fn failing_record(request: Request) -> Response does Fail[Missing] {
 
 /// Its type names no `Fail[String]`, though the request function can fail with it.
 fn serve_failing() -> Unit does HttpServer, Async, Fail[HttpError] {
-  let _ = async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", [route.all(failing)]))
+  let _ = async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", [route.all(failing)])?)?
 }
 
 fn serve_record() -> Unit does HttpServer, Async, Fail[HttpError] {
-  let _ =
-    async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", [route.all(failing_record)]))
+  let _ = async.timeout(
+    Duration.millis(50),
+    fn() http.serve("127.0.0.1:0", [route.all(failing_record)])?,
+  )?
 }
 
 fn serve_plain() -> Unit does HttpServer, Async, Fail[HttpError] {
   let _ = async.timeout(Duration.millis(50), fn() {
-    http.serve("127.0.0.1:0", [route.all(fn(request) http.response(200, request.path()))])
-  })
+    http.serve("127.0.0.1:0", [route.all(fn(request) http.response(200, request.path()))])?
+  })?
 }
 
 fn requests() -> Array[Request] {
@@ -79,13 +81,13 @@ fn requests() -> Array[Request] {
 }
 
 test "a failing request function does not make serve fail" {
-  let statuses = async.simulate(fn() try statuses_of(requests(), serve_failing))
+  let statuses = async.simulate(fn() statuses_of(requests(), serve_failing))
   assert(statuses == Ok([500, 200]))
-  let records = async.simulate(fn() try statuses_of(requests(), serve_record))
+  let records = async.simulate(fn() statuses_of(requests(), serve_record))
   assert(records == Ok([500, 200]))
 }
 
 test "a request function without Fail fits" {
-  let statuses = async.simulate(fn() try statuses_of(requests(), serve_plain))
+  let statuses = async.simulate(fn() statuses_of(requests(), serve_plain))
   assert(statuses == Ok([200, 200]))
 }

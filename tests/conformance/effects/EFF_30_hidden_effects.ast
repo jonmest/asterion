@@ -1,7 +1,7 @@
 // Which `try` catches a failure, if a type parameter hides another failure of the same kind.
 
 fn in_block[E](hidden: fn() -> i32 does E) -> i32 does E {
-  let result: Result[i32, i32] = try {
+  let result: Result[i32, i32] = attempt {
     if hidden() == 1 { Fail.raise(10) }
     0
   }
@@ -11,7 +11,7 @@ fn in_block[E](hidden: fn() -> i32 does E) -> i32 does E {
 fn run[E](code: fn() -> i32 does E) -> i32 does E { code() }
 
 fn in_closure[E](hidden: fn() -> i32 does E) -> i32 does E {
-  let result: Result[i32, i32] = try run(fn() {
+  let result: Result[i32, i32] = run(fn() {
     if hidden() == 1 { Fail.raise(10) }
     0
   })
@@ -24,12 +24,12 @@ fn mixed[E](hidden: fn() -> i32 does E) -> i32 does Fail[i32], E {
 }
 
 fn in_function[E](hidden: fn() -> i32 does E) -> i32 does E {
-  let result: Result[i32, i32] = try mixed(hidden)
+  let result: Result[i32, i32] = mixed(hidden)
   value(result)
 }
 
 fn attempt[T, X, E](code: fn() -> T does (Fail[X], E)) -> Result[T, X] does E {
-  try code()
+  code()
 }
 
 fn in_parameter[E](hidden: fn() -> i32 does E) -> i32 does E {
@@ -52,15 +52,15 @@ fn in_result[E](hidden: kept fn() -> i32 does E) -> fn() -> i32 does (Fail[i32],
 
 fn in_stored_closure[E](hidden: kept fn() -> i32 does E) -> i32 does E {
   let code = in_result(hidden)
-  let result: Result[i32, i32] = try code()
+  let result: Result[i32, i32] = code()
   value(result)
 }
 
 fn in_loop[E](count: i32, hidden: fn() -> i32 does E) -> i32 does Fail[i32], E {
   if count == 0 {
-    mixed(hidden)
+    mixed(hidden)?
   } else {
-    in_loop(count - 1, fn() hidden())
+    in_loop(count - 1, fn() hidden())?
   }
 }
 
@@ -72,7 +72,7 @@ fn value(result: Result[i32, i32]) -> i32 {
 }
 
 fn outside(code: fn() -> i32 does Fail[i32]) -> i32 {
-  match try code() {
+  match code() {
     Ok(value) => value
     Err(error) => error + 1
   }
@@ -81,13 +81,13 @@ fn outside(code: fn() -> i32 does Fail[i32]) -> i32 {
 fn fails() -> i32 does Fail[i32] { Fail.raise(5) }
 
 test "the hidden failure passes through" {
-  assert(outside(fn() in_block(fails)) == 6)
-  assert(outside(fn() in_closure(fails)) == 6)
-  assert(outside(fn() in_function(fails)) == 6)
-  assert(outside(fn() in_parameter(fails)) == 6)
-  assert(outside(fn() in_parameter_without_closure(fails)) == 6)
-  assert(outside(fn() in_stored_closure(fails)) == 6)
-  assert(outside(fn() in_loop(100, fails)) == 6)
+  assert(outside(fn() in_block(fails)?) == 6)
+  assert(outside(fn() in_closure(fails)?) == 6)
+  assert(outside(fn() in_function(fails)?) == 6)
+  assert(outside(fn() in_parameter(fails)?) == 6)
+  assert(outside(fn() in_parameter_without_closure(fails)?) == 6)
+  assert(outside(fn() in_stored_closure(fails)?) == 6)
+  assert(outside(fn() in_loop(100, fails)?) == 6)
 }
 
 test "the named failure is caught" {
@@ -96,7 +96,7 @@ test "the named failure is caught" {
   assert(in_function(fn() 1) == 10)
   assert(in_parameter(fn() 1) == 10)
   assert(in_stored_closure(fn() 1) == 10)
-  assert(outside(fn() in_loop(100, fn() 1)) == 11)
+  assert(outside(fn() in_loop(100, fn() 1)?) == 11)
 }
 
 test "a parameter that names the effect is caught" {
@@ -107,7 +107,7 @@ test "a parameter that names the effect is caught" {
 }
 
 test "a closure uses the handlers where it is called" {
-  let created: Result[fn() -> i32 does Fail[i32], i32] = try {
+  let created: Result[fn() -> i32 does Fail[i32], i32] = attempt {
     if false { Fail.raise(0) }
     fn() Fail.raise(3)
   }

@@ -9,8 +9,8 @@ test "a file is read in parts, even in the middle of a character" {
   // The parts have 65536 bytes.
   for before in 65520..65526 {
     let filler = "x".repeat(before)
-    Files.save_text("people.csv", "\u{FEFF}name,age\n${filler}😀é,7\n😀,9\n")
-    let rows = table.read("people.csv", csv.options())
+    Files.save_text("people.csv", "\u{FEFF}name,age\n${filler}😀é,7\n😀,9\n")?
+    let rows = table.read("people.csv", csv.options())?
     assert(rows.len() == 2)
     assert(rows[0].field("name") == Some("${filler}😀é") && rows[0].field("age") == Some("7"))
     assert(rows[1].field("name") == Some("😀") && rows[1].field("age") == Some("9"))
@@ -19,7 +19,8 @@ test "a file is read in parts, even in the middle of a character" {
 
 test "bytes that are not UTF-8 are a failure" {
   with files.in_memory([])
-  Files.save_bytes("people.csv", "name\né".to_bytes().concat([255]))
-  let read: Result[Array[csv.Row], csv.CsvError] = try table.read("people.csv", csv.options())
+  Files.save_bytes("people.csv", "name\né".to_bytes().concat([255]))?
+  let read: Result[Array[csv.Row], csv.CsvError] =
+    attempt { table.read("people.csv", csv.options())? }?
   assert(read.map_err(fn(error) error.problem).err() == Some("the text is not UTF-8"))
 }

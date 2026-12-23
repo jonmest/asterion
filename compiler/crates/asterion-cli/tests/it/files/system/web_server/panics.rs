@@ -31,26 +31,26 @@ type Note = { text: String }
 
 effect Held = Async, Database, Files, HttpParts, Notes, Shared
 
-fn divided(request: Request) -> i32 does Fail[Refusal] { 100 / request.part("by") }
+fn divided(request: Request) -> i32 does Fail[Refusal] { 100 / request.part("by")? }
 
 fn plain() -> Route[Held] {
-  route.get("/plain/:by", fn(request) http.json(200, divided(request)))
+  route.get("/plain/:by", fn(request) http.json(200, divided(request)?))
 }
 
 fn sorted() -> Route[Held] {
   route.get("/sorted/:by", fn(request) {
-    let by: i32 = request.part("by")
+    let by: i32 = request.part("by")?
     http.json(200, [3, 1, 2].sort_by(fn(left, right) (left / by).compare(right / by)).len())
   })
 }
 
 fn locked(lock: Lock) -> Route[Held] {
-  route.get("/locked/:by", fn(request) lock.alone { http.json(200, divided(request)) })
+  route.get("/locked/:by", fn(request) lock.alone { http.json(200, divided(request)?) }?)
 }
 
 fn limited() -> Route[Held] {
   route.get("/limited/:by", fn(request) {
-    match resilience.at_most("one", 1, Refuse, fn() divided(request)) {
+    match resilience.at_most("one", 1, Refuse, fn() divided(request)?)? {
       Ok(count) => http.json(200, count)
       Err(_) => http.json(503, "full")
     }
@@ -60,16 +60,16 @@ fn limited() -> Route[Held] {
 fn kept() -> Route[Held] {
   route.get("/kept/:by", fn(request) {
     let count = database.transaction {
-      let _ = database.execute(sql"insert into notes (text) values (${request.url})")
-      divided(request)
-    }
+      let _ = database.execute(sql"insert into notes (text) values (${request.url})")?
+      divided(request)?
+    }?
     http.json(200, count)
   })
 }
 
 fn count() -> Route[Held] {
   route.get("/count", fn(_) {
-    let notes: Array[Note] = database.query(sql"select text from notes")
+    let notes: Array[Note] = database.query(sql"select text from notes")?
     http.json(200, notes.len())
   })
 }
@@ -78,16 +78,16 @@ fn begun() -> Route[Held] {
   route.get("/begun/:by", fn(request) {
     defer Notes.note("stopped sending")
     http.response_stream(200, [], fn(out) {
-      out.write_text("one")
-      out.write_text("${divided(request)}")
-    })
+      out.write_text("one")?
+      out.write_text("${divided(request)?}")?
+    })?
   })
 }
 
 fn closed() -> Route[Held] {
   route.get("/closed/:by", fn(request) {
-    let file = Files.open("/dev/null", Read)
-    if divided(request) < 100 { Files.close(file) }
+    let file = Files.open("/dev/null", Read)?
+    if divided(request)? < 100 { Files.close(file) }
     Files.close(file)
     http.empty(204)
   })
@@ -100,7 +100,7 @@ fn deferred() -> Route[Held] {
     defer Notes.note("last ${text.byte_len()}")
     defer Notes.note("never ${1000 / (text.byte_len() - 1000)}")
     defer Notes.note("first")
-    http.json(200, text.byte_len() + divided(request).try_to_usize().unwrap_or(0))
+    http.json(200, text.byte_len() + divided(request)?.try_to_usize().unwrap_or(0))
   })
 }
 
@@ -112,15 +112,15 @@ fn tasks() -> Route[Held] {
         let is_ready: Channel[Unit] = scope.channel(1)
         let other = scope.spawn(fn() {
           defer Notes.note("the other task ended after ${steps.len()} steps")
-          is_ready.send(())
+          is_ready.send(())?
           Async.sleep(Duration.seconds(50))
         })
         let _ = is_ready.receive()
-        let count = scope.spawn(fn() divided(request)).wait()
+        let count = scope.spawn(fn() divided(request)?).wait()
         other.cancel()
         count
-      })
-    })
+      })?
+    })?
     http.json(200, count)
   })
 }
@@ -132,9 +132,9 @@ fn handled() -> Route[Held] {
     let mut asked = 0
     let count = handle http.json(200, Notes.note("asked")) {
       Notes.note(_) => {
-        asked += divided(request)
+        asked += divided(request)?
         let after = resume(())
-        after.with_header("asked", "${asked / request.part("by")}")
+        after.with_header("asked", "${asked / request.part("by")?}")
       }
     }
     count
@@ -142,13 +142,13 @@ fn handled() -> Route[Held] {
 }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   let lock = async.lock()
   with resilience.shared
   with sqlite.in_memory
-  let _ = database.execute(sql"create table notes (text text not null) strict")
+  let _ = database.execute(sql"create table notes (text text not null) strict")?
   async.scope(fn(scope) {
     let is_over: Channel[Unit] = scope.channel(1)
     let routes = [
@@ -164,13 +164,13 @@ fn main() {
       tasks(),
       handled(),
       route.get("/end", fn(_) {
-        let _ = is_over.send(())
+        let _ = is_over.send(())?
         http.empty(204)
       }),
     ]
     let server = scope.spawn(fn() {
       let mut notes: List[String] = []
-      handle http.serve(address, routes) {
+      handle http.serve(address, routes)? {
         Notes.note(text) => {
           notes = [text, ..notes]
           StandardError.print_line("- ${text}")
@@ -182,7 +182,7 @@ fn main() {
     let _ = is_over.receive()
     Async.sleep(Duration.millis(50))
     server.cancel()
-  })
+  })?
 }
 "#;
 
@@ -200,18 +200,18 @@ fn deep(count: i64) -> i64 { 1 + deep(count + 1) }
 fn halves(count: i32) -> i32 { 100 / count }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")
+  let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
   let mut left = 10
   handle http.serve(address, [
-    route.get("/take/:count", fn(request) http.json(200, Stock.take(request.part("count")))),
+    route.get("/take/:count", fn(request) http.json(200, Stock.take(request.part("count")?))),
     route.get("/deep", fn(_) {
       defer StandardError.print_line("never written")
       http.json(200, deep(0))
     }),
-  ]) {
+  ])? {
     Stock.take(count) => {
       left -= count
       resume(halves(left))

@@ -912,7 +912,7 @@ fn a_condition_with_another_type_says_to_write_a_comparison() {
 // [EFF-19]
 #[test]
 fn try_with_nothing_that_fails_says_to_remove_it() {
-    let program = "fn f() -> Result[i32, String] { try 1 }";
+    let program = "fn f() -> Result[i32, String] { attempt { 1 } }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
@@ -925,7 +925,7 @@ fn try_with_nothing_that_fails_says_to_remove_it() {
 // [EFF-30]
 #[test]
 fn try_where_nothing_can_fail_says_to_remove_it() {
-    let program = "fn f() -> Unit { let _ = try 1; () }";
+    let program = "fn f() -> Unit { let _ = attempt { 1 }; () }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(

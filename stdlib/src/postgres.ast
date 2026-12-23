@@ -69,7 +69,7 @@ pub fn connect[T, E](
   url: String,
   body: fn() -> T does (Database, E),
 ) -> T does Postgres, Fail[DatabaseError], E {
-  connect_with(options(url), body)
+  connect_with(options(url), body)?
 }
 
 /// `connect` with options.
@@ -77,12 +77,12 @@ pub fn connect_with[T, E](
   options: Options,
   body: fn() -> T does (Database, E),
 ) -> T does Postgres, Fail[DatabaseError], E {
-  let pool = Postgres.open(options)
+  let pool = Postgres.open(options)?
   defer Postgres.close(pool)
   handle body() {
-    Database.run(within, query) => resume(try Postgres.run(pool, within, query))
-    Database.begin(within, isolation) => resume(try Postgres.begin(pool, within, isolation))
-    Database.commit(transaction) => resume(try Postgres.commit(transaction))
+    Database.run(within, query) => resume(Postgres.run(pool, within, query))
+    Database.begin(within, isolation) => resume(Postgres.begin(pool, within, isolation))
+    Database.commit(transaction) => resume(Postgres.commit(transaction))
     Database.finish(transaction) => resume(Postgres.finish(transaction))
   }
 }

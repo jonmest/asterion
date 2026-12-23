@@ -5,10 +5,10 @@ import std/http with HttpParts, Refusal, Request, Response
 import std/http/socket with Message, Socket, SocketError
 
 fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
-  while let Some(message) = chat.next() {
+  while let Some(message) = chat.next()? {
     match message {
-      Text(text) => chat.send_text(text.to_upper())
-      Bytes(_) => chat.send(message)
+      Text(text) => chat.send_text(text.to_upper())?
+      Bytes(_) => chat.send(message)?
     }
   }
 }
@@ -22,7 +22,7 @@ test "messages of every length come and go" {
     Text("ö".repeat(100)),
   ]
 
-  let sent = async.simulate { try socket.tried(given, echo) }
+  let sent = async.simulate { socket.tried(given, echo) }
   assert(sent == Ok([
     Text("TEA"),
     Bytes([1, 2]),
@@ -32,16 +32,16 @@ test "messages of every length come and go" {
 }
 
 test "a message that is too large ends the socket" {
-  let sent = async.simulate { try socket.tried([Text("a".repeat(1048577))], echo) }
+  let sent = async.simulate { socket.tried([Text("a".repeat(1048577))], echo) }
   assert(sent == Err(SocketError.TooLarge { most: 1048576 }))
 }
 
 fn asking(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
-  socket.accept(request, socket.settings(), echo)
+  socket.accept(request, socket.settings(), echo)?
 }
 
 fn status(request: Request) -> Option[u16] {
-  let answered = async.simulate { http.without_server { try asking(request) } }
+  let answered = async.simulate { http.without_server { asking(request) } }
   answered
     .map_err(fn(refusal) refusal.status)
     .map(fn(_) ())

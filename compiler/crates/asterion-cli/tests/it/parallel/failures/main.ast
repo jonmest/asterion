@@ -17,7 +17,7 @@ fn work(seed: i32) -> i32 {
 fn main() -> Unit does (Console, Async) {
   let mut round = 0
   while round < 20 {
-    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+    let outcome: Result[Unit, String] = async.scope(fn(s) {
       let mut n = 0
       while n < 8 {
         let me = n

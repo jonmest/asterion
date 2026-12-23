@@ -78,7 +78,7 @@ impl Encode for Url { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for Url {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value), fn(text) parse(text))
+    json.checked(String.decode(value)?, fn(text) parse(text)?)?
   }
 
   fn shape() -> Shape { FormedText }
@@ -139,7 +139,7 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
     None => (before, "")
   }
 
-  let (host, port) = place(server)
+  let (host, port) = place(server)?
   Url {
     scheme: scheme.to_lower(),
     host,
@@ -162,7 +162,7 @@ fn place(server: String) -> (String, Option[u16]) does Fail[UrlError] {
   if host.is_empty() { Fail.raise(NoHost) }
   if port.is_empty() { return (host.to_lower(), None) }
 
-  match try u16.parse(port) {
+  match u16.parse(port) {
     Ok(port) => (host.to_lower(), Some(port))
     Err(_) => Fail.raise(BadPort)
   }
@@ -190,12 +190,12 @@ fn steps(path: String) -> Array[String] {
 /// path next to that of the page, or only `?` and a query or `#` and a fragment.
 pub fn join(url: Url, to: String) -> Url does Fail[UrlError] {
   let start = to.split("/")[0].split("?")[0].split("#")[0]
-  if start.contains(":") { return parse(to) }
+  if start.contains(":") { return parse(to)? }
 
   let port = url.port.map(fn(port) ":${port}").unwrap_or("")
   let server = "${url.scheme}://${url.host}${port}"
-  if to.starts_with("//") { return parse("${url.scheme}:${to}") }
-  if to.starts_with("/") { return parse("${server}${to}") }
+  if to.starts_with("//") { return parse("${url.scheme}:${to}")? }
+  if to.starts_with("/") { return parse("${server}${to}")? }
 
   if to.is_empty() || to.starts_with("#") {
     let fragment = to.strip_prefix("#").map(http.decode_segment)
@@ -208,12 +208,12 @@ pub fn join(url: Url, to: String) -> Url does Fail[UrlError] {
     url.path.take(url.path.len().max(1) - 1).push("")
   }
 
-  parse("${server}${written(folder)}${to}")
+  parse("${server}${written(folder)}${to}")?
 }
 
 /// The URL with more steps at the end of its path, each escaped. Fails as `path` does.
 pub fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError] {
-  let _ = path(steps)
+  let _ = path(steps)?
   let before = if url.path.last() == Some("") {
     url.path.take(url.path.len() - 1)
   } else {

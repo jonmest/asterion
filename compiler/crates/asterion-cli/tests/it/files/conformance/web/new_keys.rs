@@ -15,11 +15,11 @@ import std/http/route
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))
+  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, http.settings().with_keys(keys), [route.all(fn(request: Request) http.response(200, request.url))])
+  http.serve_with(address, http.settings().with_keys(keys), [route.all(fn(request: Request) http.response(200, request.url))])?
 }
 "#;
 
@@ -127,11 +127,11 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
   let tls = Tls { keys, clients: Optional("KEYS/roots.pem") }
   let settings = { http.settings() with tls: Some(tls) }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])
+  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])?
 }
 "#;
 

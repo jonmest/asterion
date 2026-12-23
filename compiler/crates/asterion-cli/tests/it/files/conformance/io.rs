@@ -7,30 +7,30 @@ use super::same;
 const FILES: &str = r#"import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  Files.create_folder("data/sub")
-  files.save_text("data/a.txt", "one\r\ntwo\nthree")
-  let file = Files.open("data/a.txt", Read)
+  Files.create_folder("data/sub")?
+  files.save_text("data/a.txt", "one\r\ntwo\nthree")?
+  let file = Files.open("data/a.txt", Read)?
   defer Files.close(file)
-  print_line(Files.read_line(file).debug())
-  print_line(Files.read(file, 2).debug())
-  print_line(Files.read_line(file).debug())
-  print_line(Files.read_line(file).debug())
-  print_line(Files.read_line(file).debug())
-  print_line(Files.list("data").debug())
-  let info = Files.info("data/a.txt")
+  print_line(Files.read_line(file)?.debug())
+  print_line(Files.read(file, 2)?.debug())
+  print_line(Files.read_line(file)?.debug())
+  print_line(Files.read_line(file)?.debug())
+  print_line(Files.read_line(file)?.debug())
+  print_line(Files.list("data")?.debug())
+  let info = Files.info("data/a.txt")?
   print_line("${info.size} ${info.kind == Folder} ${files.number(file)}")
-  print_line((try Files.open("data/missing", Read)).map(fn(f) files.number(f)).debug())
-  print_line((try Files.open("data", Read)).map(fn(f) files.number(f)).debug())
-  print_line((try Files.open("data/a.txt", CreateNew)).map(fn(f) files.number(f)).debug())
-  print_line((try Files.remove("data/sub")).debug())
-  print_line((try Files.remove("data/sub")).debug())
-  print_line((try Files.list("data/a.txt")).debug())
-  let out = Files.open("data/b.txt", Append)
-  Files.write(out, [104, 105])
-  print_line((try Files.read(out, 1)).debug())
+  print_line(Files.open("data/missing", Read).map(fn(f) files.number(f)).debug())
+  print_line(Files.open("data", Read).map(fn(f) files.number(f)).debug())
+  print_line(Files.open("data/a.txt", CreateNew).map(fn(f) files.number(f)).debug())
+  print_line(Files.remove("data/sub").debug())
+  print_line(Files.remove("data/sub").debug())
+  print_line(Files.list("data/a.txt").debug())
+  let out = Files.open("data/b.txt", Append)?
+  Files.write(out, [104, 105])?
+  print_line(Files.read(out, 1).debug())
   Files.close(out)
-  Files.move("data/b.txt", "data/c.txt")
-  print_line(files.read_text("data/c.txt"))
+  Files.move("data/b.txt", "data/c.txt")?
+  print_line(files.read_text("data/c.txt")?)
 }
 "#;
 
@@ -41,10 +41,10 @@ import std/clock with Duration
 import std/net with Net, NetError
 
 fn echo_lines(listener: net.Listener) -> Unit does Net, Fail[NetError] {
-  let connection = Net.accept(listener)
+  let connection = Net.accept(listener)?
   defer Net.close(connection)
-  while let Some(line) = net.read_line(connection) {
-    net.write_text(connection, "echo ${line}\n")
+  while let Some(line) = net.read_line(connection)? {
+    net.write_text(connection, "echo ${line}\n")?
   }
 }
 
@@ -57,25 +57,25 @@ fn problem[T](result: Result[T, NetError]) -> String {
 
 fn main() -> Unit does Net, Async, Console, Fail[NetError] {
   async.scope(fn(scope) {
-    let listener = Net.listen("127.0.0.1:0")
+    let listener = Net.listen("127.0.0.1:0")?
     defer Net.stop(listener)
-    let server = async.spawn(scope, fn() echo_lines(listener))
+    let server = async.spawn(scope, fn() echo_lines(listener)?)
     net.connected(net.address(listener), fn(connection) {
-      net.write_text(connection, "one\ntwo\n")
-      print_line(net.read_line(connection).debug())
-      print_line(net.read_line(connection).debug())
-    })
+      net.write_text(connection, "one\ntwo\n")?
+      print_line(net.read_line(connection)?.debug())
+      print_line(net.read_line(connection)?.debug())
+    })?
     async.wait(server)
-  })
-  print_line(problem(try Net.connect("127.0.0.1:1")))
-  print_line(problem(try Net.connect("no port")))
-  print_line(problem(try Net.listen("[::1:80")))
-  let first = Net.listen("127.0.0.1:0")
-  print_line(problem(try Net.listen(net.address(first))))
+  })?
+  print_line(problem(Net.connect("127.0.0.1:1")))
+  print_line(problem(Net.connect("no port")))
+  print_line(problem(Net.listen("[::1:80")))
+  let first = Net.listen("127.0.0.1:0")?
+  print_line(problem(Net.listen(net.address(first))))
   let accepted = async.timeout(Duration.millis(50), fn() {
     defer print_line("the wait ended")
-    Net.accept(first)
-  })
+    Net.accept(first)?
+  })?
   print_line(accepted.is_none().debug())
   Net.stop(first)
 }

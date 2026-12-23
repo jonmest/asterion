@@ -73,9 +73,9 @@ fn open_stream(
   stream: Wanted[Event],
 ) -> Open does Runs, Async {
   scope.start {
-    let _ = try async.scope(fn(inner) {
+    let _ = async.scope(fn(inner) {
       let stop: Channel[Unit] = inner.channel(1)
-      let _ = try handles.send(stop)
+      let _ = handles.send(stop)
       inner.start {
         follow({ stream with request: identified(stream.request) }, Browser.post)
       }

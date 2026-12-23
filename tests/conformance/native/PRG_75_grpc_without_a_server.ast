@@ -20,8 +20,8 @@ fn taken_of_many() -> (Array[Option[i32]], i32) does Async, Fail[Status] {
   let mut made = 0
   let taken = handle {
     with scope = async.scope
-    let numbers = grpc.stream(scope, fn(out) { while true { out.send(Counter.count()) } })
-    let taken = [1, 2, 3].map(fn(_) numbers.next())
+    let numbers = grpc.stream(scope, fn(out) { while true { out.send(Counter.count())? } })
+    let taken = [1, 2, 3].map(fn(_) numbers.next()?)?
     numbers.close()
     taken
   } {
@@ -36,12 +36,12 @@ fn taken_of_many() -> (Array[Option[i32]], i32) does Async, Fail[Status] {
 
 test "a stream gives its messages in order, and then its end" {
   let outcome: Result[Array[i32], Status] = async.simulate(
-    fn() try {
+    fn() attempt {
       with scope = async.scope
       let numbers = grpc.stream_of(scope, [1, 2, 3])
-      assert(numbers.next() == Some(1))
-      let rest = numbers.all()
-      assert(numbers.next() == None)
+      assert(numbers.next()? == Some(1))
+      let rest = numbers.all()?
+      assert(numbers.next()? == None)
       rest
     },
   )
@@ -50,7 +50,7 @@ test "a stream gives its messages in order, and then its end" {
 }
 
 test "a sender does not run far ahead of its reader, and stops when it leaves" {
-  let outcome: Result[(Array[Option[i32]], i32), Status] = async.simulate(fn() try taken_of_many())
+  let outcome: Result[(Array[Option[i32]], i32), Status] = async.simulate(fn() taken_of_many())
   let Ok((taken, made)) = outcome else { panic("the stream failed") }
   assert(taken == [Some(1), Some(2), Some(3)])
   assert(made < 10)
@@ -60,11 +60,11 @@ test "a stream ends with the failure of its sender" {
   let (first, second): (Option[i32], Result[Option[i32], Status]) = async.simulate(fn() {
     with scope = async.scope
     let numbers = grpc.stream(scope, fn(out) {
-      out.send(1)
+      out.send(1)?
       Fail.raise(grpc.status(DataLoss, "the rest is gone"))
     })
-    let first: Result[Option[i32], Status] = try numbers.next()
-    (first.unwrap_or(None), try numbers.next())
+    let first: Result[Option[i32], Status] = numbers.next()
+    (first.unwrap_or(None), numbers.next())
   })
 
   assert(first == Some(1))
@@ -73,9 +73,9 @@ test "a stream ends with the failure of its sender" {
 
 test "all has a limit" {
   let outcome: Result[Array[i32], Status] = async.simulate(
-    fn() try {
+    fn() attempt {
       with scope = async.scope
-      grpc.stream_of(scope, [1, 2, 3]).all(most: 2)
+      grpc.stream_of(scope, [1, 2, 3]).all(most: 2)?
     },
   )
   let Err(status) = outcome else { panic("three messages are more than two") }
@@ -107,8 +107,8 @@ fn no_server(
 ) -> (Option[grpc.Outgoing], Result[Unit, Status]) {
   let mut last: Option[grpc.Outgoing] = None
   let result = async.simulate(
-    fn() try {
-      handle body(target) {
+    fn() attempt {
+      handle body(target)? {
         Grpc.listen(_, _) => resume(Err(grpc.status(Unavailable, "no network")))
         Grpc.next(_) => resume(Err(grpc.status(Unavailable, "no network")))
         Grpc.stop(_) => resume(())
@@ -132,7 +132,7 @@ test "a call begins with what its target says" {
 
   let (call, result) = no_server(target, fn(target) {
     with grpc.with_headers([header("x-trace", "7")])
-    let _: RetryInfo = grpc.ask(target, "/shop.Orders/Place", RetryInfo.empty())
+    let _: RetryInfo = grpc.ask(target, "/shop.Orders/Place", RetryInfo.empty())?
   })
   assert(result == Err(grpc.status(Unavailable, "no network")))
 

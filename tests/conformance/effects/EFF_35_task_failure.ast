@@ -18,7 +18,7 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
 
 test "failure in body cancels running tasks and runs their defer before propagating" {
   let (result, events) = record(fn() {
-    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+    let outcome: Result[Unit, String] = async.scope(fn(s) {
       s.start(fn() {
         defer Log.write("t1-defer")
         Log.write("t1-start")
@@ -55,7 +55,7 @@ test "failure in body cancels running tasks and runs their defer before propagat
 
 test "failure in a task cancels waiting body and sibling tasks" {
   let (result, events) = record(fn() {
-    let outcome: Result[i32, String] = try async.scope(fn(s) {
+    let outcome: Result[i32, String] = async.scope(fn(s) {
       defer Log.write("body-defer")
 
       let worker = s.spawn(fn() {
@@ -84,7 +84,7 @@ test "failure in a task cancels waiting body and sibling tasks" {
 
 test "two tasks failing at the same simulated time keep the first failure" {
   let (result, events) = record(fn() {
-    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+    let outcome: Result[Unit, String] = async.scope(fn(s) {
       s.start(fn() {
         defer Log.write("first-defer")
         Async.sleep(Duration.millis(10))
@@ -106,8 +106,8 @@ test "two tasks failing at the same simulated time keep the first failure" {
 
 test "try around spawn does not catch a failure raised by the task" {
   let (result, events) = record(fn() {
-    let outer: Result[Unit, String] = try async.scope(fn(s) {
-      let inner: Result[Unit, String] = try {
+    let outer: Result[Unit, String] = async.scope(fn(s) {
+      let inner: Result[Unit, String] = attempt {
         s.start(fn() {
           Async.sleep(Duration.millis(5))
           Fail.raise("from-task")
@@ -127,7 +127,7 @@ test "try around spawn does not catch a failure raised by the task" {
 
 test "two tasks failing without waiting keep the first and skip the second" {
   let (result, events) = record(fn() {
-    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+    let outcome: Result[Unit, String] = async.scope(fn(s) {
       s.start(fn() {
         defer Log.write("first-defer")
         Fail.raise("first")
@@ -150,7 +150,7 @@ test "try inside a task keeps its failure from the other tasks" {
   let (pair, events) = record(fn() {
     async.scope(fn(s) {
       let a = s.spawn(fn() {
-        let r: Result[i32, String] = try {
+        let r: Result[i32, String] = attempt {
           Async.sleep(Duration.millis(5))
           Fail.raise("local error")
         }

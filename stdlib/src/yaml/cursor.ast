@@ -29,12 +29,12 @@ pub(pkg) fn deeper[T](
   if !Cursor.enter() {
     fail(line, 1, "the values are more than ${deepest()} deep")
   }
-  let value = body()
+  let value = body()?
   Cursor.leave()
   value
 }
 
-pub(pkg) fn fail[T](line: usize, column: usize, problem: String) -> T does Fail[DecodeError] {
+pub(pkg) fn fail(line: usize, column: usize, problem: String) -> Never does Fail[DecodeError] {
   Fail.raise(DecodeError {
     place: "line ${line}, column ${column}",
     at: [],

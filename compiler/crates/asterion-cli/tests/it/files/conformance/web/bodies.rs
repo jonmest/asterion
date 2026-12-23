@@ -54,8 +54,8 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 const CLIENT: &str = r#"import std/http with Http, HttpError
 
 fn shown(path: String) -> String does Http {
-  match try http.get("http://127.0.0.1:PORT${path}") {
-    Ok(response) => "read ${(try http.text(response)).unwrap_or("?")}"
+  match http.get("http://127.0.0.1:PORT${path}") {
+    Ok(response) => "read ${http.text(response).unwrap_or("?")}"
     Err(error) => match error.problem {
       NoAnswer(_) => "NoAnswer"
       problem => problem.debug()

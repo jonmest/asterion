@@ -21,7 +21,7 @@ fn set_back[T](body: fn() -> T does (Async, Clock, Random)) -> T {
   }
 }
 
-fn failing[T]() -> T does Fail[String] { Fail.raise("down") }
+fn failing() -> Never does Fail[String] { Fail.raise("down") }
 
 test "a retry ends at its limit, also if the clock is set back" {
   let mut tries = 0
@@ -32,7 +32,7 @@ test "a retry ends at its limit, also if the clock is set back" {
       grow: 1.0,
       limit: Duration.seconds(10),
     }
-    try resilience.retry(policy, fn(_) Again) {
+    resilience.retry(policy, fn(_) Again) {
       tries += 1
       failing()
     }

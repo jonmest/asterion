@@ -105,28 +105,28 @@ pub fn open(bytes: Array[u8]) -> Archive[()] does Fail[ZipError] {
   open_parts(bytes.len().to_u64(), fn(from, count) {
     let start = from.try_to_usize().unwrap_or(bytes.len())
     bytes.slice(start, start + count)
-  })
+  })?
 }
 
 /// Opens a zip file on the disk. Only its list is read now, and each file when it is asked for.
 pub fn open_file(
   path: String,
 ) -> Archive[(Files, Fail[FileError])] does Files, Fail[FileError], Fail[ZipError] {
-  let size = Files.info(path).size
+  let size = Files.info(path)?.size
   open_parts(size, fn(from, count) {
     Files.opened(path, Read, fn(file) {
-      Files.seek(file, from)
+      Files.seek(file, from)?
       let mut parts: List[Array[u8]] = []
       let mut left = count
       while left > 0 {
-        let part = Files.read(file, left)
+        let part = Files.read(file, left)?
         if part.is_empty() { break }
         left -= part.len()
         parts = [part, ..parts]
       }
       parts.reverse().to_array().flatten()
-    })
-  })
+    })?
+  })?
 }
 
 /// Opens a zip file of `size` bytes that is somewhere else. `read_at` gives as many bytes of it as
@@ -148,7 +148,7 @@ pub fn open_parts[E](
     }
   }
 
-  let end = end.or_fail(NotZip("its end is missing"))
+  let end = end.ok_or(NotZip("its end is missing"))?
   let mut count = number(last, end + 10, 2)
   let mut list_size = number(last, end + 12, 4)
   let mut start = number(last, end + 16, 4)
@@ -181,7 +181,7 @@ pub fn open_parts[E](
   }
 
   let list = read_at(start, list_size.try_to_usize().unwrap_or(0))
-  Archive { places: places(list, count), size, read_at }
+  Archive { places: places(list, count)?, size, read_at }
 }
 
 fn smaller(left: u64, right: u64) -> u64 {
@@ -265,7 +265,7 @@ fn time_of(date: u64, time: u64) -> Option[Time] {
   let two = fn(value: u64) "${value}".pad_start(2, '0')
   let day = "${1980 + date / 512}-${two(date / 32 % 16)}-${two(date % 32)}"
   let text = "${day}T${two(time / 2048)}:${two(time / 32 % 64)}:${two(time % 32 * 2)}Z"
-  (try Time.parse(text)).ok()
+  Time.parse(text).ok()
 }
 
 /// A name in UTF-8, or in the letters of old programs.
@@ -310,7 +310,7 @@ pub fn read[E](
   most: usize = 16777216,
 ) -> Array[u8] does Fail[ZipError], E {
   let mut parts: List[Array[u8]] = []
-  read_parts(archive, name, fn(part) { parts = [part, ..parts] }, most:)
+  read_parts(archive, name, fn(part) { parts = [part, ..parts] }, most:)?
   parts.reverse().to_array().flatten()
 }
 
@@ -322,7 +322,7 @@ pub fn read_parts[E](
   out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
   most: usize = 1073741824,
 ) -> Unit does Fail[ZipError], E {
-  let place = archive.places.get(name).or_fail(NotThere(name))
+  let place = archive.places.get(name).ok_or(NotThere(name))?
   if place.entry.size > most.to_u64() { Fail.raise(TooLarge { most }) }
 
   if place.is_hidden {
@@ -339,21 +339,23 @@ pub fn read_parts[E](
       damaged("it has more bytes than the list says")
     }
     crc = compress.crc32(part, before: crc)
-    out(part)
+    out(part)?
   }
 
-  let done: Result[Unit, CompressError] = try match place.method {
-    0 => packed_parts(archive, place, take)
-    8 => {
-      with write = compress.unpack_parts(Deflate, take, most:)
-      packed_parts(archive, place, write)
+  let done: Result[Unit, CompressError] = attempt {
+    match place.method {
+      0 => packed_parts(archive, place, take)?
+      8 => {
+        with write = compress.unpack_parts(Deflate, take, most:)?
+        packed_parts(archive, place, write)?
+      }
+      93 => {
+        with write = compress.unpack_parts(Zstd, take, most:)?
+        packed_parts(archive, place, write)?
+      }
+      method => Fail.raise(Unknown { name, reason: "the form ${method} is not known" })
     }
-    93 => {
-      with write = compress.unpack_parts(Zstd, take, most:)
-      packed_parts(archive, place, write)
-    }
-    method => Fail.raise(Unknown { name, reason: "the form ${method} is not known" })
-  }
+  }?
   if let Err(error) = done { damaged("${error}") }
 
   if size != place.entry.size {
@@ -386,7 +388,7 @@ fn packed_parts[E](
 
   while left > 0 {
     let count = smaller(left, 65536)
-    out((archive.read_at)(start, count.try_to_usize().unwrap_or(0)))
+    out((archive.read_at)(start, count.try_to_usize().unwrap_or(0)))?
     start += count
     left -= count
   }
@@ -409,7 +411,7 @@ pub fn extract[E](
   }
 
   let mut left = most
-  Files.create_folder(folder)
+  Files.create_folder(folder)?
 
   for place in archive.places.values() {
     let name = place.entry.name
@@ -418,27 +420,27 @@ pub fn extract[E](
     }
 
     // A link that is in the folder already could lead out of it.
-    let path = Files.inside(folder, name).or_fail(BadName(name))
+    let path = Files.inside(folder, name)?.ok_or(BadName(name))?
     if name.ends_with("/") {
-      Files.create_folder(path)
+      Files.create_folder(path)?
     } else {
       if name.contains("/") {
         let segments = path.split("/")
-        Files.create_folder(segments.take(segments.len() - 1).join("/"))
+        Files.create_folder(segments.take(segments.len() - 1).join("/"))?
       }
 
       if place.entry.size > left.to_u64() { Fail.raise(TooLarge { most }) }
 
-      with file = Files.opened(path, Write)
+      with file = Files.opened(path, Write)?
       read_parts(
         whole,
         name,
         fn(part) {
           left -= part.len()
-          Files.write(file, part)
+          Files.write(file, part)?
         },
         most: left,
-      )
+      )?
     }
   }
 }
@@ -447,8 +449,8 @@ pub fn extract[E](
 pub fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError] {
   let mut parts: List[Array[u8]] = []
   {
-    with add = pack_parts(fn(part) { parts = [part, ..parts] })
-    for (name, bytes) in files { add(name, fn(write) write(bytes)) }
+    with add = pack_parts(fn(part) { parts = [part, ..parts] })?
+    for (name, bytes) in files { add(name, fn(write) write(bytes)?)? }
   }
   parts.reverse().to_array().flatten()
 }
@@ -472,7 +474,7 @@ pub fn pack_parts[T, E](
 
   let give = fn(part: Array[u8]) {
     at += part.len().to_u64()
-    out(part)
+    out(part)?
   }
 
   let result = body(fn(name, content) {
@@ -497,7 +499,7 @@ pub fn pack_parts[T, E](
       name_length,
       numbers(0, 2),
     ]
-    give(head.flatten().concat(named))
+    give(head.flatten().concat(named))?
 
     let begin = at
     {
@@ -505,8 +507,8 @@ pub fn pack_parts[T, E](
       content(fn(part) {
         size += part.len().to_u64()
         crc = compress.crc32(part, before: crc)
-        write(part)
-      })
+        write(part)?
+      })?
     }
 
     let packed = at - begin
@@ -514,7 +516,7 @@ pub fn pack_parts[T, E](
     let width: usize = if is_large { 8 } else { 4 }
     let sizes = numbers(packed, width).concat(numbers(size, width))
     let check = numbers(crc.to_u64(), 4)
-    give([numbers(134695760, 4), check, sizes].flatten())
+    give([numbers(134695760, 4), check, sizes].flatten())?
 
     // What does not fit into four bytes comes in a part of its own.
     let is_large = is_large || !fits(start)
@@ -550,11 +552,11 @@ pub fn pack_parts[T, E](
     ]
 
     list = [first.concat(second).flatten(), ..list]
-  })
+  })?
 
   let start = at
-  for line in list.reverse() { give(line) }
-  give(end_of(list.len().to_u64(), at - start, start))
+  for line in list.reverse() { give(line)? }
+  give(end_of(list.len().to_u64(), at - start, start))?
   result
 }
 

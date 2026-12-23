@@ -240,12 +240,12 @@ pub fn checked_about(about: About) -> About does Fail[ObjectError] {
 /// The same for what a link is for.
 pub fn checked_purpose(purpose: Purpose) -> Purpose does Fail[ObjectError] {
   match purpose {
-    Download { key, .. } => { let _ = checked(key) }
+    Download { key, .. } => { let _ = checked(key)? }
     UploadWhole { key, about, .. } => {
-      let _ = checked(key)
-      let _ = checked_about(about)
+      let _ = checked(key)?
+      let _ = checked_about(about)?
     }
-    UploadPart { upload, .. } => { let _ = checked(upload.key) }
+    UploadPart { upload, .. } => { let _ = checked(upload.key)? }
   }
   purpose
 }
@@ -257,7 +257,7 @@ pub fn put(
   about: About,
   only: Condition = Always,
 ) -> Unit does Objects, Fail[ObjectError] {
-  Objects.put(checked(key), bytes, checked_about(about), only)
+  Objects.put(checked(key)?, bytes, checked_about(about)?, only)?
 }
 
 /// Writes an object whose bytes come in parts, which can be larger than the memory. `body` gets a
@@ -275,8 +275,8 @@ pub fn put_parts[T, E](
     E,
   ),
 ) -> T does Objects, Fail[ObjectError], E {
-  let key = checked(key)
-  let about = checked_about(about)
+  let key = checked(key)?
+  let about = checked_about(about)?
   let least = if part < 5242880 { 5242880 } else { part }
   let mut waiting: List[Array[u8]] = []
   let mut size: usize = 0
@@ -295,24 +295,24 @@ pub fn put_parts[T, E](
   let send = fn() {
     let begun = match upload {
       Some(begun) => begun
-      None => Objects.begin(key, about)
+      None => Objects.begin(key, about)?
     }
     upload = Some(begun)
-    parts = [Objects.add(begun, parts.len() + 1, whole()), ..parts]
+    parts = [Objects.add(begun, parts.len() + 1, whole())?, ..parts]
   }
 
   let result = body(fn(bytes) {
     waiting = [bytes, ..waiting]
     size += bytes.len()
-    if size >= least * (1 + parts.len() / 1000) { send() }
-  })
+    if size >= least * (1 + parts.len() / 1000) { send()? }
+  })?
 
   match upload {
     // What fits into one part is written at once.
-    None => Objects.put(key, whole(), about, only)
+    None => Objects.put(key, whole(), about, only)?
     Some(begun) => {
-      if size > 0 { send() }
-      Objects.finish(begun, parts.reverse().to_array(), only)
+      if size > 0 { send()? }
+      Objects.finish(begun, parts.reverse().to_array(), only)?
     }
   }
 
@@ -323,7 +323,7 @@ pub fn put_parts[T, E](
 /// Removes what there is of an object in parts, also in a task that is stopped.
 fn give_up(upload: Option[Upload]) -> Unit does Objects {
   if let Some(begun) = upload {
-    let _ = try Objects.cancel(begun)
+    let _ = Objects.cancel(begun)
   }
 }
 
@@ -334,12 +334,12 @@ pub fn put_file(
   about: About,
   only: Condition = Always,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  with file = Files.opened(path, Read)
-  with write = put_parts(key, about, only:)
-  let mut bytes = Files.read(file, 1048576)
+  with file = Files.opened(path, Read)?
+  with write = put_parts(key, about, only:)?
+  let mut bytes = Files.read(file, 1048576)?
   while !bytes.is_empty() {
-    write(bytes)
-    bytes = Files.read(file, 1048576)
+    write(bytes)?
+    bytes = Files.read(file, 1048576)?
   }
 }
 
@@ -347,7 +347,7 @@ pub fn put_file(
 /// `Damaged` if its bytes do not fit its digest.
 pub fn get(key: String, most: usize = 104857600) -> Object does Objects, Fail[ObjectError] {
   let mut parts: List[Array[u8]] = []
-  let info = read_parts(key, Some(most), fn(bytes) { parts = [bytes, ..parts] })
+  let info = read_parts(key, Some(most), fn(bytes) { parts = [bytes, ..parts] })?
   Object { info, bytes: parts.reverse().to_array().flatten() }
 }
 
@@ -358,7 +358,7 @@ pub fn get_parts[E](
   key: String,
   out: fn(Array[u8]) -> Unit does (Objects, Fail[ObjectError], E),
 ) -> Unit does Objects, Fail[ObjectError], E {
-  let _ = read_parts(key, None, out)
+  let _ = read_parts(key, None, out)?
 }
 
 fn read_parts[E](
@@ -366,8 +366,8 @@ fn read_parts[E](
   most: Option[usize],
   out: fn(Array[u8]) -> Unit does (Objects, Fail[ObjectError], E),
 ) -> Info does Objects, Fail[ObjectError], E {
-  let key = checked(key)
-  let first = Objects.read(key, 0, 4194304, None)
+  let key = checked(key)?
+  let first = Objects.read(key, 0, 4194304, None)?
   let info = first.info
 
   if let Some(most) = most {
@@ -381,9 +381,9 @@ fn read_parts[E](
   while !bytes.is_empty() {
     if info.sha256.is_some() { digest = digest.add(bytes) }
     at += bytes.len().to_u64()
-    out(bytes)
+    out(bytes)?
     bytes = if at < info.size {
-      Objects.read(key, at, 4194304, Some(info.version)).bytes
+      Objects.read(key, at, 4194304, Some(info.version))?.bytes
     } else {
       []
     }
@@ -402,23 +402,23 @@ pub fn get_file(
   key: String,
   path: String,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  Files.save(path, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)))
+  Files.save(path, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)?)?)?
 }
 
 /// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.
 pub fn text(object: local Object) -> String does Fail[ObjectError] {
   String.from_bytes(object.bytes)
-    .or_fail(Invalid("the object `${object.info.key}` is not text in UTF-8"))
+    .ok_or(Invalid("the object `${object.info.key}` is not text in UTF-8"))?
 }
 
 /// What is known about an object, without its bytes.
 pub fn info(key: String) -> Info does Objects, Fail[ObjectError] {
-  Objects.info(checked(key))
+  Objects.info(checked(key)?)?
 }
 
 /// The same, or `None` if there is none with this key.
 pub fn find(key: String) -> Option[Info] does Objects, Fail[ObjectError] {
-  match try info(key) {
+  match info(key) {
     Ok(info) => Some(info)
     Err(NotFound(_)) => None
     Err(error) => Fail.raise(error)
@@ -427,7 +427,7 @@ pub fn find(key: String) -> Option[Info] does Objects, Fail[ObjectError] {
 
 /// Removes an object. Does nothing if there is none with this key.
 pub fn delete(key: String) -> Unit does Objects, Fail[ObjectError] {
-  Objects.delete(checked(key))
+  Objects.delete(checked(key)?)?
 }
 
 /// Copies an object inside the storage, with what is said about it unless there is something new to
@@ -438,10 +438,10 @@ pub fn copy(
   about: Option[About] = None,
 ) -> Unit does Objects, Fail[ObjectError] {
   let about = match about {
-    Some(about) => Some(checked_about(about))
+    Some(about) => Some(checked_about(about)?)
     None => None
   }
-  Objects.copy(checked(from), checked(to), about)
+  Objects.copy(checked(from)?, checked(to)?, about)?
 }
 
 /// A search for all objects whose keys start with `prefix`, such as `photos/`, with 1000 in a page.
@@ -458,7 +458,7 @@ pub fn page(search: Search) -> Page does Objects, Fail[ObjectError] {
   } else {
     search.limit
   }
-  Objects.list({ search with limit: limit })
+  Objects.list({ search with limit: limit })?
 }
 
 /// Calls `visit` with each object, with one page in memory at a time.
@@ -468,8 +468,8 @@ pub fn each[E](
 ) -> Unit does Objects, Fail[ObjectError], E {
   let mut next = Some(search)
   while let Some(search) = next {
-    let found = page(search)
-    for item in found.items { visit(item) }
+    let found = page(search)?
+    for item in found.items { visit(item)? }
     next = found.next
   }
 }
@@ -481,7 +481,7 @@ pub fn download_link(
   lasting: Duration,
   save_as: Option[String] = None,
 ) -> String does Objects, Fail[ObjectError] {
-  Objects.link(Download { key: checked(key), save_as }, checked_time(lasting)).url
+  Objects.link(Download { key: checked(key)?, save_as }, checked_time(lasting)?)?.url
 }
 
 /// A request with which anyone can write this one object, for as long as `lasting` says, at most 7
@@ -493,8 +493,8 @@ pub fn upload_link(
   only: Condition = Always,
   size: Option[u64] = None,
 ) -> Link does Objects, Fail[ObjectError] {
-  let purpose = UploadWhole { key: checked(key), about: checked_about(about), only, size }
-  Objects.link(purpose, checked_time(lasting))
+  let purpose = UploadWhole { key: checked(key)?, about: checked_about(about)?, only, size }
+  Objects.link(purpose, checked_time(lasting)?)?
 }
 
 /// A request with which anyone can write the part `number` of an object that `Objects.begin` began.
@@ -505,7 +505,7 @@ pub fn part_link(
   lasting: Duration,
   size: Option[u64] = None,
 ) -> Link does Objects, Fail[ObjectError] {
-  Objects.link(UploadPart { upload, number, size }, checked_time(lasting))
+  Objects.link(UploadPart { upload, number, size }, checked_time(lasting)?)?
 }
 
 fn checked_time(lasting: Duration) -> Duration does Fail[ObjectError] {

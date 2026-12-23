@@ -453,12 +453,12 @@ fn find_or_fail(id: i32) -> String does Db, Fail[String] {
 
 test "try and Fail work inside and outside a waiting handler" {
   let (result, seen) = collect(fn() {
-    let inside_err: Result[String, String] = waiting_db(fn() try find_or_fail(-1))
-    let inside_ok: Result[String, String] = waiting_db(fn() try find_or_fail(2))
-    let outside_err: Result[String, String] = try waiting_db(fn() find_or_fail(-3))
-    let outside_ok: Result[String, String] = try waiting_db(fn() find_or_fail(4))
+    let inside_err: Result[String, String] = waiting_db(fn() find_or_fail(-1))
+    let inside_ok: Result[String, String] = waiting_db(fn() find_or_fail(2))
+    let outside_err: Result[String, String] = waiting_db(fn() find_or_fail(-3)?)
+    let outside_ok: Result[String, String] = waiting_db(fn() find_or_fail(4)?)
 
-    let clause_err: Result[String, String] = try {
+    let clause_err: Result[String, String] = attempt {
       handle find(5) {
         Db.load(id) => {
           Async.sleep(Duration.millis(11))
@@ -505,8 +505,8 @@ test "defer runs in order under a waiting handler on return, failure, and stop" 
   let mut steps: Array[String] = []
   let (result, seen) = collect(fn() {
     handle {
-      let ok: Result[String, String] = waiting_db(fn() try traced_db(false))
-      let err: Result[String, String] = waiting_db(fn() try traced_db(true))
+      let ok: Result[String, String] = waiting_db(fn() traced_db(false))
+      let err: Result[String, String] = waiting_db(fn() traced_db(true))
 
       let stopped = handle {
         defer Trace.note("stopped_defer")
@@ -747,7 +747,7 @@ test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-o
       MultiOp.fast(x) => resume(x * 2)
     }
 
-    let k = handle find_or_fail(-4) {
+    let k = handle find_or_fail(-4)? {
       Db.load(id) => {
         Async.sleep(Duration.millis(6))
         resume("r${id}")

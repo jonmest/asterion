@@ -1,7 +1,7 @@
 import std/json with Json
 
 fn problem(text: String) -> String {
-  match try Json.parse(text) {
+  match Json.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }
@@ -21,7 +21,7 @@ test "lists and objects are at most 128 deep" {
 test "the place of an error shows a name that is not a plain word in `[\"...\"]`" {
   let place = fn(text: String) {
     let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] =
-      try json.decode_text(text)
+      json.decode_text(text)
     match result {
       Ok(_) => "no problem"
       Err(error) => error.place
