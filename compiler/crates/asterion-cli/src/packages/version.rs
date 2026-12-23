@@ -6,7 +6,7 @@ use std::fmt::{self, Display, Formatter};
 use asterion_compile::Number;
 
 /// The version of a package.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Version {
     numbers: Numbers,
     /// The parts of the tag of a version that is not finished, such as `beta` and `1`.
@@ -23,11 +23,24 @@ pub(crate) struct Requirement {
 }
 
 /// The three numbers of a version.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Numbers {
     first: u64,
     second: u64,
     third: u64,
+}
+
+/// The version of this `asterion`.
+pub(crate) fn of_asterion() -> Version {
+    // Cargo accepts no version that this does not read, and a test looks at the one that we have.
+    Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_default()
+}
+
+/// Whether this `asterion` is one of the versions. One with a tag is as good as its three numbers,
+/// so that people can try their packages with it (PKG-33).
+pub(crate) fn is_this(asterion: &Requirement) -> bool {
+    let this = of_asterion();
+    asterion.allows(&this) || asterion.allows(&this.finished())
 }
 
 impl Version {
@@ -262,10 +275,20 @@ impl Display for Version {
 mod tests {
     use asterion_compile::Number;
 
-    use super::{Requirement, Version};
+    use super::{Requirement, Version, is_this, of_asterion};
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap()
+    }
+
+    // [PKG-33]
+    #[test]
+    fn this_asterion_fits_what_it_writes_for_a_new_package() {
+        let this = of_asterion();
+        assert_eq!(this.to_string(), env!("CARGO_PKG_VERSION"));
+        let written = Requirement::parse(&this.finished().shortest()).unwrap();
+        assert!(is_this(&written));
+        assert!(!is_this(&Requirement::parse("999").unwrap()));
     }
 
     // [PKG-01]

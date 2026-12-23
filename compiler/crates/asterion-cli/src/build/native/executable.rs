@@ -123,22 +123,26 @@ pub(crate) fn to_run(
 
 /// Runs the chosen tests of the program at `path`. The runtime library counts the objects, and a test
 /// that leaves one alive fails. It also marks each object and keeps freed ones, so that a count
-/// that is one too low stops the test (`ASTERION_CHECK_OBJECTS=2`).
+/// that is one too low stops the test (`ASTERION_CHECK_OBJECTS=2`). `None` if no test is one that was
+/// asked for.
 pub(crate) fn test(
     path: &Path,
     machine: Machine,
     library: &Session,
     chosen: Chosen<'_>,
     err: &mut impl Write,
-) -> io::Result<ExitCode> {
+) -> io::Result<Option<ExitCode>> {
     let Some(prepared) = prepare(path, library, Wanted::Test(chosen), err)? else {
-        return Ok(ExitCode::FAILURE);
+        return Ok(Some(ExitCode::FAILURE));
     };
+    if !prepared.has_tests {
+        return Ok(None);
+    }
     if test::is_done(&prepared.program) {
-        return Ok(ExitCode::SUCCESS);
+        return Ok(Some(ExitCode::SUCCESS));
     }
     let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
-        return Ok(ExitCode::FAILURE);
+        return Ok(Some(ExitCode::FAILURE));
     };
     let points = &prepared.program.points;
     let coverage = chosen
@@ -156,7 +160,7 @@ pub(crate) fn test(
     if let Some(coverage) = coverage {
         coverage.show(folder_of(path), &mut text::output(), err)?;
     }
-    Ok(code)
+    Ok(Some(code))
 }
 
 /// The executable of the program at `path` for a debugger on this machine (PRG-76), or `None` after
@@ -172,10 +176,11 @@ pub(crate) fn for_debugger(
     let Some(mut prepared) = prepare(path, &Session::new(), wanted, err)? else {
         return Ok(None);
     };
-    prepared.program.tests.truncate(1);
-    if test.is_some() && prepared.program.tests.is_empty() {
+    if let Some(text) = test.filter(|_| !prepared.has_tests) {
+        Chosen::only(text).say_none(err)?;
         return Ok(None);
     }
+    prepared.program.tests.truncate(1);
     prepared.for_debugger(machine, err)
 }
 
@@ -191,6 +196,8 @@ enum Wanted<'arguments> {
 pub(crate) struct Prepared {
     pub(crate) compiled: Compiled,
     program: Program,
+    /// Whether it has a test that was asked for, which may not have to run again.
+    has_tests: bool,
     /// The files that belong to the standard library.
     standard: UnorderedSet<FileId>,
     /// The name of the file of its executable.
@@ -248,6 +255,10 @@ fn prepare(
         !matches!(wanted, Wanted::Test(_)) || !is_for_browser
     });
     let name = compiled.places.first().and_then(|place| place.name.clone());
+    let has_tests = match wanted {
+        Wanted::Test(chosen) => chosen.has_any(&program),
+        Wanted::Build | Wanted::Run => false,
+    };
     let program = match wanted {
         Wanted::Test(chosen) => chosen.tests_of(program, 0, err)?,
         Wanted::Build | Wanted::Run if program.main.is_none() => {
@@ -262,6 +273,7 @@ fn prepare(
         start: starts::needed(&program, library),
         compiled,
         program,
+        has_tests,
     }))
 }
 

@@ -8,7 +8,7 @@ use crate::commands::{self, Outcome};
 use crate::files::folder;
 
 /// Runs `text` in `folder`.
-fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
+pub(super) fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
     let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["run", "-"])
         .args(more)

@@ -116,11 +116,7 @@ pub fn to_terminal(
         writeln!(out, "  {} help: {message}", color.paint(BLUE, "="))?;
     }
     if let Some(rule) = report.rule() {
-        writeln!(
-            out,
-            "  {} see: asterion explain {rule}",
-            color.paint(BLUE, "=")
-        )?;
+        writeln!(out, "  {} see: asterion doc {rule}", color.paint(BLUE, "="))?;
     }
     Ok(())
 }

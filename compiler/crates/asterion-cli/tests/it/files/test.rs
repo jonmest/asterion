@@ -60,23 +60,23 @@ fn only_the_tests_with_a_text_in_their_module_or_name_run() {
     fs::write(folder.join("src/order.ast"), "test \"is empty\" {}\n").unwrap();
     let folder = folder.to_str().unwrap();
     for target in ["native", "browser"] {
-        let only = |text| {
+        let only = |text, code| {
             let command = ["test", folder, "--target", target, "--only", text];
             let output = program::asterion(&command);
-            assert_eq!(output.status.code(), Some(0), "{target}: {text}");
+            assert_eq!(output.status.code(), Some(code), "{target}: {text}");
             let results = String::from_utf8(output.stdout).unwrap();
             (results, String::from_utf8(output.stderr).unwrap())
         };
-        let (results, messages) = only("empty");
+        let (results, messages) = only("empty", 0);
         let expected = "ok cart: is empty\nok order: is empty\n2 of 2 tests passed\n";
         assert_eq!((results.as_str(), messages.as_str()), (expected, ""));
-        let (results, _) = only("cart: ");
+        let (results, _) = only("cart: ", 0);
         assert_eq!(
             results,
             "ok cart: is empty\nok cart: adds\n2 of 2 tests passed\n"
         );
-        let (results, messages) = only("order: adds");
-        assert_eq!(results, "0 of 0 tests passed\n");
+        let (results, messages) = only("order: adds", 1);
+        assert_eq!(results, "");
         assert_eq!(
             messages,
             "no test has `order: adds` in its module and name\n"

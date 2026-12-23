@@ -56,13 +56,9 @@ fn a_command_in_a_workspace_runs_for_each_of_its_packages() {
     assert_eq!(run(&folder.join("shop")).output, "here\n");
     let whole = run(&folder);
     assert_eq!(whole.code, Some(1));
-    assert!(
-        whole.errors.ends_with(
-            "this file describes a workspace, not a package: name one of its packages\n"
-        ),
-        "{}",
-        whole.errors
-    );
+    let expected = "error[PKG-04]: this file describes a workspace, not a package: name one of its \
+                    packages: `shop`, `tools/check`\n";
+    assert!(whole.errors.starts_with(expected), "{}", whole.errors);
 }
 
 // [PKG-04]
@@ -75,18 +71,29 @@ fn a_workspace_lists_folders_with_packages_and_nothing_else() {
         let errors = String::from_utf8(output.stderr).unwrap();
         errors.replace(&format!("{}/", folder.display()), "")
     };
-    assert_eq!(
-        problem("workspace_outside", "[\"../shop\"]"),
-        "asterion.toml: the package `../shop` has to be a folder inside the workspace, without `..`\n"
-    );
-    assert_eq!(
-        problem("workspace_twice", "[\"shop\", \"shop\"]"),
-        "asterion.toml: the package `shop` is in the list twice\n"
-    );
-    assert_eq!(
-        problem("workspace_no_package", "[\"tools\"]"),
-        "asterion.toml: the folder `tools` has no `asterion.toml` of a package\n"
-    );
+    for (name, list, expected) in [
+        (
+            "workspace_outside",
+            "[\"../shop\"]",
+            "the package `../shop` has to be a folder inside the workspace, without `..`",
+        ),
+        (
+            "workspace_twice",
+            "[\"shop\", \"shop\"]",
+            "the package `shop` is in the list twice",
+        ),
+        (
+            "workspace_no_package",
+            "[\"tools\"]",
+            "the folder `tools` has no `asterion.toml` of a package",
+        ),
+    ] {
+        let expected = format!("error[PKG-04]: {expected}\n --> asterion.toml:2:13\n");
+        let problem = problem(name, list);
+        assert!(problem.starts_with(&expected), "{problem}");
+    }
+    let mistyped = problem("workspace_mistyped", "[]\npackage = [\"shop\"]");
+    assert!(mistyped.contains("did you mean `packages`?"), "{mistyped}");
     assert!(problem("workspace_no_list", "\"shop\"").contains("`[workspace]` needs the folders"));
     let mixed = problem("workspace_mixed", "[\"shop\"]\n[package]\nname = \"all\"");
     assert!(mixed.contains("so `package` cannot be in it"), "{mixed}");
@@ -116,9 +123,8 @@ fn a_package_of_a_workspace_is_not_a_link_out_of_it() {
     assert_eq!(output.status.code(), Some(1));
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(
-        errors.ends_with(
-            "the package `away` has to be a folder inside the workspace, without `..`\n"
-        ),
+        errors
+            .contains("the package `away` has to be a folder inside the workspace, without `..`\n"),
         "{errors}"
     );
 }
@@ -135,17 +141,16 @@ fn a_package_of_a_workspace_is_not_below_another_workspace() {
     let folder = workspace("workspace_nested", "[\"shop\", \"tools/check\"]");
     let inner = "[workspace]\npackages = [\"other\"]\n";
     fs::write(folder.join("tools/asterion.toml"), inner).unwrap();
-    assert_eq!(
-        problem(&folder),
-        "asterion.toml: the package `tools/check` is inside of another workspace, tools, and a \
-         package belongs to the nearest workspace above it: list it there, or move it\n"
-    );
+    let nested = problem(&folder);
+    let expected = "error[PKG-04]: the package `tools/check` is inside of another workspace, tools, \
+                    and a package belongs to the nearest workspace above it: list it there, or move \
+                    it\n --> asterion.toml:2:21\n";
+    assert!(nested.starts_with(expected), "{nested}");
     // A folder that is not there has no package. It is not outside.
     let folder = workspace("workspace_missing", "[\"missing\"]");
-    assert_eq!(
-        problem(&folder),
-        "asterion.toml: the folder `missing` has no `asterion.toml` of a package\n"
-    );
+    let missing = problem(&folder);
+    let expected = "error[PKG-04]: the folder `missing` has no `asterion.toml` of a package\n";
+    assert!(missing.starts_with(expected), "{missing}");
 }
 
 // [PKG-04]

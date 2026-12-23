@@ -4,14 +4,15 @@ use asterion_spec::SpecRule;
 
 use super::{SEMICOLON_OR_COMMA, atoms, expressions, patterns, statements, types};
 use crate::SyntaxKind;
-use crate::parser::{Braces, Completed, Context, Parser};
+use crate::parser::{Braces, Completed, Conditional, Context, Parser, Part};
 
 pub(super) fn if_expr(p: &mut Parser<'_>) -> Completed {
     let if_expr = p.start();
     // Also `elif`, which was reported.
     p.bump_as(SyntaxKind::IfKw);
-    condition(p);
+    let conditions = conditions(p);
     statements::block(p);
+    let has_else = p.at_elif() || p.at(SyntaxKind::ElseKw);
     if p.at_elif() {
         let message = format!("there is no `{}`; write `else if`", p.current_text());
         p.error_meant(SpecRule::GRM_21, message, "else if");
@@ -23,30 +24,76 @@ pub(super) fn if_expr(p: &mut Parser<'_>) -> Completed {
             statements::block(p);
         }
     }
-    if_expr.complete(p, SyntaxKind::IfExpr)
+    let kind = if has_else {
+        Conditional::IfElse
+    } else {
+        Conditional::If
+    };
+    p.report_conditions(kind, &conditions);
+    if_expr.complete(p, one_let(p, &conditions, SyntaxKind::IfExpr))
 }
 
 pub(super) fn while_expr(p: &mut Parser<'_>) -> Completed {
     let while_expr = p.start();
     p.bump();
-    condition(p);
+    let conditions = conditions(p);
     statements::block(p);
-    while_expr.complete(p, SyntaxKind::WhileExpr)
+    p.report_conditions(Conditional::While, &conditions);
+    while_expr.complete(p, one_let(p, &conditions, SyntaxKind::WhileExpr))
 }
 
-/// Reads an expression, or `let pattern = value`.
-fn condition(p: &mut Parser<'_>) {
-    if !p.at(SyntaxKind::LetKw) {
+/// Reads an expression, or `let pattern = value`. Other languages allow several of these with `&&`
+/// between them, as in `let Some(n) = a && n > 2`. Then they are the result, and what is not the
+/// first `let` is in error nodes.
+fn conditions(p: &mut Parser<'_>) -> Vec<Part> {
+    let mut conditions = Vec::new();
+    if !p.at(SyntaxKind::LetKw) && !p.has_let_after_and() {
         p.in_header(atoms::element);
-        return;
+        return conditions;
     }
+    loop {
+        let start = p.position();
+        if p.at(SyntaxKind::LetKw) {
+            let_condition(p);
+        } else {
+            let error = p.start();
+            p.before_next_condition(expressions::any_expr);
+            error.complete(p, SyntaxKind::Error);
+        }
+        conditions.push(p.part_from(start));
+        if !p.at(SyntaxKind::AmpAmp) {
+            return conditions;
+        }
+        p.skip_token();
+    }
+}
+
+fn let_condition(p: &mut Parser<'_>) {
     let condition = p.start();
     p.bump();
+    let start = p.position();
     patterns::pattern(p);
+    // `true` and a name also fit the value of `a && b`.
+    let fits_bool = p.fits_bool(p.part_from(start)) && !p.has_let_after_and();
     if p.expect(SyntaxKind::Eq) {
-        p.in_header(expressions::any_expr);
+        if fits_bool {
+            p.in_header(expressions::any_expr);
+        } else {
+            p.before_next_condition(expressions::any_expr);
+        }
     }
     condition.complete(p, SyntaxKind::LetCondition);
+}
+
+/// The kind of an `if` or a loop: with several `let`, the names of the later ones are missing in its
+/// block, so that all of it is an error.
+fn one_let(p: &Parser<'_>, conditions: &[Part], kind: SyntaxKind) -> SyntaxKind {
+    let lets = conditions.iter().filter(|part| p.starts_with_let(**part));
+    if lets.count() > 1 {
+        SyntaxKind::Error
+    } else {
+        kind
+    }
 }
 
 pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {

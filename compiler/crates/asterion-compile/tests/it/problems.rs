@@ -1156,3 +1156,78 @@ fn a_field_without_decode_is_reported_once() {
     let found = program::problems(&compilation);
     assert_eq!(found.len(), 4, "{found:?}");
 }
+
+// [ARC-02], [GRM-21]
+#[test]
+fn code_with_a_missing_brace_gives_no_other_message() {
+    let brace = "this `{` is never closed with `}`";
+    let inside = "a function inside of another one is a closure";
+    for (code, message) in [
+        // Without the types that do not fit, the arms that are missing, and names that do not exist.
+        (
+            "fn one(n: i32) -> i32 {\n  if n > 0 {\n    let m = n + 1\n    m * 2\n\n  n\n}\n",
+            brace,
+        ),
+        (
+            "fn kind(n: i32) -> String {\n  match n {\n    0 => \"zero\"\n    1 => {\n      \"one\"\n    \
+             _ => \"many\"\n  }\n}\n",
+            brace,
+        ),
+        ("type A = {\n  x: i32,\n", brace),
+        (
+            "type A = { x: i32 }\n\nimpl Display for A {\n  fn display(self) -> String { \"a\" }\n",
+            brace,
+        ),
+        (
+            "fn one(n: i32) -> i32 {\n  fn two(m: i32) -> i32 { m }\n  two(n)\n}\n",
+            inside,
+        ),
+    ] {
+        // The code after it is checked, and knows what was declared.
+        let code =
+            format!("{code}\nfn after(n: i32) -> i32 {{ n }}\n\nfn last() -> String {{ 1 }}\n");
+        let found = problems(&code);
+        let lines: Vec<_> = found.lines().collect();
+        assert_eq!(lines.len(), 2, "{code}\n{found}");
+        assert!(found.contains(message), "{code}\n{found}");
+        assert!(found.contains("TYP-15"), "{code}\n{found}");
+    }
+}
+
+// [TYP-48], [LEX-23], [ARC-02]
+#[test]
+fn operators_for_bits_and_references_cause_no_other_message() {
+    let code = "fn low(n: u32) -> u32 {\n  let high = (n >> 4) & 15\n  high + ~n\n}\n\n\
+                fn all() -> u32 { low(&3) }\n";
+    let found = problems(code);
+    let lines: Vec<_> = found.lines().collect();
+    assert_eq!(lines.len(), 3, "{found}");
+    for (code, function) in [
+        ("n.shift_right(4).bit_and(15)", "u32"),
+        ("n.bit_or(1).bit_xor(n.bit_not()).shift_left(2)", "i64"),
+        ("(n + 1).shift_right(2)", "usize"),
+    ] {
+        let source = format!("pub fn f(n: {function}) -> {function} {{ {code} }}\n");
+        assert!(program::compile(&source).program.is_some(), "{source}");
+    }
+}
+
+// [EXP-05], [EXP-46], [GRM-11], [ARC-02]
+#[test]
+fn a_form_of_another_language_is_checked_as_what_was_meant() {
+    let pair = "fn pair() -> (i32, i32) { (1, 2) }\n\n";
+    let double = "fn double(a: Array[i32]) -> Array[i32] { a.map(fn(n) n * 2) }\n\n";
+    for code in [
+        "let (mut a, mut b) = pair()\n  a += 1\n  b += a\n  b == 1",
+        "let mut (a, b) = pair()\n  a += 1\n  b += a\n  b == 1",
+        "match Some(1) {\n    Some(mut a) => { a += 1; a == 2 }\n    None => false\n  }",
+        "if let Some(n) = Some(3) && n > 2 { n == 3 } else { false }",
+        "if true && let Some(n) = Some(3) { n == 3 } else { false }",
+        "if let Some(n) = Some(3) && let Some(m) = Some(n) { n == m } else { false }",
+        "[1] |> double() == [2] && pair().0 == 1",
+    ] {
+        let source = format!("{pair}{double}pub fn f() -> Bool {{\n  {code}\n}}\n");
+        let found = problems(&source);
+        assert_eq!(found.lines().count(), 1, "{source}\n{found}");
+    }
+}

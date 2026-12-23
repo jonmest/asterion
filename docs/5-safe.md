@@ -117,7 +117,7 @@ warning[TYP-64]: this divides by zero, so it always stops the program
   |                               ^^^^^^^^^
   |
   = note: `checked_div` gives `None` for a divisor of zero
-  = see: asterion explain TYP-64
+  = see: asterion doc TYP-64
 
 warning[EXP-52]: this array has 3 elements, so there is no element at position 3
  --> main.ast:3:21
@@ -126,7 +126,7 @@ warning[EXP-52]: this array has 3 elements, so there is no element at position 3
   |                     ^^^^^^^^^^^^
   |
   = note: `get(3)` gives `None` for a position that is not in the array
-  = see: asterion explain EXP-52
+  = see: asterion doc EXP-52
 ```
 
 For a remainder, the note of `[TYP-64]` names `checked_rem` instead. The warning for `[EXP-52]` uses the number of elements of the array and the position that was written.
@@ -154,7 +154,7 @@ warning[TYP-65]: a command-line argument can stop the program here
   |                       ----- `count` comes from a command-line argument and can be 0
   |
   = note: `checked_div` gives `None` instead
-  = see: asterion explain TYP-65
+  = see: asterion doc TYP-65
 
 panic: division by zero
   main.ast:6

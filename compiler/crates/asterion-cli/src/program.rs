@@ -12,4 +12,4 @@ pub(crate) use compile::{
 };
 pub(crate) use input::{INPUT, compile_to_run};
 pub(crate) use session::Session;
-pub(crate) use sources::{Files, root, sources};
+pub(crate) use sources::{Files, module_of, root, sources};

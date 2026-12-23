@@ -45,20 +45,21 @@ pub(crate) struct Watching {
 
 impl Watching {
     /// The command that the arguments name, if it has `--watch`.
-    pub(crate) fn asked(matches: &ArgMatches) -> Option<Self> {
-        let (name, arguments) = matches.subcommand()?;
-        let what = match name {
-            "check" => What::Problems,
-            "test" => What::Tests,
-            _ => return None,
+    pub(crate) fn asked(matches: &ArgMatches) -> io::Result<Option<Self>> {
+        let (what, arguments) = match matches.subcommand() {
+            Some(("check", arguments)) => (What::Problems, arguments),
+            Some(("test", arguments)) => (What::Tests, arguments),
+            Some(_) | None => return Ok(None),
         };
-        let path = command_line::program_path(arguments);
-        let package = (what == What::Problems)
-            .then(|| check::library_around(path).or_else(|| check::package_around(path)));
-        arguments.get_flag("watch").then(|| Self {
+        if !arguments.get_flag("watch") {
+            return Ok(None);
+        }
+        let path = command_line::package_path(arguments)?;
+        let library = check::library_around(&path).filter(|_| what == What::Problems);
+        Ok(Some(Self {
             what,
-            path: package.flatten().unwrap_or_else(|| path.to_owned()),
-        })
+            path: library.unwrap_or(path),
+        }))
     }
 
     /// Does the command again and again without `--watch`: now, and after each change of its

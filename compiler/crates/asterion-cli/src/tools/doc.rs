@@ -1,14 +1,16 @@
 //! `asterion doc`: the documentation of the package here, of what it uses, and of the standard
-//! library (CMD-06).
+//! library, and the rules of the language (CMD-06).
 
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
 use asterion_doc::{Answer, Found, Module, ModuleText, terminal, website};
+use asterion_spec::SpecRule;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::disk::{self, Use};
+use crate::packages::search::nearest;
 use crate::packages::{search, workspace};
 use crate::program::{self, Files};
 
@@ -22,11 +24,12 @@ const FOLDER: &str = "doc";
 pub(crate) fn command() -> Command {
     Command::new("doc")
         .about(
-            "Shows the documentation of the standard library, of this package, and of what it uses",
+            "Shows the documentation of the standard library, of this package, and of what it uses, \
+             or a rule from a message",
         )
         .arg(Arg::new("name").num_args(0..).help(
-            "A module, or a name in it, such as `std/http` or `list.map`, or words to search for; \
-             otherwise lists the modules",
+            "A module, or a name in it, such as `std/http` or `list.map`, the ID of a rule, such as \
+             `EFF-06`, or words to search for; otherwise lists the modules",
         ))
         .arg(
             Arg::new("html")
@@ -45,13 +48,20 @@ struct Source {
     text: String,
 }
 
-/// Runs `asterion doc` for the package in the folder where it is started.
+/// Runs `asterion doc` for the package that it is started in.
 pub(crate) fn run(
     arguments: &ArgMatches,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let mut sources = sources_here(Path::new("."), err)?;
+    let names = arguments.get_many::<String>("name").into_iter().flatten();
+    let name = names.cloned().collect::<Vec<_>>().join(" ");
+    if let Some(rule) = SpecRule::from_id(&name) {
+        show_rule(rule, out)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let folder = nearest::here();
+    let mut sources = sources_here(&folder, err)?;
     let title = sources.first().map(|source| source.package.clone());
     let mut library: Vec<_> = asterion_compile::library().collect();
     // `prelude` comes before `std/...`.
@@ -69,15 +79,23 @@ pub(crate) fn run(
     let modules = asterion_doc::read(&sources.collect::<Vec<_>>());
     if arguments.get_flag("html") {
         let title = title.unwrap_or_else(|| "The standard library".to_owned());
-        return write_website(&title, &modules, err);
+        return write_website(&folder.join("dist"), &title, &modules, err);
     }
-    let names = arguments.get_many::<String>("name").into_iter().flatten();
-    let name = names.cloned().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
         write!(out, "{}", terminal::modules(&modules))?;
         return Ok(ExitCode::SUCCESS);
     }
     show(&modules, &name, out, err)
+}
+
+/// Shows a rule of the language, after a wrong and a right program if there are any.
+fn show_rule(rule: SpecRule, out: &mut impl Write) -> io::Result<()> {
+    writeln!(out, "{rule}\n")?;
+    if let Some(mistake) = rule.mistake() {
+        writeln!(out, "{mistake}\n\nThe rule:")?;
+    }
+    // The terminal does not show Markdown, and bold markers only get in the way.
+    writeln!(out, "{}", rule.text().replace("**", ""))
 }
 
 /// Shows what is called `name`, or what has its words.
@@ -154,8 +172,12 @@ fn sources_here(folder: &Path, err: &mut impl Write) -> io::Result<Vec<Source>> 
 }
 
 /// Writes the website into `dist/doc`, in place of an earlier one.
-fn write_website(title: &str, modules: &[Module], err: &mut impl Write) -> io::Result<ExitCode> {
-    let dist = Path::new("dist");
+fn write_website(
+    dist: &Path,
+    title: &str,
+    modules: &[Module],
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
     disk::create_folder(dist)?;
     // The folder can come from a stranger, so nothing goes through a link there.
     disk::remove_folder(&disk::inside(dist, FOLDER)?)?;
@@ -163,7 +185,12 @@ fn write_website(title: &str, modules: &[Module], err: &mut impl Write) -> io::R
         let name = format!("{FOLDER}/{}", page.path);
         disk::write_inside(dist, &name, page.content.as_bytes(), Use::Reading)?;
     }
-    writeln!(err, "wrote dist/{FOLDER}/index.html")?;
+    let index = dist.join(FOLDER).join("index.html");
+    writeln!(
+        err,
+        "wrote {}",
+        index.strip_prefix(".").unwrap_or(&index).display()
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 

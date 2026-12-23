@@ -22,7 +22,7 @@ Whether this is reached is found out with programs, not with more rules.
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions. Programs in other languages call and are called with gRPC ([decision 0054](decisions/0054-protocol-buffers-and-grpc.md)) |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), forms and keys, states in the address and in the browser ([decision 0062](decisions/0062-pages-in-the-library.md)), and a page with its service as one project |
 | Running programs | Logs, measurements, traces, profiles, the list of tasks with what each waits for, and a debugger |
-| Packages | Dependencies by path and from Git with versions and a lock file, publishing, workspaces, trust, and a comparison of public declarations |
+| Packages | Dependencies by path and from Git with versions and a lock file, the version of Asterion that a package is for, publishing, workspaces, trust, and a comparison of public declarations |
 | Tools | `asterion new`, `check`, `dev`, `test` with coverage, `--watch`, `doc`, `fmt`, `audit`, `publish`, a language server, and the files of a release |
 | Documents | A guide, one for services, and a page about common mistakes. The tests of the repository compile and run their code |
 
@@ -40,7 +40,7 @@ People who had never used the language wrote programs with it. What follows come
 | `asterion dev` for every program | It builds a service or a command again after a change and starts it again, and a page keeps its state when only its style changes |
 | Speed | Maps that are changed in place, as arrays are. Builds that do nothing twice |
 | One form over the whole library | The same word means the same everywhere, each type has a module of its own, and options are parameters with default values. This breaks programs once, so it is the last change before the release |
-| Release 0.1 | Files to install without Rust, and `asterion.toml` says which version a program was written for |
+| Release 0.1 | Files to install without Rust |
 
 ## Then
 We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised, so nothing that ordinary programs need may be only there: it has a step in this plan.
