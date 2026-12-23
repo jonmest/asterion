@@ -2,73 +2,57 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/page
-import std/page/components with
-  View,
-  button,
-  checkbox,
-  choice,
-  field,
-  focus,
-  form,
-  keyed,
-  link,
-  long_field,
-  on_input,
-  on_key,
-  on_leave,
-  query,
-  start,
-  state,
-  stored,
-  submit
-import std/page/intent
-import std/page/routes with Routes, route
-import std/page/screen
+import std/web/page with
+  View, attribute, button, checkbox, choice, copy, dialog, div, download, each, element, field,
+  file_field, focus, form, h1, h2, input, li, link, long_field, notice, on_appear, on_input, on_key,
+  on_leave, p, param, query, route, section, start, state, stored, submit, text, title, ul
+import std/web/page/browser
 
 /// Tasks, and the form that adds one, which takes a moment as a service would.
 fn tasks() -> Unit does View {
   let tasks = state(["Milk"])
-  let title = state("")
+  let name = state("")
   let note = state("")
   let add = fn() {
-    let task = title.now()
+    let task = name.get()
     Async.sleep(Duration.millis(300))
-    tasks.change(fn(old) old.push(task))
-    title.set("")
+    tasks.update(fn(old) old.push(task))
+    name.set("")
     focus("Title")
   }
-  intent.section("Tasks") {
+  section {
+    h2 { text("Tasks") }
     form(add) {
-      field("Title", title.now(), fn(text) title.set(text))
-      long_field("Note", note.now(), fn(text) note.set(text))
-      button("Clear", kind: Plain) { title.set("") }
+      field("Title", name)
+      long_field("Note", note)
+      button("Clear") { name.set("") }
       submit("Add")
     }
-    for task in tasks.now() { keyed(task) { task_row(task) } }
+    ul { each(tasks.get(), fn(task) task, task_row) }
+    button("Turn") { tasks.update(fn(old) old.reverse()) }
   }
 }
 
 fn task_row(task: String) -> Unit does View {
   let is_editing = state(false)
   let name = state(task)
-  intent.row(task, task) {
-    if is_editing.now() {
-      page.div {
-        field("Name of ${task}", name.now(), fn(text) name.set(text))
+  li {
+    if is_editing.get() {
+      div {
+        field("Name of ${task}", name)
         on_key("Escape") {
           is_editing.set(false)
           focus("Rename")
         }
         on_leave {
           is_editing.set(false)
-          name.change(fn(old) "${old} (left)")
+          name.update(fn(old) "${old} (left)")
         }
       }
     } else {
-      intent.line("name: ${name.now()}")
+      p { text("name: ${name.get()}") }
     }
-    button("Rename", kind: Plain) {
+    button("Rename") {
       is_editing.set(true)
       focus("Name of ${task}")
     }
@@ -81,24 +65,33 @@ fn fields() -> Unit does View {
   let is_done = state(true)
   let is_never = state(false)
   let raw = state("")
-  intent.section("Fields") {
-    choice("Stage", stage.now(), ["a", "b", "c"], fn(next) stage.set(next))
-    checkbox("Done", is_done.now(), fn(now) is_done.set(now))
-    checkbox("Never", is_never.now(), fn(_) is_never.set(false))
-    button("Reset", kind: Plain) {
+  let chosen = state("")
+  section {
+    h2 { text("Fields") }
+    choice("Stage", stage, ["a", "b", "c"])
+    checkbox("Done", is_done)
+    checkbox("Never", is_never.piece(fn(now) now, fn(_, _) false))
+    button("Reset") {
       stage.set("a")
       is_done.set(false)
     }
-    intent.line("stage ${stage.now()}, done ${is_done.now()}, never ${is_never.now()}")
-    page.element("form") {
-      page.input {
-        page.attribute("aria-label", "Raw")
-        page.attribute("name", "raw")
-        page.value(raw.now())
+    p { text("stage ${stage.get()}, done ${is_done.get()}, never ${is_never.get()}") }
+    element("form") {
+      input {
+        attribute("aria-label", "Raw")
+        attribute("name", "raw")
+        attribute("value", raw.get())
         on_input(fn(text) raw.set(text))
       }
     }
-    intent.line("raw ${raw.now()}")
+    p { text("raw ${raw.get()}") }
+    file_field("Files", several: true, run: fn(files) {
+      for file in files {
+        let bytes = file.bytes().unwrap_or([])
+        chosen.update(fn(old) "${old} ${file.name()}:${file.size()}:${bytes.len()}")
+      }
+    })
+    p { text("files${chosen.get()}") }
   }
 }
 
@@ -107,41 +100,83 @@ fn kept() -> Unit does View {
   let show = query("show", "all")
   let me = stored("me", "nobody")
   let message = state("")
-  intent.section("Kept") {
-    intent.line("show ${show.now()}, me ${me.now()}, message [${message.now()}]")
-    button("Basket", kind: Plain) { show.set("basket") }
-    button("I am Ada", kind: Plain) { me.set("Ada") }
-    button("Save", kind: Plain) {
+  section {
+    h2 { text("Kept") }
+    p { text("show ${show.get()}, me ${me.get()}, message [${message.get()}]") }
+    button("Basket") { show.set("basket") }
+    button("I am Ada") { me.set("Ada") }
+    button("Save") {
       start {
         Async.sleep(Duration.millis(500))
         message.set("")
       }
       message.set("saved")
     }
-    button("Break", kind: Plain) {
+    button("Fail") { Fail.raise("this cannot be done") }
+    button("Break") {
       let numbers = [1]
       message.set("${numbers[numbers.len() + 1]}")
     }
     link("Other", "/other?show=all")
+    link("Service", "/index.html")
+  }
+}
+
+/// A question in front of the page, a picture of lines, and what the code gives the person.
+fn others() -> Unit does View {
+  let is_asking = state(false)
+  let answer = state("none")
+  let seconds = state(0)
+  on_appear {
+    while true {
+      Async.sleep(Duration.millis(200))
+      seconds.update(fn(old) old + 1)
+    }
+  }
+  section {
+    h2 { text("Others") }
+    button("Ask") { is_asking.set(true) }
+    dialog("Really?", is_asking) {
+      button("Yes") {
+        answer.set("yes")
+        is_asking.set(false)
+      }
+    }
+    notice("answer ${answer.get()}")
+    p { text(if seconds.get() > 2 { "time goes by" } else { "" }) }
+    button("Give") {
+      copy("a text")
+      download("a.txt", "abc".to_bytes())
+    }
+    element("svg") {
+      attribute("viewBox", "0 0 10 10")
+      attribute("width", "40")
+      element("linearGradient", id: "light") { () }
+      element("circle") { attribute("r", "4") }
+    }
+    ul { for number in 0..200 { li { text("line ${number}") } } }
+    link("Far", "/other?show=far")
   }
 }
 
 fn home() -> Unit does View {
   let is_open = state(false)
-  intent.screen("Forms") {
-    on_key("Control+k") { is_open.change(fn(old) !old) }
-    if is_open.now() { intent.line("the palette is open") }
+  div {
+    h1 { text("Forms") }
+    on_key("Control+k") { is_open.update(fn(old) !old) }
+    if is_open.get() { p { text("the palette is open") } }
     tasks()
     fields()
     kept()
+    others()
   }
 }
 
-fn app() -> Routes {
-  routes.routes([
-    route("/", home),
-    route("/other", fn() intent.screen("Other") { link("Home", "/") }),
-  ])
+fn other() -> Unit does View {
+  let name: String = param("name")
+  title("The ${name}")
+  h1 { text("Other") }
+  link("Home", "/")
 }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run([route("/", home), route("/:name", other)]) }

@@ -29,7 +29,7 @@ try {
   await page.shows("name: Tea");
   is(await page.run(`return ${field("title")}.value`), "", "the title after Enter");
   is(await page.focused(), "title", "the focus after Enter");
-  is(await page.run(`return document.querySelectorAll("li").length`), 2, "the tasks");
+  is(await page.run(`return document.querySelectorAll("section li").length`), 202, "the tasks");
   await stays();
   console.log("Enter sent the form once");
 
@@ -42,18 +42,22 @@ try {
   console.log("a busy button kept the focus");
 
   await page.press_button("Rename");
-  await until(async () => (await page.focused()) === "name-of-milk", "the focus in the row");
+  await until(async () => (await page.focused()) === "name_of_milk", "the focus in the row");
   await page.type("!");
   // A letter in the middle leaves the cursor there.
   await page.run("document.activeElement.setSelectionRange(1, 1)");
   await page.type("a");
-  await until(() => page.run(`return document.activeElement.getAttribute("value") === "Mailk!"`), "the first letter");
+  await until(() => page.run(`return document.activeElement.value === "Mailk!"`), "the first letter");
   await page.type("b");
   await page.press("Escape");
   await page.shows("name: Mabilk!");
   is(await page.focused(), "Rename", "the focus after Escape");
   await page.press_button("Rename");
-  await until(async () => (await page.focused()) === "name-of-milk", "the focus in the row again");
+  await until(async () => (await page.focused()) === "name_of_milk", "the focus in the row again");
+  // A row that moves keeps the focus and what was typed into it.
+  await page.run(`[...document.querySelectorAll("button")].find((node) => node.textContent === "Turn").click()`);
+  await until(() => page.run(`return document.activeElement.closest("li").nextSibling === null`), "the turned rows");
+  is(await page.focused(), "name_of_milk", "the focus in the row that moved");
   await page.press("Tab");
   await page.press("Tab");
   await page.shows("name: Mabilk! (left)");
@@ -62,7 +66,7 @@ try {
   console.log("keys and the focus were heard");
 
   await page.shows("stage b, done true, never false");
-  is(await page.run(`return [${field("stage")}.value, ${field("done")}.checked]`), ["b", true], "the first values");
+  is(await page.run(`return [${field("stage")}.value, ${field("done")}.checked]`), ["1", true], "the first values");
   await page.click(field("never"));
   await page.click(field("done"));
   await page.shows("done false, never false");
@@ -74,22 +78,57 @@ try {
   await page.shows("stage c");
   await page.press_button("Reset");
   await page.shows("stage a, done false");
-  is(await page.run(`return [${field("stage")}.value, ${field("done")}.checked]`), ["a", false], "the values after Reset");
+  is(await page.run(`return [${field("stage")}.value, ${field("done")}.checked]`), ["0", false], "the values after Reset");
   await page.focus(field("raw"));
   await page.type("k");
   await page.press("Enter");
   await page.shows("raw k");
+  await page.run(`const chosen = new DataTransfer();
+    chosen.items.add(new File(["abc"], "a.txt")); chosen.items.add(new File(["defgh"], "b.txt"));
+    const field = document.querySelector('[name="files"]'); field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }))`);
+  await page.shows("files a.txt:3:3 b.txt:5:5");
   await stays();
   console.log("the fields showed the state");
 
   await page.press_button("Basket");
   await page.shows("show basket");
   is(await page.run("return location.search"), "?show=basket", "the address");
-  await page.press_button("Other");
+  // Another page of the app begins at its top, with its title, and with the focus on its heading.
+  const top = await page.run("scrollTo(0, 1500); return scrollY");
+  await new Promise((done) => setTimeout(done, 100));
+  await page.run(`[...document.querySelectorAll("a")].find((node) => node.textContent === "Far").click()`);
   await page.shows("Home");
+  is(await page.run("return [document.title, scrollY, document.activeElement.textContent]"), ["The other", 0, "Other"], "the page that was gone to");
   await page.run("history.back()");
   await page.shows("show basket");
+  // Going back, the page is as it was: its states, its place, and its title.
+  await until(async () => (await page.run("return scrollY")) === top, "the place on the page");
+  is(await page.run("return document.title"), "forms", "the title");
+  await page.shows("raw k");
+  is(await page.run("return document.activeElement.textContent"), "Forms", "the focus after going back");
+  await page.press_button("Fail");
+  await page.shows("this cannot be done");
   await stays();
+
+  await page.press_button("Ask");
+  await page.shows("Really?");
+  is(await page.focused(), "Yes", "the focus in the dialog");
+  is(await page.run(`return document.elementFromPoint(5, 5).nodeName`), "DIALOG", "what is behind the dialog");
+  await page.press("Escape");
+  await until(() => page.run(`return document.querySelector("dialog") === null`), "the dialog to close");
+  is(await page.focused(), "Ask", "the focus after the dialog");
+  await page.press("Enter");
+  await page.press_button("Yes");
+  await page.shows("answer yes");
+  await page.shows("time goes by");
+  is(await page.run(`const { width } = document.querySelector("circle").getBoundingClientRect(); return [width > 20, document.querySelectorAll("linearGradient").length]`), [true, 1], "the picture");
+  await page.run(`HTMLAnchorElement.prototype.click = function () { window.given = [this.download, this.href.slice(0, 5)]; }`);
+  await page.press_button("Give");
+  await until(() => page.run("return window.given"), "the file");
+  is(await page.run("return window.given"), ["a.txt", "blob:"], "the file");
+  await stays();
+  console.log("the history, dialogs, pictures, and files worked");
   await page.press_button("I am Ada");
   await page.shows("me Ada");
   await page.press_button("Save");
@@ -119,6 +158,7 @@ try {
   await built.shows("name: Milk");
   await built.run(`addEventListener("asterion-ended", (event) => { window.ended = event.detail; })`);
   await built.press_button("Basket");
+  await built.shows("show basket");
   await built.press_button("Break");
   await built.shows("Something went wrong.");
   if (!(await built.run("return window.ended")).startsWith("panic: there is no element")) throw new Error("the page heard nothing");
@@ -133,6 +173,8 @@ try {
   await built.run("location.reload()");
   await built.shows("show all");
   first = await built.run(`return document.getElementById("app").innerHTML`);
+  // A service writes what a field shows as its attributes.
+  first = first.replace('name="done"', 'name="done" checked').replace('<option value="1"', '<option value="1" selected');
   let arrives;
   script = new Promise((done) => { arrives = done; });
   await built.run("location.reload()");
