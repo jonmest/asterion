@@ -24,7 +24,7 @@ time, because it compiles `librdkafka` and OpenSSL, which are C:
 
 There are three and no more. Something new that not every program needs goes into the full one.
 
-SQLite and `ring` are C as well, but need nothing besides the C compiler of this computer: the
+SQLite, `ring`, and ML-KEM are C as well, but need nothing besides the C compiler of this computer: the
 headers of musl that they need are in `musl/`.
 
 `with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
@@ -41,7 +41,7 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of fourteen crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of fifteen crates in layers (decision 0030). A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text
@@ -55,6 +55,7 @@ asterion-runtime-sqlite             SQLite                                      
 asterion-runtime-database           what all databases have in common              tokio
 asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
+asterion-runtime-mlkem              ML-KEM for the keys of TLS                     mlkem-native (C)
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
 asterion-runtime-panics             panics, catch_panic, standard output           corosensei, libc
 asterion-runtime-fibers             fibers, their stacks, calls of compiled code   corosensei, libc

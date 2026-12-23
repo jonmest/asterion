@@ -132,6 +132,33 @@ fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
 }
 "#;
 
+/// Servers of Node that each know one way to agree on keys: the one that a quantum computer cannot
+/// undo, and two older ones. The client has to be asked again for the last one. Prints their ports
+/// on one line.
+const AGREEING: &str = r#"
+const fs = require("node:fs");
+const https = require("node:https");
+const path = require("node:path");
+const read = (name) => fs.readFileSync(path.join(process.argv[1], name));
+const listen = (ecdhCurve) =>
+  new Promise((done) => {
+    const options = { key: read("key.pem"), cert: read("localhost.pem"), ecdhCurve };
+    const server = https.createServer(options, (_, response) => response.end(ecdhCurve));
+    server.listen(0, "127.0.0.1", () => done(server.address().port));
+  });
+Promise.all(["X25519MLKEM768", "X25519", "P-384"].map(listen)).then((ports) => console.log(ports.join(" ")));
+"#;
+
+/// A client that asks each of them.
+const ASKING: &str = r#"import std/http with Http, HttpError
+
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  for port in [PORTS] {
+    print_line(http.get("https://localhost:${port}/").text())
+  }
+}
+"#;
+
 /// The folder of the certificates.
 pub(super) fn certificates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/files/conformance/certificates")
@@ -145,9 +172,14 @@ struct Servers {
 
 impl Servers {
     fn start() -> Servers {
+        Servers::of(SERVERS)
+    }
+
+    /// The servers of a script that prints their ports.
+    fn of(script: &str) -> Servers {
         let mut node = Command::new("node")
             .arg("-e")
-            .arg(SERVERS)
+            .arg(script)
             .arg(certificates())
             .stdout(Stdio::piped())
             .spawn()
@@ -260,6 +292,18 @@ fn the_client_speaks_http2_where_the_server_offers_it_as_fetch_of_node_does() {
         printed(&parts),
         format!("200 PUT /c 8 bytes, HTTP 2.0, {host}\n")
     );
+}
+
+// [PRG-16]
+#[test]
+fn the_client_agrees_on_keys_that_a_quantum_computer_cannot_find_if_the_server_can() {
+    let servers = Servers::of(AGREEING);
+    assert_eq!(servers.ports.len(), 3, "{:?}", servers.ports);
+    let source = ASKING.replace("PORTS", &servers.ports.join(", "));
+    let output = run_natively("native_tls_agreeing", &source);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(printed, "X25519MLKEM768\nX25519\nP-384\n", "{errors}");
 }
 
 /// A client that is written with `Net`: a request over an encrypted connection, and certificates

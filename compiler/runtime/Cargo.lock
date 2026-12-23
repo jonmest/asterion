@@ -164,6 +164,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "asterion-abi",
+ "asterion-runtime-mlkem",
  "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-tasks",
@@ -189,6 +190,14 @@ dependencies = [
  "asterion-runtime-values",
  "rdkafka",
  "tokio",
+]
+
+[[package]]
+name = "asterion-runtime-mlkem"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "zeroize",
 ]
 
 [[package]]

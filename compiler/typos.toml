@@ -2,7 +2,7 @@
 locale = "en-us"
 
 [files]
-extend-exclude = ["target", "*.snap", "Cargo.lock", "crates/xtask/src/licenses/musl.txt"]
+extend-exclude = ["target", "*.snap", "Cargo.lock", "crates/xtask/src/licenses/musl.txt", "runtime/crates/asterion-runtime-mlkem/mlkem-native"]
 
 [default.extend-identifiers]
 brotli = "brotli"

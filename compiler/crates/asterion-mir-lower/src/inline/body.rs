@@ -214,8 +214,14 @@ pub(super) struct Caller<'bodies> {
 impl Caller<'_> {
     fn block(&mut self, Block(statements): Block) -> Block {
         let mut output = Vec::new();
-        for statement in statements {
-            self.statement(statement, &mut output);
+        let mut left = statements.into_iter().peekable();
+        while let Some(statement) = left.next() {
+            // A check of the call has the way out for a panic in it (PRG-100).
+            if matches!(left.peek(), Some(Statement::Stopped { .. })) {
+                output.push(self.remap_statement(statement));
+            } else {
+                self.statement(statement, &mut output);
+            }
         }
         Block(output)
     }

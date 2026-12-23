@@ -2,6 +2,7 @@
 
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{arrays, lists, places};
 
 pub(crate) extern "C" fn ast_array_new(length: u64, objects: u64) -> u64 {
@@ -61,6 +62,6 @@ pub(crate) extern "C" fn ast_empty_place(object: u64, path: u64, position: u64) 
     places::empty(object, path, position);
 }
 
-pub(crate) extern "C" fn ast_array_sort_by(array: u64, compare: u64, greater: u64) -> u64 {
+pub(crate) extern "C" fn ast_array_sort_by(array: u64, compare: u64, greater: u64) -> Pair {
     arrays::sort_by(array, compare, greater)
 }

@@ -15,7 +15,7 @@ fn answer(request: Request) -> Response {
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
-=> 8 `100 / count` warning[TYP-65] a request can stop the program here
+=> 8 `100 / count` warning[TYP-65] a request can cause a panic here
   8 `count`: `count` comes from the request and can be 0
   note: `checked_div` gives `None` instead
 
@@ -67,7 +67,7 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
     http.response(200, "${parts.len()}")
   })])
 }
-=> 8 `"a,b,c".split(separator)` warning[TYP-65] a request can stop the program here
+=> 8 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
   8 `separator`: `separator` comes from the request and can be empty
   note: `checked_split` gives `None` instead
 
@@ -130,7 +130,7 @@ fn answer(request: Request) -> Response {
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:8080", [route.get("/", fn(request) answer(request))])
 }
-=> 5 `total / count` warning[TYP-65] a request can stop the program here
+=> 5 `total / count` warning[TYP-65] a request can cause a panic here
   5 `count`: `count` can be 0
   note: it comes from the request through the call of `average` in `answer`
   note: `checked_div` gives `None` instead
@@ -151,10 +151,10 @@ fn answer(request: Request) -> Response {
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
-=> 11 `1000 / first.size` warning[TYP-65] a request can stop the program here
+=> 11 `1000 / first.size` warning[TYP-65] a request can cause a panic here
   11 `first.size`: this number comes from the request and can be 0
   note: `checked_div` gives `None` instead
-=> 11 `7 / request.body.len()` warning[TYP-65] a request can stop the program here
+=> 11 `7 / request.body.len()` warning[TYP-65] a request can cause a panic here
   11 `request.body.len()`: this number comes from the request and can be 0
   note: `checked_div` gives `None` instead
 
@@ -178,7 +178,7 @@ pub fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit {}
-=> 12 `total / people` warning[TYP-65] a request can stop the program here
+=> 12 `total / people` warning[TYP-65] a request can cause a panic here
   12 `people`: `people` comes from the request and can be 0
   note: `checked_div` gives `None` instead
 
@@ -234,6 +234,6 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:8080", [route.post("/:count", answer)])
 }
-=> 7 `100 / count` warning[TYP-65] a request can stop the program here
+=> 7 `100 / count` warning[TYP-65] a request can cause a panic here
   7 `count`: `count` comes from the request and can be 0
   note: `checked_div` gives `None` instead

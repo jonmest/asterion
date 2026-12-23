@@ -131,36 +131,36 @@ impl Writer {
         ));
     }
 
-    /// `Notes.exchange(body, message)`: `remote.exchange` for this API, for a page.
+    /// `Notes.exchange(ask, message)`: `remote.exchange` for this API, for a page.
     fn exchange(&mut self) {
         let effect = self.effect.clone();
         let value = parameter(&effect, "T", "Value");
         let failure = parameter(&effect, "X", "Failure");
         let message = parameter(&effect, "Msg", "Message");
         self.push(&format!(
-            "/// The request for the one call that `body` makes, and the function that makes a \
+            "/// The request for the one call that `ask` makes, and the function that makes a \
              message of its response, as `remote.exchange` gives them, written by `deriving \
-             (Remote)`.\n{}fn exchange[{value}, {failure}, {message}](\n  body: kept fn() -> \
+             (Remote)`.\n{}fn exchange[{value}, {failure}, {message}](\n  ask: kept fn() -> \
              {value} does ({effect}, Fail[{failure}]),\n  message: kept fn(Result[{value}, \
              remote.Problem[{failure}]]) -> {message},\n) -> (http.Request, \
              fn(Result[http.Response, http.HttpError]) -> {message}) {{\n  \
-             remote.exchange(api(), {effect}.through, body, message)\n}}\n\n",
+             remote.exchange(api(), {effect}.through, ask, message)\n}}\n\n",
             self.visibility
         ));
     }
 
-    /// `Notes.listen(body, message)`: `remote.listen` for this API, for a page.
+    /// `Notes.listen(ask, message)`: `remote.listen` for this API, for a page.
     fn listen(&mut self) {
         let effect = self.effect.clone();
         let value = parameter(&effect, "T", "Value");
         let message = parameter(&effect, "Msg", "Message");
         self.push(&format!(
-            "/// The request for the stream that `body` asks for, and the function that makes a \
+            "/// The request for the stream that `ask` asks for, and the function that makes a \
              message of each thing that a page hears on it, as `remote.listen` gives them, \
-             written by `deriving (Remote)`.\n{}fn listen[{value}, {message}](\n  body: kept fn() \
+             written by `deriving (Remote)`.\n{}fn listen[{value}, {message}](\n  ask: kept fn() \
              -> remote.Stream[{value}] does {effect},\n  message: kept \
              fn(remote.Heard[{value}]) -> {message},\n) -> (http.Request, fn(remote.Event) -> \
-             {message}) {{\n  remote.listen(api(), {effect}.through, body, message)\n}}\n\n",
+             {message}) {{\n  remote.listen(api(), {effect}.through, ask, message)\n}}\n\n",
             self.visibility
         ));
     }

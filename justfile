@@ -242,10 +242,27 @@ native-memory:
 formal:
     lake build
 
-# Known security problems in dependencies. Needs the network.
-advisories:
+# Known security problems in dependencies. Needs the network. The lists of `cargo deny` have only
+# packages of Rust, so the project of the ML-KEM in C, which is a copy, is asked itself (decision 0067).
+advisories: (_advisories-of "pq-code-package/mlkem-native" "v2.1.0")
     cargo deny check advisories
     cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml advisories
+
+# Fails if a project on GitHub has published a security problem, and says if it has a newer version.
+_advisories-of project version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ask() {
+        curl --fail --silent --show-error --location ${GITHUB_TOKEN:+--header "authorization: Bearer $GITHUB_TOKEN"} \
+            "https://api.github.com/repos/{{project}}/$1"
+    }
+    newest=$(ask releases/latest | sed -n 's/^ *"tag_name": "\(.*\)",$/\1/p')
+    if [ "$newest" != "{{version}}" ]; then echo "{{project}}: ${newest:-an unknown version} is newer than our {{version}}"; fi
+    if ask security-advisories | grep '"ghsa_id"\|"summary"'; then
+        echo "{{project}} has published these problems: https://github.com/{{project}}/security/advisories" >&2
+        exit 1
+    fi
+    echo "{{project}}: no published problems"
 
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:

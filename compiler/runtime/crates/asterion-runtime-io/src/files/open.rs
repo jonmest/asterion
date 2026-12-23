@@ -157,14 +157,14 @@ fn open_at(path: &str, mode: Mode, access: Access) -> io::Result<File> {
     Ok(file)
 }
 
-/// The open file of a `File`. Panics for a file that was closed.
-fn file_of(file: u64) -> Shared {
+/// The message of the panic for the use of a file that was closed.
+const CLOSED: &str = "the file was closed";
+
+/// The open file of a `File`, or `None` for one that was closed.
+fn file_of(file: u64) -> Option<Shared> {
     let number = objects::field(file, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let found = open.get(&number).map(Arc::clone);
-    // Other tasks close their files after a panic (EFF-35).
-    drop(open);
-    found.unwrap_or_else(|| failure::panic("the file was closed"))
+    open.get(&number).map(Arc::clone)
 }
 
 /// Runs work on an open file on a thread for work that blocks, and makes its answer.
@@ -173,7 +173,9 @@ fn with_file<T: Send + 'static>(
     work: impl FnOnce(&mut OpenFile) -> Result<T, Failed> + Send + 'static,
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
-    let file = file_of(file);
+    let Some(file) = file_of(file) else {
+        return failure::raised(CLOSED);
+    };
     let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
     problems::wait(work, make)
 }
@@ -343,9 +345,12 @@ pub fn keep(file: u64) -> Pair {
 }
 
 /// `Files.close(file)`. Closing a file that was closed is a panic.
-pub fn close(file: u64) {
-    if !remove(objects::field(file, 0)) {
-        failure::panic("the file was closed");
+#[must_use]
+pub fn close(file: u64) -> Pair {
+    if remove(objects::field(file, 0)) {
+        results::unit()
+    } else {
+        failure::raised(CLOSED)
     }
 }
 

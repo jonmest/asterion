@@ -180,6 +180,10 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/foreign.ast"),
     ),
     (
+        "std/html",
+        include_str!("../../../../../stdlib/src/html.ast"),
+    ),
+    (
         "std/http",
         include_str!("../../../../../stdlib/src/http.ast"),
     ),

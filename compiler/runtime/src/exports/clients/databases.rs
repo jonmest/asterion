@@ -31,12 +31,12 @@ pub(crate) extern "C" fn ast_database_commit(transaction: u64) -> Pair {
     database::commit(transaction)
 }
 
-pub(crate) extern "C" fn ast_database_finish(transaction: u64) {
-    database::finish(transaction);
+pub(crate) extern "C" fn ast_database_finish(transaction: u64) -> Pair {
+    database::finish(transaction)
 }
 
-pub(crate) extern "C" fn ast_database_close(pool: u64) {
-    database::close(pool);
+pub(crate) extern "C" fn ast_database_close(pool: u64) -> Pair {
+    database::close(pool)
 }
 
 pub(crate) extern "C" fn ast_sqlite_memory() -> u64 {
@@ -106,11 +106,11 @@ mod database {
         failure::panic(MISSING)
     }
 
-    pub(super) fn finish(_: u64) {
-        failure::panic(MISSING);
+    pub(super) fn finish(_: u64) -> Pair {
+        failure::panic(MISSING)
     }
 
-    pub(super) fn close(_: u64) {
-        failure::panic(MISSING);
+    pub(super) fn close(_: u64) -> Pair {
+        failure::panic(MISSING)
     }
 }

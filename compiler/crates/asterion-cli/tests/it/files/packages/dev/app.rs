@@ -22,6 +22,8 @@ import std/env with Env, EnvError
 import std/http with HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
 
+fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
+
 fn answer(files: String, request: Request) -> Response
   does Async, HttpParts, Fail[HttpError] {
   match http.path(request) {
@@ -31,7 +33,8 @@ fn answer(files: String, request: Request) -> Response
       out.write_text("one\n")
       Async.sleep(Duration.seconds(600))
     })
-    "/api/end" => panic("asked to end")
+    // A request that runs out of stack ends the service.
+    "/api/end" => http.response(200, "${endless(0)}")
     _ => http.response(404, "nothing here")
   }
 }

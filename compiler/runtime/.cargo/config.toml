@@ -2,7 +2,7 @@
 [build]
 rustflags = ["-C", "force-frame-pointers=yes"]
 
-# `ring` and SQLite are C, which is compiled for musl. The headers of musl are in this repository, in
+# `ring`, ML-KEM, and SQLite are C, which is compiled for musl. The headers of musl are in this repository, in
 # `musl/`, and come before those of this computer, so the C compiler of the system does and no
 # compiler for musl is needed (decisions 0029 and 0052). A value in the environment comes first:
 # `just runtime-for` names `clang` there, to build for the other machine.
