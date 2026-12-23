@@ -1,0 +1,30 @@
+/// JSON (RFC 8259): the format of most services.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// type Item = { name: String, price: f64 } deriving (Eq, Debug, Codec)
+///
+/// fn main() {
+///   let items: Array[Item] = json.decode("[{\"name\": \"tea\", \"price\": 4.5}]")?
+///   print_line(items.map(fn(item) item.name).join(", "))   // tea
+///   print_line(json.encode(items, indent: 2))
+///
+///   let value = json.parse("{\"shop\": {\"open\": true}}")?
+///   let is_open: Bool = value.read(["shop", "open"])?
+///   print_line("${is_open}")   // true
+/// }
+/// ```
+///
+/// A field that is there twice is a mistake, because two programs that take different ones can be
+/// tricked. JSON has no comments, no `NaN`, and no infinite numbers: the three are written as the
+/// texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, which an `f64` is read from.
+
+/// Reading
+pub import std/encoding/json/read with parse, decode, decode_bytes
+
+/// Writing
+pub import std/encoding/json/write with encode
+
+/// Values one after the other
+pub import std/encoding/json/stream with decode_stream, encode_stream

@@ -1,0 +1,29 @@
+/// `Encode` and `Decode` for `Time` and `Duration` (TYP-26). Those for dates are in `std/date`, so that a
+/// program without dates does not need it.
+
+import std/clock with Duration, Time
+import std/encoding/error with DecodeError
+import std/encoding/inner/reading with formed
+import std/encoding/shape with Shape
+import std/encoding/value with Decode, Encode, Shaped, Value
+
+impl Shaped for Time { fn shape() -> Shape { FormedText } }
+
+impl Encode for Time { fn encode(self) -> Value { Moment("${self}") } }
+
+impl Decode for Time {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a time", fn(text) Time.parse(text)?)?
+  }
+}
+
+impl Shaped for Duration { fn shape() -> Shape { FormedText } }
+
+/// Text such as `1h 30m`, which `Duration.parse` reads.
+impl Encode for Duration { fn encode(self) -> Value { Text(self.exact_text()) } }
+
+impl Decode for Duration {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    formed(value, "a length of time", fn(text) Duration.parse(text)?)?
+  }
+}

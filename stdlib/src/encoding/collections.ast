@@ -1,0 +1,356 @@
+/// `Encode` and `Decode` for the types that hold other values (TYP-26).
+
+import std/encoding/error with DecodeError, Mistake, inside_of, most_mistakes, together
+import std/encoding/inner/derived with elements, mistakes_with, no_mistakes, try_element, without
+import std/encoding/inner/one_text with from_text
+import std/encoding/inner/reading with inside
+import std/encoding/shape with Shape
+import std/encoding/value with Decode, Encode, Shaped, Value, each, expected
+import std/list with List
+import std/map with Map
+import std/set with Set
+
+impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.shape()) } }
+
+impl[T: Encode] Encode for Option[T] {
+  fn encode(self) -> Value {
+    match self {
+      None => Null
+      Some(value) if T.shape().takes_null() => Object([("some", value.encode())])
+      Some(value) => value.encode()
+    }
+  }
+}
+
+impl[T: Decode] Decode for Option[T] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    match value {
+      Null => None
+      // TOML has no null, and leaves it out.
+      Object([]) if T.shape().takes_null() => Some(T.decode(Null)?)
+      _ if T.shape().takes_null() => match value.field("some") {
+        Some(inner) => Some(inside("some", fn() T.decode(inner)?)?)
+        None => expected("null or an object with the field `some`", value)
+      }
+      _ => Some(T.decode(value)?)
+    }
+  }
+}
+
+impl[T: Shaped] Shaped for Array[T] { fn shape() -> Shape { T.shape_of_many() } }
+
+impl[T: Encode] Encode for Array[T] { fn encode(self) -> Value { T.encode_many(self) } }
+
+impl[T: Decode] Decode for Array[T] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    T.decode_many(value)?
+  }
+}
+
+impl[T: Shaped] Shaped for List[T] {
+  fn shape() -> Shape { Elements(fn() T.shape()) }
+}
+
+impl[T: Encode] Encode for List[T] {
+  fn encode(self) -> Value {
+    List(self.to_array().map(fn(item) item.encode()))
+  }
+}
+
+impl[T: Decode] Decode for List[T] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    each(value, fn(item) T.decode(item)?)?.to_list()
+  }
+}
+
+impl[T: Shaped] Shaped for Set[T] {
+  fn shape() -> Shape { Distinct(fn() T.shape()) }
+}
+
+impl[T: Encode] Encode for Set[T] {
+  fn encode(self) -> Value {
+    List(self.to_array().map(fn(item) item.encode()))
+  }
+}
+
+/// Two equal elements are one, as in `Set.from_array`.
+impl[T: Decode + Ord] Decode for Set[T] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    Set.from_array(each(value, fn(item) T.decode(item)?)?)
+  }
+}
+
+/// An object if the keys are names, and otherwise a list of pairs.
+impl[K: Shaped, V: Shaped] Shaped for Map[K, V] {
+  fn shape() -> Shape {
+    if K.shape().is_a_name() {
+      Entries(fn() V.shape())
+    } else {
+      Elements(fn() Elements(fn() AnyValue))
+    }
+  }
+}
+
+impl[K: Encode, V: Encode] Encode for Map[K, V] {
+  fn encode(self) -> Value {
+    if K.shape().is_a_name() {
+      Object(self.to_array().map(fn(entry) {
+        let (key, value) = entry
+        let name = match key.encode() {
+          Text(name) => name
+          other => panic("a key of the shape of a name was written as ${other.debug()}")
+        }
+        (name, value.encode())
+      }))
+    } else {
+      List(self.to_array().map(fn(entry) List([entry.0.encode(), entry.1.encode()])))
+    }
+  }
+}
+
+/// An object is read whatever the keys are, because other programs write `{"1": "tea"}` for a map
+/// with numbers. Only one whose keys are any text has no other form.
+impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let is_text = match K.shape() {
+      AnyText => true
+      _ => false
+    }
+
+    match value {
+      Object(fields) => entries(fields)?
+      List(_) if !is_text => Map.from_array(each(value, fn(pair) Decode.decode(pair)?)?)
+      _ if is_text => expected("an object", value)
+      _ => expected("an object or a list of pairs", value)
+    }
+  }
+}
+
+/// The fields of an object as the entries of a map, or all mistakes in them.
+fn entries[K: Decode + Ord, V: Decode](
+  fields: Array[(String, Value)],
+) -> Map[K, V] does Fail[DecodeError] {
+  let mut found: Array[(K, V)] = []
+  let mut wrong: Array[Mistake] = []
+
+  for (name, value) in fields {
+    if wrong.len() >= most_mistakes { break }
+    let pair = attempt { (K.decode(key_of(name, K.shape()))?, V.decode(value)?) }
+    match pair {
+      Ok(entry) => found = found.push(entry)
+      Err(error) => wrong = wrong.concat(inside_of(error, name).mistakes)
+    }
+  }
+
+  if !wrong.is_empty() { Fail.raise(together(wrong)) }
+  Map.from_array(found)
+}
+
+/// The name of a field as the value of a key. One that does not fit stays a text, and reading it says
+/// what is wrong.
+fn key_of(name: String, shape: Shape) -> Value {
+  from_text(name, shape, fn(text) Ok(Text(text))).unwrap_or(Text(name))
+}
+
+impl[A: Shaped, B: Shaped] Shaped for (A, B) {
+  fn shape() -> Shape { Together(fn() [A.shape(), B.shape()]) }
+}
+
+impl[A: Encode, B: Encode] Encode for (A, B) {
+  fn encode(self) -> Value {
+    let (first, second) = self
+    List([first.encode(), second.encode()])
+  }
+}
+
+impl[A: Decode, B: Decode] Decode for (A, B) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 2)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    (without(wrong, first)?, without(wrong, second)?)
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped] Shaped for (A, B, C) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode] Encode for (A, B, C) {
+  fn encode(self) -> Value {
+    let (first, second, third) = self
+    List([first.encode(), second.encode(), third.encode()])
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 3)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+    )
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped] Shaped for (A, B, C, D) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode, D: Encode] Encode for (A, B, C, D) {
+  fn encode(self) -> Value {
+    let (first, second, third, fourth) = self
+    List([first.encode(), second.encode(), third.encode(), fourth.encode()])
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode, D: Decode] Decode for (A, B, C, D) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 4)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let fourth = try_element(items, 3)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+    let wrong = mistakes_with(wrong, fourth)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+      without(wrong, fourth)?,
+    )
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped, E: Shaped] Shaped for (A, B, C, D, E) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape(), E.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode, D: Encode, E: Encode] Encode for (A, B, C, D, E) {
+  fn encode(self) -> Value {
+    let (first, second, third, fourth, fifth) = self
+    List([
+      first.encode(),
+      second.encode(),
+      third.encode(),
+      fourth.encode(),
+      fifth.encode(),
+    ])
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode, D: Decode, E: Decode] Decode for (A, B, C, D, E) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 5)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let fourth = try_element(items, 3)
+    let fifth = try_element(items, 4)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+    let wrong = mistakes_with(wrong, fourth)
+    let wrong = mistakes_with(wrong, fifth)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+      without(wrong, fourth)?,
+      without(wrong, fifth)?,
+    )
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped, E: Shaped, F: Shaped] Shaped for (
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape(), E.shape(), F.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode, D: Encode, E: Encode, F: Encode] Encode for (
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+) {
+  fn encode(self) -> Value {
+    let (first, second, third, fourth, fifth, sixth) = self
+    List([
+      first.encode(),
+      second.encode(),
+      third.encode(),
+      fourth.encode(),
+      fifth.encode(),
+      sixth.encode(),
+    ])
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode, D: Decode, E: Decode, F: Decode] Decode for (
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 6)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let fourth = try_element(items, 3)
+    let fifth = try_element(items, 4)
+    let sixth = try_element(items, 5)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+    let wrong = mistakes_with(wrong, fourth)
+    let wrong = mistakes_with(wrong, fifth)
+    let wrong = mistakes_with(wrong, sixth)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+      without(wrong, fourth)?,
+      without(wrong, fifth)?,
+      without(wrong, sixth)?,
+    )
+  }
+}

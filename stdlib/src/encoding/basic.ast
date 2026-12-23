@@ -1,0 +1,351 @@
+/// `Encode` and `Decode` for the types of the language that hold one value (TYP-26).
+
+import std/core/decimal with Decimal
+import std/encoding/base64
+import std/encoding/error with DecodeError, problem
+import std/encoding/number with Number, from_whole, whole
+import std/encoding/shape with Shape
+import std/encoding/value with Decode, Encode, Shaped, Value, each, expected
+
+/// Reads a whole number that every `f64` has exactly, and converts it.
+fn fitting[T](
+  value: local Value,
+  name: local String,
+  convert: fn(f64) -> Option[T],
+) -> T does Fail[DecodeError] {
+  match value {
+    Number(number) if number.is_whole() => match number.whole().and_then(convert) {
+      Some(converted) => converted
+      None => does_not_fit(name)
+    }
+    _ => not_whole(value)
+  }
+}
+
+/// Reads a whole number of 64 bits: a number, or a text with its digits, which others write because
+/// JavaScript rounds large numbers.
+fn of_64_bits[T](
+  value: local Value,
+  name: local String,
+  convert: fn(Number) -> Option[T],
+  parse: fn(String) -> Result[T, NumberError],
+) -> T does Fail[DecodeError] {
+  let number = match value {
+    Number(number) if number.is_whole() => convert(number)
+    Text(digits) => match parse(digits) {
+      Ok(number) => Some(number)
+      Err(OutOfRange) => None
+      Err(NotANumber) => not_whole(value)
+    }
+    _ => not_whole(value)
+  }
+
+  match number {
+    Some(number) => number
+    None => does_not_fit(name)
+  }
+}
+
+fn not_whole(value: local Value) -> Never does Fail[DecodeError] {
+  match value {
+    Number(number) if number.has_digits() => {
+      Fail.raise(problem("expected a whole number, found one with a fraction"))
+    }
+    _ => expected("a whole number", value)
+  }
+}
+
+fn does_not_fit(name: local String) -> Never does Fail[DecodeError] {
+  Fail.raise(problem("the number does not fit `${name}`"))
+}
+
+impl Shaped for i8 {
+  fn shape() -> Shape { Numeric }
+}
+
+impl Encode for i8 {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+}
+
+impl Decode for i8 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "i8", fn(number) number.try_to_i8())?
+  }
+}
+
+impl Shaped for i16 {
+  fn shape() -> Shape { Numeric }
+}
+
+impl Encode for i16 {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+}
+
+impl Decode for i16 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "i16", fn(number) number.try_to_i16())?
+  }
+}
+
+impl Shaped for i32 {
+  fn shape() -> Shape { Numeric }
+}
+
+impl Encode for i32 {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+}
+
+impl Decode for i32 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "i32", fn(number) number.try_to_i32())?
+  }
+}
+
+impl Shaped for u8 {
+  fn shape() -> Shape { Numeric }
+  fn shape_of_many() -> Shape { Binary }
+}
+
+impl Encode for u8 {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+  fn encode_many(items: Array[u8]) -> Value { Bytes(items) }
+}
+
+impl Decode for u8 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "u8", fn(number) number.try_to_u8())?
+  }
+
+  /// Bytes, a text in base64, or a list of numbers.
+  fn decode_many(value: Value) -> Array[u8] does Fail[DecodeError] {
+    match value {
+      Bytes(bytes) => bytes
+      Text(text) => match base64.decode(text) {
+        Some(bytes) => bytes
+        None => Fail.raise(problem("expected bytes in base64, found another string"))
+      }
+      List(_) => each(value, fn(item) u8.decode(item)?)?
+      _ => expected("bytes in base64", value)
+    }
+  }
+}
+
+impl Shaped for u16 {
+  fn shape() -> Shape { Numeric }
+}
+
+impl Encode for u16 {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+}
+
+impl Decode for u16 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "u16", fn(number) number.try_to_u16())?
+  }
+}
+
+impl Shaped for u32 {
+  fn shape() -> Shape { Numeric }
+}
+
+impl Encode for u32 {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+}
+
+impl Decode for u32 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "u32", fn(number) number.try_to_u32())?
+  }
+}
+
+impl Shaped for usize {
+  fn shape() -> Shape { Numeric }
+}
+
+impl Encode for usize {
+  fn encode(self) -> Value { Number(from_whole(self.to_f64())) }
+}
+
+impl Decode for usize {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    fitting(value, "usize", fn(number) number.try_to_usize())?
+  }
+}
+
+impl Shaped for i64 { fn shape() -> Shape { Numeric } }
+
+impl Encode for i64 { fn encode(self) -> Value { Number(Number.new(self)) } }
+
+impl Decode for i64 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    of_64_bits(value, "i64", fn(number) number.try_to_i64(), fn(digits) i64.parse(digits))?
+  }
+}
+
+impl Shaped for u64 { fn shape() -> Shape { Numeric } }
+
+impl Encode for u64 { fn encode(self) -> Value { Number(Number.from_u64(self)) } }
+
+impl Decode for u64 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    of_64_bits(value, "u64", fn(number) number.try_to_u64(), fn(digits) u64.parse(digits))?
+  }
+}
+
+/// The `f64` that `NaN`, `Infinity`, and `-Infinity` stand for, which JSON has no numbers for.
+fn without_digits(text: local String) -> Option[f64] {
+  match text {
+    "NaN" => Some(0.0 / 0.0)
+    "Infinity" => Some(1.0 / 0.0)
+    "-Infinity" => Some(-1.0 / 0.0)
+    _ => None
+  }
+}
+
+fn broken(value: local Value) -> f64 does Fail[DecodeError] {
+  let found = match value {
+    Number(number) => Some(number.to_f64())
+    Text(text) => without_digits(text)
+    _ => None
+  }
+  match found {
+    Some(number) => number
+    None => expected("a number", value)
+  }
+}
+
+impl Shaped for f64 { fn shape() -> Shape { Numeric } }
+
+impl Encode for f64 { fn encode(self) -> Value { Number(Number.from_f64(self)) } }
+
+impl Decode for f64 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let number = broken(value)?
+    if !number.is_finite() && value.has_digits() { does_not_fit("f64") }
+    number
+  }
+}
+
+impl Shaped for f32 { fn shape() -> Shape { Numeric } }
+
+/// The number has the digits of the `f32`: `0.1` and not `0.10000000149011612`.
+impl Encode for f32 {
+  fn encode(self) -> Value {
+    let text = "${self}"
+    let number = without_digits(text).or(f64.parse(text).ok())
+    Number(Number.from_f64(number.unwrap_or(0.0)))
+  }
+}
+
+impl Decode for f32 {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let _ = broken(value)?
+    let read = match value {
+      Number(number) => f32.parse("${number}")
+      _ => Err(NotANumber)
+    }
+    match read {
+      Ok(number) => number
+      Err(_) if value.has_digits() => does_not_fit("f32")
+      Err(_) => broken(value)?.to_f32()
+    }
+  }
+}
+
+impl Shaped for Decimal { fn shape() -> Shape { FormedText } }
+
+/// A text, because many readers of JSON round numbers.
+impl Encode for Decimal { fn encode(self) -> Value { Text("${self}") } }
+
+/// The text, or a number with all of its digits: `19.99` is 19.99.
+impl Decode for Decimal {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let number = match value {
+      Number(number) if value.has_digits() => match number.try_to_decimal() {
+        Some(number) => Some(number)
+        None => does_not_fit("Decimal")
+      }
+      Text(digits) => Decimal.parse(digits).ok()
+      _ => None
+    }
+
+    match number {
+      Some(number) => number
+      None => expected("a number", value)
+    }
+  }
+}
+
+impl Shaped for Bool { fn shape() -> Shape { Flag } }
+
+impl Encode for Bool { fn encode(self) -> Value { Boolean(self) } }
+
+impl Decode for Bool {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    match value {
+      Boolean(value) => value
+      _ => expected("true or false", value)
+    }
+  }
+}
+
+impl Shaped for String { fn shape() -> Shape { AnyText } }
+
+impl Encode for String { fn encode(self) -> Value { Text(self) } }
+
+impl Decode for String {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    match value {
+      Text(text) | Moment(text) => text
+      _ => expected("a string", value)
+    }
+  }
+}
+
+impl Shaped for Char { fn shape() -> Shape { FormedText } }
+
+impl Encode for Char { fn encode(self) -> Value { Text("${self}") } }
+
+impl Decode for Char {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let what = "a string with one character"
+    let Text(text) = value else { expected(what, value) }
+    match text.chars() {
+      [character] => character
+      others => Fail.raise(problem("expected ${what}, found one with ${others.len()}"))
+    }
+  }
+}
+
+impl Shaped for Unit { fn shape() -> Shape { Nullable(fn() AnyValue) } }
+
+impl Encode for Unit { fn encode(self) -> Value { Null } }
+
+impl Decode for Unit {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    match value {
+      Null => ()
+      _ => expected("null", value)
+    }
+  }
+}
+
+impl Shaped for Value { fn shape() -> Shape { Nullable(fn() AnyValue) } }
+
+impl Encode for Value { fn encode(self) -> Value { self } }
+
+impl Decode for Value { fn decode(value: Value) -> Self does Fail[DecodeError] { value } }
+
+impl Shaped for Number { fn shape() -> Shape { Numeric } }
+
+impl Encode for Number { fn encode(self) -> Value { Number(self) } }
+
+/// The number as it is written, for a program that passes it on.
+impl Decode for Number {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    match value {
+      Number(number) => number
+      _ => expected("a number", value)
+    }
+  }
+}
