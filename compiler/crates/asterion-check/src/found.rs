@@ -66,14 +66,21 @@ pub(crate) struct OperationUse {
 /// A call of a function whose effects end in a variable for more.
 pub(crate) struct OpenCall {
     pub(crate) id: ExprId,
-    /// Whether this is not a call but the stream `id` that a loop goes through (EXP-60).
-    pub(crate) is_stream: bool,
     pub(crate) row: TyId,
     pub(crate) name: Option<Symbol>,
     /// The failures that are in the `Result` that it gives.
     pub(crate) failures: Vec<TyId>,
-    /// Whether all failures go on.
-    pub(crate) is_passed_on: bool,
+    pub(crate) kind: OpenKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpenKind {
+    /// A call that gives a `Result`, or that nobody expected to fail.
+    Kept,
+    /// A call whose failures all go on.
+    PassedOn,
+    /// The stream that a loop goes through (EXP-60).
+    Stream,
 }
 
 /// Several types that belong to an expression.

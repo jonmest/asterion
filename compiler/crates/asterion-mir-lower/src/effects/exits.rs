@@ -27,11 +27,8 @@ pub(crate) enum Exit {
     /// The start of deferred code, which no handler further out can stop (EXP-36), with the stop that
     /// it runs for, if one does.
     Barrier(Option<Stopping>),
-    /// Deferred code whose stop goes on (EXP-61), with the stop that it runs for, if one does.
-    GoesOn {
-        replaced: Option<Stopping>,
-        has_effects: bool,
-    },
+    /// The start of deferred code whose stop goes on (EXP-61), and whether it has effects.
+    GoesOn { has_effects: bool },
     /// Deferred code that a stop ends without going further (EXP-61), and the label of its block.
     Ends(LabelId),
     /// A `handle` whose code ran on a fiber, and left it with one of these signals.
@@ -97,12 +94,8 @@ impl Lowering<'_, '_> {
                 Exit::Barrier(_) => {
                     return self.leave_barrier(position, Stopping { value, signal });
                 }
-                Exit::GoesOn {
-                    replaced,
-                    has_effects,
-                } => {
-                    let stop = Stopping { value, signal };
-                    self.leave_closing(position, stop, *replaced, *has_effects)?;
+                Exit::GoesOn { has_effects: true } => {
+                    self.leave_closing(position, Stopping { value, signal })?;
                 }
                 Exit::Ends(label) => {
                     self.let_go_of(Stopping { value, signal })?;
@@ -110,7 +103,7 @@ impl Lowering<'_, '_> {
                     return Ok(());
                 }
                 Exit::Leave(leaving) => self.leave_through(value, signal, leaving)?,
-                Exit::Loop(_) => {}
+                Exit::GoesOn { has_effects: false } | Exit::Loop(_) => {}
             }
         }
         self.give_turn()?;

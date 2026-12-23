@@ -106,15 +106,14 @@ impl Lowering<'_, '_> {
         let mut result = Ok(());
         for (before, one) in deferred.iter().enumerate().rev() {
             self.exits.truncate(position);
-            let goes_on = one.stopped == Stopped::GoesOn;
+            let goes_on = one.stopped == Stopped::GoesOn && stopping.is_none();
             // After a panic in this code, what was deferred before it still runs in a request.
-            if (goes_on || self.context.answers_requests()) && before > 0 {
+            if self.context.answers_requests() && before > 0 {
                 let before = deferred.iter().take(before).copied().collect();
                 self.exits.push(Exit::Deferred(before));
             }
             self.exits.push(if goes_on {
                 Exit::GoesOn {
-                    replaced: stopping,
                     has_effects: marked,
                 }
             } else {
@@ -136,21 +135,9 @@ impl Lowering<'_, '_> {
         result
     }
 
-    /// Leaves deferred code at `position` among the exits with a stop that goes on in place of
-    /// `replaced`.
-    pub(super) fn leave_closing(
-        &mut self,
-        position: usize,
-        stop: Stopping,
-        replaced: Option<Stopping>,
-        has_effects: bool,
-    ) -> Lowered<()> {
-        if let Some(replaced) = replaced {
-            self.let_go_of(replaced)?;
-        }
-        if !has_effects {
-            return Ok(());
-        }
+    /// Leaves deferred code with effects, whose start is at `position` among the exits, with a stop
+    /// that goes on.
+    pub(super) fn leave_closing(&mut self, position: usize, stop: Stopping) -> Lowered<()> {
         let kept = self.exits.split_off(position);
         let result = self.leave_deferred_code(Some(stop));
         self.exits.extend(kept);

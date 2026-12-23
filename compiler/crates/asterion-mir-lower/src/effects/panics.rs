@@ -249,11 +249,7 @@ impl Lowering<'_, '_> {
         let exits: Vec<Exit> = self.exits.iter().take(around).cloned().collect();
         for exit in exits.iter().rev() {
             match exit {
-                Exit::Barrier(Some(replaced))
-                | Exit::GoesOn {
-                    replaced: Some(replaced),
-                    ..
-                } => self.let_go_of(*replaced)?,
+                Exit::Barrier(Some(replaced)) => self.let_go_of(*replaced)?,
                 Exit::Deferred(deferred) => {
                     if let Some(landing) = deferred.last().and_then(|one| one.landing) {
                         self.push(Statement::Set(landing.message, stop.value));
@@ -262,7 +258,7 @@ impl Lowering<'_, '_> {
                     }
                 }
                 Exit::Barrier(None)
-                | Exit::GoesOn { replaced: None, .. }
+                | Exit::GoesOn { .. }
                 | Exit::Handle(_)
                 | Exit::Loop(_)
                 | Exit::Leave(_)
@@ -292,8 +288,12 @@ impl Lowering<'_, '_> {
     fn has_deferred(&self) -> bool {
         self.exits.iter().any(|exit| match exit {
             Exit::Deferred(deferred) => !deferred.is_empty(),
-            Exit::Barrier(replaced) | Exit::GoesOn { replaced, .. } => replaced.is_some(),
-            Exit::Handle(_) | Exit::Loop(_) | Exit::Leave(_) | Exit::Ends(_) => false,
+            Exit::Barrier(replaced) => replaced.is_some(),
+            Exit::GoesOn { .. }
+            | Exit::Handle(_)
+            | Exit::Loop(_)
+            | Exit::Leave(_)
+            | Exit::Ends(_) => false,
         })
     }
 

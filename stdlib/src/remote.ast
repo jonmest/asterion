@@ -1181,7 +1181,10 @@ fn values_here(feed: Feed[Json]) -> Option[Stream[Json, Async]] {
   match feed {
     Own(values) => Some(values)
     Read { source: Pulled(values), decode } => {
-      let next = fn(_) values.next().and_then(fn(json) decode(json).ok()).map(fn(json) (json, ()))
+      let next = fn(_) values
+        .next()
+        .and_then(fn(json) decode(json).ok())
+        .map(fn(json) (json, ()))
       Some(Stream.unfold((), next, fn(_) values.close()))
     }
     Read { source: Body(_), decode: _ } => None
@@ -1207,9 +1210,16 @@ pub fn api_service[C: Decode + Call, T, E](
       let (head, events) = match respond(api, [], request, serve) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)
+
         Some(Events(feed)) => match values_here(feed) {
-          None => (problem(501, "the feed of another service is only passed on over HTTP"), None)
-          events => (Response { status: 200, headers: event_headers(api), body: [] }, events)
+          None => (
+            problem(501, "the feed of another service is only passed on over HTTP"),
+            None,
+          )
+          events => (
+            Response { status: 200, headers: event_headers(api), body: [] },
+            events,
+          )
         }
       }
 

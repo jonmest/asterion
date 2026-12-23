@@ -9,7 +9,7 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::Performed;
-use crate::found::{OpenCall, TypeAt};
+use crate::found::{OpenCall, OpenKind, TypeAt};
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 
@@ -171,11 +171,10 @@ impl Checker<'_, '_> {
         if self.unifier.effects(row).rest.is_some() && mark != Mark::Given {
             self.found.open_calls.push(OpenCall {
                 id,
-                is_stream: true,
                 row,
                 name: None,
                 failures: failures.clone(),
-                is_passed_on: false,
+                kind: OpenKind::Stream,
             });
         }
         let place = self.place(self.node(id));

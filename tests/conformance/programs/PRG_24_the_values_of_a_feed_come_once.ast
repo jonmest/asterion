@@ -14,11 +14,10 @@ effect Notes {
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 /// Calls a service in this process whose operation gives `feed`.
-fn calling[T, E](feed: Feed[String], body: fn() -> T does (Notes, Http, Async, E)) -> T does (
-  Async,
-  Fail[CallProblem],
-  E,
-) {
+fn calling[T, E](
+  feed: Feed[String],
+  body: fn() -> T does (Notes, Http, Async, E),
+) -> T does (Async, Fail[CallProblem], E) {
   let serve = fn(call) {
     handle Notes.serve(call) {
       Notes.changes() => resume(feed)

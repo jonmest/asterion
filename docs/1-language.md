@@ -1017,7 +1017,7 @@ fn main() {
 
 Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
 
-A stream of your own has three parts: what opens it, what gives the next value, and what closes it. One that is calculated remembers something from value to value:
+A stream of your own has three parts: `Stream.new` takes what opens it, what gives the next value, and what closes it. `Stream.unfold` is for everything that is there already, such as a connection, or that is calculated. It remembers something from value to value:
 
 ```ml
 import std/core/stream with Stream
