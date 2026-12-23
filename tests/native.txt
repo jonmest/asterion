@@ -443,3 +443,4 @@ traits/TYP_71_what_ord_gives.ast
 traits/TYP_72_what_iter_gives.ast
 traits/TYP_73_one_function_for_all_whole_numbers.ast
 opaque_types/MOD_17_functions_with_a_body.ast
+opaque_types/MOD_17_loops_through_an_opaque_type.ast
