@@ -1,0 +1,209 @@
+/// Lists and maps in brackets (7.4 and 7.5), which are JSON with fewer quotes.
+
+import std/encoding/inner/document with Wrong, deepest, fail
+import std/encoding/inner/units with Source
+import std/encoding/yaml/properties with name_end, read_properties
+import std/encoding/yaml/scalars with Around, is_mapping_mark, plain, quoted
+import std/encoding/yaml/space with gap, is_over, is_space, spaces
+import std/encoding/yaml/tree with
+  Content, Document, Pair, Parsed, Spot, at, empty, no_properties, node
+
+/// The brackets that something is in.
+type Brackets = {
+  /// Where they open.
+  open: usize,
+  /// The indent that the lines inside need.
+  least: usize,
+  depth: usize,
+}
+
+/// Reads the list or the map that begins at `from`.
+pub(pkg) fn brackets(
+  document: Document,
+  from: Spot,
+  least: usize,
+  depth: usize,
+) -> Parsed does Fail[Wrong] {
+  if depth >= deepest {
+    fail(from.at, "lists and maps are more than ${deepest} deep")
+  }
+  let inside = Brackets { open: from.at, least, depth: depth + 1 }
+  if document.text.unit(from.at) == 91 {
+    list(document, from, inside)?
+  } else {
+    map(document, from, inside)?
+  }
+}
+
+/// The next thing in the brackets that means something.
+fn next(text: local Source, from: Spot, inside: Brackets) -> Spot does Fail[Wrong] {
+  let { spot, has_break, .. } = gap(text, from)
+  if is_over(text, spot) {
+    fail(
+      inside.open,
+      "the `${text.part(inside.open, inside.open + 1)}` is not closed",
+    )
+  }
+
+  let code = text.unit(spot.at)
+  let indent = spaces(text, spot.line) - spot.line
+
+  if has_break && indent < inside.least && code != 93 && code != 125 {
+    fail(
+      spot.at,
+      "a line in brackets has to be indented further than the line around it",
+    )
+  }
+
+  spot
+}
+
+fn list(document: Document, from: Spot, inside: Brackets) -> Parsed does Fail[Wrong] {
+  let { text, .. } = document
+  let mut items = []
+  let mut spot = next(text, from.at(from.at + 1), inside)?
+
+  while text.unit(spot.at) != 93 {
+    let item = pair(document, spot, inside, true)?
+    items = items.push(match item.pair {
+      Some(pair) => node(spot.at, no_properties, Pairs([pair]))
+      None => item.name
+    })
+    spot = after_entry(text, item.after, inside, 93)?
+  }
+
+  Parsed {
+    node: node(from.at, no_properties, Items(items)),
+    after: spot.at(spot.at + 1),
+  }
+}
+
+fn map(document: Document, from: Spot, inside: Brackets) -> Parsed does Fail[Wrong] {
+  let { text, .. } = document
+  let mut pairs: Array[Pair] = []
+  let mut spot = next(text, from.at(from.at + 1), inside)?
+
+  while text.unit(spot.at) != 125 {
+    let entry = pair(document, spot, inside, false)?
+    pairs = pairs.push(match entry.pair {
+      Some(pair) => pair
+      None => Pair {
+        name: entry.name,
+        value: node(entry.after.at, no_properties, Empty),
+      }
+    })
+    spot = after_entry(text, entry.after, inside, 125)?
+  }
+
+  Parsed {
+    node: node(from.at, no_properties, Pairs(pairs)),
+    after: spot.at(spot.at + 1),
+  }
+}
+
+/// Goes over the `,` after an entry, and stays at the bracket that closes.
+fn after_entry(
+  text: local Source,
+  from: Spot,
+  inside: Brackets,
+  close: u32,
+) -> Spot does Fail[Wrong] {
+  let spot = next(text, from, inside)?
+  let code = text.unit(spot.at)
+  if code == 44 { return next(text, spot.at(spot.at + 1), inside)? }
+
+  if code != close {
+    fail(spot.at, if close == 93 {
+      "expected `,` or `]`"
+    } else {
+      "expected `,` or `}`"
+    })
+  }
+
+  spot
+}
+
+/// An entry: a value alone, or a name with its value.
+type Entry = { name: tree.Node, pair: Option[Pair], after: Spot }
+
+/// Reads an entry of a list, where a name and its `:` are on one line, or of a map.
+fn pair(document: Document, from: Spot, inside: Brackets, in_list: Bool) -> Entry does Fail[Wrong] {
+  let { text, .. } = document
+  if text.unit(from.at) == 44 {
+    fail(from.at, "expected a value before `,`")
+  }
+
+  let is_marked = text.unit(from.at) == 63 && is_space(text.unit(from.at + 1))
+  let start = if is_marked {
+    next(text, from.at(from.at + 1), inside)?
+  } else {
+    from
+  }
+
+  let first = text.unit(start.at)
+  let name = value(document, start, inside)?
+
+  let colon = next(text, name.after, inside)?
+
+  // After a name in quotes or brackets, the `:` needs no space behind it, as in JSON.
+  let is_closed = first == 34 || first == 39 || first == 91 || first == 123
+  let has_value = is_mapping_mark(text, colon.at, true) || is_closed && text.unit(colon.at) == 58
+
+  if !has_value {
+    let nothing = node(name.after.at, no_properties, Empty)
+    let pair = if is_marked {
+      Some(Pair { name: name.node, value: nothing })
+    } else {
+      None
+    }
+    return Entry { name: name.node, pair, after: name.after }
+  }
+
+  if in_list && !is_marked && colon.line != start.line {
+    fail(colon.at, "a name in a list and its `:` have to be on one line")
+  }
+
+  let inner = next(text, colon.at(colon.at + 1), inside)?
+  let read = value(document, inner, inside)?
+
+  Entry {
+    name: name.node,
+    pair: Some(Pair { name: name.node, value: read.node }),
+    after: read.after,
+  }
+}
+
+/// Reads a node, which is empty if something stands there that ends it.
+fn value(document: Document, from: Spot, inside: Brackets) -> Parsed does Fail[Wrong] {
+  let { text, .. } = document
+  let given = read_properties(document, from.at)?
+  let start = next(text, from.at(given.end), inside)?
+  let code = text.unit(start.at)
+
+  if code == 44 || code == 93 || code == 125 || is_mapping_mark(text, start.at, true) {
+    return empty(start, given.properties)
+  }
+
+  let around = Around { least: inside.least, in_flow: true, on_one_line: false }
+  let scalar = fn(content: Content, after: Spot) {
+    Parsed { node: node(start.at, given.properties, content), after }
+  }
+
+  if code == 42 {
+    let end = name_end(text, start.at + 1)
+    return scalar(Alias(text.part(start.at + 1, end)), start.at(end))
+  }
+
+  if code == 91 || code == 123 {
+    let read = brackets(document, start, inside.least, inside.depth)?
+    return scalar(read.node.content, read.after)
+  }
+
+  if code == 34 || code == 39 {
+    let read = quoted(text, start, around)?
+    return scalar(Quoted(read.text), read.after)
+  }
+
+  let read = plain(text, start, around)?
+  scalar(Plain(read.text), read.after)
+}

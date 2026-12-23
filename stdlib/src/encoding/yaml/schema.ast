@@ -1,0 +1,76 @@
+/// What a scalar without quotes means: the core schema of YAML 1.2.2 (10.3). `no`, `on`, and `012` are
+/// what they look like: two texts and the number 12.
+
+import std/encoding/inner/units with Source
+import std/encoding/number with Number, of_base, written
+import std/encoding/value with Value
+
+/// The value of a plain scalar.
+pub(pkg) fn value_of(text: String) -> Value {
+  match text {
+    "" | "~" | "null" | "Null" | "NULL" => Null
+    "true" | "True" | "TRUE" => Boolean(true)
+    "false" | "False" | "FALSE" => Boolean(false)
+    _ => match number_of(text) {
+      Some(number) => Number(number)
+      None => Text(text)
+    }
+  }
+}
+
+/// The number that a plain scalar is: `12`, `+1.5`, `.5e3`, `0o14`, `0xC`, `.inf`, or `.nan`.
+pub(pkg) fn number_of(text: String) -> Option[Number] {
+  let source = Source.new(text)
+  let first = source.unit(0)
+  let is_possible = first >= 48 && first <= 57 || first == 43 || first == 45 || first == 46
+  if !is_possible { return None }
+
+  if text.starts_with("0o") { return of_base(text, 8) }
+  if text.starts_with("0x") { return of_base(text, 16) }
+
+  let is_negative = first == 45
+  let digits = source.after(if is_negative || first == 43 { 1 } else { 0 })
+
+  match digits {
+    ".inf" | ".Inf" | ".INF" => {
+      return Some(Number.from_f64(if is_negative { -1.0 / 0.0 } else { 1.0 / 0.0 }))
+    }
+    ".nan" | ".NaN" | ".NAN" if digits == text => return Some(Number.from_f64(0.0 / 0.0))
+    _ => ()
+  }
+
+  match as_json(digits) {
+    Some(digits) => written(if is_negative { "-${digits}" } else { digits })
+    None => None
+  }
+}
+
+/// A number without a sign as JSON writes it: `012` as `12`, `.5` as `0.5`, and `5.` as `5.0`.
+fn as_json(digits: String) -> Option[String] {
+  let (mantissa, exponent) = match digits.replace("E", "e").split_once("e") {
+    Some((mantissa, exponent)) => (mantissa, "e${exponent}")
+    None => (digits, "")
+  }
+
+  let (whole, rest) = match mantissa.split_once(".") {
+    Some((whole, rest)) => (whole, Some(rest))
+    None => (mantissa, None)
+  }
+  if whole.is_empty() && rest.unwrap_or("").is_empty() { return None }
+
+  let source = Source.new(whole)
+  let mut zeros: usize = 0
+
+  while source.unit(zeros) == 48 && zeros + 1 < source.units() {
+    zeros += 1
+  }
+
+  let whole = if whole.is_empty() { "0" } else { source.after(zeros) }
+  let point = match rest {
+    Some("") => ".0"
+    Some(rest) => ".${rest}"
+    None => ""
+  }
+
+  Some("${whole}${point}${exponent}")
+}
