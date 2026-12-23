@@ -33,6 +33,8 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `urls/web-platform-tests` | github.com/web-platform-tests/wpt, BSD-3-Clause | `urltestdata.json`, `toascii.json`, and the list in `urlencoded-parser.any.js`. Left out: `IdnaTestV2.json` with 314 kB, and what only a browser has, such as changing a part of a URL |
 | `encodings/web-platform-tests` | The same | `base64.json` |
 | `zones/changes.txt`, `links.txt` | Release 2026f of the time zone database, public domain, as Python reads it | Every change of every zone from 1850 to 2060, made by `zones/make.py`. It has to be the release of `jiff-tzdb` |
+| `regex/regex-1.13.2` | crates.io/crates/regex, MIT or Apache-2.0 | `testdata` without `regex-lite.toml`. The harness leaves out cases with a setting that the library does not have, with several patterns at once, and with bytes that are no text |
+| `unicode/ucd` | unicode.org, Unicode 17.0, Unicode-3.0 | `SpecialCasing.txt`, and the lines of `UnicodeData.txt` with another form, and of `DerivedCoreProperties.txt` with `Alphabetic`. The library promises nothing about what looks like one character |
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 

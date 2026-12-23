@@ -2,5 +2,7 @@
 
 mod calendar;
 mod numbers;
+mod regex;
 mod times;
+mod unicode;
 mod zones;

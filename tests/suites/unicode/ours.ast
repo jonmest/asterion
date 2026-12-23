@@ -1,0 +1,46 @@
+//! What the library has for the letters of Unicode, for the harness of the suites.
+
+import cases
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let text = cases.text(fields, 1)
+    match cases.text(fields, 0) {
+      "upper" => Ok(text.to_upper())
+      "lower" => Ok(text.to_lower())
+      "char upper" => Ok("${text.chars()[0].to_upper()}")
+      "char lower" => Ok("${text.chars()[0].to_lower()}")
+      "with case" => Ok(those(text, fn(one) {
+        let same = "${one}"
+        same.to_upper() != same || same.to_lower() != same
+      }))
+      "letters" => Ok(those(text, fn(one) one.is_letter()))
+      other => panic("there is no ${other}")
+    }
+  })
+}
+
+/// The codes from one number to another for which `is_wanted`, as ranges.
+fn those(range: String, is_wanted: fn(Char) -> Bool) -> String {
+  let numbers = range.split(" ").map(fn(text) (try u32.parse(text)).expect("a number"))
+  let mut ranges: Array[String] = []
+  let mut start: Option[u32] = None
+
+  for code in numbers[0]..=numbers[1] {
+    let is_in = Char.from_code(code).map(is_wanted).unwrap_or(false)
+    match start {
+      Some(first) if !is_in => {
+        ranges = ranges.push("${first}-${code - 1}")
+        start = None
+      }
+      None if is_in => start = Some(code)
+      _ => ()
+    }
+  }
+
+  if let Some(first) = start {
+    ranges = ranges.push("${first}-${numbers[1]}")
+  }
+
+  ranges.join(" ")
+}
