@@ -3467,6 +3467,9 @@ const $ = (() => {
   });
 
   // part: console needs: core
+  // Reading a line stops everything until one comes. So what was written before has to be out by then:
+  // Node would keep it while the pipe is full, and write it only after the program.
+  globalThis.process?.stdout?._handle?.setBlocking?.(true);
   // The standard input, which only Node has. `bytes` were read, and not used yet.
   const inputBytes = { bytes: new Uint8Array(0), isDone: false };
   const readMore = () => {
