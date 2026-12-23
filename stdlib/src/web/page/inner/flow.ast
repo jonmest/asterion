@@ -50,7 +50,9 @@ pub(pkg) fn of_event(key: String, overlap: Overlap, run: kept fn() -> Unit does 
 }
 
 /// The story of code that runs beside everything else.
-pub(pkg) fn of_code(run: kept fn() -> Unit does Action) -> Story { fn() acted(run) }
+pub(pkg) fn of_code(run: kept fn() -> Unit does Action) -> Story {
+  fn() acted(run)
+}
 
 /// The story that does a load and puts what came into the session.
 pub(pkg) fn of_load(pending: Pending) -> Story {
@@ -71,12 +73,15 @@ fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clo
     Acting.change(place, next) => {
       resume(Flow.keep(session.with_cell(Now.session(), place, next)))
     }
+
     Acting.change_outside(place, next) => {
       resume(Flow.keep(session.with_outside(Now.session(), place, next)))
     }
+
     Acting.end_code(key, problem) => {
       resume(Flow.keep(session.told(Now.session(), key, problem)))
     }
+
     Acting.load_again(place) => resume(Flow.keep(session.again(Now.session(), place)))
     Acting.visit(address) => resume(Flow.keep(session.went(Now.session(), address)))
     Acting.call(request) => resume(Flow.call(request))

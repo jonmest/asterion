@@ -1,12 +1,11 @@
 /// What a page needs of the browser that it is in.
 
-import std/async with Async
 import std/clock with Clock
 import std/http with Http, Request, Response
 import std/random with Random
 import std/web/page/inner/effects with Event
-import std/web/page/inner/tree with Html
 import std/web/page/inner/session with Order, Session
+import std/web/page/inner/tree with Html
 
 /// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
 pub(pkg) effect Browser {

@@ -37,8 +37,11 @@ type Loop = {
 pub(pkg) fn run(start: Session) -> Unit does Runs, Async {
   async.scope(fn(scope) {
     let shared = shared.new(start)
-    let mut loop =
-      after_draw(scope, Loop { shared, running: [], breaks: Map.new(), waiting: [] }, start)
+    let mut loop = after_draw(
+      scope,
+      Loop { shared, running: [], breaks: Map.new(), waiting: [] },
+      start,
+    )
 
     while true {
       for one in Browser.next() { loop = heard(scope, loop, event(one)) }
@@ -78,7 +81,9 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
 
     Streamed { stream, heard } => {
       keep(loop.shared, session.heard(now, stream, fn(_) heard))
-      if heard == Opened { return { loop with breaks: loop.breaks.remove(stream) } }
+      if heard == Opened {
+        return { loop with breaks: loop.breaks.remove(stream) }
+      }
     }
 
     ListenAgain(stream) => {
@@ -86,6 +91,7 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
       return { loop with waiting: loop.waiting.filter(fn(other) other != stream) }
     }
   }
+
   loop
 }
 
@@ -101,6 +107,7 @@ fn told(shared: Shared, story: Story) -> Unit does Runs, Async {
       resume(Browser.post(happening(Act { key: "", overlap: Beside, run })))
     }
   }
+
   // A field whose change was not taken over shows its state again.
   keep(shared, { shared.now() with is_changed: true })
 }
@@ -121,7 +128,9 @@ fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
   }
 }
 
-fn random_id() -> String does Random { random.text(16, "0123456789abcdef") }
+fn random_id() -> String does Random {
+  random.text(16, "0123456789abcdef")
+}
 
 /// Starts and stops what the last draw wants and no longer wants.
 fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does Runs, Async {
@@ -129,18 +138,24 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
     let what = Load(pending.load.place, pending.asked)
     (what, fn() told(loop.shared, flow.of_load(pending)))
   })
+
   let parts = now.drawn.appears.map(fn(part) {
     (Part(part.place), fn() told(loop.shared, flow.of_code(part.run)))
   })
+
   let streams = session.streams(now).map(fn(open) {
     let hear = fn(event) {
       Browser.post(happening(Streamed { stream: open.key, heard: (open.stream.heard)(event) }))
     }
     let request = open.stream.request
-    (Heard(open.key), fn() {
-      remote.follow(request.add_header("request-id", random_id()), hear)
-    })
+    (
+      Heard(open.key),
+      fn() {
+        remote.follow(request.add_header("request-id", random_id()), hear)
+      },
+    )
   })
+
   let wanted = loads.concat(parts).concat(streams)
 
   let (still, over) = loop.running.partition(fn(running) {
@@ -154,6 +169,7 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
       running = running.push((what, scope.spawn(run)))
     }
   }
+
   heard_again(scope, { loop with running }, now)
 }
 
@@ -174,6 +190,7 @@ fn heard_again(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does 
       }
     }
   }
+
   next
 }
 

@@ -29,7 +29,9 @@ pub(pkg) fn inside[T](state: State[T]) -> Inside[T] {
   inside
 }
 
-pub(pkg) fn from_inside[T](inside: Inside[T]) -> State[T] { State(inside) }
+pub(pkg) fn from_inside[T](inside: Inside[T]) -> State[T] {
+  State(inside)
+}
 
 fn plain[T](
   place: String,
@@ -91,6 +93,7 @@ pub(pkg) fn query[T: Encode + Decode](name: String, first: T) -> State[T] does V
     }
     read.unwrap_or(first)
   }
+
   plain(
     place,
     fn() Some(value(Reading.outside(place))),
@@ -118,8 +121,12 @@ pub(pkg) fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does 
 
   // What another version of the page kept may not fit.
   let value = fn(found: Array[String]) -> T {
-    found.first().and_then(fn(text) json.decode_text(text).ok()).unwrap_or(first)
+    found
+      .first()
+      .and_then(fn(text) json.decode_text(text).ok())
+      .unwrap_or(first)
   }
+
   plain(
     place,
     fn() Some(value(Reading.outside(place))),
@@ -131,7 +138,8 @@ pub(pkg) fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does 
 pub fn get[T](state: State[T]) -> T does Reading {
   match (inside(state).read)() {
     Some(value) => value
-    None => panic("the field `${name_of(state)}` of a draft has no value yet: read the draft with `read`")
+    None =>
+      panic("the field `${name_of(state)}` of a draft has no value yet: read the draft with `read`")
   }
 }
 
@@ -150,7 +158,9 @@ pub fn update[T](state: State[T], change: kept fn(T) -> T) -> Unit does Acting {
   })
 }
 
-fn name_of[T](state: State[T]) -> String { inside(state).of_draft.map(fn(draft) draft.1).unwrap_or(inside(state).place) }
+fn name_of[T](state: State[T]) -> String {
+  inside(state).of_draft.map(fn(draft) draft.1).unwrap_or(inside(state).place)
+}
 
 /// A part of a state as a state of its own, so that a field can change it:
 ///
@@ -165,13 +175,10 @@ fn name_of[T](state: State[T]) -> String { inside(state).of_draft.map(fn(draft) 
 ///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { all with is_warm }))
 /// }
 /// ```
-pub fn piece[T, P](
-  state: State[T],
-  get: kept fn(T) -> P,
-  set: kept fn(T, P) -> T,
-) -> State[P] {
+pub fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> T) -> State[P] {
   let whole = inside(state)
   let name = name_of(state)
+
   State(Inside {
     place: whole.place,
     read: fn() (whole.read)().map(get),

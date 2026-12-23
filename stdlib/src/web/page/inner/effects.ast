@@ -147,7 +147,9 @@ pub(pkg) opaque type Wish = Wanted
 /// What the page knows of a load.
 pub(pkg) opaque type Slot = LoadState
 
-pub(pkg) fn detail(attribute: Attribute) -> Detail { Detail(attribute) }
+pub(pkg) fn detail(attribute: Attribute) -> Detail {
+  Detail(attribute)
+}
 
 pub(pkg) fn attribute_of(detail: Detail) -> Attribute {
   let Detail(attribute) = detail
@@ -242,7 +244,11 @@ pub(pkg) type Wanted =
   | Title(String)
 
   /// A draft is drawn: the fields that have a reason, and what is wrong with the whole.
-  | Drafted { place: String, reasons: Array[(String, String)], other: Option[String] }
+  | Drafted {
+    place: String,
+    reasons: Array[(String, String)],
+    other: Option[String],
+  }
 
   /// A field of a draft is drawn.
   | DraftField { place: String, name: String }

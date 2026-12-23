@@ -861,12 +861,14 @@ pub type Calls[T, X, R] = fn(
 ```
 
 ```ml
-/// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }`
-/// gives the note, or why there is none. `Http` calls other services.
+/// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }?`
+/// gives the note. Without the last `?`, it gives a `Result` that says why there is none, and with it
+/// the button or the form says so. What the call needs is read before it, as in
+/// `let written = title.get()`. `Http` calls other services.
 fn ask[T, X, R](
   api: Calls[T, X, R],
   call: kept fn() -> T does (Fail[X], R),
-) -> Result[T, Problem[X]] does Action
+) -> T does Action, Fail[Problem[X]]
 
 /// Puts `content` into the clipboard.
 fn copy(content: String) -> Unit does Action

@@ -24,8 +24,8 @@ import std/http/route
 import std/http/static
 import std/web/page/inner/answers with Answered
 import std/web/page/inner/first
-import std/web/page/inner/tree
 import std/web/page/inner/session with Session
+import std/web/page/inner/tree
 import std/web/page/routes with PageRoute
 
 /// A route for each page of `app`, and one for the files in `folder`, such as the script and the
@@ -50,11 +50,17 @@ pub fn pages[E](
       _ => http.response(404, "there is no index.html: build the page first")
     }
   }
+
   let rest = fn(request: Request) -> Response does Files, HttpParts, Fail[HttpError], E {
     let file = static.page(folder, request)?
     let is_page = request.header("accept").unwrap_or("").contains("text/html")
-    if file.status == 404 && is_page && routes.has_missing(app) { first(request)? } else { file }
+    if file.status == 404 && is_page && routes.has_missing(app) {
+      first(request)?
+    } else {
+      file
+    }
   }
+
   routes.patterns(app).map(fn(path) route.get(path, first)).push(route.get("/*path", rest))
 }
 
@@ -69,8 +75,10 @@ fn first_page[E](
   let now = first.settled(session.start(app, request.url, ""), fn(call) {
     // A page that is loaded changes nothing, so only a call that reads is answered.
     if call.method != Get { return None }
+
     let response = answer(sent_by(request, call))
     let recorded = response.and_then(fn(response) answers.recorded(call, response))
+
     match recorded {
       Some(recorded) => {
         used = used.push(recorded)
@@ -81,6 +89,7 @@ fn first_page[E](
   })
 
   let status = if now.drawn.is_missing { 404 } else { 200 }
+
   // It holds what this person may see at this moment, so nothing on the way keeps it.
   http.response(status, filled(index, now, answers.script(used)))
     .with_header("content-type", "text/html; charset=utf-8")
@@ -110,7 +119,11 @@ fn titled(head: String, title: Option[String]) -> String {
   match (head.split_once("<title>"), head.split_once("</title>")) {
     (Some((before, own)), Some((_, after))) => {
       // The script needs that of the file for a page without one of its own.
-      let own = own.split_once("</title>").map(fn(own) own.0).unwrap_or("").replace("\"", "&quot;")
+      let own = own
+        .split_once("</title>")
+        .map(fn(own) own.0)
+        .unwrap_or("")
+        .replace("\"", "&quot;")
       "${before}<title data-own=\"${own}\">${safe.escaped(title)}</title>${after}"
     }
     _ => head

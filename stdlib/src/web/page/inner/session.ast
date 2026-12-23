@@ -6,8 +6,8 @@
 
 import std/json with Json
 import std/map with Map
-import std/set with Set
 import std/remote with CallProblem, Heard, Versioned
+import std/set with Set
 import std/web/page/inner/draw with Around, Drawn
 import std/web/page/inner/effects with
   Got, Listened, LoadState, Question, Reading, Target, Updates, key_of, slot
@@ -61,16 +61,22 @@ pub(pkg) type Left = { cells: Map[String, Json], loads: Map[String, LoadState] }
 pub(pkg) type Order =
   /// The address of the entry of the history that is shown is another one.
   | Rename(String)
+
   /// The page goes to a new entry of the history.
   | Arrive { address: String, entry: String }
+
   /// The page is one that people come back to.
   | Return { entry: String }
+
   /// The browser leaves the app.
   | Leave(String)
+
   /// The browser keeps this text, or none.
   | Store { name: String, content: Option[String] }
+
   /// The focus goes to the field or the button with this label.
   | Focus(String)
+
   /// The focus goes to the field of the state at this place.
   | FocusField(String)
   | Copy(String)
@@ -124,6 +130,7 @@ pub(pkg) fn drawn(session: Session) -> Session {
     Some((view, parts)) => with_session(session, fn() draw.drawn(around(parts), view))
     None => session.drawn
   }
+
   let is_there = !found.is_missing && routes.found(session.app, path).is_some()
   let now = if is_there {
     found
@@ -137,13 +144,19 @@ pub(pkg) fn drawn(session: Session) -> Session {
   let failures = session.failures.filter(fn(key, _) now.failed.contains(key))
   let session = { session with failures }
   let gone = session.drawn.places.to_array().filter(fn(place) !now.places.contains(place))
-  if gone.is_empty() { return { session with drawn: now, is_changed: false } }
+
+  if gone.is_empty() {
+    return { session with drawn: now, is_changed: false }
+  }
+
   let mut cells = session.cells
   let mut loads = session.loads
+
   for place in gone {
     cells = cells.remove(place)
     loads = loads.remove(place)
   }
+
   { session with drawn: now, cells, loads, is_changed: false }
 }
 
@@ -164,8 +177,10 @@ pub(pkg) fn updates(session: Session, stream: String) -> Updates {
 /// What a link to `address` is.
 pub(pkg) fn target(session: Session, address: String) -> Target {
   if address.starts_with("#") { return Outside }
+
   let address = paths.from_here(session.address, address)
   let path = paths.path_of(address)
+
   if !address.starts_with("/") || address.starts_with("//") {
     Outside
   } else if routes.found(session.app, path).is_none() {
@@ -177,7 +192,9 @@ pub(pkg) fn target(session: Session, address: String) -> Target {
   }
 }
 
-fn changed(session: Session) -> Session { { session with is_changed: true } }
+fn changed(session: Session) -> Session {
+  { session with is_changed: true }
+}
 
 fn with_order(session: Session, order: Order) -> Session {
   { session with orders: session.orders.push(order) }
@@ -188,7 +205,9 @@ pub(pkg) fn ordered(session: Session, order: Order) -> Session {
 }
 
 /// The session after the browser got the orders.
-pub(pkg) fn without_orders(session: Session) -> Session { { session with orders: [] } }
+pub(pkg) fn without_orders(session: Session) -> Session {
+  { session with orders: [] }
+}
 
 /// The session with another value of the state at `place`. A state that the last draw did not make
 /// is gone, as one of a row that was deleted while its code waited.
@@ -254,7 +273,9 @@ pub(pkg) fn kept(session: Session, name: String, content: Option[String]) -> Ses
 
 /// The session after a link to `address`, or after `go`.
 pub(pkg) fn went(session: Session, address: String) -> Session {
-  if target(session, address) == Outside { return ordered(session, Leave(address)) }
+  if target(session, address) == Outside {
+    return ordered(session, Leave(address))
+  }
   let address = paths.from_here(session.address, address)
   let entry = entry_after(session.entry)
   ordered(moved(session, address, entry), Arrive { address, entry })
@@ -351,11 +372,7 @@ pub(pkg) fn again(session: Session, place: String) -> Session {
 
 /// The session after the answer to `pending` came. One that the last draw does not want any more, as
 /// for a search that was typed before the last one, is dropped.
-pub(pkg) fn answered(
-  session: Session,
-  pending: Pending,
-  got: Result[Got, CallProblem],
-) -> Session {
+pub(pkg) fn answered(session: Session, pending: Pending, got: Result[Got, CallProblem]) -> Session {
   let place = pending.load.place
   let Some(wanted) = session.drawn.loads.find(fn(load) load.place == place) else { return session }
   if asked(session, wanted) != pending.asked { return session }
@@ -368,6 +385,7 @@ fn after_answer(load: LoadState, wanted: Question, got: Result[Got, CallProblem]
     Ok(got) => got
     Err(problem) => return { load with problem: Some(problem) }
   }
+
   let request = key_of(wanted.request)
   let fresh = { load with value: Some(got.value), value_of: request, problem: None }
   let (Some(version), Some(follow)) = (got.version, wanted.follows) else { return fresh }
@@ -414,6 +432,7 @@ pub(pkg) fn heard(
       }
     }
   }
+
   changed({ session with streams, loads })
 }
 

@@ -20,6 +20,7 @@ pub(pkg) fn steps(pattern: String) -> Array[Step] {
 
   let words = rest.split("/")
   let mut names: Array[String] = []
+
   words.enumerate().map(fn(entry) {
     let (at, word) = entry
     let (name, step) = match (word.strip_prefix(":"), word.strip_prefix("*")) {
@@ -31,11 +32,13 @@ pub(pkg) fn steps(pattern: String) -> Array[Step] {
     if step == Step.Rest(name) && at + 1 < words.len() {
       panic("in the pattern `${pattern}` of a page, `${word}` has to be the last step")
     }
+
     let is_name = !name.is_empty()
       && name.chars().all(fn(one) one.is_ascii_letter() || one.is_digit() || one == '_')
     if !is_name || names.contains(name) {
       panic("in the pattern `${pattern}` of a page, `${word}` needs a name of its own")
     }
+
     names = names.push(name)
     step
   })
@@ -44,7 +47,12 @@ pub(pkg) fn steps(pattern: String) -> Array[Step] {
 /// The parts that `path` has for the names of `steps`, with their `%` codes read, or `None` if the
 /// path does not fit.
 pub(pkg) fn fitted(steps: Array[Step], path: String) -> Option[Array[(String, String)]] {
-  let words = path.strip_prefix("/").unwrap_or(path).split("/").map(http.decode_segment)
+  let words = path
+    .strip_prefix("/")
+    .unwrap_or(path)
+    .split("/")
+    .map(http.decode_segment)
+
   let mut parts: Array[(String, String)] = []
 
   for (at, step) in steps.enumerate() {
@@ -79,7 +87,9 @@ pub(pkg) fn path_of(address: String) -> String {
 }
 
 /// The address without the name of a place on the page.
-pub(pkg) fn without_place(address: String) -> String { address.split("#")[0] }
+pub(pkg) fn without_place(address: String) -> String {
+  address.split("#")[0]
+}
 
 /// The names and texts of the query of an address.
 pub(pkg) fn query_of(address: String) -> Array[(String, String)] {
@@ -101,7 +111,11 @@ pub(pkg) fn with_query(address: String, name: String, texts: Array[String]) -> S
 /// page with another query.
 pub(pkg) fn from_here(from: String, address: String) -> String {
   if address.starts_with("?") || address.starts_with("#") {
-    let base = if address.starts_with("#") { without_place(from) } else { path_of(from) }
+    let base = if address.starts_with("#") {
+      without_place(from)
+    } else {
+      path_of(from)
+    }
     "${base}${address}"
   } else {
     address
@@ -111,10 +125,7 @@ pub(pkg) fn from_here(from: String, address: String) -> String {
 // [PRG-201]
 test "a path fits a pattern with its parts read" {
   let note = steps("/teams/:team/notes/:note")
-  assert(
-    fitted(note, "/teams/gr%C3%BCn/notes/a%2Fb")
-      == Some([("team", "grün"), ("note", "a/b")]),
-  )
+  assert(fitted(note, "/teams/gr%C3%BCn/notes/a%2Fb") == Some([("team", "grün"), ("note", "a/b")]))
   assert(fitted(note, "/teams/a/notes/") == None && fitted(note, "/teams/a") == None)
   assert(fitted(steps("/files/*path"), "/files/a/b") == Some([("path", "a/b")]))
   assert(fitted(steps("/"), "/") == Some([]) && fitted(steps("/"), "/a") == None)

@@ -12,7 +12,9 @@ extern "intrinsic" {
 
 pub(pkg) opaque type Shared = Cell[Session]
 
-pub(pkg) fn new(session: Session) -> Shared { Shared(Cell { value: session }) }
+pub(pkg) fn new(session: Session) -> Shared {
+  Shared(Cell { value: session })
+}
 
 /// The session of this moment. Another task can change it whenever this one waits.
 pub(pkg) fn now(shared: Shared) -> Session {

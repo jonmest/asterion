@@ -2,8 +2,7 @@
 
 import std/http with HttpError, Request, Response
 import std/remote with Problem
-import std/web/page/inner/effects with
-  Acting, Action, ChosenFile, Drawing, Run, View, wish
+import std/web/page/inner/effects with Acting, Action, ChosenFile, Drawing, Run, View, wish
 
 /// What `deriving (Remote)` writes as `exchange` for an API, such as `Notes.exchange`: it makes a
 /// call of the code of one operation, and reads its answer.
@@ -12,26 +11,37 @@ pub(pkg) type Calls[T, X, R] = fn(
   kept fn(Result[T, Problem[X]]) -> Result[T, Problem[X]],
 ) -> (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
 
-/// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }`
-/// gives the note, or why there is none. `Http` calls other services.
+/// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }?`
+/// gives the note. Without the last `?`, it gives a `Result` that says why there is none, and with it
+/// the button or the form says so. What the call needs is read before it, as in
+/// `let written = title.get()`. `Http` calls other services.
 pub(pkg) fn ask[T, X, R](
   api: Calls[T, X, R],
   call: kept fn() -> T does (Fail[X], R),
-) -> Result[T, Problem[X]] does Action {
+) -> T does Action, Fail[Problem[X]] {
   let (request, read) = api(call, fn(result) result)
-  read(Acting.call(request))
+  match read(Acting.call(request)) {
+    Ok(answer) => answer
+    Err(problem) => Fail.raise(problem)
+  }
 }
 
 /// Goes to `address`. What no route of the app has, the browser loads.
-pub(pkg) fn go(address: String) -> Unit does Action { Acting.visit(address) }
+pub(pkg) fn go(address: String) -> Unit does Action {
+  Acting.visit(address)
+}
 
 /// Puts the focus on the field or the button `label` once the page shows it: `is_editing.set(true)`
 /// and then `focus("Title")`. If several have this label, it is the one nearest to what has the
 /// focus now.
-pub(pkg) fn focus(label: String) -> Unit does Action { Acting.move_focus(label) }
+pub(pkg) fn focus(label: String) -> Unit does Action {
+  Acting.move_focus(label)
+}
 
 /// Puts `content` into the clipboard.
-pub(pkg) fn copy(content: String) -> Unit does Action { Acting.put_in_clipboard(content) }
+pub(pkg) fn copy(content: String) -> Unit does Action {
+  Acting.put_in_clipboard(content)
+}
 
 /// Gives the person a file with these bytes, which the browser keeps where it keeps downloads.
 pub(pkg) fn download(name: String, bytes: Array[u8]) -> Unit does Action {

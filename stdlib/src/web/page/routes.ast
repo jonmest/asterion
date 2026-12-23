@@ -35,7 +35,11 @@ pub(pkg) opaque type PageRoute = {
 /// Each address is a part of its own, so the page of another note starts fresh. The path `*` alone is
 /// the page for what is not found; without one, the page says that there is none.
 pub(pkg) fn route(path: String, view: kept fn() -> Unit does View) -> PageRoute {
-  PageRoute { path, steps: if path == "*" { None } else { Some(paths.steps(path)) }, view }
+  PageRoute {
+    path,
+    steps: if path == "*" { None } else { Some(paths.steps(path)) },
+    view,
+  }
 }
 
 /// The part `name` of the address. If its text is no `T`, as `/notes/tea` for an `i32`, there is no
@@ -56,7 +60,9 @@ pub(pkg) fn not_found() -> Never does View { Drawing.no_page() }
 
 /// The title of the window, which the history and the bookmarks show, and which is read aloud when
 /// the page appears. Without one, it is that of `index.html`.
-pub(pkg) fn title(text: String) -> Unit does View { Drawing.tell(wish(Title(text))) }
+pub(pkg) fn title(text: String) -> Unit does View {
+  Drawing.tell(wish(Title(text)))
+}
 
 /// The page of an address: its view, and the parts of its path. `None` if there is no route.
 pub(pkg) fn found(
@@ -73,6 +79,7 @@ pub(pkg) fn found(
     }
     if is_better { best = Some((route, steps, parts)) }
   }
+
   best.map(fn(best) (best.0.view, best.2))
 }
 

@@ -4,10 +4,8 @@
 /// which a style sheet can use.
 
 import std/web/page/action with PageFile, page_file
-import std/web/page/elements with
-  add, attribute, div, element, h2, heard, input, p, span, text
-import std/web/page/inner/effects with
-  Acting, Action, Drawing, Event, Handler, View, wish
+import std/web/page/elements with add, attribute, div, element, h2, heard, input, p, span, text
+import std/web/page/inner/effects with Acting, Action, Drawing, Event, Handler, View, wish
 import std/web/page/state with State, inside
 
 /// How much a button matters.
@@ -95,6 +93,7 @@ fn pressed(
     Plain => ""
     Danger => "danger"
   }
+
   element("button", class: class) {
     body()
     if disabled {
@@ -142,7 +141,10 @@ pub(pkg) fn form[X: Display, Y: Display, E](
     handle body() {
       Form.is_sending() => resume(is_running)
     }
-    for reason in Drawing.unsaid(before).concat(failure.to_array()) { problem(reason) }
+
+    for reason in Drawing.unsaid(before).concat(failure.to_array()) {
+      problem(reason)
+    }
   }
 }
 
@@ -171,7 +173,9 @@ pub(pkg) fn field(
   around(label, state, hint, problem, fn(described) {
     element("input") {
       attribute("type", details.kind)
-      if !details.fills.is_empty() { attribute("autocomplete", details.fills) }
+      if !details.fills.is_empty() {
+        attribute("autocomplete", details.fills)
+      }
       if !details.keys.is_empty() { attribute("inputmode", details.keys) }
       typed(label, state, placeholder, disabled, described)
     }
@@ -202,6 +206,7 @@ fn kind_of(kind: FieldKind) -> Details {
     Username => ("text", "username", "")
     Password => ("password", "current-password", "")
     NewPassword => ("password", "new-password", "")
+
     // An `input` with the type `number` gives no text at all for `1,5`, and changes when a wheel turns.
     Number => ("text", "", "decimal")
     Date => ("date", "", "")
@@ -210,6 +215,7 @@ fn kind_of(kind: FieldKind) -> Details {
     Phone => ("tel", "tel", "")
     WebAddress => ("url", "url", "")
   }
+
   Details { kind, fills, keys }
 }
 
@@ -243,7 +249,9 @@ fn named[T](label: String, state: State[T]) -> Unit does View {
 }
 
 /// `label` in small letters, with `_` between its words.
-fn name_of(label: String) -> String { label.to_lower().words().join("_") }
+fn name_of(label: String) -> String {
+  label.to_lower().words().join("_")
+}
 
 /// A label, the field that `body` draws, and below it the hint and the reason, which are read aloud
 /// with the field.
@@ -264,9 +272,11 @@ fn around[T](
       let ids = hint_id.to_array().concat(reason_id.to_array())
       body(Described { ids, is_wrong: reason_id.is_some() })
     }
+
     if let Some(id) = hint_id {
       p(class: "hint", id: id) { text(hint) }
     }
+
     if let (Some(id), Some(reason)) = (reason_id, problem) {
       p(class: "problem", id: id) { text(reason) }
     }
@@ -277,7 +287,9 @@ fn around[T](
 type Described = { ids: Array[String], is_wrong: Bool }
 
 fn describe(described: Described) -> Unit does View {
-  if !described.ids.is_empty() { attribute("aria-describedby", described.ids.join(" ")) }
+  if !described.ids.is_empty() {
+    attribute("aria-describedby", described.ids.join(" "))
+  }
   if described.is_wrong { attribute("aria-invalid", "true") }
 }
 
@@ -286,7 +298,9 @@ pub(pkg) fn checkbox(label: String, state: State[Bool], disabled: Bool = false) 
   element("label", class: "check") {
     input(kind: "checkbox") {
       named(label, state)
-      if (inside(state).read)().unwrap_or(false) { attribute("checked", "") }
+      if (inside(state).read)().unwrap_or(false) {
+        attribute("checked", "")
+      }
       if disabled { attribute("disabled", "") }
       add(OnCheck(heard(inside(state).place, fn(is_on) state.set(is_on))))
     }
@@ -325,6 +339,7 @@ pub(pkg) fn choice[T: Eq + Display](
       describe(described)
       if disabled { attribute("disabled", "") }
       attribute("value", position.map(fn(position) "${position}").unwrap_or(""))
+
       add(OnInput(heard(inside(state).place, fn(chosen) {
         if let Some(value) = usize.parse(chosen).ok().and_then(fn(at) all.get(at)) {
           state.set(value)
@@ -337,6 +352,7 @@ pub(pkg) fn choice[T: Eq + Display](
           text(now.map(fn(now) "${now}").unwrap_or(""))
         }
       }
+
       for (at, value) in all.enumerate() {
         element("option") {
           attribute("value", "${at}")

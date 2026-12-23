@@ -28,5 +28,6 @@ pub(pkg) fn settled[E](
       None => unanswered = unanswered.push(next.asked)
     }
   }
+
   now
 }

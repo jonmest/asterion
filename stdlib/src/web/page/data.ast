@@ -33,7 +33,10 @@ pub(pkg) type Load[T] =
   deriving (Eq, Debug)
 
 /// A stream of changes that a page listens to. `changes` makes it.
-pub(pkg) opaque type Changes[C] = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[C]] }
+pub(pkg) opaque type Changes[C] = {
+  request: Request,
+  heard: fn(remote.Event) -> Heard[Versioned[C]],
+}
 
 /// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
 pub(pkg) type Streams[C, R] = fn(
@@ -76,9 +79,11 @@ pub(pkg) fn load_from[T: Encode + Decode](
   wanted(at, request, fn(result) {
     match result {
       Err(error) => Err(Unreachable("${error}"))
+
       Ok(response) if response.status >= 400 => {
         Err(Refused { status: response.status, message: response.text().unwrap_or("") })
       }
+
       Ok(response) => {
         let value: Result[T, json.DecodeError] = json.decode_bytes(response.body)
         match value {
@@ -143,6 +148,7 @@ pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
     let change: C = decoded(change, place)
     apply(current, change).map(fn(next) next.encode())
   }
+
   let read = fn(result: Result[Response, HttpError]) -> Result[Got, CallProblem] {
     match read(result) {
       Ok(loaded) => Ok(Got { value: loaded.value.encode(), version: Some(loaded.version) })
@@ -153,6 +159,7 @@ pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
   let stream = listened(changes)
   let follows = Some(Follow { stream, apply: applied })
   Drawing.tell(wish(Asks(Question { place, request, read, follows })))
+
   let stream = Some(effects.key_of(changes.request))
   Data { place, request: effects.key_of(request), stream }
 }
@@ -186,10 +193,14 @@ pub fn get[T: Decode](data: Data[T]) -> Load[T] does Reading {
 }
 
 /// Whether the load `asked` was one of the request with the key `request`.
-fn is_of(asked: String, request: String) -> Bool { asked.starts_with("${request} #") }
+fn is_of(asked: String, request: String) -> Bool {
+  asked.starts_with("${request} #")
+}
 
 /// Loads the data again, from the code of an event. What is there stays until the answer comes.
-pub fn reload[T](data: Data[T]) -> Unit does Acting { Acting.load_again(data.place) }
+pub fn reload[T](data: Data[T]) -> Unit does Acting {
+  Acting.load_again(data.place)
+}
 
 /// Whether the page hears the changes of the data now.
 pub fn updates[T](data: Data[T]) -> Updates does Reading {
@@ -237,6 +248,7 @@ pub(pkg) fn show[T: Decode](
       before.filter(fn(_) keeps || is_answer(data))
     }
   }
+
   if let Some(value) = shown { body(value) }
 }
 

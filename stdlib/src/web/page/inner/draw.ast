@@ -84,11 +84,13 @@ fn opened(name: String, class: String, id: String) -> Open {
   } else {
     [Attribute.Property { name: "class", value: class }]
   }
+
   let attributes = if id.is_empty() {
     class
   } else {
     class.push(Attribute.Property { name: "id", value: id })
   }
+
   Open { name, key: None, row: None, attributes, children: [] }
 }
 
@@ -102,9 +104,10 @@ fn is_same(one: Attribute, other: Attribute) -> Bool {
   match (one, other) {
     (Property { name, .. }, Property { name: second, .. }) => name == second
     (OnKey { key, .. }, OnKey { key: second, .. }) => key == second
-    (OnClick(_), OnClick(_)) | (OnInput(_), OnInput(_)) | (OnCheck(_), OnCheck(_))
-      | (OnFiles(_), OnFiles(_)) | (OnSubmit(_), OnSubmit(_)) | (OnLeave(_), OnLeave(_))
-      | (OnClose(_), OnClose(_)) => true
+    (OnClick(_), OnClick(_)) | (OnInput(_), OnInput(_)) | (OnCheck(_), OnCheck(_)) | (
+      OnFiles(_),
+      OnFiles(_),
+    ) | (OnSubmit(_), OnSubmit(_)) | (OnLeave(_), OnLeave(_)) | (OnClose(_), OnClose(_)) => true
     _ => false
   }
 }
@@ -144,7 +147,10 @@ fn again(part: Part, at: String) -> (i32, Part) {
   match part.drawn.position(fn(one) one.0 == at) {
     Some(position) => {
       let count = part.drawn[position].1
-      (count, { part with drawn: part.drawn.set(position, (at, count + 1)) })
+      (
+        count,
+        { part with drawn: part.drawn.set(position, (at, count + 1)) },
+      )
     }
     None => (0, { part with drawn: part.drawn.push((at, 1)) })
   }
@@ -174,11 +180,17 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       let is_item = part.key.is_some() && part.depth == stack.len()
       stack = stack.push(open)
       open = opened(name, class, id)
+
       if is_item {
-        let key = if part.count == 0 { part.place } else { "${part.place}#${part.count}" }
+        let key = if part.count == 0 {
+          part.place
+        } else {
+          "${part.place}#${part.count}"
+        }
         open = { open with key: Some(key), row: part.key }
         part = { part with count: part.count + 1 }
       }
+
       resume(())
     }
 
@@ -203,7 +215,9 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     }
 
     Drawing.add(detail) => {
-      if stack.is_empty() { panic("${named(attribute_of(detail))} is not inside of an element") }
+      if stack.is_empty() {
+        panic("${named(attribute_of(detail))} is not inside of an element")
+      }
       let attribute = attribute_of(detail)
       open = { open with attributes: with_attribute(open.name, open.attributes, attribute) }
       resume(())
@@ -214,9 +228,15 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
         let twice = keys.enumerate().find(fn(entry) keys.take(entry.0).contains(entry.1))
         panic("two items of the list at ${at} have the key `${twice.map(fn(entry) entry.1).unwrap_or("")}`: each item needs one of its own")
       }
+
       let (count, after) = again(part, at)
       part = after
-      resume(if count == 0 { "${part.place}@${at}" } else { "${part.place}@${at}#${count}" })
+
+      resume(if count == 0 {
+        "${part.place}@${at}"
+      } else {
+        "${part.place}@${at}#${count}"
+      })
     }
 
     Drawing.enter(place, key) => {
@@ -298,6 +318,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
           })
         }
       }
+
       resume(())
     }
 
@@ -308,6 +329,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       let here = drafts.filter(fn(draft) drawn.any(fn(field) field.0 == draft.place))
       resume(here.flat_map(fn(draft) unsaid(draft, fields)))
     }
+
     Drawing.no_page() => true
   }
 
@@ -334,5 +356,9 @@ fn with_text(children: Array[Html], content: String) -> Array[Html] {
 fn unsaid(draft: DraftSeen, fields: Array[(String, String)]) -> Array[String] {
   let hidden = draft.reasons.filter(fn(reason) !fields.contains((draft.place, reason.0)))
   let reasons = hidden.map(fn(reason) "${reason.0}: ${reason.1}")
-  if draft.is_told { reasons } else { reasons.concat(draft.other.to_array()) }
+  if draft.is_told {
+    reasons
+  } else {
+    reasons.concat(draft.other.to_array())
+  }
 }

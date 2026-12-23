@@ -72,6 +72,7 @@ fn made[T: Encode + Decode](at: String, texts: Array[(String, String)]) -> Draft
   let Fields(shape) = T.shape() else {
     return panic("a draft is one of a record, whose fields have names")
   }
+
   let shape = shape()
   let first = texts.filter(fn(text) shape.any(fn(field) field.0 == text.0))
   let draft = Draft { place: Drawing.place(at), shape, first }
@@ -82,6 +83,7 @@ fn made[T: Encode + Decode](at: String, texts: Array[(String, String)]) -> Draft
     reasons: entered.reasons,
     other: entered.other,
   }))
+
   draft
 }
 
@@ -113,7 +115,8 @@ pub fn field[T: Decode, V: Encode + Decode](draft: Draft[T], name: String) -> St
     panic("the record of this draft has no field `${name}`: it has ${names}")
   }
 
-  let texts_of = fn(entered: Entered) entered.texts.filter(fn(text) text.0 == name).map(fn(text) text.1)
+  let texts_of =
+    fn(entered: Entered) entered.texts.filter(fn(text) text.0 == name).map(fn(text) text.1)
   let value = fn(entered: Entered) -> Option[V] {
     let texts = texts_of(entered)
     fields.read_texts(if texts.is_empty() { [""] } else { texts }).ok()
@@ -125,7 +128,10 @@ pub fn field[T: Decode, V: Encode + Decode](draft: Draft[T], name: String) -> St
     change: fn(next) change(draft, fn(old) {
       let new = fields.texts_of(next(value(old)).encode()).map(fn(text) (name, text))
       let texts = old.texts.filter(fn(text) text.0 != name).concat(new)
-      { old with texts, reasons: still_wrong(draft, old.reasons, name, texts) }
+      { old with
+        texts,
+        reasons: still_wrong(draft, old.reasons, name, texts),
+      }
     }),
     reason: fn() reason_of(entered(draft), name),
     of_draft: Some((draft.place, name)),
@@ -166,6 +172,7 @@ fn record_of[T: Decode](
 
   match fields.read(given) {
     Ok(value) => value
+
     Err(error) => {
       let wrong = json.mistakes(error)
       let reasons = draft.shape.filter_map(fn(field) {
@@ -222,7 +229,9 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
   let whole = reasons.find(fn(reason) reason.0.is_empty()).map(fn(reason) reason.1)
   let reasons = reasons.filter(fn(reason) !reason.0.is_empty())
   change(draft, fn(old) { old with reasons, other: whole })
-  if let Some((name, _)) = reasons.first() { Acting.move_focus_to("${draft.place}/${name}") }
+  if let Some((name, _)) = reasons.first() {
+    Acting.move_focus_to("${draft.place}/${name}")
+  }
 }
 
 /// Reads the draft and gives the record to `call`, unless a field is wrong. `None` if nothing came of
@@ -274,8 +283,14 @@ pub fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does 
     // The first name is that of the parameter of the operation, or that of the field if the call
     // passed the fields one by one.
     OnTheWay(Invalid { at, reason }) => {
-      at.skip(1).first().filter(is_field).or(at.first().filter(is_field)).map(fn(name) (name, reason))
+      at
+        .skip(1)
+        .first()
+        .filter(is_field)
+        .or(at.first().filter(is_field))
+        .map(fn(name) (name, reason))
     }
+
     _ => None
   }
 
@@ -294,5 +309,7 @@ pub fn clear[T](draft: Draft[T]) -> Unit does Action {
 /// end by itself, unless this says it somewhere else.
 pub fn problem[T](draft: Draft[T]) -> Unit does View {
   Drawing.tell(wish(DraftProblem(draft.place)))
-  if let Some(reason) = entered(draft).other { controls.problem(reason) }
+  if let Some(reason) = entered(draft).other {
+    controls.problem(reason)
+  }
 }

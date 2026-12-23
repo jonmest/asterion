@@ -116,7 +116,9 @@ fn said(node: Html) -> String {
 
 /// The `label` around a field, or the one that names its `id`.
 fn label_of(spots: Array[Spot], spot: Spot) -> Option[Html] {
-  if let Some(around) = spot.within.find(fn(node) name_of(node) == "label") { return Some(around) }
+  if let Some(around) = spot.within.find(fn(node) name_of(node) == "label") {
+    return Some(around)
+  }
   let Some(id) = value_of(spot.node, "id") else { return None }
   let found = spots.find(fn(other) {
     name_of(other.node) == "label" && value_of(other.node, "for") == Some(id)
@@ -150,7 +152,9 @@ pub(pkg) fn best_name(spots: Array[Spot], spot: Spot) -> String {
 }
 
 /// The key of the innermost item of a list around `spot`, such as that of a note.
-pub(pkg) fn row_of(spot: Spot) -> Option[String] { spot.within.reverse().find_map(key_of) }
+pub(pkg) fn row_of(spot: Spot) -> Option[String] {
+  spot.within.reverse().find_map(key_of)
+}
 
 /// The key of the item of a list that the element shows.
 pub(pkg) fn key_of(node: Html) -> Option[String] {
@@ -176,28 +180,41 @@ pub(pkg) fn click_of(node: Html) -> Option[Event] {
 
 /// The event of the form around `spot`.
 fn sent(spot: Spot) -> Option[Event] {
-  spot.within.reverse().flat_map(attributes).find_map(fn(attribute) {
-    if let OnSubmit(event) = attribute { Some(event) } else { None }
-  })
+  spot.within
+    .reverse()
+    .flat_map(attributes)
+    .find_map(fn(attribute) {
+      if let OnSubmit(event) = attribute { Some(event) } else { None }
+    })
 }
 
 /// The events of a click on a button, a box to tick, or an element that hears one.
 pub(pkg) fn click_events(spot: Spot) -> Array[Event] {
   let is_ticked = value_of(spot.node, "checked").is_some()
   let ticks = attributes(spot.node).filter_map(fn(attribute) {
-    if let OnCheck(event) = attribute { Some(event(!is_ticked)) } else { None }
+    if let OnCheck(event) = attribute {
+      Some(event(!is_ticked))
+    } else {
+      None
+    }
   })
+
   let sends = match (name_of(spot.node), value_of(spot.node, "type").unwrap_or("submit")) {
     ("button", "submit") => sent(spot).to_array()
     _ => []
   }
+
   ticks.concat(click_of(spot.node).to_array()).concat(sends)
 }
 
 /// The events of a field that gets the text `content`.
 pub(pkg) fn input_events(spot: Spot, content: String) -> Array[Event] {
   attributes(spot.node).filter_map(fn(attribute) {
-    if let OnInput(event) = attribute { Some(event(content)) } else { None }
+    if let OnInput(event) = attribute {
+      Some(event(content))
+    } else {
+      None
+    }
   })
 }
 
@@ -212,6 +229,7 @@ pub(pkg) fn file_events(spot: Spot, files: Array[ChosenFile]) -> Array[Event] {
 /// it, as in a browser, or without one, only the event of the form.
 pub(pkg) fn sent_by_enter(spot: Spot) -> Array[Event] {
   if name_of(spot.node) != "input" { return [] }
+
   let Some(form) = spot.within.reverse().find(fn(node) name_of(node) == "form") else { return [] }
   let senders = usable(below(form, [], []), [Pressed]).filter(fn(spot) {
     value_of(spot.node, "type").unwrap_or("submit") == "submit"

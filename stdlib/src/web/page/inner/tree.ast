@@ -20,8 +20,8 @@ pub(pkg) type Html =
 /// Elements that have no children and no end tag in HTML.
 pub(pkg) fn is_void(name: String) -> Bool {
   match name {
-    "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "source"
-      | "track" | "wbr" => true
+    "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "source" | "track" | "wbr" =>
+      true
     _ => false
   }
 }
@@ -85,7 +85,12 @@ fn text_of_node(node: Html, chosen: Option[String]) -> String {
     _ => ""
   })
 
-  let mark = if name == "option" && chosen.is_some() && value == chosen { " selected" } else { "" }
+  let mark = if name == "option" && chosen.is_some() && value == chosen {
+    " selected"
+  } else {
+    ""
+  }
+
   let start = "<${name}${shown.join("")}${mark}>"
   if is_void(name) { return start }
 
@@ -96,7 +101,12 @@ fn text_of_node(node: Html, chosen: Option[String]) -> String {
   }
 
   // HTML leaves out a line end right after these two begin.
-  let line = if (name == "textarea" || name == "pre") && inside.starts_with("\n") { "\n" } else { "" }
+  let line = if (name == "textarea" || name == "pre") && inside.starts_with("\n") {
+    "\n"
+  } else {
+    ""
+  }
+
   "${start}${line}${inside}</${name}>"
 }
 
@@ -126,6 +136,7 @@ fn made(name: String, attributes: Array[Attribute], children: Array[Html]) -> Ht
 test "nodes are written as HTML, with the value of a field where HTML has it" {
   let value = fn(text: String) Attribute.Property { name: "value", value: text }
   let off = Attribute.Property { name: "disabled", value: "" }
+
   let nodes = [
     made("p", [property("class", "a \"b\"")], [Text("a < b & c")]),
     made("input", [value("<x>"), off], []),
@@ -140,5 +151,6 @@ test "nodes are written as HTML, with the value of a field where HTML has it" {
     written(nodes)
       == "<p class=\"a &quot;b&quot;\">a &lt; b &amp; c</p><input value=\"&lt;x&gt;\" disabled><textarea>\n\nline</textarea><select><option value=\"1\">One</option><option value=\"2\" selected>Two</option></select>",
   )
+
   assert(text_of(nodes) == "a < b & cOneTwo")
 }

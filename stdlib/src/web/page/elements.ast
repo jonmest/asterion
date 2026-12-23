@@ -15,10 +15,9 @@
 ///
 /// Classes add up. Every other attribute stands in an element once, and anywhere in it.
 
-import std/web/page/inner/effects with
-  Attribute, Drawing, Event, Handler, Run, View, detail
-import std/web/page/inner/tree
+import std/web/page/inner/effects with Attribute, Drawing, Event, Handler, Run, View, detail
 import std/web/page/inner/keys
+import std/web/page/inner/tree
 
 /// The element `name` of HTML, for those that have no function of their own, such as
 /// `element("details")`, or `element("main")`, whose name every program uses itself.
@@ -34,7 +33,9 @@ pub(pkg) fn element[E](
 }
 
 /// Puts text into the element that is open.
-pub(pkg) fn text(content: String) -> Unit does View { Drawing.write(content) }
+pub(pkg) fn text(content: String) -> Unit does View {
+  Drawing.write(content)
+}
 
 /// Gives the element that is open an attribute, such as `attribute("lang", "en")`, or `attribute("hidden",
 /// "")` for one without a value. An address that is code, such as `javascript:alert(1)` in
@@ -44,7 +45,9 @@ pub(pkg) fn attribute(name: String, value: String) -> Unit does View {
   add(tree.property(name, value))
 }
 
-pub(pkg) fn add(attribute: Attribute) -> Unit does View { Drawing.add(detail(attribute)) }
+pub(pkg) fn add(attribute: Attribute) -> Unit does View {
+  Drawing.add(detail(attribute))
+}
 
 /// A part of a page without a meaning of its own, for `class`.
 pub(pkg) fn div[E](
@@ -298,6 +301,7 @@ pub(pkg) fn a[E](
 ) -> Unit does View, E {
   Drawing.open("a", class, "")
   attribute("href", address)
+
   match Drawing.target(address) {
     Here => {
       attribute("aria-current", "page")
@@ -306,6 +310,7 @@ pub(pkg) fn a[E](
     Inside => add(OnClick(Go(address)))
     Outside => ()
   }
+
   body()
   Drawing.close()
 }
