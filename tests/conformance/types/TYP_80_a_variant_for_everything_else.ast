@@ -1,0 +1,132 @@
+import std/json with Decode, DecodeError
+import std/map with Map
+
+/// A topic has twenty kinds of messages, and this program reads two.
+type Event as "camelCase" =
+  | Opened as "finding.opened.v2" { finding_id: u32, note: Option[String] }
+  | Resolved as "finding.resolved.v2" (u32, String)
+  | Ping
+  | Other(String) as _
+  deriving (Eq, Debug, Decode)
+
+type Status as "snake_case" =
+  | Open
+  | InProgress
+  | Other(String) as _
+  deriving (Eq, Ord, Debug, Decode)
+
+/// The same without the name that came.
+type Kind = Small | Large {} | Rest as _ deriving (Eq, Debug, Decode)
+
+type Message = Text { body: String } | Rest as _ deriving (Eq, Debug, Decode)
+
+fn read[T: Decode](text: String, _like: fn(T) -> Unit) -> Result[T, String] {
+  let read: Result[T, DecodeError] = json.decode_text(text)
+  read.map_err(fn(error) "${error}")
+}
+
+fn event(text: String) -> Result[Event, String] {
+  read(text, fn(_: Event) ())
+}
+
+fn status(text: String) -> Result[Status, String] {
+  read(text, fn(_: Status) ())
+}
+
+test "a name that no other variant has is taken, whatever else is there" {
+  assert(event("{\"type\":\"finding.closed.v2\"}") == Ok(Other("finding.closed.v2")))
+  let more = "{\"findingId\":\"x\",\"values\":[],\"type\":\"finding.closed.v2\",\"by\":{\"a\":[1]}}"
+  assert(event(more) == Ok(Other("finding.closed.v2")))
+  assert(event("\"later\"") == Ok(Other("later")))
+  assert(event("{\"type\":\"\"}") == Ok(Other("")))
+  assert(read("{\"type\":\"image\",\"at\":1}", fn(_: Message) ()) == Ok(Rest))
+}
+
+test "a name that is known is read as before, with its mistakes" {
+  let opened = "{\"type\":\"finding.opened.v2\",\"findingId\":7}"
+  assert(event(opened) == Ok(Opened { finding_id: 7, note: None }))
+  assert(event("\"ping\"") == Ok(Ping))
+
+  assert(
+    event("{\"type\":\"finding.resolved.v2\",\"values\":[7,\"Ada\"]}") == Ok(Resolved(7, "Ada")),
+  )
+
+  let wrong = "{\"type\":\"finding.opened.v2\",\"findingId\":\"7\"}"
+  assert(event(wrong) == Err("findingId: expected a whole number, found a string"))
+  assert(event("{\"type\":\"finding.opened.v2\"}") == Err("the field `findingId` is missing"))
+  assert(event("\"finding.opened.v2\"") == Err("the field `findingId` is missing"))
+
+  assert(
+    event("{\"type\":\"finding.resolved.v2\",\"values\":[7]}")
+      == Err("values: expected a list with 2 values, found a list"),
+  )
+}
+
+test "a value without a name, or with one that is no text, is broken" {
+  assert(event("{}") == Err("the field `type` is missing"))
+  assert(event("{\"Type\":\"ping\"}") == Err("the field `type` is missing"))
+  assert(event("{\"type\":5}") == Err("type: expected a string, found a number"))
+  assert(event("{\"type\":null}") == Err("type: expected a string, found null"))
+  assert(event("[]") == Err("expected an object, found a list"))
+  assert(event("null") == Err("expected an object, found null"))
+  assert(status("5") == Err("expected a string, found a number"))
+  assert(status("{}") == Err("expected a string, found an object"))
+  assert(status("{\"type\":true}") == Err("expected a string, found an object"))
+  assert(read("null", fn(_: Kind) ()) == Err("expected a string, found null"))
+}
+
+test "variants that hold nothing are read from both forms" {
+  assert(status("\"in_progress\"") == Ok(InProgress))
+  assert(status("\"on hold\"") == Ok(Other("on hold")))
+  assert(status("{\"type\":\"open\"}") == Ok(Open))
+  assert(status("{\"type\":\"on_hold\",\"since\":3}") == Ok(Other("on_hold")))
+  assert(
+    read("[\"Small\",\"Large\",\"Huge\"]", fn(_: Array[Kind]) ()) == Ok([Small, Large {}, Rest]),
+  )
+}
+
+test "the variant has no name of its own outside, and the names in the code are not known there" {
+  assert(event("{\"type\":\"Other\"}") == Ok(Other("Other")))
+  assert(event("{\"type\":\"other\"}") == Ok(Other("other")))
+  assert(event("{\"type\":\"Opened\"}") == Ok(Other("Opened")))
+  assert(status("\"InProgress\"") == Ok(Other("InProgress")))
+}
+
+type Taken = Fine as "Other" | Other as _ deriving (Eq, Debug, Decode)
+
+type Every = | Any(String) as _ deriving (Eq, Debug, Decode)
+
+test "another variant can have the name outside that this one has in the code" {
+  assert(read("\"Other\"", fn(_: Taken) ()) == Ok(Taken.Fine))
+  assert(read("\"Fine\"", fn(_: Taken) ()) == Ok(Taken.Other))
+  assert(read("\"x\"", fn(_: Every) ()) == Ok(Any("x")))
+}
+
+type Page = { items: Array[Event], state: Option[Status] } deriving (Eq, Debug, Decode)
+
+test "inside of other values, a mistake keeps its place" {
+  let text = "{\"items\":[{\"type\":\"new\"},{\"type\":\"ping\"}],\"state\":\"late\"}"
+  let page = Page { items: [Other("new"), Ping], state: Some(Other("late")) }
+  assert(read(text, fn(_: Page) ()) == Ok(page))
+  let wrong = "{\"items\":[{\"type\":\"new\"},{\"type\":1}]}"
+  assert(read(wrong, fn(_: Page) ()) == Err("items[1].type: expected a string, found a number"))
+  let counts = read("{\"open\":1,\"later\":2,\"never\":3}", fn(_: Map[Status, u8]) ())
+  assert(counts == Ok(Map.from_array([(Open, 1), (Other("later"), 2), (Other("never"), 3)])))
+}
+
+/// What a program does with a message.
+fn done(text: String) -> String {
+  match event(text) {
+    Ok(Opened { finding_id, .. }) => "opened ${finding_id}"
+    Ok(Resolved(id, by)) => "resolved ${id} by ${by}"
+    Ok(Ping) => "nothing"
+    Ok(Other(name)) => "left out ${name}"
+    Err(problem) => "set aside: ${problem}"
+  }
+}
+
+test "what is not for the program differs from what is broken" {
+  assert(done("{\"type\":\"finding.closed.v2\"}") == "left out finding.closed.v2")
+  assert(done("{\"type\":\"ping\"}") == "nothing")
+  assert(done("{\"kind\":\"ping\"}") == "set aside: the field `type` is missing")
+}

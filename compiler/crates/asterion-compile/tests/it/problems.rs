@@ -782,6 +782,70 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
     );
 }
 
+// [TYP-80], [TYP-81], [TYP-82], [EXP-15]
+#[test]
+fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() {
+    let one = "so there is only one, and it is the last variant";
+    let holds = "holds nothing, or the name that came, as in `Other(String) as _`";
+    for (code, message) in [
+        ("type A = Other as _ | B deriving (Decode)", one),
+        ("type A = B | C as _ | D as _ deriving (Decode)", one),
+        (
+            "type A = B | Other as \"other\" (String) as _ deriving (Decode)",
+            "so it has no name of its own; leave one of the two out",
+        ),
+        (
+            "type A = B | Other(i32) as _ deriving (Decode, FromColumn, FromField)",
+            holds,
+        ),
+        (
+            "type A = B | Other(String, u8) as _ deriving (Codec, ToPart)",
+            holds,
+        ),
+        (
+            "type A = B | Other { name: String } as _ deriving (Decode)",
+            holds,
+        ),
+        ("type A[T] = B | Other(T) as _ deriving (Decode)", holds),
+        (
+            "type A = B | Other(Text) as _ deriving (Decode)",
+            "`Text` is not imported here",
+        ),
+        (
+            "type A = B | Other as _ deriving (Codec)",
+            "write `Other(String) as _`, which keeps it, or derive only `Decode`",
+        ),
+        (
+            "type A = B(u8) | Other as _ deriving (ToAttribute)",
+            "which keeps it, or derive only `FromAttribute`",
+        ),
+        (
+            "type A = B | Other as _ deriving (ToPart)",
+            "which keeps it, or derive only `FromColumn`",
+        ),
+        (
+            "type A = B(u8) | Other(String) as _ deriving (Codec)",
+            "`Other` keeps only the name of what came and not its fields",
+        ),
+        (
+            "type A = B | Other(String) as _ deriving (Arguments)",
+            "`Other` would take every other word too",
+        ),
+        (
+            "type A = B | Other(String) as _ deriving (Eq, Debug)",
+            "nothing reads or writes values of this type with its names for the outside",
+        ),
+        (
+            "type A = B | Other as _ deriving (Decode)\nfn f(a: A) -> u8 { match a { B => 1 } }",
+            "this `match` does not cover `Other`",
+        ),
+    ] {
+        let problems = program::problems(&program::compile(code));
+        assert_eq!(problems.len(), 1, "{code}\n{problems:?}");
+        assert!(problems[0].contains(message), "{code}\n{problems:?}");
+    }
+}
+
 // [TYP-24], [PRG-28], [PRG-50]
 #[test]
 fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {

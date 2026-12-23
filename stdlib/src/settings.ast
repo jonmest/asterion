@@ -357,10 +357,11 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
       .map(fn(number) Json.Number(number))
       .ok_or("expected a number")
 
-    Variants(variants) if shape.is_a_name() => {
+    Variants(variants, takes_others) if shape.is_a_name() => {
       let names = variants().map(fn(variant) variant.0)
       match names.find(fn(name) args.dashed(name) == args.dashed(text)) {
         Some(name) => Ok(Text(name))
+        None if takes_others => Ok(Text(text))
         None => Err("expected ${args.listed(names.map(args.dashed))}")
       }
     }
@@ -385,7 +386,7 @@ fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, Str
 
     (Fields(fields), Object(found)) => unknown_fields(found, fields(), place)
 
-    (Variants(variants), Object(found)) => {
+    (Variants(variants, _), Object(found)) => {
       let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
       match chosen {
         Some((_, fields)) => unknown_fields(found, fields.push(("type", AnyText)), place)

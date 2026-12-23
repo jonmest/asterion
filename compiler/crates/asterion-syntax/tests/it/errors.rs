@@ -269,6 +269,34 @@ fn a_name_for_the_outside_has_one_place_and_quotes() {
     }
 }
 
+// [TYP-80]
+#[test]
+fn all_other_names_are_taken_at_the_end_of_a_variant() {
+    for code in [
+        "type A = B | Other as _",
+        "type A = B | Other(String) as _ deriving (Decode)",
+        "type A =\n  | B\n  | Other(String) as _\n  deriving (Decode)",
+        "type A = | Other as _\n\nlet as_ = 1",
+        // Which variant has it is checked later.
+        "type A = Other(String) as _ | B",
+    ] {
+        assert_eq!(errors(Entry::File, code), "", "{code}");
+    }
+    let only = "only a variant of a sum type has `as _`, with which it takes every name that the \
+                others do not have";
+    for (code, shown) in [
+        (
+            "type A = B | Other as _ (String)",
+            "1:25 TYP-80 `as _` comes at the end of the variant, as in `Other(String) as _`\n"
+                .to_owned(),
+        ),
+        ("type A = { b as _: u32 }", format!("1:17 TYP-80 {only}\n")),
+        ("type A as _ = B | C", format!("1:11 TYP-80 {only}\n")),
+    ] {
+        assert_eq!(errors(Entry::File, code), shown, "{code}");
+    }
+}
+
 // [GRM-12]
 #[test]
 fn a_closure_as_an_operand_needs_parentheses() {

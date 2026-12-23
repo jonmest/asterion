@@ -1966,6 +1966,11 @@
     }
   },
   {
+    "type": "other_names",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "outside_name",
     "named": true,
     "fields": {
@@ -2864,6 +2869,16 @@
           }
         ]
       },
+      "others": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "other_names",
+            "named": true
+          }
+        ]
+      },
       "outside": {
         "multiple": false,
         "required": false,
@@ -2930,6 +2945,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "wildcard",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "with_parameter",
@@ -3133,6 +3153,10 @@
   },
   {
     "type": "]",
+    "named": false
+  },
+  {
+    "type": "_",
     "named": false
   },
   {
@@ -3370,10 +3394,6 @@
   {
     "type": "while",
     "named": false
-  },
-  {
-    "type": "wildcard",
-    "named": true
   },
   {
     "type": "with",

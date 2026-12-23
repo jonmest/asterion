@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use asterion_resolve::{
-    Item, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind,
+    Item, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind, Takes,
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
@@ -233,7 +233,10 @@ impl Describer<'_, '_> {
         match definition {
             TypeDefinition::Record(fields) => Shape::Record(self.fields(signature, fields)),
             TypeDefinition::Sum(variants) => {
-                let variants = variants.iter().map(|variant| Variant {
+                let (named, others): (Vec<_>, Vec<_>) = variants
+                    .iter()
+                    .partition(|it| it.takes != Ok(Takes::AllOthers));
+                let named = named.into_iter().map(|variant| Variant {
                     name: self.view.project.text(variant.outside),
                     payload: match &variant.payload {
                         Contents::Nothing => Payload::Nothing,
@@ -246,8 +249,12 @@ impl Describer<'_, '_> {
                         }
                     },
                 });
-                let mut variants: Vec<_> = variants.collect();
+                let mut variants: Vec<_> = named.collect();
                 variants.sort_by(|left, right| left.name.cmp(&right.name));
+                variants.extend(others.iter().map(|_| Variant {
+                    name: String::new(),
+                    payload: Payload::OtherNames,
+                }));
                 Shape::Sum(variants)
             }
             TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => {

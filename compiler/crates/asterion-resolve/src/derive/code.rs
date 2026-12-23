@@ -4,6 +4,7 @@
 //! Every part of it has the place of the field that it is about, so that a message about a field
 //! without `Eq` points there.
 
+use asterion_diag::ErrorReported;
 use asterion_span::{Arena, ItemId, NodeId, Symbol, SymbolTable};
 use asterion_syntax::ast;
 
@@ -13,14 +14,14 @@ use crate::code::tree::{
     PatternId,
 };
 use crate::derive::arbitrary::{self, Property};
-use crate::derive::arguments::{Args, Comments};
+use crate::derive::arguments::Args;
 use crate::derive::json::Json;
 use crate::derive::signature::{self, Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
-use crate::signature::{Field, Payload, SignatureKind, TypeDefinition, Variant};
+use crate::signature::{Field, Payload, SignatureKind, Takes, TypeDefinition, Variant};
 use crate::source_map::{Author, Declaration, Derivation};
-use crate::types::TypeId;
+use crate::types::{TypeId, variants};
 
 /// The code of a derived function. Returns `None` for the implementation around it.
 pub(crate) fn body(
@@ -41,9 +42,11 @@ pub(crate) fn body(
         return None;
     };
     let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
-    let symbols = lowering.names.program.symbols;
     let of = derivation.of?;
     let mut writer = Writer::new(&lowering.names, derivation, of, node)?;
+    if let Some(error) = variants::mistake(&definition) {
+        return Some(writer.wrong(lowering, error));
+    }
     let constant = match derivation.function {
         DerivedFunction::Shape => Some(writer.shape(&definition, &lowering)?),
         DerivedFunction::IsText => Some(writer.literal(Literal::Bool(true))),
@@ -53,8 +56,7 @@ pub(crate) fn body(
         return Some(writer.finish(lowering, Vec::new(), value));
     }
     let definition = Definition::for_trait(of, &definition, derivation.ty, &lowering);
-    let names = signature::parameters(of, symbols).into_iter();
-    let parameters: Vec<_> = names.map(|name| writer.local(name)).collect();
+    let parameters = writer.parameters();
     let value = match (of, &parameters[..]) {
         (Derivable::Eq | Derivable::Ord, [left, right]) => {
             writer.comparison(&definition, [*left, *right])
@@ -80,8 +82,7 @@ pub(crate) fn body(
             [value],
         ) => writer.of_rows(&definition, *value, check, &lowering.names)?,
         (Derivable::Arguments, []) => {
-            let comments = Comments::of(item, symbols);
-            writer.reader(&definition, &comments, &Args::find(&lowering.names)?)
+            writer.reader(&definition, item, &Args::find(&lowering.names)?)
         }
         (Derivable::Arbitrary, []) => {
             writer.made_up(&definition, &Property::find(&lowering.names)?)
@@ -196,6 +197,8 @@ pub(super) struct Parts {
     pub(super) labels: Option<Vec<Label>>,
     /// The place of each part.
     pub(super) nodes: Vec<NodeId>,
+    /// The names outside that it is read from.
+    pub(super) takes: Takes,
     /// Whether a part names the type itself, so that a value of it can be inside.
     pub(super) has_itself: bool,
 }
@@ -232,6 +235,7 @@ impl Parts {
             outside: variant.outside,
             labels,
             nodes,
+            takes: variant.takes.unwrap_or(Takes::OneName),
             has_itself: inside
                 .iter()
                 .any(|part| arbitrary::names(lowering, *part, ty)),
@@ -280,6 +284,18 @@ impl<'symbols> Writer<'symbols> {
 }
 
 impl Writer<'_> {
+    /// The variables for the parameters of the function.
+    fn parameters(&mut self) -> Vec<LocalId> {
+        let names = signature::parameters(self.of, self.symbols).into_iter();
+        names.map(|name| self.local(name)).collect()
+    }
+
+    /// No code, because of a mistake in the type.
+    fn wrong(mut self, lowering: Lowering<'_>, error: ErrorReported) -> Body {
+        let nothing = self.add(Expr::Error(error), self.node);
+        self.finish(lowering, Vec::new(), nothing)
+    }
+
     /// The code of the function, whose parts are written.
     fn finish(self, lowering: Lowering<'_>, parameters: Vec<LocalId>, value: ExprId) -> Body {
         Body {
