@@ -31,10 +31,15 @@ impl<'modules> Found<'modules> {
     pub fn name(&self) -> String {
         match self {
             Self::Module(module) => module.path.clone(),
-            Self::Item(module, item) if item.is_type() || module.path == "prelude" => {
+            Self::Item(module, item)
+                if item.is_type() || (module.path == "prelude" && item.of.is_none()) =>
+            {
                 item.name.clone()
             }
-            Self::Item(module, item) => format!("{}.{}", module.name(), item.name),
+            Self::Item(module, item) => match &item.of {
+                Some(ty) => format!("{ty}.{}", item.name),
+                None => format!("{}.{}", module.name(), item.name),
+            },
             Self::Member(_, item, member) => format!("{}.{}", item.name, member.name),
         }
     }
@@ -93,6 +98,9 @@ impl<'modules> Found<'modules> {
             && before.starts_with(|first: char| first.is_ascii_uppercase());
         let is_before = match self {
             Self::Member(_, item, _) => before.rsplit('.').next() == Some(&item.name),
+            Self::Item(_, item) if item.of.is_some() => {
+                item.of.as_deref() == Some(before.rsplit('.').next().unwrap_or(before))
+            }
             Self::Module(_) | Self::Item(..) => {
                 before == module.name() || before == module.path || of_type
             }

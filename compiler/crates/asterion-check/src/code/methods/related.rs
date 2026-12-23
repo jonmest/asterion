@@ -11,6 +11,7 @@ use super::MethodCall;
 use super::foreign;
 use crate::checker::Checker;
 use crate::traits::calls::Form;
+use crate::traits::functions;
 use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
@@ -95,6 +96,13 @@ impl Checker<'_, '_> {
             let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
             names.extend(found);
         }
+        // Those of traits are too many for a list, but one of them can have been mistyped.
+        let from_traits = self.names_from_traits(ty);
+        let every = [&names[..], &from_traits[..]].concat();
+        let close = asterion_resolve::nearest(report.clone(), written, &every, Listing::Close);
+        if close != report {
+            return close;
+        }
         // Nobody has to be told what is in the same file.
         let all = if self.home(ty) == Some(self.item.file) {
             Listing::Close
@@ -110,6 +118,7 @@ impl Checker<'_, '_> {
         let symbol = self.context.program().symbols.intern(name);
         let mut modules = self.modules_of(ty);
         let function = modules.find_map(|module| Some(self.function_of_module(module, symbol)?.id));
+        let function = function.or_else(|| self.trait_function_named(ty, name));
         let signature = function.and_then(|function| (self.context.signatures)(function));
         let mut parameters = Vec::new();
         if let Some(signature) = signature
@@ -126,7 +135,8 @@ impl Checker<'_, '_> {
             }));
         }
         let first = function.and_then(|function| self.first_type(function));
-        let is_on_value = first.is_some_and(|first| self.is_head(first, ty));
+        let is_on_value = first.is_some_and(|first| self.is_head(first, ty))
+            || function.is_some_and(|function| functions::takes_self(function, &self.context));
         let (before, given) = match parameters.split_first() {
             Some((_, others)) if is_on_value => ("value".to_owned(), others),
             _ if matches!(self.unifier.get(ty), Ty::Array(_)) => {
@@ -167,13 +177,17 @@ impl Checker<'_, '_> {
             let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
             names.extend(found);
         }
+        if names.is_empty() {
+            names = self.other_names_from_traits(ty, written);
+        }
         names
     }
 
     /// The modules with the functions of a type.
     fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
         let homes = self.homes(ty);
-        let own = self.own_module(ty).filter(|own| !homes.contains(own));
+        let mut own = self.own_modules(ty);
+        own.retain(|own| !homes.contains(own));
         homes.into_iter().chain(own)
     }
 
@@ -309,7 +323,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether two types are the same without what is in their brackets.
-    fn is_head(&self, written: &TypeRef, ty: TyId) -> bool {
+    pub(super) fn is_head(&self, written: &TypeRef, ty: TyId) -> bool {
         match (written, self.unifier.get(ty)) {
             (TypeRef::Named(one, _), Ty::Named(other, _)) => one == other,
             (TypeRef::Primitive(one), Ty::Primitive(other)) => one == other,

@@ -2,6 +2,7 @@
 
 mod foreign;
 mod found;
+mod of_traits;
 mod related;
 mod tags;
 

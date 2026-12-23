@@ -42,11 +42,13 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
         .iter()
         .map(|module| parts(module, &traits))
         .collect();
+    let parts: Vec<_> = all.iter().flat_map(|index| parts_of(index, &all)).collect();
     let mut found = Vec::new();
     for (text, read) in modules.iter().zip(&all) {
         let items = items(read, &all);
-        // Nobody imports the prelude.
-        if items.is_empty() && read.path != "prelude" {
+        // Nobody imports the prelude, and other packages do not import the parts of an index.
+        let is_nothing = items.is_empty() && read.path != "prelude";
+        if is_nothing || parts.contains(&&read.path) {
             continue;
         }
         found.push(Module {
@@ -125,7 +127,63 @@ fn items(module: &Read, all: &[Read]) -> Vec<Item> {
     let own = module.own.iter();
     let own = own.filter(|(audience, _)| *audience == Audience::Everyone);
     items.extend(own.map(|(_, item)| item.clone()));
+    items.extend(functions_of_types(module, all));
     items
+}
+
+/// The parts of an index: the modules that declare what it passes on to everyone, and those that it
+/// goes through (MOD-40).
+fn parts_of<'all>(index: &Read, all: &'all [Read]) -> Vec<&'all String> {
+    let mut parts = Vec::new();
+    let passing = index.passing.iter();
+    let passing = passing.filter(|import| import.audience == Audience::Everyone);
+    for import in passing {
+        for name in &import.names {
+            let item = passed_on(index, import, name, all);
+            let homes = item.and_then(|item| item.passed_on).into_iter();
+            let homes = homes.flat_map(|passed_on| passed_on.homes);
+            for home in homes {
+                let part = all.iter().find(|module| module.path == home);
+                let new = part.filter(|part| !parts.contains(&&part.path));
+                parts.extend(new.map(|part| &part.path));
+            }
+        }
+    }
+    parts
+}
+
+/// The functions that the parts of an index have for everyone, each with the type that it is called
+/// on or with.
+fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
+    let mut found = Vec::new();
+    for path in parts_of(index, all) {
+        let Some(part) = all.iter().find(|module| module.path == *path) else {
+            continue;
+        };
+        let types = part.own.iter().map(|(_, item)| item);
+        let types: Vec<_> = types.filter(|item| item.is_type()).collect();
+        let own = part.own.iter();
+        let own = own.filter(|(audience, _)| *audience == Audience::Everyone);
+        for (_, item) in own {
+            let mut words = item
+                .code
+                .split(|end: char| !end.is_alphanumeric() && end != '_');
+            let named = words.find_map(|word| types.iter().find(|ty| ty.name == word));
+            let Some(ty) = named.or(types.first()) else {
+                continue;
+            };
+            found.push(Item {
+                passed_on: Some(PassedOn {
+                    heading: format!("Functions of `{}`", ty.name),
+                    homes: vec![part.path.clone()],
+                    names: part.names.clone(),
+                }),
+                of: Some(ty.name.clone()),
+                ..item.clone()
+            });
+        }
+    }
+    found
 }
 
 /// The declaration behind the name of an import that passes it on, perhaps through other indexes.
@@ -158,7 +216,7 @@ fn passed_on(index: &Read, import: &Passing, name: &str, all: &[Read]) -> Option
 #[cfg(test)]
 mod tests {
     use crate::modules::{Module, ModuleText};
-    use crate::search::Found;
+    use crate::search::{Answer, Found};
     use crate::{markdown, terminal, website};
 
     const PARSER: &str = "/// The parser.\n\n/// What a text holds.\npub(pkg) type Json = | Null\n\n\
@@ -229,5 +287,36 @@ mod tests {
         let link = "<a href=\"../shop/yaml.html#Json\">Json</a>";
         assert_eq!(page.content.matches(link).count(), 3, "{}", page.content);
         assert!(page.content.contains("<h2 class=\"group\">Reading</h2>"));
+    }
+
+    // [CMD-06], [MOD-40]
+    #[test]
+    fn the_functions_of_the_types_of_an_index_are_on_its_page() {
+        let texts = [
+            (
+                "shop/calendar",
+                "/// Days.\n\n/// Days\npub import calendar/day with Day, today\n",
+            ),
+            (
+                "shop/calendar/day",
+                "/// A day.\npub(pkg) opaque type Day = i32\n\n/// This one.\n\
+                 pub(pkg) fn today() -> Day { Day(1) }\n\n/// Reads one.\n\
+                 pub fn parse(text: String) -> Option[Day] { None }\n",
+            ),
+        ];
+        let texts = texts.map(|(path, text)| ModuleText {
+            package: "shop",
+            path,
+            text,
+        });
+        let modules = super::read(&texts);
+        let [index] = &*modules else {
+            panic!("{modules:?}");
+        };
+        let expected = "shop/calendar\n\nDays.\n\nDays\n  Day             A day.\n  \
+                        calendar.today  This one.\n\nFunctions of `Day`\n  Day.parse  Reads one.\n";
+        assert_eq!(terminal::page(&Found::Module(index)), expected);
+        let found = crate::find(&modules, "Day.parse");
+        assert!(matches!(found, Answer::Named(all) if all.len() == 1));
     }
 }

@@ -36,10 +36,9 @@ pub import std/shapes/tools with drawn, on_paper
 pub fn perimeter(shape: Shape) -> i32 { shape.side * 4 }
 //! file: main
 import std/shapes
-import std/shapes/clock
 fn a() -> i32 { shapes.square(2).area() + shapes.square(3).scaled(2).perimeter() }
 fn b() -> i32 { shapes.Shape.parse("abc").side + shapes.hide(1).shown() }
-fn c() -> i32 { shapes.Tick.parse("a").scaled(3).count + clock.parse("b").count }
+fn c() -> i32 { shapes.Tick.parse("a").scaled(3).count }
 fn d() -> i32 { shapes.square(2).round() }
 fn e() -> Unit does shapes.Draw { shapes.Draw.drawn(shapes.square(1)); shapes.square(2).drawn() }
 fn f() -> Unit { shapes.on_paper(fn() e()) }

@@ -24,7 +24,7 @@ Every technical word we use, sorted by where you meet it.
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file. `lib.ast` is the module of its folder |
 | **Index** (of a folder) | A module that passes on declarations of other modules with `pub import`, so that others do not have to know those. Most are the `lib.ast` of a folder |
-| **Part** (of a folder) | A module behind an index |
+| **Part** (of a folder) | A module behind an index. Other packages cannot import it, only what the index passes on |
 | **Package** | A folder with the modules of one program or one library |
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |

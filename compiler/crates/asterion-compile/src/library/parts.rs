@@ -169,7 +169,7 @@ impl Library {
     }
 
     /// Whether a module of the library declares a name, or passes it on, for whomever.
-    /// `Effect.operation` names an operation of an effect, and `prelude` is the prelude.
+    /// `Effect.operation` names an operation of an effect, `Trait.function` a function of a trait, and `prelude` is the prelude.
     #[must_use]
     pub fn has(&self, module: &str, name: &str) -> bool {
         let Some(prepared) = self.prepared() else {
@@ -189,6 +189,9 @@ impl Library {
             return match (operation, &item.kind) {
                 (None, _) => true,
                 (Some(Some(operation)), ItemKind::Effect(all)) => all.contains(&operation),
+                (Some(_), ItemKind::Trait) => {
+                    find(name).is_some_and(|name| file.tree.named(name).is_some())
+                }
                 (Some(_), _) => false,
             };
         }

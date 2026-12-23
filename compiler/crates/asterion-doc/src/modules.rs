@@ -71,6 +71,9 @@ pub struct Item {
     pub members: Vec<Member>,
     /// Where it comes from, if the module only passes it on.
     pub(crate) passed_on: Option<PassedOn>,
+    /// The type that it is called on or with, if it is a function in a part of an index, which others
+    /// cannot import (MOD-40).
+    pub(crate) of: Option<String>,
 }
 
 /// What is known of a declaration that an index passes on.
@@ -170,6 +173,13 @@ impl Module {
 }
 
 impl Item {
+    /// The type that code writes before a function which nobody can import, as `Date` in
+    /// `Date.parse(text)` (MOD-40).
+    #[must_use]
+    pub fn is_written_with(&self) -> Option<&str> {
+        self.of.as_deref()
+    }
+
     /// The comment that starts its group in an index, if it is in one.
     fn heading(&self) -> Option<&str> {
         let passed_on = self.passed_on.as_ref()?;
@@ -227,6 +237,7 @@ pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option
         traits,
         members: members(node, text),
         passed_on: None,
+        of: None,
     })
 }
 

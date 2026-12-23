@@ -1,9 +1,14 @@
-//! The pages that list what the standard library offers.
+//! The list of the files of the standard library, and the pages that say what it offers.
+
+use std::fmt::Write as _;
 
 use asterion_doc::{ModuleText, markdown};
 
 use crate::Result;
 use crate::files::Repository;
+
+/// The folder of the library.
+const FOLDER: &str = "stdlib/src";
 
 const START: &str = "\
 # The standard library
@@ -29,6 +34,30 @@ the module of a type is called on a value (`[EXP-39]`).
 This page is generated from `stdlib/src/page/` by `cargo xtask codegen`. Do not edit it.
 ";
 
+/// The list of the files of the library for the compiler, each with the path of its module. A file
+/// `lib.ast` keeps its name there.
+pub(super) fn files(repository: &Repository) -> Result<String> {
+    let mut out = String::from(
+        "//! The files of the standard library. Generated from `stdlib/src/` by `cargo xtask \
+         codegen`. Do not edit it.\n\n\
+         /// Each file but the prelude: its path without `.ast`, and its text.\n\
+         pub(super) const FILES: &[(&str, &str)] = &[\n",
+    );
+    for file in repository.files(FOLDER, "ast")? {
+        let name = file.path.trim_start_matches(FOLDER).trim_start_matches('/');
+        let name = name.trim_end_matches(".ast");
+        if name != "prelude" {
+            writeln!(
+                out,
+                "    (\"std/{name}\", include_str!(\"../../../../../{}\")),",
+                file.path
+            )?;
+        }
+    }
+    out.push_str("];\n");
+    Ok(out)
+}
+
 /// The page of the standard library without its library for pages.
 pub(super) fn page(repository: &Repository) -> Result<String> {
     page_of(repository, START, |name| !is_for_pages(name))
@@ -50,7 +79,7 @@ fn page_of(
     start: &str,
     is_there: impl Fn(&str) -> bool,
 ) -> Result<String> {
-    let mut files = repository.files("stdlib/src", "ast")?;
+    let mut files = repository.files(FOLDER, "ast")?;
     files.retain(|file| is_there(name_of(&file.path)));
     // The prelude comes first, because every program has it.
     files.sort_by_key(|file| !file.path.ends_with("/prelude.ast"));

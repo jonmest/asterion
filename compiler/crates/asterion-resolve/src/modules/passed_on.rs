@@ -19,6 +19,8 @@ pub(super) struct PassedOn {
     /// The indexes that pass on a declaration. One that passes on what another one gives it comes
     /// after that one.
     ways: UnorderedMap<ItemId, Vec<Way>>,
+    /// The index of each module that is a part of one (MOD-40).
+    parts: UnorderedMap<FileId, FileId>,
 }
 
 /// A name that an index passes on.
@@ -128,7 +130,11 @@ impl Modules {
             }
         }
         steps.sort_by_key(|(count, ..)| *count);
+        let mut public = Vec::new();
         for (_, id, link) in steps {
+            if link.way.visibility == Visibility::Public {
+                public.push(id);
+            }
             let tree = trees(id.file);
             let whole = tree.item(id);
             let parts = tree.items.iter();
@@ -139,13 +145,26 @@ impl Modules {
                 found.ways.or_default(part.id).push(link.way);
             }
         }
+        for id in public {
+            let ways = found.ways.get(&id).map_or(&[][..], Vec::as_slice);
+            let Some(last) = ways.last() else { continue };
+            for way in ways {
+                let passed = found.by_index.get(&way.from).into_iter().flatten();
+                let mut passed = passed.map(|passed| passed.visibility);
+                if !passed.any(|visibility| visibility == Visibility::Public) {
+                    found.parts.insert(way.from, last.index);
+                }
+            }
+        }
         self.passed_on = found;
     }
 
     /// The names that imports pass on, sorted by the path of the index.
     fn links(&self, trees: &FindTree<'_>) -> Vec<Link> {
         let mut links = Vec::new();
-        for (_, index) in self.iter() {
+        let prelude = self.prelude().into_iter();
+        let files = self.iter().map(|(_, file)| file).chain(prelude);
+        for index in files {
             let imports = trees(index).imports.iter();
             let passing = imports.filter(|import| import.passes_on());
             for import in passing {
@@ -194,6 +213,17 @@ impl Modules {
     #[must_use]
     pub fn path_to(&self, item: ItemId) -> Option<String> {
         self.path_of(self.place_of(item))
+    }
+
+    /// The index that the module in `file` is a part of, if it is one (MOD-40).
+    pub(crate) fn index_of(&self, file: FileId) -> Option<FileId> {
+        self.passed_on.parts.get(&file).copied()
+    }
+
+    /// The parts of the index in `file`.
+    pub(crate) fn parts_of(&self, index: FileId) -> impl Iterator<Item = FileId> {
+        let files = self.iter().map(|(_, file)| file);
+        files.filter(move |file| self.index_of(*file) == Some(index))
     }
 
     /// What the module in `file` passes on, in the order of its text.
@@ -267,18 +297,38 @@ impl<'program> Program<'program> {
         modules.path_from(from, home)
     }
 
-    /// Whether other packages can import something from the module in `file` (MOD-34). Of a module
-    /// that the program does not reach, only its text is looked at.
+    /// Whether other packages can import something from the module in `file` (MOD-34, MOD-40). Of a
+    /// module that the program does not reach, only its text is looked at.
     #[must_use]
     pub fn has_something_for_others(&self, file: FileId) -> bool {
         if self.modules.is_left_out(file) {
-            return (self.mentions)(file, "\npub ");
+            return (self.mentions)(file, "\npub ") && self.index_of_left_out(file).is_none();
+        }
+        if self.modules.index_of(file).is_some() {
+            return false;
         }
         let own = (self.trees)(file).items.iter();
         let mut own = own.map(|item| item.visibility);
         let mut passed = self.modules.passed_by(file).iter();
         own.any(|visibility| visibility == Visibility::Public)
             || passed.any(|passed| passed.visibility == Visibility::Public)
+    }
+
+    /// The index that the module in `file` is a part of, also if the program does not reach it
+    /// (MOD-40).
+    pub(crate) fn index_of(&self, file: FileId) -> Option<FileId> {
+        if self.modules.is_left_out(file) {
+            return self.index_of_left_out(file);
+        }
+        self.modules.index_of(file)
+    }
+
+    /// The same for a module of the library that the program does not reach, found by the text of
+    /// the others.
+    fn index_of_left_out(&self, file: FileId) -> Option<FileId> {
+        let import = format!("\npub import {} ", self.modules.path_of_left_out(file)?);
+        let mut others = self.modules.left_out();
+        others.find(|other| (self.mentions)(*other, &import))
     }
 
     /// What the module in `file` passes on.

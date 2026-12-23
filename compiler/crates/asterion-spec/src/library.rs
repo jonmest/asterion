@@ -55,6 +55,12 @@ macro_rules! declarations {
 
 /// The paths of the modules that the compiler knows.
 pub mod paths {
+    /// The library as a whole: the first part of all of its paths.
+    pub const LIBRARY: &str = "std";
+
+    /// The folder of what needs no import, and of the modules of types that every module knows.
+    pub const CORE: &str = "std/core";
+
     modules! {
         ARGS = "std/args";
         ARRAY = "std/array";
@@ -243,6 +249,10 @@ pub const DERIVED: &[Known] = &[
 const fn derived(name: &'static str, module: &'static str) -> Known {
     Known { module, name }
 }
+
+/// Where the names of earlier versions of the library are now, one line for each (MOD-42). The top of
+/// the file explains its form.
+pub const MOVED: &str = include_str!("../../../../stdlib/moved.txt");
 
 /// What the code that `deriving` writes names in each module.
 pub const WRITTEN: &[Written] = &[

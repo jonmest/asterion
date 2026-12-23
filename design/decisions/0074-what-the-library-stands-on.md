@@ -13,3 +13,13 @@
 - The targets do not look for names or files. Core has the declarations that they treat in a special way (`Program::known`), and the step that makes Core finds them with the table.
 
 A few names are still outside of the table: those of the operations that the runtime library does, in `asterion-mir-lower` and in `runtime.js`. A test compares the first list with the library, and every program for a page needs the second.
+
+## Folders whose parts nobody can import
+`std/net/http` has several files, and the first design let others import each of them. Then a file cannot be divided without a change for everybody.
+
+- A module from which an index passes something on is a **part** (`[MOD-40]`). Other packages cannot import it, and the message names the index. A module with a `pub import` of its own is an index and no part, so an index can take names from another one.
+- `pub fn` in a part is found by the dot, as every function in the module of a type (`[MOD-41]`). The index lists types, effects, and functions that stand alone, and not the forty functions of a type. We looked at an index that lists all of them: it says each name twice, and a forgotten one is a function that nobody can call.
+- The prelude is an index too. Its declarations are in `std/core/...`, and the compiler finds the functions of a built-in type there.
+- `stdlib/moved.txt` says where the names of the library before the move are now (`[MOD-42]`). The compiler reads it only for a message. No program is written for the old library, so there is no second way to import.
+
+The list of the files of the library is made by `cargo xtask codegen`. It was written by hand in three files, and every new module changed them.

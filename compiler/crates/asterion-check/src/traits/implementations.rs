@@ -26,6 +26,8 @@ pub struct Implementations {
     by_trait: UnorderedMap<ItemId, Vec<ItemId>>,
     /// The traits that have a function with this name.
     by_function: UnorderedMap<Symbol, Vec<ItemId>>,
+    /// All traits, in the order of the program.
+    traits: Vec<ItemId>,
 }
 
 impl Implementations {
@@ -35,23 +37,31 @@ impl Implementations {
     ) -> Self {
         let mut by_trait = UnorderedMap::<_, Vec<_>>::default();
         let mut by_function = UnorderedMap::<_, Vec<_>>::default();
+        let mut traits = Vec::new();
         for (item, signature) in declarations {
             if let SignatureKind::Impl(Implementation { of: Ok(of), .. }) = signature.kind {
                 by_trait.or_default(of).push(item);
             }
             if let SignatureKind::Trait(declared) = &signature.kind {
+                traits.push(item);
                 for member in &declared.members {
-                    let traits = by_function.or_default(member.name);
+                    let with_it = by_function.or_default(member.name);
                     // A trait can have two such functions by mistake.
-                    traits.retain(|other| *other != item);
-                    traits.push(item);
+                    with_it.retain(|other| *other != item);
+                    with_it.push(item);
                 }
             }
         }
         Self {
             by_trait,
             by_function,
+            traits,
         }
+    }
+
+    /// All traits.
+    pub(crate) fn traits(&self) -> impl Iterator<Item = ItemId> {
+        self.traits.iter().copied()
     }
 
     /// The traits that have a function with this name.

@@ -5,7 +5,7 @@ use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, SymbolTable, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::modules::item_tree::{Import, ImportedName, Item, Visibility};
+use crate::modules::item_tree::{Import, ImportedName, Item, ItemKind, Visibility};
 use crate::modules::names::Program;
 use crate::modules::passed_on::Given;
 
@@ -121,6 +121,13 @@ pub(crate) fn nothing_for_others(
     place: Location,
 ) -> Report {
     let modules = program.modules;
+    let mut own = (program.trees)(file).items.iter();
+    let has_functions = own.any(|item| item.visibility == Visibility::Public);
+    if let Some(index) = program.index_of(file)
+        && (has_functions || modules.prelude() == Some(index))
+    {
+        return part_of_index(program, from, import, Part { file, index }, place);
+    }
     let path = &import.path;
     let message = format!("`{path}` has nothing for other packages");
     let report = Report::new(SpecRule::MOD_34, place, message);
@@ -148,6 +155,72 @@ pub(crate) fn nothing_for_others(
             replacement: line,
         }],
     })
+}
+
+/// A module that is a part of an index.
+#[derive(Clone, Copy)]
+struct Part {
+    file: FileId,
+    index: FileId,
+}
+
+/// The report about the import of a part of an index by another package.
+// [MOD-40]
+fn part_of_index(
+    program: &Program<'_>,
+    from: FileId,
+    import: &Import,
+    Part { file, index }: Part,
+    place: Location,
+) -> Report {
+    let modules = program.modules;
+    let path = &import.path;
+    let report = |message| Report::new(SpecRule::MOD_40, place, message);
+    // The prelude is the index that has no path.
+    let Some(index_path) = modules.path_from(from, index) else {
+        let hint = Hint {
+            message: "every module knows its names: leave out this import".to_owned(),
+            edits: vec![Edit::Replace {
+                location: place,
+                replacement: String::new(),
+            }],
+        };
+        return report(format!("`{path}` is a part of the prelude")).hint(hint);
+    };
+    let is_there = |name: &ImportedName| program.given(index, name.name).is_some();
+    let (names, others): (Vec<_>, Vec<_>) = import.names.iter().copied().partition(is_there);
+    let line = Import {
+        names,
+        ..import.clone()
+    };
+    let line = line.written(&index_path, program.symbols);
+    let mut report = report(format!(
+        "`{path}` is a part of `{index_path}`, and only its own package can import it"
+    ));
+    report = report.hint(Hint {
+        message: format!("write `{line}`"),
+        edits: vec![Edit::Replace {
+            location: place,
+            replacement: line,
+        }],
+    });
+    let is_function = |name: &ImportedName| {
+        let item = (program.trees)(file).named(name.name);
+        item.is_some_and(|item| matches!(item.kind, ItemKind::Function))
+    };
+    for name in others.into_iter().filter(is_function) {
+        let name = program.text(name.name);
+        report = report.note(by_the_dot(&name));
+    }
+    report
+}
+
+/// How a function of a type is called that its module does not give to others by name.
+pub(crate) fn by_the_dot(name: &str) -> String {
+    format!(
+        "`{name}` needs no import: it is called on a value, as in `value.{name}(...)`, or on its \
+         type, as in `Type.{name}(...)`"
+    )
 }
 
 /// The report about a name that others get from an index, and not from the module that declares it.

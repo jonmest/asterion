@@ -253,6 +253,42 @@ impl<'program> Missing<'program> {
         )))
     }
 
+    /// Says how to call a function with this name that belongs to a type of the index `file`, which
+    /// does not give it to others by name (MOD-40).
+    pub(crate) fn function_of_a_part(&self, file: FileId) -> Option<Advice> {
+        let (program, modules) = (self.program, self.program.modules);
+        let mut parts = modules.parts_of(file);
+        let has_it = |part: FileId| {
+            let item = (program.trees)(part).named(self.name);
+            item.is_some_and(|item| {
+                item.kind == ItemKind::Function && item.visible_to(self.from, modules)
+            })
+        };
+        parts
+            .any(has_it)
+            .then(|| Advice::Note(indexes::by_the_dot(&program.text(self.name))))
+    }
+
+    /// Says that the name is a function of a trait that every module knows, such as `map` of `Iter`,
+    /// if the module `file` has the functions of a type that every module knows.
+    pub(crate) fn function_of_a_trait(&self, file: FileId) -> Option<Advice> {
+        let program = self.program;
+        let mut types = library::FUNCTIONS_OF.iter();
+        types.find(|known| program.modules.find_in_library(known.module) == Some(file))?;
+        let name = program.text(self.name);
+        let given = program.all_given(program.modules.prelude()?).into_iter();
+        let mut traits = given.filter(|given| given.item.kind == ItemKind::Trait);
+        let found = traits.find(|given| {
+            let function = format!("{}.{name}", program.text(given.item.id.name));
+            let tree = (program.trees)(given.item.id.file);
+            tree.named(program.symbols.intern(&function)).is_some()
+        })?;
+        let of = program.text(found.item.id.name);
+        Some(Advice::Note(format!(
+            "`{name}` is a function of the trait `{of}`: write `value.{name}(...)`"
+        )))
+    }
+
     fn is_upper(&self) -> bool {
         let text = self.program.text(self.name);
         text.starts_with(|first: char| first.is_ascii_uppercase())
@@ -333,7 +369,13 @@ impl<'program> Missing<'program> {
         let tree = (self.program.trees)(self.program.modules.prelude()?);
         let passed_on = tree.imports.iter().flat_map(|import| &import.names);
         let mut passed_on = passed_on.map(|passed_on| passed_on.name);
+        let given = self.program.all_given(self.program.modules.prelude()?);
+        let has_variant = |given: &Given<'_>| {
+            given.item.id.file != given.module
+                && given.item.variants(self.from).contains(&self.name)
+        };
         let is_known = passed_on.any(|name| name == self.name)
+            || given.iter().any(has_variant)
             || tree.items.iter().any(|item| {
                 item.visibility == Visibility::Public
                     && (item.id.name == self.name && item.has_own_name()
