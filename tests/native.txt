@@ -74,6 +74,7 @@ effects/EFF_48_publishers.ast
 effects/EFF_49_attempt.ast
 effects/EFF_50_one_of_several_failures.ast
 effects/EFF_51_failures_that_are_treated_alike.ast
+effects/EFF_54_a_failure_without_a_value.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast

@@ -327,3 +327,9 @@
   - A task that waits for its scope has no line, because the tasks of the scope have one.
   - The calls of each task (`[MODE-42]`) come after its line. Those that all of them have are at the end, once. JavaScript does not keep the calls of code that waits, so there the message has none.
   - A program that waits for something from outside is not stopped, because it can still be woken.
+- **[EFF-54]** **A failure without a value:** `Fail[Never]` is no failure, because there is no value that anybody could raise. A call whose effects name it gives its value and not a `Result`, needs no `?`, and the code around it does not have to say it. So a type or a function that says what can go wrong also works where nothing can:
+  ```ml
+  let prices: Cache[String, Decimal, Never] = Cache.new(most: 1000, lives: Duration.minutes(1))
+  let price = prices.get("tea") { calculate("tea") }     // a `Decimal`: nothing can fail
+  ```
+  - This holds if the type is `Never` when the call is checked. A type parameter that nothing else decides is still the mistake of `[EFF-06]`: `ask { 3 }` passes on a failure that `{ 3 }` does not have.

@@ -94,6 +94,14 @@ impl Ty {
         matches!(self, Self::Row(effects) if effects.is_empty())
     }
 
+    /// Whether this is `Fail[Never]`, whose handler nobody asks, because there is no value to fail
+    /// with (EFF-54).
+    #[must_use]
+    pub fn never_fails(&self) -> bool {
+        matches!(self, Self::Effect { name, arguments, .. }
+            if name == "Fail" && matches!(arguments[..], [Self::Never]))
+    }
+
     /// The types that this one consists of.
     pub fn parts(&self) -> impl Iterator<Item = &Self> {
         let (parts, others) = match self {
