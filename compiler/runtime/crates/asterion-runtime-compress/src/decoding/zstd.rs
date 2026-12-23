@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use ruzstd::decoding::FrameDecoder;
 use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
 
+use super::xxh64::Xxh64;
 use crate::input::Input;
 
 /// The largest window that a body may need, which is memory that the decoder takes at once: what
@@ -17,6 +18,8 @@ pub(super) struct Zstd {
     decoder: FrameDecoder,
     input: Input,
     state: State,
+    /// The digest of what the frame gave so far, which `ruzstd` leaves to others.
+    digest: Xxh64,
 }
 
 /// How far the decoder has got.
@@ -41,6 +44,7 @@ impl Zstd {
             decoder,
             input: Input::new(),
             state: State::Waiting,
+            digest: Xxh64::new(),
         }
     }
 
@@ -85,9 +89,12 @@ impl Zstd {
                 State::Ready => {}
             }
             if self.decoder.can_collect() > 0 {
-                return self.decoder.read(out);
+                let count = self.decoder.read(out)?;
+                self.digest.update(out.get(..count).unwrap_or_default());
+                return Ok(count);
             }
             if self.decoder.is_finished() {
+                self.check()?;
                 self.state = State::Between;
                 continue;
             }
@@ -104,12 +111,26 @@ impl Zstd {
             }
             self.input.skip(read);
             if written > 0 {
+                self.digest.update(out.get(..written).unwrap_or_default());
                 return Ok(written);
             }
             if read == 0 {
                 return self.more();
             }
         }
+    }
+
+    /// Compares the check at the end of a frame, if it has one, with what came.
+    fn check(&self) -> io::Result<()> {
+        let given = self.decoder.get_checksum_from_data();
+        let right = u32::try_from(self.digest.finish() & 0xffff_ffff).ok();
+        if given.is_some() && given != right {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the check at the end does not fit the bytes",
+            ));
+        }
+        Ok(())
     }
 
     /// Why no output came: more bytes must come first, or the stream is broken.
@@ -131,7 +152,10 @@ impl Zstd {
             (result, header.consumed, header.blocked)
         };
         match result {
-            Ok(()) => self.state = State::Ready,
+            Ok(()) => {
+                self.state = State::Ready;
+                self.digest = Xxh64::new();
+            }
             Err(_) if waiting => return Err(would_block()),
             Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
                 length,
