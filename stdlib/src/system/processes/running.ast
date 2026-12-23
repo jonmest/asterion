@@ -138,7 +138,7 @@ fn stream_of(
 /// The input of the program, after what its command has for it: `process.input().write_text("yes\n")?`.
 /// Writing waits while the program reads nothing. `end_input` ends it.
 /// also: stdin
-pub fn input(process: Process) -> Writer[(Processes, Fail[ProcessError])] {
+pub fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)] {
   Writer.new(fn(bytes) Processes.write_part(process, bytes)?)
 }
 

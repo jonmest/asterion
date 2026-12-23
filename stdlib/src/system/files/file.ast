@@ -73,7 +73,7 @@ pub fn write_at(
 
 /// A `Writer` to the file, for what writes in parts, such as `zip.create`.
 /// also: BufWriter, stream
-pub fn writer(file: File) -> Writer[(Files, Fail[FileError])] {
+pub fn writer[E](file: File) -> Writer[(Files, Fail[FileError], E)] {
   Writer.new(fn(bytes) file.write(bytes)?)
 }
 

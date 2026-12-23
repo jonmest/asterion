@@ -1744,7 +1744,7 @@ fn input() -> Stream[Array[u8], Console]
 /// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
 ///
 /// Also known as `stdout`.
-fn output() -> Writer[Console]
+fn output[E]() -> Writer[(Console, E)]
 
 /// `text` with the signs that make a terminal show it in a style, and only `text` if the output leads
 /// elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
@@ -11356,11 +11356,13 @@ pub type Written = { output: String, errors: String } deriving (Eq, Debug)
 
 ```ml
 /// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
-/// input, and nothing leads to a terminal.
+/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this many
+/// and shows colors.
 ///
 /// Also known as `capture`, `capsys`.
 fn collected[T, E](
   input: String = "",
+  columns: Option[usize] = None,
   body: fn() -> T does (Console, E),
 ) -> (T, Written) does E
 ```
@@ -11532,7 +11534,7 @@ fn write_at(
 /// A `Writer` to the file, for what writes in parts, such as `zip.create`.
 ///
 /// Also known as `BufWriter`, `stream`.
-fn writer(file: File) -> Writer[(Files, Fail[FileError])]
+fn writer[E](file: File) -> Writer[(Files, Fail[FileError], E)]
 
 /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
 fn seek(file: local File, position: u64) -> Unit does Files, Fail[FileError]
@@ -12393,7 +12395,7 @@ fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessE
 /// Writing waits while the program reads nothing. `end_input` ends it.
 ///
 /// Also known as `stdin`.
-fn input(process: Process) -> Writer[(Processes, Fail[ProcessError])]
+fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)]
 
 /// Ends the input of the program, for which programs such as `sort` wait.
 ///

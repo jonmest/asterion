@@ -30,7 +30,8 @@ pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
 ) -> ExitCode does Env, Console, E {
   let reader: Reader[T] = T.reader()
   if let Ok(shell) = Env.var(asking) {
-    print_line(candidates(program, level_of(program, reader), Env.args(), shell))
+    let offered = candidates(program, level_of(program, reader), Env.args(), shell)
+    if !offered.is_empty() { print_line(offered) }
     return exit_code(0)
   }
 

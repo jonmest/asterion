@@ -104,7 +104,7 @@ pub fn input() -> Stream[Array[u8], Console] {
 
 /// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
 /// also: stdout
-pub fn output() -> Writer[Console] { Writer.new(fn(bytes) Console.write_bytes(bytes)) }
+pub fn output[E]() -> Writer[(Console, E)] { Writer.new(fn(bytes) Console.write_bytes(bytes)) }
 
 /// `text` with the signs that make a terminal show it in a style, and only `text` if the output leads
 /// elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
