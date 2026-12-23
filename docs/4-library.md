@@ -20,11 +20,36 @@ functions `print` and `print_line` of `std/core/console`.
 /// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
 /// ```
 fn then(order: Ordering, next: Ordering) -> Ordering
+
+/// The other order: `Greater` for `Less`, and `Less` for `Greater`.
+fn reverse(order: Ordering) -> Ordering
 ```
 
 ### Functions of `Range`
 
 ```ml
+/// How many numbers there are. Panics if they are more than a `usize` can say.
+///
+/// ```ml
+/// assert((0..10).step_by(4).len() == 3)
+/// ```
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T: Step](range: local Range[T]) -> usize
+
+/// Whether there is no number, as in `5..5` and `5..1`.
+fn is_empty[T](range: local Range[T]) -> Bool
+
+/// The number that a loop begins with, or `None` if there is none.
+fn first[T](range: local Range[T]) -> Option[T]
+
+/// The number that a loop ends with, or `None` if there is none.
+///
+/// ```ml
+/// assert((0..10).last() == Some(9) && (0..10).step_by(4).last() == Some(8))
+/// ```
+fn last[T](range: local Range[T]) -> Option[T]
+
 /// The same numbers from the last one to the first.
 ///
 /// ```ml
@@ -55,7 +80,7 @@ fn contains[T: Step](range: local Range[T], number: T) -> Bool
 
 ### More
 
-- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `ToExitCode`.
 
 ```ml
@@ -84,7 +109,7 @@ pub trait Ord: Eq {
   fn min(self, other: Self) -> Self
 
   /// The value itself if it is between `low` and `high`, and otherwise the one that it is beyond.
-  /// Panics if `low` is larger than `high`; `checked_clamp` gives `None` instead.
+  /// Panics if `low` is larger than `high`; `try_clamp` gives `None` instead.
   /// also: limit, coerce_in
   ///
   /// ```ml
@@ -93,7 +118,7 @@ pub trait Ord: Eq {
   fn clamp(self, low: Self, high: Self) -> Self
 
   /// `clamp`, or `None` if `low` is larger than `high`.
-  fn checked_clamp(self, low: Self, high: Self) -> Option[Self]
+  fn try_clamp(self, low: Self, high: Self) -> Option[Self]
 }
 
 /// How two values compare.
@@ -104,65 +129,170 @@ pub type Ordering =
   deriving (Eq, Ord, Debug)
 // Traits: Eq, Ord, Debug
 
+/// Types for numbers with fractions. Angles are in radians: `degrees * F.pi() / 180.0`.
+///
+/// Also known as `FloatingPoint`, `Double`, `Real`.
+pub trait Float: Numeric + Neg {
+  /// The type for whole numbers with as many bits.
+  type Bits
+
+  /// The nearest number to `number`. A `0.5` in generic code calls it.
+  fn from_f64(number: f64) -> Self
+
+  /// The number above all others. A result that is too large is infinite.
+  /// also: INFINITY, inf
+  fn infinity() -> Self
+
+  /// Not a number: the result of what has none, such as the square root of `-1.0`.
+  /// also: NAN
+  fn nan() -> Self
+
+  /// The circumference of a circle divided by its diameter, 3.141592653589793.
+  /// also: PI
+  fn pi() -> Self
+
+  /// Whether it is `NaN`.
+  fn is_nan(self) -> Bool
+
+  /// Whether it is finite, which is neither infinite nor `NaN`.
+  fn is_finite(self) -> Bool
+
+  /// The bits as IEEE 754 has them: the sign, the exponent, and the fraction.
+  fn to_bits(self) -> Self.Bits
+
+  /// The number with these bits.
+  fn from_bits(bits: Self.Bits) -> Self
+
+  /// The number without its sign.
+  fn abs(self) -> Self
+
+  /// The largest whole number that is not above it.
+  fn floor(self) -> Self
+
+  /// The smallest whole number that is not below it.
+  /// also: ceiling
+  fn ceil(self) -> Self
+
+  /// The number without its fraction.
+  /// also: truncate
+  fn trunc(self) -> Self
+
+  /// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+  /// `"${number}"` shows, and in the middle between two, it takes the one that is further from 0:
+  /// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as
+  /// they are.
+  /// also: toFixed, format
+  ///
+  /// ```ml
+  /// assert(2.5.to_fixed(2) == "2.50")
+  /// assert((2.0 / 3.0).to_fixed(1) == "0.7")
+  /// ```
+  fn to_fixed(self, places: usize) -> String
+
+  /// The square root. A number below 0 gives `NaN`.
+  /// also: square_root
+  fn sqrt(self) -> Self
+
+  /// The number raised to `exponent`.
+  fn pow(self, exponent: Self) -> Self
+
+  /// `e` raised to the number.
+  fn exp(self) -> Self
+
+  /// The natural logarithm.
+  /// also: log
+  fn ln(self) -> Self
+
+  /// The logarithm to the base 2.
+  fn log2(self) -> Self
+
+  /// The logarithm to the base 10.
+  fn log10(self) -> Self
+
+  /// The length of the longest side of a triangle with a right angle, whose other sides are the two
+  /// numbers. No step on the way is too large.
+  fn hypot(self, other: Self) -> Self
+
+  /// The sine.
+  fn sin(self) -> Self
+
+  /// The cosine.
+  fn cos(self) -> Self
+
+  /// The tangent.
+  fn tan(self) -> Self
+
+  /// The angle with this sine, from `-pi / 2` to `pi / 2`.
+  /// also: arcsin
+  fn asin(self) -> Self
+
+  /// The angle with this cosine, from 0 to `pi`.
+  /// also: arccos
+  fn acos(self) -> Self
+
+  /// The angle with this tangent, from `-pi / 2` to `pi / 2`.
+  /// also: arctan
+  fn atan(self) -> Self
+
+  /// The direction of the point `(x, y)`, called on `y`: the angle from the x axis, from `-pi` to
+  /// `pi`.
+  fn atan2(self, x: Self) -> Self
+
+  /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
+  /// spaces. The result is the nearest number of the type.
+  /// also: from_string, from_str, value_of
+  ///
+  /// ```ml
+  /// assert(f64.parse("2.5e-3") == Ok(0.0025))
+  /// assert(f64.parse("1e999") == Err(OutOfRange) && f64.parse("1,5") == Err(NotANumber))
+  /// ```
+  fn parse(text: local String) -> Self does Fail[NumberError]
+}
+
 /// Types for whole numbers.
 ///
-/// ```ml
-/// fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
-///   let mut sum = N.zero()
-///   for number in numbers {
-///     match sum.checked_add(number) {
-///       Some(more) => sum = more
-///       None => return None
-///     }
-///   }
-///   Some(sum)
-/// }
-///
-/// assert(sum([1, 2, 3]) == Some(6))
-/// assert(sum([4294967295u32, 1]) == None)
-/// ```
-///
-/// Also known as `Num`, `Int`, `BinaryInteger`.
-pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
-  fn zero() -> Self
-  fn one() -> Self
+/// Also known as `Int`, `BinaryInteger`.
+pub trait Integer: Numeric + Step {
+  /// The number without its sign. Panics for the smallest number of a type with a sign, because the
+  /// type has no such number above 0.
+  /// also: absolute, magnitude
+  fn abs(self) -> Self
 
-  /// The smallest value of the type, such as -2147483648 for `i32` and 0 for `u32`.
-  /// also: MIN, MIN_VALUE, min_value
-  fn smallest() -> Self
+  /// 1 for a number above 0, 0 for 0, and `-1` for one below 0.
+  /// also: sign, sgn
+  fn signum(self) -> Self
 
-  /// The largest value of the type, such as 2147483647 for `i32`.
-  /// also: MAX, MAX_VALUE, max_value
-  fn largest() -> Self
-
-  /// The sum without the bits that do not fit the type.
-  fn wrapping_add(self, other: Self) -> Self
-
-  /// The difference without the bits that do not fit the type.
-  fn wrapping_sub(self, other: Self) -> Self
-
-  /// The product without the bits that do not fit the type.
-  fn wrapping_mul(self, other: Self) -> Self
-
-  fn bit_and(self, other: Self) -> Self
-  fn bit_or(self, other: Self) -> Self
-  fn bit_xor(self, other: Self) -> Self
-  fn bit_not(self) -> Self
+  /// The number raised to `exponent`. Panics if a result does not fit; `try_pow` gives `None`
+  /// instead.
+  ///
+  /// ```ml
+  /// assert(2.pow(10) == 1024)
+  /// ```
+  fn pow(self, exponent: u32) -> Self
 
   /// The sum, or `None` if it does not fit.
-  fn checked_add(self, other: Self) -> Option[Self]
+  /// also: checked_add
+  fn try_add(self, other: Self) -> Option[Self]
 
   /// The difference, or `None` if it does not fit.
-  fn checked_sub(self, other: Self) -> Option[Self]
+  /// also: checked_sub
+  fn try_sub(self, other: Self) -> Option[Self]
 
   /// The product, or `None` if it does not fit.
-  fn checked_mul(self, other: Self) -> Option[Self]
+  /// also: checked_mul
+  fn try_mul(self, other: Self) -> Option[Self]
 
-  /// The quotient, or `None` if `other` is zero, or if the result does not fit.
-  fn checked_div(self, other: Self) -> Option[Self]
+  /// The quotient, or `None` if `other` is 0, or if the result does not fit.
+  /// also: checked_div
+  fn try_div(self, other: Self) -> Option[Self]
 
-  /// The remainder, or `None` if `other` is zero.
-  fn checked_rem(self, other: Self) -> Option[Self]
+  /// The remainder, or `None` if `other` is 0.
+  /// also: checked_rem
+  fn try_rem(self, other: Self) -> Option[Self]
+
+  /// The number raised to `exponent`, or `None` if a result does not fit.
+  /// also: checked_pow
+  fn try_pow(self, exponent: u32) -> Option[Self]
 
   /// The sum, or the end of the type that it is beyond.
   fn saturating_add(self, other: Self) -> Self
@@ -173,16 +303,81 @@ pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
   /// The product, or the end of the type that it is beyond.
   fn saturating_mul(self, other: Self) -> Self
 
-  /// The number raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow`
-  /// gives `None` instead.
+  /// The sum without the bits that do not fit the type.
+  fn wrapping_add(self, other: Self) -> Self
+
+  /// The difference without the bits that do not fit the type.
+  fn wrapping_sub(self, other: Self) -> Self
+
+  /// The product without the bits that do not fit the type.
+  fn wrapping_mul(self, other: Self) -> Self
+
+  /// The bits that both numbers have.
+  fn bit_and(self, other: Self) -> Self
+
+  /// The bits that at least one of the numbers has.
+  fn bit_or(self, other: Self) -> Self
+
+  /// The bits that only one of the numbers has.
+  fn bit_xor(self, other: Self) -> Self
+
+  /// The bits that the number does not have.
+  fn bit_not(self) -> Self
+
+  /// The bits moved `count` places to the left. Those that leave the type are lost. Panics if `count`
+  /// is the width of the type or more, such as 32 for `i32`; `try_shift_left` gives `None` instead.
+  /// also: shl
+  fn shift_left(self, count: usize) -> Self
+
+  /// The bits moved `count` places to the right. The sign stays. Panics if `count` is the width of the
+  /// type or more, such as 32 for `i32`; `try_shift_right` gives `None` instead.
+  /// also: shr
+  fn shift_right(self, count: usize) -> Self
+
+  /// `shift_left`, or `None` if `count` is the width of the type or more.
+  fn try_shift_left(self, count: usize) -> Option[Self]
+
+  /// `shift_right`, or `None` if `count` is the width of the type or more.
+  fn try_shift_right(self, count: usize) -> Option[Self]
+
+  /// How many bits are 1. A number below 0 has those of two's complement.
+  /// also: popcount, bit_count
+  fn count_ones(self) -> usize
+
+  /// How many bits are 0 before the first 1. All of them are for 0: 32 for `i32`, 53 for `usize`.
+  /// also: clz
+  fn leading_zeros(self) -> usize
+
+  /// How many bits are 0 after the last 1.
+  /// also: ctz
+  fn trailing_zeros(self) -> usize
+
+  /// The number in the digits of another base, from 2 to 36, with small letters: 255 is `ff` with
+  /// the base 16, and -255 is `-ff`. Panics for another base.
+  /// also: to_hex, to_string_radix, to_binary
   ///
   /// ```ml
-  /// assert(2.pow(10) == 1024)
+  /// assert(255.to_base(16) == "ff" && (-255).to_base(16) == "-ff")
   /// ```
-  fn pow(self, exponent: u32) -> Self
+  fn to_base(self, base: u32) -> String
 
-  /// The number raised to `exponent`, or `None` if a result does not fit.
-  fn checked_pow(self, exponent: u32) -> Option[Self]
+  /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+  /// also: from_string, from_str, value_of
+  ///
+  /// ```ml
+  /// assert(["1", "-2"].map(i32.parse) == Ok([1, -2]))
+  /// assert(u8.parse("256") == Err(OutOfRange) && u8.parse("1 ") == Err(NotANumber))
+  /// ```
+  fn parse(text: local String) -> Self does Fail[NumberError]
+
+  /// Reads a whole number in another base, from 2 to 36, whose digits after 9 are small or capital
+  /// letters. Nothing else can be in the text but a `-` before them. Panics for another base.
+  /// also: from_str_radix, parse_hex, from_hex
+  ///
+  /// ```ml
+  /// assert(i32.parse_base("-FF", 16) == Ok(-255))
+  /// ```
+  fn parse_base(text: local String, base: u32) -> Self does Fail[NumberError]
 }
 
 /// Types that `for` can go through. Only `start` and `next` have to be written for a type. All other
@@ -277,15 +472,167 @@ pub trait Iter {
   fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E
 }
 
-/// Whole numbers, which ranges can count.
+/// Why a text could not be read as a number.
+///
+/// Also known as `ParseError`, `ParseIntError`, `NumberFormatException`.
+pub type NumberError =
+  /// The text is not a number.
+  | NotANumber
+  /// The type of the number is too small for it.
+  | OutOfRange
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types of numbers: those of `Integer` and of `Float`, and no others.
+///
+/// Also known as `Num`, `Number`.
+pub trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Debug {
+  /// The smallest number of the type, such as -2147483648 for `i32` and 0 for `u32`. That of `f64` is
+  /// the finite number that is furthest below 0, -1.7976931348623157e308.
+  /// also: MIN, MIN_VALUE, min_value
+  fn smallest() -> Self
+
+  /// The largest number of the type, such as 2147483647 for `i32`. That of `f64` is the finite one,
+  /// 1.7976931348623157e308.
+  /// also: MAX, MAX_VALUE, max_value
+  fn largest() -> Self
+
+  /// The remainder of a division, with the sign of `divisor`, for what goes around in a circle. That
+  /// of `%` has the sign of the number itself. Panics as `%` does.
+  /// also: mod, floorMod, rem_euclid, positiveModulo
+  ///
+  /// ```ml
+  /// assert((-1).modulo(7) == 6 && -1 % 7 == -1)
+  /// assert((-90.0).modulo(360.0) == 270.0)
+  /// ```
+  fn modulo(self, divisor: Self) -> Self
+
+  /// The number of the type that is equal to `number`, or the nearest one of a type with fractions.
+  /// Panics if it does not fit. A `2` in generic code calls it.
+  fn from_u64(number: u64) -> Self
+
+  /// The same number as an `i8`, without its fraction. Panics if it does not fit; `try_to_i8` gives
+  /// `None` instead.
+  fn to_i8(self) -> i8
+
+  /// The same number as an `i8`, without its fraction, or `None` if it does not fit.
+  fn try_to_i8(self) -> Option[i8]
+
+  /// The same number as an `i16`, without its fraction. Panics if it does not fit; `try_to_i16` gives
+  /// `None` instead.
+  fn to_i16(self) -> i16
+
+  /// The same number as an `i16`, without its fraction, or `None` if it does not fit.
+  fn try_to_i16(self) -> Option[i16]
+
+  /// The same number as an `i32`, without its fraction. Panics if it does not fit; `try_to_i32` gives
+  /// `None` instead.
+  fn to_i32(self) -> i32
+
+  /// The same number as an `i32`, without its fraction, or `None` if it does not fit.
+  fn try_to_i32(self) -> Option[i32]
+
+  /// The same number as an `i64`, without its fraction. Panics if it does not fit; `try_to_i64` gives
+  /// `None` instead.
+  fn to_i64(self) -> i64
+
+  /// The same number as an `i64`, without its fraction, or `None` if it does not fit.
+  fn try_to_i64(self) -> Option[i64]
+
+  /// The same number as a `u8`, without its fraction. Panics if it does not fit; `try_to_u8` gives
+  /// `None` instead.
+  fn to_u8(self) -> u8
+
+  /// The same number as a `u8`, without its fraction, or `None` if it does not fit.
+  fn try_to_u8(self) -> Option[u8]
+
+  /// The same number as a `u16`, without its fraction. Panics if it does not fit; `try_to_u16` gives
+  /// `None` instead.
+  fn to_u16(self) -> u16
+
+  /// The same number as a `u16`, without its fraction, or `None` if it does not fit.
+  fn try_to_u16(self) -> Option[u16]
+
+  /// The same number as a `u32`, without its fraction. Panics if it does not fit; `try_to_u32` gives
+  /// `None` instead.
+  fn to_u32(self) -> u32
+
+  /// The same number as a `u32`, without its fraction, or `None` if it does not fit.
+  fn try_to_u32(self) -> Option[u32]
+
+  /// The same number as a `u64`, without its fraction. Panics if it does not fit; `try_to_u64` gives
+  /// `None` instead.
+  fn to_u64(self) -> u64
+
+  /// The same number as a `u64`, without its fraction, or `None` if it does not fit.
+  fn try_to_u64(self) -> Option[u64]
+
+  /// The same number as a `usize`, without its fraction. Panics if it does not fit; `try_to_usize` gives
+  /// `None` instead.
+  fn to_usize(self) -> usize
+
+  /// The same number as a `usize`, without its fraction, or `None` if it does not fit.
+  fn try_to_usize(self) -> Option[usize]
+
+  /// The nearest `f32`. A number beyond the largest one becomes infinity.
+  fn to_f32(self) -> f32
+
+  /// The nearest `f64`. Each whole number up to 2^53 has an equal one.
+  /// also: to_float, to_double
+  fn to_f64(self) -> f64
+}
+
+/// Types whose values can be added. `+` calls it.
+pub trait Add {
+  fn add(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided. `/` calls it.
+pub trait Div {
+  fn div(self, other: Self) -> Self
+}
+
+/// Types whose values can be multiplied. `*` calls it.
+pub trait Mul {
+  fn mul(self, other: Self) -> Self
+}
+
+/// Types whose values can be negated. `-` in front of a value calls it.
+pub trait Neg {
+  fn neg(self) -> Self
+}
+
+/// Types with a value that changes nothing when it is multiplied: 1 for numbers. It is the `product`
+/// of no elements.
+pub trait One: Mul {
+  fn one() -> Self
+}
+
+/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
+pub trait Rem {
+  fn rem(self, other: Self) -> Self
+}
+
+/// Types whose values can be subtracted. `-` calls it.
+pub trait Sub {
+  fn sub(self, other: Self) -> Self
+}
+
+/// Types with a value that changes nothing when it is added: 0 for numbers. It is the `sum` of no
+/// elements.
+pub trait Zero: Add {
+  fn zero() -> Self
+}
+
+/// Types whose values come one after the other, as whole numbers do, so that a range can go through
+/// them. `Integer` requires it.
+///
+/// Also known as `Enum`, `Strideable`.
 pub trait Step: Ord {
-  /// The number after this one.
-  fn number_after(self) -> Self
-  /// The number before this one.
-  fn number_before(self) -> Self
-  /// How many numbers of the type are smaller.
+  /// How many values of the type are smaller.
   fn place_of_number(self) -> u64
-  /// The number that this many numbers of the type are smaller than.
+
+  /// The value that this many values of the type are smaller than.
   fn number_at(place: u64) -> Self
 }
 
@@ -310,36 +657,6 @@ pub type Result[T, E] =
   | Err(E)
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Arbitrary
-
-/// Types whose values can be added. `+` calls it.
-pub trait Add {
-  fn add(self, other: Self) -> Self
-}
-
-/// Types whose values can be subtracted. `-` calls it.
-pub trait Sub {
-  fn sub(self, other: Self) -> Self
-}
-
-/// Types whose values can be multiplied. `*` calls it.
-pub trait Mul {
-  fn mul(self, other: Self) -> Self
-}
-
-/// Types whose values can be divided. `/` calls it.
-pub trait Div {
-  fn div(self, other: Self) -> Self
-}
-
-/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
-pub trait Rem {
-  fn rem(self, other: Self) -> Self
-}
-
-/// Types whose values can be negated. `-` in front of a value calls it.
-pub trait Neg {
-  fn neg(self) -> Self
-}
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
 ///
@@ -366,12 +683,6 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
-
-/// Whole numbers whose values can be added with a check for overflow.
-pub trait CheckedAdd {
-  /// The sum of two values, or `None` if it does not fit.
-  fn try_add(self, other: Self) -> Option[Self]
-}
 ```
 
 ```ml
@@ -420,8 +731,8 @@ Arrays, whose elements can be read by their position.
 
 Traits give `Array` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
 ```ml
 /// The number of elements.
@@ -471,14 +782,6 @@ fn position[T, E](
 ///
 /// Also known as `includes`, `has`.
 fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
-
-/// The smallest element, or `None` if the array is empty. If several are equal, it gives the first
-/// one.
-fn min[T: Ord](items: local Array[T]) -> Option[T]
-
-/// The largest element, or `None` if the array is empty. If several are equal, it gives the first
-/// one.
-fn max[T: Ord](items: local Array[T]) -> Option[T]
 
 /// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
 /// elements differ.
@@ -696,21 +999,6 @@ fn min_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// The largest element by `compare`, whose function has no effects, or `None` if the array is
 /// empty. If several are equal, it gives the first one.
 fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
-/// does not fit; `checked_sum` gives `None` instead.
-///
-/// ```ml
-/// assert([1, 2, 3].sum() == Some(6))
-/// let none: Array[i32] = []
-/// assert(none.sum() == None)
-/// ```
-///
-/// Also known as `total`.
-fn sum[T: Add](items: local Array[T]) -> Option[T]
-
-/// `sum`, or `None` if an addition does not fit.
-fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T]
 
 /// The elements joined with `separator` between them.
 ///
@@ -1011,7 +1299,7 @@ Functions for `Char`.
 
 Traits give `Char` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
 /// The number of the character in Unicode: `'a'.code()` is 97.
@@ -1064,7 +1352,7 @@ fn to_digit(character: Char) -> Option[u32]
 The time of the system, and moments as text and as dates in UTC.
 
 - `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `ToParts`, `Arguments`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `FromField`, `ToHtml`, `Encode`, `Decode`, `ToParts`, `Arguments`, `Arbitrary`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `FromField`, `ToHtml`, `Encode`, `Decode`, `ToParts`, `Arguments`, `Arbitrary`.
 
 ```ml
 /// The current time.
@@ -1478,6 +1766,109 @@ fn ask(question: String) -> Option[String] does Console
 ///
 /// Also known as `getpass`, `prompt_password`.
 fn ask_secret(question: String) -> Option[String] does Console
+```
+
+## `std/core/decimal`
+Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
+
+```ml
+import std/core/decimal with Decimal
+
+let prices = [decimal"19.99", decimal"5", decimal"0.01"]
+assert(prices.sum() == decimal"25")
+assert((prices.sum() * decimal"0.19").to_fixed(2) == "4.75")
+assert(decimal"10".divide(decimal"3", 2) == Some(decimal"3.33"))
+assert(Decimal.parse("1,5") == Err(NotANumber))
+```
+
+### Functions of `Decimal`
+
+```ml
+/// A whole number.
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+///
+/// assert("${Decimal.new(-3)}" == "-3")
+/// ```
+///
+/// Also known as `from`, `of`, `from_int`.
+fn new[N: Integer](number: N) -> Decimal
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+fn from_f64(number: f64) -> Option[Decimal]
+
+/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
+/// spaces, and there are digits on both sides of a `.`. There is no limit for their count, and the
+/// time of `*` and `divide` grows with its square: refuse long texts from strangers before.
+///
+/// Also known as `from_string`, `from_str`.
+fn parse(text: local String) -> Decimal does Fail[NumberError]
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+///
+/// Also known as `to_float`, `to_double`.
+fn to_f64(value: local Decimal) -> f64
+
+/// The same number as an `i64`, or `None` if it has a fraction or does not fit.
+/// `value.round().try_to_i64()` leaves the fraction out.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert((decimal"12.34" * decimal"100").try_to_i64() == Some(1234))
+/// assert(decimal"12.34".try_to_i64() == None)
+/// ```
+///
+/// Also known as `to_int`, `to_integer`.
+fn try_to_i64(value: local Decimal) -> Option[i64]
+
+/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
+///
+/// Also known as `scale`.
+fn places(value: local Decimal) -> usize
+
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `round` does if it has more.
+///
+/// Also known as `format`.
+fn to_fixed(value: local Decimal, places: usize) -> String
+
+/// The number without its sign.
+fn abs(value: local Decimal) -> Decimal
+
+/// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
+/// the middle between two, it is the one that is further from 0: `2.345` with two places is `2.35`.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"2.345".round(places: 2) == decimal"2.35" && decimal"2.5".round() == decimal"3")
+/// ```
+fn round(value: local Decimal, places: usize = 0) -> Decimal
+
+/// `value / divisor`, rounded to `places` digits after the `.` as `round` does. `None` if
+/// `divisor` is 0.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"100".divide(decimal"7", 3) == Some(decimal"14.286"))
+/// ```
+///
+/// Also known as `div`, `quotient`.
+fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
+```
+
+### More
+
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arguments`, `Arbitrary`.
+
+```ml
+/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
+/// reads a number from outside.
+fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
 ```
 
 ## `std/core/stream`
@@ -2911,69 +3302,6 @@ pub type DebugParts =
 // Traits: Eq
 ```
 
-## `std/decimal`
-Exact numbers with decimal places.
-
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arguments`, `Arbitrary`.
-
-```ml
-/// 0
-fn zero() -> Decimal
-
-/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
-/// reads a number from outside.
-///
-/// ```ml
-/// import std/decimal
-///
-/// let price = decimal"2.35"
-/// assert((price + price).with_places(2) == "4.70")
-/// ```
-fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
-
-/// A whole number.
-fn from(number: i64) -> Decimal
-
-/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
-/// numbers.
-fn from_f64(number: f64) -> Option[Decimal]
-
-/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
-///
-/// Also known as `to_f64`, `to_float`, `to_double`.
-fn round_to_f64(value: local Decimal) -> f64
-
-/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
-/// spaces, and there are digits on both sides of a `.`.
-///
-/// Also known as `from_string`, `from_str`.
-fn parse(text: local String) -> Decimal does Fail[ParseError]
-
-/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
-fn decimal_places(value: local Decimal) -> usize
-
-/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
-/// `rounded` does if it has more.
-///
-/// Also known as `to_fixed`, `round_to`, `format`.
-fn with_places(value: local Decimal, places: usize) -> String
-
-/// `value` without its sign.
-fn abs(value: local Decimal) -> Decimal
-
-/// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
-/// the one that is further from 0: `2.345` with two places is `2.35`.
-///
-/// Also known as `round`.
-fn rounded(value: local Decimal, places: usize) -> Decimal
-
-/// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
-/// `divisor` is 0.
-///
-/// Also known as `div`, `divide`.
-fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
-```
-
 ## `std/duration`
 Reading a length of time from text. The type and its other functions are in `std/clock`.
 
@@ -3379,226 +3707,6 @@ fn connect[T, E](
   options: Options,
   body: fn() -> T does (Dynamo, E),
 ) -> T does Http, Async, Clock, Random, E
-```
-
-## `std/f32`
-Functions for `f32`.
-
-Traits give `f32` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
-/// spaces. The result is the nearest number of the type.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> f32 does Fail[ParseError]
-
-/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
-/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
-/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
-/// are.
-fn with_places(value: f32, places: usize) -> String
-
-/// The circumference of a circle divided by its diameter, 3.1415927.
-fn pi() -> f32
-
-/// The smallest finite value of the type, -3.4028235e38.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> f32
-
-/// The largest finite value of the type, 3.4028235e38.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> f32
-
-/// The square root. A negative number gives `NaN`.
-fn sqrt(value: f32) -> f32
-
-/// `value` raised to `power`.
-fn pow(value: f32, power: f32) -> f32
-
-/// `value` without its sign.
-fn abs(value: f32) -> f32
-
-/// The largest whole number that is not above `value`.
-fn floor(value: f32) -> f32
-
-/// The smallest whole number that is not below `value`.
-fn ceil(value: f32) -> f32
-
-/// `value` without its fraction.
-fn trunc(value: f32) -> f32
-
-/// The nearest whole number to `value`. A half goes away from zero.
-fn round(value: f32) -> f32
-
-/// Whether `value` is `NaN`.
-fn is_nan(value: f32) -> Bool
-
-/// Whether `value` is finite, which is neither infinite nor `NaN`.
-fn is_finite(value: f32) -> Bool
-
-/// The sine of `value`, in radians.
-fn sin(value: f32) -> f32
-
-/// The cosine of `value`, in radians.
-fn cos(value: f32) -> f32
-
-/// The tangent of `value`, in radians.
-fn tan(value: f32) -> f32
-
-/// `e` raised to `value`.
-fn exp(value: f32) -> f32
-
-/// The natural logarithm of `value`.
-fn ln(value: f32) -> f32
-
-/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
-fn to_bits(value: f32) -> u32
-
-/// The number with these bits.
-fn from_bits(bits: u32) -> f32
-
-fn to_f64(value: f32) -> f64
-
-fn try_to_i8(value: f32) -> Option[i8]
-
-fn try_to_i16(value: f32) -> Option[i16]
-
-fn try_to_i32(value: f32) -> Option[i32]
-
-fn try_to_i64(value: f32) -> Option[i64]
-
-fn try_to_u8(value: f32) -> Option[u8]
-
-fn try_to_u16(value: f32) -> Option[u16]
-
-fn try_to_u32(value: f32) -> Option[u32]
-
-fn try_to_u64(value: f32) -> Option[u64]
-
-fn try_to_usize(value: f32) -> Option[usize]
-```
-
-## `std/f64`
-Functions for `f64`.
-
-Traits give `f64` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
-/// spaces. The result is the nearest number of the type.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> f64 does Fail[ParseError]
-
-/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
-/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
-/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
-/// are.
-///
-/// ```ml
-/// assert(2.5.with_places(2) == "2.50")
-/// assert((2.0 / 3.0).with_places(1) == "0.7")
-/// ```
-fn with_places(value: f64, places: usize) -> String
-
-/// The circumference of a circle divided by its diameter, 3.141592653589793.
-///
-/// Also known as `PI`.
-fn pi() -> f64
-
-/// The smallest finite value of the type, -1.7976931348623157e308.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> f64
-
-/// The largest finite value of the type, 1.7976931348623157e308.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> f64
-
-/// The square root. A negative number gives `NaN`.
-///
-/// Also known as `square_root`.
-fn sqrt(value: f64) -> f64
-
-/// `value` raised to `power`.
-fn pow(value: f64, power: f64) -> f64
-
-/// `value` without its sign.
-fn abs(value: f64) -> f64
-
-/// The largest whole number that is not above `value`.
-fn floor(value: f64) -> f64
-
-/// The smallest whole number that is not below `value`.
-///
-/// Also known as `ceiling`.
-fn ceil(value: f64) -> f64
-
-/// `value` without its fraction.
-///
-/// Also known as `truncate`.
-fn trunc(value: f64) -> f64
-
-/// The nearest whole number to `value`. A half goes away from zero.
-fn round(value: f64) -> f64
-
-/// Whether `value` is `NaN`.
-fn is_nan(value: f64) -> Bool
-
-/// Whether `value` is finite, which is neither infinite nor `NaN`.
-fn is_finite(value: f64) -> Bool
-
-/// The sine of `value`, in radians.
-fn sin(value: f64) -> f64
-
-/// The cosine of `value`, in radians.
-fn cos(value: f64) -> f64
-
-/// The tangent of `value`, in radians.
-fn tan(value: f64) -> f64
-
-/// `e` raised to `value`.
-fn exp(value: f64) -> f64
-
-/// The natural logarithm of `value`.
-///
-/// Also known as `log`.
-fn ln(value: f64) -> f64
-
-/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
-fn to_bits(value: f64) -> u64
-
-/// The number with these bits.
-fn from_bits(bits: u64) -> f64
-
-/// The nearest `f32`. A number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`.
-fn round_to_f32(value: f64) -> f32
-
-fn try_to_i8(value: f64) -> Option[i8]
-
-fn try_to_i16(value: f64) -> Option[i16]
-
-fn try_to_i32(value: f64) -> Option[i32]
-
-fn try_to_i64(value: f64) -> Option[i64]
-
-fn try_to_u8(value: f64) -> Option[u8]
-
-fn try_to_u16(value: f64) -> Option[u16]
-
-fn try_to_u32(value: f64) -> Option[u32]
-
-fn try_to_u64(value: f64) -> Option[u64]
-
-fn try_to_usize(value: f64) -> Option[usize]
 ```
 
 ## `std/foreign`
@@ -5840,7 +5948,7 @@ fn accept[E](
 /// import std/async with Async
 /// import std/http with HttpParts
 /// import std/http/socket with SocketError
-/// import std/random with Random
+/// import std/system/random with Random
 ///
 /// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?
@@ -5974,458 +6082,6 @@ fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 /// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
 /// left out, and an array is its name several times.
 fn with_query[T: Encode](url: Url, value: T) -> Url
-```
-
-## `std/i16`
-Functions for `i16`.
-
-Traits give `i16` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i16 does Fail[ParseError]
-
-/// The smallest value of the type, -32768.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i16
-
-/// The largest value of the type, 32767.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i16
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: i16) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i16 does Fail[ParseError]
-
-fn to_i32(value: i16) -> i32
-
-fn to_i64(value: i16) -> i64
-
-fn to_f64(value: i16) -> f64
-
-fn to_f32(value: i16) -> f32
-
-fn try_to_i8(value: i16) -> Option[i8]
-
-fn try_to_u8(value: i16) -> Option[u8]
-
-fn try_to_u16(value: i16) -> Option[u16]
-
-fn try_to_u32(value: i16) -> Option[u32]
-
-fn try_to_u64(value: i16) -> Option[u64]
-
-fn try_to_usize(value: i16) -> Option[usize]
-
-fn checked_add(value: i16, other: i16) -> Option[i16]
-
-fn checked_sub(value: i16, other: i16) -> Option[i16]
-
-fn checked_mul(value: i16, other: i16) -> Option[i16]
-
-fn checked_neg(value: i16) -> Option[i16]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i16, other: i16) -> Option[i16]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i16, other: i16) -> Option[i16]
-
-fn saturating_add(value: i16, other: i16) -> i16
-
-fn saturating_sub(value: i16, other: i16) -> i16
-
-fn saturating_mul(value: i16, other: i16) -> i16
-
-fn saturating_neg(value: i16) -> i16
-
-fn wrapping_add(value: i16, other: i16) -> i16
-
-fn wrapping_sub(value: i16, other: i16) -> i16
-
-fn wrapping_mul(value: i16, other: i16) -> i16
-
-fn wrapping_neg(value: i16) -> i16
-
-fn bit_and(value: i16, other: i16) -> i16
-
-fn bit_or(value: i16, other: i16) -> i16
-
-fn bit_xor(value: i16, other: i16) -> i16
-
-fn bit_not(value: i16) -> i16
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 16 or more, the width of `i16`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i16, count: usize) -> i16
-
-/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `i16`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i16, count: usize) -> i16
-
-/// `shift_left`, or `None` if `count` is 16 or more, the width of `i16`.
-fn checked_shift_left(value: i16, count: usize) -> Option[i16]
-
-/// `shift_right`, or `None` if `count` is 16 or more, the width of `i16`.
-fn checked_shift_right(value: i16, count: usize) -> Option[i16]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i16) -> i16
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i16) -> Option[i16]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i16) -> i16
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i16, exponent: u32) -> i16
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i16, exponent: u32) -> Option[i16]
-```
-
-## `std/i32`
-Functions for `i32`.
-
-Traits give `i32` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i32 does Fail[ParseError]
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// ```ml
-/// assert(255.to_hex() == "ff")
-/// ```
-///
-/// Also known as `hex`.
-fn to_hex(value: i32) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i32 does Fail[ParseError]
-
-fn to_i64(value: i32) -> i64
-
-fn to_f64(value: i32) -> f64
-
-fn round_to_f32(value: i32) -> f32
-
-fn try_to_i8(value: i32) -> Option[i8]
-
-fn try_to_i16(value: i32) -> Option[i16]
-
-fn try_to_u8(value: i32) -> Option[u8]
-
-fn try_to_u16(value: i32) -> Option[u16]
-
-fn try_to_u32(value: i32) -> Option[u32]
-
-fn try_to_u64(value: i32) -> Option[u64]
-
-fn try_to_usize(value: i32) -> Option[usize]
-
-fn checked_neg(value: i32) -> Option[i32]
-
-fn saturating_neg(value: i32) -> i32
-
-fn wrapping_neg(value: i32) -> i32
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i32, count: usize) -> i32
-
-/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `i32`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i32, count: usize) -> i32
-
-/// `shift_left`, or `None` if `count` is 32 or more, the width of `i32`.
-fn checked_shift_left(value: i32, count: usize) -> Option[i32]
-
-/// `shift_right`, or `None` if `count` is 32 or more, the width of `i32`.
-fn checked_shift_right(value: i32, count: usize) -> Option[i32]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i32) -> i32
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i32) -> Option[i32]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i32) -> i32
-```
-
-## `std/i64`
-Functions for `i64`.
-
-Traits give `i64` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i64 does Fail[ParseError]
-
-/// The smallest value of the type, -9223372036854775808.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i64
-
-/// The largest value of the type, 9223372036854775807.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i64
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: i64) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i64 does Fail[ParseError]
-
-fn round_to_f64(value: i64) -> f64
-
-fn round_to_f32(value: i64) -> f32
-
-fn try_to_i8(value: i64) -> Option[i8]
-
-fn try_to_i16(value: i64) -> Option[i16]
-
-fn try_to_i32(value: i64) -> Option[i32]
-
-fn try_to_u8(value: i64) -> Option[u8]
-
-fn try_to_u16(value: i64) -> Option[u16]
-
-fn try_to_u32(value: i64) -> Option[u32]
-
-fn try_to_u64(value: i64) -> Option[u64]
-
-fn try_to_usize(value: i64) -> Option[usize]
-
-fn checked_add(value: i64, other: i64) -> Option[i64]
-
-fn checked_sub(value: i64, other: i64) -> Option[i64]
-
-fn checked_mul(value: i64, other: i64) -> Option[i64]
-
-fn checked_neg(value: i64) -> Option[i64]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i64, other: i64) -> Option[i64]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i64, other: i64) -> Option[i64]
-
-fn saturating_add(value: i64, other: i64) -> i64
-
-fn saturating_sub(value: i64, other: i64) -> i64
-
-fn saturating_mul(value: i64, other: i64) -> i64
-
-fn saturating_neg(value: i64) -> i64
-
-fn wrapping_add(value: i64, other: i64) -> i64
-
-fn wrapping_sub(value: i64, other: i64) -> i64
-
-fn wrapping_mul(value: i64, other: i64) -> i64
-
-fn wrapping_neg(value: i64) -> i64
-
-fn bit_and(value: i64, other: i64) -> i64
-
-fn bit_or(value: i64, other: i64) -> i64
-
-fn bit_xor(value: i64, other: i64) -> i64
-
-fn bit_not(value: i64) -> i64
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 64 or more, the width of `i64`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i64, count: usize) -> i64
-
-/// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `i64`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i64, count: usize) -> i64
-
-/// `shift_left`, or `None` if `count` is 64 or more, the width of `i64`.
-fn checked_shift_left(value: i64, count: usize) -> Option[i64]
-
-/// `shift_right`, or `None` if `count` is 64 or more, the width of `i64`.
-fn checked_shift_right(value: i64, count: usize) -> Option[i64]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i64) -> i64
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i64) -> Option[i64]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i64) -> i64
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i64, exponent: u32) -> i64
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i64, exponent: u32) -> Option[i64]
-```
-
-## `std/i8`
-Functions for `i8`.
-
-Traits give `i8` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i8 does Fail[ParseError]
-
-/// The smallest value of the type, -128.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i8
-
-/// The largest value of the type, 127.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i8
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: i8) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i8 does Fail[ParseError]
-
-fn to_i16(value: i8) -> i16
-
-fn to_i32(value: i8) -> i32
-
-fn to_i64(value: i8) -> i64
-
-fn to_f64(value: i8) -> f64
-
-fn to_f32(value: i8) -> f32
-
-fn try_to_u8(value: i8) -> Option[u8]
-
-fn try_to_u16(value: i8) -> Option[u16]
-
-fn try_to_u32(value: i8) -> Option[u32]
-
-fn try_to_u64(value: i8) -> Option[u64]
-
-fn try_to_usize(value: i8) -> Option[usize]
-
-fn checked_add(value: i8, other: i8) -> Option[i8]
-
-fn checked_sub(value: i8, other: i8) -> Option[i8]
-
-fn checked_mul(value: i8, other: i8) -> Option[i8]
-
-fn checked_neg(value: i8) -> Option[i8]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i8, other: i8) -> Option[i8]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i8, other: i8) -> Option[i8]
-
-fn saturating_add(value: i8, other: i8) -> i8
-
-fn saturating_sub(value: i8, other: i8) -> i8
-
-fn saturating_mul(value: i8, other: i8) -> i8
-
-fn saturating_neg(value: i8) -> i8
-
-fn wrapping_add(value: i8, other: i8) -> i8
-
-fn wrapping_sub(value: i8, other: i8) -> i8
-
-fn wrapping_mul(value: i8, other: i8) -> i8
-
-fn wrapping_neg(value: i8) -> i8
-
-fn bit_and(value: i8, other: i8) -> i8
-
-fn bit_or(value: i8, other: i8) -> i8
-
-fn bit_xor(value: i8, other: i8) -> i8
-
-fn bit_not(value: i8) -> i8
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 8 or more, the width of `i8`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i8, count: usize) -> i8
-
-/// `value` moved `count` bits to the right. Panics if `count` is 8 or more, the width of `i8`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i8, count: usize) -> i8
-
-/// `shift_left`, or `None` if `count` is 8 or more, the width of `i8`.
-fn checked_shift_left(value: i8, count: usize) -> Option[i8]
-
-/// `shift_right`, or `None` if `count` is 8 or more, the width of `i8`.
-fn checked_shift_right(value: i8, count: usize) -> Option[i8]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i8) -> i8
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i8) -> Option[i8]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i8) -> i8
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i8, exponent: u32) -> i8
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i8, exponent: u32) -> Option[i8]
 ```
 
 ## `std/inspect`
@@ -6584,7 +6240,7 @@ pub trait Decode {
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
   /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
-  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  /// `std/system/settings` cannot find the fields of the type or tell a text from a number.
   fn shape() -> Shape
 }
 
@@ -6950,8 +6606,8 @@ Linked lists.
 
 Traits give `List` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
 - `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Arbitrary`.
 
@@ -7003,14 +6659,6 @@ fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usize d
 ///
 /// Also known as `includes`, `has`.
 fn contains[T: Eq](items: local List[T], item: local T) -> Bool
-
-/// The smallest element, or `None` if the list is empty. If several are equal, it gives the first
-/// one.
-fn min[T: Ord](items: local List[T]) -> Option[T]
-
-/// The largest element, or `None` if the list is empty. If several are equal, it gives the first
-/// one.
-fn max[T: Ord](items: local List[T]) -> Option[T]
 
 /// Changes each element.
 fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E
@@ -7155,15 +6803,6 @@ fn min_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// empty. If several are equal, it gives the first one.
 fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
-/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
-/// does not fit; `checked_sum` gives `None` instead.
-///
-/// Also known as `total`.
-fn sum[T: Add](items: local List[T]) -> Option[T]
-
-/// `sum`, or `None` if an addition does not fit.
-fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T]
-
 /// The elements joined with `separator` between them.
 ///
 /// Also known as `implode`, `intercalate`.
@@ -7278,7 +6917,7 @@ logarithmic time. Going through a map visits its entries in the order of the key
 
 Traits give `Map` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
 - `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
@@ -7622,20 +7261,6 @@ fn write_text(
   connection: local Connection,
   text: local String,
 ) -> Unit does Net, Fail[NetError]
-```
-
-## `std/number`
-What the types for numbers have in common.
-
-```ml
-/// Why text could not be read as a number.
-pub type ParseError =
-  /// The text is not a number.
-  | NotANumber
-  /// The type of the number is too small for it.
-  | OutOfRange
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
 ```
 
 ## `std/oauth`
@@ -8279,7 +7904,7 @@ import std/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in
-import std/random with Random
+import std/system/random with Random
 import std/session with Session
 
 fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Session[String])]] {
@@ -8909,7 +8534,7 @@ Functions of `Option`. `value.is_some()` finds them without an import.
 
 Traits give `Option` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
 /// Whether the value is `Some`.
@@ -9256,7 +8881,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Display, Debug, FromField, ToHtml, Encode, Decode, ToParts, Arguments, Arbitrary
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, FromField, ToHtml, Encode, Decode, ToParts, Arguments, Arbitrary
 
 /// A message without anything in it.
 pub type Empty = {
@@ -11023,7 +10648,7 @@ import std/clock with Clock
 import std/crypto with Key
 import std/http with Request, Response, Route
 import std/http/route
-import std/random with Random
+import std/system/random with Random
 import std/session with Session
 
 fn me(_request: Request) -> Response does Session[String] {
@@ -11187,7 +10812,7 @@ visited in order.
 
 Traits give `Set` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
 - `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
@@ -11356,7 +10981,7 @@ Functions for text. `text.byte_len()` finds them without an import.
 
 Traits give `String` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -11606,7 +11231,7 @@ fn main() -> ExitCode does Env, Console {
   let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
   with options: Options = args.run(program)
   for name in options.names {
-    let greeting = "Hello, ${name}! ".repeat(options.times.try_to_usize().unwrap_or(1)).trim()
+    let greeting = "Hello, ${name}! ".repeat(options.times.to_usize()).trim()
     print_line(if options.loud { greeting.to_upper() } else { greeting })
   }
 }
@@ -12996,7 +12621,7 @@ pub effect Random {
 /// larger than `high`.
 ///
 /// Also known as `range`, `int`, `next_int`, `randint`, `gen_range`.
-fn between(low: i32, high: i32) -> i32 does Random
+fn between[N: Integer](low: N, high: N) -> N does Random
 
 /// A number that is at least 0 and less than 1.
 ///
@@ -13730,498 +13355,6 @@ fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
 /// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
 /// Their IDs are numbers from 1 on, and each starts at the start of 1970.
 fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
-```
-
-## `std/u16`
-Functions for `u16`.
-
-Traits give `u16` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u16 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u16
-
-/// The largest value of the type, 65535.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u16
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u16) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u16 does Fail[ParseError]
-
-fn to_i32(value: u16) -> i32
-
-fn to_i64(value: u16) -> i64
-
-fn to_u32(value: u16) -> u32
-
-fn to_u64(value: u16) -> u64
-
-fn to_usize(value: u16) -> usize
-
-fn to_f64(value: u16) -> f64
-
-fn to_f32(value: u16) -> f32
-
-fn try_to_i8(value: u16) -> Option[i8]
-
-fn try_to_i16(value: u16) -> Option[i16]
-
-fn try_to_u8(value: u16) -> Option[u8]
-
-fn checked_add(value: u16, other: u16) -> Option[u16]
-
-fn checked_sub(value: u16, other: u16) -> Option[u16]
-
-fn checked_mul(value: u16, other: u16) -> Option[u16]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u16, other: u16) -> Option[u16]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u16, other: u16) -> Option[u16]
-
-fn saturating_add(value: u16, other: u16) -> u16
-
-fn saturating_sub(value: u16, other: u16) -> u16
-
-fn saturating_mul(value: u16, other: u16) -> u16
-
-fn wrapping_add(value: u16, other: u16) -> u16
-
-fn wrapping_sub(value: u16, other: u16) -> u16
-
-fn wrapping_mul(value: u16, other: u16) -> u16
-
-fn bit_and(value: u16, other: u16) -> u16
-
-fn bit_or(value: u16, other: u16) -> u16
-
-fn bit_xor(value: u16, other: u16) -> u16
-
-fn bit_not(value: u16) -> u16
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 16 or more, the width of `u16`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u16, count: usize) -> u16
-
-/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `u16`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u16, count: usize) -> u16
-
-/// `shift_left`, or `None` if `count` is 16 or more, the width of `u16`.
-fn checked_shift_left(value: u16, count: usize) -> Option[u16]
-
-/// `shift_right`, or `None` if `count` is 16 or more, the width of `u16`.
-fn checked_shift_right(value: u16, count: usize) -> Option[u16]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u16, exponent: u32) -> u16
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u16, exponent: u32) -> Option[u16]
-```
-
-## `std/u32`
-Functions for `u32`.
-
-Traits give `u32` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u32 does Fail[ParseError]
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u32) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u32 does Fail[ParseError]
-
-fn to_i64(value: u32) -> i64
-
-fn to_u64(value: u32) -> u64
-
-fn to_usize(value: u32) -> usize
-
-fn to_f64(value: u32) -> f64
-
-fn round_to_f32(value: u32) -> f32
-
-fn try_to_i8(value: u32) -> Option[i8]
-
-fn try_to_i16(value: u32) -> Option[i16]
-
-fn try_to_i32(value: u32) -> Option[i32]
-
-fn try_to_u8(value: u32) -> Option[u8]
-
-fn try_to_u16(value: u32) -> Option[u16]
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u32, count: usize) -> u32
-
-/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `u32`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u32, count: usize) -> u32
-
-/// `shift_left`, or `None` if `count` is 32 or more, the width of `u32`.
-fn checked_shift_left(value: u32, count: usize) -> Option[u32]
-
-/// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
-fn checked_shift_right(value: u32, count: usize) -> Option[u32]
-```
-
-## `std/u64`
-Functions for `u64`.
-
-Traits give `u64` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u64 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u64
-
-/// The largest value of the type, 18446744073709551615.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u64
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u64) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u64 does Fail[ParseError]
-
-fn round_to_f64(value: u64) -> f64
-
-fn round_to_f32(value: u64) -> f32
-
-fn try_to_i8(value: u64) -> Option[i8]
-
-fn try_to_i16(value: u64) -> Option[i16]
-
-fn try_to_i32(value: u64) -> Option[i32]
-
-fn try_to_i64(value: u64) -> Option[i64]
-
-fn try_to_u8(value: u64) -> Option[u8]
-
-fn try_to_u16(value: u64) -> Option[u16]
-
-fn try_to_u32(value: u64) -> Option[u32]
-
-fn try_to_usize(value: u64) -> Option[usize]
-
-fn checked_add(value: u64, other: u64) -> Option[u64]
-
-fn checked_sub(value: u64, other: u64) -> Option[u64]
-
-fn checked_mul(value: u64, other: u64) -> Option[u64]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u64, other: u64) -> Option[u64]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u64, other: u64) -> Option[u64]
-
-fn saturating_add(value: u64, other: u64) -> u64
-
-fn saturating_sub(value: u64, other: u64) -> u64
-
-fn saturating_mul(value: u64, other: u64) -> u64
-
-fn wrapping_add(value: u64, other: u64) -> u64
-
-fn wrapping_sub(value: u64, other: u64) -> u64
-
-fn wrapping_mul(value: u64, other: u64) -> u64
-
-fn bit_and(value: u64, other: u64) -> u64
-
-fn bit_or(value: u64, other: u64) -> u64
-
-fn bit_xor(value: u64, other: u64) -> u64
-
-fn bit_not(value: u64) -> u64
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 64 or more, the width of `u64`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u64, count: usize) -> u64
-
-/// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `u64`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u64, count: usize) -> u64
-
-/// `shift_left`, or `None` if `count` is 64 or more, the width of `u64`.
-fn checked_shift_left(value: u64, count: usize) -> Option[u64]
-
-/// `shift_right`, or `None` if `count` is 64 or more, the width of `u64`.
-fn checked_shift_right(value: u64, count: usize) -> Option[u64]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u64, exponent: u32) -> u64
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u64, exponent: u32) -> Option[u64]
-```
-
-## `std/u8`
-Functions for `u8`.
-
-Traits give `u8` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u8 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u8
-
-/// The largest value of the type, 255.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u8
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u8) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u8 does Fail[ParseError]
-
-fn to_i16(value: u8) -> i16
-
-fn to_i32(value: u8) -> i32
-
-fn to_i64(value: u8) -> i64
-
-fn to_u16(value: u8) -> u16
-
-fn to_u32(value: u8) -> u32
-
-fn to_u64(value: u8) -> u64
-
-fn to_usize(value: u8) -> usize
-
-fn to_f64(value: u8) -> f64
-
-fn to_f32(value: u8) -> f32
-
-fn try_to_i8(value: u8) -> Option[i8]
-
-fn checked_add(value: u8, other: u8) -> Option[u8]
-
-fn checked_sub(value: u8, other: u8) -> Option[u8]
-
-fn checked_mul(value: u8, other: u8) -> Option[u8]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u8, other: u8) -> Option[u8]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u8, other: u8) -> Option[u8]
-
-fn saturating_add(value: u8, other: u8) -> u8
-
-fn saturating_sub(value: u8, other: u8) -> u8
-
-fn saturating_mul(value: u8, other: u8) -> u8
-
-fn wrapping_add(value: u8, other: u8) -> u8
-
-fn wrapping_sub(value: u8, other: u8) -> u8
-
-fn wrapping_mul(value: u8, other: u8) -> u8
-
-fn bit_and(value: u8, other: u8) -> u8
-
-fn bit_or(value: u8, other: u8) -> u8
-
-fn bit_xor(value: u8, other: u8) -> u8
-
-fn bit_not(value: u8) -> u8
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 8 or more, the width of `u8`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u8, count: usize) -> u8
-
-/// `value` moved `count` bits to the right. Panics if `count` is 8 or more, the width of `u8`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u8, count: usize) -> u8
-
-/// `shift_left`, or `None` if `count` is 8 or more, the width of `u8`.
-fn checked_shift_left(value: u8, count: usize) -> Option[u8]
-
-/// `shift_right`, or `None` if `count` is 8 or more, the width of `u8`.
-fn checked_shift_right(value: u8, count: usize) -> Option[u8]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u8, exponent: u32) -> u8
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u8, exponent: u32) -> Option[u8]
-```
-
-## `std/usize`
-Functions for `usize`.
-
-Traits give `usize` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> usize does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> usize
-
-/// The largest value of the type, 9007199254740991.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> usize
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: usize) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> usize does Fail[ParseError]
-
-fn to_i64(value: usize) -> i64
-
-fn to_u64(value: usize) -> u64
-
-fn to_f64(value: usize) -> f64
-
-fn round_to_f32(value: usize) -> f32
-
-fn try_to_i8(value: usize) -> Option[i8]
-
-fn try_to_i16(value: usize) -> Option[i16]
-
-fn try_to_i32(value: usize) -> Option[i32]
-
-fn try_to_u8(value: usize) -> Option[u8]
-
-fn try_to_u16(value: usize) -> Option[u16]
-
-fn try_to_u32(value: usize) -> Option[u32]
-
-fn checked_add(value: usize, other: usize) -> Option[usize]
-
-fn checked_sub(value: usize, other: usize) -> Option[usize]
-
-fn checked_mul(value: usize, other: usize) -> Option[usize]
-
-/// `None` if `other` is zero.
-fn checked_div(value: usize, other: usize) -> Option[usize]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: usize, other: usize) -> Option[usize]
-
-fn saturating_add(value: usize, other: usize) -> usize
-
-fn saturating_sub(value: usize, other: usize) -> usize
-
-fn saturating_mul(value: usize, other: usize) -> usize
-
-fn wrapping_add(value: usize, other: usize) -> usize
-
-fn wrapping_sub(value: usize, other: usize) -> usize
-
-fn wrapping_mul(value: usize, other: usize) -> usize
-
-fn bit_and(value: usize, other: usize) -> usize
-
-fn bit_or(value: usize, other: usize) -> usize
-
-fn bit_xor(value: usize, other: usize) -> usize
-
-fn bit_not(value: usize) -> usize
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 53 or more, the width of `usize`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: usize, count: usize) -> usize
-
-/// `value` moved `count` bits to the right. Panics if `count` is 53 or more, the width of `usize`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: usize, count: usize) -> usize
-
-/// `shift_left`, or `None` if `count` is 53 or more, the width of `usize`.
-fn checked_shift_left(value: usize, count: usize) -> Option[usize]
-
-/// `shift_right`, or `None` if `count` is 53 or more, the width of `usize`.
-fn checked_shift_right(value: usize, count: usize) -> Option[usize]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: usize, exponent: u32) -> usize
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ```
 
 ## `std/yaml`
