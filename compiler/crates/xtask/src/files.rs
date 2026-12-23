@@ -44,6 +44,14 @@ impl Repository {
         })
     }
 
+    /// Any other folder, whose files are read in the same way.
+    #[cfg(feature = "rename")]
+    pub(crate) fn at(folder: &Path) -> Self {
+        Self {
+            root: folder.to_owned(),
+        }
+    }
+
     /// The absolute path of a file or folder.
     pub(crate) fn path(&self, relative: &str) -> PathBuf {
         self.root.join(relative)
@@ -63,27 +71,42 @@ impl Repository {
     /// All files below `folder` with this extension, sorted by path. Build output is skipped, and
     /// a folder that does not exist yet has no files.
     pub(crate) fn files(&self, folder: &str, extension: &str) -> Result<Vec<TextFile>> {
+        self.files_named(folder, &|name| {
+            let name = Path::new(name);
+            name.extension().is_some_and(|end| end == extension)
+        })
+    }
+
+    /// The same for the files whose names are wanted.
+    pub(crate) fn files_named(
+        &self,
+        folder: &str,
+        is_wanted: &dyn Fn(&str) -> bool,
+    ) -> Result<Vec<TextFile>> {
         let mut found = Vec::new();
         if self.path(folder).is_dir() {
-            self.collect(folder, extension, &mut found)?;
+            self.collect(folder, is_wanted, &mut found)?;
         }
         found.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(found)
     }
 
-    fn collect(&self, folder: &str, extension: &str, found: &mut Vec<TextFile>) -> Result<()> {
+    fn collect(
+        &self,
+        folder: &str,
+        is_wanted: &dyn Fn(&str) -> bool,
+        found: &mut Vec<TextFile>,
+    ) -> Result<()> {
         for entry in fs::read_dir(self.path(folder))? {
             let entry = entry?;
             let name = entry.file_name();
             let path = format!("{folder}/{}", name.to_string_lossy());
             if entry.file_type()?.is_dir() {
-                if name != "target" {
-                    self.collect(&path, extension, found)?;
+                // What a build wrote, or `npm` brought, is not ours.
+                if name != "target" && name != "node_modules" {
+                    self.collect(&path, is_wanted, found)?;
                 }
-            } else if Path::new(&name)
-                .extension()
-                .is_some_and(|end| end == extension)
-            {
+            } else if is_wanted(&name.to_string_lossy()) {
                 let text = self.read(&path)?;
                 found.push(TextFile { path, text });
             }

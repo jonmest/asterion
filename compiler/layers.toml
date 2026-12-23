@@ -331,6 +331,25 @@ internal = [
 ]
 external = ["clap", "clap_complete", "rustix", "sha2", "signal-hook", "toml"]
 
+# The tool that writes programs anew after names of the library changed. It is not part of `asterion`.
+[crates.asterion-rename]
+internal = [
+  "asterion-compile",
+  "asterion-diag",
+  "asterion-doc",
+  "asterion-span",
+  "asterion-spec",
+  "asterion-syntax",
+]
+external = ["toml"]
+
 [crates.xtask]
-internal = ["asterion-doc", "asterion-fmt", "asterion-proto", "asterion-spec", "asterion-syntax"]
+internal = [
+  "asterion-doc",
+  "asterion-fmt",
+  "asterion-proto",
+  "asterion-rename",
+  "asterion-spec",
+  "asterion-syntax",
+]
 external = ["serde_json", "sha2", "toml"]
