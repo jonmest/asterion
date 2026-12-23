@@ -93,7 +93,9 @@ fn textarea[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Pag
 /// Puts text into the element that is open.
 fn text[Event](content: String) -> Unit does Page[Event]
 
-/// Any attribute with a value, such as `attribute("lang", "en")`.
+/// Any attribute with a value, such as `attribute("lang", "en")`. An address that is code, such as
+/// `javascript:alert(1)` in `href`, becomes `about:invalid`. An attribute whose value is code, such as
+/// `onclick`, is a panic: `on_click` and the functions beside it are for that.
 fn attribute[Event](name: String, value: String) -> Unit does Page[Event]
 
 /// Gives the element that is open the class `name`.
@@ -500,7 +502,7 @@ fn on_key(key: String, run: kept fn() -> Unit does Action) -> Unit does View
 fn on_leave(run: kept fn() -> Unit does Action) -> Unit does View
 
 /// A link to `address` of the page. The page goes there without loading again, and the browser's
-/// back button comes back.
+/// back button comes back. An address that is code, such as `javascript:alert(1)`, leads nowhere.
 fn link(label: String, address: String) -> Unit does View
 ```
 
@@ -826,6 +828,11 @@ pub type Attribute[Event] =
 ```
 
 ```ml
+/// `attribute` as a page can have it. An address that is code, such as `javascript:alert(1)`, becomes
+/// `about:invalid`, because it can come from somebody else, as the address of a person's own page. An
+/// attribute whose value is code, such as `onclick`, is a panic, and so is a name that is none.
+fn checked[Event](attribute: Attribute[Event]) -> Attribute[Event]
+
 /// Whether HTML text has the attribute. The others are for the script of the page alone.
 fn is_written[Event](attribute: Attribute[Event]) -> Bool
 

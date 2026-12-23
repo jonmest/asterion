@@ -394,6 +394,7 @@ programs/PRG_90_designs.ast
 programs/PRG_90_elements.ast
 programs/PRG_90_first_page.ast
 programs/PRG_90_flows.ast
+programs/PRG_90_code_of_others.ast
 programs/PRG_91_forms_and_keys.ast
 programs/PRG_92_address_and_storage.ast
 programs/PRG_93_finding_and_waiting.ast

@@ -25,6 +25,7 @@
 
 import std/async with Async
 import std/clock with Clock
+import std/html
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/page with Page
@@ -375,8 +376,9 @@ pub fn on_leave(run: kept fn() -> Unit does Action) -> Unit does View {
 }
 
 /// A link to `address` of the page. The page goes there without loading again, and the browser's
-/// back button comes back.
+/// back button comes back. An address that is code, such as `javascript:alert(1)`, leads nowhere.
 pub fn link(label: String, address: String) -> Unit does View {
+  let address = html.safe_value("href", address)
   page.element("a") {
     page.attribute("href", address)
     page.on_click(Go(address))

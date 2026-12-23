@@ -316,6 +316,21 @@ fn is_space(byte: u8) -> Bool {
   byte == 32 || byte >= 9 && byte <= 13
 }
 
+/// Whether the value of an attribute is code or a page of its own, whatever is in it.
+pub(pkg) fn is_code(attribute: String) -> Bool {
+  attribute.starts_with("on") || attribute == "srcdoc"
+}
+
+/// The value of an attribute, or `about:invalid` in place of an address that is code, such as
+/// `javascript:alert(1)`.
+pub(pkg) fn safe_value(attribute: String, value: String) -> String {
+  if is_address(attribute) && !is_harmless(value) {
+    "about:invalid"
+  } else {
+    value
+  }
+}
+
 /// What a value is at `at`.
 fn placed(at: At, value: Part) -> String {
   let Quoted(quote) = at.place else {
@@ -323,11 +338,7 @@ fn placed(at: At, value: Part) -> String {
     return panic("a value of `html\"...\"` stands in ${name_of(at)}: it can stand in the text of an element, and in an attribute between quotes")
   }
 
-  let is_code = at.attribute.starts_with("on") ||
-    at.attribute == "srcdoc" ||
-    scheme(at.so_far) == Some("javascript")
-
-  if is_code {
+  if is_code(at.attribute) || scheme(at.so_far) == Some("javascript") {
     return panic("a value of `html\"...\"` stands in the attribute `${at.attribute}`, whose value is code: put it into another one, such as `data-value`, and read that in the script")
   }
 
