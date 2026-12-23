@@ -40,6 +40,18 @@ test "its failure is not lost" {
   assert(async.simulate { save_all(["a", ""]) } == Err("nothing to save"))
 }
 
+fn in_two_scopes(texts: Array[String]) -> Unit does Async, Fail[String] {
+  with tasks = async.scope
+  for text in texts {
+    tasks.spawn { async.scope(fn(inner) { inner.spawn { save(text)? } })? }
+  }
+}
+
+test "a task at the end of the code of a task" {
+  assert(async.simulate { in_two_scopes(["a", "b"]) } == Ok(()))
+  assert(async.simulate { in_two_scopes(["a", ""]) } == Err("nothing to save"))
+}
+
 type Event = Saved(String) | Closed
 
 fn handled(events: Array[Event]) -> usize does Async, Fail[String] {

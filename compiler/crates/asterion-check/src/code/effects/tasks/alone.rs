@@ -52,13 +52,17 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Whether a value is a task that gives nothing. Its scope waits for it and passes its failure on,
+    /// Whether a value is a task that gives nothing, or another such task, as the one at the end of a
+    /// scope inside. Its scope waits for it and passes its failure on,
     /// so nothing is lost if nobody looks at it.
     // [EXP-63]
     fn is_task_without_result(&mut self, ty: TyId) -> bool {
-        let Some(result) = self.result_of_task(ty) else {
+        let Some(mut result) = self.result_of_task(ty) else {
             return false;
         };
+        while let Some(inner) = self.result_of_task(result) {
+            result = inner;
+        }
         let unit = self.unifier.types.primitive(Primitive::Unit);
         self.unifier.is(result, Primitive::Never) || self.unifier.unify(result, unit).is_ok()
     }
