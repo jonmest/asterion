@@ -8,7 +8,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
-use crate::code::calls::Callable;
+use crate::code::calls::{Call, Callable};
 use crate::code::constructors::{self, Content};
 use crate::code::effects::scopes::{Limit, Scope};
 use crate::types::ty::{Ty, TyId};
@@ -229,11 +229,13 @@ impl Checker<'_, '_> {
     // [EFF-19]
     pub(crate) fn report_two_failures(
         &mut self,
-        id: ExprId,
+        call: &Call<'_>,
         given: TyId,
         failures: [TyId; 2],
     ) -> TyId {
+        let id = call.id;
         let called = self.called_text(id);
+        let is_wanted = self.wanted_of(call, &failures).is_some();
         let [first, second] = failures.map(|effect| self.error_of(effect).unwrap_or(effect));
         let (one, other) = self.writer().both(first, second);
         let message = format!(
@@ -241,15 +243,21 @@ impl Checker<'_, '_> {
         );
         let place = self.place(self.node(id));
         let hint = Hint {
-            message: "write `?` after it to pass both on".to_owned(),
+            message: if is_wanted {
+                format!("write `?` after it: the `Result` keeps `{one}`, and `{other}` goes on")
+            } else {
+                "write `?` after it to pass both on".to_owned()
+            },
             edits: vec![Edit::Insert {
                 location: place,
                 side: Edge::After,
                 text: "?".to_owned(),
             }],
         };
-        let report = Report::new(SpecRule::EFF_19, place, message).hint(hint);
-        let report = report.note(self.advice_for_one(id, given, &one));
+        let mut report = Report::new(SpecRule::EFF_19, place, message).hint(hint);
+        if !is_wanted {
+            report = report.note(self.advice_for_one(id, given, &one));
+        }
         let error = self.report(report);
         self.poison(error)
     }

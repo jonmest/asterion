@@ -49,6 +49,7 @@ fn c() -> i32 { all(1, 2) }
 fn d() -> i32 { 1.all(2) }
 fn e() -> i32 { all(1, a: 2) }
 ----
+fn sum(items: Array[i32], most: usize = items.len) -> usize { let _ = items; most }
 fn hidden(text: Array[String], _values: Array[Never]) -> String { text.join("") }
 pub fn a(name: String = hidden"a", more: String = name) -> String { "${name}${more}" }
 fn in_memory(files: Array[String] = [], failing: Array[String] = [], body: fn() -> i32) -> i32 { let _ = (files, failing); body() }

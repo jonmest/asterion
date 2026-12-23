@@ -85,6 +85,7 @@ fn e() -> i32 { all(1, a: 2) }
 => main:7 error[EXP-39] `1.all(2)`: there is no function `all` for the type `i32` (only functions of the module of `i32` are called with a dot: write `all(value, ...)`)
 => main:8 error[EXP-08] `a: 2`: `a` is given twice
 
+fn sum(items: Array[i32], most: usize = items.len) -> usize { let _ = items; most }
 fn hidden(text: Array[String], _values: Array[Never]) -> String { text.join("") }
 pub fn a(name: String = hidden"a", more: String = name) -> String { "${name}${more}" }
 fn in_memory(files: Array[String] = [], failing: Array[String] = [], body: fn() -> i32) -> i32 { let _ = (files, failing); body() }
@@ -93,9 +94,10 @@ fn b() -> i32 { in_memory(["a"]) }
 fn c() -> i32 { in_memory(["a"], ["b"]) { 1 } }
 fn d() -> i32 { needed("a") }
 fn e() -> i32 { needed(1, 2, 3) }
-=> main:2 error[MOD-12] `hidden`: this declaration is for everyone, but `hidden` is not
-=> main:2 error[EXP-65] `name`: `name` is a parameter, and a default value cannot use another one
-=> main:5 error[EXP-66] `["a"]`: `in_memory` also needs `body: fn() -> i32`: this is only its `files` (write the code in a block after the call, `in_memory(...) { ... }`, or `with` before it for the rest of this block)
-=> main:6 error[EXP-08] `["b"]`: `in_memory` needs 1 argument, but gets 3 (the block after the call is its last argument) (a parameter with a default value is given by its name, as in `failing: ...`)
-=> main:7 error[TYP-15] `"a"`: `b` of `needed` should be `i32`, but is `String`
-=> main:8 error[EXP-08] `3`: `needed` needs 1 argument, but gets 3
+=> main:1 error[EXP-65] `items`: `items` is a parameter, and a default value cannot use another one
+=> main:3 error[MOD-12] `hidden`: this declaration is for everyone, but `hidden` is not
+=> main:3 error[EXP-65] `name`: `name` is a parameter, and a default value cannot use another one
+=> main:6 error[EXP-66] `["a"]`: `in_memory` also needs `body: fn() -> i32`: this is only its `files` (write the code in a block after the call, `in_memory(...) { ... }`, or `with` before it for the rest of this block)
+=> main:7 error[EXP-08] `["b"]`: `in_memory` needs 1 argument, but gets 3 (the block after the call is its last argument) (a parameter with a default value is given by its name, as in `failing: ...`)
+=> main:8 error[TYP-15] `"a"`: `b` of `needed` should be `i32`, but is `String`
+=> main:9 error[EXP-08] `3`: `needed` needs 1 argument, but gets 3

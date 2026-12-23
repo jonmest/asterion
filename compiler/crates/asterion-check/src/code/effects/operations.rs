@@ -185,7 +185,7 @@ impl Checker<'_, '_> {
 
     /// The versions of an effect that the code here can have, or `None` if they are not all known
     /// (EFF-03, TYP-40).
-    fn versions_here(&self, effect: ItemId) -> Option<Vec<TyId>> {
+    pub(crate) fn versions_here(&self, effect: ItemId) -> Option<Vec<TyId>> {
         let mut versions = Vec::new();
         let mut end = self.scopes.len();
         while let Some(index) = end.checked_sub(1) {

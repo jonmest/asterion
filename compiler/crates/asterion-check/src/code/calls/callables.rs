@@ -267,7 +267,9 @@ impl Checker<'_, '_> {
                 if let Some(wrong) = wrong {
                     self.report_wrong_number(&call, callable, wrong);
                 }
-                return callable.result;
+                // What is after the call is checked as if the arguments were right.
+                let expected = self.expected(&call, callable);
+                return self.give(&call, callable, &expected);
             }
         };
         self.record_defaults(call.id, callable, &matched.defaulted);

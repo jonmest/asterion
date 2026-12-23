@@ -195,7 +195,8 @@ impl Checker<'_, '_> {
         expected: &Expected,
     ) -> TyId {
         self.settle_call(callable);
-        let failures = self.failures_of(callable.row);
+        let mut failures = self.failures_of(callable.row);
+        self.sort_for_messages(call, &mut failures);
         let mut caught = Vec::new();
         let ty = match (expected.way, &failures[..]) {
             (Way::Kept | Way::PassedOn | Way::Stops, []) => callable.result,
@@ -215,7 +216,7 @@ impl Checker<'_, '_> {
             }
             (Way::Kept, &[first, second, ..]) => {
                 caught.extend(&failures);
-                self.report_two_failures(call.id, callable.result, [first, second])
+                self.report_two_failures(call, callable.result, [first, second])
             }
             (Way::Stops, _) => {
                 self.found.passing.insert(call.id);

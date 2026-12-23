@@ -87,6 +87,30 @@ impl Checker<'_, '_> {
         false
     }
 
+    /// Puts the failure first that a message should name as the one to look at: the one of the `Result`
+    /// that is needed, or else one that the code around cannot pass on.
+    pub(super) fn sort_for_messages(&mut self, call: &Call<'_>, failures: &mut [TyId]) {
+        if failures.len() < 2 {
+            return;
+        }
+        let wanted = self.wanted_of(call, failures);
+        let passed_on = self
+            .context
+            .fail()
+            .and_then(|fail| self.versions_here(fail));
+        let passed_on = passed_on.unwrap_or_default();
+        failures.sort_by_cached_key(|effect| {
+            let is_same = |other: &TyId| self.unifier.compare(*effect, *other) == Comparison::Equal;
+            (Some(*effect) != wanted, passed_on.iter().any(is_same))
+        });
+    }
+
+    /// The failure whose `Result` is needed in the place of a call.
+    pub(crate) fn wanted_of(&mut self, call: &Call<'_>, failures: &[TyId]) -> Option<TyId> {
+        let (_, error) = self.result_parts(call.want?)?;
+        self.one_with(error, failures)
+    }
+
     /// The failure with this error, if there is one.
     fn one_with(&mut self, error: TyId, failures: &[TyId]) -> Option<TyId> {
         failures.iter().copied().find(|effect| {

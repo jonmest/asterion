@@ -41,4 +41,8 @@ type B = | B1 deriving (Debug)
 fn both(n: i32) -> i32 does Fail[A], Fail[B] { if n == 0 { Fail.raise(A1) } else { Fail.raise(B1) } }
 fn undone[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E { body()? }
 fn a(n: i32) -> Unit does Fail[B] { let _: Result[i32, A] = undone { both(n)? }? }
+fn b(n: i32) -> Unit does Fail[A] { match both(n)? { Ok(_) => (), Err(_) => () } }
+fn c(n: i32) -> Result[i32, B] does Fail[A] { both(n) }
 => main:5 error[EFF-07] `both(n)`: `undone` has the effects `Fail[B]` and `Fail[A]`, and it is not clear which one decides `X` of `undone` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)
+=> main:6 error[EFF-50] `both(n)`: `both` can fail with `B` and with `A`, and nothing says which one this `Result` has (to look at one of them, say which: `let found: Result[i32, B] = both(...)?` keeps it, and `?` passes the others on)
+=> main:7 error[EFF-19] `both(n)`: `both` can fail with `B` and with `A`, and a `Result` has one error (hint: write `?` after it: the `Result` keeps `B`, and `A` goes on)

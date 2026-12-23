@@ -181,7 +181,11 @@ impl Lowering<'_> {
         if let Some(module) = &module
             && !matches!(self.find(module), Some(Definition::Module(_)))
         {
-            return Ok(None);
+            return if is_parameter(module) {
+                Err(self.other_parameter(module))
+            } else {
+                Ok(None)
+            };
         }
         let Definition::Const(item) = self.definition(module.as_ref(), &name)? else {
             return Ok(None);
@@ -210,16 +214,18 @@ impl Lowering<'_> {
         match self.find(name) {
             Some(Definition::Error(error)) => Err(error),
             Some(found) => Ok(found),
-            None if is_parameter(name) => {
-                let message = format!(
-                    "`{}` is a parameter, and a default value cannot use another one",
-                    name.text()
-                );
-                let node = self.node(name.clone());
-                Err(self.error(SpecRule::EXP_65, node, message))
-            }
+            None if is_parameter(name) => Err(self.other_parameter(name)),
             None => Err(self.unknown(name, "name", &[])),
         }
+    }
+
+    fn other_parameter(&mut self, name: &SyntaxToken) -> ErrorReported {
+        let message = format!(
+            "`{}` is a parameter, and a default value cannot use another one",
+            name.text()
+        );
+        let node = self.node(name.clone());
+        self.error(SpecRule::EXP_65, node, message)
     }
 
     /// Reports a default value in an operation of an effect, which has none (EXP-08).
