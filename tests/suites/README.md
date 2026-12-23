@@ -28,8 +28,10 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `yaml/yaml-test-suite` | github.com/yaml/yaml-test-suite, branch `data`, MIT | `in.yaml`, `in.json`, `error`, and the name, `===`, of each case. Left out: the events, and how others write the case |
 | `toml/toml-test` | github.com/toml-lang/toml-test, MIT | `tests`. The harness runs those that `files-toml-1.0.0` lists, because the library reads TOML 1.0 |
 | `csv/csv-spectrum` | github.com/max-mapper/csv-spectrum, BSD-2-Clause | All cases |
+| `numbers/parse-number-fxx-test-data` | github.com/nigeltao/parse-number-fxx-test-data, Apache-2.0 | The four smallest files of `data`: each line has the bits of an `f32` and an `f64`, and a text |
+| `numbers/every-1000th-line` | The same | `awk 'NR % 1000 == 0'` of the ten other files, which have 264 MB |
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 
 ## Cases of our own
-Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number.
+Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. Numbers by chance are printed and compared with what the standard library of Rust prints.

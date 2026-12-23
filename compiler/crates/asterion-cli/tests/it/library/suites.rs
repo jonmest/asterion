@@ -7,5 +7,6 @@ mod data;
 mod lists;
 mod program;
 mod report;
+mod text;
 mod upstream;
 mod values;
