@@ -5,12 +5,13 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::{Argument, Author, ClosureForm, Expr, ExprId, Primitive};
+use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls::{Call, Callable};
 use crate::code::effects::operations::Destination;
-use crate::code::effects::scopes::{Need, Performed};
+use crate::code::effects::scopes::{Limit, Need, Performed};
 use crate::found::{OpenCall, Several, TypeAt};
 use crate::types::mismatch::Want;
 use crate::types::rows::{Waiting, When};
@@ -44,6 +45,16 @@ pub(crate) struct Expected {
     failure: Option<TyId>,
     /// Whether the functions that are arguments can still bring a failure.
     is_open: bool,
+}
+
+/// Code that waits until it is clear which of its failures is which type parameter.
+struct Failing {
+    failures: Vec<TyId>,
+    /// The types of the effects in `to` that are not known.
+    undecided: Vec<TyId>,
+    to: TyId,
+    limit: Limit,
+    node: NodeId,
 }
 
 impl Expected {
@@ -310,36 +321,50 @@ impl Checker<'_, '_> {
             return;
         };
         let mut waiting = Vec::new();
-        for (index, need) in self.needs.iter().enumerate() {
-            let is_failure = |effect: &TyId| self.error_of(*effect).is_some();
-            let fails = self
-                .unifier
-                .effects(need.performed.row)
-                .known
-                .iter()
-                .any(is_failure);
+        for need in &self.needs {
             let is_same = self.unifier.effects(need.to).rest == Some(rest);
-            if need.waiting == Waiting::ForTypes && is_same && fails {
-                waiting.push(index);
+            if need.waiting == Waiting::ForTypes && is_same {
+                let known = self.unifier.effects(need.performed.row).known;
+                let is_caught = |effect: &TyId| need.performed.caught.contains(effect);
+                let fails = |effect: &TyId| self.error_of(*effect).is_some() && !is_caught(effect);
+                waiting.push(Failing {
+                    failures: known.into_iter().filter(fails).collect(),
+                    undecided: self.undecided_in(need.to),
+                    to: need.to,
+                    limit: need.limit,
+                    node: need.performed.node,
+                });
             }
         }
-        let Some(first) = waiting.first().and_then(|index| self.needs.get(*index)) else {
-            return;
-        };
-        let (to, limit, node) = (first.to, first.limit, first.performed.node);
-        let mut effects = Vec::new();
-        let waiting = waiting.iter().filter_map(|index| self.needs.get(*index));
-        for need in waiting {
-            let known = self.unifier.effects(need.performed.row).known;
-            let is_caught = |effect: &TyId| need.performed.caught.contains(effect);
-            effects.extend(known.into_iter().filter(|effect| !is_caught(effect)));
+        waiting.retain(|failing| !failing.failures.is_empty());
+        // Code whose failures can be the same type parameter is compared at once. Other calls can have
+        // the same variable for more effects, as those that give the elements of an array.
+        while !waiting.is_empty() {
+            let first = waiting.remove(0);
+            let is_with_first = |other: &Failing| {
+                let mut undecided = other.undecided.iter();
+                undecided.any(|effect| first.undecided.contains(effect))
+            };
+            let (together, others) = waiting.into_iter().partition(is_with_first);
+            waiting = others;
+            self.settle_together(callable.name, first, together);
         }
+    }
+
+    /// The types in the effects of a row that are not known.
+    fn undecided_in(&self, row: TyId) -> Vec<TyId> {
+        let known = self.unifier.effects(row).known.into_iter();
+        let undecided = known.flat_map(|effect| self.unifier.variables_in(effect));
+        undecided.collect()
+    }
+
+    fn settle_together(&mut self, name: Option<Symbol>, first: Failing, others: Vec<Failing>) {
         // Each effect once, so that the same failure at two places is one.
         let mut distinct: Vec<TyId> = Vec::new();
-        for effect in effects {
-            let is_failure = self.error_of(effect).is_some();
+        let others = others.into_iter().flat_map(|other| other.failures);
+        for effect in first.failures.into_iter().chain(others) {
             let is_same = |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
-            if is_failure && !distinct.iter().any(is_same) {
+            if !distinct.iter().any(is_same) {
                 distinct.push(effect);
             }
         }
@@ -348,13 +373,13 @@ impl Checker<'_, '_> {
             performed: Performed {
                 row,
                 caught: Vec::new(),
-                name: callable.name,
+                name,
                 operation: None,
-                node,
+                node: first.node,
                 call: None,
             },
-            to,
-            limit,
+            to: first.to,
+            limit: first.limit,
             waiting: Waiting::No,
         };
         self.include(need, When::Last);

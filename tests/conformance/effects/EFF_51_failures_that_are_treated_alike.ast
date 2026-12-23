@@ -64,3 +64,23 @@ test "a failure of the caller goes through" {
   let routes: Array[Route[Log]] = [on(none), on(fn() three(1)?), on { three(5)? }]
   assert(routes.map(asked) == [Ok(200), Err("true"), Ok(5)])
 }
+
+fn first[E](
+  routes: Array[Route[E]],
+  wrap: kept fn(fn() -> i32 does (Fail[String], E)) -> i32 does E,
+) -> Route[E] {
+  Route { answer: fn() { wrap(routes[0].answer) } }
+}
+
+test "closures in one array fail in different ways" {
+  let routes = [
+    on(fn() three(1)?),
+    on(fn() {
+      if true { Fail.raise('c') }
+      1
+    }),
+    on(none),
+  ]
+  let answer = asked(routes |> first(fn(next) next().unwrap_or(500)))
+  assert(answer == Ok(500))
+}
