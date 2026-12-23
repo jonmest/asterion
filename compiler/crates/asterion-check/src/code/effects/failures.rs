@@ -3,3 +3,4 @@
 mod ahead;
 mod errors;
 mod results;
+pub(crate) mod streams;

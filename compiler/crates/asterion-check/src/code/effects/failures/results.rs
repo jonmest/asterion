@@ -382,6 +382,9 @@ impl Checker<'_, '_> {
         };
         self.find_out(ty, node);
         let Some((ok, error)) = self.parts_of_result(ty) else {
+            if self.is_question_of_loop(id, ty) {
+                return ty;
+            }
             return self.question_after(value, ty, node);
         };
         let is_needed = want.is_some_and(|want| {

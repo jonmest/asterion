@@ -154,6 +154,8 @@ expressions/EXP_51_with_and_failures.ast
 expressions/EXP_52_positions_in_arrays_in_the_code.ast
 expressions/EXP_53_let_with_else.ast
 expressions/EXP_54_assignments_with_an_operator.ast
+expressions/EXP_60_for_through_a_stream.ast
+expressions/EXP_61_a_loop_closes_its_stream.ast
 expressions/GRM_06_words_that_are_also_names.ast
 expressions/GRM_13_blocks_after_calls_in_headers.ast
 expressions/exp_39_shapes.ast
@@ -416,6 +418,9 @@ programs/PRG_101_html.ast
 programs/PRG_113_joining_paths.ast
 programs/PRG_113_paths.ast
 programs/PRG_113_patterns.ast
+programs/PRG_121_making_streams.ast
+programs/PRG_122_working_with_streams.ast
+programs/PRG_123_writers.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

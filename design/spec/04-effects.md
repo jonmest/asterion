@@ -242,6 +242,7 @@
   fn receive[T](channel: Channel[T]) -> Option[T] does Async
   fn close[T](channel: Channel[T]) -> Unit does Async
   fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
   ```
   ```ml
   fn total(count: i32) -> i32 does Async {
@@ -265,8 +266,8 @@
   - A capacity of 0 is a panic.
   - A value that is sent is an ordinary value (`[MODE-05]`): a `local` value, or a closure that uses a `mut` variable from outside (`[MODE-20]`), cannot be sent. Values do not change (`[EXP-07]`), so the receiver gets the value as it was sent, whatever the sender does afterwards.
   - Cancelling (`[EFF-36]`) a task that waits in `send` or `receive` takes it out of the line, and a `send` that is cancelled while it waits sends nothing. If a value was given to a waiting `receive` and its task is cancelled before it runs again, the value goes back to the front of the channel. So no value is lost or given twice, also when `async.timeout` ends a `receive`. A `send` whose value was taken has sent it, even if its task is cancelled before it runs again.
-  - `for value in channel` receives until the channel is closed and empty (`[EXP-19]`). A `break` leaves the channel open, and senders can wait on it. Nothing waits on several channels at once: several senders can share one channel instead.
-  - `Channel` and `Closed` are in `std/async`, and the five functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
+  - `channel.stream()` gives the values as a `Stream` (`[PRG-120]`), which ends when the channel is closed and empty, and closes the channel when it is closed. `for value in channel` goes through it (`[EXP-60]`). So a `break` closes the channel, and a task that sends learns with `Closed` that nobody wants more. A program that goes on with the channel afterwards uses `while let Some(value) = channel.receive()`. Nothing waits on several channels at once: several senders can share one channel instead.
+  - `Channel` and `Closed` are in `std/async`, and the six functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
 - **[EFF-48]** **Publishers:** A `Publisher[T]` hands each value to every task that subscribed, each through a channel of its own, as a service tells every page that is open about a change:
   ```ml
   fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async

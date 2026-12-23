@@ -1,0 +1,122 @@
+// [EXP-60] A `for` reads one value, runs its block, and then reads the next one. The `?` after the
+// stream passes on what goes wrong at any value.
+
+import std/async with Channel
+import std/core/stream with Stream
+
+effect Log { fn note(text: String) -> Unit }
+
+fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut notes: Array[String] = []
+  handle body() {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+    return _ => notes
+  }
+}
+
+/// The numbers from 1 to `last`, which fails at `bad`.
+fn counting(last: i32, bad: i32) -> Stream[i32, (Log, Fail[String])] {
+  Stream.unfold(
+    1,
+    fn(number) {
+      Log.note("ask ${number}")
+      if number == bad { Fail.raise("${number} is bad") }
+      if number > last { None } else { Some((number, number + 1)) }
+    },
+    fn(_) Log.note("close"),
+  )
+}
+
+test "one value is read, used, and then the next one is read" {
+  let notes = logged {
+    let ended = attempt { for number in counting(2, 9)? { Log.note("use ${number}") } }
+    assert(ended == Ok(()))
+  }
+  assert(notes == ["ask 1", "use 1", "ask 2", "use 2", "ask 3", "close"])
+}
+
+test "a failure at the first value and at a later one go on" {
+  let notes = logged {
+    let first = attempt { for _ in counting(2, 1)? { Log.note("use") } }
+    assert(first == Err("1 is bad"))
+    let numbers = counting(3, 2)
+    let second = attempt { for number in numbers? { Log.note("use ${number}") } }
+    assert(second == Err("2 is bad"))
+  }
+  assert(notes == ["ask 1", "close", "ask 1", "use 1", "ask 2", "close"])
+}
+
+fn opened(name: String) -> Stream[i32, (Log, Fail[String])] does Fail[String] {
+  if name == "none" { Fail.raise("there is no ${name}") }
+  counting(2, 9)
+}
+
+fn sum(name: String) -> i32 does Log, Fail[String] {
+  let mut sum = 0
+  for number in opened(name)?? { sum += number }
+  sum
+}
+
+test "a call that can fail and gives a stream has a `?` of its own" {
+  let notes = logged {
+    assert(sum("a") == Ok(3))
+    assert(sum("none") == Err("there is no none"))
+  }
+  assert(notes == ["ask 1", "ask 2", "ask 3", "close"])
+}
+
+fn total[E](numbers: Stream[i32, E]) -> i32 does E {
+  let mut sum = 0
+  // `E` can hide a failure, which goes on from here without a word, as from a call of `E`.
+  for number in numbers { sum += number }
+  sum
+}
+
+test "a stream that cannot fail needs no `?`" {
+  let mut seen: Array[i32] = []
+  for number in Stream.from_items([3, 1, 2]) {
+    seen = seen.push(number)
+  }
+  assert(seen == [3, 1, 2])
+  assert(total(Stream.from_items(1..=4)) == 10)
+}
+
+test "a failure that a type parameter hides goes on" {
+  let notes = logged {
+    assert(total(counting(3, 9)) == Ok(6))
+    assert(total(counting(3, 3)) == Err("3 is bad"))
+  }
+  assert(notes.count(fn(note) note == "close") == 2)
+}
+
+test "`for` through a channel" {
+  let sum = async.simulate {
+    async.scope(fn(scope) {
+      let numbers: Channel[i32] = scope.channel(1)
+      scope.start(fn() {
+        defer numbers.close()
+        for number in 1..=4 { let _ = numbers.send(number) }
+      })
+      let mut sum = 0
+      for number in numbers { sum += number }
+      sum
+    })
+  }
+
+  assert(sum == 10)
+}
+
+test "`continue`, a pattern, and a loop in a loop" {
+  let mut seen: Array[i32] = []
+  for (left, right) in Stream.from_items([(1, 2), (3, 4), (5, 6)]) {
+    if left == 3 { continue }
+    for more in Stream.from_items(left..=right) {
+      if more == 5 { break }
+      seen = seen.push(more)
+    }
+  }
+  assert(seen == [1, 2])
+}

@@ -106,7 +106,7 @@ fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
     let main = "import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for found in Files.walk_results(\"sample\", leave_out: [\".git\"])? {
+  for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
     match found {
       Ok(entry) => print_line(entry.path)
       Err(error) => print_line(error)

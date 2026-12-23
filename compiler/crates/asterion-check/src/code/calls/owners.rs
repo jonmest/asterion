@@ -27,7 +27,7 @@ impl Checker<'_, '_> {
         function: ItemId,
         node: NodeId,
     ) -> Result<Callable, TyId> {
-        if self.uses(function, effect) {
+        if self.uses(function, effect) || self.gives_effect(function, effect) {
             return self.function(id, function, node);
         }
         let (owner, name) = (self.text(effect.name), self.text(function.name));
@@ -169,6 +169,25 @@ impl Checker<'_, '_> {
         };
         let row = &function.effects;
         row.error.is_some() || row.effects.iter().any(|used| used.effect == effect)
+    }
+
+    /// Whether what a function gives has an effect in its type, as the `Stream` of `Files.lines` has
+    /// `Files`: whoever uses it needs the effect then.
+    // [EXP-62]
+    fn gives_effect(&mut self, function: ItemId, effect: ItemId) -> bool {
+        let types = self.types_of(function);
+        let mut left: Vec<TyId> = types
+            .and_then(|types| types.last().copied())
+            .into_iter()
+            .collect();
+        while let Some(part) = left.pop() {
+            let content = self.unifier.get(part);
+            if matches!(content, Ty::Effect(found, _) if *found == effect) {
+                return true;
+            }
+            left.extend(content.parts());
+        }
+        false
     }
 
     fn signature_of(&self, function: ItemId) -> Option<&FunctionSignature> {

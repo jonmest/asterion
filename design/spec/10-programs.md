@@ -230,18 +230,18 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   pub opaque type File = { number: i32 }
-  pub opaque type Stream[T] = fn() -> Option[T] does (Files, Fail[FileError])
   pub type FileMode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(FileMode)
   pub type FileError = { path: String, tried: String, problem: FileProblem }
   pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | NoSpace | Other(String)
   ```
 
-  The functions below also have the effects `Files` and `Fail[FileError]`, and those of `body`:
+  The functions below also have the effects `Files` and `Fail[FileError]`, and those of `body`. `lines` and `parts` have them in the type of their `Stream` (`[PRG-120]`):
 
   | Function | Type |
   |---|---|
   | `read_text`, `read_bytes` | `fn(String) -> String`, `fn(String) -> Array[u8]` |
-  | `lines`, `parts` | `fn(String) -> Stream[String]`, `fn(String, size: usize = 65536) -> Stream[Array[u8]]` |
+  | `lines` | `fn(String) -> Stream[String, (Files, Fail[FileError])]` |
+  | `parts` | `fn(String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]` |
   | `save_text`, `save_bytes` | `fn(String, String, private: Bool = false) -> Unit`, and the same with `Array[u8]` |
   | `append_text` | `fn(String, String, private: Bool = false) -> Unit` |
   | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T` |
@@ -249,7 +249,6 @@ Each effect is in the module of the standard library with its name, such as `std
   | `write_text` | `fn(local File, String) -> Unit` |
   | `copy` | `fn(String, String, keep_dates: Bool = false) -> Unit` |
   | `exists`, `is_same` | `fn(String) -> Bool`, `fn(String, String) -> Bool` |
-  | `next[T]`, `to_array[T]` | `fn(Stream[T]) -> Option[T]`, `fn(Stream[T]) -> Array[T]` |
   | `file`, `number` | `fn(i32) -> File`, `fn(local File) -> i32`, both without effects |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in. Links are followed, except where a rule says something else.
@@ -270,7 +269,7 @@ Each effect is in the module of the standard library with its name, such as `std
     defer Files.close(file)
     while let Some(line) = Files.read_line(file)? { add(line) }
     ```
-  - **Large files:** `lines` and `parts` open a file and give a `Stream`, which `for` goes through (`[EXP-19]`). Only a part of the file is in memory. The file is closed when nothing uses the stream any more, also after `break`. `next` gives one value, and `to_array` all that are left:
+  - **Large files:** `lines` and `parts` give the content of a file as a `Stream` (`[PRG-120]`): its lines without their ends, or its bytes in parts of at most `size` bytes. Only a part of the file is in memory. A `for` loop opens the file with the first value and closes it, also after `break` (`[EXP-60]`, `[EXP-61]`). A `size` of 0 is a panic:
     ```ml
     for line in Files.lines("server.log")? {
       if line.contains("ERROR") { print_line(line) }
@@ -323,7 +322,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`info`** describes what is at a path, **`link_info`** a link itself, and **`file_info`** an open file, whatever is at its path now. `size` is 0 for everything but a file, and `links` is 1 for a folder. `created` is `None` if the disk does not know it. `is_same(a, b)` says whether two paths have the same `id`, which is so for the same file or folder.
   - **`permissions`** are the last nine bits as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. `set_permissions` refuses more bits. **`set_dates(path, changed: None, read: None)`** changes when something was changed and read, and keeps a date for `None`. **`set_owner`** takes the numbers of a user and a group.
   - **`create_link(path, to)`** makes a symbolic link at `path`. `to` is written into it as it is, whether something is there or not, and starts at the folder of the link if it does not start at the root. **`read_link`** gives it back. **`create_hard_link(path, to)`** gives the file at `to` a second path. Both fail with `Exists` if something is at `path`. **`real_path`** gives the path from the root, without links and `..`.
-- **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`:
+- **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`, except those that give a `Stream` (`[PRG-120]`):
   ```ml
   pub type FileEntry = { path: String, kind: FileKind }
   pub type LinkRule = Kept | Followed | LeftOut
@@ -334,8 +333,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function of `std/files` | Type |
   |---|---|
   | `list` | `fn(String) -> Array[String]` |
-  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry]` |
-  | `walk_results` | The same with `Stream[Result[FileEntry, FileError]]` |
+  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry, (Files, Fail[FileError])]` |
+  | `walk_results` | The same with `Stream[Result[FileEntry, FileError], Files]` |
   | `find` | `fn(String, leave_out: Array[String] = []) -> Array[String]` |
   | `copy_folder` | `fn(String, String, links: LinkRule = Kept, leave_out: Array[String] = []) -> Unit` |
   | `folder_size` | `fn(String) -> u64` |
@@ -343,7 +342,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `temporary_folder[T, E]`, `temporary_file[T, E]` | `fn(fn(String) -> T does (Files, E)) -> T` |
 
   - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`, and `list` only the names. A link is a `Link`, whatever it leads to.
-  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. A folder that is removed meanwhile is empty.
+  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. If the folder of the walk itself cannot be read, its error is all there is. A folder that is removed meanwhile is empty.
     ```ml
     for entry in Files.walk(".", leave_out: [".git", "*.tmp"])? { print_line(entry.path) }
     ```
@@ -362,14 +361,14 @@ Each effect is in the module of the standard library with its name, such as `std
     let done = Files.locked_now("backup.lock") { back_up()? }?
     if done == None { print_line("another backup runs") }
     ```
-- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange]]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
+- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange], (Files, Fail[FileError])]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
   ```ml
   for changes in Files.watch("src", leave_out: ["*.tmp"])? {
     for change in changes { print_line(change.path) }
     build()
   }
   ```
-  - It begins with the call of `watch`. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
+  - It begins with the call of `watch` and not with the loop, so that no change in between is lost. If it cannot begin, that is the failure of the first value. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
   - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `save` that are not at their path yet (`.asterion-`).
   - The stream ends after the folder was removed. A file is watched also when it is removed, until its folder is. If the system lost changes because there were too many, everything is looked at again.
 - **[PRG-113]** **Paths and patterns:** `std/paths` changes paths as text and looks at no disk. It works on every target.
@@ -2091,3 +2090,48 @@ Each effect is in the module of the standard library with its name, such as `std
   - A field is found by the text of its `label`, or else by its `aria-label`, `placeholder`, or `name`, and a button and a link by their text. If there is none, the test fails with the names of those that are there. `click`, `type_into`, `choose`, and `follow` move the focus, `press` presses a key where it is, and a key that nothing hears is a failure.
   - Waiting takes no time, the clock starts at noon on the first of January 2026, and random numbers are the same in every run. The code of `start` runs when the test calls `later`.
 - **[PRG-94]** **A page that has ended:** After a panic, nothing on a page works any more (`[MODE-26]`). The page then says `Something went wrong.` with a button that loads it again. Before that, the window gets the event `asterion-ended`, whose `detail` is the text of the panic with its calls. A listener that calls `preventDefault()` shows something else, or tells a service. While `asterion dev` runs, the text is over the page (`[PKG-22]`). The window gets the event in every program for the browser; only a page of `std/page` has the words and the button.
+
+## 14. Values One After the Other
+- **[PRG-120]** **`Stream`:** `Stream[T, E]` of `std/core/stream` is the one type for values that come one after the other and are read while the program uses them. `E` are the effects of reading one, a row (`[EFF-38]`), such as `(Files, Fail[FileError])`. A `for` loop goes through it (`[EXP-60]`).
+  ```ml
+  fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
+  fn parse[E](parts: Stream[Array[u8], E]) -> Stream[Row, (Fail[DecodeError], E)]
+  ```
+  - **It does nothing until a value is read.** A function that gives a stream SHOULD NOT have a `Fail` of its own: what goes wrong while it is opened is the failure of the first value.
+  - **One value at a time** is in memory, and each comes once. After the end, `next` gives `None`.
+  - **`Iter` or `Stream`:** What is in memory implements `Iter` (`[TYP-34]`): an `Array`, `List`, `Map`, `Set`, or `Range`. Going through it changes nothing, has no effects, and can be done again. A stream changes with each value, can wait and fail, and has to be closed, which `next` of `Iter` can do none of. `Stream.from_items(items)` makes a stream of everything with `Iter`, and `to_array` goes the other way.
+  - A stream is used by one task at a time. If two ask it for a value at the same moment, the second one panics, because the values would go to them by chance. A channel hands values to several tasks (`[EFF-23]`).
+  - If a task is cancelled while `next` waits, as by `async.timeout`, the stream can be asked again. What was read for that one value, such as a half line, can be lost.
+- **[PRG-121]** **Making a stream:** `next(stream)` gives `Some` with the next value or `None`, and `close(stream)` ends its use. The effects of all three functions are `E`:
+
+  | Function | Type |
+  |---|---|
+  | `Stream.new` | `fn(open: fn() -> S, next: fn(S) -> Option[T], close: fn(S) -> Unit) -> Stream[T, E]` |
+  | `Stream.unfold` | `fn(start: S, next: fn(S) -> Option[(T, S)], close: fn(S) -> Unit) -> Stream[T, E]` |
+  | `Stream.from_items` | `fn(I) -> Stream[I.Item, E]` for an `I: Iter` |
+
+  ```ml
+  // of something that is open outside of the program
+  Stream.new(fn() Files.open(path, Read)?, fn(file) Files.read_line(file)?, fn(file) Files.close(file))
+  // of a calculation that remembers something
+  Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+  ```
+  - `open` runs when the first value is read. If it fails, the next value opens again.
+  - `close` runs once: at the end, before `next` gives `None`, or when the stream is closed before its end. If nothing was opened, there is nothing to close. Closing a stream again does nothing.
+  - A failure of `next` closes nothing. The loop does this (`[EXP-61]`), or whoever called `next`.
+- **[PRG-122]** **Working with streams:** These functions read a value when it is asked for, and give a stream or go through all of it. They have the names and the meaning of those of `Array`, and close the stream that they read from.
+
+  | Function | What it gives |
+  |---|---|
+  | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)` | A stream |
+  | `map_err(change)` | The same values with another error |
+  | `lines(most_bytes: 1048576)` | The lines of bytes in parts. What is no UTF-8 becomes `U+FFFD`, and a longer line comes in pieces |
+  | `fold(start, add)` | One value of all |
+  | `to_array(most: 100000)`, `to_bytes(most_bytes: 16777216)` | All of it together, or `None` if there is more |
+
+  - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
+  - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.
+- **[PRG-123]** **`Writer`:** `Writer[E]` of `std/core/stream` is the one type for bytes that are written in parts. A function that makes one passes it to a block, and what is written is whole when the block ends. `Writer.new(write)` makes one of the function that takes the next bytes, `out.write(bytes)` writes them, and `out.write_text(text)` writes a text as UTF-8. A stream goes into it with a loop, where each side has its own `?`:
+  ```ml
+  for part in Files.parts("report.pdf")? { out.write(part)? }
+  ```

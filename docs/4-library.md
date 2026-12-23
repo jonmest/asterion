@@ -749,6 +749,10 @@ fn receive[T](channel: Channel[T]) -> Option[T] does Async
 /// Also known as `finish`.
 fn close[T](channel: Channel[T]) -> Unit does Async
 
+/// The values of `channel`, until it is closed and empty. Closing the stream closes the channel, so
+/// the tasks that send learn that nobody wants more. `for value in channel` goes through it.
+fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
+
 /// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
 /// whether the value went in: `false` if the channel is full or closed.
 fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
@@ -1389,6 +1393,145 @@ fn collected[T, E](
   input: String = "",
   body: fn() -> T does (Console, StandardError, E),
 ) -> (T, Written) does E
+```
+
+## `std/core/stream`
+Values that come one after the other, such as the lines of a file, the rows of a query, or the
+messages of a channel, and bytes that are written in parts.
+
+```ml
+import std/core/stream with Stream
+
+fn main() {
+  let numbers = Stream.from_items([3, 8, 12, 5])
+  for large in numbers.filter(fn(number) number > 4).take(2) {
+    print_line("${large}")
+  }
+}
+```
+
+- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
+
+## `std/core/stream/stream`
+The type `Stream` of `std/core/stream`. Its functions are called with the type or a value before the
+dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
+
+```ml
+/// A stream of something that is open outside of the program, such as a file or a connection.
+/// `open` runs before the first value is read, `next` gives a value or `None` at the end, and
+/// `close` runs once, at the end or when nobody wants more.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/files with FileError, Files
+///
+/// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
+///   Stream.new(
+///     fn() Files.open(path, Read)?,
+///     fn(file) Files.read_line(file)?,
+///     fn(file) Files.close(file),
+///   )
+/// }
+/// ```
+fn new[S, T, E](
+  open: kept fn() -> S does E,
+  next: kept fn(S) -> Option[T] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E]
+
+/// A stream that is calculated step by step: `next` gets what it remembers, at first `start`, and
+/// gives a value and what to remember now, or `None` at the end. `close` runs once, at the end or
+/// when nobody wants more, for what `next` reads from.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+/// assert(powers.take(5).to_array() == Some([1, 2, 4, 8, 16]))
+/// ```
+///
+/// Also known as `generate`, `iterate`, `scan`.
+fn unfold[S, T, E](
+  start: S,
+  next: kept fn(S) -> Option[(T, S)] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E]
+
+/// The items of an array, a range, a map, or anything else that `for` goes through.
+///
+/// Also known as `from_array`, `of`, `iter`.
+fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E]
+
+/// The next value, and `None` at the end and from then on. A `for` loop does this.
+fn next[T, E](stream: Stream[T, E]) -> Option[T] does E
+
+/// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
+/// that calls `next` itself needs it. Closing a stream that has ended does nothing.
+fn close[T, E](stream: Stream[T, E]) -> Unit does E
+
+/// A stream of `change` of each value.
+fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E]
+
+/// The values for which `condition` holds.
+///
+/// Also known as `where`, `select`.
+fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) -> Stream[T, E]
+
+/// The first `count` values. The stream is closed after them, and no value more is read.
+///
+/// Also known as `limit`, `first`.
+fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
+
+/// The same values with another error: `change` makes one of what goes wrong.
+fn map_err[T, X, Y, E](
+  stream: Stream[T, (Fail[X], E)],
+  change: kept fn(X) -> Y,
+) -> Stream[T, (Fail[Y], E)]
+
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+///
+/// Also known as `batch`, `window`, `buffer`.
+fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
+
+/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+///
+/// Also known as `reduce`.
+fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E
+
+/// All values together, or `None` if there are more than `most`, so that no stream from outside
+/// fills the memory.
+///
+/// Also known as `collect`, `to_list`.
+fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E
+
+/// All bytes together, or `None` if there are more than `most_bytes`.
+fn to_bytes[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 16777216,
+) -> Option[Array[u8]] does E
+
+/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
+/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
+/// so that a text without line ends does not fill the memory.
+///
+/// Also known as `read_lines`, `split_lines`.
+fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]
+```
+
+## `std/core/stream/writer`
+The type `Writer` of `std/core/stream`, whose functions are called with the type or a value before
+the dot, as `out.write(bytes)`, without another import.
+
+```ml
+/// A writer that gives each part to `write`.
+fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E]
+
+/// Writes the next bytes.
+fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E
+
+/// Writes a text as UTF-8.
+fn write_text[E](out: Writer[E], text: String) -> Unit does E
 ```
 
 ## `std/crypto`
@@ -3436,7 +3579,6 @@ Files and folders. What the disk is needed for is called with the name of the ef
 Works only in native programs.
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use. Traits: `Debug`.
-- `Stream[T]`, an opaque type. Values that come one after the other from the disk, such as the lines of a file. A `for` loop goes through them. They are read while the program goes on, so they need no room together, and what they come from is closed when nothing uses the stream any more. Also known as `Iterator`, `Lines`. Traits: `Debug`.
 - `Walk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
 - `Watch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
 
@@ -3678,14 +3820,6 @@ fn file(number: i32) -> File
 /// The number of a file, which the handler of `Files` gave it.
 fn number(file: local File) -> i32
 
-/// The next value of a stream, and `None` at the end. A `for` loop does this.
-fn next[T](stream: Stream[T]) -> Option[T] does Files, Fail[FileError]
-
-/// All values of a stream that are left, together.
-///
-/// Also known as `collect`, `to_list`.
-fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError]
-
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
 fn opened[T, E](
   path: String,
@@ -3694,15 +3828,15 @@ fn opened[T, E](
 ) -> T does Files, Fail[FileError], E
 
 /// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log") { ... }`
+/// `for line in Files.lines("server.log")? { ... }`
 ///
 /// Also known as `read_lines`, `readlines`.
-fn lines(path: String) -> Stream[String] does Files, Fail[FileError]
+fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
 
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 ///
 /// Also known as `chunks`, `read_chunks`.
-fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files, Fail[FileError]
+fn parts(path: String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]
 
 /// The whole content of a file.
 ///
@@ -3814,17 +3948,17 @@ fn walk(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[FileEntry] does Files, Fail[FileError]
+) -> Stream[FileEntry, (Files, Fail[FileError])]
 
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
-/// error, and then what is behind it.
+/// error, and then what is behind it. If `folder` itself cannot be read, its error is all there is.
 ///
 /// Also known as `each`, `onerror`.
 fn walk_results(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError]
+) -> Stream[Result[FileEntry, FileError], Files]
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
 /// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
@@ -3843,16 +3977,17 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 
 /// What changes in a folder and everything below it, or in a file. Each value has the changes that
 /// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"]) { build() }`
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
-/// It begins with this call, and ends when the folder is removed. A task that waits for the next
+/// It begins with this call and not with the loop, so that no change before the loop is lost, and
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task that waits for the next
 /// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
 ///
 /// Also known as `notify`, `on_change`.
 fn watch(
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[FileChange]] does Files, Fail[FileError]
+) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
 
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
 ///

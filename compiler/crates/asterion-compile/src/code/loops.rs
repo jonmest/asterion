@@ -13,11 +13,11 @@ use crate::code::lowering::Lowering;
 
 /// `for pattern in items { body }`
 #[derive(Clone, Copy)]
-struct For {
-    id: ExprId,
-    pattern: PatternId,
-    items: ExprId,
-    body: ExprId,
+pub(crate) struct For {
+    pub(crate) id: ExprId,
+    pub(crate) pattern: PatternId,
+    pub(crate) items: ExprId,
+    pub(crate) body: ExprId,
 }
 
 /// The types of a loop with `for`.
@@ -135,29 +135,6 @@ impl Lowering<'_, '_> {
         Ok(self.after(steps.into(), repeated))
     }
 
-    /// `for value in channel { ... }` is `while let Some(value) = channel.receive() { ... }` with a
-    /// channel that is found once, and the same with `next` for a stream of files.
-    // [EXP-19]
-    fn for_source(&mut self, next: &Use, parts: For) -> Result<Expr, ErrorReported> {
-        let node = self.node(parts.id);
-        let ty = self.ty_of(parts.items)?;
-        let value = self.expr(parts.items)?;
-        let source = self.variable("source".to_owned(), ty);
-        let steps = [self.keep(source, value)];
-        let effects = self.effects(parts.id)?;
-        let next = self.ask(next, &[source], effects, node)?;
-        let repeated = self.loop_(|this, end| {
-            let item = this.pattern(parts.pattern)?;
-            let fits = Arm {
-                pattern: this.some(item),
-                condition: None,
-                value: this.expr(parts.body)?,
-            };
-            Ok(this.or_else(next, fits, end))
-        })?;
-        Ok(self.after(steps.into(), repeated))
-    }
-
     /// `Some((item, next))`
     fn found_pattern(
         &mut self,
@@ -169,7 +146,7 @@ impl Lowering<'_, '_> {
         self.some(pair)
     }
 
-    fn some(&mut self, pattern: asterion_core::PatternId) -> asterion_core::PatternId {
+    pub(crate) fn some(&mut self, pattern: asterion_core::PatternId) -> asterion_core::PatternId {
         let field = FieldPattern {
             name: data::field_name(0),
             pattern,
@@ -181,7 +158,7 @@ impl Lowering<'_, '_> {
     }
 
     /// Calls a function that gives the next element.
-    fn ask(
+    pub(crate) fn ask(
         &mut self,
         function: &Use,
         arguments: &[VariableId],
@@ -244,7 +221,7 @@ impl Lowering<'_, '_> {
         let node = self.node(id);
         let content = &self.code.body.expressions[id].content;
         if let asterion_resolve::Expr::Return(value) = *content {
-            return Ok(Some(Expr::Return(self.optional(value)?)));
+            return self.return_(value).map(Some);
         }
         let is_break = matches!(content, asterion_resolve::Expr::Break);
         if is_break || matches!(content, asterion_resolve::Expr::Continue) {
@@ -261,7 +238,7 @@ impl Lowering<'_, '_> {
 
     /// Creates a loop. What `round` gets ends the loop.
     // [EXP-20]
-    fn loop_(
+    pub(crate) fn loop_(
         &mut self,
         round: impl FnOnce(&mut Self, asterion_core::ExprId) -> Result<Expr, ErrorReported>,
     ) -> Result<Expr, ErrorReported> {

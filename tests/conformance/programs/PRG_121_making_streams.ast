@@ -1,0 +1,93 @@
+// [PRG-121] What a stream opens and closes, and when. [PRG-120] One task at a time uses it.
+
+import std/async with Async
+import std/clock with Duration
+import std/core/stream with Stream
+import std/testing with assert_panics
+
+effect Log { fn note(text: String) -> Unit }
+
+fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut notes: Array[String] = []
+  handle body() {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+    return _ => notes
+  }
+}
+
+test "nothing is opened before the first value, and all is closed once" {
+  let notes = logged {
+    let once = Stream.new(
+      fn() {
+        Log.note("open")
+        "file"
+      },
+      fn(name) {
+        Log.note("ask ${name}")
+        let end: Option[i32] = None
+        end
+      },
+      fn(name) Log.note("close ${name}"),
+    )
+
+    Log.note("made")
+    assert(once.next() == None)
+    assert(once.next() == None)
+    once.close()
+
+    let never = Stream.new(fn() Log.note("open"), fn(_) Some(1), fn(_) Log.note("close"))
+    never.close()
+    assert(never.next() == None)
+  }
+
+  assert(notes == ["made", "open", "ask file", "close file"])
+}
+
+test "opening fails at the first value, and closes nothing" {
+  let notes = logged {
+    let broken: Stream[i32, (Log, Fail[String])] =
+      Stream.new(fn() Fail.raise("not there"), fn(number) Some(number), fn(_) Log.note("close"))
+    assert(broken.next() == Err("not there"))
+    assert(broken.to_array() == Err("not there"))
+  }
+  assert(notes == [])
+}
+
+test "two streams of the same call share nothing" {
+  let one = Stream.from_items(1..=3)
+  let other = Stream.from_items(1..=3)
+  assert(one.next() == Some(1))
+  assert(one.next() == Some(2))
+  assert(other.next() == Some(1))
+
+  let ones = fn() Stream.new(fn() (), fn(_) Some(1), fn(_) ())
+  let (closed, open) = (ones(), ones())
+  closed.close()
+  assert(closed.next() == None)
+  assert(open.next() == Some(1))
+}
+
+test "two tasks cannot ask one stream at the same time" {
+  let message = assert_panics {
+    async.simulate {
+      let slow = Stream.new(
+        fn() (),
+        fn(_) {
+          Async.sleep(Duration.seconds(1))
+          Some(1)
+        },
+        fn(_) (),
+      )
+
+      async.scope(fn(scope) {
+        scope.start { let _ = slow.next() }
+        scope.start { let _ = slow.next() }
+      })
+    }
+  }
+
+  assert(message.contains("two tasks use one stream at the same time"))
+}

@@ -2,6 +2,7 @@
 /// `Files.read_text("notes.txt")`. `std/paths` changes paths as text.
 
 import std/clock with Time
+import std/core/stream with Stream
 import std/files/disk
 import std/files/kinds
 import std/files/memory
@@ -16,12 +17,6 @@ pub opaque type File = { number: i32, held: Held }
 /// What keeps something in use. The native target puts a value of its own here, and closes what it
 /// stands for when the last reference to it goes.
 type Held = { number: i32 }
-
-/// Values that come one after the other from the disk, such as the lines of a file. A `for` loop goes
-/// through them. They are read while the program goes on, so they need no room together, and what
-/// they come from is closed when nothing uses the stream any more.
-/// also: Iterator, Lines
-pub opaque type Stream[T] = fn() -> Option[T] does (Files, Fail[FileError])
 
 /// A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
 pub opaque type Walk = { number: i32, held: Held }
@@ -252,20 +247,6 @@ pub fn file(number: i32) -> File {
 /// The number of a file, which the handler of `Files` gave it.
 pub fn number(file: local File) -> i32 { file.number }
 
-/// The next value of a stream, and `None` at the end. A `for` loop does this.
-pub fn next[T](stream: Stream[T]) -> Option[T] does Files, Fail[FileError] {
-  let Stream(ask) = stream
-  ask()?
-}
-
-/// All values of a stream that are left, together.
-/// also: collect, to_list
-pub fn to_array[T](stream: Stream[T]) -> Array[T] does Files, Fail[FileError] {
-  let mut all: Array[T] = []
-  for value in stream { all = all.push(value) }
-  all
-}
-
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
 pub fn opened[T, E](
   path: String,
@@ -278,21 +259,26 @@ pub fn opened[T, E](
 }
 
 /// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log") { ... }`
+/// `for line in Files.lines("server.log")? { ... }`
 /// also: read_lines, readlines
-pub fn lines(path: String) -> Stream[String] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)?
-  Stream(fn() Files.read_line(file)?)
+pub fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
+  Stream.new(
+    fn() Files.open(path, Read)?,
+    fn(file) Files.read_line(file)?,
+    fn(file) Files.close(file),
+  )
 }
 
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 /// also: chunks, read_chunks
-pub fn parts(path: String, size: usize = 65536) -> Stream[Array[u8]] does Files, Fail[FileError] {
-  let file = Files.open(path, Read)?
-  Stream(fn() {
+pub fn parts(path: String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])] {
+  if size == 0 { panic("a part of a file has at least one byte") }
+
+  let next = fn(file) {
     let part = Files.read(file, size)?
     if part.is_empty() { None } else { Some(part) }
-  })
+  }
+  Stream.new(fn() Files.open(path, Read)?, next, fn(file) Files.close(file))
 }
 
 /// The whole content of a file.
@@ -448,21 +434,39 @@ pub fn walk(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[FileEntry] does Files, Fail[FileError] {
-  let walk = Files.start_walk(folder, leave_out, depth)?
-  Stream(fn() Files.next_entry(walk).map(fn(found) found?)?)
+) -> Stream[FileEntry, (Files, Fail[FileError])] {
+  walking(folder, leave_out, depth).map(fn(found) found?)
 }
 
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
-/// error, and then what is behind it.
+/// error, and then what is behind it. If `folder` itself cannot be read, its error is all there is.
 /// also: each, onerror
 pub fn walk_results(
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError]] does Files, Fail[FileError] {
-  let walk = Files.start_walk(folder, leave_out, depth)?
-  Stream(fn() Files.next_entry(walk))
+) -> Stream[Result[FileEntry, FileError], Files] {
+  walking(folder, leave_out, depth)
+}
+
+/// Where a walk is.
+type Walking = Start | Below(Walk) | Over
+
+fn walking[E](
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Stream[Result[FileEntry, FileError], (Files, E)] {
+  let go_on = fn(walk) Files.next_entry(walk).map(fn(found) (found, Below(walk)))
+  let next = fn(walking) match walking {
+    Start => match Files.start_walk(folder, leave_out, depth) {
+      Ok(walk) => go_on(walk)
+      Err(error) => Some((Err(error), Over))
+    }
+    Below(walk) => go_on(walk)
+    Over => None
+  }
+  Stream.unfold(Start, next, fn(_) ())
 }
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
@@ -516,17 +520,18 @@ pub fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 
 /// What changes in a folder and everything below it, or in a file. Each value has the changes that
 /// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"]) { build() }`
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
-/// It begins with this call, and ends when the folder is removed. A task that waits for the next
+/// It begins with this call and not with the loop, so that no change before the loop is lost, and
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task that waits for the next
 /// changes can be cancelled. Links are not followed, and what the program changes itself counts too.
 /// also: notify, on_change
 pub fn watch(
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[FileChange]] does Files, Fail[FileError] {
-  let watch = Files.start_watch(path, leave_out)?
-  Stream(fn() Files.next_changes(watch)?)
+) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files {
+  let begun = Files.start_watch(path, leave_out)
+  Stream.new(fn() begun?, fn(watch) Files.next_changes(watch)?, fn(_) ())
 }
 
 /// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.

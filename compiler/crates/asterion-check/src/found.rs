@@ -13,6 +13,7 @@ use crate::checked::{
 };
 use crate::checker::Checker;
 use crate::code::effects;
+use crate::code::effects::failures::streams::Through;
 use crate::code::effects::missing::Missing;
 use crate::code::effects::resume::Stopping;
 use crate::code::effects::sources::InClosure;
@@ -97,8 +98,12 @@ pub(crate) struct Found {
     pub(crate) defaults: Vec<DefaultsAt>,
     pub(crate) effects: Vec<TypeAt>,
     pub(crate) caught: Vec<TypeAt>,
-    /// For each `for`, the type of what `Iter.next` returns.
+    /// For each `for`, the type of what gives the next element.
     pub(crate) rounds: Vec<TypeAt>,
+    /// For each `for` through a stream, the function that closes it (EXP-61).
+    pub(crate) closing: UnorderedMap<ExprId, ItemId>,
+    /// What the `for` goes through whose items are checked now (EXP-60).
+    pub(crate) through: Option<Through>,
     /// For each `handle`, the effect of each clause.
     pub(crate) handled: Vec<TypesAt>,
     /// For each `handle`, the effects of the code that it handles (EFF-33).
@@ -226,6 +231,7 @@ impl Checker<'_, '_> {
         checked.dropped = found.dropped;
         checked.unfinished = found.unfinished;
         checked.created = found.created;
+        checked.closing = found.closing;
         checked.expected = found.expected;
         checked.arguments = found.arguments;
         checked

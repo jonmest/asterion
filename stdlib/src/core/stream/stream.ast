@@ -1,0 +1,285 @@
+/// The type `Stream` of `std/core/stream`. Its functions are called with the type or a value before the
+/// dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
+
+import std/core/stream/text_lines with Rest, next_line
+
+/// Values that come one after the other. A `for` loop goes through them and closes the stream,
+/// however it ends. Only one of them is in memory at a time, and each comes once.
+///
+/// `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`:
+/// `for line in Files.lines("server.log")? { .. }`.
+/// also: Iterator, Generator, Observable, AsyncIterable
+pub(pkg) opaque type Stream[T, E] = {
+  ask: fn() -> Option[T] does E,
+  end: fn() -> Unit does E,
+}
+
+impl[T, E] Debug for Stream[T, E] {
+  fn debug(local self) -> String { "Stream" }
+}
+
+/// A place whose value changes. The two streams of two calls never share one.
+type Cell[T] = { value: T }
+
+extern "intrinsic" {
+  /// Puts a value into a cell and gives the one that was there, in one step for all tasks.
+  fn cell_swap[T](cell: Cell[T], value: T) -> T does ()
+}
+
+/// What a stream goes on with.
+type Held[S] =
+  /// Nothing was asked yet, so nothing is open.
+  | New
+  | Open(S)
+  | Ended
+  /// A task asks for the next value right now.
+  | Taken
+
+/// The state of a stream, which nobody else gets until `put_state`.
+fn take_state[S](cell: Cell[Held[S]]) -> Held[S] {
+  let held = cell_swap(cell, Taken)
+  if let Taken = held {
+    panic("two tasks use one stream at the same time; read it in one task, which can send the values to others through a channel")
+  }
+  held
+}
+
+fn put_state[S](cell: Cell[Held[S]], held: Held[S]) -> Unit {
+  let _ = cell_swap(cell, held)
+}
+
+/// A stream of something that is open outside of the program, such as a file or a connection.
+/// `open` runs before the first value is read, `next` gives a value or `None` at the end, and
+/// `close` runs once, at the end or when nobody wants more.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/files with FileError, Files
+///
+/// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
+///   Stream.new(
+///     fn() Files.open(path, Read)?,
+///     fn(file) Files.read_line(file)?,
+///     fn(file) Files.close(file),
+///   )
+/// }
+/// ```
+pub fn new[S, T, E](
+  open: kept fn() -> S does E,
+  next: kept fn(S) -> Option[T] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E] {
+  let cell: Cell[Held[S]] = Cell { value: New }
+
+  let ask = fn() {
+    let held = take_state(cell)
+    let mut after = held
+    defer put_state(cell, after)
+
+    let source = match held {
+      New => {
+        let source = open()
+        after = Open(source)
+        source
+      }
+      Open(source) => source
+      Ended | Taken => return None
+    }
+
+    let found = next(source)
+    if let None = found {
+      after = Ended
+      close(source)
+    }
+
+    found
+  }
+
+  let end = fn() {
+    let held = take_state(cell)
+    put_state(cell, Ended)
+    if let Open(source) = held { close(source) }
+  }
+
+  Stream { ask, end }
+}
+
+/// A stream that is calculated step by step: `next` gets what it remembers, at first `start`, and
+/// gives a value and what to remember now, or `None` at the end. `close` runs once, at the end or
+/// when nobody wants more, for what `next` reads from.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+/// assert(powers.take(5).to_array() == Some([1, 2, 4, 8, 16]))
+/// ```
+/// also: generate, iterate, scan
+pub fn unfold[S, T, E](
+  start: S,
+  next: kept fn(S) -> Option[(T, S)] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E] {
+  let cell: Cell[Held[S]] = Cell { value: Open(start) }
+
+  let ask = fn() {
+    let held = take_state(cell)
+    let mut after = held
+    defer put_state(cell, after)
+
+    let Open(state) = held else { return None }
+
+    match next(state) {
+      Some((value, state)) => {
+        after = Open(state)
+        Some(value)
+      }
+      None => {
+        after = Ended
+        close(state)
+        None
+      }
+    }
+  }
+
+  let end = fn() {
+    let held = take_state(cell)
+    put_state(cell, Ended)
+    if let Open(state) = held { close(state) }
+  }
+
+  Stream { ask, end }
+}
+
+/// The items of an array, a range, a map, or anything else that `for` goes through.
+/// also: from_array, of, iter
+pub fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E] {
+  unfold(items.start(), fn(state) items.next(state), fn(_) ())
+}
+
+/// The next value, and `None` at the end and from then on. A `for` loop does this.
+pub fn next[T, E](stream: Stream[T, E]) -> Option[T] does E {
+  let ask = stream.ask
+  ask()
+}
+
+/// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
+/// that calls `next` itself needs it. Closing a stream that has ended does nothing.
+pub fn close[T, E](stream: Stream[T, E]) -> Unit does E {
+  let end = stream.end
+  end()
+}
+
+/// A stream of `change` of each value.
+pub fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E] {
+  // In functions that change a stream, `ask()` costs less than `next(stream)`, which looks for its
+  // handlers each time.
+  let { ask, end } = stream
+  let ask = fn() match ask() {
+    Some(value) => Some(change(value))
+    None => None
+  }
+  Stream { ask, end }
+}
+
+/// The values for which `condition` holds.
+/// also: where, select
+pub fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) -> Stream[T, E] {
+  let { ask, end } = stream
+  let ask = fn() {
+    while let Some(value) = ask() {
+      if condition(value) { return Some(value) }
+    }
+    None
+  }
+  Stream { ask, end }
+}
+
+/// The first `count` values. The stream is closed after them, and no value more is read.
+/// also: limit, first
+pub fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
+  let { ask, end } = stream
+  let next = fn(left: usize) {
+    if left == 0 { return None }
+    match ask() {
+      Some(value) => Some((value, left - 1))
+      None => None
+    }
+  }
+  unfold(count, next, fn(_) end())
+}
+
+/// The same values with another error: `change` makes one of what goes wrong.
+pub fn map_err[T, X, Y, E](
+  stream: Stream[T, (Fail[X], E)],
+  change: kept fn(X) -> Y,
+) -> Stream[T, (Fail[Y], E)] {
+  let { ask, end } = stream
+  Stream { ask: fn() ask().map_err(change)?, end: fn() end().map_err(change)? }
+}
+
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+/// also: batch, window, buffer
+pub fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
+  if size == 0 { panic("a part of a stream has at least one value") }
+
+  let { ask, end } = stream
+  let ask = fn() {
+    let mut items: Array[T] = []
+    while items.len() < size {
+      let Some(item) = ask() else { break }
+      items = items.push(item)
+    }
+    if items.is_empty() { None } else { Some(items) }
+  }
+
+  Stream { ask, end }
+}
+
+/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+/// also: reduce
+pub fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E {
+  let mut result = start
+  for value in stream { result = add(result, value) }
+  result
+}
+
+/// All values together, or `None` if there are more than `most`, so that no stream from outside
+/// fills the memory.
+/// also: collect, to_list
+pub fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E {
+  let mut items: Array[T] = []
+  for item in stream {
+    if items.len() == most { return None }
+    items = items.push(item)
+  }
+  Some(items)
+}
+
+/// All bytes together, or `None` if there are more than `most_bytes`.
+pub fn to_bytes[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 16777216,
+) -> Option[Array[u8]] does E {
+  let mut all: Array[u8] = []
+  for part in bytes {
+    if part.len() > most_bytes - all.len() { return None }
+    all = all.concat(part)
+  }
+  Some(all)
+}
+
+/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
+/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
+/// so that a text without line ends does not fill the memory.
+/// also: read_lines, split_lines
+pub fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E] {
+  if most_bytes == 0 { panic("a line has at least one byte") }
+
+  let { ask, end } = bytes
+  unfold(
+    Rest { part: [], at: 0 },
+    fn(rest) next_line(rest, most_bytes, ask),
+    fn(_) end(),
+  )
+}

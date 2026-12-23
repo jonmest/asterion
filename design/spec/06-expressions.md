@@ -117,7 +117,21 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-18]** `if cond { a }` without an `else` branch requires `a: Unit` and evaluates to `()`.
 - **[EXP-46]** `if let pat = expr { a } else { b }` runs `a` when the pattern matches, with its variables bound, and otherwise `b`. It desugars to a `match`, and `[EXP-18]` applies when `else` is missing.
 - **[EXP-47]** `&&` and `||` evaluate the right side only when the left side does not decide the result.
-- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. `for pat in channel { body }` goes through the values of a `Channel` until it is closed and empty (`[EFF-23]`): it means `while let Some(pat) = channel.receive() { body }`, so the function needs `Async`. In the same way, `for pat in stream { body }` goes through a `Stream` of `std/files`, such as the lines of a file (`[PRG-13]`), and means `while let Some(pat) = stream.next() { body }`, so the function needs `Files` and `Fail[FileError]`. The value after `in` has a `?` if its call can fail, as in `for line in Files.lines(path)? { ... }`. A failure of `next` goes on from the loop without another one, because there is no `Result` to look at.
+- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. A stream has its own rules (`[EXP-60]`).
+- **[EXP-60]** **`for` through a stream:** `for pat in stream { body }` goes through a `Stream` of `std/core/stream` (`[PRG-120]`): the values that come one after the other from a file, a query, or another task. It reads one value, runs `body` with it, and then reads the next one, so the function has the effects `E` of the `Stream[T, E]`.
+  - If `E` names a `Fail`, reading can fail, and a `?` SHALL follow the stream: `for pat in stream? { body }`. It passes on what goes wrong at any value, also at the first one, and stands there because the loop reads the values. If `E` names none, there SHALL be no `?`. A `Fail` that only a type parameter of the function hides is not seen, as with a call (`[EFF-19]`).
+  - A function that gives a stream does not fail itself (`[PRG-120]`), so there is one `?`, whether the stream is made in this line or before it. If a call gives a stream and can fail as well, each has its own: `for pat in open(name)?? { body }`.
+  - `for pat in channel { body }` goes through `channel.stream()` (`[EFF-23]`).
+  ```ml
+  for line in Files.lines("server.log")? {
+    if line.contains("ERROR") { print_line(line) }
+  }
+  ```
+- **[EXP-61]** **The loop closes its stream** (`[PRG-121]`) however it ends, so nothing stays open after a `break`:
+  - After the last value, `break`, or `return`, the stream is closed, and then the program goes on. If closing fails, that failure goes on through the `?` of the loop. After a `return`, it takes the place of the value.
+  - If a failure, a cancelled task (`[EFF-36]`), or a panic in a request (`[PRG-100]`) ends the loop, the stream is closed as well, and that goes on. A failure of closing is then left out: the first one says what went wrong, and only one can go on.
+  - The value of a `return` is worked out before the stream is closed, and the pending `defer` expressions of `body` run before that too.
+  - A stream that the program goes through with `next` itself is closed with `close`.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.
 - **[EXP-21]** `break` exits the innermost enclosing loop; `continue` advances to the next iteration; both have type `Never` and run pending `defer` expressions per `[EXP-33]`.
 - **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure.
@@ -185,6 +199,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   Files.read_text(path)        // fine: `read_text` has the effect `Files`
   StandardError.print("40%")   // error: `print` of the module has the effect `Console`
   ```
+- **[EXP-62]** **What gives something with an effect:** After the name of an effect, a function counts as well if the effect is in the type of what it gives. `Files.lines(path)` gives a `Stream[String, (Files, Fail[FileError])]` (`[PRG-120]`). It does nothing with files itself, but whoever reads the lines does, so the call begins with `Files` as every other one that is about files.
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
 - **[EXP-42]** `items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.
 - **[EXP-52]** **A position that is not in the array in the code:** `[1, 2, 3][3]`, an array written in the code with an index that is a number written in the code and is not less than the number of its elements, always panics (`[EXP-42]`). The compiler gives a warning at it (`[ARC-21]`), which says how many elements the array has and names `get` as the function that gives `None`. It is a warning and not an error, because the program is valid.

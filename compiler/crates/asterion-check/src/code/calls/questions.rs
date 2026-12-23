@@ -184,7 +184,9 @@ impl Checker<'_, '_> {
         } else {
             format!("`?` needs a `Result`, but this is `{text}`")
         };
-        let advice = if is_option {
+        let advice = if let Some(advice) = self.advice_for_stream(ty) {
+            advice
+        } else if is_option {
             "write `.ok_or(error)?`, which fails with `error` if there is no value"
         } else if is_call {
             "leave out `?`"

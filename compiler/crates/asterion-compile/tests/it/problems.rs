@@ -1226,3 +1226,52 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
         assert_eq!(found.lines().count(), 1, "{source}\n{found}");
     }
 }
+
+// [EXP-60], [EXP-62], [PRG-120], [EFF-18]
+#[test]
+fn the_question_mark_of_a_stream_stands_at_its_loop() {
+    let effects = "does Files, Fail[FileError]";
+    let cases = [
+        (effects, "for _ in Files.lines(\"a\") {}"),
+        ("does Files", "for _ in Files.lines(\"a\") {}"),
+        ("does Files", "for _ in Files.lines(\"a\")? {}"),
+        (
+            "does Files, Fail[Problem]",
+            "for _ in Files.lines(\"a\") {}",
+        ),
+        (
+            effects,
+            "let lines = Files.lines(\"a\")?\n  for _ in lines? {}",
+        ),
+        ("", "for _ in Stream.from_items([1])? {}"),
+        (effects, "for _ in opened() {}"),
+        (effects, "for _ in opened()? {}"),
+        (effects, "for _ in opened()?? {}"),
+        (
+            effects,
+            "for _ in Files.lines(\"a\").map(fn(line) i32.parse(line)?)? {}",
+        ),
+        ("does Files", "files.lines(\"a\").to_array()"),
+        ("does Files", "Files.parts(1)"),
+    ];
+    let shown = cases.map(|(effects, code)| {
+        let source = format!(
+            "import std/core/stream with Stream
+import std/files with FileError, Files
+
+type Problem = | Disk(FileError)
+
+fn opened() -> Stream[String, (Files, Fail[FileError])] does Fail[FileError] {{
+  Files.lines(\"a\")
+}}
+
+fn read() -> Unit {effects} {{
+  {code}
+}}
+"
+        );
+        let problems = problems_with_advice(&source);
+        format!("fn read() -> Unit {effects} {{\n  {code}\n}}\n{problems}\n")
+    });
+    insta::assert_snapshot!(shown.concat());
+}

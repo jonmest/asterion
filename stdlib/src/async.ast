@@ -1,6 +1,7 @@
 /// Waiting and running tasks without using the processor.
 
 import std/clock with Clock, Duration, Time
+import std/core/stream as streams with Stream
 
 /// Waiting for a timer.
 pub effect Async {
@@ -216,6 +217,12 @@ pub fn receive[T](channel: Channel[T]) -> Option[T] does Async {
 /// also: finish
 pub fn close[T](channel: Channel[T]) -> Unit does Async {
   async_close(channel)
+}
+
+/// The values of `channel`, until it is closed and empty. Closing the stream closes the channel, so
+/// the tasks that send learn that nobody wants more. `for value in channel` goes through it.
+pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
+  Stream.new(fn() (), fn(_) channel.receive(), fn(_) channel.close())
 }
 
 /// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives

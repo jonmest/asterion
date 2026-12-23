@@ -4507,6 +4507,7 @@ fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does (E, Async), #2 at
       let mut #10 done: Array[(usize, B)] = Array[(usize, B)].of()
       {
         let #11 source: Channel[(usize, A)] = #4
+        defer (which a handler can stop) close[(usize, A)](#11)
         loop1 match receive[(usize, A)](#11) {
           Some{_0: (#12 position: usize, #13 item: A)} => {
             #10 = array_push_owned(#10, (#12, #1(#13)))
@@ -4514,6 +4515,8 @@ fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does (E, Async), #2 at
           }
           _ => break loop1
         }
+        close[(usize, A)](#11)
+        ()
       }
       array_share(#10)
     }))
@@ -4561,6 +4564,7 @@ fn send[T](#0 channel: Channel[T], #1 value: T) does (Async, Fail[Closed]) match
 }
 fn receive[T](#0 channel: Channel[T]) does Async async_receive(#0)
 fn close[T](#0 channel: Channel[T]) does Async async_close(#0)
+fn stream[T, E](#0 channel: Channel[T]) new[Unit, T, (E, Async)](fn() does (E, Async) (), fn(#1 value: Unit) does (E, Async) receive[T](#0), fn(#2 value: Unit) does (E, Async) close[T](#0))
 fn try_send[T](#0 channel: Channel[T], #1 value: T) does Async async_try_send(#0, #1)
 fn publisher[T, E](#0 scope: Scope[E]) does Async async_publisher(#0)
 fn subscribe[T](#0 publisher: Publisher[T], #1 capacity: usize) does Async async_subscribe(#0, #1)
@@ -35677,8 +35681,9 @@ fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail
   let mut #3 rows: Array[Row] = Array[Row].of()
   let mut #4 rest: Array[u8] = Array[u8].of()
   {
-    let #5 source: Stream[Array[u8]] = parts(#0, 65536usize)
-    loop0 match next[Array[u8]](#5) {
+    let #5 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#0, 65536usize)
+    defer (which a handler can stop) close[Array[u8], (Files, Fail[FileError])](#5)
+    loop0 match next[Array[u8], (Files, Fail[FileError])](#5) {
       Some{_0: #6 part: Array[u8]} => {
         let #7 error: CsvError = not_text(place(#2))
         let (#10 text: String, #11 left: Array[u8]) = match ok_or[(String, Array[u8]), CsvError](from_part(concat[u8](#4, #6)), #7) {
@@ -35693,6 +35698,8 @@ fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail
       }
       _ => break loop0
     }
+    close[Array[u8], (Files, Fail[FileError])](#5)
+    ()
   }
   match not(is_empty[u8](#4)) {
     true => perform Fail[CsvError].raise(not_text(place(#2)))
@@ -38725,26 +38732,439 @@ fn number_text(#0 value: f64) match is_nan(#0) {
     false => to_text(Json.Number { _0: #0 }, 0usize)
   }
 }
-fn file(#0 number: i32) File { number: #0, held: Held { number: #0 } }
-fn number(#0 file: File) #0.number
-fn next[T](#0 stream: Stream[T]) does (Files, Fail[FileError]) {
-  let wrapped(#1 ask: fn() -> Option[T] does (Files, Fail[FileError])) = #0
+fn impl Debug for Stream[T,E].debug[T, E](#0 self: Stream[T, E]) "Stream"
+fn take_state[S](#0 cell: Cell[Held[S]]) {
+  let #1 held: Held[S] = cell_swap(#0, Held[S].Taken { })
+  match #1 {
+    Taken{} => panic("two tasks use one stream at the same time; read it in one task, which can send the values to others through a channel")
+    _ => ()
+  }
+  #1
+}
+fn put_state[S](#0 cell: Cell[Held[S]], #1 held: Held[S]) {
+  cell_swap(#0, #1)
+  ()
+}
+fn new[S, T, E](#0 open: fn() -> S does E, #1 next: fn(S) -> Option[T] does E, #2 close: fn(S) -> Unit does E) {
+  let #3 cell: Cell[Held[S]] = Cell[Held[S]] { value: Held[S].New { } }
+  let #10 ask: fn() -> Option[T] does E = fn() does E {
+    let #4 held: Held[S] = take_state[S](#3)
+    let mut #5 after: Held[S] = #4
+    defer put_state[S](#3, #5)
+    let #8 source: S = match #4 {
+      New{} => {
+        let #6 source: S = #0()
+        #5 = Held[S].Open { _0: #6 }
+        #6
+      }
+      Open{_0: #7 source: S} => #7
+      (Ended{} | Taken{}) => return Option[T].None { }
+    }
+    let #9 found: Option[T] = #1(#8)
+    match #9 {
+      None{} => {
+        #5 = Held[S].Ended { }
+        #2(#8)
+      }
+      _ => ()
+    }
+    #9
+  }
+  let #13 end: fn() -> Unit does E = fn() does E {
+    let #11 held: Held[S] = take_state[S](#3)
+    put_state[S](#3, Held[S].Ended { })
+    match #11 {
+      Open{_0: #12 source: S} => #2(#12)
+      _ => ()
+    }
+  }
+  Stream[T, E] { ask: #10, end: #13 }
+}
+fn unfold[S, T, E](#0 start: S, #1 next: fn(S) -> Option[(T, S)] does E, #2 close: fn(S) -> Unit does E) {
+  let #3 cell: Cell[Held[S]] = Cell[Held[S]] { value: Held[S].Open { _0: #0 } }
+  let #9 ask: fn() -> Option[T] does E = fn() does E {
+    let #4 held: Held[S] = take_state[S](#3)
+    let mut #5 after: Held[S] = #4
+    defer put_state[S](#3, #5)
+    match #4 {
+      Open{_0: #6 state: S} => match #1(#6) {
+        Some{_0: (#7 value: T, #8 state: S)} => {
+          #5 = Held[S].Open { _0: #8 }
+          Option[T].Some { _0: #7 }
+        }
+        None{} => {
+          #5 = Held[S].Ended { }
+          #2(#6)
+          Option[T].None { }
+        }
+      }
+      _ => return Option[T].None { }
+    }
+  }
+  let #12 end: fn() -> Unit does E = fn() does E {
+    let #10 held: Held[S] = take_state[S](#3)
+    put_state[S](#3, Held[S].Ended { })
+    match #10 {
+      Open{_0: #11 state: S} => #2(#11)
+      _ => ()
+    }
+  }
+  Stream[T, E] { ask: #9, end: #12 }
+}
+fn from_items[I: Iter, E](#0 items: I) unfold[I.State, I.Item, E](start[I] by {#0}(#0), fn(#1 state: I.State) does E next[I] by {#0}(#0, #1), fn(#2 value: I.State) does E ())
+fn next[T, E](#0 stream: Stream[T, E]) does E {
+  let #1 ask: fn() -> Option[T] does E = #0.ask
   #1()
 }
-fn to_array[T](#0 stream: Stream[T]) does (Files, Fail[FileError]) {
-  let mut #1 all: Array[T] = Array[T].of()
+fn close[T, E](#0 stream: Stream[T, E]) does E {
+  let #1 end: fn() -> Unit does E = #0.end
+  #1()
+}
+fn map[A, B, E](#0 stream: Stream[A, E], #1 change: fn(A) -> B does E) {
+  let {ask: #2 ask: fn() -> Option[A] does E, end: #3 end: fn() -> Unit does E} = #0
+  let #5 ask: fn() -> Option[B] does E = fn() does E match #2() {
+    Some{_0: #4 value: A} => Option[B].Some { _0: #1(#4) }
+    None{} => Option[B].None { }
+  }
+  Stream[B, E] { ask: #5, end: #3 }
+}
+fn filter[T, E](#0 stream: Stream[T, E], #1 condition: fn(T) -> Bool does E) {
+  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
+  let #5 ask: fn() -> Option[T] does E = fn() does E {
+    loop0 match #2() {
+      Some{_0: #4 value: T} => match #1(#4) {
+        true => return Option[T].Some { _0: #4 }
+        false => ()
+      }
+      _ => break loop0
+    }
+    Option[T].None { }
+  }
+  Stream[T, E] { ask: #5, end: #3 }
+}
+fn take[T, E](#0 stream: Stream[T, E], #1 count: usize) {
+  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
+  let #6 next: fn(usize) -> Option[(T, usize)] does E = fn(#4 left: usize) does E {
+    match usize.equal(#4, 0usize) {
+      true => return Option[(T, usize)].None { }
+      false => ()
+    }
+    match #2() {
+      Some{_0: #5 value: T} => Option[(T, usize)].Some { _0: (#5, usize.subtract(#4, 1usize)) }
+      None{} => Option[(T, usize)].None { }
+    }
+  }
+  unfold[usize, T, E](#1, #6, fn(#7 value: usize) does E #3())
+}
+fn map_err[T, X, Y, E](#0 stream: Stream[T, (E, Fail[X])], #1 change: fn(X) -> Y) {
+  let {ask: #2 ask: fn() -> Option[T] does (E, Fail[X]), end: #3 end: fn() -> Unit does (E, Fail[X])} = #0
+  Stream[T, (E, Fail[Y])] { ask: fn() does (E, Fail[Y]) match map_err[Option[T], X, Y, ()](try #4 handler: Fail[X] #2() with #4, #1) {
+    Ok{_0: #5 value: Option[T]} => #5
+    Err{_0: #6 error: Y} => perform Fail[Y].raise(#6)
+  }, end: fn() does (E, Fail[Y]) match map_err[Unit, X, Y, ()](try #7 handler: Fail[X] #3() with #7, #1) {
+    Ok{_0: #8 value: Unit} => #8
+    Err{_0: #9 error: Y} => perform Fail[Y].raise(#9)
+  } }
+}
+fn chunks[T, E](#0 stream: Stream[T, E], #1 size: usize) {
+  match usize.equal(#1, 0usize) {
+    true => panic("a part of a stream has at least one value")
+    false => ()
+  }
+  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
+  let #6 ask: fn() -> Option[Array[T]] does E = fn() does E {
+    let mut #4 items: Array[T] = Array[T].of()
+    loop0 match usize.less(len[T](#4), #1) {
+      true => match #2() {
+        Some{_0: #5 item: T} => {
+          #4 = array_push_owned(#4, #5)
+          ()
+        }
+        _ => break loop0
+      }
+      false => break loop0
+    }
+    match is_empty[T](#4) {
+      true => Option[Array[T]].None { }
+      false => Option[Array[T]].Some { _0: array_share(#4) }
+    }
+  }
+  Stream[Array[T], E] { ask: #6, end: #3 }
+}
+fn fold[T, B, E](#0 stream: Stream[T, E], #1 start: B, #2 add: fn(B, T) -> B does E) does E {
+  let mut #3 result: B = #1
   {
-    let #2 source: Stream[T] = #0
-    loop0 match next[T](#2) {
-      Some{_0: #3 value: T} => {
-        #1 = array_push_owned(#1, #3)
+    let #4 source: Stream[T, E] = #0
+    defer (which a handler can stop) close[T, E](#4)
+    loop0 match next[T, E](#4) {
+      Some{_0: #5 value: T} => {
+        #3 = #2(#3, #5)
         ()
       }
       _ => break loop0
     }
+    close[T, E](#4)
+    ()
   }
-  array_share(#1)
+  #3
 }
+fn to_array[T, E](#0 stream: Stream[T, E], #1 most: usize) does E {
+  let mut #2 items: Array[T] = Array[T].of()
+  {
+    let #3 source: Stream[T, E] = #0
+    let mut #5 returned: Option[Option[Array[T]]] = Option[Option[Array[T]]].None { }
+    defer (which a handler can stop) close[T, E](#3)
+    loop0 match next[T, E](#3) {
+      Some{_0: #4 item: T} => {
+        match usize.equal(len[T](#2), #1) {
+          true => {
+            #5 = Option[Option[Array[T]]].Some { _0: Option[Array[T]].None { } }
+            break loop0
+          }
+          false => ()
+        }
+        #2 = array_push_owned(#2, #4)
+        ()
+      }
+      _ => break loop0
+    }
+    close[T, E](#3)
+    match #5 {
+      Some{_0: #6 value: Option[Array[T]]} => return #6
+      _ => ()
+    }
+    ()
+  }
+  Option[Array[T]].Some { _0: array_share(#2) }
+}
+fn to_bytes[E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize) does E {
+  let mut #2 all: Array[u8] = Array[u8].of()
+  {
+    let #3 source: Stream[Array[u8], E] = #0
+    let mut #5 returned: Option[Option[Array[u8]]] = Option[Option[Array[u8]]].None { }
+    defer (which a handler can stop) close[Array[u8], E](#3)
+    loop0 match next[Array[u8], E](#3) {
+      Some{_0: #4 part: Array[u8]} => {
+        match usize.greater(len[u8](#4), usize.subtract(#1, len[u8](#2))) {
+          true => {
+            #5 = Option[Option[Array[u8]]].Some { _0: Option[Array[u8]].None { } }
+            break loop0
+          }
+          false => ()
+        }
+        #2 = array_concat_owned(#2, #4)
+        ()
+      }
+      _ => break loop0
+    }
+    close[Array[u8], E](#3)
+    match #5 {
+      Some{_0: #6 value: Option[Array[u8]]} => return #6
+      _ => ()
+    }
+    ()
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
+}
+fn lines[E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize) {
+  match usize.equal(#1, 0usize) {
+    true => panic("a line has at least one byte")
+    false => ()
+  }
+  let {ask: #2 ask: fn() -> Option[Array[u8]] does E, end: #3 end: fn() -> Unit does E} = #0
+  unfold[Rest, String, E](Rest { part: Array[u8].of(), at: 0usize }, fn(#4 rest: Rest) does E next_line[E](#4, #1, #2), fn(#5 value: Rest) does E #3())
+}
+fn new[E](#0 write: fn(Array[u8]) -> Unit does E) Writer[E](#0)
+fn write[E](#0 out: Writer[E], #1 bytes: Array[u8]) does E {
+  let wrapped(#2 write: fn(Array[u8]) -> Unit does E) = #0
+  #2(#1)
+}
+fn write_text[E](#0 out: Writer[E], #1 text: String) does E write[E](#0, to_bytes(#1))
+fn next_line[E](#0 rest: Rest, #1 most: usize, #2 more: fn() -> Option[Array[u8]] does E) does E {
+  let mut #3 line: Array[u8] = Array[u8].of()
+  let mut #4 part: Array[u8] = #0.part
+  let mut #5 at: usize = #0.at
+  loop0 match true {
+    true => {
+      let #6 length: usize = until_end(#4, #5, min(usize.subtract(len[u8](#4), #5), usize.subtract(usize.add(#1, 2usize), len[u8](#3))))
+      #3 = array_concat_owned(#3, slice[u8](#4, #5, usize.add(#5, #6)))
+      #5 = usize.add(#5, #6)
+      let #7 is_whole: Bool = match usize.less(#5, len[u8](#4)) {
+        true => u8.equal(array_element(#4, #5), 10u8)
+        false => false
+      }
+      let #8 text_of_line: Array[u8] = without_return(array_share(#3))
+      match match #7 {
+        true => usize.less_or_equal(len[u8](#8), #1)
+        false => false
+      } {
+        true => return Option[(String, Rest)].Some { _0: (text(#8), Rest { part: #4, at: usize.add(#5, 1usize) }) }
+        false => ()
+      }
+      match match #7 {
+        true => true
+        false => usize.equal(len[u8](#3), usize.add(#1, 2usize))
+      } {
+        true => return Option[(String, Rest)].Some { _0: piece(array_share(#3), #1, Rest { part: #4, at: #5 }) }
+        false => ()
+      }
+      match #2() {
+        Some{_0: #9 next: Array[u8]} => {
+          #4 = #9
+          #5 = 0usize
+          ()
+        }
+        None{} if is_empty[u8](#3) => return Option[(String, Rest)].None { }
+        None{} if usize.greater(len[u8](#3), #1) => return Option[(String, Rest)].Some { _0: piece(array_share(#3), #1, Rest { part: #4, at: #5 }) }
+        None{} => return Option[(String, Rest)].Some { _0: (text(array_share(#3)), Rest { part: Array[u8].of(), at: 0usize }) }
+      }
+    }
+    false => break loop0
+  }
+  Option[(String, Rest)].None { }
+}
+fn piece(#0 line: Array[u8], #1 most: usize, #2 after: Rest) {
+  let #3 end: usize = last_character(take[u8](#0, #1))
+  let #4 left: usize = usize.subtract(len[u8](#0), #3)
+  let #5 rest: Rest = match usize.less_or_equal(#4, #2.at) {
+    true => Rest { at: usize.subtract(#2.at, #4), part: #2.part }
+    false => Rest { part: concat[u8](skip[u8](#0, #3), skip[u8](#2.part, #2.at)), at: 0usize }
+  }
+  (text(take[u8](#0, #3)), #5)
+}
+fn until_end(#0 part: Array[u8], #1 at: usize, #2 most: usize) {
+  let mut #3 length: usize = 0usize
+  loop0 match match usize.less(#3, #2) {
+    true => u8.not_equal(array_element(#0, usize.add(#1, #3)), 10u8)
+    false => false
+  } {
+    true => {
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn without_return(#0 line: Array[u8]) match impl Eq for Option[T].eq[u8] by {impl Eq for u8}(last[u8](#0), Option[u8].Some { _0: 13u8 }) {
+  true => take[u8](#0, usize.subtract(len[u8](#0), 1usize))
+  false => #0
+}
+fn last_character(#0 line: Array[u8]) {
+  let #1 end: usize = len[u8](#0)
+  {
+    let #2 items: Range[usize] = range_with_end[usize] by {impl Step for usize}(1usize, min(#1, 3usize))
+    let mut #3 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#2)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#2, #3) {
+      Some{_0: (#5 back: usize, #4 next: Option[usize])} => {
+        #3 = #4
+        {
+          let #6 byte: u8 = array_element(#0, usize.subtract(#1, #5))
+          match u8.greater_or_equal(#6, 192u8) {
+            true => return match match usize.less(#5, length_of(#6)) {
+              true => usize.less(#5, #1)
+              false => false
+            } {
+              true => usize.subtract(#1, #5)
+              false => #1
+            }
+            false => ()
+          }
+          match u8.less(#6, 128u8) {
+            true => return #1
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
+fn length_of(#0 byte: u8) match match u8.less(#0, 194u8) {
+  true => true
+  false => u8.greater(#0, 244u8)
+} {
+  true => 1usize
+  false => match u8.less(#0, 224u8) {
+    true => 2usize
+    false => match u8.less(#0, 240u8) {
+      true => 3usize
+      false => 4usize
+    }
+  }
+}
+fn text(#0 bytes: Array[u8]) {
+  match from_bytes(#0) {
+    Some{_0: #1 text: String} => return #1
+    _ => ()
+  }
+  let mut #2 parts: Array[String] = Array[String].of()
+  let mut #3 good: usize = 0usize
+  let mut #4 at: usize = 0usize
+  loop0 match usize.less(#4, len[u8](#0)) {
+    true => {
+      let #5 whole: usize = length_of(array_element(#0, #4))
+      let #6 length: usize = as_far_as_good(#0, #4, #5)
+      match match u8.less(array_element(#0, #4), 128u8) {
+        true => true
+        false => match usize.equal(#6, #5) {
+          true => usize.greater(#5, 1usize)
+          false => false
+        }
+      } {
+        true => {
+          #4 = usize.add(#4, #6)
+          ()
+        }
+        false => {
+          #2 = array_push_owned(#2, unwrap_or[String](from_bytes(slice[u8](#0, #3, #4)), ""))
+          #2 = array_push_owned(#2, "�")
+          #4 = usize.add(#4, #6)
+          #3 = #4
+          ()
+        }
+      }
+    }
+    false => break loop0
+  }
+  join(push[String](array_share(#2), unwrap_or[String](from_bytes(slice[u8](#0, #3, #4)), "")), "")
+}
+fn as_far_as_good(#0 bytes: Array[u8], #1 at: usize, #2 whole: usize) {
+  let mut #3 length: usize = 1usize
+  loop0 match match usize.less(#3, #2) {
+    true => usize.less(usize.add(#1, #3), len[u8](#0))
+    false => false
+  } {
+    true => {
+      let #4 byte: u8 = array_element(#0, usize.add(#1, #3))
+      let (#5 least: u8, #6 most: u8) = match usize.greater(#3, 1usize) {
+        true => (128u8, 191u8)
+        false => second(array_element(#0, #1))
+      }
+      match match u8.less(#4, #5) {
+        true => true
+        false => u8.greater(#4, #6)
+      } {
+        true => return #3
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn second(#0 first: u8) match #0 {
+  224u8 => (160u8, 191u8)
+  237u8 => (128u8, 159u8)
+  240u8 => (144u8, 191u8)
+  244u8 => (128u8, 143u8)
+  _ => (128u8, 191u8)
+}
+fn file(#0 number: i32) File { number: #0, held: Held { number: #0 } }
+fn number(#0 file: File) #0.number
 fn opened[T, E](#0 path: String, #1 mode: FileMode, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
   let #5 file: File = match perform Files.open(#0, #1) {
     Ok{_0: #3 value: File} => #3
@@ -38753,43 +39173,47 @@ fn opened[T, E](#0 path: String, #1 mode: FileMode, #2 body: fn(File) -> T does 
   defer perform Files.close(#5)
   #2(#5)
 }
-fn lines(#0 path: String) does (Files, Fail[FileError]) {
-  let #3 file: File = match perform Files.open(#0, FileMode.Read { }) {
-    Ok{_0: #1 value: File} => #1
-    Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
+fn lines(#0 path: String) new[File, String, (Files, Fail[FileError])](fn() does (Files, Fail[FileError]) match perform Files.open(#0, FileMode.Read { }) {
+  Ok{_0: #1 value: File} => #1
+  Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
+}, fn(#3 file: File) does (Files, Fail[FileError]) match perform Files.read_line(#3) {
+  Ok{_0: #4 value: Option[String]} => #4
+  Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
+}, fn(#6 file: File) does (Files, Fail[FileError]) perform Files.close(#6))
+fn parts(#0 path: String, #1 size: usize) {
+  match usize.equal(#1, 0usize) {
+    true => panic("a part of a file has at least one byte")
+    false => ()
   }
-  Stream[String](fn() does (Files, Fail[FileError]) match perform Files.read_line(#3) {
-    Ok{_0: #4 value: Option[String]} => #4
-    Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
-  })
-}
-fn parts(#0 path: String, #1 size: usize) does (Files, Fail[FileError]) {
-  let #4 file: File = match perform Files.open(#0, FileMode.Read { }) {
-    Ok{_0: #2 value: File} => #2
-    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
-  }
-  Stream[Array[u8]](fn() does (Files, Fail[FileError]) {
-    let #7 part: Array[u8] = match perform Files.read(#4, #1) {
-      Ok{_0: #5 value: Array[u8]} => #5
-      Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
+  let #6 next: fn(File) -> Option[Array[u8]] does (Files, Fail[FileError]) = fn(#2 file: File) does (Files, Fail[FileError]) {
+    let #5 part: Array[u8] = match perform Files.read(#2, #1) {
+      Ok{_0: #3 value: Array[u8]} => #3
+      Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
     }
-    match is_empty[u8](#7) {
+    match is_empty[u8](#5) {
       true => Option[Array[u8]].None { }
-      false => Option[Array[u8]].Some { _0: #7 }
+      false => Option[Array[u8]].Some { _0: #5 }
     }
-  })
+  }
+  new[File, Array[u8], (Files, Fail[FileError])](fn() does (Files, Fail[FileError]) match perform Files.open(#0, FileMode.Read { }) {
+    Ok{_0: #7 value: File} => #7
+    Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
+  }, #6, fn(#9 file: File) does (Files, Fail[FileError]) perform Files.close(#9))
 }
 fn read_bytes(#0 path: String) does (Files, Fail[FileError]) {
   let mut #1 all: Array[u8] = Array[u8].of()
   {
-    let #2 source: Stream[Array[u8]] = parts(#0, 1048576usize)
-    loop0 match next[Array[u8]](#2) {
+    let #2 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#0, 1048576usize)
+    defer (which a handler can stop) close[Array[u8], (Files, Fail[FileError])](#2)
+    loop0 match next[Array[u8], (Files, Fail[FileError])](#2) {
       Some{_0: #3 part: Array[u8]} => {
         #1 = array_concat_owned(#1, #3)
         ()
       }
       _ => break loop0
     }
+    close[Array[u8], (Files, Fail[FileError])](#2)
+    ()
   }
   array_share(#1)
 }
@@ -38798,8 +39222,9 @@ fn read_text(#0 path: String) does (Files, Fail[FileError]) {
   let mut #2 rest: Array[u8] = Array[u8].of()
   let #3 error: FileError = FileError { path: #0, tried: "read", problem: FileProblem.NotText { } }
   {
-    let #4 source: Stream[Array[u8]] = parts(#0, 65536usize)
-    loop0 match next[Array[u8]](#4) {
+    let #4 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#0, 65536usize)
+    defer (which a handler can stop) close[Array[u8], (Files, Fail[FileError])](#4)
+    loop0 match next[Array[u8], (Files, Fail[FileError])](#4) {
       Some{_0: #5 part: Array[u8]} => {
         let (#8 text: String, #9 left: Array[u8]) = match ok_or[(String, Array[u8]), FileError](from_part(concat[u8](#2, #5)), #3) {
           Ok{_0: #6 value: (String, Array[u8])} => #6
@@ -38811,6 +39236,8 @@ fn read_text(#0 path: String) does (Files, Fail[FileError]) {
       }
       _ => break loop0
     }
+    close[Array[u8], (Files, Fail[FileError])](#4)
+    ()
   }
   match not(is_empty[u8](#2)) {
     true => perform Fail[FileError].raise(#3)
@@ -38876,22 +39303,22 @@ fn copy_folder(#0 from: String, #1 to: String, #2 links: LinkRule, #3 leave_out:
   Ok{_0: #4 value: Unit} => #4
   Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
 }
-fn walk(#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) does (Files, Fail[FileError]) {
-  let #5 walk: Walk = match perform Files.start_walk(#0, #1, #2) {
-    Ok{_0: #3 value: Walk} => #3
-    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+fn walk(#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) map[Result[FileEntry, FileError], FileEntry, (Files, Fail[FileError])](walking[Fail[FileError]](#0, #1, #2), fn(#3 found: Result[FileEntry, FileError]) does (Files, Fail[FileError]) match #3 {
+  Ok{_0: #4 value: FileEntry} => #4
+  Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
+})
+fn walk_results(#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) walking[()](#0, #1, #2)
+fn walking[E](#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) {
+  let #5 go_on: fn(Walk) -> Option[(Result[FileEntry, FileError], Walking)] does Files = fn(#3 walk: Walk) does Files map[Result[FileEntry, FileError], (Result[FileEntry, FileError], Walking), ()](perform Files.next_entry(#3), fn(#4 found: Result[FileEntry, FileError]) (#4, Walking.Below { _0: #3 }))
+  let #10 next: fn(Walking) -> Option[(Result[FileEntry, FileError], Walking)] does Files = fn(#6 walking: Walking) does Files match #6 {
+    Start{} => match perform Files.start_walk(#0, #1, #2) {
+      Ok{_0: #7 walk: Walk} => #5(#7)
+      Err{_0: #8 error: FileError} => Option[(Result[FileEntry, FileError], Walking)].Some { _0: (Result[FileEntry, FileError].Err { _0: #8 }, Walking.Over { }) }
+    }
+    Below{_0: #9 walk: Walk} => #5(#9)
+    Over{} => Option[(Result[FileEntry, FileError], Walking)].None { }
   }
-  Stream[FileEntry](fn() does (Files, Fail[FileError]) map[Result[FileEntry, FileError], FileEntry, Fail[FileError]](perform Files.next_entry(#5), fn(#6 found: Result[FileEntry, FileError]) does Fail[FileError] match #6 {
-    Ok{_0: #7 value: FileEntry} => #7
-    Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
-  }))
-}
-fn walk_results(#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) does (Files, Fail[FileError]) {
-  let #5 walk: Walk = match perform Files.start_walk(#0, #1, #2) {
-    Ok{_0: #3 value: Walk} => #3
-    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
-  }
-  Stream[Result[FileEntry, FileError]](fn() does (Files, Fail[FileError]) perform Files.next_entry(#5))
+  unfold[Walking, Result[FileEntry, FileError], (E, Files)](Walking.Start { }, #10, fn(#11 value: Walking) does (E, Files) ())
 }
 fn find(#0 pattern: String, #1 leave_out: Array[String]) does (Files, Fail[FileError]) {
   let {folder: #2 folder: String, depth: #3 depth: Option[usize], leave_out: #4 hidden: Array[String]} = search(#0)
@@ -38907,8 +39334,9 @@ fn find(#0 pattern: String, #1 leave_out: Array[String]) does (Files, Fail[FileE
   }
   let mut #7 found: Array[String] = Array[String].of()
   {
-    let #8 source: Stream[FileEntry] = walk(#2, concat[String](#1, #4), #3)
-    loop0 match next[FileEntry](#8) {
+    let #8 source: Stream[FileEntry, (Files, Fail[FileError])] = walk(#2, concat[String](#1, #4), #3)
+    defer (which a handler can stop) close[FileEntry, (Files, Fail[FileError])](#8)
+    loop0 match next[FileEntry, (Files, Fail[FileError])](#8) {
       Some{_0: #9 entry: FileEntry} => {
         let #10 path: String = unwrap_or[String](strip_prefix(#9.path, "./"), #9.path)
         match match matches(#10, #0) {
@@ -38924,6 +39352,8 @@ fn find(#0 pattern: String, #1 leave_out: Array[String]) does (Files, Fail[FileE
       }
       _ => break loop0
     }
+    close[FileEntry, (Files, Fail[FileError])](#8)
+    ()
   }
   array_share(#7)
 }
@@ -38936,8 +39366,9 @@ fn folder_size(#0 folder: String) does (Files, Fail[FileError]) {
   let mut #1 size: u64 = 0u64
   let mut #2 seen: Map[String, Unit] = new[String, Unit]()
   {
-    let #3 source: Stream[FileEntry] = walk(#0, Array[String].of(), Option[usize].None { })
-    loop0 match next[FileEntry](#3) {
+    let #3 source: Stream[FileEntry, (Files, Fail[FileError])] = walk(#0, Array[String].of(), Option[usize].None { })
+    defer (which a handler can stop) close[FileEntry, (Files, Fail[FileError])](#3)
+    loop0 match next[FileEntry, (Files, Fail[FileError])](#3) {
       Some{_0: #4 entry: FileEntry} => match impl Eq for FileKind.eq(#4.kind, FileKind.PlainFile { }) {
         true => {
           let #7 info: FileInfo = match perform Files.link_info(#4.path) {
@@ -38966,18 +39397,20 @@ fn folder_size(#0 folder: String) does (Files, Fail[FileError]) {
       }
       _ => break loop0
     }
+    close[FileEntry, (Files, Fail[FileError])](#3)
+    ()
   }
   #1
 }
-fn watch(#0 path: String, #1 leave_out: Array[String]) does (Files, Fail[FileError]) {
-  let #4 watch: Watch = match perform Files.start_watch(#0, #1) {
-    Ok{_0: #2 value: Watch} => #2
-    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
-  }
-  Stream[Array[FileChange]](fn() does (Files, Fail[FileError]) match perform Files.next_changes(#4) {
-    Ok{_0: #5 value: Option[Array[FileChange]]} => #5
-    Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
-  })
+fn watch(#0 path: String, #1 leave_out: Array[String]) does Files {
+  let #2 begun: Result[Watch, FileError] = perform Files.start_watch(#0, #1)
+  new[Watch, Array[FileChange], (Files, Fail[FileError])](fn() does (Files, Fail[FileError]) match #2 {
+    Ok{_0: #3 value: Watch} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+  }, fn(#5 watch: Watch) does (Files, Fail[FileError]) match perform Files.next_changes(#5) {
+    Ok{_0: #6 value: Option[Array[FileChange]]} => #6
+    Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
+  }, fn(#8 value: Watch) does (Files, Fail[FileError]) ())
 }
 fn absolute(#0 path: String) does (Files, Fail[FileError]) {
   let #3 whole: String = match is_absolute(#0) {
@@ -48090,6 +48523,10 @@ impl Decode for Secret[T][T: Decode] {
 }
 impl Eq for DebugParts {
   eq = impl Eq for DebugParts.eq
+}
+impl Debug for Stream[T,E][T, E] {
+  debug = impl Debug for Stream[T,E].debug[T, E]
+  debug_parts = Debug.debug_parts[Stream[T, E]] by {own}
 }
 impl Eq for Body {
   eq = impl Eq for Body.eq
