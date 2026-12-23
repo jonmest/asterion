@@ -686,11 +686,7 @@ fn fixed(source: &str, part: &str) -> (Vec<String>, String) {
 fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    let wanted = [
-        "Import `Route` from `std/http`",
-        "Import `Route` from `std/page/routes`",
-    ];
-    assert_eq!(titles, wanted);
+    assert_eq!(titles, ["Import `Route` from `std/http`"]);
     assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");

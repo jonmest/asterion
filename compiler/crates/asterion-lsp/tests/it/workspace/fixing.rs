@@ -418,12 +418,12 @@ fn small_words_that_are_missing_are_written() {
 // [PKG-24], [MOD-31]
 #[test]
 fn an_import_has_a_short_name_in_the_menu() {
-    let world = World::file("pub fn f(a: ^Route) -> Unit { let _ = a }\n");
+    let world = World::file("pub fn f(a: ^Header) -> Unit { let _ = a }\n");
     assert_eq!(
         titles(&world),
         [
-            "Import `Route` from `std/http`",
-            "Import `Route` from `std/page/routes`"
+            "Import `Header` from `std/http`",
+            "Import `Header` from `std/kafka`"
         ]
     );
     // The person has to choose between two, so neither is the one that an editor makes at once.
