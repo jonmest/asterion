@@ -1,0 +1,663 @@
+[
+ {
+  "name": "get",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "GET / []"
+  ]
+ },
+ {
+  "name": "a path and a query",
+  "send": "GET /a/b?c=d&e HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "GET /a/b?c=d&e []"
+  ]
+ },
+ {
+  "name": "a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc",
+  "right": [
+   "POST / [abc]"
+  ]
+ },
+ {
+  "name": "a length of 0",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\n",
+  "right": [
+   "POST / []"
+  ]
+ },
+ {
+  "name": "a post without a length has no body",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "POST / []"
+  ]
+ },
+ {
+  "name": "two requests at once",
+  "send": "GET /1 HTTP/1.1\r\nHost: a\r\n\r\nGET /2 HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "GET /1 []",
+   "GET /2 []"
+  ]
+ },
+ {
+  "name": "chunks",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n",
+  "right": [
+   "POST / [abcde]"
+  ]
+ },
+ {
+  "name": "chunked in capital letters",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: Chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
+  "right": [
+   "POST / [abc]"
+  ]
+ },
+ {
+  "name": "the size of a chunk in capital letters",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nA\r\n0123456789\r\n0\r\n\r\n",
+  "right": [
+   "POST / [0123456789]"
+  ]
+ },
+ {
+  "name": "a chunk with zeros before its size",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0003\r\nabc\r\n000\r\n\r\n",
+  "right": [
+   "POST / [abc]"
+  ]
+ },
+ {
+  "name": "a chunk with an extension",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3;a=b;c=\"d\"\r\nabc\r\n0\r\n\r\n",
+  "right": [
+   "POST / [abc]"
+  ]
+ },
+ {
+  "name": "headers after the chunks",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\nX-A: b\r\n\r\n",
+  "right": [
+   "POST / [abc]"
+  ]
+ },
+ {
+  "name": "a get with a body",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc",
+  "right": [
+   "GET / [abc]"
+  ]
+ },
+ {
+  "name": "names of headers in any letters",
+  "send": "GET / HTTP/1.1\r\nhOsT: a\r\n\r\n",
+  "right": [
+   "GET / []"
+  ]
+ },
+ {
+  "name": "spaces around the value of a header",
+  "send": "GET / HTTP/1.1\r\nHost: \t a \t\r\n\r\n",
+  "right": [
+   "GET / []"
+  ]
+ },
+ {
+  "name": "an empty value of a header",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX-A:\r\n\r\n",
+  "right": [
+   "GET / []"
+  ]
+ },
+ {
+  "name": "an empty line before the request",
+  "send": "\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "GET / []"
+  ]
+ },
+ {
+  "name": "the whole address in the first line",
+  "send": "GET http://a/x HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "GET /x []"
+  ]
+ },
+ {
+  "name": "a route for the whole address in the first line",
+  "send": "GET http://a/routed HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": [
+   "routed"
+  ]
+ },
+ {
+  "name": "the asterisk for the whole server",
+  "send": "OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": "any"
+ },
+ {
+  "name": "a method of its own",
+  "send": "BREW / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": "any"
+ },
+ {
+  "name": "a byte above 127 in a header",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX-A: \u00e9\r\n\r\n",
+  "right": [
+   "GET / []"
+  ]
+ },
+ {
+  "name": "expect 100-continue",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nExpect: 100-continue\r\n\r\nabc",
+  "right": [
+   "100",
+   "POST / [abc]"
+  ]
+ },
+ {
+  "name": "two equal lengths",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc",
+  "right": {
+   "or refused": [
+    "POST / [abc]",
+    "GET /after []"
+   ]
+  }
+ },
+ {
+  "name": "two equal lengths in one header",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3, 3\r\n\r\nabc",
+  "right": {
+   "or refused": [
+    "POST / [abc]",
+    "GET /after []"
+   ]
+  }
+ },
+ {
+  "name": "two different lengths",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nContent-Length: 30\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "two different lengths in one header",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3, 30\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length with a plus",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: +3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length below 0",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: -3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a hexadecimal length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0x3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length with a point",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3.0\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length with an underscore",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0_3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length with a space in it",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3 3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "an empty length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: \r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length that is no number",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: abc\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length beyond 64 bits",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 18446744073709551619\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length of 100 digits",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length with a vertical tab",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: \u000b3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length with a form feed",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\f\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a space before the colon of the length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length : 3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a tab before the colon of the length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length\t: 3\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a line that goes on after the length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n 0\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a length and chunks",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": {
+   "or refused": [
+    "POST / []"
+   ]
+  }
+ },
+ {
+  "name": "chunks and a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nContent-Length: 4\r\n\r\n1c\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked with a space before the colon, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding : chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked with a tab before the colon, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding\t: chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "xchunked, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: xchunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked and identity, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked, identity\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "identity, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: identity\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked twice in one header, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked in two headers, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked and then an unknown one, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: cow\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "an unknown one and then chunked, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: cow\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "gzip and then chunked, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked in quotes, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: \"chunked\"\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked with a vertical tab, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: \u000bchunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked with a zero, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked\u0000\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked with a parameter, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: chunked;a=b\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked on the next line, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding:\r\n chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "an empty transfer-encoding, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding:\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "chunked after an x and a line feed, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nX-A: b\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": {
+   "or refused": [
+    "POST / []"
+   ]
+  }
+ },
+ {
+  "name": "chunked with a comma before it, with a length",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 36\r\nTransfer-Encoding: ,chunked\r\n\r\n0\r\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": {
+   "or refused": [
+    "POST / []"
+   ]
+  }
+ },
+ {
+  "name": "chunked in http 1.0",
+  "send": "POST / HTTP/1.0\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "only identity",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: identity\r\n\r\nabc",
+  "right": null
+ },
+ {
+  "name": "a chunk whose size is no number",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nx\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk whose size has 0x",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0x3\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk whose size has a plus",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n+3\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk whose size is below 0",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n-3\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk without a size",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk whose size has an underscore",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0_3\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk with a space before its size",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n 3\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk whose size is beyond 64 bits",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n10000000000000003\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk that is longer than its size",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcd\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk that ends with a line feed",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a chunk without a line end",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "the size of a chunk ends with a line feed",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "the size of a chunk ends with a carriage return",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\rabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "an extension with a line feed",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3;a\nb\r\nabc\r\n0\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "the last chunk ends with line feeds",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\n\n",
+  "right": null
+ },
+ {
+  "name": "a header after the chunks with a space before the colon",
+  "send": "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\nX-A : b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "no host",
+  "send": "GET / HTTP/1.1\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "two hosts",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "two equal hosts",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a host with a path",
+  "send": "GET / HTTP/1.1\r\nHost: a/b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a host with a space",
+  "send": "GET / HTTP/1.1\r\nHost: a b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a host with a user",
+  "send": "GET / HTTP/1.1\r\nHost: a@b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a line that goes on",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX-A: b\r\n c\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a space before the first header",
+  "send": "GET / HTTP/1.1\r\n Host: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a header without a colon",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nabc\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a header without a name",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\n: b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a space in the name of a header",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX A: b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a space after the name of a header",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX-A : b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a zero in the name of a header",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX\u0000A: b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a zero in a value",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX-A: b\u0000c\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a carriage return in a value",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX-A: b\rc\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a line that begins with a tab",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\n\tX-A: b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a brace in the name of a header",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nX{A: b\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "http 1.2 is no version of ours",
+  "send": "GET / HTTP/1.x\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "http 2.0 in the first line",
+  "send": "GET / HTTP/2.0\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "http in small letters",
+  "send": "GET / http/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "another protocol",
+  "send": "GET / HTTPS/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a version with more digits",
+  "send": "GET / HTTP/1.10\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "no version",
+  "send": "GET /\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "two spaces in the first line",
+  "send": "GET  / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a tab in the first line",
+  "send": "GET\t/ HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a space in the path",
+  "send": "GET /a b HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a space at the end of the first line",
+  "send": "GET / HTTP/1.1 \r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a space before the method",
+  "send": " GET / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a zero in the path",
+  "send": "GET /\u0000 HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a path without a slash",
+  "send": "GET a HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a method with a slash",
+  "send": "G/T / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a method with a colon",
+  "send": "GET: / HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a carriage return alone as line ends",
+  "send": "GET / HTTP/1.1\rHost: a\r\r",
+  "right": null
+ },
+ {
+  "name": "line feeds as line ends",
+  "send": "GET / HTTP/1.1\nHost: a\n\n",
+  "right": {
+   "or refused": [
+    "GET / []",
+    "GET /after []"
+   ]
+  }
+ },
+ {
+  "name": "a fragment in the path",
+  "send": "GET /a#b HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": "any"
+ },
+ {
+  "name": "a head of 1 MiB",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nLONG\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "10000 headers",
+  "send": "GET / HTTP/1.1\r\nHost: a\r\nMANY\r\n\r\n",
+  "right": null
+ },
+ {
+  "name": "a path of 100 kB",
+  "send": "GET /PATH HTTP/1.1\r\nHost: a\r\n\r\n",
+  "right": null
+ }
+]

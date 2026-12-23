@@ -1,0 +1,31 @@
+//! What the library has for JSON, for the harness of the suites.
+
+import std/decimal with Decimal
+import std/json with Decode, DecodeError
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let text = fields[1]
+    let answer = match cases.text(fields, 0) {
+      "read" => (try json.decode_bytes(text)).map(values.written)
+      "write" => Ok(json.to_text(values.read(cases.text(fields, 1))))
+      "i64" => read(text, fn(number: i64) "${number}")
+      "u64" => read(text, fn(number: u64) "${number}")
+      "usize" => read(text, fn(number: usize) "${number}")
+      "i32" => read(text, fn(number: i32) "${number}")
+      "u8" => read(text, fn(number: u8) "${number}")
+      "f64" => read(text, fn(number: f64) "${number}")
+      "Decimal" => read(text, fn(number: Decimal) "${number}")
+      other => panic("there is no ${other}")
+    }
+
+    answer.map_err(fn(error) "${error}")
+  })
+}
+
+fn read[T: Decode](text: Array[u8], shown: fn(T) -> String) -> Result[String, DecodeError] {
+  (try json.decode_bytes(text)).map(shown)
+}

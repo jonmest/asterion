@@ -1,0 +1,7 @@
+# What the library refuses on purpose. A `*` stands for any text.
+Required.Proto3.JsonInput.IgnoreUnknownJsonFalse.ProtobufOutput -- the runner asks to leave out unknown names, which is optional, and the library has no setting for it
+Required.Proto3.JsonInput.IgnoreUnknownJsonNull.ProtobufOutput -- the runner asks to leave out unknown names, which is optional, and the library has no setting for it
+Required.Proto3.JsonInput.IgnoreUnknownJsonNumber.ProtobufOutput -- the runner asks to leave out unknown names, which is optional, and the library has no setting for it
+Required.Proto3.JsonInput.IgnoreUnknownJsonObject.ProtobufOutput -- the runner asks to leave out unknown names, which is optional, and the library has no setting for it
+Required.Proto3.JsonInput.IgnoreUnknownJsonString.ProtobufOutput -- the runner asks to leave out unknown names, which is optional, and the library has no setting for it
+Required.Proto3.JsonInput.IgnoreUnknownJsonTrue.ProtobufOutput -- the runner asks to leave out unknown names, which is optional, and the library has no setting for it

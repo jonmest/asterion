@@ -1,0 +1,29 @@
+//! What the library has for servers of HTTP, for the harness of the suites: a server that answers
+//! with what it was asked. It prints its address. With two arguments, the paths of a certificate
+//! and its key, it speaks TLS.
+
+import std/env with Env
+import std/http with HttpServer, HttpSetup, Request, Response, TlsKeys
+import std/http/route
+
+fn main() {
+  let settings = match Env.args() {
+    [certificate, key] => http.settings().with_keys(TlsKeys { certificate, key })
+    _ => http.settings()
+  }
+
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  print_line(address)
+
+  http.serve_with(address, settings, [
+    route.get("/routed", fn(_) http.response(200, "routed")),
+    route.all(answer),
+  ])
+}
+
+fn answer(request: Request) -> Response {
+  let body = String.from_bytes(request.body).unwrap_or("bytes")
+  http.response(200, "${request.method} ${request.url} [${body}]")
+}

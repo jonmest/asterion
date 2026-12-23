@@ -1,0 +1,41 @@
+//! What the library has for Protocol Buffers, for the harness of the suites. The modules of the
+//! messages are made by `asterion proto`. The library has no way to leave out names of JSON that it
+//! does not know, so the field 3, which asks for it, is not read.
+
+import std/proto with Message, ProtoError
+import std/proto/json
+
+import cases
+import google/protobuf/test_messages_proto2 with TestAllTypesProto2
+import google/protobuf/test_messages_proto3 with TestAllTypesProto3
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let from = cases.text(fields, 0)
+    let to = cases.text(fields, 1)
+    let answer = if cases.text(fields, 2) == "proto2" {
+      let message: Result[TestAllTypesProto2, ProtoError] = try read(from, fields[4])
+      message.map(fn(message) written(to, message))
+    } else {
+      let message: Result[TestAllTypesProto3, ProtoError] = try read(from, fields[4])
+      message.map(fn(message) written(to, message))
+    }
+    answer.map_err(fn(problem) "${problem}")
+  })
+}
+
+fn read[T: Message](from: String, input: Array[u8]) -> T does Fail[ProtoError] {
+  if from == "binary" {
+    proto.decode(input)
+  } else {
+    json.from_text(String.from_bytes(input).unwrap_or("not UTF-8"))
+  }
+}
+
+fn written[T: Message](to: String, message: T) -> String {
+  if to == "binary" {
+    cases.hex(proto.encode(message))
+  } else {
+    json.to_text(message)
+  }
+}

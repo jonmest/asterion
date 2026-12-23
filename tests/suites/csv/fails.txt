@@ -1,0 +1,4 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+one empty field between rows written -- writes a\r\n\r\nb\r\n, which is None
+one empty field in quotes is a row written -- writes \r\n, which is None

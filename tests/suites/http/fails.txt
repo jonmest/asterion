@@ -1,0 +1,14 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+a host with a path -- is taken, as GET / []\nGET /after []
+a host with a space -- is taken, as GET / []\nGET /after []
+a host with a user -- is taken, as GET / []\nGET /after []
+a path without a slash -- is taken, as GET a []\nGET /after []
+an unknown one and then chunked, with a length -- is taken, as POST / []
+chunked in two headers, with a length -- is taken, as POST / []
+chunked twice in one header, with a length -- is taken, as POST / []
+gzip and then chunked, with a length -- is taken, as POST / []
+no host -- is taken, as GET / []\nGET /after []
+the whole address in the first line -- gives GET http://a/x []\nGET /after [], not GET /x []\nGET /after []
+two equal hosts -- is taken, as GET / []\nGET /after []
+two hosts -- is taken, as GET / []\nGET /after []

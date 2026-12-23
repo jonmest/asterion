@@ -8,6 +8,7 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 | `just quick` | Before every commit. Formatting, patterns, spelling, repository rules |
 | `just check` | Before a change is done. The same plus Clippy, dependencies, and tests |
 | `just fmt` | Formats the code |
+| `just suites` | Runs the public test suites in `tests/suites/`, and prints a table |
 | `just formal` | Builds the Lean proofs |
 | `just tools` | Installs the tools |
 | `just install` | Installs `asterion`, and `ast` as a short name for it |

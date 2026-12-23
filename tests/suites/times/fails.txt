@@ -1,0 +1,4 @@
+# The cases that fail today, and what comes out. A case that passes has to leave this list.
+# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
+http Sun Nov  6 08:49:37 1994 -- is refused: `Sun Nov  6 08:49:37 1994` is not text such as `Tue, 22 Dec 2026 09:30:00 GMT`
+http Sunday, 06-Nov-94 08:49:37 GMT -- is refused: `Sunday, 06-Nov-94 08:49:37 GMT` is not text such as `Tue, 22 Dec 2026 09:30:00 GMT`

@@ -396,6 +396,8 @@ A program can see these differences between the targets, which [decision 0029](.
 - **The message of a panic in a task.** The other tasks run their `defer` code before the program ends, for at most 5 seconds (`[EFF-35]`). A native program writes the message of the panic before that, and JavaScript after it.
 - **Running out of stack.** Both targets stop with the panic `the program ran out of stack` (`[EXP-48]`); only the amount of memory used to reach it differs.
 
+**The public test suites.** `tests/suites/` has what others collected for the formats and protocols of the library, such as `yaml-test-suite` and Project Wycheproof, and `tests/suites/README.md` says how they run. The ratchet `failing cases of public test suites` counts what is wrong today, and only goes down.
+
 **The list of programs.** `tests/native.txt` names the conformance programs that the native target runs, with no value left alive. The test `native_programs_do_what_javascript_does` runs each of them on both targets, which have to give the same output and the same exit code. The programs in `tests/conformance/native/` use what a browser does not have, such as files and `std/crypto`: they run only natively, and a test checks that the compiler refuses them for the browser. The ratchet `conformance files not on the native target` in `compiler/ratchet.toml` counts the files that are not in the list yet. It only goes down: add a file to the list when it works, then run `cargo xtask ratchet`.
 
 **Two recipes.**

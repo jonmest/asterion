@@ -1,0 +1,92 @@
+//! Values between a program of a suite and the harness, for the formats that read into a `Json`.
+//! This is the one place that knows the variants of `Json`.
+
+import std/json with Json
+
+import cases
+
+/// The value as JSON, with each number as an object `{"#": "12.5"}` that has its text, so that the
+/// harness sees what the library makes of it. The writer of the library is not used.
+pub fn written(json: local Json) -> String {
+  match json {
+    Null => "null"
+    Boolean(value) => "${value}"
+    Number(number) => "{\"#\":\"${number}\"}"
+    Text(text) => quoted(text)
+    List(items) => "[${items.map(fn(item) written(item)).join(",")}]"
+    Object(fields) => {
+      let parts = fields.map(fn(field) "${quoted(field.0)}:${written(field.1)}")
+      "{${parts.join(",")}}"
+    }
+  }
+}
+
+fn quoted(text: String) -> String {
+  let mut parts: Array[String] = ["\""]
+  for character in text.chars() {
+    let code = character.code()
+    parts = parts.push(if character == '"' || character == '\\' {
+      "\\${character}"
+    } else if code < 32 || code == 127 || code == 0xFEFF || code == 0x2028 || code == 0x2029 {
+      "\\u${code.to_hex().pad_start(4, '0')}"
+    } else {
+      "${character}"
+    })
+  }
+
+  "${parts.join("")}\""
+}
+
+/// Reads a value from the words that the harness writes: `null`, `true`, `false`, `#12.5` for a
+/// number, `"` and hexadecimal digits for a text, `[3` before three elements, and `{2` before two
+/// fields, each a text and a value.
+pub fn read(words: String) -> Json {
+  let (json, _) = value(words.split(" "), 0)
+  json
+}
+
+fn value(words: Array[String], at: usize) -> (Json, usize) {
+  let word = words[at]
+  if word == "null" { return (Null, at + 1) }
+  if word == "true" { return (Boolean(true), at + 1) }
+  if word == "false" { return (Boolean(false), at + 1) }
+
+  if let Some(number) = word.strip_prefix("#") {
+    return (Number(number_of(number)), at + 1)
+  }
+
+  if let Some(text) = word.strip_prefix("\"") {
+    return (Text(cases.text_of(text)), at + 1)
+  }
+
+  let is_list = word.starts_with("[")
+  let count = (try usize.parse(word.skip(1))).expect("a count")
+  let mut at = at + 1
+  let mut items: Array[Json] = []
+  let mut fields: Array[(String, Json)] = []
+
+  for _ in 0..count {
+    if is_list {
+      let (item, next) = value(words, at)
+      items = items.push(item)
+      at = next
+    } else {
+      let name = cases.text_of(words[at].skip(1))
+      let (item, next) = value(words, at + 1)
+      fields = fields.push((name, item))
+      at = next
+    }
+  }
+
+  (if is_list { List(items) } else { Object(fields) }, at)
+}
+
+/// The library reads no text for the numbers that are infinite or none.
+fn number_of(text: String) -> f64 {
+  match text {
+    "inf" => f64.from_bits(0x7FF0000000000000)
+    "-inf" => f64.from_bits(0xFFF0000000000000)
+    "nan" => f64.from_bits(0x7FF8000000000000)
+    _ => (try f64.parse(text)).expect("a number")
+  }
+}

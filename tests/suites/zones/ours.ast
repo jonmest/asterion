@@ -1,0 +1,37 @@
+//! What the library has for time zones, for the harness of the suites.
+
+import std/clock with Time
+import std/date
+import std/zone with Zone, ZoneError
+
+import cases
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let name = cases.text(fields, 1)
+    let numbers = cases.text(fields, 2).split(" ").filter_map(fn(text) (try i64.parse(text)).ok())
+    match try answer(cases.text(fields, 0), name, numbers) {
+      Ok(text) => Ok(text)
+      Err(problem) => Err("${problem}")
+    }
+  })
+}
+
+fn answer(operation: String, name: String, numbers: Array[i64]) -> String does Fail[ZoneError] {
+  let zone = Zone.named(name)
+  let parts = if operation == "offsets" {
+    numbers.map(fn(second) "${zone.offset(moment(second))}")
+  } else {
+    // The seconds from 1970 to what the clocks show, as if they showed UTC.
+    numbers.map(fn(shown) {
+      let times = zone.times(date.in_utc(moment(shown)))
+      times.map(fn(time) "${time.unix_millis() / 1000}").join(",")
+    })
+  }
+
+  parts.join(" ")
+}
+
+fn moment(second: i64) -> Time {
+  Time.from_unix_millis(second * 1000)
+}

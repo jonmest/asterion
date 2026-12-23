@@ -1,0 +1,54 @@
+//! What the library has for URLs, queries, and forms, for the harness of the suites.
+
+import std/http
+import std/http/url with Url, UrlError
+import std/json with Json
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let text = cases.text(fields, 1)
+    match cases.text(fields, 0) {
+      "url" => shown(try url.parse(text))
+      "join" => shown(try joined(cases.text(fields, 2), text))
+      "url again" => shown(try url.parse("${url.parse(text)}"))
+      "query" => Ok(values.written(pairs(http.decode_query(text))))
+      "query written" => Ok(http.encode_query(pairs_of(values.read(text))))
+      "segment" => Ok(http.decode_segment(text))
+      "segment written" => Ok(http.encode_segment(text))
+      other => panic("there is no ${other}")
+    }
+  })
+}
+
+fn joined(base: String, to: String) -> Url does Fail[UrlError] {
+  url.parse(base).join(to)
+}
+
+/// The parts of a URL, without `%` codes.
+fn shown(url: Result[Url, UrlError]) -> Result[String, String] {
+  match url {
+    Ok(url) => Ok(values.written(Object([
+      ("scheme", Text(url.scheme)),
+      ("host", Text(url.host)),
+      ("port", url.port.map(fn(port) Json.Text("${port}")).unwrap_or(Null)),
+      ("path", List(url.path.map(Json.Text))),
+      ("query", pairs(url.query)),
+      ("fragment", url.fragment.map(Json.Text).unwrap_or(Null)),
+    ])))
+    Err(problem) => Err("${problem}")
+  }
+}
+
+fn pairs(pairs: Array[(String, String)]) -> Json {
+  List(pairs.map(fn(pair) Json.List([Text(pair.0), Text(pair.1)])))
+}
+
+fn pairs_of(json: Json) -> Array[(String, String)] {
+  json.as_list().unwrap_or([]).map(fn(pair) match pair {
+    List([Text(name), Text(value)]) => (name, value)
+    _ => panic("no pair")
+  })
+}

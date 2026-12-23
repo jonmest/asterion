@@ -1,0 +1,48 @@
+//! What the library has for bytes in a smaller form, for the harness of the suites.
+
+import std/compress with CompressError, Format
+
+import cases
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let form = form(cases.text(fields, 1))
+    let bytes = fields[2]
+
+    let answer = match cases.text(fields, 0) {
+      "unpack" => try compress.unpack(form, bytes)
+      "unpack 1000" => try compress.unpack(form, bytes, most: 1000)
+      "unpack in parts" => try in_parts(form, bytes)
+      "pack" => try compress.unpack(form, compress.pack(form, bytes))
+      "pack fast" => try compress.unpack(form, compress.pack(form, bytes, level: Fast))
+      "pack small" => try compress.unpack(form, compress.pack(form, bytes, level: Small))
+      other => panic("there is no ${other}")
+    }
+
+    answer.map(cases.hex).map_err(fn(problem) "${problem}")
+  })
+}
+
+fn form(name: String) -> Format {
+  match name {
+    "Gzip" => Gzip
+    "Zlib" => Zlib
+    "Deflate" => Deflate
+    "Zstd" => Zstd
+    "Brotli" => Brotli
+    _ => panic("there is no form ${name}")
+  }
+}
+
+/// Unpacks bytes that come seven at a time.
+fn in_parts(form: Format, bytes: Array[u8]) -> Array[u8] does Fail[CompressError] {
+  let mut found: List[Array[u8]] = []
+  compress.unpack_parts(
+    form,
+    fn(part) { found = [part, ..found] },
+    body: fn(write) {
+      for part in bytes.chunks(7) { write(part) }
+    },
+  )
+  found.reverse().to_array().flatten()
+}

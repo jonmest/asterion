@@ -7,8 +7,11 @@ use sha2::{Digest, Sha256};
 use crate::Result;
 use crate::files::Repository;
 
-/// The folders with such files. Each has a list of them with their digests, as `sha256sum` writes it.
-const FOLDERS: [&str; 1] = ["compiler/runtime/crates/asterion-runtime-mlkem/mlkem-native"];
+/// A folder with such files. It has a list of them with their digests, as `sha256sum` writes it.
+const CODE: &str = "compiler/runtime/crates/asterion-runtime-mlkem/mlkem-native";
+
+/// The folder with the public test suites. Each folder in it that has such a list is a copy.
+const SUITES: &str = "tests/suites";
 
 const LIST: &str = "SHA256SUMS";
 
@@ -18,12 +21,17 @@ type Digests = BTreeMap<String, String>;
 /// Reports copied files that were changed, added, or removed.
 pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
     let mut problems = Vec::new();
-    for folder in FOLDERS {
+    let suites = repository.all_files(SUITES)?.into_iter();
+    let suites = suites.filter_map(|file| {
+        let folder = file.name.strip_suffix(LIST)?.strip_suffix('/')?;
+        Some(format!("{SUITES}/{folder}"))
+    });
+    for folder in suites.chain([CODE.to_owned()]) {
         let listed = listed(&repository.read(&format!("{folder}/{LIST}"))?)?;
-        let files = repository.all_files(folder)?.into_iter();
+        let files = repository.all_files(&folder)?.into_iter();
         let mut found: Digests = files.map(|file| (file.name, digest(&file.bytes))).collect();
         found.remove(LIST);
-        problems.extend(differences(folder, &listed, &found));
+        problems.extend(differences(&folder, &listed, &found));
     }
     Ok(problems)
 }
