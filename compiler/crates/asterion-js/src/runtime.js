@@ -1120,7 +1120,7 @@ const $ = (() => {
 
   // JavaScript would write all digits of the `f64` with the same value.
   const shortText = (value) => {
-    if (!Number.isFinite(value)) return floatText(value);
+    if (!Number.isFinite(value) || value === 0) return floatText(value);
     let digits = 1;
     while (Math.fround(Number(value.toPrecision(digits))) !== value) digits += 1;
     return floatText(Number(value.toPrecision(digits)));
