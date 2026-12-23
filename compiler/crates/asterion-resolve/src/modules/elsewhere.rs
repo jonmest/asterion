@@ -30,6 +30,11 @@ const VARIANT: &str = "a variant of";
 
 const OPERATION: &str = "an operation of the effect";
 
+/// Whether a function of the library with this name makes a value, and is not called on one.
+fn makes_a_value(name: &str) -> bool {
+    ["new", "parse", "from"].contains(&name) || name.starts_with("from_")
+}
+
 /// What a name is in the module that has it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Role {
@@ -383,26 +388,27 @@ impl<'program> Missing<'program> {
                 types.extend(has(&primitive.module()).map(|()| primitive.name().to_owned()));
             }
         }
-        let on = match &types[..] {
-            [] if is_of_numbers => "a number".to_owned(),
-            [] => return None,
-            [ty] if !is_of_numbers => {
-                return Some(format!(
-                    "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` \
-                     with the value inside of the parentheses"
-                ));
-            }
-            [others @ .., last] => {
-                let before: Vec<_> = others.iter().map(|ty| format!("`{ty}`, ")).collect();
-                let before = before.concat();
-                let or = if others.is_empty() { "" } else { "or " };
-                let numbers = if is_of_numbers {
-                    ", or on a number"
-                } else {
-                    ""
-                };
-                format!("a value of {before}{or}`{last}`{numbers}")
-            }
+        if types.is_empty() && !is_of_numbers {
+            return None;
+        }
+        if makes_a_value(&name) {
+            types.extend(is_of_numbers.then(|| Primitive::I32.name().to_owned()));
+            let calls: Vec<_> = types.iter().map(|ty| format!("{ty}.{name}(...)")).collect();
+            return Some(format!(
+                "`{name}` comes after the name of a type: write {}",
+                suggest::either(&calls)
+            ));
+        }
+        if let ([ty], false) = (&types[..], is_of_numbers) {
+            return Some(format!(
+                "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` with \
+                 the value inside of the parentheses"
+            ));
+        }
+        let on = match (types.is_empty(), is_of_numbers) {
+            (true, _) => "a number".to_owned(),
+            (false, true) => format!("a value of {}, or on a number", suggest::either(&types)),
+            (false, false) => format!("a value of {}", suggest::either(&types)),
         };
         Some(format!(
             "`{name}` is called on {on}: write `value.{name}(...)`"

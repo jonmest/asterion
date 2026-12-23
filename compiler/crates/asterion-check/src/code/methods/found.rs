@@ -118,13 +118,12 @@ impl<'program> Checker<'program, '_> {
         if let Some(error) = self.trait_of_failed_import(name) {
             return Err(self.poison(error));
         }
+        let has_field = self.has_field(ty, name);
         let report = if let Some(report) = self.hidden_module(call) {
             report
-        } else if let Some(report) = self.report_other_first(ty, name, node) {
+        } else if !has_field && let Some(report) = self.report_other_first(ty, name, node) {
             report
-        } else if !self.has_field(ty, name)
-            && let Some(beside) = self.function_beside(call, ty)
-        {
+        } else if !has_field && let Some(beside) = self.function_beside(call, ty) {
             let message = self.no_function(ty, name);
             Report::new(SpecRule::EXP_39, self.place(node), message).note(beside)
         } else {

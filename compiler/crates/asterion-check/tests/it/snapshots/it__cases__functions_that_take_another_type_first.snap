@@ -4,21 +4,23 @@ expression: "report(include_str!(\"../cases/calls_on_values.txt\"))"
 ---
 //! file: http
 pub type Response = { status: i32 }
+pub type Event = { sent: fn() -> i32, now: i32 }
 pub type Request = { url: String }
 pub fn text(status: i32, body: String, kind: String = "plain") -> Response { Response { status } }
-pub fn refused(items: Array[Response]) -> i32 { items.len() }
+pub fn refused(items: Array[Response]) -> usize { items.len() }
 pub fn now() -> Response { Response { status: 200 } }
 pub fn sent(request: Request) -> Response { Response { status: 200 } }
 //! file: main
 import http
 fn a(answer: http.Response) -> String { answer.text() }
-fn b(answer: http.Response) -> i32 { answer.refused() }
+fn b(answer: http.Response) -> usize { answer.refused() }
 fn c(answer: http.Response) -> http.Response { answer.now() }
 fn d(answer: http.Response) -> http.Response { answer.sent() }
 fn e(number: i32) -> i32 { number.parse().unwrap_or(0) }
-=> http:4 error[TYP-17] `items.len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit) [line 4: the type of the result]
+fn f(event: http.Event) -> i32 { event.sent() }
 => main:2 error[EXP-64] `answer.text()`: `http.text` takes a value of `i32` first, so it cannot be called on this `Response` (this function is called as `http.text(status, body)`)
 => main:3 error[EXP-64] `answer.refused()`: `http.refused` takes a value of `Array[Response]` first, so it cannot be called on this `Response` (this function is called as `http.refused(items)`)
 => main:4 error[EXP-64] `answer.now()`: `http.now` takes no arguments, so it cannot be called on this `Response` (this function is called as `http.now()`)
 => main:5 error[EXP-64] `answer.sent()`: `http.sent` takes a value of `Request` first, so it cannot be called on this `Response` (this function is called as `http.sent(request)`)
 => main:6 error[EXP-64] `number.parse()`: `i32.parse` takes a value of `String` first, so it cannot be called on this `i32` (this function is called as `i32.parse(text)`)
+=> main:7 error[EXP-39] `event.sent()`: there is no function `sent` for the type `Event` (to call the function in the field, write `(value.sent)(...)`)
