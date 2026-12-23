@@ -2,11 +2,13 @@
 
 **Date:** 2026-12-22
 
+**Status:** Replaced by decision 0090.
+
 ## Context
 A service on several machines needs a place for what they all have to know now: who is signed in, what was looked up a moment ago, what is waiting to be done. That is Redis, or Valkey, which speaks the same protocol. `std/postgres` and `std/kafka` have a library in Rust under them, because what is hard there is done by others.
 
 ## Choice
-- **The client is Asterion on `Net`** (`[PRG-69]`). The protocol (RESP 2) is five kinds of lines, about 80 lines of code, and everything else, such as sharing connections and connecting again, is what tasks, channels, and `defer` are for. It needs no new package, and a test can play the server with a handler of `Net`.
+- **The client is Asterion on `Net`** . The protocol (RESP 2) is five kinds of lines, about 80 lines of code, and everything else, such as sharing connections and connecting again, is what tasks, channels, and `defer` are for. It needs no new package, and a test can play the server with a handler of `Net`.
 - **One effect, `Redis`,** which `redis.connect` handles with `Net`, as `std/dynamo` does with `Http`. `std/redis/memory` handles it without a server.
 - **`Net.connect_tls`** (`[PRG-17]`) opens an encrypted connection. Every client that somebody writes in Asterion needs that. The settings of TLS moved from the clients of HTTP and Postgres to `asterion-runtime-io`, which may now use `rustls`, `rustls-native-certs`, and `tokio-rustls` with its feature `tls`. The start program without TLS does not have them.
 - **RESP 2 and not 3**, because every server speaks it, and the types of the replies are known from the commands.

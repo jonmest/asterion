@@ -76,6 +76,29 @@
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
     | `std/database` | `native` |
+    | `std/database/redis` | `native` |
+    | `std/database/redis/asking` | `native` |
+    | `std/database/redis/client/address` | `native` |
+    | `std/database/redis/client/connect` | `native` |
+    | `std/database/redis/client/listening` | `native` |
+    | `std/database/redis/client/opening` | `native` |
+    | `std/database/redis/client/pool` | `native` |
+    | `std/database/redis/client/sending` | `native` |
+    | `std/database/redis/driver` | `native` |
+    | `std/database/redis/hashes` | `native` |
+    | `std/database/redis/lists` | `native` |
+    | `std/database/redis/locks` | `native` |
+    | `std/database/redis/memory/server` | `native` |
+    | `std/database/redis/observed` | `native` |
+    | `std/database/redis/sessions` | `native` |
+    | `std/database/redis/sets` | `native` |
+    | `std/database/redis/sorted_sets` | `native` |
+    | `std/database/redis/streams` | `native` |
+    | `std/database/redis/streams/consuming` | `native` |
+    | `std/database/redis/streams/entry` | `native` |
+    | `std/database/redis/streams/trying` | `native` |
+    | `std/database/redis/topics` | `native` |
+    | `std/database/redis/values` | `native` |
     | `std/database/types` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
@@ -87,19 +110,6 @@
     | `std/page/screen` | `browser` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
-    | `std/redis` | `native` |
-    | `std/redis/hashes` | `native` |
-    | `std/redis/lists` | `native` |
-    | `std/redis/locks` | `native` |
-    | `std/redis/memory` | `native` |
-    | `std/redis/scores` | `native` |
-    | `std/redis/sessions` | `native` |
-    | `std/redis/sets` | `native` |
-    | `std/redis/stock` | `native` |
-    | `std/redis/stock_streams` | `native` |
-    | `std/redis/streams` | `native` |
-    | `std/redis/values` | `native` |
-    | `std/redis/wire` | `native` |
     | `std/session` | `native` |
     | `std/settings` | `native` |
     | `std/sqlite` | `native` |
