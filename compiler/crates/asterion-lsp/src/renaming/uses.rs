@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use asterion_compile::{Audience, Compilation, Declared, Library, Use};
+use asterion_compile::{Audience, Compilation, Declared, Use};
 use asterion_span::{TextRange, TextSize};
 
 use crate::host::Host;
@@ -47,11 +47,11 @@ pub(crate) fn target(
     around: &mut Around<'_, impl Host>,
 ) -> Option<Target> {
     let compilation = analyzed.compilation;
-    let declared = compilation.declared(around.library, analyzed.file, offset)?;
+    let declared = compilation.declared(analyzed.library(around.library), analyzed.file, offset)?;
     let asking = PathBuf::from(compilation.files[analyzed.file].path());
     let path = compilation.files[declared.place.file].path().to_owned();
     let mut packages = vec![asking.clone()];
-    if around.library.module_of(declared.place.file).is_none() {
+    if !compilation.is_library(declared.place.file) {
         let own = PathBuf::from(&path);
         // The package that has it can use it in its tests, which only its own analysis has.
         packages.push(own.clone());
@@ -71,20 +71,21 @@ pub(crate) fn target(
 pub(crate) fn of(
     programs: &[Program<'_>],
     target: &Target,
-    library: &Library,
-    encoding: Encoding,
+    around: &Around<'_, impl Host>,
 ) -> Vec<Place> {
     let mut seen = BTreeSet::new();
     let mut places = Vec::new();
-    for compilation in programs.iter().map(Program::compilation) {
+    for program in programs {
+        let compilation = program.compilation();
+        let library = program.compiled().library(around.library);
         for (file, source) in compilation.files.iter() {
-            if library.module_of(file).is_some() || !seen.insert(source.path().to_owned()) {
+            if compilation.is_library(file) || !seen.insert(source.path().to_owned()) {
                 continue;
             }
             let text: Arc<str> = source.text().into();
             for found in compilation.uses_in(library, file) {
                 if is_about(compilation, target, &found) {
-                    places.push(place(source.path(), &text, found, encoding));
+                    places.push(place(source.path(), &text, found, around.encoding));
                 }
             }
         }

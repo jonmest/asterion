@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::host::{Host, Loaded};
-use crate::workspace::{Around, Publication, Workspace, documents};
+use crate::workspace::{Around, Depth, Publication, Workspace, documents};
 
 /// Which packages still have to be checked, and why they are checked at all.
 #[derive(Default)]
@@ -75,7 +75,7 @@ impl Workspace {
         around: &mut Around<'_, impl Host>,
     ) -> Option<Vec<Publication>> {
         let (_, path) = self.dependents.waiting.pop_first()?;
-        Some(self.check(&path, around))
+        Some(self.check(&path, Depth::Changed, around))
     }
 
     /// Checks the package of a document now if it waits.
@@ -86,7 +86,7 @@ impl Workspace {
     ) -> Vec<Publication> {
         let root = self.roots.get(uri);
         let path = root.and_then(|root| self.dependents.waiting.remove(root));
-        path.map_or_else(Vec::new, |path| self.check(&path, around))
+        path.map_or_else(Vec::new, |path| self.check(&path, Depth::Changed, around))
     }
 
     /// Removes the diagnostics of the packages that were only checked for the one at `root`, which

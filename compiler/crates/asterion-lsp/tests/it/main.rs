@@ -7,6 +7,8 @@ mod documents;
 #[cfg(test)]
 mod hints;
 #[cfg(test)]
+mod library;
+#[cfg(test)]
 mod lifecycle;
 #[cfg(test)]
 mod memory;
