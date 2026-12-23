@@ -1,0 +1,251 @@
+/// Whole numbers of any size, for `Decimal`: seven digits in each part, the last ones first, and no
+/// part at the end that is 0, so 0 has no parts. The product of two parts, and what is carried, fits
+/// a `usize` on every target.
+
+/// How many digits a part has.
+pub(pkg) let digits_each: usize = 7
+
+/// The first number that is no part.
+let base: usize = 10000000
+
+/// A number that fits a `u64`.
+pub(pkg) fn whole_of(number: u64) -> Array[usize] {
+  let base = base.to_u64()
+  let mut parts: Array[usize] = []
+  let mut left = number
+  while left > 0 {
+    parts = parts.push((left % base).to_usize())
+    left /= base
+  }
+  parts
+}
+
+/// The digits, without zeros before them. Those of 0 are none.
+pub(pkg) fn text_of(parts: local Array[usize]) -> String {
+  let Some(first) = parts.last() else { return "" }
+  let rest = parts.take(parts.len() - 1).reverse()
+  let rest = rest.map(fn(part) "${part}".pad_start(digits_each, '0'))
+  "${first}${rest.join("")}"
+}
+
+/// The parts without those at the end that are 0.
+pub(pkg) fn trimmed(parts: Array[usize]) -> Array[usize] {
+  let mut count = parts.len()
+  while count > 0 && parts[count - 1] == 0 { count -= 1 }
+  if count == parts.len() { parts } else { parts.take(count) }
+}
+
+/// The part at a position, or 0 after the last one.
+fn part(parts: local Array[usize], position: usize) -> usize {
+  if position < parts.len() { parts[position] } else { 0 }
+}
+
+/// Which of two numbers is larger.
+pub(pkg) fn compared(one: local Array[usize], other: local Array[usize]) -> Ordering {
+  let mut order = one.len().compare(other.len())
+  let mut position = one.len()
+  while order == Equal && position > 0 {
+    position -= 1
+    order = one[position].compare(other[position])
+  }
+  order
+}
+
+pub(pkg) fn sum_of(one: local Array[usize], other: local Array[usize]) -> Array[usize] {
+  let mut result: Array[usize] = []
+  let mut carry = 0
+
+  for position in 0..one.len().max(other.len()) {
+    let sum = part(one, position) + part(other, position) + carry
+    result = result.push(sum % base)
+    carry = sum / base
+  }
+
+  if carry > 0 {
+    result = result.push(carry)
+  }
+
+  result
+}
+
+/// `large - small`, where `large` is not the smaller one.
+pub(pkg) fn difference(large: local Array[usize], small: local Array[usize]) -> Array[usize] {
+  let mut result: Array[usize] = []
+  let mut borrowed = 0
+  for position in 0..large.len() {
+    let (have, take) = (large[position], part(small, position) + borrowed)
+    borrowed = if have < take { 1 } else { 0 }
+    result = result.push(have + borrowed * base - take)
+  }
+  trimmed(result)
+}
+
+/// A number times one that is not above `base`.
+pub(pkg) fn multiple(parts: local Array[usize], by: usize) -> Array[usize] {
+  let mut result: Array[usize] = []
+  let mut carry = 0
+
+  for part in parts {
+    let product = part * by + carry
+    result = result.push(product % base)
+    carry = product / base
+  }
+
+  if carry > 0 {
+    result = result.push(carry)
+  }
+
+  trimmed(result)
+}
+
+pub(pkg) fn product(one: local Array[usize], other: local Array[usize]) -> Array[usize] {
+  let mut result = Array.repeat(0usize, one.len() + other.len())
+  for (start, by) in one.enumerate() {
+    let mut carry = 0
+    let mut position = start
+    for part in other {
+      let sum = result[position] + part * by + carry
+      result[position] = sum % base
+      carry = sum / base
+      position += 1
+    }
+    result[position] = carry
+  }
+
+  trimmed(result)
+}
+
+/// 10 to a power below 7.
+fn power(exponent: usize) -> usize { 10usize.pow(exponent.to_u32()) }
+
+/// A number times 10 to the power of `count`.
+pub(pkg) fn times_ten(parts: local Array[usize], count: usize) -> Array[usize] {
+  let digits = multiple(parts, power(count % digits_each))
+  let zeros = count / digits_each
+  if zeros == 0 || digits.is_empty() {
+    digits
+  } else {
+    Array.repeat(0usize, zeros).concat(digits)
+  }
+}
+
+/// A number without its last `count` digits.
+pub(pkg) fn without_last(parts: local Array[usize], count: usize) -> Array[usize] {
+  let kept = parts.skip(count / digits_each)
+  let by = power(count % digits_each)
+  if by == 1 { kept } else { divided(kept, by) }
+}
+
+/// How many of the last digits of a number other than 0 are 0, but not more than `most`.
+pub(pkg) fn trailing_zeros(parts: local Array[usize], most: usize) -> usize {
+  let mut zeros = 0
+  for part in parts {
+    if part != 0 {
+      let mut left = part
+      while left % 10 == 0 {
+        left /= 10
+        zeros += 1
+      }
+      break
+    }
+    zeros += digits_each
+  }
+
+  zeros.min(most)
+}
+
+/// A number divided by one below `base`, without the rest.
+fn divided(parts: local Array[usize], by: usize) -> Array[usize] {
+  let mut result = Array.repeat(0usize, parts.len())
+  let mut rest = 0
+  let mut position = parts.len()
+  while position > 0 {
+    position -= 1
+    let left = rest * base + parts[position]
+    result[position] = left / by
+    rest = left % by
+  }
+  trimmed(result)
+}
+
+/// `large / small`, without the rest, where `small` is not 0. It is the division that people learn at
+/// school, with parts in place of digits (Knuth, The Art of Computer Programming, volume 2, 4.3.1,
+/// algorithm D).
+pub(pkg) fn quotient(large: local Array[usize], small: local Array[usize]) -> Array[usize] {
+  let count = small.len()
+  if count == 1 { return divided(large, small[0]) }
+  if large.len() < count { return [] }
+
+  // With a first part of the divisor that is at least half of `base`, a guess from the first two
+  // parts of the rest is at most 2 too large.
+  let scale = base / (small[count - 1] + 1)
+  let divisor = multiple(small, scale)
+  let mut rest = multiple(large, scale)
+  while rest.len() <= large.len() { rest = rest.push(0) }
+
+  let mut result = Array.repeat(0usize, large.len() - count + 1)
+  let mut position = result.len()
+
+  while position > 0 {
+    position -= 1
+    let guess = guessed(rest, divisor, position)
+    let (after, is_too_large) = without_multiple(rest, divisor, position, guess)
+    rest = if is_too_large {
+      with_one_more(after, divisor, position)
+    } else {
+      after
+    }
+    result[position] = if is_too_large { guess - 1 } else { guess }
+  }
+
+  trimmed(result)
+}
+
+/// How often the divisor is in the rest from `start` on: the right part, or one more.
+fn guessed(rest: local Array[usize], divisor: local Array[usize], start: usize) -> usize {
+  let count = divisor.len()
+  let (first, second) = (divisor[count - 1], divisor[count - 2])
+  let two = rest[start + count] * base + rest[start + count - 1]
+  let mut guess = two / first
+  let mut left = two % first
+  while left < base && (guess >= base || guess * second > left * base + rest[start + count - 2]) {
+    guess -= 1
+    left += first
+  }
+  guess
+}
+
+/// The rest without `times` the divisor from `start` on, and whether that was more than there is. Then
+/// the first part of the rest is as if there was one more part before it.
+fn without_multiple(
+  rest: Array[usize],
+  divisor: local Array[usize],
+  start: usize,
+  times: usize,
+) -> (Array[usize], Bool) {
+  let mut rest = rest
+  let mut carry = 0
+  let mut borrowed = 0
+
+  for position in 0..=divisor.len() {
+    let product = part(divisor, position) * times + carry
+    carry = product / base
+    let (have, take) = (rest[start + position], product % base + borrowed)
+    borrowed = if have < take { 1 } else { 0 }
+    rest[start + position] = have + borrowed * base - take
+  }
+
+  (rest, borrowed == 1)
+}
+
+/// The rest with the divisor once more from `start` on.
+fn with_one_more(rest: Array[usize], divisor: local Array[usize], start: usize) -> Array[usize] {
+  let mut rest = rest
+  let mut carry = 0
+  for position in 0..=divisor.len() {
+    let sum = rest[start + position] + part(divisor, position) + carry
+    rest[start + position] = sum % base
+    carry = sum / base
+  }
+  rest
+}

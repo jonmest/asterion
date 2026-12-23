@@ -39,7 +39,7 @@ fn board[T](
             let mut bytes: Array[u8] = []
             while bytes.len() < length {
               count = (count + 1) % 251
-              bytes = bytes.push(count.try_to_u8().unwrap_or(0))
+              bytes = bytes.push(count.to_u8())
             }
             resume(bytes)
           }

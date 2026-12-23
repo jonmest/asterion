@@ -23,7 +23,7 @@ mod generated;
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
 /// The modules of the library that the programs of the tests use, beyond those of the folder `core`.
-const MODULES: [&str; 37] = [
+const MODULES: [&str; 24] = [
     "std/array",
     "std/async",
     "std/char",
@@ -32,22 +32,14 @@ const MODULES: [&str; 37] = [
     "std/date",
     "std/date_time",
     "std/debug",
-    "std/decimal",
     "std/duration",
-    "std/f32",
-    "std/f64",
     "std/html",
     "std/http",
     "std/http/fields",
     "std/http/form",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/i8",
     "std/json",
     "std/list",
     "std/map",
-    "std/number",
     "std/option",
     "std/random",
     "std/result",
@@ -55,11 +47,6 @@ const MODULES: [&str; 37] = [
     "std/string",
     "std/testing",
     "std/time_of_day",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/u8",
-    "std/usize",
     "std/uuid",
 ];
 

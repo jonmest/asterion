@@ -900,7 +900,7 @@ fn a_function_that_is_missing_is_named_as_it_is_called() {
     let maps = "write `Map.from_array(...)` or `Set.from_array(...)`";
     assert!(made.contains(maps), "{made}");
     let of_value = advice("fn f() -> i32 { max(1, 2) }\n");
-    let on = "`max` is called on a value of `Array` or `List`, or of a type with `Ord`: write `value.max(...)`";
+    let on = "`max` is a function of the trait `Ord`: write `value.max(...)`";
     assert!(of_value.contains(on), "{of_value}");
     // One of the package itself comes first.
     let own = advice(
@@ -1059,7 +1059,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ("items.append(3)", "`value.push(item)`"),
         ("items.for_each(fn(n) print_line(n))", "`for item in items"),
         ("print_line(items.reduce(fn(a, b) a + b))", "`value.fold("),
-        ("print_line((0..3).max())", "`(0..10).to_array()` first"),
+        ("print_line((0..3).take(1))", "`(0..10).to_array()` first"),
         ("print_line(items.indexOf(2))", "`value.position("),
         ("print_line(text.substring(0, 1))", "`text.skip(from)"),
         (
@@ -1179,7 +1179,7 @@ fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
 #[test]
 fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/decimal with Decimal\n\
+        "import std/core/decimal with Decimal\n\
          fn good() -> Decimal { decimal\"-2.35\" }\n\
          fn wrong() -> Decimal { decimal\"2,35\" }\n\
          fn made(amount: i32) -> Decimal { decimal\"${amount}.50\" }\n\

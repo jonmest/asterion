@@ -155,7 +155,7 @@ fn changed[E](
     made = made.concat(next)
     at += size
     size = count
-    number = number.checked_add(1).expect("a sealed stream has at most 16 TiB")
+    number = number.try_add(1).expect("a sealed stream has at most 16 TiB")
   }
 
   if is_over {

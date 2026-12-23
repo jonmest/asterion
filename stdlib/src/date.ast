@@ -82,7 +82,7 @@ pub fn week(date: local Date) -> Week {
   let year = thursday.year()
   let first = clock.start_of(year, 1, 1).map(fn(start) in_utc(start).date).unwrap_or(thursday)
   // The number of days between two dates of one year fits.
-  let number = (thursday.days_since(first) / 7 + 1).try_to_i32().unwrap_or(0)
+  let number = (thursday.days_since(first) / 7 + 1).to_i32()
   Week { year, number }
 }
 
@@ -91,7 +91,7 @@ pub fn week(date: local Date) -> Week {
 /// also: add_days
 pub fn plus_days(date: local Date, count: i64) -> Date {
   let Date(days) = date
-  match days.checked_add(count) {
+  match days.try_add(count) {
     Some(later) if later >= -last_day() && later <= last_day() => Date(later)
     _ => panic("the date is out of range")
   }
@@ -105,7 +105,7 @@ pub fn plus_months(date: local Date, count: i32) -> Date {
   let from = start(date)
   let months = from.year().to_i64() * 12 + from.month().to_i64() - 1 + count.to_i64()
   let year = if months % 12 < 0 { months / 12 - 1 } else { months / 12 }
-  let month = (months - year * 12 + 1).try_to_i32().unwrap_or(1)
+  let month = (months - year * 12 + 1).to_i32()
   let year = year.try_to_i32().expect("the date is out of range")
   let mut day = from.day()
 
@@ -123,7 +123,7 @@ pub fn plus_months(date: local Date, count: i32) -> Date {
 /// becomes the 28th in a year without one. Panics if the result is not a `Date`.
 /// also: add_years
 pub fn plus_years(date: local Date, count: i32) -> Date {
-  plus_months(date, count.checked_mul(12).expect("the date is out of range"))
+  plus_months(date, count.try_mul(12).expect("the date is out of range"))
 }
 
 /// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
@@ -165,7 +165,7 @@ pub fn second(time: local TimeOfDay) -> i32 {
 
 /// The milliseconds of the second, from 0 to 999.
 pub fn millis(time: local TimeOfDay) -> i32 {
-  (millis_of(time) % 1000).try_to_i32().unwrap_or(0)
+  (millis_of(time) % 1000).to_i32()
 }
 
 /// The date and the time of day of a moment in UTC.

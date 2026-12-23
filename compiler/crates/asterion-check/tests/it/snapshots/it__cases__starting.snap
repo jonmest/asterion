@@ -82,5 +82,5 @@ pub fn main() -> Unit { print_line("a") }
 pub fn main(count: i32) { count }
 //! file: main
 fn main() does Console { print_line("a"); let _ = i32.parse("1")? }
-=> main:1 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `main` does not say so (add `Fail[ParseError]` to the effects of `main` to pass it on, or leave out `?`, and look at the `Result` of the call) (`main` can also leave out `does`, and then its code says them)
+=> main:1 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `main` does not say so (add `Fail[NumberError]` to the effects of `main` to pass it on, or leave out `?`, and look at the `Result` of the call) (`main` can also leave out `does`, and then its code says them)
 => other:1 error[TYP-16] `(count: i32)`: a function needs the type of its result: write `-> i32` after the parameters (without `pub`, `main` can leave out its result and its effects)

@@ -39,7 +39,7 @@ pub fn wait_for_first[T: Decode](
   wait: Duration,
 ) -> Option[T] does Redis, Fail[RedisError] {
   // Without a time, the server would wait forever.
-  let seconds = wait.to_millis().max(1).round_to_f64() / 1000.0
+  let seconds = wait.to_millis().max(1).to_f64() / 1000.0
   let found: Option[Array[Array[u8]]] = ask_waiting(cmd"blpop ${list} ${seconds}", wait)?
   read_maybe(found.and_then(fn(pair) pair.get(1)))?
 }

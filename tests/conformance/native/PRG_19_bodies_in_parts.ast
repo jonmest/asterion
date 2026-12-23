@@ -66,7 +66,7 @@ fn fake_parts[T, E](
       let url = http.request_of(asked).url
       log = log.push("parts ${url} ${status} ${headers.len()}")
       let position = incoming.position(fn(entry) entry.request.url == url).unwrap_or(0)
-      resume(Ok(http.writer((position + 1).try_to_i32().unwrap_or(0))))
+      resume(Ok(http.writer((position + 1).to_i32())))
     }
 
     HttpParts.send(request) => {

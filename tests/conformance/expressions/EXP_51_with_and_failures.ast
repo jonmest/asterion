@@ -49,7 +49,7 @@ test "the rest passes on what it needs" {
 
 test "the failure of an argument is marked there" {
   let whole = attempt {
-    with link = connected("a".repeat(half(5)?.to_i64().try_to_usize().unwrap_or(0)))?
+    with link = connected("a".repeat(half(5)?.to_i64().to_usize()))?
     link
   }
   assert(whole == Err("5 is odd"))

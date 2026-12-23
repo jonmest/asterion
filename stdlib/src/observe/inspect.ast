@@ -94,7 +94,7 @@ pub type DatabaseUsage = {
 /// `Metrics.text()`, it puts them on the page for Prometheus.
 pub fn measure() -> Unit does Inspect, Metrics {
   let now = Inspect.usage()
-  memory.set(now.memory.round_to_f64())
+  memory.set(now.memory.to_f64())
   tasks.set(now.tasks.to_f64())
   threads.set(now.threads.to_f64())
   busy_threads.set(now.busy.to_f64())

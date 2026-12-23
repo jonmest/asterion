@@ -134,11 +134,11 @@ fn check_retry(settings: Retry) -> Unit {
 /// The wait before the next try: at least what was `asked` for, with the part of it that is left to
 /// chance.
 fn wait_for(settings: Retry, attempt: usize, asked: Duration) -> Duration does Random {
-  let first = settings.first.to_millis().round_to_f64()
-  let largest = settings.largest.to_millis().round_to_f64()
+  let first = settings.first.to_millis().to_f64()
+  let largest = settings.largest.to_millis().to_f64()
   let longest = largest.min(first * settings.grow.pow((attempt - 1).to_f64()))
   let open = longest * settings.chance
-  let least = asked.to_millis().round_to_f64().max(longest - open)
+  let least = asked.to_millis().to_f64().max(longest - open)
   let wait = if open > 0.0 { least + open * random.float() } else { least }
   Duration.millis(wait.round().try_to_i64().unwrap_or(asked.to_millis()))
 }

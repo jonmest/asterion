@@ -1,4 +1,4 @@
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/json with Decode, Encode, Json
 import std/map with Map
 import std/set with Set

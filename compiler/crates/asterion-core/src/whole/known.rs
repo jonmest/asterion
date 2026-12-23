@@ -13,6 +13,12 @@ use crate::ty::{Integer, Ty};
 pub struct Known {
     /// The trait `Ord`.
     pub ord: Option<ItemId>,
+    /// The trait `Iter`.
+    pub iter: Option<ItemId>,
+    /// The functions of traits that a number in generic code calls, such as `Numeric.from_u64`.
+    pub literals: Vec<ItemId>,
+    /// The traits whose functions compare and calculate with numbers.
+    pub calculating: Vec<ItemId>,
     /// How `Iter` goes through the collections of the library.
     pub walks: Vec<Walk>,
     /// The function that `a..b` calls.
@@ -67,6 +73,20 @@ pub enum Walked {
 }
 
 impl Known {
+    /// Whether targets know this function, because it goes through a collection. A copy of it would
+    /// be one that they do not know.
+    pub(crate) fn is_loop(&self, function: ItemId) -> bool {
+        let of_walks = self.walks.iter().flat_map(|walk| [walk.start, walk.next]);
+        let others = [
+            self.range_without_end,
+            self.range_with_end,
+            self.enumerate,
+            self.zip,
+        ];
+        let mut all = of_walks.chain(others.into_iter().flatten());
+        all.any(|known| known == function)
+    }
+
     /// What a loop goes through that asks these two functions, if they are those of a collection of
     /// the library, and for a range, of whole numbers.
     #[must_use]

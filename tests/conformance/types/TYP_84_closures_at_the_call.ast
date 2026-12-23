@@ -1,0 +1,163 @@
+import std/testing with assert_panics
+
+// Code that a function gets and calls does the same whether it comes to the place of the call or not.
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged[T](run: fn() -> T does Log) -> (T, Array[String]) {
+  let mut lines: Array[String] = []
+  let value = handle run() {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+fn told(text: String, number: i32) -> i32 does Log {
+  Log.write(text)
+  number
+}
+
+/// Calls its function twice, with something before, between, and after.
+fn twice[E](first: i32, change: fn(i32) -> i32 does E, last: i32) -> i32 does Log, E {
+  Log.write("start")
+  let once = change(first)
+  Log.write("between")
+  change(once) + last
+}
+
+test "arguments run once, in their order, and before the function" {
+  let (value, lines) = logged(fn() {
+    twice(
+      told("first", 1),
+      fn(number) told("in ${number}", number * 10),
+      told("last", 5),
+    )
+  })
+  assert(value == 105)
+  assert(lines == ["first", "last", "start", "in 1", "between", "in 10"])
+}
+
+fn found(numbers: Array[i32], wanted: i32) -> Bool {
+  numbers.fold(false, fn(is_found, number) {
+    if is_found { return true }
+    if number < 0 { return false }
+    number == wanted
+  })
+}
+
+test "a `return` ends the closure and not the function around it" {
+  assert(found([1, 2, 3], 2) && !found([1, 2, 3], 4) && found([5, -1], 5))
+}
+
+/// Has a `return` of its own.
+fn until[E](limit: i32, step: fn(i32) -> i32 does E) -> i32 does E {
+  let mut at = 0
+  for _ in 0..100 {
+    at = step(at)
+    if at >= limit { return at }
+  }
+  -1
+}
+
+test "a `return` of the function ends only the function" {
+  let mut calls = 0
+  let first = until(10, fn(at) {
+    calls += 1
+    at + 3
+  })
+  let second = until(first, fn(at) at + 5)
+  assert(first == 12 && second == 15 && calls == 4)
+}
+
+test "a closure in a closure, with the names of the function around it" {
+  let sum = 100
+  let table = [[1, 2], [3]]
+  let all = table.fold(0, fn(outer, row) outer + row.fold(sum, fn(inner, number) inner + number))
+  assert(all == 206 && sum == 100)
+}
+
+test "a variable that is a closure, and the name of a function" {
+  let add = fn(sum: i32, number: i32) sum + number
+  assert([1, 2].fold(0, add) + [3, 4].fold(0, add) == 10)
+  assert([1, 2, 3].fold(1, i32.saturating_mul) == 6)
+}
+
+fn half(number: i32) -> i32 does Fail[String] {
+  if number % 2 != 0 { Fail.raise("${number} is odd") }
+  number / 2
+}
+
+test "a failure in the closure ends the function that calls it" {
+  let mut seen: Array[i32] = []
+  let result = attempt {
+    [2, 4, 5, 6].fold(0, fn(sum, number) {
+      seen = seen.push(number)
+      sum + half(number)?
+    })?
+  }
+  assert(result == Err("5 is odd") && seen == [2, 4, 5])
+}
+
+test "deferred code of a closure runs at the end of each call" {
+  let (value, lines) = logged(fn() {
+    [1, 2].fold(0, fn(sum, number) {
+      defer Log.write("end ${number}")
+      Log.write("begin ${number}")
+      sum + number
+    })
+  })
+  assert(value == 3 && lines == ["begin 1", "end 1", "begin 2", "end 2"])
+}
+
+fn largest_sum(numbers: Array[i32]) -> i32 {
+  numbers.fold(0, fn(sum, number) sum + number)
+}
+
+test "a panic in a closure" {
+  let message = assert_panics { largest_sum([2147483647, 1]) }
+  assert(message.contains("the result does not fit `i32`"))
+}
+
+/// One step, whose operands are the other way round.
+fn taken_from[N: Integer](number: N, from: N) -> N {
+  from.wrapping_sub(number)
+}
+
+test "arguments of a function that is one step run in their order" {
+  let (value, lines) = logged(fn() taken_from(told("number", 1), told("from", 5)))
+  assert(value == 4 && lines == ["number", "from"])
+  let mut changed = 1
+  let after = taken_from(changed, {
+    changed = 100
+    5
+  })
+  assert(after == 4 && changed == 100)
+}
+
+fn same(number: i32) -> i32 { number }
+
+test "a variable that only the closure changes" {
+  let mut last = 0
+  let found = (0..3).find(fn(number) {
+    last = same(number)
+    number == 1
+  })
+  assert(found == Some(1) && last == 1)
+
+  let mut _unread = 0
+  assert((0..3).any(fn(number) {
+    _unread = same(7)
+    number == 2
+  }))
+}
+
+// panics: the result does not fit `i32`
+// |   types/TYP_84_closures_at_the_call.ast:116 in a function in TYP_84_closures_at_the_call.largest_sum
+// |   types/TYP_84_closures_at_the_call.ast:115 in TYP_84_closures_at_the_call.largest_sum
+// |   types/TYP_84_closures_at_the_call.ast:162 in test "the calls of a panic in a closure"
+test "the calls of a panic in a closure" {
+  let _ = largest_sum([2147483647, 1])
+}

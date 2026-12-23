@@ -43,7 +43,7 @@ pub fn broken(problem: String) -> Never does Fail[ProtoError] {
 }
 
 /// The last eight bits of a number.
-fn low(number: u64) -> u8 { (number % 256).try_to_u8().unwrap_or(0) }
+fn low(number: u64) -> u8 { (number % 256).to_u8() }
 
 /// A number with seven bits in each byte, the lowest first.
 fn varint_bytes(number: u64) -> Array[u8] {
@@ -229,7 +229,7 @@ fn fields_from(
 
       5 => {
         at += 4
-        Fixed32(fixed(bytes, at - 4, 4)?.try_to_u32().unwrap_or(0))
+        Fixed32(fixed(bytes, at - 4, 4)?.to_u32())
       }
 
       code => broken("the field ${number} has the unknown form ${code}")
@@ -260,7 +260,7 @@ pub fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoE
       }
 
       5 => {
-        values = values.push(Fixed32(fixed(bytes, at, 4)?.try_to_u32().unwrap_or(0)))
+        values = values.push(Fixed32(fixed(bytes, at, 4)?.to_u32()))
         at += 4
       }
 

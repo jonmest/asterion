@@ -28,7 +28,12 @@ pub fn seal(with: u64, nonce: u64, bound: u64, clear: u64) -> u64 {
 pub fn open(with: u64, nonce: u64, bound: u64, sealed: u64) -> u64 {
     let mut work = secret(sealed);
     let nonce = bytes::to_vec(nonce);
-    secret_option(shown(&secret(with), &nonce, &bytes::to_vec(bound), &mut work))
+    secret_option(shown(
+        &secret(with),
+        &nonce,
+        &bytes::to_vec(bound),
+        &mut work,
+    ))
 }
 
 fn key(bytes: &[u8]) -> Option<LessSafeKey> {
@@ -97,7 +102,10 @@ mod tests {
     /// The tests in a file of Project Wycheproof: the texts and numbers of each, with those of the
     /// group around it. The file has one of them in each line.
     fn tests(file: &str) -> Vec<BTreeMap<String, String>> {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../tests/suites/crypto");
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../tests/suites/crypto"
+        );
         let path = format!("{folder}/wycheproof/testvectors_v1/{file}_test.json");
         let text = fs::read_to_string(path).unwrap();
         let mut found = Vec::new();

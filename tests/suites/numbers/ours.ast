@@ -6,10 +6,10 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     let answer = match cases.text(fields, 0) {
-      "f64" => f64.parse(text).map(fn(number) "${number.to_bits().to_hex()} ${number}")
-      "f32" => f32.parse(text).map(fn(number) "${number.to_bits().to_hex()} ${number}")
-      "print f64" => u64.parse_hex(text).map(fn(bits) "${f64.from_bits(bits)}")
-      "print f32" => u32.parse_hex(text).map(fn(bits) "${f32.from_bits(bits)}")
+      "f64" => f64.parse(text).map(fn(number) "${number.to_bits().to_base(16)} ${number}")
+      "f32" => f32.parse(text).map(fn(number) "${number.to_bits().to_base(16)} ${number}")
+      "print f64" => u64.parse_base(text, 16).map(fn(bits) "${f64.from_bits(bits)}")
+      "print f32" => u32.parse_base(text, 16).map(fn(bits) "${f32.from_bits(bits)}")
       "i8" => i8.parse(text).map(fn(number) "${number}")
       "i16" => i16.parse(text).map(fn(number) "${number}")
       "i32" => i32.parse(text).map(fn(number) "${number}")

@@ -1,7 +1,7 @@
 //! Items of DynamoDB as records, expressions, and an own handler of `Dynamo`.
 
 import std/clock with Time
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/dynamo with
   Answer, Attribute, DynamoError, FromAttribute, Request, ToAttribute, Write, expr, key
 

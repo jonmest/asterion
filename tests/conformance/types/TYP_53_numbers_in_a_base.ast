@@ -1,0 +1,30 @@
+import std/testing with assert_panics
+
+test "there and back" {
+  for base in 2u32..=36 {
+    for number in [0, 1, -1, 35, 36, 1295, i32.largest(), i32.smallest()] {
+      assert(i32.parse_base(number.to_base(base), base) == Ok(number))
+    }
+  }
+}
+
+test "small and capital letters" {
+  assert(255.to_base(16) == "ff" && 35.to_base(36) == "z" && (-5).to_base(2) == "-101")
+  assert(i32.parse_base("fF", 16) == Ok(255) && i32.parse_base("007", 8) == Ok(7))
+}
+
+test "what is no number in the base" {
+  for text in ["", "-", "2", "1 ", "+1", "0b1", "1_0", "\u{ff11}"] {
+    assert(i32.parse_base(text, 2) == Err(NumberError.NotANumber))
+  }
+}
+
+test "a number that does not fit" {
+  assert(u8.parse_base("100", 16) == Err(OutOfRange) && u8.parse_base("-1", 16) == Err(OutOfRange))
+  assert(u64.parse_base("9".repeat(100), 10) == Err(OutOfRange))
+}
+
+test "a base that is none" {
+  assert(assert_panics { 5.to_base(1) }.contains("a base is a number from 2 to 36, and not 1"))
+  assert(assert_panics { i32.parse_base("1", 37) }.contains("and not 37"))
+}

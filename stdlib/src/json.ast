@@ -2,8 +2,8 @@
 /// become JSON and back.
 
 import std/clock with Duration, Time
+import std/core/decimal with Decimal
 import std/debug with DebugParts
-import std/decimal with Decimal
 import std/map with Map
 import std/set with Set
 

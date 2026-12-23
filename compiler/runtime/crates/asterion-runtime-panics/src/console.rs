@@ -105,7 +105,8 @@ pub fn print_error(text: &[u8]) {
             return;
         }
         if LOST.swap(0, Ordering::Relaxed) > 0 {
-            let note = format!("nobody read the standard error for a while: {lost} texts are lost\n");
+            let note =
+                format!("nobody read the standard error for a while: {lost} texts are lost\n");
             errors.write_all(note.as_bytes()).ok();
         }
         errors.write_all(part).ok();

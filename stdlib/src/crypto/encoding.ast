@@ -130,7 +130,7 @@ fn from_letters(text: local String, plus: u8, slash: u8) -> Option[Array[u8]] {
     if bits >= 8 {
       bits -= 8
       let above = power(bits)
-      bytes = bytes.push((held / above).try_to_u8().unwrap_or(0))
+      bytes = bytes.push((held / above).to_u8())
       held %= above
     }
   }

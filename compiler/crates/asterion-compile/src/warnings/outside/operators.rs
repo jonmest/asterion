@@ -51,7 +51,7 @@ impl Walk<'_, '_> {
                         },
                         &right_taint,
                         Danger::Zero,
-                        "checked_div",
+                        "try_div",
                     );
                 }
                 left_taint.whole().with(&right_taint.whole())
@@ -66,7 +66,7 @@ impl Walk<'_, '_> {
                         },
                         &right_taint,
                         Danger::Zero,
-                        "checked_rem",
+                        "try_rem",
                     );
                 }
                 Taint::default()

@@ -70,9 +70,9 @@ impl Lowering<'_, '_> {
             (
                 BuiltIn::Fits(_)
                 | BuiltIn::Read(_)
-                | BuiltIn::ReadFloat(_)
                 | BuiltIn::Convert(..)
-                | BuiltIn::TryConvert(..)
+                | BuiltIn::Narrow(..)
+                | BuiltIn::Count(..)
                 | BuiltIn::Wrapping(..)
                 | BuiltIn::Bits(..)
                 | BuiltIn::Float(..),

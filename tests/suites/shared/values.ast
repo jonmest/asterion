@@ -28,7 +28,7 @@ fn quoted(text: String) -> String {
     parts = parts.push(if character == '"' || character == '\\' {
       "\\${character}"
     } else if code < 32 || code == 127 || code == 0xFEFF || code == 0x2028 || code == 0x2029 {
-      "\\u${code.to_hex().pad_start(4, '0')}"
+      "\\u${code.to_base(16).pad_start(4, '0')}"
     } else {
       "${character}"
     })

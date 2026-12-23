@@ -131,5 +131,5 @@ fn after(time: local Time) -> Time { moved(time, 57600) }
 fn moved(time: local Time, seconds: i64) -> Time {
   let last = 9223372036854775807
   let end = if seconds < 0 { -last - 1 } else { last }
-  clock.from_unix_millis(time.unix_millis().checked_add(seconds * 1000).unwrap_or(end))
+  clock.from_unix_millis(time.unix_millis().try_add(seconds * 1000).unwrap_or(end))
 }

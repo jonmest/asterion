@@ -202,10 +202,12 @@ impl Modules {
         self.ways(item).last().map_or(item.file, |way| way.index)
     }
 
-    /// Whether `item` is this declaration of the standard library.
+    /// Whether `item` is this declaration of the standard library, in the module that declares it or
+    /// in the one that others import it from.
     #[must_use]
     pub fn is(&self, item: ItemId, known: Known, symbols: &SymbolTable) -> bool {
-        self.find(known.module) == Some(self.place_of(item))
+        let module = self.find(known.module);
+        (module == Some(item.file) || module == Some(self.place_of(item)))
             && symbols.find(known.name) == Some(item.name)
     }
 

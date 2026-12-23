@@ -5,7 +5,7 @@
 //! of `Iter` for `Array[i32]` chooses. The checker has proved that there is one such
 //! implementation, so the code finds it by matching the type that it is for.
 
-use asterion_core::{Associated, Implementation, Ty};
+use asterion_core::{Associated, Choice, Ty};
 
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
@@ -19,26 +19,17 @@ impl Context<'_> {
     /// type of a type parameter becomes the one that the implementation for its type chooses, or,
     /// where the type is a type parameter of the caller, the chosen type of that.
     pub(crate) fn declared(&self, ty: &Ty, names: &[String], arguments: &[Ty]) -> Lowered<Ty> {
-        declared(&self.core.implementations, ty, (names, arguments))
+        declared(&self.core.declared.choices, ty, (names, arguments))
     }
 }
 
 /// A type that a declaration writes with type parameters, with what these stand for, where the
 /// implementations are known but no context is.
-pub(crate) fn declared(
-    implementations: &[Implementation],
-    ty: &Ty,
-    given: (&[String], &[Ty]),
-) -> Lowered<Ty> {
-    search(implementations, ty, given, DEPTH)
+pub(crate) fn declared(choices: &[Choice], ty: &Ty, given: (&[String], &[Ty])) -> Lowered<Ty> {
+    search(choices, ty, given, DEPTH)
 }
 
-fn search(
-    implementations: &[Implementation],
-    ty: &Ty,
-    given: (&[String], &[Ty]),
-    depth: usize,
-) -> Lowered<Ty> {
+fn search(choices: &[Choice], ty: &Ty, given: (&[String], &[Ty]), depth: usize) -> Lowered<Ty> {
     let (names, arguments) = given;
     let mut leaf = |ty: &Ty| -> Lowered<Option<Ty>> {
         match ty {
@@ -54,7 +45,7 @@ fn search(
                 let argument = arguments.get(position);
                 let argument =
                     argument.ok_or(Problem::Broken("a type parameter without a type"))?;
-                chosen_of(implementations, chosen, argument, depth).map(Some)
+                chosen_of(choices, chosen, argument, depth).map(Some)
             }
             Ty::Integer(_)
             | Ty::Float(_)
@@ -75,12 +66,7 @@ fn search(
 }
 
 /// The type that `chosen` is for `argument`, which stands for the type parameter before the dot.
-fn chosen_of(
-    implementations: &[Implementation],
-    chosen: &Associated,
-    argument: &Ty,
-    depth: usize,
-) -> Lowered<Ty> {
+fn chosen_of(choices: &[Choice], chosen: &Associated, argument: &Ty, depth: usize) -> Lowered<Ty> {
     if let Ty::Parameter(name) = argument {
         let mut renamed = chosen.clone();
         renamed.of.clone_from(name);
@@ -91,21 +77,18 @@ fn chosen_of(
     let depth = depth
         .checked_sub(1)
         .ok_or(Problem::NotYet(Feature::AssociatedType))?;
-    let of_trait = implementations.iter().filter(|other| other.of == of);
-    for implementation in of_trait {
-        let mut found = vec![None; implementation.type_parameters.len()];
-        let names = &implementation.type_parameters;
-        if !unify(&implementation.target, argument, names, &mut found) {
+    let of_trait = choices.iter().filter(|other| other.of == of);
+    for choice in of_trait {
+        let mut found = vec![None; choice.type_parameters.len()];
+        let names = &choice.type_parameters;
+        if !unify(&choice.target, argument, names, &mut found) {
             continue;
         }
         let arguments: Option<Vec<Ty>> = found.into_iter().collect();
         let arguments = arguments.ok_or(Problem::Broken("a type parameter that is not fixed"))?;
-        let wanted = implementation
-            .types
-            .iter()
-            .find(|ty| ty.name == chosen.name);
+        let wanted = choice.types.iter().find(|ty| ty.name == chosen.name);
         let wanted = wanted.ok_or(Problem::Broken("an implementation without a chosen type"))?;
-        return search(implementations, &wanted.ty, (names, &arguments), depth);
+        return search(choices, &wanted.ty, (names, &arguments), depth);
     }
     Err(Problem::NotYet(Feature::AssociatedType))
 }

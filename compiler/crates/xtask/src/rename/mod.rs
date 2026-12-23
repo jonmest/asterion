@@ -118,7 +118,11 @@ fn moved(request: &Request, old: &str) -> String {
     let mut moved = old.to_owned();
     for line in request.table.lines() {
         let module = line.split('.').next().unwrap_or_default();
-        let is_wanted = request.only.is_empty() || request.only.contains(module);
+        // One line for all types of whole numbers.
+        let is_whole = |only: &String| module == "std/INT" && only.ends_with("/i32");
+        let is_wanted = request.only.is_empty()
+            || request.only.contains(module)
+            || request.only.iter().any(is_whole);
         if module.starts_with("std/") && is_wanted && !known.contains(line) {
             moved.push_str(line);
             moved.push('\n');

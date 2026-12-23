@@ -26,17 +26,25 @@ pub(crate) struct Renaming<'data> {
 /// The files of the old library that names led to, which are read once for all programs.
 #[derive(Debug, Default)]
 pub(crate) struct Trees {
-    files: RefCell<BTreeMap<String, SyntaxNode>>,
+    files: RefCell<BTreeMap<Read, SyntaxNode>>,
+}
+
+/// A file that was read. Two tests can each have a small library of their own, with the same paths.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Read {
+    path: String,
+    text: String,
 }
 
 impl Trees {
-    fn of(&self, file: &SourceFile) -> SyntaxNode {
+    pub(super) fn of(&self, file: &SourceFile) -> SyntaxNode {
         let mut files = self.files.borrow_mut();
         let read = || asterion_syntax::parse(file.text()).syntax();
-        files
-            .entry(file.path().to_owned())
-            .or_insert_with(read)
-            .clone()
+        let key = Read {
+            path: file.path().to_owned(),
+            text: file.text().to_owned(),
+        };
+        files.entry(key).or_insert_with(read).clone()
     }
 }
 

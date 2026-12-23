@@ -6,6 +6,7 @@ use asterion_resolve::{Expr, Item, Literal, ParamId, Primitive};
 use asterion_span::{ItemId, NodeId};
 
 use crate::checker::Checker;
+use crate::code::methods::found;
 use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
@@ -22,8 +23,8 @@ impl Checker<'_, '_> {
             && to.is_number()
         {
             let call = format!("to_{}", to.name());
-            let exists = self.has_conversion(*from, &call);
-            return exists
+            // A person decides whether a number that does not fit is a mistake.
+            return found::always_fits(*from, *to)
                 .then(|| follow(format!("write `.{call}()` after it"), format!(".{call}()")))?;
         }
         if self.unifier.is(want, Primitive::String) {
@@ -109,17 +110,6 @@ impl Checker<'_, '_> {
             ));
         }
         None
-    }
-
-    /// Whether the module of a type of numbers has this function.
-    fn has_conversion(&self, from: Primitive, name: &str) -> bool {
-        let program = self.context.program();
-        let module = from.module().and_then(|path| program.modules.find(path));
-        let symbol = program.symbols.find(name);
-        module.zip(symbol).is_some_and(|(module, name)| {
-            let given = program.given(module, name);
-            given.is_some_and(|given| given.is_for(self.item.file, program.modules))
-        })
     }
 
     /// `"a"` for the character `'a'`.

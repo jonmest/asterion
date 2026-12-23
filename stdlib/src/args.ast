@@ -2,8 +2,8 @@
 
 import std/clock with Duration, Time
 import std/console with Console, StandardError
+import std/core/decimal with Decimal
 import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
 import std/env with Env
 import std/map with Map
 import std/uuid with Uuid
@@ -214,7 +214,7 @@ impl Arguments for u64 { fn reader() -> Reader[Self] { value(u64.parse) } }
 impl Arguments for usize { fn reader() -> Reader[Self] { value(usize.parse) } }
 impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
 impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
-impl Arguments for Decimal { fn reader() -> Reader[Self] { value(decimal.parse) } }
+impl Arguments for Decimal { fn reader() -> Reader[Self] { value(Decimal.parse) } }
 
 /// A time in ISO 8601, as `Time.parse` reads it.
 impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }

@@ -93,7 +93,7 @@ fn float(word: local String) -> f64 does Fail[Reply] {
 fn ok() -> Reply { Data("OK".to_bytes()) }
 
 fn counted(number: usize) -> Reply {
-  Count(number.to_u64().try_to_i64().unwrap_or(0))
+  Count(number.to_i64())
 }
 
 fn yes(value: Bool) -> Reply { Count(if value { 1 } else { 0 }) }
@@ -240,7 +240,7 @@ fn add(key: String, by: i64) -> Reply does Stock, Fail[Reply] {
     Some(digits) => whole(String.from_bytes(digits).unwrap_or(""))?
     None => 0
   }
-  let sum = before.checked_add(by).ok_or(Refused {
+  let sum = before.try_add(by).ok_or(Refused {
     code: "ERR",
     message: "increment or decrement would overflow",
   })?
@@ -294,12 +294,12 @@ fn line(key: String) -> Array[Array[u8]] does Stock, Fail[Reply] {
 /// The part of `count` items from one position to another, which count from the end if they are
 /// negative.
 fn part[T](items: Array[T], from: i64, to: i64) -> Array[T] {
-  let count = items.len().to_u64().try_to_i64().unwrap_or(0)
+  let count = items.len().to_i64()
   let place = fn(position: i64) if position < 0 { position + count } else { position }
   let start = place(from).max(0)
   let end = (place(to) + 1).min(count)
   if start >= end { return [] }
-  items.slice(start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
+  items.slice(start.to_usize(), end.to_usize())
 }
 
 fn lists(
@@ -470,7 +470,7 @@ fn with_scores(pairs: Array[(String, f64)]) -> Reply {
 
 fn number_text(number: f64) -> Reply {
   match number.try_to_i64() {
-    Some(whole) if whole.round_to_f64() == number => text("${whole}")
+    Some(whole) if whole.to_f64() == number => text("${whole}")
     _ => text("${number}")
   }
 }

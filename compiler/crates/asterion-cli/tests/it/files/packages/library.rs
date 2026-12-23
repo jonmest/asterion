@@ -56,7 +56,7 @@ fn a_mistake_in_the_standard_library_is_found_where_it_is() {
         "{}",
         user.errors
     );
-    let other = commands::asterion(&["check"], &folder.join("i32.ast"));
+    let other = commands::asterion(&["check"], &folder.join("char.ast"));
     assert_eq!(other.errors, "no problems in 1 file\n");
 }
 

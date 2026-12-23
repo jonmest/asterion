@@ -1,4 +1,4 @@
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/json with Decode, Encode
 import std/map with Map
 import std/set with Set
@@ -57,7 +57,7 @@ test "text, truth, and nothing" {
   assert(character == Err("expected a string with one character, found a string"))
 
   let decimal: Result[Decimal, String] = back("\"12.50\"")
-  assert(decimal == Ok(Decimal.from(25) * half()) && text(half()) == "\"0.5\"")
+  assert(decimal == Ok(Decimal.new(25) * half()) && text(half()) == "\"0.5\"")
 }
 
 test "collections" {

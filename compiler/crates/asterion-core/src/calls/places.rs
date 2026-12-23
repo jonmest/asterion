@@ -21,7 +21,39 @@ pub struct Places {
     start: Option<u32>,
     /// The line of each expression, which function in the body it is in, and whether a panic lists
     /// it.
-    lines: UnorderedMap<ExprId, (u32, Within, Listed)>,
+    lines: UnorderedMap<ExprId, Line>,
+    /// The code of others that came to the place of a call in this body.
+    others: Vec<Other>,
+}
+
+/// Where an expression is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Line {
+    /// Counted from 1.
+    number: u32,
+    within: Within,
+    listed: Listed,
+    /// The position in `others`, for code that came to the place of a call, or that a closure had
+    /// which did.
+    other: Option<usize>,
+}
+
+/// A function whose code came to the place of a call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Other {
+    /// Its name and its file, if they are not those of the body.
+    named: Option<(String, String)>,
+    /// The call. `None` for code of a closure in it, which is still a function of its own.
+    call: Option<Line>,
+}
+
+/// An expression that came to the place of a call.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Moved {
+    pub(crate) id: ExprId,
+    pub(crate) listed: Listed,
+    /// Whether it is in a closure, and so not in the place itself.
+    pub(crate) is_later: bool,
 }
 
 /// Which function in a body some code belongs to.
@@ -53,6 +85,17 @@ pub struct Place {
     pub file: String,
     /// The line, counted from 1.
     pub line: u32,
+    /// The call that this code is in the place of, if there is one (TYP-84).
+    pub inside: Option<Box<Inside>>,
+}
+
+/// A call that other code is in the place of.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Inside {
+    /// Where it is.
+    pub place: Place,
+    /// Whether a panic can list it.
+    pub listed: Listed,
 }
 
 /// A place in the code that notes when the program comes to it.
@@ -88,12 +131,14 @@ impl Places {
             let line = line_of(id).or(around);
             let expression = &body.expressions[id];
             if let Some(line) = line {
-                let listed = if can_panic(expression) {
-                    Listed::Yes
-                } else {
-                    Listed::No
+                let listed = listed(expression);
+                let line = Line {
+                    number: line,
+                    within,
+                    listed,
+                    other: None,
                 };
-                lines.insert(id, (line, within, listed));
+                lines.insert(id, line);
             }
             let inside = inside(expression).into_iter();
             // `load(id).map_err(Broke)?` fails in a clause that the program does not have.
@@ -110,7 +155,70 @@ impl Places {
             file,
             start,
             lines,
+            others: Vec::new(),
         }
+    }
+
+    /// Notes that an expression is code of another function, where it was `was` in `from`, and that
+    /// this code is in the place of `call`. Code of the standard library is at the line of the call.
+    pub(crate) fn put(&mut self, moved: Moved, call: ExprId, from: (&Self, ExprId)) {
+        let Some(call) = self.lines.get(&call).copied() else {
+            return;
+        };
+        let (from, was) = from;
+        let Some(line) = from.lines.get(&was) else {
+            self.at_call(moved, call);
+            return;
+        };
+        let other = Some(self.other(Other {
+            named: Some((from.name.clone(), from.file.clone())),
+            call: (!moved.is_later).then_some(call),
+        }));
+        self.lines.insert(moved.id, Line { other, ..*line });
+    }
+
+    /// Notes that an expression is code of a closure that is in the place of `call` now.
+    pub(crate) fn put_inside(&mut self, moved: Moved, call: ExprId) {
+        let Some(call) = self.lines.get(&call).copied() else {
+            return;
+        };
+        let Some(line) = self.lines.get(&moved.id).copied() else {
+            self.at_call(moved, call);
+            return;
+        };
+        let named = line.other.and_then(|other| self.others.get(other));
+        let named = named.and_then(|other| other.named.clone());
+        let other = Some(self.other(Other {
+            named,
+            call: Some(call),
+        }));
+        self.lines.insert(moved.id, Line { other, ..line });
+    }
+
+    /// Code without a place of its own, as that of the standard library, is at the call.
+    fn at_call(&mut self, moved: Moved, call: Line) {
+        let listed = match moved.listed {
+            Listed::Yes => call.listed,
+            Listed::No => Listed::No,
+        };
+        if !moved.is_later {
+            self.lines.insert(moved.id, Line { listed, ..call });
+        }
+    }
+
+    /// Notes that an expression is where another one is.
+    pub(crate) fn same(&mut self, id: ExprId, other: ExprId) {
+        if let Some(line) = self.lines.get(&other).copied() {
+            self.lines.insert(id, line);
+        }
+    }
+
+    fn other(&mut self, other: Other) -> usize {
+        // The code of one function comes with one expression after the other.
+        if self.others.last() != Some(&other) {
+            self.others.push(other);
+        }
+        self.others.len() - 1
     }
 
     /// The place of an expression, if it can panic and is code of the program.
@@ -127,30 +235,44 @@ impl Places {
             function: self.name.clone(),
             file: self.file.clone(),
             line: self.start?,
+            inside: None,
         })
     }
 
     /// The place of any expression that is code of the program, and whether a panic can list it.
     #[must_use]
     pub fn of_code(&self, id: ExprId) -> Option<(Place, Listed)> {
-        let (line, within, listed) = *self.lines.get(&id)?;
-        let function = match within {
-            Within::Itself => self.name.clone(),
-            Within::Closure => format!("a function in {}", self.name),
-            Within::Clause => format!("a handler in {}", self.name),
-        };
-        let place = Place {
-            function,
-            file: self.file.clone(),
-            line,
-        };
-        Some((place, listed))
+        let line = self.lines.get(&id)?;
+        Some((self.place(line), line.listed))
+    }
+
+    fn place(&self, line: &Line) -> Place {
+        let other = line.other.and_then(|other| self.others.get(other));
+        let own = (&self.name, &self.file);
+        let named = other.and_then(|other| other.named.as_ref());
+        let (name, file) = named.map_or(own, |(name, file)| (name, file));
+        let call = other.and_then(|other| other.call.as_ref());
+        Place {
+            function: match line.within {
+                Within::Itself => name.clone(),
+                Within::Closure => format!("a function in {name}"),
+                Within::Clause => format!("a handler in {name}"),
+            },
+            file: file.clone(),
+            line: line.number,
+            inside: call.map(|call| {
+                Box::new(Inside {
+                    place: self.place(call),
+                    listed: call.listed,
+                })
+            }),
+        }
     }
 }
 
-/// Whether an expression calls something, or can panic itself.
-fn can_panic(expression: &Expr) -> bool {
-    matches!(
+/// Whether a panic can list an expression: it calls something, or can panic itself.
+pub(crate) fn listed(expression: &Expr) -> Listed {
+    let is_listed = matches!(
         expression,
         Expr::Call { .. }
             | Expr::Apply { .. }
@@ -159,7 +281,8 @@ fn can_panic(expression: &Expr) -> bool {
             | Expr::Join(_)
             | Expr::Arithmetic { place: Some(_), .. }
             | Expr::Negate { place: Some(_), .. }
-    )
+    );
+    if is_listed { Listed::Yes } else { Listed::No }
 }
 
 /// The expressions directly inside of one, and the function that they belong to if it is another

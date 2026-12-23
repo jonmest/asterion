@@ -29,7 +29,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
       resume(Err(NoTitle))
     } else {
       titles = titles.push(title)
-      resume(Ok(titles.len().try_to_i32().unwrap_or(0)))
+      resume(Ok(titles.len().to_i32()))
     }
 
     Notes.rename(id, title) => match id.try_to_usize() {

@@ -1,0 +1,55 @@
+import std/core/decimal with Decimal
+
+/// A trait of this module, with functions beside it.
+pub trait Shape { fn area(self) -> f64 }
+
+pub fn doubled[S: Shape](shape: S, times: i32 = 2) -> f64 {
+  shape.area() * times.to_f64()
+}
+
+type Square = { side: f64 }
+
+impl Shape for Square { fn area(self) -> f64 { self.side * self.side } }
+
+test "every type with the trait has the function" {
+  assert([1, 2, 3].sum() == 6 && [1, 2, 3].to_list().sum() == 6 && (1..4).sum() == 6)
+  assert(Set.from_array([3, 1, 3]).sum() == 4)
+  assert(Square { side: 3.0 }.doubled() == 18.0)
+}
+
+test "a default value can be given" {
+  assert(Square { side: 3.0 }.doubled(times: 3) == 27.0)
+  assert(2.345.round(places: 2) == 2.35 && 2.5.round() == 3.0)
+}
+
+test "it is called on the type too, and is a value" {
+  assert(Square.doubled(Square { side: 1.0 }) == 2.0 && f64.round(1.5) == 2.0)
+  assert([[1, 2], [3]].map(fn(items) items.sum()) == [3, 3])
+}
+
+fn total[I: Iter[Item = Decimal]](prices: I) -> Decimal {
+  prices.sum()
+}
+
+test "a bound of a type parameter is enough" {
+  assert(total([decimal"0.1", decimal"0.2"]) == decimal"0.3")
+}
+
+/// A type whose own module has a function of the same name.
+type Pile = { all: Array[i32] }
+
+impl Iter for Pile {
+  type Item = i32
+  type State = usize
+  fn start(local self) -> usize { 0 }
+  fn next(local self, state: usize) -> Option[(i32, usize)] {
+    self.all.get(state).map(fn(item) (item, state + 1))
+  }
+}
+
+fn sum(pile: Pile) -> String { "${pile.all.len()} numbers" }
+
+test "a function of the type itself comes first" {
+  assert(Pile { all: [1, 2] }.sum() == "2 numbers")
+  assert(Pile { all: [1, 2] }.product() == 2)
+}

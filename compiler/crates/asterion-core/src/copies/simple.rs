@@ -4,7 +4,7 @@
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::built_in::Comparison;
-use crate::copies::body;
+use crate::copies::{body, steps};
 use crate::pattern::Pattern;
 use crate::traits::Implementation;
 use crate::tree::{Arm, Body, Expr, ExprId, Function, Literal};
@@ -128,15 +128,7 @@ impl Simple {
 
 /// The one expression that a body is, if its operands are the parameters in their order.
 fn only(body: &Body) -> Option<Expr> {
-    let mut value = body.value;
-    while let Expr::Block {
-        steps,
-        value: inner,
-    } = &body.expressions[value]
-        && steps.is_empty()
-    {
-        value = *inner;
-    }
+    let value = steps::without_blocks(body, body.value);
     let found = &body.expressions[value];
     let operands =
         if let Expr::Arithmetic { left, right, .. } | Expr::Compare { left, right, .. } = found {

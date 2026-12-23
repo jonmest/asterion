@@ -409,12 +409,12 @@ test "min_by and max_by on arrays keep the first equal element" {
 
 test "sum on arrays adds all elements and gives `None` for none" {
   let empty: Array[i32] = []
-  assert(empty.sum() == None)
-  assert([7].sum() == Some(7))
-  assert([1, 2, 3, 4].sum() == Some(10))
-  assert([-1, -2, 3].sum() == Some(0))
+  assert(empty.sum() == 0)
+  assert([7].sum() == 7)
+  assert([1, 2, 3, 4].sum() == 10)
+  assert([-1, -2, 3].sum() == 0)
   let floats = [1.5, 2.5]
-  assert(floats.sum() == Some(4.0))
+  assert(floats.sum() == 4.0)
 }
 
 test "join on arrays puts the separator between text elements" {

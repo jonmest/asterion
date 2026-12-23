@@ -70,7 +70,7 @@ pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http,
         Ok(stream) => "${stream.status()}"
         Err(_) => ""
       }
-      let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
+      let seconds = (Clock.elapsed_nanos() - start).to_f64() / 1000000000.0
       let labels = ["${request.method}", server_of(request), status]
       durations.observe(seconds, labels:)
       resume(answer)

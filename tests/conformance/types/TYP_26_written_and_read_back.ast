@@ -2,8 +2,8 @@
 //! list, in an `Option`, and as a key.
 
 import std/clock with Duration, Time
+import std/core/decimal with Decimal
 import std/date as dates with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
 import std/http/url with Url
 import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
@@ -150,7 +150,7 @@ test "opaque types" {
 test "an opaque type around an Option" {
   comes_back_with_null(Note(None))
   comes_back_with_null(Note(Some("tea")))
-  same(Card { note: Note(None), price: Decimal.from(3) })
+  same(Card { note: Note(None), price: Decimal.new(3) })
 }
 
 fn comes_back_with_null(value: Note) -> Unit {

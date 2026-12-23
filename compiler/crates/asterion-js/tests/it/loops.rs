@@ -491,6 +491,7 @@ fn program(source: Source) -> Program {
         },
         tests: vec![test],
         declared: Declared {
+            choices: Vec::new(),
             functions: Vec::new(),
             types: declared_types(&names),
             effects: Vec::new(),

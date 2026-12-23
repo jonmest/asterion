@@ -111,7 +111,7 @@ pub fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time doe
   match offset {
     Some(seconds) => {
       let at = date.as_utc(shown)
-      let millis = at.unix_millis().checked_add(-seconds * 1000)
+      let millis = at.unix_millis().try_add(-seconds * 1000)
       clock.from_unix_millis(millis.ok_or(DateError.OutOfRange { text })?)
     }
     None => zone.time(shown)
@@ -236,7 +236,7 @@ fn part_text(part: local DatePart, number: i64) -> String {
     Year | WeekYear => year_text(number)
     Offset => offset_text(number)
     _ => match names(part) {
-      Some((names, first)) => names[(number - first).try_to_usize().unwrap_or(0)]
+      Some((names, first)) => names[(number - first).to_usize()]
       None => "${number}".pad_start(digits(part).0, '0')
     }
   }
@@ -299,7 +299,7 @@ fn find(found: local Array[(DatePart, i64)], parts: local Array[DatePart]) -> Op
 
 fn needed(found: local Array[(DatePart, i64)], parts: local Array[DatePart]) -> i32 {
   let number = find(found, parts).expect("a pattern that reads needs a year, a month, and a day")
-  number.try_to_i32().unwrap_or(0)
+  number.to_i32()
 }
 
 fn hours(found: local Array[(DatePart, i64)]) -> i64 {

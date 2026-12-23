@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/env with Env, EnvError
 import std/json with Json
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
@@ -84,7 +84,7 @@ fn values() -> Unit does Database, Console, Fail[DatabaseError] {
     flag: true,
     name: "it's \"q\" \\ å",
     missing: None,
-    price: Decimal.from(-1234),
+    price: Decimal.new(-1234),
     at: clock.from_unix_millis(-62135596800001),
     id: match uuid.parse("0192F3C1-7c4e-7b0a-9d53-0c6a2b1e4f88") {
       Ok(id) => id

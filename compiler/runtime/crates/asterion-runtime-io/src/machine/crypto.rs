@@ -9,11 +9,11 @@ mod sealing;
 mod secrets;
 mod signatures;
 
+pub use digests::{add, digest, end, freed, hmac, start};
+pub use passwords::{Place, Work, derive, place, work};
 #[cfg(all(test, feature = "tls"))]
 pub(crate) use public::given;
 pub use public::public_key;
-pub use digests::{add, digest, end, freed, hmac, start};
-pub use passwords::{Place, Work, derive, place, work};
 pub use sealing::{hkdf, open, seal};
 pub use secrets::{hide, same, secret_option};
 pub use signatures::{sign, verify};

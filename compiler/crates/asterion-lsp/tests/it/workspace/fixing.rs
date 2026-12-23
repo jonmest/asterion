@@ -429,7 +429,7 @@ fn an_import_has_a_short_name_in_the_menu() {
     // The person has to choose between two, so neither is the one that an editor makes at once.
     assert_eq!(offered(&world)[0]["isPreferred"], false);
     let world = World::file("pub fn f(a: ^Decimal) -> Unit { let _ = a }\n");
-    assert_eq!(titles(&world), ["Import `Decimal` from `std/decimal`"]);
+    assert_eq!(titles(&world), ["Import `Decimal` from `std/core/decimal`"]);
     assert_eq!(offered(&world)[0]["isPreferred"], true);
     let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
     assert_eq!(

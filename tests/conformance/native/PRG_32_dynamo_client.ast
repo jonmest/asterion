@@ -247,7 +247,7 @@ test "what a batch did not do is sent again, and the items come in the order of 
   let mut keys: Array[i32] = []
 
   while keys.len() < 30 {
-    keys = keys.push(keys.len().try_to_i32().unwrap_or(0))
+    keys = keys.push(keys.len().to_i32())
   }
 
   let (answer, asked) = against([Says(200, left), Says(200, "{}"), Says(200, "{}")]) {
