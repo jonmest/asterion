@@ -70,7 +70,7 @@ fn book(id: u32) -> Book does Http, Async, Fail[HttpError] {
 }
 ```
 
-The failure says whether it helps. A server that did not take the request, as with the status 503, is asked again, and so is one that did not answer. After a `post` without an answer nobody knows whether the server did it, so it is not sent a second time, unless the request has the header `idempotency-key`, by which the server knows it again. A 404 stays a 404. The pauses begin with a tenth of a second, double, and differ by chance, so that a thousand programs do not come back at the same moment. If the server says with `retry-after` how long it wants to be left alone, that is done.
+The failure says whether it helps. A server that did not take the request, as with the status 429, is asked again, and so is one that did not answer. After a `post` without an answer, or with the status 503, nobody knows whether the server did it, so it is not sent a second time, unless the request has the header `idempotency-key`, by which the server knows it again. A 404 stays a 404. The pauses begin with a tenth of a second, double, and differ by chance, so that a thousand programs do not come back at the same moment. If the server says with `retry-after` how long it wants to be left alone, that is done.
 
 It is the same for a database: a transaction that got in the way of another one is done again, and one whose end nobody knows is not. If doing it twice does no more than doing it once, because a key in the table takes care of that, say so:
 

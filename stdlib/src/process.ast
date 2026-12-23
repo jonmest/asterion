@@ -128,10 +128,18 @@ impl Display for Exit {
   }
 }
 
-/// The text names the program, and never its arguments or variables, which may be secret.
-/// Only who wrote the program that ran knows whether it can run twice.
-impl CanRetry for ProcessError {}
+/// Only who wrote the program that ran knows whether it can run twice. What this program finds on its
+/// machine, and how long something takes, is temporary.
+impl CanRetry for ProcessError {
+  fn is_temporary(self) -> Bool {
+    match self.problem {
+      NotFound | NotAllowed | NoFolder(_) | TookTooLong(_) | Other(_) => true
+      Failed { .. } | TooMuchOutput(_) | InputEnded | NotText => false
+    }
+  }
+}
 
+/// The text names the program, and never its arguments or variables, which may be secret.
 impl Display for ProcessError {
   fn display(self) -> String {
     let program = self.program

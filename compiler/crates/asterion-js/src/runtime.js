@@ -3715,15 +3715,22 @@ const $ = (() => {
     const lower = name.toLowerCase();
     return !forEverybody.has(lower) && !leftOut.has(lower);
   };
-  // `fetch` that follows an answer to another address. It gives headers such as `x-api-key` to every
-  // address, so with one of them each step is a request of its own.
-  const fetchOn = async (target, options) => {
-    if (options.redirect !== "follow" || !options.headers.some(isOwn)) {
-      return globalThis.fetch(target, options);
+  // `fetch` that follows an answer to another address, and notes in `about` that it did. It gives headers
+  // such as `x-api-key` to every address, so with one of them each step is a request of its own. So it is
+  // for a request that must not be sent twice, to know at which step it failed. In a browser that would
+  // not work, because a page there does not see where an answer points to.
+  const fetchOn = async (target, options, about) => {
+    const isPage = globalThis.location !== undefined;
+    const isStepwise = options.headers.some(isOwn) || (!about.repeatable && !isPage);
+    if (options.redirect !== "follow" || !isStepwise) {
+      const response = await globalThis.fetch(target, options);
+      about.isElsewhere = response.redirected;
+      return response;
     }
     let url = new globalThis.URL(target);
     let next = { ...options, redirect: "manual" };
     for (let count = 0; count <= 20; count += 1) {
+      about.isElsewhere = count > 0;
       const response = await globalThis.fetch(url.href, next);
       const place = response.headers.get("location");
       if (![301, 302, 303, 307, 308].includes(response.status) || place === null) return response;
@@ -3747,10 +3754,17 @@ const $ = (() => {
     }
     throw new TypeError("redirect count exceeded");
   };
+  // The same as `after_answer` in `redirects.rs`: a server that pointed elsewhere may have done what was
+  // asked, so for a request that must not be sent twice, what comes after never says the opposite.
+  const isAfterAnswer = (about) => about.isElsewhere && !about.repeatable;
+  const elsewhere = (what) => ({
+    tag: "NoAnswer",
+    _0: `no answer came from the address that the server pointed to (${what})`,
+  });
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
-    const about = { url, repeatable: isRepeatable(request) };
+    const about = { url, repeatable: isRepeatable(request), isElsewhere: false };
     const target = httpUrl(url);
     if (target === null) return httpError(about, { tag: "BadUrl" });
     if (typeof globalThis.fetch !== "function") {
@@ -3782,9 +3796,15 @@ const $ = (() => {
     }
     let response;
     try {
-      response = yield new PromiseWait(fetchOn(target, options), () => controller.abort());
+      response = yield new PromiseWait(fetchOn(target, options, about), () => controller.abort());
     } catch (error) {
-      return httpError(about, httpProblem(error));
+      const problem = httpProblem(error);
+      const isUnsent = problem.tag === "Refused" || problem.tag === "NameNotFound";
+      return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
+    }
+    if (isAfterAnswer(about) && [408, 425, 429, 503].includes(response.status)) {
+      controller.abort();
+      return httpError(about, elsewhere(`status ${response.status}`));
     }
     return answerStream(response, controller, about);
   });

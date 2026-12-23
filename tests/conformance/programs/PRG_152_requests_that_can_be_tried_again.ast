@@ -30,7 +30,7 @@ test "a request that the server did not take" {
     answered(408),
     answered(425),
     answered(429),
-    answered(503),
+    answered(503, headers: [Header { name: "retry-after", value: "1" }]),
   ]
   let failures = problems.map(fn(problem) http_error(problem, false))
   assert(says(failures) == ["again", "again", "again", "again", "again", "again"])
@@ -42,13 +42,14 @@ test "a request that the server may have taken" {
     Closed("no"),
     NoAnswer("no"),
     answered(502),
+    answered(503),
     answered(504),
   ]
 
   let once = problems.map(fn(problem) http_error(problem, false))
   let twice = problems.map(fn(problem) http_error(problem, true))
-  assert(says(once) == ["later", "later", "later", "later", "later"])
-  assert(says(twice) == ["again", "again", "again", "again", "again"])
+  assert(says(once) == ["later", "later", "later", "later", "later", "later"])
+  assert(says(twice) == ["again", "again", "again", "again", "again", "again"])
 }
 
 test "an answer that says no" {

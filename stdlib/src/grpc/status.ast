@@ -120,6 +120,10 @@ pub type Status = {
   details: Array[Any],
   /// More that the server sent at the end, as names and values.
   trailers: Array[Header],
+
+  /// Whether making the call again does no more than making it once, because no server began it: there
+  /// was no connection, or the server refused the call before that.
+  repeatable: Bool,
 } deriving (Eq, Debug)
 
 /// Such as `there is no order 7 (NOT_FOUND)`.
@@ -135,7 +139,7 @@ impl Display for Status {
 
 /// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
 pub fn status(code: Code, message: String) -> Status {
-  Status { code, message, details: [], trailers: [] }
+  Status { code, message, details: [], trailers: [], repeatable: false }
 }
 
 /// The status with one more detail for programs, such as a `RetryInfo` or a `BadRequest` of
@@ -152,16 +156,21 @@ pub fn detail[T: Message](status: Status) -> Option[T] {
   })
 }
 
-/// Another try helps where the server says so: it did not take the call, has no room now, or another
-/// call came in between. After `DeadlineExceeded` and `Unknown`, nobody knows whether it did something.
+/// Another try helps if no server began the call, or if the server asks for one, with `Aborted` or with
+/// a `RetryInfo`. `Unavailable` alone does not say it: a connection that breaks during a call gives the
+/// same code.
 impl CanRetry for Status {
   fn can_retry(self) -> Bool {
-    [Code.Unavailable, ResourceExhausted, Aborted].contains(self.code)
+    let is_away = self.code == Unavailable || self.code == ResourceExhausted
+    self.code == Aborted || is_away && (self.repeatable || self.retry_after() != None)
   }
 
   /// Also a login that does not work, and a method that the server gets with its next version.
   fn is_temporary(self) -> Bool {
-    let others: Array[Code] = [
+    let codes: Array[Code] = [
+      Unavailable,
+      ResourceExhausted,
+      Aborted,
       Unknown,
       DeadlineExceeded,
       Internal,
@@ -170,7 +179,8 @@ impl CanRetry for Status {
       Unauthenticated,
       Cancelled,
     ]
-    self.can_retry() || others.contains(self.code)
+
+    codes.contains(self.code)
   }
 
   /// The `RetryInfo` among the details.
@@ -198,6 +208,7 @@ pub fn received(number: u32, message: String, trailers: Array[Header]) -> Status
     message,
     details: read.map(fn(read) read.details).unwrap_or([]),
     trailers: trailers.filter(fn(header) !is_details(header)),
+    repeatable: false,
   }
 }
 

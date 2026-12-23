@@ -2,7 +2,7 @@
 /// server and in a client. In a page, `std/remote` gives values over
 /// time, which most pages need.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/clock with Duration
 import std/crypto
 import std/crypto/digest
@@ -47,6 +47,31 @@ pub type SocketError =
   /// The other side sent a message that is larger than the settings allow.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
+
+/// What was sent through a web socket before it broke may have been done, so another try is safe only if
+/// it did not open.
+impl CanRetry for SocketError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Broke(error) => { error with repeatable: false }.can_retry()
+      Wrong(_) | TooLarge { .. } => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      Broke(error) => error.is_temporary()
+      Wrong(_) | TooLarge { .. } => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      Broke(error) => error.retry_after()
+      Wrong(_) | TooLarge { .. } => None
+    }
+  }
+}
 
 impl Display for SocketError {
   fn display(self) -> String {

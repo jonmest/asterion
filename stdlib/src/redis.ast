@@ -34,6 +34,7 @@ impl CanRetry for RedisError {
   fn can_retry(self) -> Bool {
     match self {
       NotConnected(_) => true
+
       Rejected { code, .. } => [
         "LOADING",
         "BUSY",
@@ -41,7 +42,9 @@ impl CanRetry for RedisError {
         "CLUSTERDOWN",
         "MASTERDOWN",
         "READONLY",
+        "NOREPLICAS",
       ].contains(code)
+
       ConnectionLost(_) | TimedOut(_) | Unreadable(_) => false
     }
   }

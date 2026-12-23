@@ -48,7 +48,10 @@ impl Display for Problem {
 /// a setting.
 pub type SettingsError = { problems: Array[Problem] } deriving (Eq, Debug)
 
-impl CanRetry for SettingsError {}
+/// The program was not set up right, which has nothing to do with what it works on.
+impl CanRetry for SettingsError {
+  fn is_temporary(self) -> Bool { true }
+}
 
 impl Display for SettingsError {
   fn display(self) -> String {

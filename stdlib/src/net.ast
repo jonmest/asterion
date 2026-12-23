@@ -71,7 +71,9 @@ impl CanRetry for NetError {
   fn can_retry(self) -> Bool {
     self.problem == Refused || self.problem == InUse
   }
-  fn is_temporary(self) -> Bool { self.problem != BadAddress }
+
+  /// Also a name that was not found: the service that knows the names can be away.
+  fn is_temporary(self) -> Bool { true }
 }
 
 impl Display for NetError {

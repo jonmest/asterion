@@ -1029,7 +1029,7 @@ fn sleep_about(duration: Duration) -> Unit does Async
 ```ml
 /// What `send` raises when the channel is closed.
 pub type Closed = | Closed deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
 /// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
@@ -4396,7 +4396,7 @@ fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileE
 /// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
 /// program ends.
 ///
-/// Also known as `filelock`, `mutex`.
+/// Also known as `filelock`, `flock`.
 fn locked[T, E](
   path: String,
   body: fn() -> T does (Files, E),
@@ -5833,6 +5833,10 @@ pub type Status = {
   details: Array[Any],
   /// More that the server sent at the end, as names and values.
   trailers: Array[Header],
+
+  /// Whether making the call again does no more than making it once, because no server began it: there
+  /// was no connection, or the server refused the call before that.
+  repeatable: Bool,
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 ```
@@ -6853,7 +6857,7 @@ pub type EventError =
   /// The body ended in the middle of a line, so the server did not end the stream there.
   | Cut
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -7150,7 +7154,7 @@ pub type SocketError =
   /// The other side sent a message that is larger than the settings allow.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml

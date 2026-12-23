@@ -1907,9 +1907,9 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   - **`can_retry`:** Doing it again is safe and can help. Either nothing was done, as without a connection, or doing it twice does no more than doing it once. If nobody knows whether it was done, as after a connection that was lost while a transaction was kept, it SHALL be `false`.
-  - **`is_temporary`:** The same thing can work later, because it failed for a reason that is not in what was asked: a service is away, a password was changed, a table is not there yet, a disk is full. It may have been done already. Everything with a `can_retry` is temporary.
+  - **`is_temporary`:** The same thing can work later, because it failed for a reason that is not in what was asked: a service is away, a password was changed, a table is not there yet, a disk is full, the program was not set up right. It may have been done already. Everything with a `can_retry` is temporary.
   - **`retry_after`:** How long the other side asks to be left alone.
-  - An `impl CanRetry for OrderError {}` without a function says that trying again does not help. `String`, `Never`, `ParseError`, and `DecodeError` have one like that.
+  - An `impl CanRetry for OrderError {}` without a function says that trying again does not help. `String`, `Never`, `Closed`, `ParseError`, and `DecodeError` have one like that.
 - **[PRG-151]** **Trying again:** `async.retry` runs a block, and again if it fails and its failure says that this helps:
   ```ml
   fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
@@ -1933,23 +1933,29 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Failure | `can_retry` | Why | Also `is_temporary` |
   |---|---|---|---|
-  | `HttpError` | `Refused`, `NameNotFound`, `InUse`, and the status 408, 425, 429, 503 | The server did not get the request, or did not take it | 401, 403, and every status from 500 on |
-  | | `TimedOut`, `Closed`, `NoAnswer`, 502, 504, if the request is `repeatable` | Nobody knows whether it was done, but twice is the same as once | the same, if it is not |
+  | `HttpError` | `Refused`, `NameNotFound`, `InUse`, the status 408, 425, 429, and 503 with a `retry-after` | The server did not get the request, or did not take it | 401, 403, and every status from 500 on |
+  | | `TimedOut`, `Closed`, `NoAnswer`, 502, 503, 504, if the request is `repeatable` | Nobody knows whether it was done, but twice is the same as once | the same, if it is not |
+  | `EventError`, `SocketError` | `Broke`, as its `HttpError`; a socket is never `repeatable` | What went through a socket may have been done | `Broke`, as its `HttpError`, and `Cut` |
   | `DatabaseError` | `NotConnected`, `Conflict` | Nothing was kept | `ConnectionLost`, `TimedOut`: nobody knows; `Rejected`, unless it is about the values |
-  | `RedisError` | `NotConnected`, and what a server says that starts, changes its role, or runs a script | No command ran | `ConnectionLost`, `TimedOut`, a login, no memory, no disk |
+  | `RedisError` | `NotConnected`, and what a server says that starts, changes its role, has no copies, or runs a script | No command ran | `ConnectionLost`, `TimedOut`, a login, no memory, no disk |
   | `LockError` of `std/redis/locks` | `NotFree` | Nothing ran | `Lost` |
-  | `KafkaError` | `NotConnected`, `TimedOut` | A message can always come twice, so who reads it has to expect that | `NoTopic`, and `Rejected`, unless the message is too large or not valid |
-  | `Status` of `std/grpc` | `Unavailable`, `ResourceExhausted`, `Aborted` | The server says so. `retry_after` is the `RetryInfo` in its details | `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
+  | `KafkaError` | `NotConnected` | No message was sent | `TimedOut`: a message may have been kept; `NoTopic`, and `Rejected`, unless the message is too large or not valid |
+  | `Status` of `std/grpc` | `Aborted`; `Unavailable` and `ResourceExhausted`, if the status is `repeatable` or has a `RetryInfo`, which is its `retry_after` | No server began the call, or it asks for another try | the same two without that; `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
   | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
   | `AwsError` | `NoKeys` | Asking changes nothing | `NotSet` |
   | `DynamoError` | `Throttled`, `Conflict` | Nothing was done | `NoAnswer`, `NoTable`, and a login |
-  | `NetError` | `Refused`, `InUse` | There was no connection yet | all others but `BadAddress` |
-  | `CallProblem` | `Refused` with 408, 425, 429, or 503 | The service did not take the call | `Unreachable`, `Denied`, and a status from 500 on |
-  | `OAuthError` | `NoAnswer`, as its `HttpError` | | `NoAnswer`, as its `HttpError` |
+  | `NetError` | `Refused`, `InUse` | There was no connection yet | all others |
+  | `CallProblem` | `Refused` with 408, 425, or 429 | The service did not take the call | `Unreachable`, `Denied`, `OtherVersion`, and a status from 500 on |
+  | `OAuthError` | `NoAnswer`, as its `HttpError` | | `NoAnswer`, as its `HttpError`; `Refused` with `server_error`, `temporarily_unavailable`, or `invalid_client` |
+  | `ProcessError` | nothing | Only who wrote the program that ran knows | `NotFound`, `NotAllowed`, `NoFolder`, `TookTooLong`, `Other` |
+  | `EnvError`, `SettingsError` | nothing | It stays so until somebody changes it | always |
   | `FileError` | nothing | A moment later the disk is as full, and a part can be written already | `NoSpace`, `NotAllowed`, `Other` |
   | `TooMany` of `std/async/rate` | always | Nothing was done, and `retry_after` is known | |
 
   - `HttpError.repeatable` says whether sending the request again does no more than sending it once: its method is not `Post` or `Patch` (RFC 9110), or it has the header `idempotency-key`. `response.decode()` does not know the request, so its failures are not `repeatable`.
+  - A 503 alone does not say that nothing was done: a proxy also gives it when it loses the server that works on the request.
+  - A server that points to another address may have done what was asked, as with 303 after a `Post`. So if a request that is not `repeatable` was sent on, and the last server refuses the connection, is not found, or answers with 408, 425, 429, or 503, the failure is `NoAnswer`.
+  - `Status.repeatable` is true if no server began the call: there was no connection, the server ended the stream with `REFUSED_STREAM`, or a proxy answered with the status 429. A connection that broke during a call also gives `Unavailable`, and is not `repeatable`. Neither is a message that was larger than this side takes, because the server did its work before that.
   - The `retry_after` of an `HttpError` is the header `retry-after` of the answer, as whole seconds or as a date. A date counts from the header `date` of the same answer, so it does not matter whether the clocks of the two machines agree. Without that header, or if it cannot be read, it is `None`.
 - **[PRG-153]** **So many in a time:** `Rate` of `std/async/rate` limits how often something may happen for each key, such as the name in a sign-in or the address of a caller:
   ```ml
@@ -1995,6 +2001,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ) -> V does (Async, Clock, Fail[X], E)
   ```
   - A value for which `is_good` says no is made anew. `lives` of the cache counts as well.
+  - A task that waited for the value of another one, for which its own `is_good` says no, asks again. So there is never more than one `make` for a key at the same time, unless the key was removed.
   - `make` gets the value that was there, if `lives` is not over. It can give it back if whoever makes new ones is away, so that an old answer takes the place of none.
 - **[PRG-67]** **TOML and YAML:** `std/toml` reads and writes TOML 1.0, and `std/yaml` reads and writes YAML 1.2 as people use it. Each has the four functions of `std/json`:
   ```ml

@@ -218,9 +218,12 @@ impl CanRetry for OAuthError {
     }
   }
 
+  /// Also a provider that is busy, and the name or the secret of this program that it does not take.
   fn is_temporary(self) -> Bool {
     match self {
       NoAnswer(error) => error.is_temporary()
+      Refused(code, _) =>
+        ["server_error", "temporarily_unavailable", "invalid_client"].contains(code)
       _ => false
     }
   }

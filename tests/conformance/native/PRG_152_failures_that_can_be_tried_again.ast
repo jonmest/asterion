@@ -6,15 +6,19 @@ import std/aws with AwsError
 import std/clock with Duration
 import std/database with DatabaseError
 import std/dynamo with DynamoError
+import std/env with EnvError
 import std/files with FileError, FileProblem
 import std/grpc/details with RetryInfo
 import std/grpc/status with Code
 import std/http with Header, HttpError, HttpProblem, Response
+import std/http/events with EventError
+import std/http/socket with SocketError
 import std/json with DecodeError
 import std/kafka with KafkaError
 import std/net with NetError, NetProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
+import std/process with ProcessError, ProcessProblem
 import std/proto with Message
 import std/proto/known
 import std/redis with RedisError
@@ -61,13 +65,24 @@ test "Redis, and a lock in it" {
   let failures: Array[RedisError] = [
     NotConnected("no"),
     rejected("LOADING"),
+    rejected("NOREPLICAS"),
     ConnectionLost("no"),
     TimedOut("no"),
     rejected("OOM"),
     rejected("WRONGTYPE"),
     Unreadable("no"),
   ]
-  assert(says(failures) == ["again", "again", "later", "later", "later", "no", "no"])
+
+  assert(says(failures) == [
+    "again",
+    "again",
+    "again",
+    "later",
+    "later",
+    "later",
+    "no",
+    "no",
+  ])
 
   let locks: Array[LockError] = [NotFree("no"), Lost("no")]
   assert(says(locks) == ["again", "later"])
@@ -82,7 +97,8 @@ test "Kafka" {
     rejected("TOPIC_AUTHORIZATION_FAILED"),
     rejected("MESSAGE_TOO_LARGE"),
   ]
-  assert(says(failures) == ["again", "again", "later", "later", "no"])
+  // After `TimedOut`, the message may be there already.
+  assert(says(failures) == ["again", "later", "later", "later", "no"])
 }
 
 test "gRPC, and how long its server wants to be left alone" {
@@ -100,8 +116,8 @@ test "gRPC, and how long its server wants to be left alone" {
 
   let failures = codes.map(fn(code) code.status("no"))
   assert(says(failures) == [
-    "again",
-    "again",
+    "later",
+    "later",
     "again",
     "later",
     "later",
@@ -111,14 +127,17 @@ test "gRPC, and how long its server wants to be left alone" {
     "no",
   ])
 
+  // No server began the call, which only helps if the failure can pass.
+  let unsent = failures.map(fn(status) { status with repeatable: true })
+  assert(says(unsent).take(4) == ["again", "again", "again", "later"])
+
   let busy = Code.Unavailable.status("no")
   assert(busy.retry_after() == None)
 
   let delay = Some(known.duration(Duration.millis(1500)))
-  assert(
-    busy.with_detail({ RetryInfo.empty() with retry_delay: delay }).retry_after()
-      == Some(Duration.millis(1500)),
-  )
+  let asking = busy.with_detail({ RetryInfo.empty() with retry_delay: delay })
+  assert(asking.retry_after() == Some(Duration.millis(1500)))
+  assert(says([asking]) == ["again"])
 }
 
 test "storage" {
@@ -141,24 +160,70 @@ test "storage" {
 test "connections, calls, and logins" {
   let problems: Array[NetProblem] = [Refused, InUse, Closed, Other("no"), BadAddress]
   let connections = problems.map(fn(problem) NetError { address: "localhost:80", problem })
-  assert(says(connections) == ["again", "again", "later", "later", "no"])
+  assert(says(connections) == ["again", "again", "later", "later", "later"])
 
   let calls: Array[CallProblem] = [
+    Refused { status: 429, message: "no" },
     Refused { status: 503, message: "no" },
     Unreachable("no"),
     Denied("no"),
+    OtherVersion { caller: "1", service: "2" },
     Refused { status: 500, message: "no" },
     Refused { status: 400, message: "no" },
     Unreadable("no"),
   ]
-  assert(says(calls) == ["again", "later", "later", "later", "no", "no"])
+
+  assert(says(calls) == [
+    "again",
+    "later",
+    "later",
+    "later",
+    "later",
+    "later",
+    "no",
+    "no",
+  ])
 
   let headers = [Header { name: "retry-after", value: "7" }]
   let problem: HttpProblem = Unexpected(Response { status: 503, headers, body: [] })
   let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
-  let logins: Array[OAuthError] = [NoAnswer(busy), Cancelled, TooLate]
-  assert(says(logins) == ["again", "no", "no"])
+
+  let logins: Array[OAuthError] = [
+    NoAnswer(busy),
+    Refused("temporarily_unavailable", "no"),
+    Refused("invalid_grant", "no"),
+    Cancelled,
+    TooLate,
+  ]
+
+  assert(says(logins) == ["again", "later", "no", "no", "no"])
   assert(logins[0].retry_after() == Some(Duration.seconds(7)))
+}
+
+test "events and sockets that broke" {
+  let broke = fn(problem: HttpProblem) HttpError { url: "/news", problem, repeatable: true }
+  let events: Array[EventError] = [Broke(broke(Closed("no"))), Broke(broke(NotText)), Cut, Overlong]
+  assert(says(events) == ["again", "no", "later", "no"])
+
+  // What was sent before it broke can have been done.
+  let sockets: Array[SocketError] = [
+    Broke(broke(Refused("no"))),
+    Broke(broke(Closed("no"))),
+    Wrong("no"),
+  ]
+  assert(says(sockets) == ["again", "later", "no"])
+}
+
+test "the machine of the program" {
+  let problems: Array[ProcessProblem] = [
+    NotFound,
+    TookTooLong(Duration.seconds(1)),
+    Failed { exit: Code(1), errors: "no" },
+    NotText,
+  ]
+  let ran = problems.map(fn(problem) ProcessError { program: "convert", problem })
+  assert(says(ran) == ["later", "later", "no", "no"])
+  assert(says([EnvError.Missing("SHOP")]) == ["later"])
 }
 
 test "files" {
@@ -172,5 +237,6 @@ test "what is wrong stays wrong" {
   assert(says(number.err().to_array()) == ["no"])
   assert(says(i32.parse("x").err().to_array()) == ["no"])
   assert(says(["no"]) == ["no"])
+  assert(says([async.Closed.Closed]) == ["no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

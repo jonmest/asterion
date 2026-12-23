@@ -1,8 +1,11 @@
 //! Calls of gRPC (PRG-75): a program that is a server and its callers, over the network of this
 //! machine.
 
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
 
 use super::proto;
 use crate::files::folder;
@@ -57,6 +60,52 @@ fn a_server_and_its_callers_make_calls_of_all_kinds() {
     let (output, errors) = proto::texts(&ran);
     assert_eq!(output, CALLS, "{errors}");
     assert!(ran.status.success(), "{errors}");
+}
+
+/// Takes one connection and the call on it, writes `answer`, and closes the connection.
+fn answer_once(listener: &TcpListener, answer: &[u8]) {
+    /// The frame `SETTINGS` without settings, with which each side begins.
+    const SETTINGS: [u8; 9] = [0, 0, 0, 4, 0, 0, 0, 0, 0];
+    let (mut connection, _) = listener.accept().unwrap();
+    connection.write_all(&SETTINGS).unwrap();
+    let mut came = Vec::new();
+    let mut part = [0; 4096];
+    // The message is sent as it is, and it is the last of the call.
+    while !came.windows(3).any(|bytes| bytes == b"pay") {
+        let count = connection.read(&mut part).unwrap();
+        assert!(count > 0, "the call did not come");
+        came.extend_from_slice(&part[..count]);
+    }
+    connection.write_all(answer).unwrap();
+    // Closing it with bytes that nobody read would throw the answer away.
+    connection.shutdown(Shutdown::Write).unwrap();
+    while connection.read(&mut part).is_ok_and(|count| count > 0) {}
+}
+
+// [PRG-152]
+#[test]
+fn only_a_call_that_no_server_began_can_be_made_again() {
+    /// The frame `RST_STREAM` for the first stream, with the reason `REFUSED_STREAM`.
+    const REFUSED: [u8; 13] = [0, 0, 4, 3, 0, 0, 0, 0, 1, 0, 0, 0, 7];
+    let program = built("grpc_again");
+    let listeners = [(); 3].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
+    let ports = listeners
+        .each_ref()
+        .map(|listener| listener.local_addr().unwrap().port().to_string());
+    let [nobody, refusing, breaking] = listeners;
+    drop(nobody);
+    let ran = thread::scope(|scope| {
+        scope.spawn(|| answer_once(&refusing, &REFUSED));
+        scope.spawn(|| answer_once(&breaking, &[]));
+        Command::new(program)
+            .arg("again")
+            .args(ports)
+            .output()
+            .unwrap()
+    });
+    let (output, errors) = proto::texts(&ran);
+    let expected = "UNAVAILABLE true true\nUNAVAILABLE true true\nUNAVAILABLE false true\n";
+    assert_eq!(output, expected, "{errors}");
 }
 
 // [PRG-75]

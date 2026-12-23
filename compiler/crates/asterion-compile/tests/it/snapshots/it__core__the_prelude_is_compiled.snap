@@ -1603,7 +1603,7 @@ fn new[K: Ord, V, X](#0 most: usize, #1 lives: Duration) does Async {
   Cache[K, V, X] { most: #0, lives: #1, state: Cell[State[K, V, X]] { value: #2 } }
 }
 fn get[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 make: fn() -> V does (E, Async, Fail[X])) does (E, Async, Fail[X], Clock) get_if[K, V, X, E] by {#0}(#0, #1, fn(#3 value: V) true, fn(#4 value: Option[V]) does (E, Async, Fail[X]) #2())
-fn get_if[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 is_good: fn(V) -> Bool, #3 make: fn(Option[V]) -> V does (Async, E, Fail[X])) does (Clock, Async, E, Fail[X]) {
+fn get_if[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 is_good: fn(V) -> Bool, #3 make: fn(Option[V]) -> V does (Async, Fail[X], E)) does (Clock, Async, Fail[X], E) {
   let #4 now: Time = steady()
   match fresh[K, V, X] by {#0}(#0, now[State[K, V, X]](#0.state), #1, #4) {
     Some{_0: #5 kept: Kept[Value[V]]} => {
@@ -1627,13 +1627,19 @@ fn get_if[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 is_good: fn(V
     There{_0: #11 value: V} => return #11
     Joined{making: #12 making: Making[V, X], before: #13 before: Option[V]} => (#12, #13)
   }
-  defer change[State[K, V, X], Unit](#0.state, fn(#16 state: State[K, V, X]) (left[K, V, X] by {#0}(#16, #1, #14), ()))
-  run[V, (Clock, E, Fail[X])](#14.lock, fn() does (Clock, Async, E, Fail[X]) match now[Outcome[V, X]](#14.outcome) {
-    Made{_0: #17 value: V} if #2(#17) => #17
-    Made{_0: #18 value: V} => fill[K, V, X, E] by {#0}(#0, #1, #14, Option[V].Some { _0: #18 }, #3)
-    Failed{_0: #19 problem: X} => perform Fail[X].raise(#19)
-    Nothing{} => fill[K, V, X, E] by {#0}(#0, #1, #14, #15, #3)
-  })
+  let #19 shared: Option[V] = {
+    defer change[State[K, V, X], Unit](#0.state, fn(#16 state: State[K, V, X]) (left[K, V, X] by {#0}(#16, #1, #14), ()))
+    run[Option[V], (Clock, Fail[X], E)](#14.lock, fn() does (Clock, Async, Fail[X], E) match now[Outcome[V, X]](#14.outcome) {
+      Made{_0: #17 value: V} => filter[V, ()](Option[V].Some { _0: #17 }, #2)
+      Failed{_0: #18 problem: X} => perform Fail[X].raise(#18)
+      Nothing{} if is_wanted[K, V, X] by {#0}(now[State[K, V, X]](#0.state), #1, #14) => Option[V].Some { _0: fill[K, V, X, E] by {#0}(#0, #1, #14, #15, #3) }
+      Nothing{} => Option[V].None { }
+    })
+  }
+  match #19 {
+    Some{_0: #20 value: V} => #20
+    None{} => get_if[K, V, X, E] by {#0}(#0, #1, #2, #3)
+  }
 }
 fn remove[K: Ord, V, X](#0 cache: Cache[K, V, X], #1 key: K) does Async change[State[K, V, X], Unit](#0.state, fn(#2 state: State[K, V, X]) {
   let #3 kept: Recent[K, Value[V]] = remove[K, Value[V]] by {#0}(#2.kept, #1)
@@ -1739,6 +1745,7 @@ fn publisher[T, E](#0 scope: Scope[E]) does Async async_publisher(#0)
 fn subscribe[T](#0 publisher: Publisher[T], #1 capacity: usize) does Async async_subscribe(#0, #1)
 fn publish[T](#0 publisher: Publisher[T], #1 value: T) does Async async_publish(#0, #1)
 fn subscribers[T](#0 publisher: Publisher[T]) does Async async_subscribers(#0)
+fn row() 1024usize
 fn impl Eq for TooMany.eq(#0 self: TooMany, #1 other: TooMany) i64.equal(#0.wait, #1.wait)
 fn impl Debug for TooMany.debug(#0 self: TooMany) join("TooMany { wait: ", impl Debug for Duration.debug(#0.wait), " }")
 fn impl Debug for TooMany.debug_parts(#0 self: TooMany) DebugParts.Object { _0: Array[(String, DebugParts)].of(("wait", impl Debug for Duration.debug_parts(#0.wait))) }
@@ -1780,26 +1787,42 @@ fn counted_now(#0 rate: Rate, #1 key: String) does Clock {
 }
 fn counted(#0 rate: Rate, #1 state: State, #2 key: String, #3 now: Time) {
   let #5 before: Option[Times] = map[Kept[Times], Times, ()](get[String, Times] by {impl Ord for String}(#1.taken, #2), fn(#4 kept: Kept[Times]) #4.value)
-  let #6 times: Times = unwrap_or[Times](#5, Times { times: Array[Time].of(), oldest: 0usize })
-  let #8 after: Times = match usize.less(len[Time](#6.times), #0.most) {
-    true => Times { times: push[Time](#6.times, #3), oldest: #6.oldest }
+  let #6 times: Times = unwrap_or[Times](#5, Times { rows: Array[Array[Time]].of(), count: 0usize, oldest: 0usize })
+  let #10 after: Times = match usize.less(#6.count, #0.most) {
+    true => {
+      let #7 record: Times = put(#6, #6.count, #3)
+      Times { count: usize.add(#6.count, 1usize), rows: #7.rows, oldest: #7.oldest }
+    }
     false => {
-      let #7 age: Duration = since(#3, array_element(#6.times, #6.oldest))
-      match i64.less(#7, #0.each) {
-        true => return (#1, checked_sub(#0.each, #7))
+      let #8 age: Duration = since(#3, at(#6, #6.oldest))
+      match i64.less(#8, #0.each) {
+        true => return (#1, checked_sub(#0.each, #8))
         false => ()
       }
-      Times { times: set[Time](#6.times, #6.oldest, #3), oldest: usize.remainder(usize.add(#6.oldest, 1usize), #0.most) }
+      {
+        let #9 record: Times = put(#6, #6.oldest, #3)
+        Times { oldest: usize.remainder(usize.add(#6.oldest, 1usize), #0.most), rows: #9.rows, count: #9.count }
+      }
     }
   }
-  let #10 is_over: fn(Times) -> Bool = fn(#9 times: Times) i64.greater_or_equal(since(#3, newest(#9)), #0.each)
-  let #11 room: usize = impl Ord for usize.min(usize.add(1usize, usize.divide(byte_len(#2), 1024usize)), #0.keys)
-  let #12 taken: Recent[String, Times] = trim[String, Times] by {impl Ord for String}(insert[String, Times] by {impl Ord for String}(#1.taken, #2, #8, #11), #0.keys, #10)
-  (State { taken: #12, lines: #1.lines }, Option[Duration].None { })
+  let #12 is_over: fn(Times) -> Bool = fn(#11 times: Times) i64.greater_or_equal(since(#3, newest(#11)), #0.each)
+  let #13 room: usize = impl Ord for usize.min(usize.add(1usize, usize.divide(byte_len(#2), 1024usize)), #0.keys)
+  let #14 taken: Recent[String, Times] = trim[String, Times] by {impl Ord for String}(insert[String, Times] by {impl Ord for String}(#1.taken, #2, #10, #13), #0.keys, #12)
+  (State { taken: #14, lines: #1.lines }, Option[Duration].None { })
 }
-fn newest(#0 times: Times) {
-  let #1 count: usize = len[Time](#0.times)
-  array_element(#0.times, usize.remainder(usize.subtract(usize.add(#0.oldest, #1), 1usize), #1))
+fn at(#0 times: Times, #1 place: usize) array_element(array_element(#0.rows, usize.divide(#1, row)), usize.remainder(#1, row))
+fn newest(#0 times: Times) at(#0, usize.remainder(usize.subtract(usize.add(#0.oldest, #0.count), 1usize), #0.count))
+fn put(#0 times: Times, #1 place: usize, #2 time: Time) {
+  let #3 before: Array[Time] = unwrap_or[Array[Time]](get[Array[Time]](#0.rows, usize.divide(#1, row)), Array[Time].of())
+  let #4 after: Array[Time] = match usize.less(usize.remainder(#1, row), len[Time](#3)) {
+    true => set[Time](#3, usize.remainder(#1, row), #2)
+    false => push[Time](#3, #2)
+  }
+  let #5 rows: Array[Array[Time]] = match usize.less(usize.divide(#1, row), len[Array[Time]](#0.rows)) {
+    true => set[Array[Time]](#0.rows, usize.divide(#1, row), #4)
+    false => push[Array[Time]](#0.rows, #4)
+  }
+  Times { rows: #5, count: #0.count, oldest: #0.oldest }
 }
 fn joined(#0 state: State, #1 key: String, #2 lock: Lock) {
   let #3 line: Line = unwrap_or[Line](get[String, Line] by {impl Ord for String}(#0.lines, #1), Line { lock: #2, tasks: 0usize })
@@ -10360,6 +10383,7 @@ fn impl Debug for EnvError.debug(#0 self: EnvError) match #0 {
 fn impl Debug for EnvError.debug_parts(#0 self: EnvError) match #0 {
   Missing{_0: #1 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Missing" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#1)) })) }
 }
+fn impl CanRetry for EnvError.is_temporary(#0 self: EnvError) true
 fn impl Display for EnvError.display(#0 self: EnvError) match #0 {
   Missing{_0: #1 name: String} => join("the environment variable `", #1, "` is not set")
 }
@@ -13408,7 +13432,10 @@ fn came(#0 link: Link) does Async grpc_receive(#0)
 fn received[T: Message](#0 link: Link, #1 most: usize) does (Async, Fail[Status]) match came(#0) {
   Part{bytes: #2 bytes: Array[u8], is_small: #3 is_small: Bool} => Option[T].Some { _0: read[T] by {#0}(#2, #3, #1) }
   End{code: 0u32} => Option[T].None { }
-  End{code: #4 code: u32, message: #5 message: String, trailers: #6 trailers: Array[Header]} => perform Fail[Status].raise(received(#4, #5, #6))
+  End{code: #4 code: u32, message: #5 message: String, trailers: #6 trailers: Array[Header], repeatable: #7 repeatable: Bool} => perform Fail[Status].raise({
+    let #8 record: Status = received(#4, #5, #6)
+    Status { repeatable: #7, code: #8.code, message: #8.message, details: #8.details, trailers: #8.trailers }
+  })
 }
 fn only[T: Message](#0 link: Link, #1 most: usize) does (Async, Fail[Status]) {
   let #2 first: Option[T] = received[T] by {#0}(#0, #1)
@@ -13441,7 +13468,10 @@ fn replied[A: Message](#0 link: Link, #1 most: usize) does (Async, Fail[Status])
     Some{_0: #4 answer: A} => match came(#0) {
       Part{} => perform Fail[Status].raise(status(Code.Internal { }, "the server sent more than one answer"))
       End{code: 0u32, trailers: #5 trailers: Array[Header]} => Replied[A] { answer: #4, headers: #3, trailers: #5 }
-      End{code: #6 code: u32, message: #7 message: String, trailers: #8 trailers: Array[Header]} => perform Fail[Status].raise(received(#6, #7, #8))
+      End{code: #6 code: u32, message: #7 message: String, trailers: #8 trailers: Array[Header], repeatable: #9 repeatable: Bool} => perform Fail[Status].raise({
+        let #10 record: Status = received(#6, #7, #8)
+        Status { repeatable: #9, code: #10.code, message: #10.message, details: #10.details, trailers: #10.trailers }
+      })
     }
     _ => perform Fail[Status].raise(status(Code.Internal { }, "the server ended the call without an answer"))
   }
@@ -13878,30 +13908,45 @@ fn impl Eq for Status.eq(#0 self: Status, #1 other: Status) match match impl Eq 
   false => false
 } {
   true => match impl Eq for Array[T].eq[Any] by {impl Eq for Any}(#0.details, #1.details) {
-    true => impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.trailers, #1.trailers)
+    true => match impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.trailers, #1.trailers) {
+      true => Bool.equal(#0.repeatable, #1.repeatable)
+      false => false
+    }
     false => false
   }
   false => false
 }
-fn impl Debug for Status.debug(#0 self: Status) join("Status { code: ", impl Debug for Code.debug(#0.code), ", message: ", impl Debug for String.debug(#0.message), ", details: ", impl Debug for Array[T].debug[Any] by {impl Debug for Any}(#0.details), ", trailers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.trailers), " }")
-fn impl Debug for Status.debug_parts(#0 self: Status) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for Code.debug_parts(#0.code)), ("message", impl Debug for String.debug_parts(#0.message)), ("details", impl Debug for Array[T].debug_parts[Any] by {impl Debug for Any}(#0.details)), ("trailers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.trailers))) }
+fn impl Debug for Status.debug(#0 self: Status) join("Status { code: ", impl Debug for Code.debug(#0.code), ", message: ", impl Debug for String.debug(#0.message), ", details: ", impl Debug for Array[T].debug[Any] by {impl Debug for Any}(#0.details), ", trailers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.trailers), ", repeatable: ", impl Debug for Bool.debug(#0.repeatable), " }")
+fn impl Debug for Status.debug_parts(#0 self: Status) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for Code.debug_parts(#0.code)), ("message", impl Debug for String.debug_parts(#0.message)), ("details", impl Debug for Array[T].debug_parts[Any] by {impl Debug for Any}(#0.details)), ("trailers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.trailers)), ("repeatable", impl Debug for Bool.debug_parts(#0.repeatable))) }
 fn impl Display for Status.display(#0 self: Status) match is_empty(#0.message) {
   true => join(impl Display for Code.display(#0.code))
   false => join(#0.message, " (", impl Display for Code.display(#0.code), ")")
 }
-fn status(#0 code: Code, #1 message: String) Status { code: #0, message: #1, details: Array[Any].of(), trailers: Array[Header].of() }
-fn with_detail[T: Message](#0 status: Status, #1 detail: T) Status { details: push[Any](#0.details, any[T] by {#0}(#1)), code: #0.code, message: #0.message, trailers: #0.trailers }
+fn status(#0 code: Code, #1 message: String) Status { code: #0, message: #1, details: Array[Any].of(), trailers: Array[Header].of(), repeatable: false }
+fn with_detail[T: Message](#0 status: Status, #1 detail: T) Status { details: push[Any](#0.details, any[T] by {#0}(#1)), code: #0.code, message: #0.message, trailers: #0.trailers, repeatable: #0.repeatable }
 fn detail[T: Message](#0 status: Status) impl Iter for Array[T].find_map[Any, T, ()](#0.details, fn(#1 any: Any) {
   let #3 read: Result[Option[T], ProtoError] = try #2 handler: Fail[ProtoError] unpacked[T] by {#0}(#1) with #2
   unwrap_or[Option[T], ProtoError](#3, Option[T].None { })
 })
-fn impl CanRetry for Status.can_retry(#0 self: Status) contains[Code] by {impl Eq for Code}(Array[Code].of(Code.Unavailable { }, Code.ResourceExhausted { }, Code.Aborted { }), #0.code)
-fn impl CanRetry for Status.is_temporary(#0 self: Status) {
-  let #1 others: Array[Code] = Array[Code].of(Code.Unknown { }, Code.DeadlineExceeded { }, Code.Internal { }, Code.Unimplemented { }, Code.PermissionDenied { }, Code.Unauthenticated { }, Code.Cancelled { })
-  match impl CanRetry for Status.can_retry(#0) {
+fn impl CanRetry for Status.can_retry(#0 self: Status) {
+  let #1 is_away: Bool = match impl Eq for Code.eq(#0.code, Code.Unavailable { }) {
     true => true
-    false => contains[Code] by {impl Eq for Code}(#1, #0.code)
+    false => impl Eq for Code.eq(#0.code, Code.ResourceExhausted { })
   }
+  match impl Eq for Code.eq(#0.code, Code.Aborted { }) {
+    true => true
+    false => match #1 {
+      true => match #0.repeatable {
+        true => true
+        false => not(impl Eq for Option[T].eq[Duration] by {impl Eq for Duration}(impl CanRetry for Status.retry_after(#0), Option[Duration].None { }))
+      }
+      false => false
+    }
+  }
+}
+fn impl CanRetry for Status.is_temporary(#0 self: Status) {
+  let #1 codes: Array[Code] = Array[Code].of(Code.Unavailable { }, Code.ResourceExhausted { }, Code.Aborted { }, Code.Unknown { }, Code.DeadlineExceeded { }, Code.Internal { }, Code.Unimplemented { }, Code.PermissionDenied { }, Code.Unauthenticated { }, Code.Cancelled { })
+  contains[Code] by {impl Eq for Code}(#1, #0.code)
 }
 fn impl CanRetry for Status.retry_after(#0 self: Status) {
   let #1 info: Option[RetryInfo] = detail[RetryInfo] by {impl proto.Message for RetryInfo}(#0)
@@ -13915,7 +13960,7 @@ fn received(#0 number: u32, #1 message: String, #2 trailers: Array[Header]) {
     let #9 read: Result[Status, ProtoError] = try #8 handler: Fail[ProtoError] decode[Status] by {impl proto.Message for Status}(#7) with #8
     ok[Status, ProtoError](#9)
   })
-  Status { code: code_of(#0), message: #1, details: unwrap_or[Array[Any]](map[Status, Array[Any], ()](#10, fn(#11 read: Status) #11.details), Array[Any].of()), trailers: impl Iter for Array[T].filter[Header, ()](#2, fn(#12 header: Header) not(#4(#12))) }
+  Status { code: code_of(#0), message: #1, details: unwrap_or[Array[Any]](map[Status, Array[Any], ()](#10, fn(#11 read: Status) #11.details), Array[Any].of()), trailers: impl Iter for Array[T].filter[Header, ()](#2, fn(#12 header: Header) not(#4(#12))), repeatable: false }
 }
 fn binary(#0 value: String) from_base64(trim(unwrap_or[String](first[String](split(#0, ",")), "")))
 fn sent(#0 status: Status) {
@@ -14665,7 +14710,11 @@ fn impl CanRetry for HttpError.can_retry(#0 self: HttpError) match #0.problem {
   (Refused{_0: _} | NameNotFound{_0: _} | InUse{}) => true
   (TimedOut{_0: _} | Closed{_0: _} | NoAnswer{_0: _}) => #0.repeatable
   Unexpected{_0: #1 response: Response} => match #1.status {
-    (408u16 | 425u16 | 429u16 | 503u16) => true
+    (408u16 | 425u16 | 429u16) => true
+    503u16 => match #0.repeatable {
+      true => true
+      false => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(header[Response] by {impl HasHeaders for Response}(#1, "retry-after"), Option[String].None { }))
+    }
     (502u16 | 504u16) => #0.repeatable
     _ => false
   }
@@ -16528,6 +16577,19 @@ fn impl Debug for EventError.debug_parts(#0 self: EventError) match #0 {
   Overlong{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Overlong" })) }
   Cut{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Cut" })) }
 }
+fn impl CanRetry for EventError.can_retry(#0 self: EventError) match #0 {
+  Broke{_0: #1 error: HttpError} => impl CanRetry for HttpError.can_retry(#1)
+  (Overlong{} | Cut{}) => false
+}
+fn impl CanRetry for EventError.is_temporary(#0 self: EventError) match #0 {
+  Broke{_0: #1 error: HttpError} => impl CanRetry for HttpError.is_temporary(#1)
+  Cut{} => true
+  Overlong{} => false
+}
+fn impl CanRetry for EventError.retry_after(#0 self: EventError) match #0 {
+  Broke{_0: #1 error: HttpError} => impl CanRetry for HttpError.retry_after(#1)
+  (Overlong{} | Cut{}) => Option[Duration].None { }
+}
 fn impl Display for EventError.display(#0 self: EventError) match #0 {
   Broke{_0: #1 error: HttpError} => join(impl Display for HttpError.display(#1))
   Overlong{} => "an event of the stream is longer than 1 MiB"
@@ -17465,6 +17527,18 @@ fn impl Debug for SocketError.debug_parts(#0 self: SocketError) match #0 {
   Broke{_0: #1 part_0: HttpError} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Broke" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for HttpError.debug_parts(#1)) })) }
   Wrong{_0: #2 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Wrong" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#2)) })) }
   TooLarge{most: #3 part_most: usize} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "TooLarge" }), ("most", impl Debug for usize.debug_parts(#3))) }
+}
+fn impl CanRetry for SocketError.can_retry(#0 self: SocketError) match #0 {
+  Broke{_0: #1 error: HttpError} => impl CanRetry for HttpError.can_retry(HttpError { repeatable: false, url: #1.url, problem: #1.problem })
+  (Wrong{_0: _} | TooLarge{}) => false
+}
+fn impl CanRetry for SocketError.is_temporary(#0 self: SocketError) match #0 {
+  Broke{_0: #1 error: HttpError} => impl CanRetry for HttpError.is_temporary(#1)
+  (Wrong{_0: _} | TooLarge{}) => false
+}
+fn impl CanRetry for SocketError.retry_after(#0 self: SocketError) match #0 {
+  Broke{_0: #1 error: HttpError} => impl CanRetry for HttpError.retry_after(#1)
+  (Wrong{_0: _} | TooLarge{}) => Option[Duration].None { }
 }
 fn impl Display for SocketError.display(#0 self: SocketError) match #0 {
   Broke{_0: #1 error: HttpError} => join("the web socket broke: ", impl Display for HttpError.display(#1))
@@ -20291,8 +20365,8 @@ fn impl Debug for KafkaError.debug_parts(#0 self: KafkaError) match #0 {
   Unreadable{place: #6 part_place: Place, problem: #7 part_problem: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unreadable" }), ("place", impl Debug for Place.debug_parts(#6)), ("problem", impl Debug for String.debug_parts(#7))) }
 }
 fn impl CanRetry for KafkaError.can_retry(#0 self: KafkaError) match #0 {
-  (NotConnected{_0: _} | TimedOut{_0: _}) => true
-  (NoTopic{_0: _} | Rejected{} | Unreadable{}) => false
+  NotConnected{_0: _} => true
+  (TimedOut{_0: _} | NoTopic{_0: _} | Rejected{} | Unreadable{}) => false
 }
 fn impl CanRetry for KafkaError.is_temporary(#0 self: KafkaError) match #0 {
   (NotConnected{_0: _} | TimedOut{_0: _} | NoTopic{_0: _}) => true
@@ -22541,7 +22615,7 @@ fn impl CanRetry for NetError.can_retry(#0 self: NetError) match impl Eq for Net
   true => true
   false => impl Eq for NetProblem.eq(#0.problem, NetProblem.InUse { })
 }
-fn impl CanRetry for NetError.is_temporary(#0 self: NetError) not(impl Eq for NetProblem.eq(#0.problem, NetProblem.BadAddress { }))
+fn impl CanRetry for NetError.is_temporary(#0 self: NetError) true
 fn impl Display for NetError.display(#0 self: NetError) {
   let #1 address: String = #0.address
   match #0.problem {
@@ -23066,6 +23140,7 @@ fn impl CanRetry for OAuthError.can_retry(#0 self: OAuthError) match #0 {
 }
 fn impl CanRetry for OAuthError.is_temporary(#0 self: OAuthError) match #0 {
   NoAnswer{_0: #1 error: HttpError} => impl CanRetry for HttpError.is_temporary(#1)
+  Refused{_0: #2 code: String, _1: _} => contains[String] by {impl Eq for String}(Array[String].of("server_error", "temporarily_unavailable", "invalid_client"), #2)
   _ => false
 }
 fn impl CanRetry for OAuthError.retry_after(#0 self: OAuthError) match #0 {
@@ -30005,6 +30080,10 @@ fn impl Display for Exit.display(#0 self: Exit) match #0 {
   Signal{_0: 15i32} => "was ended by the signal SIGTERM"
   Signal{_0: #2 number: i32} => join("was ended by the signal ", i32.text(#2))
 }
+fn impl CanRetry for ProcessError.is_temporary(#0 self: ProcessError) match #0.problem {
+  (NotFound{} | NotAllowed{} | NoFolder{_0: _} | TookTooLong{_0: _} | Other{_0: _}) => true
+  (Failed{} | TooMuchOutput{_0: _} | InputEnded{} | NotText{}) => false
+}
 fn impl Display for ProcessError.display(#0 self: ProcessError) {
   let #1 program: String = #0.program
   match #0.problem {
@@ -32401,7 +32480,7 @@ fn impl Debug for RedisError.debug_parts(#0 self: RedisError) match #0 {
 }
 fn impl CanRetry for RedisError.can_retry(#0 self: RedisError) match #0 {
   NotConnected{_0: _} => true
-  Rejected{code: #1 code: String} => contains[String] by {impl Eq for String}(Array[String].of("LOADING", "BUSY", "TRYAGAIN", "CLUSTERDOWN", "MASTERDOWN", "READONLY"), #1)
+  Rejected{code: #1 code: String} => contains[String] by {impl Eq for String}(Array[String].of("LOADING", "BUSY", "TRYAGAIN", "CLUSTERDOWN", "MASTERDOWN", "READONLY", "NOREPLICAS"), #1)
   (ConnectionLost{_0: _} | TimedOut{_0: _} | Unreadable{_0: _}) => false
 }
 fn impl CanRetry for RedisError.is_temporary(#0 self: RedisError) match #0 {
@@ -34869,16 +34948,16 @@ fn impl Debug for CallProblem.debug_parts(#0 self: CallProblem) match #0 {
   Unreadable{_0: #9 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unreadable" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#9)) })) }
 }
 fn impl CanRetry for CallProblem.can_retry(#0 self: CallProblem) match #0 {
-  Refused{status: #1 status: u16} => contains[u16] by {impl Eq for u16}(Array[u16].of(408u16, 425u16, 429u16, 503u16), #1)
+  Refused{status: #1 status: u16} => contains[u16] by {impl Eq for u16}(Array[u16].of(408u16, 425u16, 429u16), #1)
   _ => false
 }
 fn impl CanRetry for CallProblem.is_temporary(#0 self: CallProblem) match #0 {
-  (Unreachable{_0: _} | Denied{_0: _}) => true
+  (Unreachable{_0: _} | Denied{_0: _} | OtherVersion{}) => true
   Refused{status: #1 status: u16} => match u16.greater_or_equal(#1, 500u16) {
     true => true
     false => impl CanRetry for CallProblem.can_retry(#0)
   }
-  (OtherVersion{} | Invalid{} | Unreadable{_0: _}) => false
+  (Invalid{} | Unreadable{_0: _}) => false
 }
 fn impl Display for CallProblem.display(#0 self: CallProblem) match #0 {
   Unreachable{_0: #1 reason: String} => join("the service cannot be reached: ", #1)
@@ -36259,6 +36338,7 @@ fn impl Display for Problem.display(#0 self: Problem) {
 fn impl Eq for SettingsError.eq(#0 self: SettingsError, #1 other: SettingsError) impl Eq for Array[T].eq[Problem] by {impl Eq for Problem}(#0.problems, #1.problems)
 fn impl Debug for SettingsError.debug(#0 self: SettingsError) join("SettingsError { problems: ", impl Debug for Array[T].debug[Problem] by {impl Debug for Problem}(#0.problems), " }")
 fn impl Debug for SettingsError.debug_parts(#0 self: SettingsError) DebugParts.Object { _0: Array[(String, DebugParts)].of(("problems", impl Debug for Array[T].debug_parts[Problem] by {impl Debug for Problem}(#0.problems))) }
+fn impl CanRetry for SettingsError.is_temporary(#0 self: SettingsError) true
 fn impl Display for SettingsError.display(#0 self: SettingsError) join(impl Iter for Array[T].map[Problem, String, ()](#0.problems, fn(#1 problem: Problem) join(impl Display for Problem.display(#1))), "\n")
 fn new[T: Decode]() Sources[T] { value: Json.Object { _0: Array[(String, Json)].of() }, shape: shape[T] by {#0}(), origins: new[String, String](), problems: Array[Problem].of(), unread: Array[Array[String]].of(), is_incomplete: false, prefix: Option[String].None { }, has_arguments: false, record: Option[T].None { } }
 fn default[T, V: Encode](#0 sources: Sources[T], #1 name: String, #2 value: V) {
@@ -43871,6 +43951,7 @@ fn impl Integer for u32.checked_add(#0 self: u32, #1 other: u32) {
     false => Option[u32].None { }
   }
 }
+let row
 let epoch
 let current
 let home
@@ -44361,6 +44442,11 @@ impl CanRetry for ParseError {
   can_retry = CanRetry.can_retry[ParseError] by {own}
   is_temporary = CanRetry.is_temporary[ParseError] by {own}
   retry_after = CanRetry.retry_after[ParseError] by {own}
+}
+impl CanRetry for Closed {
+  can_retry = CanRetry.can_retry[Closed] by {own}
+  is_temporary = CanRetry.is_temporary[Closed] by {own}
+  retry_after = CanRetry.retry_after[Closed] by {own}
 }
 impl Eq for Keys {
   eq = impl Eq for Keys.eq
@@ -45863,7 +45949,7 @@ impl Debug for EnvError {
 }
 impl CanRetry for EnvError {
   can_retry = CanRetry.can_retry[EnvError] by {own}
-  is_temporary = CanRetry.is_temporary[EnvError] by {own}
+  is_temporary = impl CanRetry for EnvError.is_temporary
   retry_after = CanRetry.retry_after[EnvError] by {own}
 }
 impl Display for EnvError {
@@ -46704,6 +46790,11 @@ impl Debug for EventError {
   debug = impl Debug for EventError.debug
   debug_parts = impl Debug for EventError.debug_parts
 }
+impl CanRetry for EventError {
+  can_retry = impl CanRetry for EventError.can_retry
+  is_temporary = impl CanRetry for EventError.is_temporary
+  retry_after = impl CanRetry for EventError.retry_after
+}
 impl Display for EventError {
   display = impl Display for EventError.display
 }
@@ -46756,6 +46847,11 @@ impl Eq for SocketError {
 impl Debug for SocketError {
   debug = impl Debug for SocketError.debug
   debug_parts = impl Debug for SocketError.debug_parts
+}
+impl CanRetry for SocketError {
+  can_retry = impl CanRetry for SocketError.can_retry
+  is_temporary = impl CanRetry for SocketError.is_temporary
+  retry_after = impl CanRetry for SocketError.retry_after
 }
 impl Display for SocketError {
   display = impl Display for SocketError.display
@@ -47765,7 +47861,7 @@ impl Display for Exit {
 }
 impl CanRetry for ProcessError {
   can_retry = CanRetry.can_retry[ProcessError] by {own}
-  is_temporary = CanRetry.is_temporary[ProcessError] by {own}
+  is_temporary = impl CanRetry for ProcessError.is_temporary
   retry_after = CanRetry.retry_after[ProcessError] by {own}
 }
 impl Display for ProcessError {
@@ -48595,7 +48691,7 @@ impl Debug for SettingsError {
 }
 impl CanRetry for SettingsError {
   can_retry = CanRetry.can_retry[SettingsError] by {own}
-  is_temporary = CanRetry.is_temporary[SettingsError] by {own}
+  is_temporary = impl CanRetry for SettingsError.is_temporary
   retry_after = CanRetry.retry_after[SettingsError] by {own}
 }
 impl Display for SettingsError {

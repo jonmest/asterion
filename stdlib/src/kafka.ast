@@ -58,13 +58,13 @@ pub type KafkaError =
   | Unreadable { place: Place, problem: String }
   deriving (Eq, Debug)
 
-/// Another try helps without a connection. After `TimedOut` too, although the messages may have been
-/// kept: a message can always come twice, so whoever reads it has to expect that.
+/// Another try helps without a connection. After `TimedOut`, a message may have been kept, and sending it
+/// again makes two of it. If those who read it expect that, `async.retry(repeatable: true)` is right.
 impl CanRetry for KafkaError {
   fn can_retry(self) -> Bool {
     match self {
-      NotConnected(_) | TimedOut(_) => true
-      NoTopic(_) | Rejected { .. } | Unreadable { .. } => false
+      NotConnected(_) => true
+      TimedOut(_) | NoTopic(_) | Rejected { .. } | Unreadable { .. } => false
     }
   }
 

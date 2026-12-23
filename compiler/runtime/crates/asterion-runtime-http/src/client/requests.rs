@@ -38,10 +38,15 @@ struct AsItCame;
 
 /// Sends a request, follows the answers that point elsewhere if it should, and waits for the head
 /// of the last answer.
-async fn exchange(mut asked: Asked) -> Result<Response<Incoming>, HttpProblem> {
+async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, HttpProblem> {
     let is_plain = asked.wants_no_encoding();
-    for _ in 0..=redirects::MOST {
-        let mut response = send_once(&mut asked).await?;
+    for step in 0..=redirects::MOST {
+        let answered = send_once(&mut asked).await;
+        let mut response = if step > 0 && !about.repeatable {
+            redirects::after_answer(answered)?
+        } else {
+            answered?
+        };
         if is_plain {
             response.extensions_mut().insert(AsItCame);
         }
@@ -184,7 +189,7 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
         body: Sent::Whole(body),
         follows: request.follows_redirects,
     };
-    let waited = reactor::wait(Work::Answer, exchange(asked));
+    let waited = reactor::wait(Work::Answer, exchange(asked, about.clone()));
     results::answer(waited, |answered| match answered {
         Ok(response) => stream_of(response, about),
         Err(problem) => problem.failure(&about),
@@ -210,7 +215,7 @@ pub fn send(request: u64) -> Pair {
         Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&about)),
     };
     target.goes_on = goes_on;
-    let url = about.url.clone();
+    let of_request = about.clone();
     let (body, parts, writer) = if goes_on {
         let (parts, writer) = writers::for_client_connection(about);
         (Sent::Whole(None), Some(parts), writer)
@@ -222,7 +227,7 @@ pub fn send(request: u64) -> Pair {
     let failed = Arc::clone(&failure);
     let (answer, reply) = oneshot::channel();
     let asked = Asked {
-        url,
+        url: of_request.url.clone(),
         target,
         method: method(request.method),
         headers: request.headers,
@@ -232,7 +237,7 @@ pub fn send(request: u64) -> Pair {
     let sending = reactor::tokio().spawn(async move {
         let answered = match parts {
             Some(parts) => go_on(asked, parts).await,
-            None => exchange(asked).await,
+            None => exchange(asked, of_request).await,
         };
         if let Err(problem) = &answered {
             *failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(problem.clone());

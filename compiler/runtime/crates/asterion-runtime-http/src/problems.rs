@@ -27,7 +27,7 @@ pub(super) enum HttpProblem {
 #[derive(Debug, Clone)]
 pub(super) struct About {
     pub(super) url: String,
-    repeatable: bool,
+    pub(super) repeatable: bool,
 }
 
 impl About {
