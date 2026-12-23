@@ -261,30 +261,40 @@ pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) do
   (result, entries)
 }
 
-/// The fields without those whose name comes again later.
-fn last_fields(fields: Array[Field]) -> Array[Field] {
-  let is_last = fn(position: usize) {
-    !(position + 1..fields.len()).any(fn(later) fields[later].name == fields[position].name)
+/// Whether another field with the name of this one comes later, which then counts.
+fn comes_again(fields: local Array[Field], position: usize) -> Bool {
+  for later in position + 1..fields.len() {
+    if fields[later].name == fields[position].name { return true }
   }
-  fields
-    .enumerate()
-    .filter(fn((position, _)) is_last(position))
-    .map(fn((_, field)) field)
+  false
 }
 
-/// The fields that name a trace, which programs look for beside the message and not in `fields`
+/// Whether a field names a trace. Programs look for these beside the message and not in `fields`
 /// (OpenTelemetry, "Trace Context in non-OTLP Log Formats").
-let of_trace: Array[String] = ["trace_id", "span_id", "trace_flags"]
+fn is_of_trace(name: local String) -> Bool {
+  name == "trace_id" || name == "span_id" || name == "trace_flags"
+}
 
 fn json_line(time: Time, entry: LogEntry) -> String {
-  let fields = last_fields(entry.fields).map(fn(field) (field.name, json_of(value(field))))
-  let (above, inside) = fields.partition(fn((name, _)) of_trace.contains(name))
-  let start = [
+  let mut line = [
     ("time", Json.Text("${time}")),
     ("level", Text("${entry.level}")),
     ("message", Text(entry.message)),
   ]
-  Json.Object(start.concat(above).push(("fields", Object(inside)))).to_text()
+
+  let mut inside: Array[(String, Json)] = []
+  for position in 0..entry.fields.len() {
+    if comes_again(entry.fields, position) { continue }
+    let field = entry.fields[position]
+    let named = (field.name, json_of(value(field)))
+    if is_of_trace(field.name) {
+      line = line.push(named)
+    } else {
+      inside = inside.push(named)
+    }
+  }
+
+  Json.Object(line.push(("fields", Object(inside)))).to_text()
 }
 
 fn readable_line(time: Time, entry: LogEntry) -> String {
@@ -293,8 +303,15 @@ fn readable_line(time: Time, entry: LogEntry) -> String {
   } else {
     entry.message
   }
-  let fields = last_fields(entry.fields).map(fn(field) " ${Debug.debug(field)}")
-  "${time} ${"${entry.level}".to_upper()} ${message}${fields.join("")}"
+
+  let mut line = "${time} ${"${entry.level}".to_upper()} ${message}"
+  for position in 0..entry.fields.len() {
+    if !comes_again(entry.fields, position) {
+      line = "${line} ${Debug.debug(entry.fields[position])}"
+    }
+  }
+
+  line
 }
 
 /// The value of a field as JSON.

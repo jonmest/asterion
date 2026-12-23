@@ -14,17 +14,32 @@ pub(pkg) fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E
   let mut families: Map[String, Family] = Map.new()
   handle body() {
     Metrics.change(metric, labels, change) => {
-      let family = families.get(metric.name()).unwrap_or(Family { metric, series: Map.new() })
+      let family = match families.get(metric.name()) {
+        Some(family) => family
+        None => Family { metric, series: Map.new(), others: None }
+      }
+
       if family.metric != metric {
         panic("two metrics have the name `${metric.name()}`")
       }
 
-      let own = Values.Own(labels)
-      let has_room = family.series.contains(own) || family.series.len() < most
-      let values = if has_room { own } else { Others }
-      let before = family.series.get(values).unwrap_or(fresh(metric))
-      let series = family.series.insert(values, after(before, metric, change))
-      families = families.insert(metric.name(), { family with series })
+      let changed = match family.series.get(labels) {
+        Some(before) => with_series(family, labels, after(before, metric, change))
+
+        None if family.series.len() < most => {
+          with_series(family, labels, after(fresh(metric), metric, change))
+        }
+
+        None => {
+          let before = match family.others {
+            Some(before) => before
+            None => fresh(metric)
+          }
+          { family with others: Some(after(before, metric, change)) }
+        }
+      }
+
+      families = families.insert(metric.name(), changed)
       resume(())
     }
 
@@ -32,16 +47,17 @@ pub(pkg) fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E
   }
 }
 
-/// Whose number it is.
-type Values =
-  /// That of the labels with these values.
-  | Own(Array[String])
-  /// That of all labels for which there was no room.
-  | Others
-  deriving (Eq, Ord)
+/// A metric with its numbers by the values of its labels, and that of all labels for which there was no
+/// room.
+type Family = {
+  metric: Metric,
+  series: Map[Array[String], Series],
+  others: Option[Series],
+}
 
-/// A metric with all its numbers.
-type Family = { metric: Metric, series: Map[Values, Series] }
+fn with_series(family: Family, labels: Array[String], series: Series) -> Family {
+  { family with series: family.series.insert(labels, series) }
+}
 
 /// The number of a counter or a gauge, or the sum of what a histogram got. `counts` says how many
 /// were in each range, and in the one after the last end.
@@ -82,15 +98,17 @@ fn family_text(family: Family) -> String {
   }
 
   let help = metric.help().replace("\\", "\\\\").replace("\n", "\\n")
-  let lines = family.series.to_array().map(fn((values, series)) {
-    let pairs = match values {
-      Own(values) => metric.labels().zip(values)
-      Others => [("otel_metric_overflow", "true")]
-    }
-    match metric.kind() {
-      Counting | Measuring => "${name}${label_text(pairs)} ${number_text(series.number)}\n"
-      Sorting(ends) => histogram_text(name, pairs, ends, series)
-    }
+  let own = family.series.to_array().map(fn((values, series)) {
+    (metric.labels().zip(values), series)
+  })
+
+  let others = family.others.to_array().map(fn(series) {
+    ([("otel_metric_overflow", "true")], series)
+  })
+
+  let lines = own.concat(others).map(fn((pairs, series)) match metric.kind() {
+    Counting | Measuring => "${name}${label_text(pairs)} ${number_text(series.number)}\n"
+    Sorting(ends) => histogram_text(name, pairs, ends, series)
   })
 
   "# HELP ${name} ${help}\n# TYPE ${name} ${word}\n${lines.join("")}"
