@@ -1,0 +1,86 @@
+/// Dates and times of TOML, in the form of RFC 3339.
+
+import std/date with Date
+import std/encoding/inner/units with Source
+
+/// The position after the date, the time, or both that begin at `at`. `None` if there are none, or
+/// if they do not exist, such as `2026-02-30`.
+pub(pkg) fn moment_end(text: local Source, at: usize) -> Option[usize] {
+  if text.unit(at + 2) == 58 { return time_end(text, at) }
+  if !date_is_right(text, at) { return None }
+
+  let day = at + 10
+  let mark = text.unit(day)
+  let has_time = mark == 84 || mark == 116 || mark == 32 && number(text, day + 1, 2).is_some()
+  if !has_time { return Some(day) }
+  match time_end(text, day + 1) {
+    Some(end) => zone_end(text, end)
+    None => None
+  }
+}
+
+/// Whether something at `at` is meant as a date or a time, and not as a number.
+pub(pkg) fn looks_like_moment(text: local Source, at: usize) -> Bool {
+  number(text, at, 2).is_some() && text.unit(at + 2) == 58 ||
+    number(text, at, 4).is_some() && text.unit(at + 4) == 45
+}
+
+/// The text of a moment with `T` and `Z`, however it was written.
+pub(pkg) fn in_one_form(moment: String) -> String {
+  moment.replace(" ", "T").to_upper()
+}
+
+/// The number that `count` digits are.
+fn number(text: local Source, at: usize, count: usize) -> Option[u32] {
+  let mut worth: u32 = 0
+  for position in at..at + count {
+    let code = text.unit(position)
+    if code < 48 || code > 57 { return None }
+    worth = worth * 10 + (code - 48)
+  }
+  Some(worth)
+}
+
+/// Whether two digits are a number up to `most`.
+fn is_up_to(text: local Source, at: usize, most: u32) -> Bool {
+  match number(text, at, 2) {
+    Some(number) => number <= most
+    None => false
+  }
+}
+
+fn date_is_right(text: local Source, at: usize) -> Bool {
+  let is_formed = number(text, at, 4).is_some()
+    && text.unit(at + 4) == 45
+    && number(text, at + 5, 2).is_some()
+    && text.unit(at + 7) == 45
+    && number(text, at + 8, 2).is_some()
+  is_formed && Date.parse(text.part(at, at + 10)).is_ok()
+}
+
+fn time_end(text: local Source, at: usize) -> Option[usize] {
+  let is_right = is_up_to(text, at, 23)
+    && text.unit(at + 2) == 58
+    && is_up_to(text, at + 3, 59)
+    && text.unit(at + 5) == 58
+    && is_up_to(text, at + 6, 60)
+  if !is_right { return None }
+
+  let mut end = at + 8
+  if text.unit(end) == 46 {
+    end += 1
+    if number(text, end, 1).is_none() { return None }
+    while number(text, end, 1).is_some() { end += 1 }
+  }
+
+  Some(end)
+}
+
+/// The position after `Z` or `+01:00`, or the same one without them.
+fn zone_end(text: local Source, at: usize) -> Option[usize] {
+  let code = text.unit(at)
+  if code == 90 || code == 122 { return Some(at + 1) }
+  if code != 43 && code != 45 { return Some(at) }
+  let is_right = is_up_to(text, at + 1, 23) && text.unit(at + 3) == 58 && is_up_to(text, at + 4, 59)
+  if is_right { Some(at + 6) } else { None }
+}
