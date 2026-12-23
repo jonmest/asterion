@@ -248,13 +248,13 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
     let main = "import std/console with StandardError
 import std/env with Env
-import std/zone with ZoneError
+import std/time with Clock, TimeError
 
-fn main() -> Unit does Console, StandardError, Env, Fail[ZoneError] {
+fn main() -> Unit does Console, StandardError, Env, Fail[TimeError] {
   StandardError.print(\"\\r40%\")
   StandardError.print(\"\\r80%\")
   StandardError.print_line(\"\")
-  print_line(\"${Env.zone()?} ${Console.is_terminal()}\")
+  print_line(\"${Clock.zone()?} ${Console.is_terminal()}\")
 }
 ";
     let folder = commands::package("zone_and_progress", main);

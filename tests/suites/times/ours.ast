@@ -1,9 +1,6 @@
 //! What the library has for moments, dates, and times of day, for the harness of the suites.
 
-import std/clock with Time
-import std/date with Date, DateError, TimeOfDay
-import std/format
-import std/zone
+import std/time with Date, Time, TimeError, TimeOfDay
 
 import cases
 
@@ -12,15 +9,31 @@ fn main() {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
       "moment" => match Time.parse(text) {
-        Ok(time) => Ok("${time.unix_millis()}")
+        Ok(time) => Ok("${time.to_unix_millis()}")
         Err(problem) => Err("${problem}")
       }
 
       "moment written" => Ok("${Time.from_unix_millis(number(text))}")
-      "http" => or_text(attempt { format.http().parse(text, zone.utc())?.unix_millis().display() })
-      "http written" => Ok(format.http().format(Time.from_unix_millis(number(text)), zone.utc()))
+
+      // RENAME: a variable has the name of the module `std/time`
+      // RENAME: std/format.http: `time.to_http_date()`, and `Time.parse_http_date(text)` reads all three forms
+      // RENAME: std/format.parse: `Time.parse_as(text, pattern, zone)`
+      "http" => or_text(
+        attempt {
+          Time.to_http_date()
+            .parse_as(text, time.Zone.utc())?
+            .to_unix_millis()
+            .display()
+        },
+      )
+
+      // RENAME: a variable has the name of the module `std/time`
+      // RENAME: std/format.format: `pattern.format(time, zone)` is `time.format(pattern, zone)`
+      // RENAME: std/format.http: `time.to_http_date()`, and `Time.parse_http_date(text)` reads all three forms
+      "http written" =>
+        Ok(Time.to_http_date().format(Time.from_unix_millis(number(text)), time.Zone.utc()))
       "time of day" =>
-        or_text(attempt { TimeOfDay.parse(text)?.since_midnight().to_millis().display() })
+        or_text(attempt { TimeOfDay.parse(text)?.to_duration().to_millis().display() })
       "date" => or_text(attempt { about(Date.parse(text)?)? })
 
       "months" => {
@@ -34,7 +47,7 @@ fn main() {
   })
 }
 
-fn or_text(result: Result[String, DateError]) -> Result[String, String] {
+fn or_text(result: Result[String, TimeError]) -> Result[String, String] {
   result.map_err(fn(problem) "${problem}")
 }
 
@@ -43,8 +56,8 @@ fn number(text: String) -> i64 {
 }
 
 /// The date, the days since 1970, the day of the week, and the week.
-fn about(day: Date) -> String does Fail[DateError] {
-  let start = Date.of(1970, 1, 1)?
+fn about(day: Date) -> String does Fail[TimeError] {
+  let start = Date.new(1970, 1, 1)?
   let week = day.week()
   "${day} ${day.days_since(start)} ${day.weekday()} ${week.year} ${week.number}"
 }

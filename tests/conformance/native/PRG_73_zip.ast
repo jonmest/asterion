@@ -1,8 +1,8 @@
 //! Zip files: those of this module, and those that `zipfile` of Python made.
 
-import std/clock with Time
 import std/compress/zip with Archive, Entry, ZipError
 import std/crypto
+import std/time with Time
 
 /// The bytes that hexadecimal digits stand for.
 fn bytes(lines: Array[String]) -> Array[u8] {

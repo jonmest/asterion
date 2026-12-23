@@ -27,7 +27,7 @@ fn run_in(folder: &Path) -> Output {
 }
 
 const LARGE_READ: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 import std/files with FileError, Files
 
@@ -77,7 +77,7 @@ fn a_task_keeps_printing_while_another_reads_a_large_file() {
 }
 
 const WAITING_INPUT: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
@@ -162,7 +162,7 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
 }
 
 const END_WITH_INPUT: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
@@ -348,7 +348,7 @@ fn the_existing_console_program_behaves_the_same_with_both_handlers() {
 }
 
 const BROWSER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Console {
@@ -384,7 +384,7 @@ fn there_is_no_console_input_in_a_browser() {
 }
 
 const CANCEL_FILE: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 import std/files with FileError, Files
 
@@ -420,7 +420,7 @@ fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
 }
 
 const CANCELLED_INPUT: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")

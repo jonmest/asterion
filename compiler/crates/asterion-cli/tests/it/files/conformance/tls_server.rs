@@ -14,7 +14,7 @@ use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
 const OWN: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, TlsKeys
 import std/http/route
 

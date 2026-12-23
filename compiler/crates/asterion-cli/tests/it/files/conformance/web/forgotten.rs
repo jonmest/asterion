@@ -9,7 +9,7 @@ use crate::files::conformance::same;
 /// Forgets more files, connections, and streams than the program may have open, some of them after
 /// closing them. The server sees that a forgotten connection ended.
 const FORGETS: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/files with File, FileError, Files
 import std/http with Http, HttpError, HttpServer
 import std/net with Net, NetError

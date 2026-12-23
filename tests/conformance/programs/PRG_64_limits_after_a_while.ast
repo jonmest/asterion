@@ -2,9 +2,9 @@
 //! cancelled.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/random with Random
 import std/resilience with Busy
+import std/time with Clock, Duration, Time
 
 /// Runs `body` where the clock of the system is set back by a day at each look, and the one for
 /// measuring goes on.
@@ -16,13 +16,14 @@ fn set_back[T](body: fn() -> T does (Async, Clock, Random)) -> T {
         day += 1
         resume(Time.from_unix_millis(1767225600000 - day * 86400000))
       }
-      Clock.elapsed_nanos() => resume(Clock.elapsed_nanos())
+      Clock.elapsed() => resume(Clock.elapsed())
+      Clock.zone() => resume(Clock.zone())
       Random.bytes(count) => resume("0".repeat(count).to_bytes())
     }
   }
 }
 
-fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+fn millis() -> i64 does Clock { Clock.elapsed() / 1000000 }
 
 /// How long a call with a full limit of 3 each second has to wait, for calls at these times.
 fn waits(times: Array[i64]) -> Array[Option[i64]] {

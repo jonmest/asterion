@@ -3,7 +3,6 @@
 /// reads the state at that moment.
 
 import std/async with Async
-import std/clock with Clock, Time
 import std/http with Http, HttpError, Response
 import std/json with Json
 import std/page
@@ -19,6 +18,7 @@ import std/page/visit with Visit
 import std/random with Random
 import std/remote
 import std/testing
+import std/time with Clock, Time
 
 fn app(view: kept fn() -> Unit does View) -> Routes {
   routes.routes([route("/", view)])

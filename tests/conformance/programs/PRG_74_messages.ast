@@ -1,8 +1,8 @@
-import std/clock with Time
 import std/crypto/encoding
 import std/proto with ProtoError
 import std/proto/json
 import std/proto/known with Any, Duration, Int32Value, StringValue, Struct, Timestamp
+import std/time with Duration, Time
 
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
@@ -67,8 +67,8 @@ test "times and lengths of time" {
   let time = Time.from_unix_millis(-1500)
   let moment = known.timestamp(time)
   assert(moment.seconds == -2 && moment.nanos == 500000000 && moment.time() == time)
-  let length = known.duration(clock.millis(2500))
-  assert(length.seconds == 2 && length.nanos == 500000000 && length.span() == clock.millis(2500))
+  let length = known.duration(Duration.millis(2500))
+  assert(length.seconds == 2 && length.nanos == 500000000 && length.span() == Duration.millis(2500))
 }
 
 test "any message" {
@@ -102,7 +102,7 @@ test "the JSON of known messages" {
     json.to_text(read)
   }
 
-  assert(same("\"1972-01-01T10:00:20.021Z\"", moment))
+  assert(same("\"1972-01-01T10:00:20.021000Z\"", moment))
   assert(same("\"0001-01-01T00:00:00Z\"", moment))
 
   assert(

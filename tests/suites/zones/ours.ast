@@ -1,8 +1,6 @@
 //! What the library has for time zones, for the harness of the suites.
 
-import std/clock with Time
-import std/date
-import std/zone with Zone, ZoneError
+import std/time with Time, TimeError, Zone
 
 import cases
 
@@ -17,15 +15,18 @@ fn main() {
   })
 }
 
-fn answer(operation: String, name: String, numbers: Array[i64]) -> String does Fail[ZoneError] {
-  let zone = Zone.named(name)?
+fn answer(operation: String, name: String, numbers: Array[i64]) -> String does Fail[TimeError] {
+  let zone = Zone.parse(name)?
   let parts = if operation == "offsets" {
-    numbers.map(fn(second) "${zone.offset(moment(second))}")
+    numbers.map(fn(second) "${zone.offset_seconds(moment(second))}")
   } else {
     // The seconds from 1970 to what the clocks show, as if they showed UTC.
     numbers.map(fn(shown) {
-      let times = zone.times(date.in_utc(moment(shown)))
-      times.map(fn(time) "${time.unix_millis() / 1000}").join(",")
+      // RENAME: a variable has the name of the module `std/time`
+      // RENAME: std/date.in_utc: `time.to_local(Zone.utc())`
+      // RENAME: std/zone.times: `shown.to_times(zone)`
+      let times = zone.to_times(time.to_local(moment(shown)))
+      times.map(fn(time) "${time.to_unix_millis() / 1000}").join(",")
     })
   }
 

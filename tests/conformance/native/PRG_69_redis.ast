@@ -1,5 +1,4 @@
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/net with Net, NetError
 import std/redis with Command, Heard, Redis, RedisError, cmd
 import std/redis/lists
@@ -9,6 +8,7 @@ import std/redis/sessions
 import std/redis/values with stored
 import std/redis/wire with Broken, Incoming, Reply
 import std/session with Kept, SessionStore
+import std/time with Clock, Duration, Time
 
 /// The parts of a command as text.
 fn words(command: Command) -> Array[String] {
@@ -43,11 +43,11 @@ test "text is stored as it is, numbers as digits, and the rest as JSON" {
   let shown = fn(bytes: Array[u8]) String.from_bytes(bytes)
   assert(shown(stored("a \"b\"")) == Some("a \"b\""))
   assert(shown(stored(5)) == Some("5") && shown(stored(2.5)) == Some("2.5"))
-  assert(shown(stored(Time.from_unix_millis(0))) == Some("1970-01-01T00:00:00.000Z"))
+  assert(shown(stored(Time.from_unix_millis(0))) == Some("1970-01-01T00:00:00.000000Z"))
   assert(shown(stored(["a", "b"])) == Some("[\"a\",\"b\"]"))
   // The text `null` in an `Option` is not `None`.
   assert(shown(stored(Some("null"))) == Some("\"null\""))
-  let time: Result[Time, RedisError] = redis.read("1970-01-01T00:00:00.000Z".to_bytes())
+  let time: Result[Time, RedisError] = redis.read("1970-01-01T00:00:00.000000Z".to_bytes())
   assert(time == Ok(Time.from_unix_millis(0)))
 }
 

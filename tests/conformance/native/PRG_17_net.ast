@@ -1,8 +1,8 @@
 // A test answers `Net` from a table of connections instead of using the network.
 
 import std/async with Async
-import std/clock with Duration
 import std/net with Net, NetError, NetProblem
+import std/time with Duration
 
 type FakeConnection = {
   id: i32,

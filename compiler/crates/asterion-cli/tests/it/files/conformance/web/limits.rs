@@ -87,7 +87,7 @@ fn a_connection_over_the_limit_waits_until_another_one_closes() {
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
 const SLOW: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
 import std/http/route
 

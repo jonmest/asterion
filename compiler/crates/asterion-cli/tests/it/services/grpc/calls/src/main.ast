@@ -2,7 +2,7 @@
 
 import letters with Count, Letter, Post
 import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env
 import std/grpc with Caller, Grpc, Settings, Status, Target
 import std/grpc/details with RetryInfo

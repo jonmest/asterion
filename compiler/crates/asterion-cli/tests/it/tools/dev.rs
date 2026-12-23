@@ -167,7 +167,7 @@ fn a_program_that_becomes_a_page_needs_another_asterion_dev() {
 // [CMD-08]
 #[test]
 fn a_program_that_does_not_end_is_ended_by_force() {
-    let stubborn = "import std/async with Async\nimport std/clock with Duration\n\n\
+    let stubborn = "import std/async with Async\nimport std/time with Duration\n\n\
                     fn main() -> Unit does Async, Console {\n  \
                     defer Async.sleep(Duration.seconds(600))\n  \
                     print_line(\"one starts\")\n  \

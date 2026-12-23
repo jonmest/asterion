@@ -1,16 +1,14 @@
 //! What `Encode` writes, `Decode` reads: every type of the library that has both, alone, in a
 //! list, in an `Option`, and as a key.
 
-import std/clock with Duration, Time
 import std/core/decimal with Decimal
-import std/date as dates with Date, DateTime, TimeOfDay
 import std/http/url with Url
 import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
 import std/property with forall
 import std/set with Set
+import std/time as dates with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
-import std/zone with Zone
 
 /// Fails unless the value comes back, wherever it stands.
 fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
@@ -70,17 +68,18 @@ test "times and dates" {
   assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 1ms\"")
 
   forall(fn(date: Date) {
-    let time: TimeOfDay = dates.in_utc(clock.from_unix_millis(37_815_250)).time
+    // RENAME: std/date.in_utc: `time.to_local(Zone.utc())`
+    let time: TimeOfDay = dates.to_local(Time.from_unix_millis(37_815_250)).time
     comes_back(date)
     comes_back(time)
-    comes_back(DateTime { date, time })
+    comes_back(LocalDateTime { date, time })
   })
 
   comes_back(try_zone("Europe/Stockholm"))
 }
 
 fn try_zone(name: String) -> Zone {
-  zone.named(name).expect("a zone")
+  dates.Zone.parse(name).expect("a zone")
 }
 
 test "a URL" {

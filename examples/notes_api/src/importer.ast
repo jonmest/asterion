@@ -6,9 +6,9 @@
 /// it every request that `remote.answer` does not take.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Http, Request, Response
 import std/json with DecodeError
+import std/time with Duration
 
 import forms
 import notes_shared with NoteInput

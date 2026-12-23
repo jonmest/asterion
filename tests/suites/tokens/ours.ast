@@ -1,11 +1,11 @@
 //! What the library has for signed tokens, for the harness of the suites.
 
-import std/clock with Time
 import std/crypto with from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/key_set
 import std/crypto/token with CheckingKey
 import std/json with Json
+import std/time with Time
 
 import cases
 import values
@@ -21,7 +21,7 @@ fn main() {
       needs_end: false,
     }
 
-    let checked = clock.at(Time.from_unix_millis(0)) {
+    let checked = time.clock_at(Time.from_unix_millis(0)) {
       token.check(cases.text(fields, 1), keys, rules)
     }
 

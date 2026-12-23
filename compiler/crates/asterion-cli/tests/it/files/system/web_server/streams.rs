@@ -4,7 +4,7 @@
 use super::basics;
 
 const PROGRAM: &str = r#"import std/async with Async, Publisher
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route

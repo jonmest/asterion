@@ -6,8 +6,8 @@
 /// their invariant checks live here and in `checks.ast`.
 
 import std/async with Async, Publisher
-import std/clock with Clock, from_unix_millis
 import std/remote with Versioned
+import std/time with Clock, Time
 
 import clearing_api with Clearing, ClearingProblem
 import clearing_room
@@ -40,7 +40,7 @@ pub fn simulated_with[T, E](
     async.scope(fn(s) {
       let publisher: Publisher[Versioned[Change]] = s.publisher()
       clearing_room.memory_with_failures(fail_settles, fn() {
-        clock.at(from_unix_millis(1700000000000), fn() {
+        time.clock_at(Time.from_unix_millis(1700000000000), fn() {
           journal.recorded(fn() {
             engine.serving(initial, publisher, body)
           })
@@ -56,7 +56,7 @@ pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does
     async.scope(fn(s) {
       let publisher: Publisher[Versioned[Change]] = s.publisher()
       clearing_room.unreachable(fn() {
-        clock.at(from_unix_millis(1700000000000), fn() {
+        time.clock_at(Time.from_unix_millis(1700000000000), fn() {
           journal.memory(fn() {
             engine.serving(None, publisher, fn() {
               body()

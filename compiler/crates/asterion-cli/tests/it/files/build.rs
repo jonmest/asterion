@@ -394,7 +394,7 @@ fn main() -> Unit does Console {
     Program {
         name: "tasks",
         source: "import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Console {

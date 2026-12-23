@@ -1,7 +1,6 @@
 //! Signed tokens: the examples of RFC 7515, tokens that OpenSSL signed, and tokens that are made here.
 //! The keys are the ones of `PRG_39_key_files.ast`.
 
-import std/clock with Duration, Time
 import std/crypto with base64_url, from_base64_url
 import std/crypto/digest with Hash
 import std/crypto/keys
@@ -9,6 +8,7 @@ import std/crypto/signature with Scheme
 import std/crypto/token with CheckingKey, Claims, Rules, SigningKey, TokenError
 import std/json with Json
 import std/random with Random
+import std/time with Duration, Time
 
 /// Checks `text` at a time in seconds since 1970.
 fn checked(
@@ -17,9 +17,10 @@ fn checked(
   rules: Rules,
   seconds: i64,
 ) -> Result[Claims, TokenError] {
-  clock.at(time(seconds), fn() token.check(text, [key], rules))
+  time.clock_at(time(seconds), fn() token.check(text, [key], rules))
 }
 
+// RENAME: an import has the name `time` as well
 fn time(seconds: i64) -> Time {
   Time.from_unix_millis(seconds * 1000)
 }
@@ -279,7 +280,7 @@ test "a key speaks only for its own issuer" {
     let claims = token.claims("ada", time(2000))
     let text = token.sign({ claims with issuer: Some(issuer), audience: ["api"] }, key)
     let found: Result[Claims, TokenError] =
-      clock.at(time(1500), fn() token.check(text, keys, board()))
+      time.clock_at(time(1500), fn() token.check(text, keys, board()))
     found.err()
   }
 
@@ -367,7 +368,7 @@ test "the name of a key says which one to check with" {
     token.checking(first, "board"),
   ]
 
-  let found = clock.at(time(1500), fn() token.check(text, several, board()))
+  let found = time.clock_at(time(1500), fn() token.check(text, several, board()))
   assert(found.is_ok())
 }
 

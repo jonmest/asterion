@@ -2,7 +2,6 @@
 // their own account into the browser of another one (RFC 9700): each attack is a test.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto with Key, base64_url
 import std/crypto/digest
 import std/crypto/keys
@@ -14,6 +13,7 @@ import std/oauth/pretend with Pretend
 import std/oauth/providers
 import std/oauth/sign_in with SignIn, SignedIn
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// Lets time pass.
 effect Later { fn pass(time: Duration) -> Unit }
@@ -50,7 +50,8 @@ fn world[T](body: fn() -> T does World) -> T {
       body()?
     }) {
       Clock.now() => resume(now)
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
 
       Later.pass(time) => {
         now = now.plus(time)

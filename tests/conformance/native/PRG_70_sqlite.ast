@@ -1,9 +1,8 @@
-import std/clock with Time
 import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
-import std/date with Date, DateError, DateTime, TimeOfDay
 import std/json with Json
 import std/sqlite
+import std/time with Date, LocalDateTime, Time, TimeError, TimeOfDay
 import std/uuid with Uuid
 
 type Note = { id: i64, title: String, body: Option[String] } deriving (Eq, Debug, FromRow)
@@ -84,7 +83,7 @@ test "a value of each type comes back as it was" {
     flag: true,
     missing: None,
     price: Decimal.new(-1234),
-    at: clock.from_unix_millis(1798104600250),
+    at: Time.from_unix_millis(1798104600250),
     id,
     data: Json.Object([("a", Json.List([Json.Null, Json.Text("b")]))]),
     raw: [0, 92, 255],
@@ -114,24 +113,26 @@ test "a value of each type comes back as it was" {
   assert(read == it)
 
   let now: Time = with_notes { database.value(sql"select current_timestamp")? }
+
+  // RENAME: std/clock.year: `time.to_local(zone).date.year()`
   assert(now.year() >= 2026)
 }
 
 test "days and times of day are text, and are read from what SQLite calculates" {
-  let read: Result[(), DateError] = with_notes {
-    let day = date.of(2024, 2, 29)?
-    let hour = TimeOfDay.of(9, 30, 0)?
-    let both = DateTime { date: day, time: hour }
+  let read: Result[(), TimeError] = with_notes {
+    let day = time.Date.new(2024, 2, 29)?
+    let hour = TimeOfDay.new(9, 30)?
+    let both = LocalDateTime { date: day, time: hour }
     let written: String = database.value(sql"select ${day} || '|' || ${hour} || '|' || ${both}")?
     assert(written == "2024-02-29|09:30:00.000|2024-02-29 09:30:00.000")
 
     let next: Date = database.value(sql"select date(${day}, '+1 day')")?
-    assert(next == date.of(2024, 3, 1)?)
+    assert(next == time.Date.new(2024, 3, 1)?)
 
     let later: TimeOfDay = database.value(sql"select time(${hour}, '+1 hour')")?
-    assert(later == TimeOfDay.of(10, 30, 0)?)
+    assert(later == TimeOfDay.new(10, 30)?)
 
-    let after: DateTime = database.value(sql"select datetime(${day}, '+90 minutes')")?
+    let after: LocalDateTime = database.value(sql"select datetime(${day}, '+90 minutes')")?
     assert("${after}" == "2024-02-29T01:30:00")
 
     let wrong: Result[Date, DatabaseError] = database.value(sql"select 'soon'")

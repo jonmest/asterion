@@ -2,10 +2,10 @@
 /// the runner stops while it waits, with its `defer`s.
 
 import std/async with Async, Channel
-import std/clock with Clock, Duration, Time
 import std/http with HttpError, Request, Response
 import std/page/flow with Flow, Input
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// Counts in the state: 1 at the start, 10 after the answer, and 100 in a `defer` at the end.
 fn counting() -> Unit does Flow[i32] {

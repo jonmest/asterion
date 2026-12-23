@@ -1,14 +1,13 @@
 //! An option can be each type of the library that has a text.
 
 import std/args with Stop
-import std/clock with Duration
-import std/date with Date, DateTime, TimeOfDay
+import std/time with Date, Duration, LocalDateTime, TimeOfDay
 import std/uuid with Uuid
 
 type Options = {
   day: Date,
   start: TimeOfDay,
-  shown: DateTime,
+  shown: LocalDateTime,
   wait: Duration,
   mark: Char,
   ids: Array[Uuid],

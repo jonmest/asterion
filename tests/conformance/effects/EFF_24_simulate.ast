@@ -1,5 +1,5 @@
 import std/async with Async, Task
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time
 
 effect Log {
   fn write(entry: String) -> Unit
@@ -221,9 +221,9 @@ fn times() -> Array[String] does Async, Clock {
 test "the clock of a simulation goes on with what sleeps" {
   let start = Time.from_unix_millis(1798104600250)
   let seen = [
-    "2026-12-24T09:30:00.250Z",
-    "2026-12-24T09:30:01.750Z",
-    "2026-12-24T09:31:30.250Z",
+    "2026-12-24T09:30:00.250000Z",
+    "2026-12-24T09:30:01.750000Z",
+    "2026-12-24T09:31:30.250000Z",
   ]
   assert(async.simulate_at(start, times) == seen)
   assert(async.simulate_at(start, times) == seen)
@@ -231,23 +231,23 @@ test "the clock of a simulation goes on with what sleeps" {
 
 test "a simulation measures what sleeps" {
   let nanos = async.simulate_at(Time.from_unix_millis(0)) {
-    let start = Clock.elapsed_nanos()
+    let start = Clock.elapsed()
     Async.sleep(Duration.millis(1500))
-    Clock.elapsed_nanos() - start
+    Clock.elapsed() - start
   }
   assert(nanos == 1500000000)
 }
 
 /// Handles `Clock` for a simulation inside of it, which has no time of day itself.
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
-  clock.at(Time.from_unix_millis(1000), body)
+  time.clock_at(Time.from_unix_millis(1000), body)
 }
 
 test "a simulation without a time of day leaves the clock to the handler around it" {
   let seen = stopped_clock(fn() {
     async.simulate(fn() {
       Async.sleep(Duration.seconds(5))
-      Clock.now().unix_millis()
+      Clock.now().to_unix_millis()
     })
   })
   assert(seen == 1000)

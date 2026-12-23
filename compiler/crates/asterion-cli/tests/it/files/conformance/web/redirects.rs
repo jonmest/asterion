@@ -7,7 +7,7 @@ use crate::files::conformance::same;
 /// `std/aws`, and `std/dynamo` to it.
 const SOURCE: &str = r#"import std/async with Async
 import std/aws with AwsKeys, Source
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/dynamo
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Route
 import std/http/route

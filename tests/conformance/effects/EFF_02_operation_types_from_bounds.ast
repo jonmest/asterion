@@ -3,7 +3,7 @@
 // bound fixes, and nothing more.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 effect Numbers {
   fn total[I: Iter[Item = i32]](items: I) -> i32

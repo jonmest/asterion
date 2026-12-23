@@ -25,17 +25,17 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 }
 "#;
 
-const TIMED: &str = r#"import std/clock with Clock
+const TIMED: &str = r#"import std/time with Clock
 import std/console with Console
 
 fn main() -> Unit does Clock, Console {
-  let now = Clock.now().unix_millis()
+  let now = Clock.now().to_unix_millis()
   // Between the years 2020 and 2100.
   Console.print_line("${now > 1577836800000 && now < 4102444800000}")
   // Looking at it takes less than a millisecond, and more than nothing.
-  let start = Clock.elapsed_nanos()
-  while Clock.elapsed_nanos() == start { () }
-  let took = Clock.elapsed_nanos() - start
+  let start = Clock.elapsed()
+  while Clock.elapsed() == start { () }
+  let took = Clock.elapsed() - start
   Console.print_line("${took > 0 && took < 1000000000 && took % 1000000 != 0}")
 }
 "#;
@@ -153,14 +153,14 @@ fn a_program_gets_its_arguments_and_the_environment() {
 }
 
 const SLEEPING: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("before")
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   Async.sleep(Duration.millis(30))
-  let elapsed = Clock.now().unix_millis() - start
+  let elapsed = Clock.now().to_unix_millis() - start
   Console.print_line("after")
   Console.print_line("${elapsed >= 20}")
 }
@@ -229,7 +229,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             "panic: a bug\n  src/main.ast:LINE in main\n",
         ),
     ];
-    let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
+    let header = "import std/async with Async\nimport std/time with Duration\nimport std/console with Console\n\n";
     for (name, sync_code, async_code, code, stdout, stderr) in cases {
         let kinds = [("sync", sync_code), ("async", async_code)];
         let both = TARGETS.map(|target| kinds.map(|(kind, body)| (kind, body, target)));
@@ -260,7 +260,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
 fn waiting_defer_and_browser_mode_work() {
     let folder = folder::empty("system_async_extras");
     let defer_fail = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Console, Fail[String] {
@@ -315,14 +315,14 @@ fn async_main_reports_value_panic_and_stack_overflow() {
     let cases = [
         (
             "value_panic",
-            "import std/async with Async\nimport std/clock with Duration\n\n\
+            "import std/async with Async\nimport std/time with Duration\n\n\
              let bad: i32 = 1 / (1 - 1)\n\n\
              fn main() -> Unit does Async { let _ = bad; Async.sleep(Duration.millis(1)) }\n",
             "panic: division by zero\n  src/main.ast:4 in bad\n",
         ),
         (
             "stack_overflow",
-            "import std/async with Async\nimport std/clock with Duration\n\n\
+            "import std/async with Async\nimport std/time with Duration\n\n\
              fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
              fn main() -> Unit does Async { let _ = deep(0) }\n",
             "panic: the program ran out of stack\n  src/main.ast:4 in deep\n  ... the same call \

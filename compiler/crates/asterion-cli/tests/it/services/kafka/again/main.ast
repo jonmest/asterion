@@ -1,6 +1,6 @@
 //! Tries the first message three times before it is done with it, and then takes the second one.
 
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/env with Env
 import std/kafka with KafkaError, Messages
 
@@ -10,10 +10,10 @@ fn work() -> Unit does Messages, Clock, Console, Fail[KafkaError] {
 
   let wait = Duration.millis(300)
   let mut tries = 0
-  let mut before = Clock.elapsed_nanos()
+  let mut before = Clock.elapsed()
 
   while let Some(received) = Messages.next(member)? {
-    let now = Clock.elapsed_nanos()
+    let now = Clock.elapsed()
     print_line("${received.place} ${received.decode_text()?} ${tries > 0 && now - before >= 300000000}")
     before = now
     tries = tries + 1

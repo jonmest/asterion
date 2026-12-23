@@ -1,8 +1,7 @@
 /// `Type.name` first looks into the module of the type's own, so that each of several types that one
 /// module declares reads its own text.
 
-import std/clock with Duration, Time
-import std/date with Date, DateTime, TimeOfDay
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
 
 test "each type of `std/clock` reads its own text" {
   assert(Duration.parse("1h30m") == Ok(Duration.minutes(90)))
@@ -12,9 +11,9 @@ test "each type of `std/clock` reads its own text" {
 }
 
 test "each type of `std/date` is made of its own parts" {
-  let time = TimeOfDay.of(9, 3, 1).ok()
+  let time = TimeOfDay.new(9, 3, second: 1).ok()
   assert(time.map(fn(time) "${time}") == Some("09:03:01"))
   assert(TimeOfDay.parse("09:03:01").ok() == time)
-  assert(DateTime.parse("2026-12-22T09:03:01").is_ok())
-  assert(Date.of(9, 3, 1).ok().map(fn(date) "${date}") == Some("0009-03-01"))
+  assert(LocalDateTime.parse("2026-12-22T09:03:01").is_ok())
+  assert(Date.new(9, 3, 1).ok().map(fn(date) "${date}") == Some("0009-03-01"))
 }

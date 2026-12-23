@@ -1,7 +1,7 @@
 //! What `std/sqlite` does with files, in the folder that the program gets as its argument.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/database with Database, DatabaseError, Migration, sql
 import std/env with Env
 import std/files with FileError, Files

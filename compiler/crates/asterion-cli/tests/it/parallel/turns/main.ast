@@ -3,7 +3,7 @@
 // clause that waits gives the turn back meanwhile, and gets it again before it goes on.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 effect Tally {
   fn add(amount: i32) -> Unit

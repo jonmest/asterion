@@ -1,7 +1,7 @@
 /// Orders in the database. The functions perform `Database`, so a test can answer them.
 
-import std/clock with Time
 import std/database with Database, DatabaseError, FromRow, sql
+import std/time with Time
 
 /// An item and how many of it.
 pub type Line = { item: String, quantity: i32 } deriving (Eq, Debug, Codec, FromRow)

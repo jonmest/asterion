@@ -1,7 +1,7 @@
 /// Short links in a table. The functions perform `Dynamo`, so a test can answer them.
 
-import std/clock with Clock
 import std/dynamo with Attribute, Dynamo, DynamoError, KeyShape, Search, Table, expr, key
+import std/time with Clock
 
 /// What somebody asks to keep.
 pub type NewLink = {
@@ -37,7 +37,7 @@ pub fn table() -> Table {
   }
 }
 
-fn now() -> i64 does Clock { Clock.now().unix_millis() / 1000 }
+fn now() -> i64 does Clock { Clock.now().to_unix_millis() / 1000 }
 
 /// Keeps a link. Gives `false` if its code is taken by one that has not ended.
 pub fn add(link: NewLink) -> Bool does Dynamo, Clock, Fail[DynamoError] {
