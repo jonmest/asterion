@@ -94,7 +94,7 @@ What is new, from the top:
 - A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
 - `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
 - `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
-- `Decimal.parse` can fail, and `try` looks at how it went. `.ok()` forgets why it failed, and `.or_fail(text)` fails with a text of our own.
+- `Decimal.parse` can fail, so it gives a `Result`: the number, or what is wrong. `.ok_or(text)` puts a text of our own in place of what is wrong, and `?` takes the number out, or ends `purchase` with the failure. `Files.read_text(file)?` does the same. `map(purchase)` can fail because `purchase` can, so it has a `?` too.
 - `main` says nothing about what it does, because nobody calls it. A failure that nobody caught ends the program with its text and exit code 1.
 - A `test` stands beside the code that it checks:
 
@@ -124,7 +124,8 @@ ok main: a line without a price says what is wrong
 | Backquotes or `"""` for text over several lines | `"""`, then the text on lines of its own. The indentation of the last `"""` is taken away |
 | `null`, `nil` | `Option[T]`: `Some(value)` or `None` |
 | `throw`, `raise`, `if err != nil` | `Fail.raise(problem)`, and `does Fail[Problem]` in the type of the function |
-| `try` and `catch`, `except` | `match try f() { Ok(value) => ..., Err(problem) => ... }` |
+| `try` and `catch`, `except` | `match f() { Ok(value) => ..., Err(problem) => ... }`, and `attempt { ... }` for several calls |
+| `return err`, `?` of Rust | `f()?` |
 | `x => x + 1`, `lambda` | `fn(x) x + 1` |
 | `string[]`, `[]string`, `list[str]` | `Array[String]` |
 | `items.push(x)`, `append` | `items = items.push(x)`: nothing changes a value that others may see |
@@ -319,7 +320,7 @@ fn guest_book() -> Unit does View {
 
   let sign = fn() {
     let written = name.now()
-    let signed = ask(Guests.exchange) { Guests.sign(written) }
+    let signed = ask(Guests.exchange) { Guests.sign(written)? }
     match signed {
       Ok(()) => {
         name.set("")

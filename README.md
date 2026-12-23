@@ -16,7 +16,7 @@ fn share() -> Decimal does Ask, Fail[Mistake] {
   let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
   let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
+  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
 }
 
 fn main() {

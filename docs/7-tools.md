@@ -125,7 +125,7 @@ Nobody can call `subtract`, but the message about it then says that it is called
 ```text
 $ ast run - <<'END'
 import std/files with Files
-let names = Files.read_text("names.txt").lines()
+let names = Files.read_text("names.txt")?.lines()
 print_line("${names.len()} names, first ${names.first().unwrap_or("nobody")}")
 END
 3 names, first Ada
@@ -234,7 +234,7 @@ This adds `import std/decimal with Decimal`, or the name to the import of `std/d
 | `Clock` is not imported | `import std/clock with Clock` |
 | The type of a function does not say an effect | `does Clock` after the result, with the import |
 | A `match`, a `handle`, or a record is not complete | Each arm, clause, or field that is missing, with `todo()` to fill in |
-| A call can fail, and its `Result` is needed | `try` before it, with parentheses if it needs them |
+| A call can fail, and its value is needed | `?` after it, and `Fail` in the type of the function if it is not there |
 | `coutn`, or `drop`, which is called `skip` here | The right name |
 | Two values of a type cannot be compared | `deriving (Eq)` after the type, also in another file |
 | An import or a variable is not used | Takes the import away, one or all of them. The variable gets a `_` |

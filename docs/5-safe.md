@@ -6,7 +6,7 @@ This page is the companion of [`4-library.md`](4-library.md), which lists every 
 
 A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). In the function of a route of `http.serve`, it ends only that request, with status 500 (`[PRG-100]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. When the program ends, the code that panicked runs none of its pending `defer` expressions; other tasks run theirs before, for at most 5 seconds (`[EFF-35]`). A request runs all of its own.
 
-A failure is different: `Fail` is in the type of a function, `try` catches it as a `Result`, and a handler can resume after it. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
+A failure is different: `Fail` is in the type of a function, whoever calls it gets a `Result`, and the program goes on. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
 
 A panic of code that the program wrote prints its message, and then the file and line of the expression, as `main.ast:1`. A function of the standard library that stops the program for its caller gives the line of the call. `+ place` in the table below means that line.
 
@@ -37,7 +37,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `text.pad_start(count, fill)` or `text.pad_end(count, fill)` when the result is too long for the target | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
 | `text.join(separator, parts)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
 | Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
-| `option.expect(message)` or `result.expect(message)` | `message`, for a `Result` with the error after it + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, `or_fail`, or `match`. For `Result`: `unwrap_or`, `unwrap_or_else`, `or_fail`, `ok`, or `match` |
+| `option.expect(message)` or `result.expect(message)` | `message`, for a `Result` with the error after it + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, or `match`. For `Result`: `?`, `unwrap_or`, `unwrap_or_else`, `ok_or`, `ok`, or `match` |
 | `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
 | `panic(message)` | `message` + place | None: a panic is for a bug |
 | `random.between(low, high)` when `low > high` | `there is no number from 5 to 1` + place | `random.checked_between(low, high) -> Option[i32] does Random` |

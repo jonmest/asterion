@@ -353,9 +353,9 @@ fn sum_of_checked(first: i32, second: i32) -> i32 does Fail[Problem] {
 }
 ```
 
-`Fail.raise` ends the function. A failure goes on to whoever called, as in `sum_of_checked`, whose type then has to say it. `Display` is the text of a value for people.
+`Fail.raise` ends the function. `Display` is the text of a value for people.
 
-To look at a failure, write `try`. It gives a `Result`, which is `Ok` or `Err`:
+Whoever calls a function that can fail gets a `Result`, which is `Ok` with the value or `Err` with the problem. There are two things to do with it. `?` after the call takes the value and passes a failure on to whoever called, as in `sum_of_checked`, whose type then has to say it. Or you look at it:
 
 <!-- goes on -->
 ```ml
@@ -371,23 +371,32 @@ answer(20)   // "we ship it for 20"
 answer(500)   // "sorry: the order is above 100"
 ```
 
-`try` takes everything that follows it. Put it into parentheses to go on with the `Result`:
+A `Result` that you do neither with is a mistake, so no failure gets lost. If it does not matter, write `let _ = save(order)`.
+
+These are the short ways to go on with a `Result`, and with an `Option`, which has most of them as well:
+
+| Write | It gives |
+|---|---|
+| `i32.parse(text)?` | the number, or passes the failure on |
+| `i32.parse(text).unwrap_or(0)` | the number, or 0 |
+| `i32.parse(text).ok_or("write a number")?` | the number, or fails with an error of your own |
+| `load(id).map_err(NotLoaded)?` | the value, or fails with an error made from the old one |
+| `i32.parse(text).ok()` | an `Option`, without the error |
+| `names.first().ok_or(Empty)?` | the value in an `Option`, or fails |
+
+A function that takes a function can fail if that one can. So one `map` is enough:
 
 ```ml
-i32.parse("many").unwrap_or(1)   // 1
-i32.parse("12").ok()   // Some(12)
+["1", "2"].map(i32.parse)   // Ok([1, 2])
+["1", "2"].map(fn(text) i32.parse(text).unwrap_or(0) * 10)   // [10, 20]
 ```
 
-These change one form into another:
+A block after a call works in the same way: `database.transaction { ... }?` has a `?` at its end if something in the block has one. For several calls whose problem you want to look at once, there is `attempt`:
 
-| From | To | Write |
-|---|---|---|
-| `Option` | a failure | `value.or_fail(problem)` |
-| `Result` | a failure | `result?`, or `result.or_fail()` |
-| a failure | `Result` | `try f()` |
-| `Result` | `Option` | `result.ok()` |
-| `Option` | `Result` | `value.ok_or(problem)` |
-| either | a value | `unwrap_or(other)`, `match` |
+```ml
+let sum = attempt { i32.parse("4")? + i32.parse("many")? }
+sum.is_err()   // true
+```
 
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
@@ -486,7 +495,7 @@ test "a discount is kept" {
 }
 ```
 
-`with in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `in_memory(orders) { the rest }`. A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
+`with in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `in_memory(orders) { the rest }`. It has a `?` only if the function after `with` itself can fail, as in `with postgres.connect(url)?`, and not for what fails below it. A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
 An operation can fail. The clause then resumes with a `Result`. An operation has at most one `Fail`, so use one type with several variants for several problems:
 
@@ -504,7 +513,7 @@ fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
 open_shop { Shop.buy("cake") }   // Err("we have no cake")
 ```
 
-If the work of a clause can fail itself, write `resume(try save(order))`. Then the failure goes to the code that called the operation. Without `try`, it goes to where the handler stands and ends all code under it.
+If the work of a clause can fail itself, write `resume(save(order))`, which gives the `Result` to the code that called the operation. With `save(order)?`, the failure goes to where the handler stands and ends all code under it.
 
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
@@ -952,7 +961,7 @@ fn total(count: i32) -> i32 does Async {
 async.simulate { total(4) }   // 10
 ```
 
-`send` fails with `Closed` after `close`, which is why there is a `try`. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
+`send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page is made of. They are in `std/page` and the modules below it, which [a page of their own](6-pages.md) lists.
@@ -1141,7 +1150,7 @@ test "the page's calls are answered by the service's code in this process" {
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call has a `?` after the operation, as every call has that passes a failure on. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
 
 Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 

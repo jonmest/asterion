@@ -95,7 +95,7 @@ fn routes() -> Array[Route[Orders]] {
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
-A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `or_fail` takes one for an `Option`. Any other failure in the function gives status 500. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
+A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
 
 A test asks the routes without a server:
 
@@ -199,7 +199,7 @@ fn main() {
 ```
 
 ### When Saving Fails
-A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and `try` in the clause. Then only the request that wanted to save gets status 500:
+A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
 
 ```ml
 import std/files with FileError, Files
@@ -241,7 +241,7 @@ test "a failed save is a failure of the one who saves" {
 }
 ```
 
-`resume(try save(...))` is the short form when there is nothing to do between. [`examples/projects_board`](../examples/projects_board) keeps accounts and projects in one file this way. For more than a small file, take [SQLite](#sql-databases).
+`resume(save(...))` is the short form when there is nothing to do between. [`examples/projects_board`](../examples/projects_board) keeps accounts and projects in one file this way. For more than a small file, take [SQLite](#sql-databases).
 
 ## Running a Service
 `asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.

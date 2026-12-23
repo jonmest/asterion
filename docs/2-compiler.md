@@ -152,7 +152,7 @@ function $check(number, $handlers) {
 }
 ```
 
-A `handle` creates handlers, and so does `try`. This is `handle code() { Ask.ask(x) => resume(x * 10) }`:
+A `handle` creates handlers, and so does a call whose failure becomes a `Result`. With `?` directly after it, a call creates none: the failure goes to the handler that is there already. This is `handle code() { Ask.ask(x) => resume(x * 10) }`:
 
 ```js
 $.handle(
@@ -192,7 +192,7 @@ try {
 Code that waits is compiled to a **generator**, a JavaScript function that can stop in the middle and go on later.
 A function whose effects include `Async` becomes a generator, and the runtime continues it; every other function remains an ordinary function.
 A function with a row variable, such as `map`, is compiled both ways, and each call uses the version that fits.
-A `handle` or `try` around code that waits is a generator too, and `defer` becomes `finally`, so a task that is cancelled from outside still runs it.
+A `handle`, or a call whose failure becomes a `Result`, around code that waits is a generator too, and `defer` becomes `finally`, so a task that is cancelled from outside still runs it.
 Decision [0021](../design/decisions/0021-functions-that-wait-in-javascript.md) says why.
 
 The system effects that wait, such as `Http`, `HttpServer`, `Net`, and `Async.sleep`, are handlers in `runtime.js` as well.
