@@ -1,0 +1,247 @@
+/// Handling `Redis` without a server.
+
+import std/async with Async
+import std/clock with Clock, Time
+import std/database/redis/command with RedisCommand, parts
+import std/database/redis/driver with Answers, Redis, Topic, TopicEvent, subscription
+import std/database/redis/memory/collections
+import std/database/redis/memory/keys
+import std/database/redis/memory/pattern with fits
+import std/database/redis/memory/scripted
+import std/database/redis/memory/sorted
+import std/database/redis/memory/store with Call, Kept, Store, as_text, ok, refuse, shown
+import std/database/redis/memory/streams
+import std/database/redis/reply with Reply
+import std/duration as lengths with duration
+
+/// Somebody who listens, and what they did not take yet.
+type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }
+
+/// Runs `body` with a server in memory that is empty at the beginning, for tests. It knows the commands
+/// behind the functions of `std/database/redis` and the modules below it, and some more, and does with
+/// them what a real one does. It refuses other commands, and scripts, and says so. Values end by
+/// `Clock`, so in `async.simulate` they end with the time that the code sleeps.
+/// also: fake, mock, fakeredis
+///
+/// ```ml
+/// import std/async
+/// import std/database/redis
+///
+/// test "each visit counts" {
+///   with async.simulate
+///   with redis.in_memory
+///   let _ = redis.increment("visits:Ada")?
+///   assert(redis.increment("visits:Ada")? == 2)
+/// }
+/// ```
+pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
+  let mut table: Map[Array[u8], Kept] = Map.new()
+  let mut ears: Array[Ear] = []
+  let mut last: usize = 0
+
+  handle body() {
+    Redis.send_commands(commands, wait) => {
+      let mut left = wait
+      let mut replies: Array[Reply] = [Nothing]
+      let mut is_done = false
+
+      while !is_done {
+        let (new_table, new_ears, answers) = run(table, ears, Clock.now(), commands)
+        table = new_table
+        ears = new_ears
+        replies = answers
+
+        // A command that waits looks again until something is there.
+        is_done = left == duration"0s" || replies != [Nothing]
+        if !is_done {
+          let pause = left.min(duration"10ms")
+          left = left - pause
+          Async.sleep(pause)
+        }
+      }
+
+      resume(Ok(Answers { replies, waited: duration"0s" }))
+    }
+
+    Redis.subscribe(topics) => {
+      last += 1
+      ears = ears.push(Ear { number: last, topics, waiting: [] })
+      resume(Ok(subscription(InMemory(last))))
+    }
+
+    Redis.next_messages(subscription) => {
+      let mine = number(subscription.source())
+      while waiting_for(ears, mine).is_empty() {
+        Async.sleep(duration"10ms")
+      }
+      let heard = waiting_for(ears, mine)
+      ears = ears.map(fn(ear) if ear.number == mine { { ear with waiting: [] } } else { ear })
+      resume(Ok(heard))
+    }
+
+    Redis.unsubscribe(subscription) => {
+      let mine = number(subscription.source())
+      ears = ears.filter(fn(ear) ear.number != mine)
+      resume(())
+    }
+  }
+}
+
+fn number(source: driver.Source) -> usize {
+  match source {
+    InMemory(number) => number
+    Server { .. } => panic("the subscription is not one of the server in memory")
+  }
+}
+
+fn waiting_for(ears: local Array[Ear], number: usize) -> Array[TopicEvent] {
+  match ears.find(fn(ear) ear.number == number) {
+    Some(ear) => ear.waiting
+    None => panic("the subscription has ended")
+  }
+}
+
+/// Runs commands with nothing in between, and gives what is stored and heard after them.
+fn run(
+  before: Map[Array[u8], Kept],
+  ears: Array[Ear],
+  now: Time,
+  commands: Array[RedisCommand],
+) -> (Map[Array[u8], Kept], Array[Ear], Array[Reply]) {
+  let mut table = before
+  let mut listening = ears
+
+  let replies = handle all(commands) {
+    Store.now() => resume(now)
+
+    Store.find(key) => match table.get(key) {
+      Some({ ends: Some(end), .. }) if end <= now => {
+        table = table.remove(key)
+        resume(None)
+      }
+      found => resume(found)
+    }
+
+    Store.keys() => {
+      table = table.filter(fn(_, value) value.ends.map(fn(end) end > now).unwrap_or(true))
+      resume(table.keys())
+    }
+
+    Store.put(key, value) => {
+      table = table.insert(key, value)
+      resume(())
+    }
+
+    Store.remove(key) => {
+      let was_there = match table.get(key) {
+        Some({ ends, .. }) => ends.map(fn(end) end > now).unwrap_or(true)
+        None => false
+      }
+      table = table.remove(key)
+      resume(was_there)
+    }
+
+    Store.publish(topic, content) => {
+      let hears = fn(ear: Ear) ear.topics.any(fn(wanted) hears(wanted, topic))
+      let count = listening.count(hears)
+      let message = TopicEvent.Message { topic: as_text(topic), content }
+
+      listening = listening.map(fn(ear) {
+        if hears(ear) {
+          { ear with waiting: ear.waiting.push(message) }
+        } else {
+          ear
+        }
+      })
+
+      resume(count)
+    }
+  }
+
+  // What is no command is refused before anything of a transaction runs.
+  match replies.last() {
+    Some(Several(answers)) if replies.len() > 1 && answers.any(is_no_command) => {
+      let given_up = Reply.Refused {
+        code: "EXECABORT",
+        message: "Transaction discarded because of previous errors.",
+      }
+
+      (
+        before,
+        ears,
+        [ok()].concat(answers.map(fn(answer) {
+          if is_no_command(answer) { answer } else { shown("QUEUED") }
+        })).push(given_up),
+      )
+    }
+
+    _ => (table, listening, replies)
+  }
+}
+
+fn is_no_command(reply: local Reply) -> Bool {
+  match reply {
+    Refused { message, .. } => message.starts_with("wrong number of arguments") ||
+      message.starts_with("the server in memory")
+    _ => false
+  }
+}
+
+fn hears(wanted: Topic, topic: Array[u8]) -> Bool {
+  match wanted {
+    Named(name) => name.to_bytes() == topic
+    Like(pattern) => fits(pattern.to_bytes(), topic)
+  }
+}
+
+/// The reply to each command. After `multi`, they run at `exec`.
+fn all(commands: Array[RedisCommand]) -> Array[Reply] does Store {
+  let mut queued: Option[Array[Call]] = None
+  commands.map(fn(command) {
+    let parts = command.parts()
+    let call = Call {
+      name: as_text(parts.first().unwrap_or([])).to_lower(),
+      given: parts.skip(1),
+    }
+
+    match (call.name, queued) {
+      ("multi", _) => {
+        queued = Some([])
+        ok()
+      }
+
+      ("exec", Some(waiting)) => {
+        queued = None
+        Reply.Several(waiting.map(one))
+      }
+
+      (_, Some(waiting)) => {
+        queued = Some(waiting.push(call))
+        shown("QUEUED")
+      }
+
+      (_, None) => one(call)
+    }
+  })
+}
+
+/// The reply to one command.
+fn one(call: Call) -> Reply does Store {
+  match answer(call) {
+    Ok(reply) => reply
+    Err(refusal) => refusal
+  }
+}
+
+/// Asks one kind of commands after the other.
+fn answer(call: Call) -> Reply does Store, Fail[Reply] {
+  if let Some(reply) = keys.answer(call)? { return reply }
+  if let Some(reply) = collections.answer(call)? { return reply }
+  if let Some(reply) = sorted.answer(call)? { return reply }
+  if let Some(reply) = streams.answer(call)? { return reply }
+  if let Some(reply) = scripted.answer(call)? { return reply }
+  refuse(
+    "ERR",
+    "the server in memory does not know the command `${call.name}`; ask a real one",
+  )
+}

@@ -77,3 +77,47 @@ std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
 std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
 std/INT.round_to_f32 -> std/core.to_f32
 std/INT.round_to_f64 -> std/core.to_f64
+std/redis.{RedisError cmd embed ToParts Topic Redis ask ask_all transaction script read get get_all set set_if_absent take remove remove_all time_left publish connect} -> std/database/redis.*
+std/redis.Parts -> std/database/redis.CommandParts
+std/redis.Heard -> std/database/redis.TopicEvent
+std/redis.Redis.* !> std/database/redis.in_memory   # a handler by hand
+std/redis.Command -> std/database/redis.RedisCommand
+std/redis.{parts Listener listener number} -> -   # inside
+std/redis.Ends -> std/database/redis.Expiry
+std/redis.Ends.AsBefore -> std/database/redis.Expiry.Unchanged
+label std/redis.set ends: -> expires:
+label std/redis.set_if_absent ends: -> expires:
+label std/redis.set_end ends: -> expires:
+label std/redis.cached ends: -> expires:
+std/redis.increase -> std/database/redis.increment
+std/redis.has -> std/database/redis.contains
+std/redis.set_end -> std/database/redis.expire
+std/redis.each_key !> std/database/redis.keys   # a Stream: `for key in redis.keys("user:*")? { }`
+std/redis.cached !> std/database/redis.cached   # does not fail because of Redis any more
+std/redis.listen !> std/database/redis.listen   # a Stream: `for heard in redis.listen(topics)? { }`
+std/redis.{Options options} -> -   # parameters of `redis.connect`
+std/redis.connect_with !> std/database/redis.connect   # `redis.connect(url, connections: 20)`
+std/redis/hashes.{set set_all get all remove len} -> std/database/redis/hashes.*
+std/redis/hashes.increase -> std/database/redis/hashes.increment
+std/redis/hashes.has -> std/database/redis/hashes.contains
+std/redis/lists.{push push_all push_first take_first take_last wait_for_first items keep_last len} -> std/database/redis/lists.*
+std/redis/locks.LockError -> std/database/redis/locks.*
+std/redis/locks.alone !> std/database/redis/locks.alone   # `lives:` and `wait:` have names
+std/redis/memory.keep -> std/database/redis.in_memory
+std/redis/scores.{set get rank top between remove remove_between len} -> std/database/redis/sorted_sets.*
+std/redis/scores.increase -> std/database/redis/sorted_sets.increment
+std/redis/sessions.keep -> std/database/redis.session_store
+std/redis/sets.{add remove take items in_all in_any len} -> std/database/redis/sets.*
+std/redis/sets.has -> std/database/redis/sets.contains
+std/redis/stock.* -> -   # inside now
+std/redis/stock_streams.* -> -   # inside now
+std/redis/streams.{decode len} -> std/database/redis/streams.*
+std/redis/streams.Entry -> std/database/redis/streams.StreamEntry
+std/redis/streams.Start -> std/database/redis/streams.GroupStart
+std/redis/streams.{add entries} !> std/database/redis/streams.*   # `most: Some(1000)` and `after: Some(id)`
+std/redis/streams.consume !> std/database/redis/streams.consume   # parameters, and nobody names a member
+std/redis/streams.{Group group} !> std/database/redis/streams.consume   # parameters
+std/redis/values.FromReply -> std/database/redis.*
+std/redis/values.{unfit stored value_of} -> -   # inside
+std/redis/wire.Reply -> std/database/redis.*
+std/redis/wire.{Broken Incoming written reply} -> -   # inside

@@ -1,0 +1,69 @@
+/// A stream of the server in memory, and its groups.
+
+import std/clock with Time
+import std/database/redis/reply with Reply
+
+/// The name of an entry: the milliseconds since 1970 and a number.
+pub(pkg) type Id = { millis: i64, number: i64 } deriving (Eq, Ord, Debug)
+
+/// An entry, with names and values one after the other.
+pub(pkg) type LogEntry = { id: Id, fields: Array[Array[u8]] } deriving (Eq, Debug)
+
+/// An entry that a member began and is not done with, when somebody last did something for it, and how
+/// often it was begun.
+pub(pkg) type Pending = { id: Id, member: Array[u8], since: Time, tries: i64 } deriving (Eq, Debug)
+
+/// How far a group is, and when each member was last heard of.
+pub(pkg) type Group = {
+  last: Id,
+  pending: Array[Pending],
+  members: Map[Array[u8], Time],
+} deriving (Eq, Debug)
+
+pub(pkg) type Log = {
+  entries: Array[LogEntry],
+  last: Id,
+  groups: Map[Array[u8], Group],
+} deriving (Eq, Debug)
+
+pub(pkg) let lowest: Id = Id { millis: 0, number: 0 }
+
+pub(pkg) fn new_log() -> Log {
+  Log { entries: [], last: lowest, groups: Map.new() }
+}
+
+/// The name of the next entry at a time.
+pub(pkg) fn next_id(last: Id, now: Time) -> Id {
+  let millis = now.unix_millis()
+  if millis > last.millis {
+    Id { millis, number: 0 }
+  } else {
+    Id { millis: last.millis, number: last.number + 1 }
+  }
+}
+
+pub(pkg) fn text_of(id: Id) -> String { "${id.millis}-${id.number}" }
+
+/// The name in a text such as `1798104600250-0` or `0`, where `number` stands for a missing second half.
+pub(pkg) fn read_id(text: String, number: i64 = 0) -> Id does Fail[Reply] {
+  let wrong = Reply.Refused {
+    code: "ERR",
+    message: "Invalid stream ID specified as stream command argument",
+  }
+  let (millis, number) = text.split_once("-").unwrap_or((text, "${number}"))
+  match (i64.parse(millis), i64.parse(number)) {
+    (Ok(millis), Ok(number)) if millis >= 0 && number >= 0 => Id { millis, number }
+    _ => Fail.raise(wrong)
+  }
+}
+
+pub(pkg) fn shown_entry(entry: LogEntry) -> Reply {
+  Several([
+    Reply.Data(text_of(entry.id).to_bytes()),
+    Reply.Several(entry.fields.map(fn(field) Reply.Data(field))),
+  ])
+}
+
+pub(pkg) fn entry_of(log: local Log, id: Id) -> Option[LogEntry] {
+  log.entries.find(fn(entry) entry.id == id)
+}

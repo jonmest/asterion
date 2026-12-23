@@ -1,0 +1,135 @@
+/// What a server in memory has, and what its commands share.
+
+import std/clock with Time
+import std/database/redis/memory/log with Log
+import std/database/redis/reply with Reply
+
+/// What is under a key.
+pub(pkg) type Content =
+  | Text(Array[u8])
+  | Line(Array[Array[u8]])
+  | Different(Set[Array[u8]])
+  | Fields(Map[Array[u8], Array[u8]])
+  | Scores(Map[Array[u8], f64])
+  | Stream(Log)
+
+/// What is under a key, and until when.
+pub(pkg) type Kept = { content: Content, ends: Option[Time] }
+
+/// What the server has. Commands run one after the other, so nothing changes in between.
+pub(pkg) effect Store {
+  fn now() -> Time
+  fn find(key: Array[u8]) -> Option[Kept]
+  fn keys() -> Array[Array[u8]]
+  fn put(key: Array[u8], value: Kept) -> Unit
+  /// Says whether it was there.
+  fn remove(key: Array[u8]) -> Bool
+  /// Gives how many hear it.
+  fn publish(topic: Array[u8], content: Array[u8]) -> usize
+}
+
+/// A command: its name in small letters, and what comes after it.
+pub(pkg) type Call = { name: String, given: Array[Array[u8]] }
+
+/// What comes after the name as text, for what is a word or a number.
+pub(pkg) fn words(call: local Call) -> Array[String] {
+  call.given.map(as_text)
+}
+
+pub(pkg) fn as_text(bytes: Array[u8]) -> String {
+  String.from_bytes(bytes).unwrap_or("")
+}
+
+pub(pkg) fn refuse(code: String, message: String) -> Never does Fail[Reply] {
+  Fail.raise(Refused { code, message })
+}
+
+pub(pkg) fn wrong_type() -> Never does Fail[Reply] {
+  refuse(
+    "WRONGTYPE",
+    "Operation against a key holding the wrong kind of value",
+  )
+}
+
+pub(pkg) fn wrong_count(call: local Call) -> Never does Fail[Reply] {
+  refuse("ERR", "wrong number of arguments for '${call.name}' command")
+}
+
+/// For a command or an option that a real server knows and this one does not.
+pub(pkg) fn unknown(call: local Call) -> Never does Fail[Reply] {
+  refuse(
+    "ERR",
+    "the server in memory does not know `${call.name}` with these arguments; ask a real one",
+  )
+}
+
+pub(pkg) fn syntax_error() -> Never does Fail[Reply] {
+  refuse("ERR", "syntax error")
+}
+
+/// A whole number as Redis reads it: without spaces, a `+`, or zeros in front.
+pub(pkg) fn whole(digits: Array[u8]) -> i64 does Fail[Reply] {
+  let text = as_text(digits)
+  match i64.parse(text) {
+    Ok(number) if "${number}" == text => number
+    _ => refuse("ERR", "value is not an integer or out of range")
+  }
+}
+
+pub(pkg) fn count_of(digits: Array[u8]) -> usize does Fail[Reply] {
+  match whole(digits)?.try_to_usize() {
+    Some(count) => count
+    None => refuse("ERR", "value is out of range, must be positive")
+  }
+}
+
+pub(pkg) fn ok() -> Reply { Data("OK".to_bytes()) }
+
+pub(pkg) fn counted(number: usize) -> Reply { Count(number.to_i64()) }
+
+pub(pkg) fn yes(value: Bool) -> Reply {
+  Count(if value { 1 } else { 0 })
+}
+
+pub(pkg) fn shown(text: String) -> Reply { Data(text.to_bytes()) }
+
+pub(pkg) fn several(items: Array[Array[u8]]) -> Reply {
+  Several(items.map(fn(item) Reply.Data(item)))
+}
+
+pub(pkg) fn optional(value: Option[Array[u8]]) -> Reply {
+  match value {
+    Some(bytes) => Data(bytes)
+    None => Nothing
+  }
+}
+
+/// Changes what is under a key and keeps its end. A key with nothing in it is not there, but for a text
+/// and a stream.
+pub(pkg) fn change(key: Array[u8], content: Content) -> Unit does Store {
+  let is_empty = match content {
+    Text(_) | Stream(_) => false
+    Line(items) => items.is_empty()
+    Different(items) => items.is_empty()
+    Fields(fields) => fields.is_empty()
+    Scores(scores) => scores.is_empty()
+  }
+
+  if is_empty {
+    let _ = Store.remove(key)
+  } else {
+    let ends = Store.find(key).and_then(fn(found) found.ends)
+    Store.put(key, Kept { content, ends })
+  }
+}
+
+/// The part from one position to another, which is included. They count from the end if they are
+/// negative.
+pub(pkg) fn part[T](items: Array[T], from: i64, to: i64) -> Array[T] {
+  let count = items.len().to_i64()
+  let place = fn(position: i64) if position < 0 { position + count } else { position }
+  let start = place(from).max(0)
+  let end = place(to).min(count - 1) + 1
+  if start >= end { return [] }
+  items.slice(start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
+}

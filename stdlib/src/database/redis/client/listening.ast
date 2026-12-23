@@ -1,0 +1,98 @@
+/// Listening to topics over a connection of its own.
+
+import std/async with Async
+import std/clock with Clock
+import std/core/cell with Cell
+import std/database/redis/client/opening with opened, read_replies, write
+import std/database/redis/client/pool with Pool
+import std/database/redis/client/wire with WireError
+import std/database/redis/command with cmd
+import std/database/redis/driver with Rest, Subscription, Topic, TopicEvent, subscription
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/duration as lengths with duration
+import std/net with Connection, Net
+
+/// Opens a connection and subscribes to the topics.
+pub(pkg) fn subscribe(
+  pool: local Pool,
+  topics: Array[Topic],
+) -> Subscription does Net, Async, Clock, Fail[RedisError] {
+  let connection = opening.opened(pool.target, pool.wait)?.connection
+  let mut is_ready = false
+  defer if !is_ready { Net.close(connection) }
+
+  let commands = topics.map(fn(topic) {
+    match topic {
+      Named(name) => cmd"subscribe ${name}"
+      Like(pattern) => cmd"psubscribe ${pattern}"
+    }
+  })
+  write(connection, commands)?
+
+  let answered = async.timeout(pool.within) {
+    read_replies(connection, [], commands.len(), pool.most_bytes)?
+  }?
+
+  let (replies, bytes) = answered.ok_or(NotConnected("no reply came within ${pool.within}"))?
+  for reply in replies {
+    if let Refused { code, message } = reply {
+      Fail.raise(Rejected { code, message })
+    }
+  }
+
+  is_ready = true
+  subscription(Server { connection, rest: Cell { value: Rest { bytes } } })
+}
+
+/// Waits for the next messages, and gives all that came. A server that says nothing for 30 seconds is
+/// asked whether it is still there, and the connection counts as lost if nothing comes for 10 more.
+pub(pkg) fn next_messages(
+  pool: local Pool,
+  connection: Connection,
+  rest: Cell[Rest],
+) -> Array[TopicEvent] does Net, Async, Fail[RedisError] {
+  let read = async.timeout(duration"40s") {
+    async.scope(fn(tasks) {
+      let question = tasks.spawn {
+        Async.sleep(duration"30s")
+        // If this fails, reading does too.
+        let _: Result[Unit, RedisError] = write(connection, [cmd"ping"])
+      }
+      let found = read_replies(connection, rest.now().bytes, 1, pool.most_bytes)?
+      question.cancel()
+      found
+    })?
+  }?
+
+  let (first, bytes) = read.ok_or(ConnectionLost("the server says nothing"))?
+
+  // What else came with it.
+  let mut heard = first.flat_map(message_of)
+  let mut bytes = bytes
+
+  while !bytes.is_empty() {
+    let Ok((replies, left)) = whole_reply(bytes) else { break }
+    for reply in replies { heard = heard.concat(message_of(reply)) }
+    bytes = left
+  }
+
+  let _ = rest.swap(Rest { bytes })
+  heard
+}
+
+/// The first reply in the bytes, if all of it came already.
+fn whole_reply(bytes: Array[u8]) -> (Array[Reply], Array[u8]) does Fail[WireError] {
+  wire.replies(bytes, 1, bytes.len(), fn() Fail.raise(Broken("a part of a reply")))?
+}
+
+/// A message of the server for a connection that listens. The answer to a `ping` is none.
+fn message_of(reply: Reply) -> Array[TopicEvent] {
+  match reply {
+    Several([Data(kind), Data(topic), Data(content)]) if kind == "message".to_bytes() =>
+      [Message { topic: String.from_bytes(topic).unwrap_or(""), content }]
+    Several([Data(kind), _, Data(topic), Data(content)]) if kind == "pmessage".to_bytes() =>
+      [Message { topic: String.from_bytes(topic).unwrap_or(""), content }]
+    _ => []
+  }
+}

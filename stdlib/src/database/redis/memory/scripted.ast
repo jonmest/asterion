@@ -1,0 +1,186 @@
+/// What the scripts of locks, streams, and sessions do, for the server in memory, which has no Lua.
+
+import std/clock with Duration
+import std/database/redis/memory/keys with set_end, text
+import std/database/redis/memory/log with Group, Pending, entry_of, new_log, read_id, text_of
+import std/database/redis/memory/sorted with scores
+import std/database/redis/memory/store with
+  Call, Kept, Store, as_text, count_of, refuse, shown, whole, yes
+import std/database/redis/memory/streams with group_of, left_since, log_of, put_group
+import std/database/redis/reply with Reply
+import std/database/redis/scripts
+
+/// The reply to `eval`, or `None` if it is another command.
+pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  if call.name != "eval" { return None }
+  let [script, count, ..] = call.given else { store.wrong_count(call) }
+  let rest = call.given.skip(2)
+  let count = count_of(count)?
+  Some(run(as_text(script), rest.take(count), rest.skip(count))?)
+}
+
+fn run(
+  script: String,
+  keys: Array[Array[u8]],
+  given: Array[Array[u8]],
+) -> Reply does Store, Fail[Reply] {
+  match (keys, given) {
+    ([numbers], []) if script == scripts.drawing => Count(drawn(numbers)?)
+
+    ([lock, numbers], [ticket, lives]) if script == scripts.taking => {
+      match holder(lock)? {
+        Some((held, number)) if held == as_text(ticket) => {
+          set_end(lock, in_millis(lives)?)
+          Count(whole(number.to_bytes())?)
+        }
+        Some(_) => Nothing
+        None => {
+          let number = drawn(numbers)?
+          put_text(lock, "${as_text(ticket)} ${number}", in_millis(lives)?)
+          Count(number)
+        }
+      }
+    }
+
+    ([lock], [ticket, lives]) if script == scripts.keeping => {
+      let is_mine = holder(lock)?.map(fn(held) held.0) == Some(as_text(ticket))
+      if is_mine { set_end(lock, in_millis(lives)?) }
+      yes(is_mine)
+    }
+
+    ([lock], [ticket]) if script == scripts.giving => {
+      let is_mine = holder(lock)?.map(fn(held) held.0) == Some(as_text(ticket))
+      yes(is_mine && Store.remove(lock))
+    }
+
+    ([stream], [group, start]) if script == scripts.joining => joined(stream, group, start)?
+
+    ([stream], [group, member, silent, most]) if script == scripts.claiming => claimed(
+      stream,
+      group,
+      member,
+      Duration.millis(whole(silent)?),
+      count_of(most)?,
+    )?
+
+    ([stream], [group, member, silent, ..]) if script == scripts.holding =>
+      held(stream, group, member, whole(silent)?, given.skip(3))?
+
+    ([set], [id, ends, used]) if script == scripts.noting => {
+      let ends_at = whole(ends)?
+      let used_at = whole(used)?.to_f64()
+      let left = scores(set)?.filter(fn(_, score) score > used_at)
+      let all = left.insert(id, ends_at.to_f64())
+      let last = all.values().fold(0.0, fn(last, score) last.max(score))
+      store.change(set, Scores(all))
+      set_end(set, last.try_to_i64().unwrap_or(ends_at))
+      Count(1)
+    }
+
+    _ => refuse(
+      "ERR",
+      "the server in memory cannot run a script in Lua; ask a real one",
+    )
+  }
+}
+
+fn in_millis(count: Array[u8]) -> i64 does Store, Fail[Reply] {
+  Store.now().unix_millis() + whole(count)?
+}
+
+fn put_text(key: Array[u8], value: String, at: i64) -> Unit does Store {
+  Store.put(key, Kept { content: Text(value.to_bytes()), ends: None })
+  set_end(key, at)
+}
+
+fn drawn(numbers: Array[u8]) -> i64 does Store, Fail[Reply] {
+  let before = match text(numbers)? {
+    Some(digits) => whole(digits)?
+    None => 0
+  }
+  let now = Store.now().unix_millis()
+  let number = (now * 1000).max(before + 1)
+  put_text(numbers, "${number}", now + 86400000)
+  number
+}
+
+/// The ticket that has a lock, and its number.
+fn holder(lock: Array[u8]) -> Option[(String, String)] does Store, Fail[Reply] {
+  text(lock)?.and_then(fn(held) as_text(held).split_once(" "))
+}
+
+fn joined(stream: Array[u8], name: Array[u8], start: Array[u8]) -> Reply does Store, Fail[Reply] {
+  let log = log_of(stream)?.unwrap_or(new_log())
+  let group = match log.groups.get(name) {
+    Some(group) => group
+    None => {
+      let last = if as_text(start) == "$" {
+        log.last
+      } else {
+        read_id(as_text(start))?
+      }
+      Group { last, pending: [], members: Map.new() }
+    }
+  }
+
+  let now = Store.now()
+  let mut members = group.members.filter(fn(member, seen) {
+    now.since(seen) <= Duration.hours(1) || group.pending.any(fn(one) one.member == member)
+  })
+
+  let mut number = now.unix_millis() * 1000
+  while members.contains("${number}".to_bytes()) { number += 1 }
+  members = members.insert("${number}".to_bytes(), now)
+  put_group(stream, name, { group with members })?
+  shown("${number}")
+}
+
+fn claimed(
+  stream: Array[u8],
+  name: Array[u8],
+  member: Array[u8],
+  silent: Duration,
+  most: usize,
+) -> Reply does Store, Fail[Reply] {
+  let (log, group) = group_of(stream, name)?
+  let now = Store.now()
+  let left = left_since(group, silent, now).take(most)
+
+  let pending = group.pending.filter_map(fn(one) {
+    if !left.any(fn(other) other.id == one.id) { return Some(one) }
+    if entry_of(log, one.id).is_none() { return None }
+    Some(Pending { id: one.id, member, since: now, tries: one.tries + 1 })
+  })
+  put_group(stream, name, { group with pending, members: group.members.insert(member, now) })?
+
+  Several(left.filter_map(fn(one) {
+    let Some(entry) = entry_of(log, one.id) else { return None }
+    let fields = Reply.Several(entry.fields.map(fn(field) Reply.Data(field)))
+    Some(Reply.Several([shown(text_of(one.id)), fields, Count(one.tries)]))
+  }))
+}
+
+fn held(
+  stream: Array[u8],
+  name: Array[u8],
+  member: Array[u8],
+  silent: i64,
+  ids: Array[Array[u8]],
+) -> Reply does Store, Fail[Reply] {
+  let (_, group) = group_of(stream, name)?
+  let since = Store.now().minus(Duration.millis(silent))
+  let wanted = ids.map(fn(id) read_id(as_text(id))?)?
+  let is_mine = fn(one: Pending) one.member == member && wanted.contains(one.id)
+
+  let mine = group.pending.filter(is_mine).map(fn(one) one.id)
+  let pending = group.pending.map(fn(one) {
+    if !is_mine(one) { return one }
+    { one with
+      since: since,
+      tries: if silent == 0 { one.tries } else { one.tries - 1 },
+    }
+  })
+
+  put_group(stream, name, { group with pending })?
+  Several(wanted.filter(fn(id) !mine.contains(id)).map(fn(id) shown(text_of(id))))
+}

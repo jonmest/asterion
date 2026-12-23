@@ -1,0 +1,200 @@
+/// Commands of Redis, written with the tag `cmd`.
+
+import std/clock with Duration, Time
+import std/database/redis/error with RedisError
+
+/// A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its
+/// `Debug` text has `$1` where a value is.
+pub(pkg) opaque type RedisCommand = {
+  parts: Array[Array[u8]],
+  /// What stands between the `${}` in the program.
+  template: Array[String],
+} deriving (Eq)
+
+impl Debug for RedisCommand {
+  fn debug(local self) -> String { "cmd\"${text(self)}\"" }
+}
+
+/// What a `${}` of `cmd` stands for: one part, or several.
+pub(pkg) opaque type CommandParts = Array[Array[u8]]
+
+/// The tag of a command, such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the parts, and
+/// each `${}` is one part, or a piece of one, whatever is in it. An array is as many parts as it has
+/// elements.
+pub(pkg) fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand {
+  let mut parts: Array[Array[u8]] = []
+
+  // The part that has begun: a value can come right after a word, as in `user:${id}`.
+  let mut open: Option[Array[u8]] = None
+  for (index, piece) in text.enumerate() {
+    for (position, word) in piece.replace("\n", " ").split(" ").enumerate() {
+      if position > 0 {
+        if let Some(part) = open { parts = parts.push(part) }
+        open = None
+      }
+      if !word.is_empty() {
+        open = Some(open.unwrap_or([]).concat(word.to_bytes()))
+      }
+    }
+
+    if let Some(CommandParts(value)) = values.get(index) {
+      match (open, value) {
+        (_, [only]) => open = Some(open.unwrap_or([]).concat(only))
+        (None, _) => parts = parts.concat(value)
+        (Some(_), _) => panic("only one value can be a piece of a part of a command")
+      }
+    }
+  }
+
+  let parts = match open {
+    Some(part) => parts.push(part)
+    None => parts
+  }
+
+  RedisCommand { parts, template: text }
+}
+
+/// Makes the parts of what stands in a `${}` of `cmd`.
+pub(pkg) fn embed[T: ToParts](value: T) -> CommandParts {
+  CommandParts(value.to_parts())
+}
+
+/// The command as text for a log, with `$1` where a value is.
+pub fn text(command: local RedisCommand) -> String {
+  let pieces = command.template.enumerate().map(fn(piece) {
+    let (index, words) = piece
+    if index == 0 { words } else { "$${index}${words}" }
+  })
+  pieces
+    .join("")
+    .replace("\n", " ")
+    .split(" ")
+    .filter(fn(word) !word.is_empty())
+    .join(" ")
+}
+
+/// The parts as they go to the server.
+pub(pkg) fn parts(command: local RedisCommand) -> Array[Array[u8]] {
+  command.parts
+}
+
+/// Types whose values can stand in a `${}` of `cmd`.
+pub(pkg) trait ToParts {
+  /// The parts that `self` stands for.
+  fn to_parts(self) -> Array[Array[u8]]
+
+  /// The parts that an array of the type stands for.
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]] {
+    items.flat_map(fn(item) item.to_parts())
+  }
+}
+
+impl ToParts for String { fn to_parts(self) -> Array[Array[u8]] { [self.to_bytes()] } }
+
+impl ToParts for i32 { fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] } }
+
+impl ToParts for i64 { fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] } }
+
+impl ToParts for u32 { fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] } }
+
+impl ToParts for u64 { fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] } }
+
+impl ToParts for usize { fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] } }
+
+impl ToParts for f64 { fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] } }
+
+/// An array of `u8` is one part.
+impl ToParts for u8 {
+  fn to_parts(self) -> Array[Array[u8]] { ["${self}".to_bytes()] }
+  fn array_to_parts(items: Array[u8]) -> Array[Array[u8]] { [items] }
+}
+
+impl[T: ToParts] ToParts for Array[T] {
+  fn to_parts(self) -> Array[Array[u8]] { T.array_to_parts(self) }
+}
+
+/// A moment as the commands `pxat` and `pexpireat` take it: the milliseconds since the start of 1970.
+impl ToParts for Time {
+  fn to_parts(self) -> Array[Array[u8]] {
+    self.unix_millis().to_parts()
+  }
+}
+
+/// The milliseconds of a duration, as `px` and `pexpire` take them.
+impl ToParts for Duration {
+  fn to_parts(self) -> Array[Array[u8]] { self.to_millis().to_parts() }
+}
+
+/// A command in another one is all of its parts, for options that come and go.
+impl ToParts for RedisCommand {
+  fn to_parts(self) -> Array[Array[u8]] { self.parts }
+}
+
+/// The word at a place, in small letters.
+fn word(command: local RedisCommand, place: usize) -> String {
+  String.from_bytes(command.parts.get(place).unwrap_or([])).unwrap_or("").to_lower()
+}
+
+/// Fails if a command would change the connection for whoever has it next, or has no words.
+pub(pkg) fn check(command: local RedisCommand) -> Unit does Fail[RedisError] {
+  let instead = match word(command, 0) {
+    "" => Fail.raise(BadValue("a command needs at least one word"))
+    "select" => "the number of the database is in the address, as in `redis://localhost:6379/2`"
+    "multi" | "exec" | "discard" => "`redis.transaction` runs several commands together"
+    "watch" | "unwatch" => "`redis.script` decides by what is there, with nothing in between"
+    "subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe" =>
+      "`redis.listen` gives what is published"
+    "auth" | "hello" => "the user and the password are in the address"
+    "monitor" | "sync" | "psync" | "replconf" | "quit" | "reset" | "asking" | "readonly" | "readwrite" =>
+      "it is for a connection of its own"
+
+    "client" => match word(command, 1) {
+      "id" | "info" | "list" | "kill" | "getname" | "pause" | "unpause" | "unblock" => return
+      _ => "it is for a connection of its own"
+    }
+
+    "script" if word(command, 1) == "debug" => "it is for a connection of its own"
+    _ => return
+  }
+
+  Fail.raise(BadValue("`${word(command, 0)}` changes a connection that others use too: ${instead}"))
+}
+
+/// Whether a command changes nothing, so that asking again is the same as asking once. It says so only
+/// of those that it knows.
+pub(pkg) fn only_reads(command: local RedisCommand) -> Bool {
+  readers().contains(word(command, 0))
+}
+
+fn readers() -> Array[String] {
+  """
+  get mget strlen getrange exists type ttl pttl expiretime pexpiretime scan keys dbsize randomkey
+  dump lcs getbit bitcount bitpos pfcount ping echo time info memory object
+  hget hmget hgetall hexists hlen hkeys hvals hstrlen hscan hrandfield httl hpttl
+  lrange llen lindex lpos
+  sismember smismember smembers scard sinter sintercard sunion sdiff sscan srandmember
+  zscore zmscore zrange zrevrange zrangebyscore zrevrangebyscore zrangebylex zrevrangebylex zrank
+  zrevrank zcard zcount zlexcount zscan zrandmember zinter zunion zdiff zintercard
+  xlen xrange xrevrange xread xinfo xpending
+  geopos geodist geosearch geohash eval_ro evalsha_ro fcall_ro json.get json.mget
+  """.replace("\n", " ").split(" ")
+}
+
+/// What the server said against a command, without the values of the command that it repeats. The first
+/// part is the name of the command.
+pub(pkg) fn reason(command: local RedisCommand, code: String, message: String) -> String {
+  if ["MOVED", "ASK", "CROSSSLOT"].contains(code) {
+    return "the server is one of a cluster, whose servers share the keys, and only a server on its own is supported"
+  }
+
+  let start = message.split_once(", with args beginning with").map(fn(halves) halves.0)
+  let words = text(command).split(" ")
+
+  command.parts.skip(1).fold(start.unwrap_or(message), fn(message, part) {
+    match String.from_bytes(part.take(1000)) {
+      Some(value) if !value.is_empty() && !words.contains(value) =>
+        message.replace("'${value}'", "'..'").replace("\"${value}\"", "\"..\"")
+      _ => message
+    }
+  })
+}

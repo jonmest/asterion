@@ -1,0 +1,101 @@
+import std/async with Async
+import std/clock with Duration
+import std/database/redis with Answers, Redis, RedisCommand, RedisError, Reply, cmd
+import std/log with Entry
+import std/metrics with Metrics
+import std/trace
+
+/// Runs `body` with a server that takes the milliseconds that its commands name, as in `get 200`, after
+/// a wait of 30 for a connection, and that refuses `incr` and loses the connection at `set`.
+fn slow_server[T, E](body: fn() -> T does (Redis, E)) -> T does Async, E {
+  let answer = fn(command: RedisCommand) -> Result[Reply, RedisError] {
+    let words = command.text().split(" ")
+    match words[0] {
+      "incr" => Ok(Refused { code: "WRONGTYPE", message: "no" })
+      "set" => Err(ConnectionLost("gone"))
+      _ => {
+        Async.sleep(Duration.millis(i64.parse(words[1]).unwrap_or(0)))
+        Ok(Nothing)
+      }
+    }
+  }
+
+  handle body() {
+    Redis.send_commands(commands, _) => {
+      let replies: Result[Array[Reply], RedisError] =
+        attempt { commands.map(fn(command) answer(command)?)? }
+      resume(replies.map(fn(replies) Answers { replies, waited: Duration.millis(30) }))
+    }
+    Redis.subscribe(_) => resume(Err(NotConnected("no")))
+    Redis.next_messages(_) => resume(Ok([]))
+    Redis.unsubscribe(_) => resume(())
+  }
+}
+
+/// What a program asks.
+fn work() -> Unit does Redis {
+  let ask = fn(command: RedisCommand) {
+    let _: Result[Reply, RedisError] = redis.ask(command)
+  }
+  ask(cmd"get 10 ${"a secret"}")
+  ask(cmd"get 200 ${"a secret"}")
+  ask(cmd"incr ${"a secret"}")
+  ask(cmd"set ${"a secret"} 1")
+  // It was asked to wait, so it is not slow.
+  let _: Result[Reply, RedisError] = redis.ask(cmd"blpop 900", wait: Duration.seconds(1))
+}
+
+fn shown(entry: Entry) -> String {
+  let fields = entry.fields.map(fn(field) "${field.name()}=${field.value().to_text()}")
+  "${entry.message}: ${fields.join(" ")}"
+}
+
+test "the log has what was slow and what failed, and no value" {
+  let (_, entries) = log.collected {
+    with async.simulate
+    with slow_server
+    with redis.logged
+    work()
+  }
+
+  assert(entries.map(shown) == [
+    "slow command: millis=170 waited_millis=30 command=\"get 200 $1\"",
+    "Redis refused a command: failure=\"WRONGTYPE\" command=\"incr $1\"",
+    "Redis failed: millis=0 failure=\"nobody knows whether Redis did it: gone\" command=\"set $1 1\"",
+  ])
+}
+
+test "the numbers have the first word of each command" {
+  let text = async.simulate {
+    with metrics.in_memory
+    slow_server { redis.measured(work) }
+    Metrics.text()
+  }
+
+  for line in [
+    "redis_command_duration_seconds_count{command=\"get\"} 2",
+    "redis_failures_total{command=\"incr\",failure=\"WRONGTYPE\"} 1",
+    "redis_failures_total{command=\"set\",failure=\"ConnectionLost\"} 1",
+    "redis_wait_duration_seconds_count 4",
+  ] {
+    assert(text.contains(line))
+  }
+
+  assert(!text.contains("secret") && !text.contains("blpop"))
+}
+
+test "each question is a span" {
+  let (_, spans) = trace.collected {
+    with async.simulate
+    with slow_server
+    with redis.traced
+    work()
+  }
+
+  assert(
+    spans.map(fn(span) span.name)
+      == ["redis get", "redis get", "redis incr", "redis set", "redis blpop"],
+  )
+
+  assert(spans.map(fn(span) span.has_failed) == [false, false, false, true, false])
+}

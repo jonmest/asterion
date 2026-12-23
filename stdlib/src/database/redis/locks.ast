@@ -1,0 +1,168 @@
+/// A lock that programs on several machines share. It has an end, so that a program that crashed does
+/// not keep it.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/clock with Clock
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/locks with LockError
+///
+/// fn nightly(report: fn() -> Unit) -> Unit
+///   does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
+///   with _number = locks.alone("nightly-report")?
+///   report()
+/// }
+/// ```
+
+import std/async with Async, CanRetry
+import std/clock with Clock, Duration, Time
+import std/database/redis/asking with script
+import std/database/redis/driver with Redis
+import std/database/redis/error with RedisError
+import std/database/redis/scripts
+import std/duration as lengths with duration
+
+/// Why code did not run under a lock, or not to its end.
+pub type LockError =
+  /// Somebody else had it for all of the time that this program wanted to wait. Nothing ran.
+  | NotFree(String)
+  /// Somebody else can have had it before the code was done: the server was not reached in time, or it
+  /// forgot the lock.
+  | Lost(String)
+  deriving (Eq, Debug)
+
+/// Another try helps if somebody else had the lock. If it was lost, part of the work can be done.
+impl CanRetry for LockError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotFree(_) => true
+      Lost(_) => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool { true }
+}
+
+impl Display for LockError {
+  fn display(self) -> String {
+    match self {
+      NotFree(name) => "the lock `${name}` is not free"
+      Lost(name) => "the lock `${name}` was lost while the code under it ran"
+    }
+  }
+}
+
+/// Runs `body` while no other program runs code under the lock `name`, and waits up to `wait` until
+/// it is free. The lock ends by itself `lives` after this program stopped without giving it back.
+/// Meanwhile it is kept, however long `body` takes. If that does not work, `body` is cancelled where
+/// it waits, before the lock can end, and this fails with `Lost`.
+///
+/// No lock with an end is safe alone: a program that stood still can go on for a moment after the
+/// end, and a server that takes the place of another may not know the lock. So `body` gets a number
+/// that is larger for everybody who has the lock later. What it writes to can keep the largest number
+/// that it saw, and refuse a smaller one, as with `update .. set lock = ${number} where lock <= ${number}`.
+/// also: mutex, redlock, fencing_token
+pub fn alone[T, E](
+  name: String,
+  lives: Duration = duration"30s",
+  wait: Duration = duration"10s",
+  body: fn(i64) -> T does (Async, E),
+) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E {
+  // The names are in the same part of a cluster, should one stand behind the address.
+  let lock = Lock { name, key: "{${name}}:lock", numbers: "{${name}}:number", lives }
+
+  // The ticket is known before the lock is asked for. So if the answer to that is lost, asking again
+  // finds out, and the lock is given back in any case.
+  let ticket: i64 = script(scripts.drawing, [lock.numbers], [])?
+  let mut is_over = false
+
+  defer if !is_over {
+    let _: Option[Result[Bool, RedisError]] = async.timeout(duration"1s") { give(lock, ticket) }
+  }
+
+  let (number, since) = taken(lock, ticket, wait)?
+  let value = async.scope(fn(tasks) {
+    let keeper = tasks.spawn { keep(lock, ticket, since)? }
+    let value = body(number)
+    keeper.cancel()
+    value
+  })?
+
+  // Somebody can have removed the lock after the last time that it was kept.
+  let was_kept: Result[Bool, RedisError] = give(lock, ticket)
+  is_over = true
+  if was_kept == Ok(false) { Fail.raise(Lost(name)) }
+  value
+}
+
+type Lock = { name: String, key: String, numbers: String, lives: Duration }
+
+fn give(lock: local Lock, ticket: i64) -> Bool does Redis, Fail[RedisError] {
+  script(scripts.giving, [lock.key], ["${ticket}"])?
+}
+
+/// The number, and the time before the server was asked, from which on the lock surely lasts.
+fn taken(
+  lock: local Lock,
+  ticket: i64,
+  wait: Duration,
+) -> (i64, Time) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
+  let start = clock.steady()
+  let given = ["${ticket}", "${lock.lives.to_millis().max(1)}"]
+  let mut pause = duration"10ms"
+
+  while true {
+    let asked_at = clock.steady()
+    let got: Result[Option[i64], RedisError] =
+      script(scripts.taking, [lock.key, lock.numbers], given)
+    let left = wait.checked_sub(clock.steady().since(start)).unwrap_or(duration"0s")
+    let is_late = left == duration"0s"
+
+    match got {
+      Ok(Some(number)) => return (number, asked_at)
+      Ok(None) if is_late => Fail.raise(NotFree(lock.name))
+      Ok(None) => ()
+      Err(error) if is_late || !error.is_temporary() => Fail.raise(error)
+      Err(_) => ()
+    }
+
+    Async.sleep_about(pause.min(left))
+    pause = pause.times(2).min(duration"250ms")
+  }
+
+  panic("unreachable")
+}
+
+/// Moves the end of the lock again and again, and fails a moment before it can have ended.
+fn keep(
+  lock: local Lock,
+  ticket: i64,
+  since: Time,
+) -> Unit does Redis, Async, Clock, Fail[LockError] {
+  let tenth = Duration.millis((lock.lives.to_millis() / 10).max(1))
+  let given = ["${ticket}", "${lock.lives.to_millis().max(1)}"]
+  let mut kept_at = since
+  let mut pause = tenth.times(3)
+
+  while true {
+    Async.sleep(pause)
+
+    let asked_at = clock.steady()
+    let end = kept_at.plus(lock.lives).minus(tenth)
+
+    let was_kept: Option[Result[Bool, RedisError]] = async.timeout(end.since(asked_at)) {
+      script(scripts.keeping, [lock.key], given)
+    }
+
+    let has_time = clock.steady().plus(tenth) < end
+    match was_kept {
+      Some(Ok(true)) => {
+        kept_at = asked_at
+        pause = tenth.times(3)
+      }
+      // The next try may reach the server.
+      Some(Err(_)) if has_time => pause = tenth
+      _ => Fail.raise(Lost(lock.name))
+    }
+  }
+}

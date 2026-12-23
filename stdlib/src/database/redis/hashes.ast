@@ -1,9 +1,22 @@
-/// Hashes of Redis: values with names of their own under one key, which can be read and changed one
-/// by one.
+/// Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
+/// one. The key ends as a whole, with `redis.expire`.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/hashes
+///
+/// fn add_to_cart(cart: String, item: String) -> i64 does Redis, Fail[RedisError] {
+///   hashes.increment("cart:${cart}", item)?
+/// }
+/// ```
 
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read, read_optional, stored
+import std/database/redis/error with RedisError
+import std/database/redis/reply with pairs
 import std/json with Decode, Encode
-import std/redis with Redis, RedisError, ask, cmd, read, read_maybe
-import std/redis/values with stored
 
 /// Gives a field a value.
 pub fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError] {
@@ -22,28 +35,22 @@ pub fn set_all[T: Encode](
 
 /// The value of a field, or `None` if there is none.
 pub fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError] {
-  read_maybe(ask(cmd"hget ${key} ${field}")?)?
+  read_optional(ask(cmd"hget ${key} ${field}")?)?
 }
 
-/// All fields with their values.
+/// All fields with their values. None are there if the key is not.
+/// also: hgetall
 pub fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError] {
-  let parts: Array[Array[u8]] = ask(cmd"hgetall ${key}")?
   let mut fields: Map[String, T] = Map.new()
-  let mut index: usize = 0
-
-  while index + 1 < parts.len() {
-    fields = fields.insert(
-      String.from_bytes(parts[index]).unwrap_or(""),
-      read(parts[index + 1])?,
-    )
-    index += 2
+  for (field, value) in pairs(ask(cmd"hgetall ${key}")?)? {
+    fields = fields.insert(String.from_reply(field)?, read(Array.from_reply(value)?)?)
   }
-
   fields
 }
 
 /// Adds to the number in a field, which is 0 if there is none, and gives the sum.
-pub fn increase(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError] {
+/// also: hincrby, increase
+pub fn increment(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError] {
   ask(cmd"hincrby ${key} ${field} ${by}")?
 }
 
@@ -53,7 +60,8 @@ pub fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError] {
 }
 
 /// Whether a field is there.
-pub fn has(key: String, field: String) -> Bool does Redis, Fail[RedisError] {
+/// also: hexists, has
+pub fn contains(key: String, field: String) -> Bool does Redis, Fail[RedisError] {
   ask(cmd"hexists ${key} ${field}")?
 }
 

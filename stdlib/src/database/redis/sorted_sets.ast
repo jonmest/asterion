@@ -1,0 +1,82 @@
+/// Sorted sets of Redis: different values, each with a number that orders them, its score, such as the
+/// points of players or the time at which something is due. A score is a `f64`, so whole numbers above
+/// 9007199254740992 are rounded.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/sorted_sets
+///
+/// fn best(player: String, points: f64) -> Array[(String, f64)] does Redis, Fail[RedisError] {
+///   let _sum = sorted_sets.increment("points", player, points)?
+///   sorted_sets.top("points", 10)?
+/// }
+/// ```
+
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read, stored
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply, pairs
+import std/json with Decode, Encode
+
+/// Gives a value a score, and says whether the value is new.
+pub fn set[T: Encode](set: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"zadd ${set} ${score} ${stored(value)}")?
+}
+
+/// Adds to the score of a value, which is 0 if it is new, and gives the sum.
+/// also: zincrby, increase
+pub fn increment[T: Encode](set: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError] {
+  ask(cmd"zincrby ${set} ${by} ${stored(value)}")?
+}
+
+/// The score of a value, or `None` if it is not there.
+pub fn get[T: Encode](set: String, value: T) -> Option[f64] does Redis, Fail[RedisError] {
+  ask(cmd"zscore ${set} ${stored(value)}")?
+}
+
+/// How many values have a higher score, so 0 for the best one. Of values with the same score, the
+/// one whose text is later comes first.
+pub fn rank[T: Encode](set: String, value: T) -> Option[usize] does Redis, Fail[RedisError] {
+  ask(cmd"zrevrank ${set} ${stored(value)}")?
+}
+
+/// The values with the highest scores, the highest first.
+pub fn top[T: Decode](set: String, count: usize) -> Array[(T, f64)] does Redis, Fail[RedisError] {
+  if count == 0 { return [] }
+  read_scores(ask(cmd"zrevrange ${set} 0 ${count - 1} withscores")?)?
+}
+
+/// The values with a score from `low` to `high`, both included, the lowest first.
+pub fn between[T: Decode](
+  set: String,
+  low: f64,
+  high: f64,
+  most: usize = 1000,
+) -> Array[(T, f64)] does Redis, Fail[RedisError] {
+  read_scores(ask(cmd"zrangebyscore ${set} ${low} ${high} withscores limit 0 ${most}")?)?
+}
+
+/// Values and their scores one after the other.
+fn read_scores[T: Decode](reply: Reply) -> Array[(T, f64)] does Fail[RedisError] {
+  pairs(reply)?.map(fn(pair) {
+    let (value, score) = pair
+    (read(Array.from_reply(value)?)?, f64.from_reply(score)?)
+  })?
+}
+
+/// Removes a value, and says whether it was there.
+pub fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"zrem ${set} ${stored(value)}")?
+}
+
+/// Removes the values with a score from `low` to `high`, both included, and gives their number.
+pub fn remove_between(set: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"zremrangebyscore ${set} ${low} ${high}")?
+}
+
+/// How many values there are.
+pub fn len(set: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"zcard ${set}")?
+}

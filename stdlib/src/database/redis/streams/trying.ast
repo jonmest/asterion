@@ -1,0 +1,61 @@
+/// Trying to handle an entry until it is clear what becomes of it.
+
+import std/async with Async, CanRetry
+import std/clock with Clock, Duration
+import std/database/redis/streams/entry with StreamEntry
+import std/duration as lengths with duration
+
+/// Why an entry was not handled.
+type Problem = { text: String, is_temporary: Bool, retry_after: Option[Duration] }
+
+fn problem[X: Display + CanRetry](error: X) -> Option[Problem] {
+  Some(Problem {
+    text: "${error}",
+    is_temporary: error.is_temporary(),
+    retry_after: error.retry_after(),
+  })
+}
+
+/// Runs `each`, and again if what went wrong can go away by itself, for up to `retry_for`. Gives what
+/// went wrong in the end, or `None`.
+pub(pkg) fn tried[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  entry: StreamEntry,
+  within: Duration,
+  retry_for: Duration,
+  each: fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Option[String] does Async, Clock, E {
+  let start = clock.steady()
+  let mut pause = duration"100ms"
+
+  while true {
+    let once = fn() {
+      each(entry)?
+      None
+    }
+
+    let ended = async.timeout(within) {
+      handle once()? {
+        Fail[X].raise(error) => problem(error)
+        Fail[Y].raise(error) => problem(error)
+        Fail[Z].raise(error) => problem(error)
+      }
+    }
+
+    match ended {
+      Some(None) => return None
+      Some(Some({ text, is_temporary: false, .. })) => return Some(text)
+      Some(Some({ text, retry_after, .. })) => {
+        if clock.steady().since(start) >= retry_for { return Some(text) }
+        Async.sleep(retry_after.unwrap_or(duration"0s"))
+      }
+      None => if clock.steady().since(start) >= retry_for {
+        return Some("the code for it took longer than ${within}")
+      }
+    }
+
+    Async.sleep_about(pause)
+    pause = pause.times(2).min(duration"30s")
+  }
+
+  None
+}

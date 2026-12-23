@@ -1,0 +1,89 @@
+/// Why Redis did not do what was asked, and what is known about it.
+
+import std/async with CanRetry
+
+/// Why Redis did not do what was asked. Each variant says what is known: whether something was
+/// changed is only unclear after `ConnectionLost`. No text has a key or a value in it.
+pub(pkg) type RedisError =
+  /// Nothing was changed: no connection could be opened, none was free in time, or it was lost while
+  /// something was only read.
+  | NotConnected(String)
+
+  /// Nobody knows whether something was changed: the connection was lost, or the reply took too long.
+  | ConnectionLost(String)
+
+  /// Something that was only read took longer than `within`, so nothing was changed.
+  | TimedOut(String)
+
+  /// The server refused it, with its word for the reason, such as `WRONGTYPE`. Nothing was changed.
+  | Rejected { code: String, message: String }
+
+  /// The server refused one of several commands, and `done` of the others were done.
+  | Partly { done: usize, code: String, message: String }
+
+  /// The value that is there, or the reply, cannot be read as the type that was asked for.
+  | Unreadable(String)
+
+  /// The replies have more bytes than `connect` allows. The commands were done.
+  | TooLarge { most_bytes: usize }
+
+  /// The address or the command cannot be used, so nothing was sent.
+  | BadValue(String)
+
+  /// `streams.consume` ends, because the code for an entry of the stream failed or never ended.
+  | Unhandled { entry: String, problem: String }
+  deriving (Eq, Debug)
+
+/// Words of a server that starts, changes its role, or is busy, and did not begin the command.
+fn can_pass(code: String) -> Bool {
+  [
+    "LOADING",
+    "BUSY",
+    "TRYAGAIN",
+    "CLUSTERDOWN",
+    "MASTERDOWN",
+    "READONLY",
+    "NOREPLICAS",
+  ].contains(code)
+}
+
+/// Another try helps if no command was done: without a connection, or on a server that starts,
+/// changes its role, or is busy with a script.
+impl CanRetry for RedisError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) => true
+      Rejected { code, .. } => can_pass(code)
+      ConnectionLost(_) | TimedOut(_) | Partly { .. } | Unreadable(_) | TooLarge {
+        ..
+      } | BadValue(_) | Unhandled { .. } => false
+    }
+  }
+
+  /// Also a login or a right that is missing, and a server without memory or disk.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NotConnected(_) | ConnectionLost(_) | TimedOut(_) => true
+      Rejected { code, .. } | Partly { code, .. } => can_pass(code) ||
+        ["OOM", "MISCONF", "NOAUTH", "WRONGPASS", "NOPERM", "DENIED"].contains(code)
+      Unreadable(_) | TooLarge { .. } | BadValue(_) | Unhandled { .. } => false
+    }
+  }
+}
+
+impl Display for RedisError {
+  fn display(self) -> String {
+    match self {
+      NotConnected(message) => "no connection to Redis: ${message}"
+      ConnectionLost(message) => "nobody knows whether Redis did it: ${message}"
+      TimedOut(message) => "Redis did not answer in time: ${message}"
+      Rejected { code, message } => "Redis refused it: ${message} (${code})"
+      Partly { done, code, message } =>
+        "Redis did ${done} of the commands and refused another one: ${message} (${code})"
+      Unreadable(message) => "what Redis has cannot be read: ${message}"
+      TooLarge { most_bytes } => "the replies of Redis have more than ${most_bytes} bytes"
+      BadValue(message) => message
+      Unhandled { entry, problem } => "the entry ${entry} of the stream was not handled: ${problem}"
+    }
+  }
+}

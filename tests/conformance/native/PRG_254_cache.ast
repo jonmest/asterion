@@ -1,0 +1,43 @@
+import std/async with Async
+import std/clock with Clock, Time
+import std/database/redis with Redis, RedisError
+import std/database/redis/lists
+
+/// Runs `body` with a server in memory, in a time that goes on when it sleeps.
+fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
+  with async.simulate(Time.from_unix_millis(1798104600250))
+  let ended = redis.in_memory { body() }
+  match ended {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+}
+
+test "a cache is never why something fails" {
+  let mut made = 0
+  let make = fn() {
+    made += 1
+    made
+  }
+
+  in_memory {
+    assert(redis.cached("a", Never, make) == 1 && redis.cached("a", Never, make) == 1)
+    // What the version before this one kept.
+    redis.set("a", "one", expires: Unchanged)?
+    assert(redis.cached("a", Never, make) == 2 && redis.cached("a", Never, make) == 2)
+    // Another kind of value is there.
+    let _ = lists.push("b", 1)?
+    assert(redis.cached("b", Never, make) == 3)
+  }
+
+  let away = async.simulate {
+    handle redis.cached("a", Never, make) {
+      Redis.send_commands(_, _) => resume(Err(NotConnected("it is away")))
+      Redis.subscribe(_) => resume(Err(NotConnected("it is away")))
+      Redis.next_messages(_) => resume(Ok([]))
+      Redis.unsubscribe(_) => resume(())
+    }
+  }
+
+  assert(away == 4)
+}

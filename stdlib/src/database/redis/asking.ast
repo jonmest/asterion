@@ -1,0 +1,116 @@
+/// Sending commands: one, several at once, several with nothing in between, and scripts.
+
+import std/clock with Duration
+import std/database/redis/command with RedisCommand, check, cmd, reason
+import std/database/redis/driver with Redis
+import std/database/redis/error with RedisError
+import std/database/redis/reply with FromReply, Reply
+
+/// How long the server waits for a command that does not ask it to.
+pub(pkg) let no_wait: Duration = Duration.millis(0)
+
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")?`. For a
+/// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
+/// connection beside the others. A command that changes the connection, such as `select`, is a
+/// `BadValue`.
+pub(pkg) fn ask[T: FromReply](
+  command: RedisCommand,
+  wait: Duration = no_wait,
+) -> T does Redis, Fail[RedisError] {
+  check(command)?
+  match Redis.send_commands([command], wait)?.replies.first() {
+    Some(Refused { code, message }) =>
+      Fail.raise(Rejected { code, message: reason(command, code, message) })
+    Some(reply) => T.from_reply(reply)?
+    None => Fail.raise(ConnectionLost("no reply came"))
+  }
+}
+
+/// Sends several commands at once, which takes about the time of one, and gives the reply to each.
+/// What others send can come in between. If one is refused, the others are done all the same, and this
+/// fails with `Partly`.
+/// also: pipeline
+pub(pkg) fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, Fail[RedisError] {
+  if commands.is_empty() { return [] }
+  for command in commands { check(command)? }
+  all_done(commands, Redis.send_commands(commands, no_wait)?.replies)?
+}
+
+/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
+/// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
+/// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
+/// nothing back. What depends on a value that is there needs `redis.script`.
+/// also: multi, exec, atomic
+pub(pkg) fn transaction(
+  commands: Array[RedisCommand],
+) -> Array[Reply] does Redis, Fail[RedisError] {
+  if commands.is_empty() { return [] }
+  for command in commands { check(command)? }
+
+  let together = [cmd"multi"].concat(commands).push(cmd"exec")
+  let replies = Redis.send_commands(together, no_wait)?.replies
+
+  match replies.last() {
+    Some(Several(answers)) => all_done(commands, answers)?
+
+    _ => {
+      // The first refusal says why, and the last one only that nothing ran.
+      for (index, reply) in replies.enumerate() {
+        if let Refused { code, message } = reply {
+          let command = together.get(index).unwrap_or(cmd"exec")
+          Fail.raise(Rejected { code, message: reason(command, code, message) })
+        }
+      }
+      Fail.raise(ConnectionLost("no reply came"))
+    }
+  }
+}
+
+/// The replies, if no command was refused.
+fn all_done(
+  commands: Array[RedisCommand],
+  replies: Array[Reply],
+) -> Array[Reply] does Fail[RedisError] {
+  let refused = replies.count(fn(reply) is_refusal(reply))
+  if refused == 0 { return replies }
+
+  let done = replies.len() - refused
+  for (index, reply) in replies.enumerate() {
+    if let Refused { code, message } = reply {
+      let command = commands.get(index).unwrap_or(cmd"exec")
+      let message = reason(command, code, message)
+      if done == 0 { Fail.raise(Rejected { code, message }) }
+      Fail.raise(Partly { done, code, message: "${message} at `${command.text()}`" })
+    }
+  }
+
+  replies
+}
+
+fn is_refusal(reply: local Reply) -> Bool {
+  match reply {
+    Refused { .. } => true
+    _ => false
+  }
+}
+
+/// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
+/// `KEYS` and `values` in `ARGV`. What it changed before a failure stays.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+///
+/// /// Takes one from the stock if there is one.
+/// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
+///   let text = "if tonumber(redis.call('get', KEYS[1]) or 0) < 1 then return 0 end; redis.call('decr', KEYS[1]); return 1"
+///   redis.script(text, ["stock:${item}"], [])?
+/// }
+/// ```
+/// also: eval, lua
+pub(pkg) fn script[T: FromReply](
+  text: String,
+  keys: Array[String],
+  values: Array[String],
+) -> T does Redis, Fail[RedisError] {
+  ask(cmd"eval ${text} ${keys.len()} ${keys} ${values}")?
+}

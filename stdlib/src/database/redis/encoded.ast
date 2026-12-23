@@ -1,0 +1,59 @@
+/// How values are kept in Redis: a text as it is, a number as its digits, so that `incr` can count it
+/// and other programs can read it, and everything else as JSON.
+
+import std/database/redis/error with RedisError
+import std/json with Decode, Encode, Json
+
+/// The bytes that stand for a value.
+pub(pkg) fn stored[T: Encode](value: T) -> Array[u8] {
+  match value.encode() {
+    Text(text) if T.is_text() || is_plain(text) => text.to_bytes()
+    json => json.to_text().to_bytes()
+  }
+}
+
+/// Whether text that is a value of another type than `String` is read back as that text.
+fn is_plain(text: local String) -> Bool {
+  match json.parse(text) {
+    Ok(Number(_)) => true
+    Ok(_) => false
+    Err(_) => true
+  }
+}
+
+/// Reads what `set` and the other functions kept, or another program did: a text as it is, a number as
+/// its digits, and everything else as JSON.
+pub(pkg) fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError] {
+  let text = String.from_bytes(bytes).ok_or(Unreadable("it is no text in UTF-8"))?
+  let read = if T.shape().is_any_text() {
+    T.decode(Json.Text(text))
+  } else {
+    match json.parse(text) {
+      // Large whole numbers are exact only as text.
+      Ok(Number(number)) => match T.decode(Json.Text(text)) {
+        Ok(value) => Ok(value)
+        Err(_) => T.decode(Json.Number(number))
+      }
+      Ok(json) => T.decode(json)
+      Err(_) => T.decode(Json.Text(text))
+    }
+  }
+
+  match read {
+    Ok(value) => value
+    Err(error) => Fail.raise(Unreadable("${error}"))
+  }
+}
+
+/// Reads what may be there.
+pub(pkg) fn read_optional[T: Decode](bytes: Option[Array[u8]]) -> Option[T] does Fail[RedisError] {
+  match bytes {
+    Some(bytes) => Some(read(bytes)?)
+    None => None
+  }
+}
+
+/// Reads several values.
+pub(pkg) fn read_all[T: Decode](found: Array[Array[u8]]) -> Array[T] does Fail[RedisError] {
+  found.map(fn(bytes) read(bytes)?)?
+}

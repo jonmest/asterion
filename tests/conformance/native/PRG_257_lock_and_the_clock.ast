@@ -2,29 +2,31 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, Time
-import std/redis with Redis, RedisError
-import std/redis/locks with LockError
-import std/redis/wire with Reply
+import std/database/redis with Answers, Redis, RedisError
+import std/database/redis/locks with LockError
 
 /// Runs `body` with a server that gives the first lock and is gone after that, and with a system
 /// whose clock goes back by an hour with each look. Gives how long it took as well.
 fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T, i64) {
   let mut hours = 0
-  let mut is_there = true
+  let mut left = 2
 
-  async.simulate(Time.from_unix_millis(0)) {
+  async.simulate {
     let start = Clock.elapsed_nanos()
     let result = handle body() {
-      Redis.send(_, _) => {
-        let answers: Result[Array[Reply], RedisError] =
-          if is_there { Ok([Count(1)]) } else { Err(TimedOut("gone")) }
-        is_there = false
+      Redis.send_commands(_, _) => {
+        left -= 1
+        let answers: Result[Answers, RedisError] = if left >= 0 {
+          Ok(Answers { replies: [Count(1)], waited: Duration.millis(0) })
+        } else {
+          Err(ConnectionLost("gone"))
+        }
         resume(answers)
       }
 
-      Redis.listen(_) => resume(Err(TimedOut("gone")))
-      Redis.hear(_) => resume(Err(TimedOut("gone")))
-      Redis.leave(_) => resume(())
+      Redis.subscribe(_) => resume(Err(NotConnected("gone")))
+      Redis.next_messages(_) => resume(Err(ConnectionLost("gone")))
+      Redis.unsubscribe(_) => resume(())
 
       Clock.now() => {
         hours += 1
@@ -40,11 +42,9 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
 
 /// Ten minutes of work under a lock that lasts 10 seconds.
 fn held() -> Result[Unit, LockError] does Redis, Async, Clock, Fail[RedisError] {
-  attempt {
-    locks.alone("a", Duration.seconds(10), Duration.seconds(5), fn(_) {
-      Async.sleep(Duration.seconds(600))
-    })?
-  }?
+  locks.alone("a", lives: Duration.seconds(10), wait: Duration.seconds(5), body: fn(_) {
+    Async.sleep(Duration.seconds(600))
+  })?
 }
 
 test "code under a lock is stopped before the lock can have ended" {
@@ -53,5 +53,5 @@ test "code under a lock is stopped before the lock can have ended" {
     ended
   }
   assert(lost == Ok(Err(Lost("a"))))
-  assert(millis <= 10000)
+  assert(millis > 5000 && millis < 10000)
 }

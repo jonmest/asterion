@@ -1,0 +1,168 @@
+/// The protocol of Redis (RESP 2): how commands are written, and how replies are read.
+
+import std/database/redis/reply with Reply
+
+/// Why no reply could be read from the bytes that came.
+pub(pkg) type WireError =
+  /// The bytes are no reply. The text says what they are, such as `a wrong length`.
+  | Broken(String)
+  /// The replies have more bytes than are allowed.
+  | TooMany
+
+/// The bytes that come from a server.
+effect Incoming {
+  /// The next line without its end.
+  fn line() -> Array[u8]
+  /// The next `count` bytes, and after them the end of a line, which is left out.
+  fn exactly(count: usize) -> Array[u8]
+}
+
+/// How deep replies can be inside of each other.
+let deepest: usize = 32
+
+/// The bytes of commands, each a list of parts.
+pub(pkg) fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8] {
+  let end: Array[u8] = [13, 10]
+  let mut bytes: Array[u8] = []
+
+  for command in commands {
+    bytes = bytes.concat("*${command.len()}\r\n".to_bytes())
+    for part in command {
+      bytes = bytes.concat("$${part.len()}\r\n".to_bytes())
+      bytes = bytes.concat(part)
+      bytes = bytes.concat(end)
+    }
+  }
+
+  bytes
+}
+
+/// Reads `count` replies from the bytes in `start` and those that `more` gives after them, and gives
+/// what was read and not used. `more` never gives an empty array. Fails after `most_bytes`.
+pub(pkg) fn replies[E](
+  start: Array[u8],
+  count: usize,
+  most_bytes: usize,
+  more: fn() -> Array[u8] does (Fail[WireError], E),
+) -> (Array[Reply], Array[u8]) does Fail[WireError], E {
+  let mut buffer = start
+  let mut at: usize = 0
+  let mut total = start.len()
+
+  // The next bytes, if they are not too many.
+  let next = fn() {
+    let part = more()?
+    total += part.len()
+    if total > most_bytes { Fail.raise(TooMany) }
+    part
+  }
+
+  let read = fn() {
+    let mut found: Array[Reply] = []
+    for _ in 0..count { found = found.push(one_reply(0)?) }
+    found
+  }
+
+  handle read()? {
+    Incoming.line() => {
+      let mut end = at
+      while end >= buffer.len() || buffer[end] != 10 {
+        if end < buffer.len() {
+          end += 1
+        } else {
+          buffer = buffer.skip(at).concat(next()?)
+          end -= at
+          at = 0
+        }
+      }
+
+      let line = buffer.slice(at, end)
+      at = end + 1
+      resume(if line.last() == Some(13) { line.take(line.len() - 1) } else { line })
+    }
+
+    Incoming.exactly(wanted) => {
+      if wanted > most_bytes { Fail.raise(TooMany) }
+
+      let end = at + wanted + 2
+      if end > buffer.len() {
+        let mut parts = [buffer.skip(at)]
+        let mut length = buffer.len() - at
+        while length < wanted + 2 {
+          let part = next()?
+          length += part.len()
+          parts = parts.push(part)
+        }
+        buffer = parts.flatten()
+        at = 0
+      }
+
+      let bytes = buffer.slice(at, at + wanted)
+      at += wanted + 2
+
+      if buffer.slice(at - 2, at) != [13, 10] {
+        Fail.raise(Broken("text with a wrong length"))
+      }
+
+      resume(bytes)
+    }
+
+    return found => (found, buffer.skip(at))
+  }
+}
+
+/// Reads one reply.
+fn one_reply(depth: usize) -> Reply does Incoming, Fail[WireError] {
+  let line = Incoming.line()
+  let rest = line.skip(1)
+
+  match line.first() {
+    // `+`, `-`, `:`, `$`, and `*`.
+    Some(43) => Data(rest)
+    Some(45) => refused(String.from_bytes(rest).unwrap_or("the server refused the command"))
+    Some(58) => Count(number(rest)?)
+
+    Some(36) => match length(rest)? {
+      Some(count) => Data(Incoming.exactly(count))
+      None => Nothing
+    }
+
+    Some(42) => match length(rest)? {
+      Some(count) => {
+        if depth >= deepest {
+          Fail.raise(Broken("replies that are too deep"))
+        }
+        let mut items: Array[Reply] = []
+        for _ in 0..count { items = items.push(one_reply(depth + 1)?) }
+        Several(items)
+      }
+      None => Nothing
+    }
+
+    _ => Fail.raise(Broken("something else than a reply of Redis"))
+  }
+}
+
+fn number(digits: local Array[u8]) -> i64 does Fail[WireError] {
+  match i64.parse(String.from_bytes(digits).unwrap_or("")) {
+    Ok(number) => number
+    Err(_) => Fail.raise(Broken("a number that is none"))
+  }
+}
+
+/// A length, or `None` for -1, which stands for no value.
+fn length(digits: local Array[u8]) -> Option[usize] does Fail[WireError] {
+  let count = number(digits)?
+  if count == -1 { return None }
+  Some(count.try_to_usize().ok_or(Broken("a wrong length"))?)
+}
+
+/// A refusal such as `WRONGTYPE Operation against a key`.
+fn refused(text: String) -> Reply {
+  let word = text.split(" ").first().unwrap_or("")
+  if word == word.to_upper() && !word.is_empty() {
+    Refused { code: word, message: text.skip(word.char_count()).trim() }
+  } else {
+    Refused { code: "ERR", message: text }
+  }
+}

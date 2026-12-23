@@ -1,0 +1,25 @@
+/// Streams of Redis: a log of entries that groups of programs work on, each entry one of the group,
+/// and again until it is done.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/clock with Clock
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/streams
+///
+/// type Letter = { to: String, text: String } deriving (Codec)
+///
+/// fn post(letter: Letter) -> Unit does Redis, Fail[RedisError] {
+///   let _id = streams.add("letters", letter)?
+/// }
+///
+/// fn send_all() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+///   with entry = streams.consume("letters", "mail", set_aside: Some("letters-failed"))?
+///   let letter: Letter = streams.decode(entry)?
+///   print_line("to ${letter.to}: ${letter.text}")
+/// }
+/// ```
+
+pub import std/database/redis/streams/entry with StreamEntry, add, decode, entries, follow, len
+
+pub import std/database/redis/streams/consuming with GroupStart, consume

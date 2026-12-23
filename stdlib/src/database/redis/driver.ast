@@ -1,0 +1,66 @@
+/// The effect `Redis`, which `connect` and `in_memory` handle.
+
+import std/clock with Duration
+import std/core/cell with Cell
+import std/database/redis/command with RedisCommand
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/net with Connection
+
+/// What to listen to.
+pub(pkg) type Topic =
+  /// What is published under this name.
+  | Named(String)
+  /// What is published under every name that fits a pattern such as `orders:*`.
+  | Like(String)
+  deriving (Eq, Debug)
+
+/// What comes to somebody who listens.
+pub(pkg) type TopicEvent =
+  /// It begins, or it begins again after the connection was lost: what was published before is
+  /// missing, so this is the time to look up how things are.
+  | Listening
+  | Message { topic: String, content: Array[u8] }
+  deriving (Eq, Debug)
+
+/// Somebody who listens. `Redis.unsubscribe` ends it.
+pub(pkg) opaque type Subscription = Source
+
+/// Where the messages of a subscription come from.
+pub(pkg) type Source =
+  /// A connection, with the bytes that came after the last message.
+  | Server { connection: Connection, rest: Cell[Rest] }
+  /// A number in the server in memory.
+  | InMemory(usize)
+
+/// Bytes that were read and not used.
+pub(pkg) type Rest = { bytes: Array[u8] }
+
+/// Makes a subscription of where its messages come from.
+pub(pkg) fn subscription(source: Source) -> Subscription {
+  Subscription(source)
+}
+
+/// Where the messages of a subscription come from.
+pub(pkg) fn source(subscription: Subscription) -> Source {
+  let Subscription(source) = subscription
+  source
+}
+
+/// The reply to each command, and how long the commands waited for a connection.
+pub(pkg) type Answers = { replies: Array[Reply], waited: Duration }
+
+/// A server of Redis or Valkey. The functions of `std/database/redis` and the modules below it perform
+/// its operations, and `redis.connect` and `redis.in_memory` handle them. While an operation waits,
+/// other tasks run.
+pub(pkg) effect Redis {
+  /// Sends commands one right after the other over one connection, and gives the reply to each.
+  /// `wait` is how long the server may take because a command asks it to wait.
+  fn send_commands(commands: Array[RedisCommand], wait: Duration) -> Answers does Fail[RedisError]
+  /// Begins to listen to what is published to the topics.
+  fn subscribe(topics: Array[Topic]) -> Subscription does Fail[RedisError]
+  /// Waits for the next messages.
+  fn next_messages(subscription: Subscription) -> Array[TopicEvent] does Fail[RedisError]
+  /// Ends the use of a subscription.
+  fn unsubscribe(subscription: Subscription) -> Unit
+}

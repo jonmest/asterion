@@ -1,0 +1,343 @@
+/// Commands for streams.
+
+import std/clock with Duration
+import std/database/redis/memory/log with
+  Group, Id, Log, LogEntry, Pending, entry_of, lowest, new_log, next_id, read_id, shown_entry,
+  text_of
+import std/database/redis/memory/store with
+  Call, Store, as_text, count_of, counted, ok, refuse, shown, syntax_error, unknown, words,
+  wrong_count, wrong_type
+import std/database/redis/reply with Reply
+
+/// The reply to a command, or `None` if it is another one.
+pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  let { name, given } = call
+  Some(match (name, given) {
+    ("xadd", [key, _, _, _, ..]) => add(call, key)?
+    ("xlen", [key]) => counted(log_of(key)?.unwrap_or(new_log()).entries.len())
+    ("xrange", [key, from, to, ..]) => range(call, key, (from, to))?
+    ("xrevrange", [key, to, from, ..]) => range(call, key, (from, to))?
+
+    ("xdel", [key, _, ..]) => {
+      let Some(log) = log_of(key)? else { return Some(Count(0)) }
+      let gone = words(call).skip(1).map(fn(word) read_id(word)?)?
+      let entries = log.entries.filter(fn(entry) !gone.contains(entry.id))
+      let count = log.entries.len() - entries.len()
+      if count > 0 { put(key, { log with entries }) }
+      counted(count)
+    }
+
+    ("xgroup", [_, key, group, ..]) => groups(call, key, group)?
+    ("xread", _) => read(call)?
+    ("xreadgroup", _) => read_group(call)?
+
+    ("xack", [key, group, _, ..]) => {
+      match log_of(key)?.and_then(fn(log) log.groups.get(group)) {
+        None => Count(0)
+        Some(found) => {
+          let gone = words(call).skip(2).map(fn(word) read_id(word)?)?
+          let pending = found.pending.filter(fn(one) !gone.contains(one.id))
+          put_group(key, group, { found with pending })?
+          counted(found.pending.len() - pending.len())
+        }
+      }
+    }
+
+    ("xpending", [key, group, ..]) => pending(call, key, group, given.skip(2))?
+
+    _ => {
+      if [
+        "xadd",
+        "xlen",
+        "xrange",
+        "xrevrange",
+        "xdel",
+        "xgroup",
+        "xack",
+        "xpending",
+      ].contains(name) {
+        wrong_count(call)
+      }
+
+      return None
+    }
+  })
+}
+
+pub(pkg) fn log_of(key: Array[u8]) -> Option[Log] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => None
+    Some({ content: Stream(log), .. }) => Some(log)
+    Some(_) => wrong_type()
+  }
+}
+
+fn put(key: Array[u8], log: Log) -> Unit does Store {
+  store.change(key, Stream(log))
+}
+
+pub(pkg) fn put_group(
+  key: Array[u8],
+  name: Array[u8],
+  group: Group,
+) -> Unit does Store, Fail[Reply] {
+  let log = log_of(key)?.unwrap_or(new_log())
+  put(key, { log with groups: log.groups.insert(name, group) })
+}
+
+fn add(call: Call, key: Array[u8]) -> Reply does Store, Fail[Reply] {
+  let (most, rest) = match words(call).skip(1) {
+    ["maxlen", "~" | "=", ..] => (Some(count_of(call.given[3])?), call.given.skip(4))
+    ["maxlen", ..] => (Some(count_of(call.given[2])?), call.given.skip(3))
+    ["nomkstream" | "minid", ..] => unknown(call)
+    _ => (None, call.given.skip(1))
+  }
+
+  let fields = rest.skip(1)
+  if fields.is_empty() || fields.len() % 2 == 1 { wrong_count(call) }
+
+  let wanted = match as_text(rest[0]) {
+    "*" => None
+    text => Some(read_id(text)?)
+  }
+
+  if wanted == Some(lowest) {
+    refuse("ERR", "The ID specified in XADD must be greater than 0-0")
+  }
+
+  let log = log_of(key)?.unwrap_or(new_log())
+  let id = match wanted {
+    None => next_id(log.last, Store.now())
+    Some(id) => {
+      if id <= log.last {
+        refuse(
+          "ERR",
+          "The ID specified in XADD is equal or smaller than the target stream top item",
+        )
+      }
+      id
+    }
+  }
+
+  let entries = log.entries.push(LogEntry { id, fields })
+  let entries = entries.skip(entries.len().saturating_sub(most.unwrap_or(entries.len())))
+  put(key, { log with entries, last: id })
+  shown(text_of(id))
+}
+
+fn range(
+  call: Call,
+  key: Array[u8],
+  ends: (Array[u8], Array[u8]),
+) -> Reply does Store, Fail[Reply] {
+  let (from, to) = (as_text(ends.0), as_text(ends.1))
+  let entries = log_of(key)?.unwrap_or(new_log()).entries
+
+  let entries = match from {
+    "-" => entries
+    _ if from.starts_with("(") => {
+      let id = read_id(from.skip(1))?
+      entries.filter(fn(entry) entry.id > id)
+    }
+    _ => {
+      let id = read_id(from)?
+      entries.filter(fn(entry) entry.id >= id)
+    }
+  }
+
+  let entries = match to {
+    "+" => entries
+    _ if to.starts_with("(") => {
+      let id = read_id(to.skip(1), number: 9223372036854775807)?
+      entries.filter(fn(entry) entry.id < id)
+    }
+    _ => {
+      let id = read_id(to, number: 9223372036854775807)?
+      entries.filter(fn(entry) entry.id <= id)
+    }
+  }
+
+  let entries = if call.name == "xrevrange" { entries.reverse() } else { entries }
+  let most = match words(call).skip(3) {
+    [] => entries.len()
+    [word, _] if word.to_lower() == "count" => count_of(call.given[4])?
+    _ => syntax_error()
+  }
+
+  Several(entries.take(most).map(shown_entry))
+}
+
+fn groups(call: Call, key: Array[u8], group: Array[u8]) -> Reply does Store, Fail[Reply] {
+  let words = words(call)
+  let log = log_of(key)?
+
+  match (words[0].to_lower(), words.skip(3)) {
+    ("create", [start, ..]) => {
+      if log.is_none() && words.skip(4) != ["mkstream"] { no_stream() }
+      let log = log.unwrap_or(new_log())
+      if log.groups.contains(group) {
+        refuse("BUSYGROUP", "Consumer Group name already exists")
+      }
+      let last = if start == "$" { log.last } else { read_id(start)? }
+      let made = Group { last, pending: [], members: Map.new() }
+      put(key, { log with groups: log.groups.insert(group, made) })
+      ok()
+    }
+
+    ("destroy", []) => {
+      let Some(log) = log else { no_stream() }
+      let was_there = log.groups.contains(group)
+      put(key, { log with groups: log.groups.remove(group) })
+      store.yes(was_there)
+    }
+
+    _ => unknown(call)
+  }
+}
+
+fn no_stream() -> Never does Fail[Reply] {
+  refuse(
+    "ERR",
+    "The XGROUP subcommand requires the key to exist. Note that for CREATE you may want to use the MKSTREAM option to create an empty stream automatically.",
+  )
+}
+
+pub(pkg) fn group_of(
+  key: Array[u8],
+  group: Array[u8],
+  place: String = "",
+) -> (Log, Group) does Store, Fail[Reply] {
+  let missing = Reply.Refused {
+    code: "NOGROUP",
+    message: "No such key '${as_text(key)}' or consumer group '${as_text(group)}'${place}",
+  }
+  let log = log_of(key)?.ok_or(missing)?
+  (log, log.groups.get(group).ok_or(missing)?)
+}
+
+/// What the options of `xread` and `xreadgroup` ask for. Both can read several streams, and the server
+/// in memory knows one.
+type Question = { most: usize, key: Array[u8], from: String }
+
+fn question(call: Call, start: usize) -> Question does Fail[Reply] {
+  let words = words(call).map(fn(word) word.to_lower())
+  let mut most: usize = 9007199254740991
+  let mut at = start
+
+  while at < words.len() && words[at] != "streams" {
+    match words[at] {
+      "count" if at + 1 < words.len() => most = count_of(call.given[at + 1])?
+      // `in_memory` asks again until something is there.
+      "block" => ()
+      _ => syntax_error()
+    }
+    at += 2
+  }
+
+  if at + 3 != words.len() { unknown(call) }
+  Question { most, key: call.given[at + 1], from: words[at + 2] }
+}
+
+fn found_in(key: Array[u8], entries: Array[LogEntry]) -> Reply {
+  Several([Reply.Several([Reply.Data(key), Reply.Several(entries.map(shown_entry))])])
+}
+
+fn read(call: Call) -> Reply does Store, Fail[Reply] {
+  let { most, key, from } = question(call, 0)?
+  let log = log_of(key)?.unwrap_or(new_log())
+  if from == "$" { unknown(call) }
+  let after = read_id(from)?
+  let entries = log.entries.filter(fn(entry) entry.id > after).take(most)
+  if entries.is_empty() { Nothing } else { found_in(key, entries) }
+}
+
+/// Gives a member of a group its new entries, or those that it is not done with.
+fn read_group(call: Call) -> Reply does Store, Fail[Reply] {
+  let ["group", _, _, ..] = words(call).map(fn(word) word.to_lower()) else { syntax_error() }
+  let (name, member) = (call.given[1], call.given[2])
+  let { most, key, from } = question(call, 3)?
+  let (log, group) = group_of(key, name, place: " in XREADGROUP with GROUP option")?
+  let now = Store.now()
+  let group = { group with members: group.members.insert(member, now) }
+
+  if from != ">" {
+    let after = read_id(from)?
+    let mine = group.pending.filter(fn(one) one.member == member && one.id > after).take(most)
+    put_group(key, name, group)?
+    let shown = mine.map(fn(one) match entry_of(log, one.id) {
+      Some(entry) => shown_entry(entry)
+      None => Reply.Several([Reply.Data(text_of(one.id).to_bytes()), Reply.Nothing])
+    })
+    return Several([Reply.Several([Reply.Data(key), Reply.Several(shown)])])
+  }
+
+  let entries = log.entries.filter(fn(entry) entry.id > group.last).take(most)
+  let taken = entries.map(fn(entry) Pending { id: entry.id, member, since: now, tries: 1 })
+  let last = entries.last().map(fn(entry) entry.id).unwrap_or(group.last)
+  put_group(key, name, { group with last, pending: group.pending.concat(taken) })?
+  if entries.is_empty() { Nothing } else { found_in(key, entries) }
+}
+
+/// The entries that members began and are not done with: how many, or some of them.
+fn pending(
+  call: Call,
+  key: Array[u8],
+  name: Array[u8],
+  options: Array[Array[u8]],
+) -> Reply does Store, Fail[Reply] {
+  let (_, group) = group_of(key, name)?
+  let ids = group.pending.map(fn(one) one.id)
+
+  match options {
+    [] => match (ids.min(), ids.max()) {
+      (Some(first), Some(last)) => {
+        let by_member = group.pending.fold(Map.new(), fn(all: Map[Array[u8], i64], one) {
+          all.insert(one.member, all.get(one.member).unwrap_or(0) + 1)
+        })
+
+        let members =
+          by_member.to_array().map(fn(pair) Reply.Several([Reply.Data(pair.0), shown("${pair.1}")]))
+        Several([
+          counted(ids.len()),
+          shown(text_of(first)),
+          shown(text_of(last)),
+          Reply.Several(members),
+        ])
+      }
+
+      _ => Several([Count(0), Nothing, Nothing, Nothing])
+    }
+
+    [from, to, most] => {
+      let start = if as_text(from) == "-" { lowest } else { read_id(as_text(from))? }
+      let is_in = match as_text(to) {
+        "+" => fn(_: Id) true
+        text => {
+          let end = read_id(text, number: 9223372036854775807)?
+          fn(id: Id) id <= end
+        }
+      }
+
+      let found = left_since(group, Duration.millis(0), Store.now())
+        .filter(fn(one) one.id >= start && is_in(one.id))
+        .take(count_of(most)?)
+
+      Several(found.map(fn(one) {
+        let idle = Store.now().since(one.since).to_millis()
+        Reply.Several([
+          shown(text_of(one.id)),
+          Reply.Data(one.member),
+          Count(idle),
+          Count(one.tries),
+        ])
+      }))
+    }
+
+    _ => unknown(call)
+  }
+}
+
+/// The entries that nobody did anything for in a while, in their order.
+pub(pkg) fn left_since(group: Group, idle: Duration, now: clock.Time) -> Array[Pending] {
+  group.pending.filter(fn(one) now.since(one.since) >= idle).sort_by_key(fn(one) one.id)
+}
