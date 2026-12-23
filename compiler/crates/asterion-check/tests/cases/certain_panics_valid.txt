@@ -1,7 +1,7 @@
 fn a(total: f64) -> f64 { total / 0 }
 fn b(total: f64) -> f64 { total / 0.0 + total % 0.0 }
 fn c(total: i32, zero: i32) -> i32 { total / zero + total % 1 }
-fn d(total: i32) -> Option[i32] { total.checked_div(0) }
+fn d(total: i32) -> Option[i32] { total.try_div(0) }
 fn e(total: f32) -> f32 { total / 0.0f32 }
 ----
 fn f() -> i32 { [1, 2, 3][2] }
@@ -10,4 +10,4 @@ fn h(position: usize) -> i32 { [1, 2, 3][position] }
 fn i() -> Option[i32] { [1, 2, 3].get(3) }
 fn j() -> i32 { let items = [1, 2, 3]
   items[0] + items[1] }
-fn k(value: i32) -> Option[i32] { value.checked_div(0) }
+fn k(value: i32) -> Option[i32] { value.try_div(0) }

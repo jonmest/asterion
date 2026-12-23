@@ -866,11 +866,6 @@ const $ = (() => {
 
   const fromBigInt = (type, value) => (integers[type].big ? value : Number(value));
 
-  const within = (type, value) => {
-    const { smallest, largest } = integers[type];
-    return value >= smallest && value <= largest;
-  };
-
   // Keeps a value within its type by going around at the ends (TYP-43).
   const wrap = (type, value) => {
     const { largest, bits } = integers[type];
@@ -887,7 +882,25 @@ const $ = (() => {
     [`wrapping_mul_${type}`]: (value, other) => wrap(type, asBigInt(value) * asBigInt(other)),
   });
 
-  // The integerOperations on the bits of a whole number (TYP-48).
+  // The operations on the bits of a whole number (TYP-48). A type with up to 32 bits does not need a
+  // BigInt for them: only a `u32` has to lose the sign that JavaScript gives it.
+  const logicOf = (type) => {
+    const { bits } = integers[type];
+    if (bits > 32) {
+      return {
+        [`bit_and_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) & asBigInt(other)),
+        [`bit_or_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) | asBigInt(other)),
+        [`bit_xor_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) ^ asBigInt(other)),
+      };
+    }
+    const own = type === "u32" ? (value) => value >>> 0 : (value) => value;
+    return {
+      [`bit_and_${type}`]: (value, other) => own(value & other),
+      [`bit_or_${type}`]: (value, other) => own(value | other),
+      [`bit_xor_${type}`]: (value, other) => own(value ^ other),
+    };
+  };
+
   const bitsOf = (type) => {
     const { bits } = integers[type];
     const article = type.startsWith("i") ? "an" : "a";
@@ -895,13 +908,19 @@ const $ = (() => {
       if (count >= bits) panic(`cannot shift ${article} \`${type}\` by ${count} bits`);
       return BigInt(count);
     };
+    // The bits as digits, with as many zeros before them as the type has room for.
+    const digits = (value) =>
+      BigInt.asUintN(bits, asBigInt(value)).toString(2).padStart(bits, "0");
+    const orAll = (position) => (position < 0 ? bits : position);
     return {
-      [`bit_and_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) & asBigInt(other)),
-      [`bit_or_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) | asBigInt(other)),
-      [`bit_xor_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) ^ asBigInt(other)),
+      ...logicOf(type),
       [`shift_left_${type}`]: (value, count) => wrap(type, asBigInt(value) << checked(count)),
       [`shift_right_${type}`]: (value, count) =>
         fromBigInt(type, asBigInt(value) >> checked(count)),
+      [`count_ones_${type}`]: (value) => digits(value).replaceAll("0", "").length,
+      [`leading_zeros_${type}`]: (value) => orAll(digits(value).indexOf("1")),
+      [`trailing_zeros_${type}`]: (value) =>
+        orAll([...digits(value)].reverse().indexOf("1")),
     };
   };
 
@@ -938,14 +957,12 @@ const $ = (() => {
     return negative ? -result : result;
   };
 
-  const wholeToWhole = (from, to) => ({
-    [`convert_${from}_to_${to}`]: (value) => fromBigInt(to, asBigInt(value)),
-    [`try_convert_${from}_to_${to}`]: (value) => {
-      const number = asBigInt(value);
-      if (!within(to, number)) return { tag: "None" };
-      return { tag: "Some", _0: fromBigInt(to, number) };
-    },
-  });
+  // The same number in another type, which it fits.
+  const wholeToWhole = (from, to) => {
+    const kept = Boolean(integers[from].big) === Boolean(integers[to].big);
+    const convert = kept ? (value) => value : integers[to].big ? BigInt : Number;
+    return { [`convert_${from}_to_${to}`]: convert, [`narrow_${from}_to_${to}`]: convert };
+  };
 
   const wholeToFloat = (from, to) => ({
     [`convert_${from}_to_${to}`]: (value) => {
@@ -954,13 +971,10 @@ const $ = (() => {
     },
   });
 
+  // Without its fraction. There is no `-0` among the whole numbers.
   const floatToWhole = (from, to) => ({
-    [`try_convert_${from}_to_${to}`]: (value) => {
-      if (!Number.isFinite(value)) return { tag: "None" };
-      const number = BigInt(Math.trunc(value));
-      if (!within(to, number)) return { tag: "None" };
-      return { tag: "Some", _0: fromBigInt(to, number) };
-    },
+    [`narrow_${from}_to_${to}`]: (value) =>
+      integers[to].big ? BigInt(Math.trunc(value)) : Math.trunc(value) + 0,
   });
 
   const conversions = { convert_f32_to_f64: (value) => value, convert_f64_to_f32: Math.fround };
@@ -979,7 +993,9 @@ const $ = (() => {
   // The functions of floating-point numbers (TYP-47).
   const floatOperations = {
     sqrt: Math.sqrt,
-    pow: Math.pow,
+    // JavaScript has `NaN` for 1 raised to `NaN` or to an infinite number, and IEEE 754 has 1.
+    pow: (value, power) =>
+      value === 1 || (value === -1 && Math.abs(power) === Infinity) ? 1 : Math.pow(value, power),
     abs: Math.abs,
     floor: Math.floor,
     ceil: Math.ceil,
@@ -990,6 +1006,13 @@ const $ = (() => {
     tan: Math.tan,
     exp: Math.exp,
     ln: Math.log,
+    log2: Math.log2,
+    log10: Math.log10,
+    asin: Math.asin,
+    acos: Math.acos,
+    atan: Math.atan,
+    atan2: Math.atan2,
+    hypot: Math.hypot,
   };
 
   // The bits of a floating-point number (TYP-48). An `f64` has them as a `BigInt`, as `u64` is.

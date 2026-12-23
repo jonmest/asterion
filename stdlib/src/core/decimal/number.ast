@@ -1,0 +1,264 @@
+/// `Decimal` and what one can do with it.
+
+import std/core/decimal/parts with
+  compared, difference, digits_each, multiple, product, quotient, sum_of, text_of, times_ten,
+  trailing_zeros, trimmed, whole_of, without_last
+import std/core/digits with without_exponent
+import std/debug with DebugParts
+
+extern "intrinsic" {
+  fn read_f64(text: local String) -> f64 does ()
+}
+
+/// A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value.
+/// also: BigDecimal, Money, Numeric
+///
+/// `parts` are the digits without the point, seven in each, the last ones first. The last digit after
+/// the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form.
+pub(pkg) opaque type Decimal = {
+  is_negative: Bool,
+  parts: Array[usize],
+  places: usize,
+} deriving (Eq)
+
+/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
+/// reads a number from outside.
+pub(pkg) fn decimal(text: Array[String], _values: Array[Never]) -> Decimal {
+  parse(text.join("")).expect("a number")
+}
+
+/// A whole number.
+/// also: from, of, from_int
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+///
+/// assert("${Decimal.new(-3)}" == "-3")
+/// ```
+pub fn new[N: Integer](number: N) -> Decimal {
+  let is_negative = number < 0
+  // The smallest number has none above 0.
+  let size = if is_negative {
+    (0 - (number + 1)).to_u64() + 1
+  } else {
+    number.to_u64()
+  }
+  normal(is_negative, whole_of(size), 0)
+}
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+pub fn from_f64(number: f64) -> Option[Decimal] {
+  if number.is_finite() {
+    parse(without_exponent("${number}")).ok()
+  } else {
+    None
+  }
+}
+
+/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
+/// spaces, and there are digits on both sides of a `.`.
+/// also: from_string, from_str
+pub fn parse(text: local String) -> Decimal does Fail[NumberError] {
+  let characters = text.chars()
+  let is_negative = characters.first() == Some('-')
+  let digits = if is_negative { characters.skip(1) } else { characters }
+  let point = digits.position(fn(character) character == '.')
+
+  let places = match point {
+    Some(point) => digits.len() - point - 1
+    None => 0
+  }
+
+  let digits = digits.filter(fn(character) character != '.')
+  let is_right = digits.all(fn(character) character.is_digit())
+    && match point {
+      None => !digits.is_empty()
+      Some(point) => point > 0 && places > 0 && digits.len() == point + places
+    }
+  if !is_right { Fail.raise(NumberError.NotANumber) }
+
+  let mut parts: Array[usize] = []
+  let mut end = digits.len()
+
+  while end > 0 {
+    let start = if end > digits_each { end - digits_each } else { 0 }
+    let mut part = 0
+    for position in start..end {
+      part = part * 10 + (digits[position].code() - '0'.code()).to_usize()
+    }
+    parts = parts.push(part)
+    end = start
+  }
+
+  normal(is_negative, trimmed(parts), places)
+}
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+/// also: to_float, to_double
+pub fn to_f64(value: local Decimal) -> f64 {
+  read_f64(text(value, value.places))
+}
+
+/// The same number as an `i64`, or `None` if it has a fraction or does not fit.
+/// `value.round().try_to_i64()` leaves the fraction out.
+/// also: to_int, to_integer
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert((decimal"12.34" * decimal"100").try_to_i64() == Some(1234))
+/// assert(decimal"12.34".try_to_i64() == None)
+/// ```
+pub fn try_to_i64(value: local Decimal) -> Option[i64] {
+  if value.places > 0 { None } else { i64.parse(text(value, 0)).ok() }
+}
+
+/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
+/// also: scale
+pub fn places(value: local Decimal) -> usize { value.places }
+
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `round` does if it has more.
+/// also: format
+pub fn to_fixed(value: local Decimal, places: usize) -> String {
+  text(round(value, places: places), places)
+}
+
+/// The number without its sign.
+pub fn abs(value: local Decimal) -> Decimal {
+  { value with is_negative: false }
+}
+
+/// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
+/// the middle between two, it is the one that is further from 0: `2.345` with two places is `2.35`.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"2.345".round(places: 2) == decimal"2.35" && decimal"2.5".round() == decimal"3")
+/// ```
+pub fn round(value: local Decimal, places: usize = 0) -> Decimal {
+  if value.places <= places {
+    return { value with places: value.places }
+  }
+
+  let extra = value.places - places
+
+  // Half of the last digit that stays.
+  let half = times_ten([5], extra - 1)
+  normal(
+    value.is_negative,
+    without_last(sum_of(value.parts, half), extra),
+    places,
+  )
+}
+
+/// `value / divisor`, rounded to `places` digits after the `.` as `round` does. `None` if
+/// `divisor` is 0.
+/// also: div, quotient
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"100".divide(decimal"7", 3) == Some(decimal"14.286"))
+/// ```
+pub fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal] {
+  if divisor.parts.is_empty() { return None }
+
+  // Whole numbers with the same quotient, times 10 to the power of `places`.
+  let large = times_ten(value.parts, divisor.places + places)
+  let small = times_ten(divisor.parts, value.places)
+  // Half of the divisor more, so that leaving the rest out rounds. Twice of both keeps it whole.
+  let large = sum_of(multiple(large, 2), small)
+  let parts = quotient(large, multiple(small, 2))
+  Some(normal(value.is_negative != divisor.is_negative, parts, places))
+}
+
+impl Add for Decimal {
+  fn add(self, other: Self) -> Self {
+    let places = self.places.max(other.places)
+    let mine = times_ten(self.parts, places - self.places)
+    let theirs = times_ten(other.parts, places - other.places)
+    if self.is_negative == other.is_negative {
+      normal(self.is_negative, sum_of(mine, theirs), places)
+    } else if compared(mine, theirs) == Less {
+      normal(other.is_negative, difference(theirs, mine), places)
+    } else {
+      normal(self.is_negative, difference(mine, theirs), places)
+    }
+  }
+}
+
+impl Neg for Decimal {
+  fn neg(self) -> Self {
+    { self with is_negative: !self.is_negative && !self.parts.is_empty() }
+  }
+}
+
+impl Sub for Decimal { fn sub(self, other: Self) -> Self { self + -other } }
+
+impl Mul for Decimal {
+  fn mul(self, other: Self) -> Self {
+    let is_negative = self.is_negative != other.is_negative
+    normal(
+      is_negative,
+      product(self.parts, other.parts),
+      self.places + other.places,
+    )
+  }
+}
+
+impl Zero for Decimal {
+  fn zero() -> Self {
+    Decimal { is_negative: false, parts: [], places: 0 }
+  }
+}
+
+impl One for Decimal {
+  fn one() -> Self {
+    Decimal { is_negative: false, parts: [1], places: 0 }
+  }
+}
+
+impl Ord for Decimal {
+  fn compare(self, other: Self) -> Ordering {
+    if self.is_negative != other.is_negative {
+      return if self.is_negative { Less } else { Greater }
+    }
+    let places = self.places.max(other.places)
+    let mine = times_ten(self.parts, places - self.places)
+    let theirs = times_ten(other.parts, places - other.places)
+    let order = compared(mine, theirs)
+    if self.is_negative { order.reverse() } else { order }
+  }
+}
+
+impl Display for Decimal { fn display(self) -> String { text(self, self.places) } }
+
+impl Debug for Decimal {
+  fn debug(self) -> String { "decimal\"${self}\"" }
+
+  /// A log has only the digits, as text: a number of JSON can lose some.
+  fn debug_parts(self) -> DebugParts { Text("${self}") }
+}
+
+/// The number as text with `places` digits after the `.`, which are at least as many as it has.
+fn text(value: local Decimal, places: usize) -> String {
+  let digits = text_of(value.parts)
+  let digits = digits.pad_end(digits.byte_len() + places - value.places, '0')
+  // There is at least one digit before the `.`.
+  let digits = digits.pad_start(places + 1, '0')
+  let sign = if value.is_negative { "-" } else { "" }
+  if places == 0 { return "${sign}${digits}" }
+  let point = digits.byte_len() - places
+  "${sign}${digits.take(point)}.${digits.skip(point)}"
+}
+
+/// A number in its one form.
+fn normal(is_negative: Bool, parts: Array[usize], places: usize) -> Decimal {
+  if parts.is_empty() { return Decimal.zero() }
+  let zeros = trailing_zeros(parts, places)
+  let parts = if zeros == 0 { parts } else { without_last(parts, zeros) }
+  Decimal { is_negative, parts, places: places - zeros }
+}

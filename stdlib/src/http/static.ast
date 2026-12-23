@@ -140,7 +140,7 @@ fn copy_file(
   let mut left = count
 
   while left > 0 {
-    let part = Files.read(file, left.min(65536).try_to_usize().unwrap_or(65536))
+    let part = Files.read(file, left.min(65536).to_usize())
       .map_err(fn(error) failed(error.path, error.display()))?
     if part.is_empty() {
       Fail.raise(failed("", "the file got shorter while it was sent"))

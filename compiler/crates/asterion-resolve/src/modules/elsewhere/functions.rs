@@ -6,7 +6,7 @@ use asterion_spec::library;
 
 use crate::modules::checks::indexes;
 use crate::modules::elsewhere::missing::{Advice, Missing, OPERATION, Role};
-use crate::modules::item_tree::ItemKind;
+use crate::modules::item_tree::{Item, ItemKind, Visibility};
 use crate::modules::names::Primitive;
 use crate::modules::suggest;
 
@@ -60,44 +60,56 @@ impl Missing<'_> {
     pub(crate) fn function_of_a_trait(&self, file: FileId) -> Option<Advice> {
         let modules = self.program.modules;
         let mut types = library::FUNCTIONS_OF.iter();
-        let known = types.find(|known| modules.find_in_library(known.module) == Some(file))?;
-        let is_hidden = known.module.rsplit('/').next() == Some(known.name);
-        if is_hidden && self.imported.is_none() {
-            // `i32.max(a, b)` is right without the import.
-            let OfTrait { of, .. } = self.trait_with_it()?;
-            let (name, ty) = (self.program.text(self.name), known.name);
-            return Some(Advice::Note(format!(
-                "`{name}` is a function of the trait `{of}`, and `import {}` makes `{ty}` the module: \
-                 leave the import out, and `{ty}.{name}(...)` is right",
-                known.module
-            )));
-        }
+        types.find(|known| modules.find_in_library(known.module) == Some(file))?;
         self.as_a_function_of_a_trait().map(Advice::Note)
     }
 
     fn as_a_function_of_a_trait(&self) -> Option<String> {
         let OfTrait { of, takes_self } = self.trait_with_it()?;
         let name = self.program.text(self.name);
+        // [TYP-73]
+        let is_of_numbers = library::OF_NUMBERS.contains(&&*of);
+        if is_of_numbers && takes_self {
+            return Some(format!(
+                "`{name}` is called on a number: write `value.{name}(...)`"
+            ));
+        }
         // [TYP-37]
-        let before = if takes_self { "value" } else { "Type" };
+        let before = match (takes_self, is_of_numbers) {
+            (true, _) => "value",
+            (false, true) if of == "Float" => Primitive::F64.name(),
+            (false, true) => Primitive::I32.name(),
+            (false, false) => "Type",
+        };
         Some(format!(
             "`{name}` is a function of the trait `{of}`: write `{before}.{name}(...)`"
         ))
     }
 
-    /// The trait that every module knows and that has a function with this name.
+    /// The trait that every module knows and that has a function with this name, or one beside it
+    /// (TYP-83).
     fn trait_with_it(&self) -> Option<OfTrait> {
         let program = self.program;
         let name = program.text(self.name);
         let given = program.all_given(program.modules.prelude()?).into_iter();
-        let mut traits = given.filter(|given| given.item.kind == ItemKind::Trait);
-        traits.find_map(|given| {
+        let traits = given.filter(|given| given.item.kind == ItemKind::Trait);
+        let mut found = traits.filter_map(|given| {
             let of = program.text(given.item.id.name);
             let tree = (program.trees)(given.item.id.file);
-            let function = tree.named(program.symbols.intern(&format!("{of}.{name}")))?;
-            let takes_self = function.kind == ItemKind::TraitFunction { takes_self: true };
-            Some(OfTrait { of, takes_self })
-        })
+            let own = tree.named(program.symbols.intern(&format!("{of}.{name}")));
+            let is_public = |item: &&Item| {
+                item.kind == ItemKind::Function && item.visibility == Visibility::Public
+            };
+            let function = own.or_else(|| tree.named(self.name).filter(is_public))?;
+            let is_static = function.kind == ItemKind::TraitFunction { takes_self: false };
+            Some(OfTrait {
+                of,
+                takes_self: !is_static,
+            })
+        });
+        let first = found.next()?;
+        // Whole numbers are the usual ones.
+        Some(found.find(|found| found.of == "Integer").unwrap_or(first))
     }
 
     /// What to write for a function in the module of a type that every module knows, such as `sum`
@@ -113,19 +125,13 @@ impl Missing<'_> {
             role == Some(Role::Declared)
         };
         // [MOD-19]
-        let is_number = |ty: &str| Primitive::named(ty).is_some_and(Primitive::is_number);
-        let found = library::FUNCTIONS_OF
-            .iter()
-            .filter(|known| has(known.module));
-        let found: Vec<_> = found.map(|known| known.name).collect();
-        let is_of_numbers = found.iter().filter(|ty| is_number(ty)).count() > 1;
-        let mut types = found;
-        types.retain(|ty| !is_of_numbers || !is_number(ty));
-        if types.is_empty() && !is_of_numbers {
+        let found = library::FUNCTIONS_OF.iter();
+        let found = found.filter(|known| has(known.module));
+        let types: Vec<_> = found.map(|known| known.name).collect();
+        if types.is_empty() {
             return self.as_a_function_of_a_trait();
         }
         if makes_a_value(&name) {
-            types.extend(is_of_numbers.then(|| Primitive::I32.name()));
             let calls: Vec<_> = types.iter().map(|ty| format!("{ty}.{name}(...)")).collect();
             return Some(format!(
                 "`{name}` comes after the name of a type: write {}",
@@ -133,24 +139,18 @@ impl Missing<'_> {
             ));
         }
         let of = self.trait_with_it().filter(|found| found.takes_self);
-        if let ([ty], false, None) = (&types[..], is_of_numbers, &of) {
+        if let ([ty], None) = (&types[..], &of) {
             return Some(format!(
                 "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` with \
                  the value inside of the parentheses"
             ));
         }
-        let on = match (types.is_empty(), is_of_numbers) {
-            (true, _) => "a number".to_owned(),
-            (false, true) => format!("a value of {}, or on a number", suggest::either(&types)),
-            (false, false) => {
-                let or = of.map_or(String::new(), |found| {
-                    format!(", or of a type with `{}`", found.of)
-                });
-                format!("a value of {}{or}", suggest::either(&types))
-            }
-        };
+        let or = of.map_or(String::new(), |found| {
+            format!(", or of a type with `{}`", found.of)
+        });
+        let types = suggest::either(&types);
         Some(format!(
-            "`{name}` is called on {on}: write `value.{name}(...)`"
+            "`{name}` is called on a value of {types}{or}: write `value.{name}(...)`"
         ))
     }
 }

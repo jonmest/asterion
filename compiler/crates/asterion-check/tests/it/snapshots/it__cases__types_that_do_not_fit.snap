@@ -8,7 +8,7 @@ fn h(x: i64) -> i32 { x }
 => main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
 => main:2 error[TYP-15] `true`: this should be `i32`, but is `Bool` [line 2: because of this type]
 => main:2 error[TYP-15] `x`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 2: the type of the result]
-=> main:3 error[TYP-17] `x`: this should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `i64` fits `i32`, so it gives `None` for a value that does not fit) [line 3: the type of the result]
+=> main:3 error[TYP-17] `x`: this should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 3: the type of the result]
 
 fn f(x: i32) -> i32 { if x { 1 } else { "a" } }
 fn g(x: i32) -> i32 { if x > 1 { 1 } }
@@ -50,7 +50,7 @@ fn m[T](x: T) -> T { x + x }
 => main:4 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
 => main:5 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
 => main:6 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)
-=> main:7 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `i64` fits `i32`, so it gives `None` for a value that does not fit) [line 7: this is `i32`]
+=> main:7 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 7: this is `i32`]
 => main:7 error[TYP-23] `1`: this should be `Bool`, but is `i32` (write a comparison, as in `value == 1`)
 => main:8 error[TYP-23] `-"a"`: it is not possible to negate values of type `String`
 => main:9 error[TYP-23] `x + x`: `T` does not implement `Add` (write `T: Add` where `T` is declared)

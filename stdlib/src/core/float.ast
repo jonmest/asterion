@@ -1,0 +1,196 @@
+/// The types for numbers with fractions, `f32` and `f64`.
+///
+/// ```ml
+/// let price = 12.5 * 1.19
+/// assert(price.to_fixed(2) == "14.88" && price.round() == 15.0)
+/// assert((2.0 / 3.0).round(places: 3) == 0.667)
+///
+/// let (x, y) = (3.0, 4.0)
+/// assert(x.hypot(y) == 5.0)
+/// assert((y.atan2(x) * 180.0 / f64.pi()).round() == 53.0)
+/// ```
+
+import std/core/digits with rounded_text, without_exponent
+
+extern "intrinsic" {
+  fn is_decimal_number(text: local String) -> Bool does ()
+  fn number_from_text[F](text: local String) -> F does ()
+  fn number_from_f64[F](number: f64) -> F does ()
+  fn number_infinity[F]() -> F does ()
+  fn number_nan[F]() -> F does ()
+  fn number_is_nan[F](number: F) -> Bool does ()
+  fn number_is_finite[F](number: F) -> Bool does ()
+  fn number_to_bits[F, B](number: F) -> B does ()
+  fn number_from_bits[F, B](bits: B) -> F does ()
+  fn number_abs[F](number: F) -> F does ()
+  fn number_floor[F](number: F) -> F does ()
+  fn number_ceil[F](number: F) -> F does ()
+  fn number_trunc[F](number: F) -> F does ()
+  fn number_round[F](number: F) -> F does ()
+  fn number_sqrt[F](number: F) -> F does ()
+  fn number_pow[F](number: F, exponent: F) -> F does ()
+  fn number_exp[F](number: F) -> F does ()
+  fn number_ln[F](number: F) -> F does ()
+  fn number_log2[F](number: F) -> F does ()
+  fn number_log10[F](number: F) -> F does ()
+  fn number_hypot[F](number: F, other: F) -> F does ()
+  fn number_sin[F](number: F) -> F does ()
+  fn number_cos[F](number: F) -> F does ()
+  fn number_tan[F](number: F) -> F does ()
+  fn number_asin[F](number: F) -> F does ()
+  fn number_acos[F](number: F) -> F does ()
+  fn number_atan[F](number: F) -> F does ()
+  fn number_atan2[F](y: F, x: F) -> F does ()
+}
+
+/// Types for numbers with fractions. Angles are in radians: `degrees * F.pi() / 180.0`.
+/// also: FloatingPoint, Double, Real
+pub(pkg) trait Float: Numeric + Neg {
+  /// The type for whole numbers with as many bits.
+  type Bits
+
+  /// The nearest number to `number`. A `0.5` in generic code calls it.
+  fn from_f64(number: f64) -> Self { number_from_f64(number) }
+
+  /// The number above all others. A result that is too large is infinite.
+  /// also: INFINITY, inf
+  fn infinity() -> Self { number_infinity() }
+
+  /// Not a number: the result of what has none, such as the square root of `-1.0`.
+  /// also: NAN
+  fn nan() -> Self { number_nan() }
+
+  /// The circumference of a circle divided by its diameter, 3.141592653589793.
+  /// also: PI
+  fn pi() -> Self { 3.141592653589793 }
+
+  /// Whether it is `NaN`.
+  fn is_nan(self) -> Bool { number_is_nan(self) }
+
+  /// Whether it is finite, which is neither infinite nor `NaN`.
+  fn is_finite(self) -> Bool { number_is_finite(self) }
+
+  /// The bits as IEEE 754 has them: the sign, the exponent, and the fraction.
+  fn to_bits(self) -> Self.Bits { number_to_bits(self) }
+
+  /// The number with these bits.
+  fn from_bits(bits: Self.Bits) -> Self { number_from_bits(bits) }
+
+  /// The number without its sign.
+  fn abs(self) -> Self { number_abs(self) }
+
+  /// The largest whole number that is not above it.
+  fn floor(self) -> Self { number_floor(self) }
+
+  /// The smallest whole number that is not below it.
+  /// also: ceiling
+  fn ceil(self) -> Self { number_ceil(self) }
+
+  /// The number without its fraction.
+  /// also: truncate
+  fn trunc(self) -> Self { number_trunc(self) }
+
+  /// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+  /// `"${number}"` shows, and in the middle between two, it takes the one that is further from 0:
+  /// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as
+  /// they are.
+  /// also: toFixed, format
+  ///
+  /// ```ml
+  /// assert(2.5.to_fixed(2) == "2.50")
+  /// assert((2.0 / 3.0).to_fixed(1) == "0.7")
+  /// ```
+  fn to_fixed(self, places: usize) -> String {
+    let text = "${self}"
+    if self.is_finite() {
+      rounded_text(without_exponent(text), places)
+    } else {
+      text
+    }
+  }
+
+  /// The square root. A number below 0 gives `NaN`.
+  /// also: square_root
+  fn sqrt(self) -> Self { number_sqrt(self) }
+
+  /// The number raised to `exponent`.
+  fn pow(self, exponent: Self) -> Self { number_pow(self, exponent) }
+
+  /// `e` raised to the number.
+  fn exp(self) -> Self { number_exp(self) }
+
+  /// The natural logarithm.
+  /// also: log
+  fn ln(self) -> Self { number_ln(self) }
+
+  /// The logarithm to the base 2.
+  fn log2(self) -> Self { number_log2(self) }
+
+  /// The logarithm to the base 10.
+  fn log10(self) -> Self { number_log10(self) }
+
+  /// The length of the longest side of a triangle with a right angle, whose other sides are the two
+  /// numbers. No step on the way is too large.
+  fn hypot(self, other: Self) -> Self { number_hypot(self, other) }
+
+  /// The sine.
+  fn sin(self) -> Self { number_sin(self) }
+
+  /// The cosine.
+  fn cos(self) -> Self { number_cos(self) }
+
+  /// The tangent.
+  fn tan(self) -> Self { number_tan(self) }
+
+  /// The angle with this sine, from `-pi / 2` to `pi / 2`.
+  /// also: arcsin
+  fn asin(self) -> Self { number_asin(self) }
+
+  /// The angle with this cosine, from 0 to `pi`.
+  /// also: arccos
+  fn acos(self) -> Self { number_acos(self) }
+
+  /// The angle with this tangent, from `-pi / 2` to `pi / 2`.
+  /// also: arctan
+  fn atan(self) -> Self { number_atan(self) }
+
+  /// The direction of the point `(x, y)`, called on `y`: the angle from the x axis, from `-pi` to
+  /// `pi`.
+  fn atan2(self, x: Self) -> Self { number_atan2(self, x) }
+
+  fn _nearest(self) -> Self { number_round(self) }
+
+  /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
+  /// spaces. The result is the nearest number of the type.
+  /// also: from_string, from_str, value_of
+  ///
+  /// ```ml
+  /// assert(f64.parse("2.5e-3") == Ok(0.0025))
+  /// assert(f64.parse("1e999") == Err(OutOfRange) && f64.parse("1,5") == Err(NotANumber))
+  /// ```
+  fn parse(text: local String) -> Self does Fail[NumberError] {
+    if !is_decimal_number(text) { Fail.raise(NumberError.NotANumber) }
+    let number: Self = number_from_text(text)
+    if !number.is_finite() { Fail.raise(NumberError.OutOfRange) }
+    number
+  }
+}
+
+impl Float for f32 { type Bits = u32 }
+
+impl Float for f64 { type Bits = u64 }
+
+/// The nearest whole number, or the nearest one with at most `places` digits after the `.`, as
+/// `to_fixed` finds it. In the middle between two, it is the one that is further from 0.
+///
+/// ```ml
+/// assert(2.5.round() == 3.0 && (-2.5).round() == -3.0)
+/// assert(1.005.round(places: 2) == 1.01)
+/// ```
+pub fn round[F: Float](number: F, places: usize = 0) -> F {
+  if places == 0 || !number.is_finite() {
+    number._nearest()
+  } else {
+    F.parse(number.to_fixed(places)).unwrap_or(number)
+  }
+}

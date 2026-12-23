@@ -2,7 +2,7 @@
 
 use crate::copies::within::Within;
 use crate::traits::Used;
-use crate::tree::{Body, Clause, Effects, Expr, Handler};
+use crate::tree::{Body, Clause, Effects, Expr, ExprId, Handler, Literal};
 use crate::ty::{Associated, Fixed, Ty};
 
 impl Within<'_> {
@@ -111,14 +111,24 @@ impl Within<'_> {
     }
 }
 
+/// What an expression that uses a function should be instead.
+pub(super) enum Change {
+    /// The same with another function.
+    Used { id: ExprId, used: Used },
+    /// A number.
+    Literal { id: ExprId, literal: Literal },
+}
+
 /// Changes the functions that a body uses.
-pub(super) fn change_uses(body: &mut Body, mut change: impl FnMut(&Used) -> Option<Used>) {
-    let ids: Vec<_> = body.expressions.iter().map(|(id, _)| id).collect();
-    for id in ids {
-        if let Expr::Call { used, .. } | Expr::Function(used) = &mut body.expressions[id]
-            && let Some(other) = change(used)
-        {
-            *used = other;
+pub(super) fn apply(body: &mut Body, changes: Vec<Change>) {
+    for change in changes {
+        match change {
+            Change::Used { id, used: other } => {
+                if let Expr::Call { used, .. } | Expr::Function(used) = &mut body.expressions[id] {
+                    *used = other;
+                }
+            }
+            Change::Literal { id, literal } => body.expressions[id] = Expr::Literal(literal),
         }
     }
 }

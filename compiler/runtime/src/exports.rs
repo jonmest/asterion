@@ -57,9 +57,11 @@ pub(crate) use http::{
     ast_http_setup_listen, ast_http_stop, ast_http_write_failure, ast_https_open,
 };
 pub(crate) use numbers::{
-    ast_fits, ast_float_bits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow,
-    ast_float_remainder, ast_float_round, ast_float_sin, ast_float_tan, ast_float_text,
-    ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide, ast_try_convert,
+    ast_count_ones, ast_fits, ast_float_acos, ast_float_asin, ast_float_atan, ast_float_atan2,
+    ast_float_bits, ast_float_cos, ast_float_exp, ast_float_hypot, ast_float_ln, ast_float_log2,
+    ast_float_log10, ast_float_pow, ast_float_remainder, ast_float_round, ast_float_sin,
+    ast_float_tan, ast_float_text, ast_integer_text, ast_leading_zeros, ast_read_float,
+    ast_read_integer, ast_shift_too_wide, ast_trailing_zeros,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_cell_swap, ast_drop, ast_handler, ast_make_static,

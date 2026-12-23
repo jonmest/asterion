@@ -127,9 +127,9 @@ fn with_message(file: File, within: String, message: Array[Field]) -> File does 
 fn with_enum(file: File, within: String, enumeration: Array[Field]) -> File does Fail[ProtoError] {
   let values = all(enumeration, 2)?.map(fn(value) {
     let number = number(value, 2).unwrap_or(0) % 4294967296
-    let number = number.try_to_i64().unwrap_or(0)
+    let number = number.to_i64()
     let number = if number > 2147483647 { number - 4294967296 } else { number }
-    (number.try_to_i32().unwrap_or(0), text(value, 1))
+    (number.to_i32(), text(value, 1))
   })
   { file with enums: file.enums.insert("${within}${text(enumeration, 1)}", values) }
 }

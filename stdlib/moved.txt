@@ -8,5 +8,54 @@
 #   std/csv.feed !> std/csv.decode_stream  # why  not the same: a person has to look at it
 #   std/clock.checked_seconds -> -  # why         it is gone
 #   std/page/named.* -> -  # why                  all of the module is gone
+#   std/INT.max -> std/core.max                   the same for each type of whole numbers
 std/ordering.{then} -> std/core.*
 std/range.{reverse step_by contains map filter any all to_array} -> std/core.*
+std/f32.{parse pi smallest largest sqrt pow abs floor ceil trunc round is_nan is_finite sin cos tan exp ln to_bits from_bits to_f64 try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize max min clamp} -> std/core.*
+std/f32.with_places -> std/core.to_fixed
+std/f32.checked_clamp -> std/core.try_clamp
+std/f64.{parse pi smallest largest sqrt pow abs floor ceil trunc round is_nan is_finite sin cos tan exp ln to_bits from_bits try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize max min clamp} -> std/core.*
+std/f64.with_places -> std/core.to_fixed
+std/f64.round_to_f32 -> std/core.to_f32
+std/f64.checked_clamp -> std/core.try_clamp
+std/core/integer.Integer.checked_add -> std/core.Integer.try_add
+std/core/integer.Integer.checked_sub -> std/core.Integer.try_sub
+std/core/integer.Integer.checked_mul -> std/core.Integer.try_mul
+std/core/integer.Integer.checked_div -> std/core.Integer.try_div
+std/core/integer.Integer.checked_rem -> std/core.Integer.try_rem
+std/core/integer.Integer.checked_pow -> std/core.Integer.try_pow
+std/core/compare.Ord.checked_clamp -> std/core.Ord.try_clamp
+std/number.ParseError -> std/core.NumberError
+std/prelude.{Add Sub Mul Div Rem Neg} -> std/core.*
+std/prelude.{Step CheckedAdd} -> -   # `Integer`
+std/array.sum !> std/core.sum   # gives a T: `.unwrap_or(zero)` after it goes
+std/array.checked_sum -> -   # `fold` with `try_add`
+std/array.{min max} -> std/core.*
+std/list.sum !> std/core.sum   # gives a T: `.unwrap_or(zero)` after it goes
+std/list.checked_sum -> -   # `fold` with `try_add`
+std/list.{min max} -> std/core.*
+std/decimal.{Decimal decimal from_f64 parse abs} -> std/core/decimal.*
+std/decimal.from -> std/core/decimal.new
+std/decimal.zero -> std/core/decimal.zero   # of the trait `Zero`
+std/decimal.round_to_f64 -> std/core/decimal.to_f64
+std/decimal.decimal_places -> std/core/decimal.places
+std/decimal.with_places -> std/core/decimal.to_fixed
+std/decimal.rounded !> std/core/decimal.round   # `price.round(places: 2)`
+std/decimal.divided -> std/core/decimal.divide
+std/INT.{parse smallest largest to_i8 to_i16 to_i32 to_i64 to_u8 to_u16 to_u32 to_u64 to_usize to_f64 to_f32 try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize saturating_add saturating_sub saturating_mul wrapping_add wrapping_sub wrapping_mul bit_and bit_or bit_xor bit_not shift_left shift_right max min clamp abs signum pow} -> std/core.*
+std/INT.checked_add -> std/core.try_add
+std/INT.checked_sub -> std/core.try_sub
+std/INT.checked_mul -> std/core.try_mul
+std/INT.checked_div -> std/core.try_div
+std/INT.checked_rem -> std/core.try_rem
+std/INT.checked_pow -> std/core.try_pow
+std/INT.checked_clamp -> std/core.try_clamp
+std/INT.checked_shift_left -> std/core.try_shift_left
+std/INT.checked_shift_right -> std/core.try_shift_right
+std/INT.checked_neg -> -   # `0.try_sub(number)`
+std/INT.checked_abs -> -   # compare with `smallest()` first
+std/INT.{saturating_neg wrapping_neg} -> -   # `0.saturating_sub(number)`, `0.wrapping_sub(number)`
+std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
+std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
+std/INT.round_to_f32 -> std/core.to_f32
+std/INT.round_to_f64 -> std/core.to_f64

@@ -167,7 +167,7 @@ fn number_scalar(text: local String) -> Option[Json] {
 
 fn integer_json(value: i64) -> Json {
   if value <= 9007199254740991 && value >= -9007199254740991 {
-    Number(value.round_to_f64())
+    Number(value.to_f64())
   } else {
     Text("${value}")
   }
@@ -197,8 +197,8 @@ fn parse_base(text: local String, start: usize, base: i64) -> Option[i64] {
 
     match digit {
       Some(digit) if digit < base => {
-        value = match value.checked_mul(base) {
-          Some(next) => match next.checked_add(digit) {
+        value = match value.try_mul(base) {
+          Some(next) => match next.try_add(digit) {
             Some(found) => found
             None => return None
           }

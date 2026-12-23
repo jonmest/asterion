@@ -80,34 +80,6 @@ pub fn contains[T: Eq](items: local Array[T], item: local T) -> Bool {
   false
 }
 
-/// The smallest element, or `None` if the array is empty. If several are equal, it gives the first
-/// one.
-pub fn min[T: Ord](items: local Array[T]) -> Option[T] {
-  if items.len() == 0 { return None }
-  let mut best = items[0]
-  let mut index = 1
-  while index < items.len() {
-    let item = items[index]
-    if item < best { best = item }
-    index += 1
-  }
-  Some(best)
-}
-
-/// The largest element, or `None` if the array is empty. If several are equal, it gives the first
-/// one.
-pub fn max[T: Ord](items: local Array[T]) -> Option[T] {
-  if items.len() == 0 { return None }
-  let mut best = items[0]
-  let mut index = 1
-  while index < items.len() {
-    let item = items[index]
-    if item > best { best = item }
-    index += 1
-  }
-  Some(best)
-}
-
 /// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
 /// elements differ.
 /// also: filled, fill, replicate
@@ -524,44 +496,6 @@ pub fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option
     index += 1
   }
   Some(best)
-}
-
-/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
-/// does not fit; `checked_sum` gives `None` instead.
-/// also: total
-///
-/// ```ml
-/// assert([1, 2, 3].sum() == Some(6))
-/// let none: Array[i32] = []
-/// assert(none.sum() == None)
-/// ```
-pub fn sum[T: Add](items: local Array[T]) -> Option[T] {
-  if items.len() == 0 { return None }
-  let mut total = items[0]
-  let mut index = 1
-  while index < items.len() {
-    total += items[index]
-    index += 1
-  }
-  Some(total)
-}
-
-/// `sum`, or `None` if an addition does not fit.
-pub fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T] {
-  if items.len() == 0 { return None }
-
-  let mut total = items[0]
-  let mut index = 1
-
-  while index < items.len() {
-    match total.try_add(items[index]) {
-      Some(next) => total = next
-      None => return None
-    }
-    index += 1
-  }
-
-  Some(total)
 }
 
 /// The elements joined with `separator` between them.

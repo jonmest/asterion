@@ -656,7 +656,7 @@ pub fn timestamp(time: local Time) -> Timestamp {
   let rest = if rest < 0 { rest + 1000 } else { rest }
   { Timestamp.empty() with
     seconds: (millis - rest) / 1000,
-    nanos: (rest * 1000000).try_to_i32().unwrap_or(0),
+    nanos: (rest * 1000000).to_i32(),
   }
 }
 
@@ -672,7 +672,7 @@ pub fn duration(span: local clock.Duration) -> Duration {
   let millis = span.to_millis()
   { Duration.empty() with
     seconds: millis / 1000,
-    nanos: (millis % 1000 * 1000000).try_to_i32().unwrap_or(0),
+    nanos: (millis % 1000 * 1000000).to_i32(),
   }
 }
 

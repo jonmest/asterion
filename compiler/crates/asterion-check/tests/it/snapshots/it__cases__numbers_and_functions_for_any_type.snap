@@ -1,0 +1,41 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/generic_numbers.txt\"))"
+---
+fn a[N: Integer](n: N) -> N { n * 128 }
+fn b[N: Integer](n: N) -> N { n * -1 }
+fn c[N: Integer](n: N) -> N { n * 0.5 }
+fn d[F: Float](f: F) -> F { f * 1e39 }
+fn e[F: Float](f: F) -> F { f * 16777217 }
+fn f[N: Integer](n: N) -> Bool { match n { 0 => true, _ => false } }
+fn g[T: Ord](x: T) -> Bool { x < 1 }
+fn h[N: Numeric](n: N) -> N { n + 1i32 }
+fn i[N: Integer](n: N) -> N { n / 0 }
+fn j[N: Integer](n: N) -> i64 { n }
+=> main:1 error[TYP-85] `128`: this number does not fit every type that `N` can be (the largest number of `i8` is 127)
+=> main:2 error[TYP-85] `-1`: this number does not fit every type that `N` can be (not every type of number has numbers below 0)
+=> main:3 error[TYP-23] `0.5`: this should be `N`, but is `f64` [line 3: this is `N`]
+=> main:4 error[TYP-85] `1e39`: this number does not fit every type that `F` can be (this number is too large for `f32`)
+=> main:5 error[TYP-85] `16777217`: this number does not fit every type that `F` can be (`f32` does not have this whole number)
+=> main:6 error[TYP-85] `0`: a pattern cannot compare a value of `N` with a number (write `if` with `==` instead)
+=> main:7 error[TYP-23] `1`: this should be `T`, but is `i32` [line 7: this is `T`]
+=> main:8 error[TYP-23] `1i32`: this should be `N`, but is `i32` [line 8: this is `N`]
+=> main:9 warning[TYP-64] `n / 0`: this divides by zero, so it always stops the program (`try_div` gives `None` for a divisor of zero)
+=> main:10 error[TYP-15] `n`: this should be `i64`, but is `N` [line 10: the type of the result]
+
+type Money = { cents: i64 } deriving (Eq, Ord, Debug)
+impl Numeric for Money {}
+impl Float for Money { type Bits = u64 }
+=> main:2 error[TYP-73] `Numeric`: only the types of numbers of the language implement `Numeric` (code for any type of number can write numbers such as `2`, which have to fit every type that it is used with; implement `Zero`, `One`, `Add`, and the other traits of operators for your own type)
+=> main:3 error[TYP-73] `Float`: only the types of numbers of the language implement `Float` (code for any type of number can write numbers such as `2`, which have to fit every type that it is used with; implement `Zero`, `One`, `Add`, and the other traits of operators for your own type)
+
+trait Area { fn area(self) -> i32 }
+trait Other { fn other(self) -> i32 }
+fn twice[A: Area](of: A) -> i32 { of.area() * 2 }
+fn a(x: String) -> i32 { x.twice() }
+fn b() -> i32 { [true].sum() }
+fn c() -> f64 { 2.5.round(2) }
+=> main:4 error[EXP-39] `x.twice()`: there is no function `twice` for the type `String` (`twice` is for types with `Area`, which `String` does not implement)
+=> main:5 error[TYP-15] `[true].sum()`: this should be `i32`, but is `Bool` [line 5: the type of the result]
+=> main:5 error[TYP-20] `[true].sum()`: `Bool` does not implement `Zero` (`sum` needs this for its type parameter `T`)
+=> main:6 error[EXP-08] `2`: `round` needs no arguments besides the value before the dot, but gets 1 (a parameter with a default value is given by its name, as in `places: ...`)

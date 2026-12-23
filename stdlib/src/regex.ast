@@ -126,7 +126,7 @@ fn slice(text: local Array[Char], start: usize, end: usize) -> String {
 }
 
 /// A character position from `std/regex`, which is not negative.
-fn position(value: i64) -> usize { value.try_to_usize().unwrap_or(0) }
+fn position(value: i64) -> usize { value.to_usize() }
 
 /// Turns character offsets in pairs into matches.
 fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {

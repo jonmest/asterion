@@ -9,9 +9,16 @@
 //! Only calls that know the implementation lead to a copy, and a copy belongs to an implementation
 //! and not to a type, so `Array[i32]` and `Array[String]` share one. So there are at most as many
 //! as functions with a body times implementations.
+//!
+//! A function with bounds that is in no trait, such as `sum`, is copied as well if a call uses it with
+//! numbers, or with something that a loop goes through (TYP-84).
 
 mod body;
+mod changed;
 mod closures;
 mod made;
+mod numbers;
+mod of_number;
 mod simple;
+mod steps;
 mod within;

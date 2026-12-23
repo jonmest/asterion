@@ -208,7 +208,7 @@ type Ending = { status: u16, failure: Option[String] }
 /// Writes the entry about a request, which was stopped if it has no ending. `start` is in
 /// nanoseconds.
 fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
+  let millis = ((Clock.elapsed_nanos() - start) / 1000).to_f64() / 1000.0
   let asked = [
     field("method", "${request.method}"),
     field("path", http.path(request)),

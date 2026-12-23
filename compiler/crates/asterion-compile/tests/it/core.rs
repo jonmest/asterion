@@ -46,8 +46,9 @@ fn declarations(text: &str) -> Vec<String> {
 
 #[test]
 fn the_prelude_is_compiled() {
-    let program = program::compile("").program.unwrap();
-    assert_snapshot!(program.to_string());
+    let compilation = program::compile("");
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    assert_snapshot!(compilation.program.unwrap().to_string());
 }
 
 #[test]
@@ -494,23 +495,19 @@ fn run(tx: Tx) -> i32 {
     );
 }
 
-// [TYP-46]
+// [TYP-46], [TYP-84]
 #[test]
-fn each_number_type_converts_to_each_other_one_in_one_way() {
-    let numbers = [
-        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
-    ];
-    let library: Vec<_> = asterion_compile::library().collect();
-    for from in numbers {
-        let module = format!("std/{from}");
-        let (_, text) = library.iter().find(|(name, _)| *name == module).unwrap();
-        for to in numbers.iter().filter(|to| **to != from) {
-            let ways = ["to", "try_to", "round_to"];
-            let found = ways.map(|way| text.contains(&format!("pub fn {way}_{to}(")));
-            let count = found.iter().filter(|found| **found).count();
-            assert_eq!(count, 1, "{from} to {to}");
-        }
-    }
+fn a_conversion_that_cannot_fail_is_one_step() {
+    let program = program::compile("fn wide(number: i32) -> i64 { number.to_i64() }");
+    let copies = program.program.unwrap().with_functions_for_types();
+    let text = copies.to_string();
+    let mut lines = text.lines();
+    let conversion = lines.find(|line| line.starts_with("fn impl Numeric for i32._to_i64_at("));
+    let conversion = conversion.unwrap();
+    assert!(
+        conversion.ends_with("convert_i32_to_i64(#1)"),
+        "{conversion}"
+    );
 }
 
 // [EXP-07]

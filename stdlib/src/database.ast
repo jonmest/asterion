@@ -2,9 +2,9 @@
 /// records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
 import std/clock with Time
+import std/core/decimal with Decimal
 import std/database/types with Cell, FromColumn, Value
 import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
 import std/json with Json
 import std/uuid with Uuid
 import std/zone with Zone

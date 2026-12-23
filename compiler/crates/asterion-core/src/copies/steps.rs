@@ -1,0 +1,175 @@
+//! Calls of functions of numbers that are one built-in step for their type, such as `to_i64` of an
+//! `i32` or `sqrt`: the step comes to the place of the call (TYP-84).
+
+use asterion_span::{ItemId, UnorderedMap};
+
+use crate::built_in::BuiltIn;
+use crate::tree::{Body, Effects, Expr, ExprId, Function, Literal};
+
+/// How often steps are looked for: one can call another one, which calls a built-in function.
+const ROUNDS: usize = 3;
+
+/// What a function does.
+#[derive(Clone)]
+struct Step {
+    /// `None` if it gives back its operand.
+    function: Option<BuiltIn>,
+    operands: Vec<Operand>,
+}
+
+#[derive(Clone)]
+enum Operand {
+    /// The parameter at this position.
+    Parameter(usize),
+    Literal(Literal),
+}
+
+/// The functions that are one step.
+#[derive(Default)]
+pub(super) struct Steps {
+    found: UnorderedMap<ItemId, Step>,
+}
+
+impl Steps {
+    /// Finds them among the copies for types.
+    pub(super) fn of(made: &[Function]) -> Self {
+        let mut steps = Self::default();
+        for _ in 0..ROUNDS {
+            for function in made {
+                let is_whole = function.type_parameters.is_empty();
+                if is_whole && let Some(step) = steps.step(&function.body) {
+                    steps.found.insert(function.id, step);
+                }
+            }
+        }
+        steps
+    }
+
+    /// The step that a body is.
+    fn step(&self, body: &Body) -> Option<Step> {
+        let value = without_blocks(body, body.value);
+        let operand = |id: &ExprId| {
+            if let Expr::Literal(literal) = &body.expressions[*id] {
+                return Some(Operand::Literal(literal.clone()));
+            }
+            let Expr::Variable(variable) = &body.expressions[*id] else {
+                return None;
+            };
+            let mut parameters = body.parameters.iter();
+            let position = parameters.position(|parameter| parameter == variable)?;
+            Some(Operand::Parameter(position))
+        };
+        let found = &body.expressions[value];
+        if let Expr::Variable(_) = found {
+            return Some(Step {
+                function: None,
+                operands: vec![operand(&value)?],
+            });
+        }
+        if let Expr::BuiltIn {
+            function,
+            arguments,
+            ..
+        } = found
+            && is_of_numbers(*function)
+        {
+            return Some(Step {
+                function: Some(*function),
+                operands: arguments.iter().map(operand).collect::<Option<_>>()?,
+            });
+        }
+        let Expr::Call {
+            used, arguments, ..
+        } = found
+        else {
+            return None;
+        };
+        let step = self.found.get(&used.function)?.clone();
+        let arguments: Vec<_> = arguments.iter().map(operand).collect::<Option<_>>()?;
+        let operands = step.operands.into_iter().map(|operand| match operand {
+            Operand::Parameter(position) => arguments.get(position).cloned(),
+            Operand::Literal(_) => Some(operand),
+        });
+        Some(Step {
+            operands: operands.collect::<Option<_>>()?,
+            ..step
+        })
+    }
+
+    /// Replaces the calls in a body.
+    pub(super) fn change(&self, body: &mut Body) {
+        let ids: Vec<_> = body.expressions.iter().map(|(id, _)| id).collect();
+        for id in ids {
+            if let Some(expression) = self.directly(body, id) {
+                body.expressions[id] = expression;
+            }
+        }
+    }
+
+    /// What a call does, without the call.
+    fn directly(&self, body: &mut Body, id: ExprId) -> Option<Expr> {
+        let Expr::Call {
+            used, arguments, ..
+        } = &body.expressions[id]
+        else {
+            return None;
+        };
+        let step = self.found.get(&used.function)?;
+        let arguments = arguments.clone();
+        for (position, argument) in arguments.iter().enumerate() {
+            let mut operands = step.operands.iter();
+            let is_it =
+                |operand: &&Operand| matches!(operand, Operand::Parameter(at) if *at == position);
+            let is_used_once = operands.by_ref().filter(is_it).count() == 1;
+            // Code runs as often as before.
+            let does_nothing = matches!(
+                body.expressions[*argument],
+                Expr::Literal(_) | Expr::Variable(_)
+            );
+            if !is_used_once && !does_nothing {
+                return None;
+            }
+        }
+        let operands = step.operands.iter().map(|operand| match operand {
+            Operand::Parameter(position) => arguments.get(*position).copied(),
+            Operand::Literal(literal) => {
+                Some(body.expressions.alloc(Expr::Literal(literal.clone())))
+            }
+        });
+        let operands: Box<[ExprId]> = operands.collect::<Option<_>>()?;
+        Some(match &step.function {
+            Some(function) => Expr::BuiltIn {
+                function: *function,
+                arguments: operands,
+                effects: Effects::none(),
+            },
+            None => body.expressions[*operands.first()?].clone(),
+        })
+    }
+}
+
+/// Whether a built-in function only calculates with numbers, and never stops the program.
+fn is_of_numbers(function: BuiltIn) -> bool {
+    matches!(
+        function,
+        BuiltIn::Convert(..)
+            | BuiltIn::Narrow(..)
+            | BuiltIn::Wrapping(..)
+            | BuiltIn::Bits(..)
+            | BuiltIn::Count(..)
+            | BuiltIn::Float(..)
+    )
+}
+
+/// The value of blocks that do nothing else.
+pub(super) fn without_blocks(body: &Body, mut value: ExprId) -> ExprId {
+    while let Expr::Block {
+        steps,
+        value: inner,
+    } = &body.expressions[value]
+        && steps.is_empty()
+    {
+        value = *inner;
+    }
+    value
+}

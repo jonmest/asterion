@@ -66,8 +66,8 @@ const TEXT: &[(&[&str], &str)] = &[
 
 /// Functions of numbers.
 const NUMBERS: &[(&[&str], &str)] = &[(
-    &["to_fixed", "round_to", "format", "to_precision"],
-    "a text with two decimal places is `value.with_places(2)`, for an `f64` or a `Decimal`",
+    &["with_places", "round_to", "format", "to_precision"],
+    "a text with two decimal places is `value.to_fixed(2)`, for an `f64` or a `Decimal`",
 )];
 
 /// What to write instead of a function `name` of the type `owner`, if another language has it.

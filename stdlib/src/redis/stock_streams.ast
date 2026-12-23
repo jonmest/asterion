@@ -37,7 +37,7 @@ pub fn answer(
   now: Time,
 ) -> (Log, Reply) does Fail[Reply] {
   match (name, words) {
-    ("xlen", [_]) => (log, Count(log.entries.len().to_u64().try_to_i64().unwrap_or(0)))
+    ("xlen", [_]) => (log, Count(log.entries.len().to_i64()))
 
     ("xadd", _) => {
       let star = words.position(fn(word) word == "*").ok_or(unknown(name))?
@@ -74,12 +74,12 @@ pub fn answer(
       let pending = found.pending.filter(fn(one) !gone.contains(one.id))
       let count = found.pending.len() - pending.len()
       let groups = log.groups.insert(group, { found with pending })
-      ({ log with groups }, Count(count.to_u64().try_to_i64().unwrap_or(0)))
+      ({ log with groups }, Count(count.to_i64()))
     }
 
     ("xautoclaim", [_, group, member, again, _, "count", most]) => {
       let found = group_of(log, group)?
-      let limit = Duration.millis(number(again).unwrap_or(0).to_u64().try_to_i64().unwrap_or(0))
+      let limit = Duration.millis(number(again).unwrap_or(0).to_i64())
 
       let late = found.pending
         .filter(fn(one) now.since(one.since) >= limit)

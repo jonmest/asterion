@@ -43,7 +43,7 @@ fn sum_of_units(text: String) -> i64 does Fail[Unit] {
     let number = rest.take(end.unwrap_or(characters.len()))
     let after = rest.skip(number.byte_len())
     if after.starts_with(unit) && !(unit == "m" && after.starts_with("ms")) {
-      total = total.checked_add(millis_of_unit(number, size)?).ok_or(())?
+      total = total.try_add(millis_of_unit(number, size)?).ok_or(())?
       rest = after.skip(unit.byte_len())
       if rest.starts_with(" ") && rest != " " { rest = rest.skip(1) }
     }
@@ -64,7 +64,7 @@ fn millis_of_unit(number: String, size: i64) -> i64 does Fail[Unit] {
   let whole = i64.parse(whole).ok_or(())?
   let part = i64.parse(part.pad_end(3, '0')).ok_or(())?
   whole
-    .checked_mul(size)
-    .and_then(fn(product) product.checked_add(part))
+    .try_mul(size)
+    .and_then(fn(product) product.try_add(part))
     .ok_or(())?
 }

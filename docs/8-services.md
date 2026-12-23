@@ -384,7 +384,7 @@ fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
     Visitor { name, visits },
     ends: After(Duration.minutes(30)),
   )?
-  let _ = scores.set("most_visits", name, visits.round_to_f64())?
+  let _ = scores.set("most_visits", name, visits.to_f64())?
   visits
 }
 

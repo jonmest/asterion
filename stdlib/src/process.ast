@@ -271,7 +271,7 @@ pub fn answered[T, E](
       Ok(finished) => {
         let { exit, output, errors } = finished
         all = all.push(Played { program: command.program, exit, output, errors, is_open: true })
-        resume(Ok(process(all.len().try_to_i32().unwrap_or(0))))
+        resume(Ok(process(all.len().to_i32())))
       }
       Err(problem) => resume(Err(ProcessError { program: command.program, problem }))
     }
@@ -322,7 +322,7 @@ pub fn answered[T, E](
 
 /// The place of a process in the array of `answered`.
 fn place(process: local Process) -> usize {
-  process.number.try_to_usize().unwrap_or(0) - 1
+  process.number.to_usize() - 1
 }
 
 /// The played program of a process that is in use.
