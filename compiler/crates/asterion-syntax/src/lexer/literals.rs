@@ -3,7 +3,8 @@
 use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 
-use super::lex::{Lexer, Mode, OtherEscapes};
+use super::cursor::Cursor;
+use super::lex::{Bracket, Lexer, Mode, OtherEscapes};
 use crate::{Said, SyntaxFix, SyntaxKind};
 
 const INTEGER_SUFFIXES: &[&str] = &[
@@ -11,10 +12,12 @@ const INTEGER_SUFFIXES: &[&str] = &[
 ];
 const FLOAT_SUFFIXES: &[&str] = &["f32", "f64"];
 const CLOSING_LINE: &str = "the closing `\"\"\"` goes on a line of its own";
+/// How many characters after a string are looked at for brackets that it took.
+const MAX_CLOSERS: usize = 100;
 const NOT_CLOSED: &str = "this string is not closed on its line; a text of several lines goes \
                           between `\"\"\"` and `\"\"\"`";
 
-impl Lexer<'_> {
+impl<'text> Lexer<'text> {
     pub(super) fn number(&mut self) -> SyntaxKind {
         if self.follows_dot() {
             self.cursor.eat_while(|c| c.is_ascii_digit());
@@ -214,23 +217,63 @@ impl Lexer<'_> {
             self.modes.push(Mode::Interpolation { open_braces: 0 });
             return Some(SyntaxKind::InterpolationStart);
         }
-        if quote == SyntaxKind::Quote {
-            self.string_text(others);
-        } else {
+        if quote == SyntaxKind::RawQuote {
             self.raw_string_text();
+            return Some(SyntaxKind::StringText);
         }
-        if start == self.cursor.position() {
-            self.error_at(SpecRule::LEX_16, start, NOT_CLOSED);
-            let rest = self.cursor.rest();
-            if let Some(lines) = quote_after_lines(rest).and_then(|end| rest.get(..end)) {
-                // The lines are text, so that their words are not read as code.
-                self.cursor.eat(lines);
-                return Some(SyntaxKind::StringText);
-            }
-            self.modes.pop();
-            return None;
+        let before = self.cursor;
+        self.string_text(others);
+        let ends_line = self.cursor.peek().is_none_or(|next| next == '\n');
+        if !ends_line {
+            return Some(SyntaxKind::StringText);
         }
-        Some(SyntaxKind::StringText)
+        let rest = self.cursor.rest();
+        if let Some(lines) = quote_after_lines(rest).and_then(|end| rest.get(..end)) {
+            // The lines are text as well, so that their words are not read as code.
+            self.error_at(SpecRule::LEX_16, self.cursor.position(), NOT_CLOSED);
+            self.cursor.eat(lines);
+            return Some(SyntaxKind::StringText);
+        }
+        self.modes.pop();
+        self.cut_string(before);
+        (start < self.cursor.position()).then_some(SyntaxKind::StringText)
+    }
+
+    /// Ends a string whose quote was forgotten, and whose last text started at `before`, where the
+    /// quote most likely belongs: before the brackets that close code from before the string, as in
+    /// `print_line("a) }`. They are read as code then.
+    fn cut_string(&mut self, before: Cursor<'text>) {
+        let length = self.cursor.position() - before.position();
+        let text = before.rest().get(..usize::from(length));
+        let text = text.unwrap_or_default();
+        let end = text
+            .trim_end_matches([')', ']', '}', '{', ',', ';', ' '])
+            .len();
+        let mut ends = (end..=text.len()).take(MAX_CLOSERS);
+        let end = ends.find(|end| self.closes_code(text.get(*end..).unwrap_or_default()));
+        self.cursor = before;
+        self.cursor
+            .eat(text.get(..end.unwrap_or(text.len())).unwrap_or_default());
+        self.unclosed.push(self.cursor.position());
+        self.error_at(SpecRule::LEX_16, self.cursor.position(), NOT_CLOSED);
+    }
+
+    /// Whether `after`, which ends its line, only closes brackets that are open, and maybe goes on
+    /// with a `,` or the start of a block.
+    fn closes_code(&self, after: &str) -> bool {
+        let mut open = self.brackets.iter().rev();
+        let line = self.line_start();
+        let after = match after.strip_suffix(" {") {
+            Some(after) => after.trim_end(),
+            None => after.trim_end_matches([',', ';', ' ']),
+        };
+        let mut closers = after.chars().filter(|ch| !matches!(ch, ' ' | ','));
+        closers.all(|ch| {
+            // A block over several lines ends on a line of its own.
+            let is_near = |bracket: &Bracket| ch != '}' || bracket.start >= line;
+            let last = open.next();
+            last.is_some_and(|bracket| bracket.close == ch && is_near(bracket))
+        })
     }
 
     fn string_text(&mut self, others: OtherEscapes) {
@@ -273,11 +316,20 @@ fn begins_escape(after: &str, quote: char) -> bool {
     after.starts_with(escapes) || after.starts_with("u{")
 }
 
+/// Whether the code after a `"` shows that it ends a string. Otherwise it is the first text of one.
+fn follows_string(after: &str) -> bool {
+    const JOINED: &[char] = &[')', ']', '}', ',', ';', '.', '?'];
+    const SPACED: &[char] = &['{', '}', ')', '=', '!', '|', '&', '+', '<', '>', '/'];
+    let spaced = after.trim_start_matches(' ');
+    after.trim().is_empty()
+        || after.starts_with(JOINED)
+        || spaced.len() < after.len() && spaced.starts_with(SPACED)
+}
+
 /// Where the `"` is in `rest` that ends a text over several lines, if `rest`, which begins with the
 /// end of a line, goes on with one. If only the quote of the first line was forgotten, the next `"`
 /// without a partner begins another string.
 fn quote_after_lines(rest: &str) -> Option<usize> {
-    const AFTER_STRING: &[char] = &[')', ']', '}', ',', ';', '.', '|', '='];
     let mut start = 0;
     for line in rest.split_inclusive('\n') {
         let mut quotes = 0_usize;
@@ -291,9 +343,8 @@ fn quote_after_lines(rest: &str) -> Option<usize> {
             is_escaped = ch == '\\' && !is_escaped;
         }
         if let Some(first) = first.filter(|_| quotes % 2 == 1) {
-            let after = line.get(first + 1..).unwrap_or_default().trim_start();
-            let is_end = after.is_empty() || after.starts_with(AFTER_STRING);
-            return is_end.then_some(start + first);
+            let after = line.get(first + 1..).unwrap_or_default();
+            return follows_string(after).then_some(start + first);
         }
         start += line.len();
     }

@@ -1,10 +1,12 @@
 //! Finds each `{` whose `}` is missing. The parser alone would notice it at the next declaration, or
 //! at the end of the file. Where the `}` belongs is seen from the indentation (ARC-02).
 
+use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 
 use super::state::MAX_NESTING;
 use super::{Parser, Spacing};
+use crate::kind::TokenSet;
 use crate::{SyntaxError, SyntaxKind};
 
 /// Code whose `}` is missing. Until [`Parser::leave_open_code`], the parser sees the end of the
@@ -89,12 +91,17 @@ impl Parser<'_> {
         while !self.at_end() {
             let starts_line = self.spacing(0) == Spacing::NewLine;
             if self.at(SyntaxKind::LBrace) {
-                braces.open(self.brace(self.position));
+                braces.open(self.brace());
             } else if self.at(SyntaxKind::RBrace) {
-                let depth = self.brace(self.position).indentation;
+                let depth = self.depth(self.position);
                 braces.close(starts_line.then_some(depth));
+            } else if self.at(SyntaxKind::ElseKw) && starts_line && !self.is_after_brace() {
+                // The `}` of the `if` was before it, maybe with a space that is still there. After a
+                // `let`, the line is deeper than the block.
+                let depth = self.depth(self.position);
+                braces.leave_out(|brace| brace.indentation + 1 >= depth);
             } else if self.at_declaration() {
-                let depth = self.brace(self.position).indentation;
+                let depth = self.depth(self.position);
                 braces.leave_out(|brace| {
                     let is_unmatched = unmatched.binary_search(&brace.position).is_ok();
                     brace.indentation >= depth && is_unmatched
@@ -130,17 +137,54 @@ impl Parser<'_> {
         }
     }
 
-    fn brace(&self, position: usize) -> Brace {
-        let start = self.input.range(position).start();
-        Brace {
-            position,
-            indentation: self.input.indentation(start).len(),
+    /// The current `{`. A header can go on over several lines, whose first one its `}` fits.
+    fn brace(&self) -> Brace {
+        const HEADER: TokenSet = TokenSet::new(&[
+            SyntaxKind::AmpAmp,
+            SyntaxKind::PipePipe,
+            SyntaxKind::Arrow,
+            SyntaxKind::DoesKw,
+        ]);
+        /// How many tokens a header has that is looked at.
+        const MAX_TOKENS: usize = 200;
+        // The value of a `let` with `else` can be on a line of its own.
+        let is_else = self.previous_text() == "else";
+        let mut start = self.position;
+        for position in (0..=self.position).rev().take(MAX_TOKENS) {
+            let token = self.input.get(position);
+            if token.spacing == Spacing::NewLine {
+                start = position;
+                let before = self.input.get(position.saturating_sub(1)).kind;
+                let is_value = is_else && before == SyntaxKind::Eq;
+                if !HEADER.contains(token.kind) && !is_value {
+                    break;
+                }
+            }
         }
+        Brace {
+            position: self.position,
+            indentation: self.depth(start),
+        }
+    }
+
+    /// How deep the line of the token at `position` is.
+    fn depth(&self, position: usize) -> usize {
+        let start = self.input.range(position).start();
+        self.input.indentation(start).len()
+    }
+
+    /// Whether the line before this one starts with a `}` as deep as this one.
+    fn is_after_brace(&self) -> bool {
+        let before = self.position.saturating_sub(1);
+        let token = self.input.get(before);
+        token.kind == SyntaxKind::RBrace
+            && token.spacing == Spacing::NewLine
+            && self.depth(before) == self.depth(self.position)
     }
 
     /// Whether the line of the current token is deeper than that of the token at `position`.
     pub(crate) fn is_deeper_than(&self, position: usize) -> bool {
-        self.brace(self.position).indentation > self.brace(position).indentation
+        self.depth(self.position) > self.depth(position)
     }
 
     /// Notes that the current token was read, which is a `{` or something else.
@@ -149,6 +193,7 @@ impl Parser<'_> {
         if let Some(code) = next.filter(|code| code.start == self.position) {
             self.end = code.end;
             self.errors_before = self.errors.len();
+            self.words_before = self.recovered_words.len();
         }
     }
 
@@ -163,26 +208,29 @@ impl Parser<'_> {
             return;
         };
         self.end = usize::MAX;
-        self.last_error = None;
+        // What is around it may miss a bracket that is in it.
+        self.last_error = Some(self.position);
+        // Words that were read as names there are no names in the code after it.
+        self.recovered_words.truncate(self.words_before);
         let brace = self.input.range(code.brace);
+        let end = self.input.range(code.end).start();
+        self.guessed.push(TextRange::new(brace.start(), end));
         let mut inside = self.errors.split_off(self.errors_before);
         inside
             .retain(|error| error.range.start() < brace.start() || error.rule == SpecRule::ARC_20);
         self.errors.append(&mut inside);
-        if !self.is_brace_in_string(code) {
-            let message = "this `{` is never closed with `}`";
-            self.errors
-                .push(SyntaxError::new(SpecRule::GRM_21, brace, message));
-        }
+        let message = "this `{` is never closed with `}`";
+        self.errors
+            .push(SyntaxError::new(SpecRule::GRM_21, brace, message));
     }
+}
 
-    /// Whether the `}` is most likely in the text of a string that is not closed on its line, which
-    /// the lexer has reported.
-    fn is_brace_in_string(&self, code: OpenCode) -> bool {
-        (code.brace..code.end).any(|position| {
-            self.input.get(position).kind == SyntaxKind::StringText
-                && self.input.get(position + 1).spacing != Spacing::Joined
-                && self.input.text(position).contains('}')
-        })
-    }
+/// Whether an error is about code after a `{` without its `}`. `guessed` is all such code in the order
+/// of the text.
+pub(super) fn is_guessed(guessed: &[TextRange], error: &SyntaxError) -> bool {
+    let start = error.range.start();
+    let around = guessed.partition_point(|range| range.end() <= start);
+    guessed
+        .get(around)
+        .is_some_and(|range| range.start() <= start)
 }

@@ -63,9 +63,8 @@ impl Parser<'_> {
                     continue;
                 }
                 p.expected(&format!("`,` or {}", close.description()));
-                if p.at(SyntaxKind::Arrow) || p.is_after_unclosed_string() {
-                    // Unfinished parameters, whose result type can still be read, or a string that
-                    // took the bracket. The code goes on here.
+                if p.at(SyntaxKind::Arrow) {
+                    // Unfinished parameters. The result type can still be read.
                     return count;
                 }
                 p.skip_until(TokenSet::new(&[SyntaxKind::Comma, close]));

@@ -1,13 +1,12 @@
 //! The parser itself: what it has read, and the errors it has found.
 
-use std::mem;
-
+use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 use rowan::GreenNode;
 
-use super::braces::OpenCode;
+use super::braces::{self, OpenCode};
 use super::build;
-use super::context::{Braces, Context, LineBreaks, Next};
+use super::context::{Braces, Context, LineBreaks};
 use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
 use super::words;
@@ -51,11 +50,12 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         end: usize::MAX,
         open_code: Vec::new(),
         errors_before: 0,
+        words_before: 0,
+        guessed: Vec::new(),
         events: Vec::new(),
         errors: Vec::new(),
         missing_line_end: None,
         last_error: None,
-        unclosed_string: None,
         context: Context::BLOCK,
         nesting: 0,
         clauses: 0,
@@ -66,9 +66,15 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
     parser.find_open_code();
     grammar::root(&mut parser, entry);
     let Parser {
-        events, mut errors, ..
+        events,
+        mut errors,
+        guessed,
+        ..
     } = parser;
-    let green = build::build(events, text, tokens, &mut errors);
+    let mut more = Vec::new();
+    let green = build::build(events, text, tokens, &mut more);
+    more.retain(|error| error.rule == SpecRule::ARC_20 || !braces::is_guessed(&guessed, error));
+    errors.append(&mut more);
     (green, errors)
 }
 
@@ -107,16 +113,17 @@ pub(crate) struct Parser<'input> {
     pub(super) open_code: Vec<OpenCode>,
     /// How many errors there were before the code without its `}`.
     pub(super) errors_before: usize,
+    /// How many recovered words there were before it.
+    pub(super) words_before: usize,
+    /// The text after each `{` without its `}`, about which nothing else is reported.
+    pub(super) guessed: Vec<TextRange>,
     pub(super) events: Vec<Event>,
     pub(super) errors: Vec<SyntaxError>,
     /// The token before which the last line end was missing (GRM-01).
     pub(super) missing_line_end: Option<usize>,
     /// The token that the last error is about.
     pub(super) last_error: Option<usize>,
-    /// The token after the last string without an end. What closes the code around the string is
-    /// most likely in its text.
-    unclosed_string: Option<usize>,
-    context: Context,
+    pub(super) context: Context,
     nesting: usize,
     /// How many clauses of a `handle` are around the code. In them, `resume` is a word (GRM-06).
     pub(super) clauses: u32,
@@ -125,7 +132,7 @@ pub(crate) struct Parser<'input> {
     /// Whether something other than an import was found (MOD-07).
     has_declarations: bool,
     /// Keywords reported as a name, which later uses may read as that name for recovery.
-    recovered_words: Vec<(SyntaxKind, NameCase)>,
+    pub(super) recovered_words: Vec<(SyntaxKind, NameCase)>,
 }
 
 impl Parser<'_> {
@@ -390,64 +397,6 @@ impl Parser<'_> {
             error.fix = fix;
             self.errors.push(error);
         }
-    }
-
-    /// Notes that the string before the current token has no end, which the lexer has reported.
-    pub(crate) fn after_unclosed_string(&mut self) {
-        self.unclosed_string = Some(self.position);
-        self.last_error = Some(self.position);
-    }
-
-    /// Whether the token before the current one is the last of a string without an end.
-    pub(super) fn is_after_unclosed_string(&self) -> bool {
-        self.unclosed_string == Some(self.position)
-    }
-
-    /// Runs `parse` with other rules for line breaks and braces.
-    pub(crate) fn within<T>(&mut self, context: Context, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = mem::replace(&mut self.context, context);
-        let result = parse(self);
-        self.context = outer;
-        result
-    }
-
-    /// Runs `parse` for an expression that is followed by a block.
-    pub(crate) fn in_header<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let context = Context {
-            braces: Braces::Forbidden,
-            next: Next::Unknown,
-            ..self.context
-        };
-        self.within(context, parse)
-    }
-
-    /// Runs `parse` for a condition in a header that `&&` ends.
-    pub(crate) fn before_next_condition<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let context = Context {
-            braces: Braces::Forbidden,
-            next: Next::Condition,
-            ..self.context
-        };
-        self.within(context, parse)
-    }
-
-    /// Whether another condition follows the one that is read here.
-    pub(crate) fn at_next_condition(&self) -> bool {
-        self.context.next == Next::Condition
-            && self.at_operator(TokenSet::new(&[SyntaxKind::AmpAmp]))
-    }
-
-    pub(crate) fn has_let_else(&self) -> bool {
-        self.context.next == Next::LetElse
-    }
-
-    /// Runs `parse` for the value of a `let` whose pattern may not fit.
-    pub(crate) fn before_let_else<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let context = Context {
-            next: Next::LetElse,
-            ..self.context
-        };
-        self.within(context, parse)
     }
 
     /// The text of the token before the current one.

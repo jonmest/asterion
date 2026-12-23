@@ -138,8 +138,6 @@ pub(super) fn string(p: &mut Parser<'_>) -> Completed {
     }
     if p.at(quote) && p.spacing(0) == Spacing::Joined {
         p.bump();
-    } else {
-        p.after_unclosed_string();
     }
     string.complete(p, SyntaxKind::StringLit)
 }

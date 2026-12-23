@@ -31,11 +31,22 @@ fn a_text_over_several_lines_is_one_mistake() {
         ("f(\"a ${b}\n${c} d\", e)", "1:10"),
         // Only the quote is missing.
         ("let a = \"abc\nlet b = \"def\"\nf(\"ghi\")", "1:13"),
-        ("print_line(\"one)\nprint_line(\"two\")", "1:17"),
-        ("f(g(\"one))\nlet a = b", "1:11"),
+        ("print_line(\"one)\nprint_line(\"two\")", "1:16"),
+        ("f(g(\"one))\nlet a = b", "1:9"),
+        ("f(g(\"one) // c\nlet a = b", "1:15"),
+        // What is after it is code, if it closes something: also the start of a block.
+        (
+            "let a = [\n  P { x: f(\"1) },\n  P { x: f(\"2\") },\n]",
+            "2:14",
+        ),
+        ("if a == \"b {\n  c()\n}\nd()", "1:11"),
+        ("f(\"a, \"b\") == g(h(\"c\"))\nd()", "1:23"),
+        // And else it is text.
+        ("let a = \"f(x)\nlet b = 1", "1:14"),
+        ("{\n  let a = \"{ x }\n  b()\n}\nc()", "2:17"),
         (
             "if a { print_line(\"one\") }\nlet b = [\"c]\nlet d = 1",
-            "2:13",
+            "2:12",
         ),
     ];
     for (code, place) in cases {
@@ -121,6 +132,25 @@ const OPEN_BRACES: &[(&str, &str)] = &[
     (
         "fn a() -> Unit {\nif b {\nf()\n}\n\nfn c() -> Unit { }\n",
         "1:16",
+    ),
+    // The one before an `else`, also in a row of them, and after a header of several lines.
+    (
+        "fn a() -> Unit {\n  if b {\n    f()\n  else {\n    g()\n  }\n}\n",
+        "2:8",
+    ),
+    (
+        "fn a() -> Unit {\n  if b {\n    if c { f() }\n  else if d {\n    g()\n  } else {\n    \
+         h()\n  }\n}\n",
+        "2:8",
+    ),
+    (
+        "fn a() -> Unit {\n  if b\n    && c {\n    f()\n  }\n  if d {\n    g()\n}\n",
+        "6:8",
+    ),
+    (
+        "fn a() -> Unit {\n  let b = match c {\n    _ => 1\n\n  let Some(d) =\n    e() else {\n    \
+         return\n  }\n}\n",
+        "2:19",
     ),
     // A value outside of functions.
     (
@@ -403,4 +433,20 @@ fn mut_in_a_pattern_shows_the_lines_to_write() {
     ] {
         assert_eq!(found(code), [format!("{place} {inside}")], "{code}");
     }
+}
+
+// [ARC-02], [LEX-05], [LEX-11]
+#[test]
+fn code_after_a_missing_brace_is_read_as_usual() {
+    // In the first function, `if` stands where a name belongs, and a comment before nothing.
+    let code = "type A = {\n  x: i32,\n  if: i32,\n\n  /// About nothing.\n\n/// About b.\n\
+                fn b(n: i32) -> i32 {\n  if n > 1 { n } else { 1 }\n}\n\nfn c() -> Unit { let if = 1 }\n";
+    let found = found_in_file(code);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].starts_with("1:10 GRM-21"), "{found:?}");
+    assert!(found[1].starts_with("12:22 LEX-11"), "{found:?}");
+    // A bracket around the code that has no end.
+    let code = "let a: B = f(B { x: 1 )\n\npub fn c() -> Unit { }\n";
+    let expected = "1:16 GRM-21 this `{` is never closed with `}`";
+    assert_eq!(found_in_file(code), [expected]);
 }

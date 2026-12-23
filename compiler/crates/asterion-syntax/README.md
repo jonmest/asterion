@@ -11,7 +11,9 @@ tree prints back to exactly the original text, including spaces and comments.
 
 1. **Lex.** `lexer/lex.rs` cuts text into tokens. Every byte belongs to some token: whitespace
    and comments are tokens too. Strings and expressions inside `${...}` switch the lexer into
-   another mode, and malformed input still produces a token and an error.
+   another mode, and malformed input still produces a token and an error. If the quote of a string
+   is missing, the string ends before the brackets at the end of its line that close code from before
+   it, or at a quote in a later line, and other errors on this line are left out (`parse.rs`).
    Words that are keywords only at certain places, such as `type`, are names here, and
    `parser/words.rs` decides what they are (GRM-06).
 2. **Parse.** `grammar/` has one function per part of the grammar, such as expressions, types,

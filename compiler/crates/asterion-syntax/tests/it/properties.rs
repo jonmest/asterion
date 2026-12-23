@@ -96,6 +96,28 @@ fn deep_nesting_is_an_error_and_not_a_crash() {
     }
 }
 
+// [ARC-20]
+#[test]
+fn many_open_brackets_and_quotes_take_no_time() {
+    let many = 10_000;
+    let brackets = format!("{}\"{}", "(".repeat(many), ")".repeat(many + 1));
+    let cases = [
+        "f(\"a)\n".repeat(many),
+        "fn a() -> Unit {\n".repeat(many),
+        "if a {\n  if b {\n}\n".repeat(many),
+        "{\n".repeat(many) + &"  }\n".repeat(many - 1),
+        "a | b\n".repeat(many),
+        "if a && let b = c {}\n".repeat(many),
+        "let (mut a, mut b) = c\n".repeat(many),
+        format!("let ({}) = b", "mut a, ".repeat(many)),
+        brackets,
+    ];
+    for text in cases {
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, &text);
+        assert!(!parsed.errors().is_empty());
+    }
+}
+
 // [EXP-53], [ARC-20]
 #[test]
 fn each_let_with_else_counts_as_a_level_of_nesting_in_its_block() {
