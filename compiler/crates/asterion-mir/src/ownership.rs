@@ -114,6 +114,11 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
             | RuntimeFunction::ArrayConcatOwned
             | RuntimeFunction::ArrayWithOwned
             | RuntimeFunction::ArrayTakeOwned
+            | RuntimeFunction::ArrayInsertOwned
+            | RuntimeFunction::ArrayRemoveOwned
+            | RuntimeFunction::MapPutOwned
+            | RuntimeFunction::MapWithoutOwned
+            | RuntimeFunction::TextAppendOwned
             | RuntimeFunction::EmptyPlace,
             arguments,
         ) => arguments.first().copied(),
@@ -152,6 +157,8 @@ pub fn calls_closure(value: &Value) -> bool {
         Value::Runtime(function, _) => matches!(
             function,
             RuntimeFunction::ArraySortBy
+                | RuntimeFunction::ArrayPlaces
+                | RuntimeFunction::MapFind
                 | RuntimeFunction::CatchPanic
                 | RuntimeFunction::FiberStart
                 | RuntimeFunction::FiberSuspend

@@ -141,22 +141,22 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "items.slice(from, to)",
         "slice",
-        "stops the program when the range is not in the array; `checked_slice` gives `None` instead",
+        "stops the program when the range is not in the array",
     ),
     (
         "text.split(separator)",
         "split",
-        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
     (
         "text.split_once(separator)",
         "split_once",
-        "stops the program when the separator is empty; `checked_split_once` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
     (
         "text.replace(part, \"x\")",
         "replace",
-        "stops the program when the part is empty; `checked_replace` gives `None` instead",
+        "stops the program when the part is empty",
     ),
     (
         "value.clamp(low, high)",
@@ -181,7 +181,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "String.split(text, separator)",
         "split",
-        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
 ];
 
@@ -494,35 +494,7 @@ struct CallFix {
     new: &'static str,
 }
 
-const CALL_FIXES: [CallFix; 9] = [
-    CallFix {
-        context: "items.slice(from, to)",
-        part: "slice",
-        name: "checked_slice",
-        old: "items.slice(from, to)",
-        new: "items.checked_slice(from, to)",
-    },
-    CallFix {
-        context: "text.split(separator)",
-        part: "split",
-        name: "checked_split",
-        old: "text.split(separator)",
-        new: "text.checked_split(separator)",
-    },
-    CallFix {
-        context: "text.split_once(separator)",
-        part: "split_once",
-        name: "checked_split_once",
-        old: "text.split_once(separator)",
-        new: "text.checked_split_once(separator)",
-    },
-    CallFix {
-        context: "text.replace(part, \"x\")",
-        part: "replace",
-        name: "checked_replace",
-        old: "text.replace(part, \"x\")",
-        new: "text.checked_replace(part, \"x\")",
-    },
+const CALL_FIXES: [CallFix; 4] = [
     CallFix {
         context: "value.clamp(low, high)",
         part: "clamp",
@@ -550,13 +522,6 @@ const CALL_FIXES: [CallFix; 9] = [
         name: "try_clamp",
         old: "i32.clamp(value, low, high)",
         new: "i32.try_clamp(value, low, high)",
-    },
-    CallFix {
-        context: "String.split(text, separator)",
-        part: "split",
-        name: "checked_split",
-        old: "String.split(text, separator)",
-        new: "String.checked_split(text, separator)",
     },
 ];
 
@@ -586,6 +551,13 @@ fn a_range_that_touches_no_hint_gives_no_actions() {
 // [PKG-24]
 #[test]
 fn expect_and_an_index_assignment_get_no_action() {
+    // No other function takes the same and gives `None`.
+    for (call, name) in [
+        ("items.slice(from, to)", "slice"),
+        ("text.split(separator)", "split"),
+    ] {
+        assert_eq!(actions_at(ALL, call, name), Vec::<Value>::new());
+    }
     assert_eq!(
         actions_at(ALL, "option.expect(message)", "expect"),
         Vec::<Value>::new()

@@ -137,7 +137,7 @@ pub fn map[A, B, E](
     tasks.flat_map(fn(task) task.wait())
   })
 
-  results.sort_by_key(fn(result) result.0).map(fn(result) result.1)
+  results.sort_by(fn(result) result.0).map(fn(result) result.1)
 }
 
 /// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels

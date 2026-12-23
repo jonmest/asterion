@@ -211,7 +211,7 @@ impl<'program> Code<'program> {
     pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
         match &self.body.expressions[id] {
             Expr::Block { steps, value } => {
-                if let Some(found) = self.known_loop(steps, *value) {
+                if let Some(found) = self.shared.known.for_loop(self.body, steps, *value) {
                     return self.emit_known_loop(&found, depth) + &nothing(target, depth);
                 }
                 if let Some(list) = self.deferred.get(&id) {

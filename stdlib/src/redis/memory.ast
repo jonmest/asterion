@@ -80,7 +80,7 @@ fn run(
   now: time.Time,
   commands: Array[Command],
 ) -> (Map[String, Kept], Array[Ear], Array[Reply]) {
-  let mut table = before.filter(fn(_, kept_value) {
+  let mut table = before.filter(fn((_, kept_value)) {
     match kept_value.ends {
       Some(end) => end > now
       None => true

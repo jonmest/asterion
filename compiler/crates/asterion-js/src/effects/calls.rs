@@ -1,6 +1,8 @@
 //! Calls with effects, operations, and what catches a failure.
 
-use asterion_core::{AsyncOperation, BuiltIn, Effects, Expr, ExprId, Ty, VariableId};
+use asterion_core::{
+    AsyncOperation, BuiltIn, CollectionOperation, Effects, Expr, ExprId, Ty, VariableId,
+};
 
 use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
@@ -67,6 +69,12 @@ impl Code<'_> {
         else {
             return String::new();
         };
+        if let BuiltIn::Collection(
+            CollectionOperation::TextAppend | CollectionOperation::TextAppendOwned,
+        ) = function
+        {
+            return self.template(id, arguments, depth);
+        }
         let (function, at) = (*function, self.mark(id));
         let args = self.list(arguments, depth);
         if function == BuiltIn::CatchPanic {

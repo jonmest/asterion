@@ -178,7 +178,7 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
 // [PRG-33]
 #[test]
 fn a_secret_in_a_text_or_json_does_not_compile() {
-    let imports = "import std/secret with Secret\n";
+    let imports = "import std/core/secret with Secret\n";
     for (code, message) in [
         (
             "fn f(key: Secret[String]) -> String { \"${key}\" }",
@@ -915,7 +915,7 @@ fn a_function_that_is_missing_is_named_as_it_is_called() {
     let advice = |code: &str| problems_with_advice(code);
     let made = advice("fn f() -> Unit { let _ = parse(\"1\"); let _ = from_array([1]) }\n");
     assert!(made.contains("write `i32.parse(...)`"), "{made}");
-    let maps = "write `Map.from_array(...)` or `Set.from_array(...)`";
+    let maps = "write `List.from_array(...)`, `Map.from_array(...)` or `Set.from_array(...)`";
     assert!(made.contains(maps), "{made}");
     let of_value = advice("fn f() -> i32 { max(1, 2) }\n");
     let on = "`max` is a function of the trait `Ord`: write `value.max(...)`";
@@ -1131,7 +1131,7 @@ fn a_function_that_nothing_uses_is_a_warning() {
                 fn first() -> i32 { 1 }\npub let start: i32 = first()\n\
                 fn twice(n: i32) -> i32 { n * 2 }\n\
                 pub fn all(items: Array[i32]) -> Array[i32] { items.map(twice) }\n\
-                fn length(name: Name) -> usize { name.text.char_count() }\n\
+                fn length(name: Name) -> usize { name.text.char_len() }\n\
                 pub fn sized(name: Name) -> usize { name.length() }\n\
                 pub opaque type Count = i32 deriving (Decode(counted))\n\
                 fn counted(n: i32) -> Count does Fail[String] { Count(n) }\n";
@@ -1226,7 +1226,7 @@ fn an_import_near_the_top_of_the_library_is_named_first() {
 #[test]
 fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
     assert_snapshot!(problems_with_advice(
-        "import std/regex with regex\n\
+        "import std/text/regex with regex\n\
          fn good() -> Bool { regex\"a\".is_match(\"b\") }\n"
     ));
 }

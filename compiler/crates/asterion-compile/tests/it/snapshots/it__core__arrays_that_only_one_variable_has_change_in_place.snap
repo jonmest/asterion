@@ -7,7 +7,8 @@ fn grown(#0 count: usize) {
   let mut #2 i: usize = 0usize
   loop0 match usize.less(#2, usize.add(len[usize](#1), #0)) {
     true => {
-      #1 = array_push_owned(#1, #2)
+      let #6 item: usize = #2
+      #1 = array_push_owned(#1, #6)
       {
         let #4 old: Array[usize] = #1
         let #3 position: usize = #2
@@ -19,13 +20,15 @@ fn grown(#0 count: usize) {
     false => break loop0
   }
   let #5 copy: Array[usize] = array_share(#1)
-  #1 = array_concat_owned(#1, #5)
+  let #7 others: Array[usize] = #5
+  #1 = array_concat_owned(#1, #7)
   array_share(#1)
 }
 fn shared() {
   let mut #0 items: Array[i32] = Array[i32].of(1i32)
   let #1 read: fn() -> Array[i32] = fn() array_share(#0)
-  #0 = array_push_owned(#0, 2i32)
+  let #5 item: i32 = 2i32
+  #0 = array_push_owned(#0, #5)
   {
     let #4 old: Array[i32] = array_share(#0)
     let #2 position: usize = 0usize

@@ -3,16 +3,16 @@
 /// The name that is most like `name`, if one is like it at all. Both can come from outside, and
 /// comparing takes long, so only short names are compared, and the first thousand of them.
 pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
-  let length = name.char_count()
+  let length = name.char_len()
   if length < 2 || length > 40 { return None }
 
   let most = (length + 2) / 3
   let like = names.take(1000).filter_map(fn(other) {
-    let size = other.char_count()
+    let size = other.char_len()
     if size > length + most || size + most < length { return None }
     Some((distance(name, other), other))
   })
-  let best = like.min_by(fn(left, right) Ord.compare(left.0, right.0))
+  let best = like.min_by(fn(one) one.0)
   best.filter(fn(best) best.0 <= most).map(fn(best) best.1)
 }
 

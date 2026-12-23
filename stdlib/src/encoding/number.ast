@@ -206,11 +206,11 @@ fn without_exponent(text: local String) -> Option[String] {
   if zeros > most_zeros + digits.byte_len() { return None }
 
   if moved >= 0 {
-    let rest = rest.pad_end(zeros, '0')
+    let rest = rest.pad_end(zeros, fill: '0')
     Some("${sign}${whole}${rest.take(zeros)}${after_point(rest.skip(zeros))}")
   } else {
-    let whole = whole.pad_start(zeros + 1, '0')
-    let kept = whole.char_count() - zeros
+    let whole = whole.pad_start(zeros + 1, fill: '0')
+    let kept = whole.char_len() - zeros
     Some("${sign}${whole.take(kept)}${after_point("${whole.skip(kept)}${rest}")}")
   }
 }

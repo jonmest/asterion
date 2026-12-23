@@ -164,7 +164,7 @@ fn walk_through(folder: &str) {
     let answers = session(&mut Shelf::default(), &messages);
     let result = |id| memory::answer(&answers, id)["result"].clone();
     assert!(result(1).to_string().contains("pub effect Files {"));
-    assert_eq!(result(2)["uri"], uri(folder, "prelude.ast"));
+    assert_eq!(result(2)["uri"], uri(folder, "core/option.ast"));
     let used = result(3).to_string();
     for file in ["files.ast", "compress/zip.ast"] {
         assert!(used.contains(&uri(folder, file)), "{file}: {used}");

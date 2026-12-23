@@ -255,6 +255,33 @@ fn shared() -> Array[i32] {
     ));
 }
 
+// [TYP-90], [TYP-91], [TYP-92]
+#[test]
+fn what_the_library_promises_to_change_in_place_changes_in_place() {
+    let array = "Array[i32]";
+    let map = "Map[i32, i32]";
+    for (ty, step, owned) in [
+        (array, "push(1)", "array_push_owned"),
+        (array, "set(0, 1)", "array_with_owned"),
+        (array, "insert(0, 1)", "array_insert_owned"),
+        (array, "remove(0)", "array_remove_owned"),
+        (array, "concat([1])", "array_concat_owned"),
+        (array, "take(1)", "array_take_owned"),
+        (array, "skip_last(1)", "array_take_owned"),
+        (map, "insert(1, 2)", "map_put_owned"),
+        (map, "insert_with(1, 2, i32.wrapping_add)", "map_put_owned"),
+        (map, "update(1, fn(_) 2)", "map_put_owned"),
+        (map, "remove(1)", "map_without_owned"),
+        ("Set[i32]", "insert(1)", "map_put_owned"),
+        ("Set[i32]", "remove(1)", "map_without_owned"),
+    ] {
+        let text = core(&format!(
+            "fn f(start: {ty}) -> {ty} {{\n  let mut value = start\n  for _ in 0..9 {{ value = value.{step} }}\n  value\n}}\n"
+        ));
+        assert!(text.contains(&format!("= {owned}(")), "{step}: {text}");
+    }
+}
+
 // [EXP-07]
 #[test]
 fn arrays_that_clauses_and_closures_change_in_place() {

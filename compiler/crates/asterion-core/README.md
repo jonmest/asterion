@@ -42,11 +42,15 @@ does not parse, check, or generate code.
 - **Closures at the call (`copies/closures.rs`).** `with_closures_in_place` puts a function that calls
   the function it gets where it is called, for the native target (TYP-84).
 - **Known declarations (`whole/known.rs`).** `Program::known` has the declarations of the library that
-  targets treat in a special way, such as the loops over an `Array` or a `Range`. Whoever makes Core
+  targets treat in a special way, such as the loops over an `Array` or a `Range`, and what goes through one (`whole/loops.rs`). Whoever makes Core
   fills it; no target looks for a name.
-- **In-place array analysis (`in_place.rs`).** Finds variables and array changes where a target
-  may safely change an array in place instead of copying it, and records the reasons when it
-  cannot (EXP-07).
+- **Changes in place (`in_place.rs`).** Finds variables and changes where a target may safely change
+  an array, a map, or a text in place instead of copying it, and records the reasons when it cannot
+  for an array (EXP-07, TYP-91, TYP-92). It knows only built-in functions, so `in_place/inlined.rs`
+  first puts the code of `insert`, `update`, and other functions of the library that end in such a
+  change into the step that calls them.
+- **Loops over maps (`whole/maps.rs`).** `with_loops_over_leaves` writes a `for` over a map or a set as
+  a loop over the arrays of its leaves, for both targets (TYP-91).
 - **Calls that end a function (`calls/tail.rs`).** `Body::tail_calls` finds the calls that a function
   ends with to run itself again, which both targets turn into a loop (EXP-30).
 - **Top-level order (`values.rs`).** `with_ordered_values` puts values outside functions after

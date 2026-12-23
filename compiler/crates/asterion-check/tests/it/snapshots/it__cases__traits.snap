@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 98
 expression: "report(include_str!(\"../cases/traits.txt\"))"
 ---
 trait Shape { fn area(self) -> i32; fn sides(self) -> i32; fn name() -> String { "" } }
@@ -9,6 +8,8 @@ impl Shape for Option[i32] {}
 => main:2 error[TYP-36] `Shape`: `Shape` also needs `area`, `sides`
 => main:3 error[TYP-36] `Shape`: `Shape` also needs `area`, `sides`
 
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
@@ -16,29 +17,33 @@ impl[T] Show for List[T] { fn show(self) -> String { "" } }
 impl Show for List[i32] { fn show(self) -> String { "" } }
 impl[A] Show for (A, i32) { fn show(self) -> String { "" } }
 impl[B] Show for (String, B) { fn show(self) -> String { "" } }
-=> main:3 error[TYP-22] `i32`: `Show` is already implemented for `i32`, or for some of these types [line 2: the other implementation]
-=> main:5 error[TYP-22] `List[i32]`: `Show` is already implemented for `List[i32]`, or for some of these types [line 4: the other implementation]
-=> main:7 error[TYP-22] `(String, B)`: `Show` is already implemented for `(String, B)`, or for some of these types [line 6: the other implementation]
+=> main:5 error[TYP-22] `i32`: `Show` is already implemented for `i32`, or for some of these types [line 4: the other implementation]
+=> main:7 error[TYP-22] `List[i32]`: `Show` is already implemented for `List[i32]`, or for some of these types [line 6: the other implementation]
+=> main:9 error[TYP-22] `(String, B)`: `Show` is already implemented for `(String, B)`, or for some of these types [line 8: the other implementation]
 
 trait Show { fn show(self) -> String }
 impl[T] Show for T { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
 => main:3 error[TYP-22] `i32`: `Show` is already implemented for `i32`, or for some of these types [line 2: the other implementation]
 
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 impl[T, U] Show for Option[T] { fn show(self) -> String { "" } }
 impl[T, T] Show for List[T] { fn show(self) -> String { "" } }
-=> main:2 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
-=> main:3 error[MOD-29] `T`: there are two type parameters called `T` [line 3: the first one]
+=> main:4 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
+=> main:5 error[MOD-29] `T`: there are two type parameters called `T` [line 5: the first one]
+
+import std/core/list with List
 
 impl NoFail for i32 {}
 trait Safe: NoFail {}
 trait Show { fn show(self) -> String }
 impl[T: NoFail] Show for List[T] { fn show(self) -> String { "" } }
 impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
-=> main:1 error[EFF-45] `NoFail`: `NoFail` cannot be implemented, because it is only for effects
-=> main:2 error[EFF-45] `NoFail`: `NoFail` is only for effects, and no type has it
-=> main:4 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
+=> main:3 error[EFF-45] `NoFail`: `NoFail` cannot be implemented, because it is only for effects
+=> main:4 error[EFF-45] `NoFail`: `NoFail` is only for effects, and no type has it
+=> main:6 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
 
 trait A: B {}
 trait B: C {}
@@ -48,34 +53,39 @@ trait D: D {}
 => main:3 error[TYP-36] `B`: `C` cannot require itself, directly or through other traits
 => main:4 error[TYP-36] `D`: `D` cannot require itself, directly or through other traits
 
+import std/core/list with List
+
 trait Show { fn show(self, other: Self) -> String }
 impl Show for Option { fn show(self, other: Self) -> String { "" } }
 impl Show for List[Option] { fn show(self, other: Self) -> String { "" } }
 trait Wrong { fn wrong(self) -> Option }
-=> main:2 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
-=> main:3 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
 => main:4 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
+=> main:5 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
+=> main:6 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
 
 //! file: std/show
 pub trait Show { fn show(self) -> String }
 //! file: main
+import std/core/list with List
 import std/show with Show
 type Own = { x: i32 }
 impl Show for Own { fn show(self) -> String { "" } }
 impl Show for List[Own] { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
 impl[T] Show for T { fn show(self) -> String { "" } }
-=> main:4 error[TYP-21] `List[Own]`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
-=> main:5 error[TYP-21] `i32`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
-=> main:6 error[TYP-21] `T`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
-=> main:6 error[TYP-22] `T`: `Show` is already implemented for `T`, or for some of these types [line 3: the other implementation]
+=> main:5 error[TYP-21] `List[Own]`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
+=> main:6 error[TYP-21] `i32`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
+=> main:7 error[TYP-21] `T`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
+=> main:7 error[TYP-22] `T`: `Show` is already implemented for `T`, or for some of these types [line 4: the other implementation]
+
+import std/core/list with List
 
 type Number[T] = i32
 trait Show { fn show(self) -> String }
 impl[T] Show for Number[T] { fn show(self) -> String { "" } }
 impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
-=> main:3 error[TYP-41] `T`: nothing says what `T` is, because the type of this implementation does not mention it
-=> main:4 error[TYP-34] `Item`: the trait `Show` has no type called `Item`
+=> main:5 error[TYP-41] `T`: nothing says what `T` is, because the type of this implementation does not mention it
+=> main:6 error[TYP-34] `Item`: the trait `Show` has no type called `Item`
 
 trait Show { fn show(self) -> String }
 impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }

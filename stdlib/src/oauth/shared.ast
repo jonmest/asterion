@@ -41,7 +41,7 @@ pub fn in_memory[V, X, T, E](
 
         None => {
           if entries.len() >= most {
-            entries = entries.filter(fn(_, entry) {
+            entries = entries.filter(fn((_, entry)) {
               entry.held.map(fn(held) held.until > now).unwrap_or(false)
             })
             if entries.len() >= most { entries = Map.new() }

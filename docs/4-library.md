@@ -1,6 +1,6 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/core/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
@@ -16,13 +16,240 @@ functions `print` and `print_line` of `std/console`.
 ///
 /// ```ml
 /// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
-/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// let sorted = people.sort_with(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
 /// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
 /// ```
 fn then(order: Ordering, next: Ordering) -> Ordering
 
 /// The other order: `Greater` for `Less`, and `Less` for `Greater`.
 fn reverse(order: Ordering) -> Ordering
+```
+
+### Functions of `Map`
+
+```ml
+/// A map without entries.
+///
+/// Also known as `empty`.
+fn new[K, V]() -> Map[K, V]
+
+/// The map with these pairs of a key and its value. Of several pairs with the same key, the last one
+/// counts.
+///
+/// Also known as `from`, `from_entries`, `from_list`, `of`.
+fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
+
+/// How many entries there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[K, V](map: local Map[K, V]) -> usize
+
+/// Whether there are no entries.
+fn is_empty[K, V](map: local Map[K, V]) -> Bool
+
+/// The value of a key, or `None` if the key is not there.
+///
+/// Also known as `lookup`, `find`.
+fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
+
+/// The value of a key, or `default` if the key is not there.
+///
+/// ```ml
+/// assert(Map.from_array([("a", 2)]).get_or("b", 0) == 0)
+/// ```
+///
+/// Also known as `get_or_default`, `get_default`, `unwrap_or`.
+fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
+
+/// Whether there is a value for a key.
+///
+/// Also known as `contains_key`, `has`, `has_key`, `includes`.
+fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
+
+/// The map with `value` for `key`, in place of the one that it had.
+///
+/// ```ml
+/// assert(Map.new().insert("tea", 3).insert("tea", 4).to_array() == [("tea", 4)])
+/// ```
+///
+/// Also known as `set`, `put`, `add`.
+fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
+
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already.
+///
+/// ```ml
+/// let mut latest = Map.from_array([("ada", 3)])
+/// latest = latest.insert_with("ada", 2, Ord.max).insert_with("bo", 5, Ord.max)
+/// assert(latest.to_array() == [("ada", 3), ("bo", 5)])
+/// ```
+///
+/// Also known as `merge_value`, `accumulate`, `upsert`.
+fn insert_with[K: Ord, V, E](
+  map: local Map[K, V],
+  key: K,
+  value: V,
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E
+
+/// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+///
+/// ```ml
+/// let counts = Map.from_array([("a", 2)])
+/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
+/// ```
+///
+/// Also known as `upsert`, `modify`, `alter`, `entry`.
+fn update[K: Ord, V, E](
+  map: local Map[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> Map[K, V] does E
+
+/// The map without `key`, or the same map if the key is not there.
+///
+/// Also known as `delete`, `pop`, `erase`, `without`.
+fn remove[K: Ord, V](map: local Map[K, V], key: local K) -> Map[K, V]
+
+/// The entry with the smallest key, or `None` if there is none.
+///
+/// Also known as `min`, `min_key`.
+fn first[K, V](map: local Map[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key, or `None` if there is none.
+///
+/// Also known as `max`, `max_key`.
+fn last[K, V](map: local Map[K, V]) -> Option[(K, V)]
+
+/// The keys, in their order.
+fn keys[K, V](map: local Map[K, V]) -> Array[K]
+
+/// The values, in the order of their keys.
+fn values[K, V](map: local Map[K, V]) -> Array[V]
+
+/// The entries for which `condition` is true.
+///
+/// ```ml
+/// let prices = Map.from_array([("tea", 3), ("bread", 2)])
+/// assert(prices.filter(fn((_, price)) price > 2).keys() == ["tea"])
+/// ```
+fn filter[K, V, E](
+  map: local Map[K, V],
+  condition: fn((K, V)) -> Bool does E,
+) -> Map[K, V] does E
+
+/// The same keys with what `change` gives for their values. `map` gives an array.
+///
+/// ```ml
+/// let groups = ["tea", "bread", "toast"].group_by(fn(word) word.take(1))
+/// assert(groups.map_values(fn(words) words.len()).to_array() == [("b", 1), ("t", 2)])
+/// ```
+///
+/// Also known as `map`, `transform_values`.
+fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -> Map[K, B] does E
+
+/// The entries of both maps. If both have a key, the value of `other` counts.
+///
+/// Also known as `union`, `extend`, `concat`, `plus`.
+fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
+
+/// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
+///
+/// ```ml
+/// let mine = Map.from_array([("a", 1), ("b", 1)])
+/// let both = mine.merge_with(Map.from_array([("b", 2)]), fn(one, two) one + two)
+/// assert(both.to_array() == [("a", 1), ("b", 3)])
+/// ```
+///
+/// Also known as `union_with`.
+fn merge_with[K: Ord, V, E](
+  map: Map[K, V],
+  other: Map[K, V],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E
+```
+
+### Functions of `Option`
+
+```ml
+/// Whether there is a value.
+///
+/// Also known as `is_present`, `has_value`.
+fn is_some[T](option: local Option[T]) -> Bool
+
+/// Whether there is no value.
+///
+/// Also known as `is_empty`, `is_null`.
+fn is_none[T](option: local Option[T]) -> Bool
+
+/// Changes the value, if there is one.
+///
+/// ```ml
+/// assert(Some(2).map(fn(number) number + 1) == Some(3))
+/// ```
+fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E
+
+/// What `next` gives for the value, if there is one. For a step that may give nothing itself.
+///
+/// ```ml
+/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
+/// ```
+///
+/// Also known as `flat_map`, `bind`, `chain`.
+fn and_then[A, B, E](
+  option: local Option[A],
+  next: fn(A) -> Option[B] does E,
+) -> Option[B] does E
+
+/// Keeps the value only if `condition` is true for it.
+///
+/// ```ml
+/// assert(Some("").filter(fn(name) !name.is_empty()) == None)
+/// ```
+fn filter[T, E](option: local Option[T], condition: fn(T) -> Bool does E) -> Option[T] does E
+
+/// The option inside of an option.
+///
+/// ```ml
+/// assert(["a"].first().map(fn(name) name.chars().get(1)).flatten() == None)
+/// ```
+fn flatten[T](option: local Option[Option[T]]) -> Option[T]
+
+/// This option, or `other` if this one is `None`.
+fn or[T](option: local Option[T], other: Option[T]) -> Option[T]
+
+/// This option, or what `make` gives if this one is `None`.
+fn or_else[T, E](option: local Option[T], make: fn() -> Option[T] does E) -> Option[T] does E
+
+/// The value, or `default` if there is none.
+///
+/// ```ml
+/// assert(["a"].get(4).unwrap_or("none") == "none")
+/// ```
+///
+/// Also known as `get_or`, `with_default`, `value_or`.
+fn unwrap_or[T](option: local Option[T], default: T) -> T
+
+/// The value, or what `make` gives if there is none.
+///
+/// Also known as `get_or_else`.
+fn unwrap_or_else[T, E](option: local Option[T], make: fn() -> T does E) -> T does E
+
+/// The value as `Ok`, or `error` as `Err` if there is none. A `?` after it passes the error on.
+///
+/// ```ml
+/// assert(["a"].get(4).ok_or("too few") == Err("too few"))
+/// ```
+///
+/// Also known as `to_result`, `ok_or_else`.
+fn ok_or[T, X](option: local Option[T], error: X) -> Result[T, X]
+
+/// The value. Panics with `message` if there is none.
+///
+/// Only for a value that can be missing because of a bug. For a value that input can make missing,
+/// `unwrap_or` gives a default, and `ok_or` an error.
+///
+/// Also known as `unwrap`, `get`.
+fn expect[T](option: local Option[T], message: local String) -> T
 ```
 
 ### Functions of `Range`
@@ -78,9 +305,173 @@ fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
 fn contains[T: Step](range: local Range[T], number: T) -> Bool
 ```
 
+### Functions of `Result`
+
+```ml
+/// Whether there is a value.
+///
+/// Also known as `is_success`.
+fn is_ok[T, X](result: local Result[T, X]) -> Bool
+
+/// Whether there is an error.
+///
+/// Also known as `is_error`, `is_failure`.
+fn is_err[T, X](result: local Result[T, X]) -> Bool
+
+/// Changes the value, if there is one.
+///
+/// ```ml
+/// let price: Result[i32, String] = Ok(3)
+/// assert(price.map(fn(number) number * 2) == Ok(6))
+/// ```
+fn map[A, B, X, E](
+  result: local Result[A, X],
+  change: fn(A) -> B does E,
+) -> Result[B, X] does E
+
+/// Changes the error, if there is one.
+///
+/// Also known as `map_error`.
+fn map_err[T, X, Y, E](
+  result: local Result[T, X],
+  change: fn(X) -> Y does E,
+) -> Result[T, Y] does E
+
+/// What `next` gives for the value, if there is one. For a step that can fail itself.
+///
+/// Also known as `flat_map`, `bind`, `chain`.
+fn and_then[A, B, X, E](
+  result: local Result[A, X],
+  next: fn(A) -> Result[B, X] does E,
+) -> Result[B, X] does E
+
+/// The value, or `default` in place of an error.
+///
+/// Also known as `get_or`, `with_default`, `value_or`.
+fn unwrap_or[T, X](result: local Result[T, X], default: T) -> T
+
+/// The value, or what `make` gives for the error.
+///
+/// Also known as `get_or_else`.
+fn unwrap_or_else[T, X, E](result: local Result[T, X], make: fn(X) -> T does E) -> T does E
+
+/// The value, or `error` in place of the error that is there. `map_err` makes one from the old one.
+///
+/// ```ml
+/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
+/// ```
+///
+/// Also known as `or_error`, `with_error`.
+fn ok_or[T, X, Y](result: local Result[T, X], error: Y) -> Result[T, Y]
+
+/// The value without the reason why there is none.
+///
+/// ```ml
+/// assert(i32.parse("12").ok() == Some(12))
+/// assert(i32.parse("x").ok() == None)
+/// ```
+///
+/// Also known as `to_option`.
+fn ok[T, X](result: local Result[T, X]) -> Option[T]
+
+/// The error, or `None` if there is a value.
+///
+/// Also known as `error`.
+fn err[T, X](result: local Result[T, X]) -> Option[X]
+
+/// The value. Panics with `message` and the error if there is none. A `Secret` in the error is shown
+/// as `***`.
+///
+/// Only for what can fail because of a bug. For what input can make fail, `unwrap_or` gives a default,
+/// and `?` passes the failure on.
+///
+/// Also known as `unwrap`, `get`.
+fn expect[T, X: Debug](result: local Result[T, X], message: local String) -> T
+```
+
+### Functions of `Set`
+
+```ml
+/// A set without elements.
+///
+/// Also known as `empty`.
+fn new[T]() -> Set[T]
+
+/// The set of these elements. Of several equal ones, the first one stays.
+///
+/// Also known as `from`, `from_list`, `of`.
+fn from_array[T: Ord](items: local Array[T]) -> Set[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](set: local Set[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](set: local Set[T]) -> Bool
+
+/// Whether `item` is in the set.
+///
+/// Also known as `has`, `includes`.
+fn contains[T: Ord](set: local Set[T], item: local T) -> Bool
+
+/// The set with `item`. If it is there already, the set is the same.
+///
+/// Also known as `add`, `push`, `put`.
+fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
+
+/// The set without `item`, or the same set if the item is not there.
+///
+/// Also known as `delete`, `discard`, `erase`.
+fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
+
+/// The smallest element, or `None` if there is none.
+///
+/// Also known as `min`.
+fn first[T](set: local Set[T]) -> Option[T]
+
+/// The largest element, or `None` if there is none.
+///
+/// Also known as `max`.
+fn last[T](set: local Set[T]) -> Option[T]
+
+/// The elements, in their order.
+///
+/// Also known as `values`, `to_list`.
+fn to_array[T](set: local Set[T]) -> Array[T]
+
+/// The elements for which `condition` is true.
+fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
+
+/// The elements that are in one of the sets or in both.
+///
+/// Also known as `merge`, `plus`.
+fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
+
+/// The elements that are in both sets.
+///
+/// Also known as `intersect`.
+fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
+
+/// The elements that are not in `other`.
+///
+/// Also known as `minus`, `subtract`, `except`.
+fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
+
+/// Whether all elements are in `other` too.
+///
+/// Also known as `is_subset_of`.
+fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
+
+/// Whether no element is in both sets.
+fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
+```
+
 ### More
 
+- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
+- `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 
 ```ml
@@ -394,6 +785,7 @@ pub trait Iter {
   fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
 
   /// An array of the elements.
+  /// also: entries, items, pairs, to_vec
   ///
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
@@ -624,6 +1016,17 @@ pub trait Zero: Add {
   fn zero() -> Self
 }
 
+/// A value that may be missing. `None` comes before every `Some`.
+///
+/// Also known as `Optional`, `Maybe`, `Nullable`.
+pub type Option[T] =
+  /// also: Just
+  | Some(T)
+  /// also: Nothing, Null, Nil
+  | None
+  deriving (Eq)
+// Traits: Eq, Ord, Debug, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Shaped, Arbitrary, FromReply, ToHtml
+
 /// Types whose values come one after the other, as whole numbers do, so that a range can go through
 /// them. `Integer` requires it.
 ///
@@ -636,18 +1039,8 @@ pub trait Step: Ord {
   fn number_at(place: u64) -> Self
 }
 
-/// A value that may be missing.
-///
-/// Also known as `Optional`, `Maybe`, `Nullable`.
-pub type Option[T] =
-  /// also: Just
-  | Some(T)
-  /// also: Nothing, Null, Nil
-  | None
-  deriving (Eq)
-// Traits: Eq, Ord, Debug, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Shaped, ToHtml, Arbitrary, FromReply
-
-/// The result of something that can fail.
+/// The value of a call that can fail, or why it failed. `?` after it gives the value, and passes the
+/// failure on.
 ///
 /// Also known as `Either`.
 pub type Result[T, E] =
@@ -798,290 +1191,6 @@ fn parse_with[T: Arguments](
   arguments: Array[String],
   variables: Array[(String, String)],
 ) -> Result[T, Stop]
-```
-
-## `std/array`
-Arrays, whose elements can be read by their position.
-
-Traits give `Array` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-```ml
-/// The number of elements.
-///
-/// Also known as `length`, `size`.
-fn len[T](items: local Array[T]) -> usize
-
-/// Whether the array has no elements.
-fn is_empty[T](items: local Array[T]) -> Bool
-
-/// The element at a position, which is counted from zero, or `None` if the position is not in the
-/// array. `items[position]` panics instead.
-///
-/// ```ml
-/// let items = ["a", "b"]
-/// assert(items.get(1) == Some("b"))
-/// assert(items.get(2) == None)
-/// ```
-///
-/// Also known as `at`, `nth`.
-fn get[T](items: local Array[T], position: usize) -> Option[T]
-
-/// The first element, or `None` if the array is empty.
-///
-/// Also known as `head`, `front`.
-fn first[T](items: local Array[T]) -> Option[T]
-
-/// The last element, or `None` if the array is empty.
-///
-/// Also known as `back`, `peek`.
-fn last[T](items: local Array[T]) -> Option[T]
-
-/// The position of the first element for which `condition` is true, counted from zero, or `None`
-/// if none fits.
-///
-/// ```ml
-/// assert(["a", "b"].position(fn(item) item == "b") == Some(1))
-/// ```
-///
-/// Also known as `index_of`, `find_index`.
-fn position[T, E](
-  items: local Array[T],
-  condition: fn(T) -> Bool does E,
-) -> Option[usize] does E
-
-/// Whether `item` is one of the elements.
-///
-/// Also known as `includes`, `has`.
-fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
-
-/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
-/// elements differ.
-///
-/// ```ml
-/// assert(Array.repeat(0, 3) == [0, 0, 0])
-/// ```
-///
-/// Also known as `filled`, `fill`, `replicate`.
-fn repeat[T](item: T, count: usize) -> Array[T]
-
-/// An array with the elements of `items`, and then those of `others`.
-///
-/// Also known as `extend`, `append_all`.
-fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
-
-/// An array with the same elements in the opposite order.
-///
-/// Also known as `reversed`.
-fn reverse[T](items: local Array[T]) -> Array[T]
-
-/// The first `count` elements, or all elements if there are fewer. Others that have the array
-/// keep it as it was, but `items = items.take(count)` makes it shorter in place when nothing but
-/// the variable can reach it.
-///
-/// Also known as `limit`.
-fn take[T](items: local Array[T], count: usize) -> Array[T]
-
-/// The elements after the first `count`, or an empty array if there are fewer.
-///
-/// Also known as `drop`, `slice_from`.
-fn skip[T](items: local Array[T], count: usize) -> Array[T]
-
-/// The elements before the first one for which `condition` is false.
-///
-/// ```ml
-/// assert([1, 2, 9, 3].take_while(fn(number) number < 5) == [1, 2])
-/// ```
-fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// The elements from the first one for which `condition` is false.
-///
-/// ```ml
-/// assert([1, 2, 9, 3].skip_while(fn(number) number < 5) == [9, 3])
-/// ```
-///
-/// Also known as `drop_while`.
-fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
-/// Panics if `size` is 0.
-///
-/// ```ml
-/// assert([1, 2, 3, 4, 5].chunks(2) == [[1, 2], [3, 4], [5]])
-/// ```
-///
-/// Also known as `batched`, `chunked`, `each_slice`.
-fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]]
-
-/// Each run of `size` elements that are next to each other, from the left. There is none if the
-/// array has fewer. Panics if `size` is 0.
-///
-/// ```ml
-/// assert([3, 5, 9].windows(2).map(fn(pair) pair[1] - pair[0]) == [2, 4])
-/// ```
-///
-/// Also known as `windowed`, `sliding`, `pairwise`, `each_cons`.
-fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
-
-/// The elements without those that are equal to an earlier one by `Ord`.
-///
-/// ```ml
-/// assert(["b", "a", "b"].distinct() == ["b", "a"])
-/// ```
-///
-/// Also known as `unique`, `uniq`, `dedup`.
-fn distinct[T: Ord](items: local Array[T]) -> Array[T]
-
-/// The elements in groups with the same key. In each group, they are in their order.
-///
-/// ```ml
-/// let words = ["tea", "bread", "toast"]
-/// let by_letter = words.group_by(fn(word) word.take(1))
-/// assert(by_letter.get("t") == Some(["tea", "toast"]))
-/// ```
-fn group_by[T, K: Ord, E](
-  items: local Array[T],
-  key: fn(T) -> K does E,
-) -> Map[K, Array[T]] does E
-
-/// How many elements have each key.
-///
-/// ```ml
-/// let counts = "hello".chars().count_by(fn(letter) letter)
-/// assert(counts.get('l') == Some(2))
-/// ```
-///
-/// Also known as `frequencies`, `tally`, `value_counts`.
-fn count_by[T, K: Ord, E](
-  items: local Array[T],
-  key: fn(T) -> K does E,
-) -> Map[K, usize] does E
-
-/// Pairs of elements from both arrays, up to the end of the shorter one.
-///
-/// ```ml
-/// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
-/// ```
-fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
-
-/// Pairs of each element's position, counted from zero, and the element itself.
-///
-/// ```ml
-/// for (position, item) in ["a", "b"].enumerate() {
-///   assert(["a", "b"][position] == item)
-/// }
-/// ```
-///
-/// Also known as `with_index`, `indexed`, `each_with_index`.
-fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
-
-/// The elements ordered from smallest to largest. Equal elements keep their order.
-///
-/// ```ml
-/// assert([3, 1, 2].sort() == [1, 2, 3])
-/// ```
-///
-/// Also known as `sorted`.
-fn sort[T: Ord](items: local Array[T]) -> Array[T]
-
-/// The elements ordered by `compare`. Equal elements keep their order.
-///
-/// ```ml
-/// assert([1, 3, 2].sort_by(fn(a, b) b.compare(a)) == [3, 2, 1])
-/// ```
-///
-/// Also known as `sorted_by`, `sort_with`.
-fn sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
-
-/// An array with the same elements, and `item` at the end. Others that have the array keep it as
-/// it was. `items = items.push(item)` in a loop takes time in proportion to the length: when
-/// nothing but the variable can reach the array, it gets longer in place instead of being copied.
-///
-/// ```ml
-/// assert([1, 2].push(3) == [1, 2, 3])
-/// ```
-///
-/// Also known as `append`, `add`, `push_back`.
-fn push[T](items: local Array[T], item: T) -> Array[T]
-
-/// An array with `item` at `position`, and the other elements as they are. Others that have the
-/// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
-/// place when nothing but the variable can reach it. Panics if the position is not in the array;
-/// `checked_set` gives `None` instead.
-///
-/// Also known as `update`, `replace_at`.
-fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
-
-/// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
-/// or `to` is larger than the length; `checked_slice` gives `None` instead.
-///
-/// ```ml
-/// assert(["a", "b", "c", "d"].slice(1, 3) == ["b", "c"])
-/// ```
-///
-/// Also known as `sublist`, `subarray`.
-fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
-
-/// `set`, or `None` if the position is not in the array.
-fn checked_set[T](items: local Array[T], position: usize, item: T) -> Option[Array[T]]
-
-/// `slice`, or `None` if `from` is larger than `to`, or `to` is larger than the length.
-fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Array[T]]
-
-/// A list with the same elements.
-fn to_list[T](items: local Array[T]) -> List[T]
-
-/// An array with the elements of each inner array, in order.
-///
-/// ```ml
-/// assert([[1, 2], [3]].flatten() == [1, 2, 3])
-/// ```
-///
-/// Also known as `flat`.
-fn flatten[T](items: local Array[Array[T]]) -> Array[T]
-
-/// A pair of the elements for which `condition` is true and those for which it is false, each in
-/// order.
-///
-/// ```ml
-/// let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
-/// assert(small == [1, 2])
-/// assert(large == [9])
-/// ```
-///
-/// Also known as `split_by`.
-fn partition[T, E](
-  items: local Array[T],
-  condition: fn(T) -> Bool does E,
-) -> (Array[T], Array[T]) does E
-
-/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
-///
-/// ```ml
-/// assert(["ccc", "a", "bb"].sort_by_key(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
-/// ```
-///
-/// Also known as `order_by`.
-fn sort_by_key[T, K: Ord](items: local Array[T], key: fn(T) -> K) -> Array[T]
-
-/// The smallest element by `compare`, whose function has no effects, or `None` if the array is
-/// empty. If several are equal, it gives the first one.
-fn min_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The largest element by `compare`, whose function has no effects, or `None` if the array is
-/// empty. If several are equal, it gives the first one.
-fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The elements joined with `separator` between them.
-///
-/// ```ml
-/// assert(["a", "b", "c"].join(" + ") == "a + b + c")
-/// ```
-///
-/// Also known as `implode`, `intercalate`.
-fn join(items: local Array[String], separator: local String) -> String
 ```
 
 ## `std/async`
@@ -1368,60 +1477,6 @@ fn get_or_compute[V, E](
 ) -> V does (Async, Clock, Cache[V], E)
 ```
 
-## `std/char`
-Functions for `Char`.
-
-Traits give `Char` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-
-```ml
-/// The number of the character in Unicode: `'a'.code()` is 97.
-///
-/// Also known as `ord`, `code_point`, `to_code`.
-fn code(character: Char) -> u32
-
-/// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
-/// those from `0xD800` to `0xDFFF`, which are halves of a character.
-///
-/// Also known as `chr`, `from_code_point`.
-fn from_code(code: u32) -> Option[Char]
-
-/// Whether the character is one of `0` to `9`.
-///
-/// Also known as `is_numeric`, `is_number`, `is_ascii_digit`.
-fn is_digit(character: Char) -> Bool
-
-/// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
-///
-/// Also known as `is_space`, `is_blank`.
-fn is_whitespace(character: Char) -> Bool
-
-/// Whether the character is a letter of any language, such as `é` or `日`.
-///
-/// Also known as `is_alpha`, `is_alphabetic`.
-fn is_letter(character: Char) -> Bool
-
-/// The capital letter, by the rules of Unicode that do not depend on a language. A character
-/// without one, or with several, such as `ß`, stays as it is.
-///
-/// ```ml
-/// assert('é'.to_upper() == 'É')
-/// assert('ß'.to_upper() == 'ß')
-/// ```
-fn to_upper(character: Char) -> Char
-
-/// The small letter, by the rules of Unicode that do not depend on a language. A character without
-/// one, or with several, stays as it is.
-fn to_lower(character: Char) -> Char
-
-/// Whether the character is one of `a` to `z` or `A` to `Z`.
-fn is_ascii_letter(character: Char) -> Bool
-
-/// The number of the character when it is one of `0` to `9`, or `None` otherwise.
-fn to_digit(character: Char) -> Option[u32]
-```
-
 ## `std/compress/zip`
 Zip files: what is in them, reading and writing one file of them after the other, and unpacking
 them into a folder. A name that leads out of that folder is refused.
@@ -1593,6 +1648,369 @@ fn collected[T, E](
 ) -> (T, Written) does E
 ```
 
+## `std/core/array`
+Values in a row, whose places are counted from zero.
+
+```ml
+let words = ["tea", "bread", "toast", "tea"]
+assert(words.len() == 4 && words[1] == "bread")
+assert(words.filter(fn(word) word.starts_with("t")).distinct() == ["tea", "toast"])
+assert(words.sort_by(fn(word) word.char_len(), descending: true).first() == Some("bread"))
+assert(words.count_by(fn(word) word).get("tea") == Some(2))
+```
+
+An array has also what `Iter` gives, such as `map` and `find`. Nothing here changes the array that
+it gets. `items = items.push(item)` still copies nothing if only this variable has the array, and
+the same holds for `set`, `insert`, `remove`, `concat`, `take`, and `skip_last`.
+
+Traits give `Array` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
+
+```ml
+/// An array with `item` in each of `count` places.
+///
+/// Also known as `fill`, `filled`, `replicate`.
+fn repeat[T](item: T, count: usize) -> Array[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](items: local Array[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](items: local Array[T]) -> Bool
+
+/// The element at a position, or `None` if there is none. `items[position]` panics instead.
+///
+/// ```ml
+/// let items = ["a", "b"]
+/// assert(items.get(1) == Some("b"))
+/// assert(items.get(2) == None)
+/// ```
+///
+/// Also known as `at`, `nth`.
+fn get[T](items: local Array[T], position: usize) -> Option[T]
+
+/// The first element, or `None` if there is none.
+///
+/// Also known as `head`, `front`.
+fn first[T](items: local Array[T]) -> Option[T]
+
+/// The last element, or `None` if there is none.
+///
+/// Also known as `back`, `peek`.
+fn last[T](items: local Array[T]) -> Option[T]
+
+/// Whether one of the elements is `item`.
+///
+/// Also known as `includes`, `has`.
+fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
+
+/// The position of the first element for which `condition` is true, or `None`.
+///
+/// Also known as `index_of`, `find_index`.
+fn position[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> Option[usize] does E
+
+/// The elements, and `item` after them.
+///
+/// Also known as `append`, `add`, `push_back`.
+fn push[T](items: local Array[T], item: T) -> Array[T]
+
+/// The elements with another one at `position`. Panics if there is none at this position.
+/// `items[position] = item` does the same to a variable.
+///
+/// Also known as `update`, `replace_at`.
+fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
+
+/// The elements with `item` before the one at `position`, or at the end if `position` is the length.
+/// Panics if `position` is larger than the length. All elements after it move, which takes time.
+///
+/// ```ml
+/// assert(["a", "c"].insert(1, "b") == ["a", "b", "c"])
+/// ```
+///
+/// Also known as `insert_at`, `add_at`, `splice`.
+fn insert[T](items: local Array[T], position: usize, item: T) -> Array[T]
+
+/// The elements without the one at `position`. Panics if there is none. All elements after it move,
+/// which takes time: `Queue` of `std/core/queue` takes elements from the front.
+///
+/// ```ml
+/// assert(["a", "b", "c"].remove(1) == ["a", "c"])
+/// ```
+///
+/// Also known as `remove_at`, `delete`, `delete_at`, `splice`.
+fn remove[T](items: local Array[T], position: usize) -> Array[T]
+
+/// The elements, and those of `others` after them.
+///
+/// Also known as `extend`, `append_all`, `plus`.
+fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
+
+/// The elements of all inner arrays, one array after the other.
+///
+/// Also known as `flat`.
+fn flatten[T](items: local Array[Array[T]]) -> Array[T]
+
+/// The elements from the last one to the first.
+///
+/// Also known as `reversed`.
+fn reverse[T](items: local Array[T]) -> Array[T]
+
+/// The first `count` elements, or all if there are fewer.
+///
+/// Also known as `truncate`, `limit`.
+fn take[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements without the first `count`, or none if there are fewer.
+///
+/// Also known as `drop`, `offset`, `slice_from`.
+fn skip[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The last `count` elements, or all if there are fewer.
+///
+/// Also known as `tail`, `take_right`.
+fn take_last[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements without the last `count`, or none if there are fewer.
+///
+/// Also known as `drop_last`, `drop_right`, `but_last`.
+fn skip_last[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements before the first one for which `condition` is false.
+fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements from the first one for which `condition` is false.
+///
+/// Also known as `drop_while`.
+fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements from the position `from` up to the one before `to`. Panics if `from` is larger than
+/// `to`, or `to` larger than the length.
+///
+/// Also known as `sublist`, `subarray`.
+fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
+
+/// Pairs of the elements at the same position, up to the end of the shorter array.
+///
+/// ```ml
+/// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
+/// ```
+fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
+
+/// Pairs of each position and its element.
+///
+/// Also known as `with_index`, `indexed`, `each_with_index`.
+fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
+
+/// The elements for which `condition` is true, and the others.
+///
+/// ```ml
+/// assert([1, 9, 2].partition(fn(number) number < 5) == ([1, 2], [9]))
+/// ```
+///
+/// Also known as `split_by`.
+fn partition[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> (Array[T], Array[T]) does E
+
+/// The texts, with `separator` between them.
+///
+/// Also known as `implode`, `intercalate`.
+fn join(items: local Array[String], separator: local String) -> String
+
+/// The elements from the smallest to the largest, or the other way round with `descending: true`.
+/// Equal ones keep their order.
+///
+/// ```ml
+/// assert([3, 1, 2].sort() == [1, 2, 3])
+/// assert([3, 1, 2].sort(descending: true) == [3, 2, 1])
+/// ```
+///
+/// Also known as `sorted`.
+fn sort[T: Ord](items: local Array[T], descending: Bool = false) -> Array[T]
+
+/// The elements in the order of what `key` gives for them, or the other way round with
+/// `descending: true`. Those with equal keys keep their order. `key` is called once for each element.
+///
+/// ```ml
+/// assert(["ccc", "a", "bb"].sort_by(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
+/// ```
+///
+/// Also known as `sorted_by`, `order_by`, `sort_by_key`.
+fn sort_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+  descending: Bool = false,
+) -> Array[T] does E
+
+/// The elements in the order that `compare` says, for an order that has no key. Equal ones keep their
+/// order.
+///
+/// ```ml
+/// let players = [("ada", 3), ("bo", 5), ("cy", 5)]
+/// let best = players.sort_with(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(best.map(fn((name, _)) name) == ["bo", "cy", "ada"])
+/// ```
+///
+/// Also known as `sort_by`, `sorted_with`.
+fn sort_with[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
+
+/// The element for which `key` gives the least, the first one of several, or `None` if there is none.
+fn min_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E
+
+/// The element for which `key` gives the most, the first one of several, or `None` if there is none.
+fn max_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E
+
+/// The elements in groups with the same key, each in the order of the array.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast"]
+/// assert(words.group_by(fn(word) word.take(1)).get("t") == Some(["tea", "toast"]))
+/// ```
+fn group_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, Array[T]] does E
+
+/// How many elements have each key.
+///
+/// ```ml
+/// assert("hello".chars().count_by(fn(letter) letter).get('l') == Some(2))
+/// ```
+///
+/// Also known as `frequencies`, `tally`, `value_counts`, `counter`.
+fn count_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E
+
+/// The elements by their key, for finding one of them. Of several with the same key, the last one
+/// stays; `group_by` keeps all.
+///
+/// ```ml
+/// let users = [(7, "ada"), (9, "bo")].index_by(fn((id, _)) id)
+/// assert(users.get(9) == Some((9, "bo")))
+/// ```
+///
+/// Also known as `key_by`, `associate_by`, `to_map`.
+fn index_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Map[K, T] does E
+
+/// The elements without those that are equal to an earlier one, also if they are not next to each
+/// other.
+///
+/// ```ml
+/// assert([3, 1, 3, 2, 1].distinct() == [3, 1, 2])
+/// ```
+///
+/// Also known as `unique`, `uniq`, `dedup`, `nub`.
+fn distinct[T: Ord](items: local Array[T]) -> Array[T]
+
+/// The elements without those whose key an earlier one has.
+///
+/// ```ml
+/// assert(["tea", "bread", "toast"].distinct_by(fn(word) word.take(1)) == ["tea", "bread"])
+/// ```
+///
+/// Also known as `unique_by`, `uniq_by`.
+fn distinct_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Array[T] does E
+
+/// The elements in arrays of `size`, of which the last one can have fewer. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3].chunks(2) == [[1, 2], [3]])
+/// ```
+///
+/// Also known as `batches`, `batched`, `chunked`, `each_slice`, `in_groups_of`.
+fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]]
+
+/// Each `size` elements that are next to each other. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3].windows(2) == [[1, 2], [2, 3]])
+/// ```
+///
+/// Also known as `windowed`, `sliding`, `pairwise`, `each_cons`.
+fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
+```
+
+## `std/core/char`
+Characters.
+
+```ml
+assert('é'.is_letter() && !'é'.is_ascii_letter())
+assert('f'.to_digit(base: 16) == Some(15))
+assert('a'.code() == 97 && Char.from_code(97) == Some('a'))
+```
+
+A `Char` is a scalar value of Unicode: a number with a letter, a sign, an emoji, or a mark that
+changes the character before it. What people see as one character can be several of them.
+
+Traits give `Char` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+
+```ml
+/// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
+/// those from `0xD800` to `0xDFFF`, which are halves of a character in UTF-16.
+///
+/// Also known as `chr`, `from_code_point`, `from_u32`.
+fn from_code(code: u32) -> Option[Char]
+
+/// The number of the character in Unicode.
+///
+/// Also known as `ord`, `code_point`, `to_code`.
+fn code(character: Char) -> u32
+
+/// Whether the character is one of `0` to `9`. Digits of other scripts are not.
+///
+/// Also known as `is_numeric`, `is_number`, `is_ascii_digit`.
+fn is_digit(character: Char) -> Bool
+
+/// Whether the character is a letter of any language, such as `é` or `日`.
+///
+/// Also known as `is_alpha`, `is_alphabetic`.
+fn is_letter(character: Char) -> Bool
+
+/// Whether the character is one of `a` to `z` or `A` to `Z`.
+fn is_ascii_letter(character: Char) -> Bool
+
+/// Whether the character is white space in Unicode, which `String.trim` removes: a space of any kind,
+/// a tab, or a line end.
+///
+/// Also known as `is_space`, `is_blank`.
+fn is_whitespace(character: Char) -> Bool
+
+/// The value of the character as a digit, or `None` if it is none. A `base` above 10 has the letters
+/// from `a` on as digits, large or small. Panics if `base` is not from 2 to 36.
+///
+/// ```ml
+/// assert('7'.to_digit() == Some(7))
+/// assert('F'.to_digit(base: 16) == Some(15))
+/// assert('8'.to_digit(base: 8) == None)
+/// ```
+fn to_digit(character: Char, base: u32 = 10) -> Option[u32]
+
+/// The capital letter, by the rules of Unicode that do not depend on a language. A character
+/// without one, or with several, stays as it is; `String.to_upper` gives all of them.
+///
+/// ```ml
+/// assert('é'.to_upper() == 'É')
+/// assert('ß'.to_upper() == 'ß')
+/// ```
+fn to_upper(character: Char) -> Char
+
+/// The small letter, by the rules of Unicode that do not depend on a language. A character without
+/// one, or with several, stays as it is.
+fn to_lower(character: Char) -> Char
+```
+
 ## `std/core/decimal`
 Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
 
@@ -1688,12 +2106,144 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
 /// reads a number from outside.
 fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
+```
+
+## `std/core/list`
+Lists, whose first element is taken off and put on without a copy.
+
+```ml
+import std/core/list with List
+
+fn depth(open: List[Char], text: List[Char]) -> usize {
+  match text {
+    [] => open.len()
+    ['(', ..rest] => depth(['(', ..open], rest)
+    [_, ..rest] => depth(open, rest)
+  }
+}
+
+assert(depth([], List.from_array("a(b(c".chars())) == 2)
+```
+
+`List` is for a function that takes a value apart from its front, as above, and for a stack whose
+older states stay. Everything else is easier and faster with an `Array`: `to_array` makes one.
+
+Traits give `List` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
+
+- `List[T]`, an opaque type. Elements that are linked one to the next. It has also what `Iter` gives. Also known as `LinkedList`, `Stack`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+
+```ml
+/// The elements of an array.
+///
+/// Also known as `to_list`, `from_list`.
+fn from_array[T](items: local Array[T]) -> List[T]
+
+/// How many elements there are. It counts them each time.
+///
+/// Also known as `length`, `size`.
+fn len[T](list: local List[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](list: local List[T]) -> Bool
+
+/// The first element, or `None` if there is none.
+///
+/// Also known as `head`, `peek`.
+fn first[T](list: local List[T]) -> Option[T]
+
+/// The elements after the first one, or none if there is none.
+///
+/// Also known as `tail`, `pop`.
+fn rest[T](list: local List[T]) -> List[T]
+
+/// The elements from the last one to the first.
+fn reverse[T](list: local List[T]) -> List[T]
+```
+
+## `std/core/queue`
+Queues, from which the element that came first is taken first.
+
+```ml
+import std/core/queue with Queue
+
+// How many steps it is from each number to 0, where a step halves it or takes 1 away.
+let mut steps = Map.from_array([(10, 0)])
+let mut next = Queue.new().push(10)
+while let Some((number, rest)) = next.pop() {
+  next = rest
+  for other in [number / 2, number - 1].filter(fn(other) other >= 0) {
+    if !steps.contains(other) {
+      steps = steps.insert(other, steps.get_or(number, 0) + 1)
+      next = next.push(other)
+    }
+  }
+}
+assert(steps.get(0) == Some(4))
+```
+
+Adding at the end and taking from the front cost the same for a long queue as for a short one. An
+array would move all other elements for each one that is taken from the front.
+
+- `Queue[T]`, an opaque type. Elements in the order in which they came. A queue has also what `Iter` gives. Also known as `Deque`, `FIFO`, `VecDeque`. Traits: `Eq`, `Iter`, `Debug`.
+
+```ml
+/// A queue without elements.
+///
+/// Also known as `empty`.
+fn new[T]() -> Queue[T]
+
+/// A queue of these elements, of which the first one is taken first.
+fn from_array[T](items: local Array[T]) -> Queue[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](items: local Queue[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](items: local Queue[T]) -> Bool
+
+/// The queue with `item` at its end.
+///
+/// Also known as `enqueue`, `append`, `add`, `push_back`, `offer`.
+fn push[T](items: Queue[T], item: T) -> Queue[T]
+
+/// The first element and the queue without it, or `None` if there is none.
+///
+/// Also known as `dequeue`, `shift`, `pop_front`, `poll`, `first`, `peek`.
+fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])]
+```
+
+## `std/core/secret`
+Values that nobody sees by accident, such as a password or a key.
+
+```ml
+import std/core/secret with Secret
+
+type Login = { name: String, password: Secret[String] } deriving (Debug)
+
+let login = Login { name: "ada", password: Secret.new("1234") }
+assert(login.debug() == "Login { name: \"ada\", password: *** }")
+assert(login.password.reveal() == "1234")
+```
+
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, also inside of a record, and so in every log. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile: with `***` in its place, a file or another service would get that as the password. `==` compares two secrets, as in a test. It stops at the first difference, and somebody who can measure that finds out a password letter by letter, so what comes from outside is not compared with it, but with `crypto.is_same`. Traits: `Eq`, `Debug`, `Decode`, `Shaped`.
+
+```ml
+/// Hides a value.
+fn new[T](value: T) -> Secret[T]
+
+/// The value of a secret, for the one place that needs it.
+fn reveal[T](secret: Secret[T]) -> T
 ```
 
 ## `std/core/stream`
@@ -1832,6 +2382,237 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 
 - `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
 - `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
+
+## `std/core/string`
+Text.
+
+```ml
+let line = "  Ada Lovelace, 1815 "
+let (name, year) = line.trim().split_once(", ").unwrap_or(("", ""))
+assert(name.to_upper() == "ADA LOVELACE")
+assert(i32.parse(year) == Ok(1815))
+assert(name.words() == ["Ada", "Lovelace"])
+```
+
+A text is a row of `Char`, which are the characters that Unicode counts. That is not always what
+people see as one: `é` can be one `Char`, or an `e` and an accent after it, and a flag is two. So
+there is no `len`: `char_len` counts the characters of Unicode, as `take`, `skip`, `pad_start`, and
+`pad_end` do, and `byte_len` the bytes in UTF-8. Two texts are equal if they have the same
+characters, so the two forms of `é` are not.
+
+A text has no `text[position]`: `split_once`, `strip_prefix`, and `std/text/regex` give the pieces, and
+`chars` gives an array for what needs positions. Each function takes a time that fits the length of
+its texts, and `text = "${text}${more}"` in a loop only that of what comes after.
+
+Traits give `String` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+
+```ml
+/// The text with these characters.
+fn from_chars(characters: local Array[Char]) -> String
+
+/// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
+///
+/// Also known as `from_utf8`, `from_utf8_lossy`, `decode`.
+fn from_bytes(bytes: local Array[u8]) -> Option[String]
+
+/// The characters.
+///
+/// ```ml
+/// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
+/// ```
+///
+/// Also known as `characters`, `to_array`, `to_list`.
+fn chars(text: local String) -> Array[Char]
+
+/// The bytes in UTF-8.
+///
+/// Also known as `bytes`, `as_bytes`, `encode`.
+fn to_bytes(text: local String) -> Array[u8]
+
+/// How many bytes the text has in UTF-8. For the number of characters there is `char_len`.
+///
+/// ```ml
+/// assert("déjà".byte_len() == 6)
+/// assert("déjà".char_len() == 4)
+/// ```
+///
+/// Also known as `len`, `length`, `size`, `byte_length`, `byte_count`.
+fn byte_len(text: local String) -> usize
+
+/// How many characters the text has. It counts them each time.
+///
+/// Also known as `len`, `length`, `size`, `count`, `char_count`.
+fn char_len(text: local String) -> usize
+
+/// Whether the text has no characters.
+fn is_empty(text: local String) -> Bool
+
+/// Whether the text has nothing but white space, or nothing at all.
+///
+/// ```ml
+/// assert(" \n".is_blank())
+/// ```
+///
+/// Also known as `is_whitespace`, `is_space`.
+fn is_blank(text: local String) -> Bool
+
+/// Whether `part` is somewhere in the text. An empty part is.
+///
+/// Also known as `includes`, `has`.
+fn contains(text: local String, part: local String) -> Bool
+
+/// Whether the text begins with `start`.
+///
+/// Also known as `has_prefix`.
+fn starts_with(text: local String, start: local String) -> Bool
+
+/// Whether the text ends with `end`.
+///
+/// Also known as `has_suffix`.
+fn ends_with(text: local String, end: local String) -> Bool
+
+/// The text after `start`, or `None` if it does not begin with it.
+///
+/// ```ml
+/// assert("v1.2".strip_prefix("v") == Some("1.2"))
+/// assert("1.2".strip_prefix("v") == None)
+/// ```
+///
+/// Also known as `remove_prefix`, `trim_prefix`.
+fn strip_prefix(text: local String, start: local String) -> Option[String]
+
+/// The text before `end`, or `None` if it does not end with it.
+///
+/// Also known as `remove_suffix`, `trim_suffix`.
+fn strip_suffix(text: local String, end: local String) -> Option[String]
+
+/// The pieces between the separators, also empty ones. Panics if the separator is empty: `chars`
+/// gives the characters.
+///
+/// ```ml
+/// assert("a, b,,c".split(",") == ["a", " b", "", "c"])
+/// ```
+///
+/// Also known as `explode`.
+fn split(text: local String, separator: local String) -> Array[String]
+
+/// What is before the first separator and what is after it, or `None` if there is none. Panics if the
+/// separator is empty.
+///
+/// ```ml
+/// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
+/// assert("name".split_once("=") == None)
+/// ```
+///
+/// Also known as `cut`, `partition`, `split_first`.
+fn split_once(text: local String, separator: local String) -> Option[(String, String)]
+
+/// What is before the last separator and what is after it, or `None` if there is none. Panics if the
+/// separator is empty.
+///
+/// ```ml
+/// assert("photo.old.png".split_last(".") == Some(("photo.old", "png")))
+/// ```
+///
+/// Also known as `rsplit_once`, `rpartition`, `rsplit`.
+fn split_last(text: local String, separator: local String) -> Option[(String, String)]
+
+/// The lines, without the `\n` or `\r\n` at their ends.
+///
+/// ```ml
+/// assert("one\ntwo\n".lines() == ["one", "two"])
+/// ```
+///
+/// Also known as `split_lines`, `splitlines`.
+fn lines(text: local String) -> Array[String]
+
+/// What is between white space, however much of it there is.
+///
+/// ```ml
+/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
+/// ```
+///
+/// Also known as `split_whitespace`, `fields`, `tokenize`.
+fn words(text: local String) -> Array[String]
+
+/// The text without white space at both ends. White space is what Unicode calls so: spaces of all
+/// kinds, tabs, and line ends.
+///
+/// ```ml
+/// assert("  tea \n".trim() == "tea")
+/// ```
+///
+/// Also known as `strip`, `chomp`.
+fn trim(text: local String) -> String
+
+/// The text without white space at its start.
+///
+/// Also known as `trim_left`, `lstrip`.
+fn trim_start(text: local String) -> String
+
+/// The text without white space at its end.
+///
+/// Also known as `trim_right`, `rstrip`.
+fn trim_end(text: local String) -> String
+
+/// The first `count` characters, or the whole text if it has fewer.
+///
+/// ```ml
+/// assert("Asterion".take(3) == "Ast")
+/// ```
+///
+/// Also known as `left`, `truncate`.
+fn take(text: local String, count: usize) -> String
+
+/// The text without its first `count` characters, or an empty one if it has fewer.
+///
+/// Also known as `drop`.
+fn skip(text: local String, count: usize) -> String
+
+/// The text with `new` in place of each `part`, from the left. Panics if `part` is empty.
+///
+/// ```ml
+/// assert("1.000.000".replace(".", " ") == "1 000 000")
+/// ```
+///
+/// Also known as `replace_all`, `gsub`.
+fn replace(text: local String, part: local String, new: local String) -> String
+
+/// The text `count` times, one after the other.
+fn repeat(text: local String, count: usize) -> String
+
+/// The text with `fill` before it, so that it has at least `count` characters.
+///
+/// ```ml
+/// assert("7".pad_start(3, fill: '0') == "007")
+/// ```
+///
+/// Also known as `pad_left`, `rjust`, `zfill`.
+fn pad_start(text: local String, count: usize, fill: Char = ' ') -> String
+
+/// The text with `fill` after it, so that it has at least `count` characters. It lines up in a
+/// terminal only if each character is as wide as a letter.
+///
+/// ```ml
+/// assert("tea".pad_end(6, fill: '.') == "tea...")
+/// ```
+///
+/// Also known as `pad_right`, `ljust`.
+fn pad_end(text: local String, count: usize, fill: Char = ' ') -> String
+
+/// The text in capital letters, by the rules of Unicode that do not depend on a language. It can get
+/// longer: `ß` becomes `SS`.
+///
+/// Also known as `to_uppercase`, `to_upper_case`, `uppercase`, `upper`, `upcase`.
+fn to_upper(text: local String) -> String
+
+/// The text in small letters, by the rules of Unicode that do not depend on a language.
+///
+/// Also known as `to_lowercase`, `to_lower_case`, `lowercase`, `lower`, `downcase`.
+fn to_lower(text: local String) -> String
+```
 
 ## `std/crypto`
 Cryptography where nothing is left to choose: hiding bytes, signing them, keys, and digests.
@@ -5916,52 +6697,6 @@ fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Asy
 fn from_channel[T](channel: Channel[T]) -> Stream[T]
 ```
 
-## `std/html`
-HTML that a service writes itself. `html"..."` makes it from text and values, and no value can
-change what stands around it: `<` in a value is shown as `<`, and begins nothing.
-
-```ml
-import std/html
-
-let who = "<script>alert(1)</script>"
-assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
-```
-
-A page that does something in the browser is made with `std/page`.
-
-- `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
-- `Part`, an opaque type. What stands in a `${}` of `html"..."`. Traits: `Eq`, `Debug`.
-
-```ml
-/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
-/// `impl ToHtml for Price { fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() } }`.
-pub trait ToHtml {
-  /// What `self` is in HTML.
-  fn to_html(self) -> Part
-}
-```
-
-```ml
-/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
-/// must not have anything in it that somebody else could write.
-fn trusted(text: String) -> Html
-
-/// Makes a part of what stands in a `${}` of `html"..."`.
-fn embed[T: ToHtml](value: T) -> Part
-
-/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
-/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
-/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
-/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
-/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
-///
-/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
-/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
-///
-/// A template ends where text can go on, so that it can stand in another one.
-fn html(fragments: Array[String], values: Array[Part]) -> Html
-```
-
 ## `std/http`
 Requests to web servers, and web servers that answer them. The modules below it have the rest:
 `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
@@ -6479,12 +7214,12 @@ fn bytes(status: u16, kind: String, content: Array[u8]) -> Response
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: local String) -> Response
 
-/// Makes a response with HTML, which `html"..."` of `std/html` makes: no value in it can change the
-/// page. A page that is text already, such as a file, is `html.trusted(text)`.
+/// Makes a response with HTML, which `html"..."` of `std/text/html` makes: no value in it can change the
+/// page. A page that is text already, such as a file, is `Html.trusted(text)`.
 ///
 /// ```ml
-/// import std/html
 /// import std/http with Response
+/// import std/text/html
 ///
 /// fn hello(who: String) -> Response { http.html(200, html"<p>Hello ${who}</p>") }
 /// ```
@@ -7645,214 +8380,6 @@ fn in_memory[T, E](
 ) -> (T, Array[Message]) does E
 ```
 
-## `std/list`
-Linked lists.
-
-Traits give `List` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-
-```ml
-/// The number of elements.
-///
-/// Also known as `length`, `size`.
-fn len[T](items: local List[T]) -> usize
-
-/// Whether the list has no elements.
-fn is_empty[T](items: local List[T]) -> Bool
-
-/// The first element, or `None` if the list is empty.
-///
-/// Also known as `head`, `front`.
-fn first[T](items: local List[T]) -> Option[T]
-
-/// The last element, or `None` if the list is empty.
-///
-/// Also known as `back`, `peek`.
-fn last[T](items: local List[T]) -> Option[T]
-
-/// The first element for which `condition` is true, or `None` if none fits.
-fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[T] does E
-
-/// The position of the first element for which `condition` is true, counted from zero, or `None`
-/// if none fits.
-///
-/// Also known as `index_of`, `find_index`.
-fn position[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-) -> Option[usize] does E
-
-/// Whether `condition` is true for at least one element.
-///
-/// Also known as `some`, `exists`.
-fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// Whether `condition` is true for every element.
-///
-/// Also known as `every`.
-fn all[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// How many elements make `condition` true.
-fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usize does E
-
-/// Whether `item` is one of the elements.
-///
-/// Also known as `includes`, `has`.
-fn contains[T: Eq](items: local List[T], item: local T) -> Bool
-
-/// Changes each element.
-fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E
-
-/// Keeps the elements for which `condition` is true.
-///
-/// Also known as `where`, `retain`.
-fn filter[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
-
-/// Changes each element into a list, and joins the results in order.
-///
-/// Also known as `concat_map`.
-fn flat_map[A, B, E](items: local List[A], change: fn(A) -> List[B] does E) -> List[B] does E
-
-/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-///
-/// Also known as `reduce`, `foldl`, `inject`, `aggregate`.
-fn fold[T, R, E](items: local List[T], start: R, combine: fn(R, T) -> R does E) -> R does E
-
-/// A list with the elements of `items`, and then those of `others`.
-///
-/// Also known as `extend`, `append_all`.
-fn concat[T](items: local List[T], others: List[T]) -> List[T]
-
-/// A list with the same elements in the opposite order.
-///
-/// Also known as `reversed`.
-fn reverse[T](items: local List[T]) -> List[T]
-
-/// The first `count` elements, or all elements if there are fewer.
-///
-/// Also known as `limit`.
-fn take[T](items: local List[T], count: usize) -> List[T]
-
-/// The elements after the first `count`, or an empty list if there are fewer.
-///
-/// Also known as `drop`, `slice_from`.
-fn skip[T](items: List[T], count: usize) -> List[T]
-
-/// The elements before the first one for which `condition` is false.
-fn take_while[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
-
-/// The elements from the first one for which `condition` is false.
-///
-/// Also known as `drop_while`.
-fn skip_while[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E
-
-/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
-/// Panics if `size` is 0.
-///
-/// Also known as `batched`, `chunked`, `each_slice`.
-fn chunks[T](items: local List[T], size: usize) -> List[List[T]]
-
-/// Each run of `size` elements that are next to each other, from the first one. There is none if
-/// the list has fewer. Panics if `size` is 0.
-///
-/// Also known as `windowed`, `sliding`, `pairwise`, `each_cons`.
-fn windows[T](items: local List[T], size: usize) -> List[List[T]]
-
-/// The elements without those that are equal to an earlier one by `Ord`.
-///
-/// Also known as `unique`, `uniq`, `dedup`.
-fn distinct[T: Ord](items: local List[T]) -> List[T]
-
-/// The elements in groups with the same key. In each group, they are in their order.
-fn group_by[T, K: Ord, E](
-  items: local List[T],
-  key: fn(T) -> K does E,
-) -> Map[K, List[T]] does E
-
-/// How many elements have each key.
-///
-/// Also known as `frequencies`, `tally`, `value_counts`.
-fn count_by[T, K: Ord, E](
-  items: local List[T],
-  key: fn(T) -> K does E,
-) -> Map[K, usize] does E
-
-/// Pairs of elements from both lists, up to the end of the shorter one.
-fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]
-
-/// Pairs of each element's position, counted from zero, and the element itself.
-///
-/// Also known as `with_index`, `indexed`, `each_with_index`.
-fn enumerate[T](items: local List[T]) -> List[(usize, T)]
-
-/// The elements ordered from smallest to largest. Equal elements keep their order.
-///
-/// Also known as `sorted`.
-fn sort[T: Ord](items: local List[T]) -> List[T]
-
-/// The elements ordered by `compare`. Equal elements keep their order.
-///
-/// Also known as `sorted_by`, `sort_with`.
-fn sort_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> List[T]
-
-/// An array with the same elements.
-///
-/// Also known as `collect`.
-fn to_array[T](items: local List[T]) -> Array[T]
-
-/// The first value that `change` gives as `Some`, or `None` if it never does.
-///
-/// Also known as `map_first`.
-fn find_map[A, B, E](
-  items: local List[A],
-  change: fn(A) -> Option[B] does E,
-) -> Option[B] does E
-
-/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-///
-/// Also known as `compact_map`, `map_not_null`.
-fn filter_map[A, B, E](
-  items: local List[A],
-  change: fn(A) -> Option[B] does E,
-) -> List[B] does E
-
-/// A list with the elements of each inner list, in order.
-///
-/// Also known as `flat`.
-fn flatten[T](items: local List[List[T]]) -> List[T]
-
-/// A pair of the elements for which `condition` is true and those for which it is false, each in
-/// order.
-///
-/// Also known as `split_by`.
-fn partition[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-) -> (List[T], List[T]) does E
-
-/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
-///
-/// Also known as `order_by`.
-fn sort_by_key[T, K: Ord](items: local List[T], key: fn(T) -> K) -> List[T]
-
-/// The smallest element by `compare`, whose function has no effects, or `None` if the list is
-/// empty. If several are equal, it gives the first one.
-fn min_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The largest element by `compare`, whose function has no effects, or `None` if the list is
-/// empty. If several are equal, it gives the first one.
-fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The elements joined with `separator` between them.
-///
-/// Also known as `implode`, `intercalate`.
-fn join(items: local List[String], separator: local String) -> String
-```
-
 ## `std/log`
 What a program says about its work: entries with a level, a message, and fields.
 
@@ -7951,182 +8478,6 @@ fn request[X: Display, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, E
-```
-
-## `std/map`
-Maps, which keep values by their keys.
-
-The entries are kept in a balanced tree, so finding, adding, and removing a key take
-logarithmic time. Going through a map visits its entries in the order of the keys.
-
-Traits give `Map` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-
-```ml
-/// An empty map.
-///
-/// Also known as `empty`.
-fn new[K, V]() -> Map[K, V]
-
-/// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
-/// and the last value wins.
-///
-/// ```ml
-/// import std/map
-///
-/// let prices = map.from_array([("tea", 3), ("bread", 2)])
-/// assert(prices.get("tea") == Some(3))
-/// ```
-///
-/// Also known as `from_entries`, `from_list`, `of`.
-fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
-
-/// A map with the same entries, except that `key` is now linked to `value`. If an equal key
-/// by `Ord` is already in the map, that earlier key stays and its value is replaced.
-///
-/// ```ml
-/// import std/map
-///
-/// let prices = map.new().insert("tea", 3).insert("tea", 4)
-/// assert(prices.to_array() == [("tea", 4)])
-/// ```
-///
-/// Also known as `set`, `put`, `add`.
-fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
-
-/// The value linked to `key`, if it is in the map.
-///
-/// Also known as `lookup`, `find`.
-fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
-
-/// The value linked to `key`, or `default` if `key` is not in the map.
-///
-/// ```ml
-/// import std/map
-///
-/// let counts = map.from_array([("a", 2)])
-/// assert(counts.get_or("b", 0) == 0)
-/// ```
-///
-/// Also known as `get_or_default`, `get_default`.
-fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
-
-/// The value linked to `key`, or what `make` gives if `key` is not in the map.
-fn get_or_else[K: Ord, V, E](
-  map: local Map[K, V],
-  key: local K,
-  make: fn() -> V does E,
-) -> V does E
-
-/// A map where the value for `key` is replaced by calling `change` on the old value, if there
-/// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
-///
-/// The map still has the old value while `change` runs, so `change` copies an array that it makes
-/// longer. `items.group_by(key)` puts all elements into groups without that, and a list grows
-/// with `[item, ..old]`, which copies nothing.
-///
-/// ```ml
-/// import std/map
-///
-/// let counts = map.from_array([("a", 2)])
-/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
-/// ```
-///
-/// Also known as `upsert`, `modify`, `alter`, `entry`.
-fn update[K: Ord, V, E](
-  map: local Map[K, V],
-  key: K,
-  change: fn(Option[V]) -> V does E,
-) -> Map[K, V] does E
-
-/// Whether the map has `key`.
-///
-/// Also known as `contains_key`, `has`, `has_key`, `includes`.
-fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
-
-/// A map without `key`, if it had it.
-///
-/// Also known as `delete`, `pop`, `erase`.
-fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V]
-
-/// How many entries the map has.
-///
-/// Also known as `length`, `size`, `count`.
-fn len[K, V](map: local Map[K, V]) -> usize
-
-/// Whether the map has no entries.
-fn is_empty[K, V](map: local Map[K, V]) -> Bool
-
-/// The entry with the smallest key, if the map is not empty.
-fn first[K, V](map: local Map[K, V]) -> Option[(K, V)]
-
-/// The entry with the largest key, if the map is not empty.
-fn last[K, V](map: local Map[K, V]) -> Option[(K, V)]
-
-/// Changes the value of each entry, in the order of the keys.
-fn map_values[K, V, B, E](
-  map: local Map[K, V],
-  change: fn(K, V) -> B does E,
-) -> Map[K, B] does E
-
-/// Keeps the entries for which `condition` is true, in the order of the keys.
-fn filter[K, V, E](
-  map: local Map[K, V],
-  condition: fn(K, V) -> Bool does E,
-) -> Map[K, V] does E
-
-/// Combines all entries into one value, in the order of the keys. It begins with `start`, and
-/// adds one entry at a time.
-fn fold[K, V, R, E](
-  map: local Map[K, V],
-  start: R,
-  combine: fn(R, K, V) -> R does E,
-) -> R does E
-
-/// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
-/// of this map stays and the value from `other` wins.
-///
-/// Also known as `union`, `extend`.
-fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
-
-/// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
-/// have. If two keys are equal by `Ord`, the key of this map stays.
-///
-/// ```ml
-/// import std/map
-///
-/// let mine = map.from_array([("a", 1), ("b", 1)])
-/// let theirs = map.from_array([("b", 2)])
-/// let both = mine.merge_with(theirs, fn(one, other) one + other)
-/// assert(both.to_array() == [("a", 1), ("b", 3)])
-/// ```
-///
-/// Also known as `union_with`.
-fn merge_with[K: Ord, V, E](
-  map: Map[K, V],
-  other: Map[K, V],
-  combine: fn(V, V) -> V does E,
-) -> Map[K, V] does E
-
-/// The entries of the map, in the order of the keys.
-///
-/// Also known as `entries`, `items`, `pairs`, `to_list`.
-fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)]
-
-/// The keys of the map, in order.
-///
-/// ```ml
-/// import std/map
-///
-/// assert(map.from_array([("b", 1), ("a", 2)]).keys() == ["a", "b"])
-/// ```
-fn keys[K, V](map: local Map[K, V]) -> Array[K]
-
-/// The values of the map, in the order of their keys.
-fn values[K, V](map: local Map[K, V]) -> Array[V]
 ```
 
 ## `std/metrics`
@@ -9580,93 +9931,6 @@ fn keep[T, E](
 ) -> T does Http, Async, Clock, Random, E
 ```
 
-## `std/option`
-Functions of `Option`. `value.is_some()` finds them without an import.
-
-Traits give `Option` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-
-```ml
-/// Whether the value is `Some`.
-///
-/// Also known as `is_present`, `has_value`.
-fn is_some[T](option: local Option[T]) -> Bool
-
-/// Whether the value is `None`.
-///
-/// Also known as `is_empty`, `is_null`.
-fn is_none[T](option: local Option[T]) -> Bool
-
-/// Changes the value, if there is one.
-///
-/// ```ml
-/// assert(Some(2).map(fn(number) number + 1) == Some(3))
-/// ```
-fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E
-
-/// Uses `next` to make the next step from the value, if there is one.
-///
-/// ```ml
-/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
-/// ```
-///
-/// Also known as `flat_map`, `bind`, `chain`.
-fn and_then[A, B, E](
-  option: local Option[A],
-  next: fn(A) -> Option[B] does E,
-) -> Option[B] does E
-
-/// Keeps the value only if `condition` is true.
-fn filter[A, E](option: local Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E
-
-/// This option, or `other` if this one is `None`.
-fn or[A](option: local Option[A], other: Option[A]) -> Option[A]
-
-/// The value, or `default` if there is none.
-///
-/// ```ml
-/// assert(["a"].get(4).unwrap_or("none") == "none")
-/// ```
-///
-/// Also known as `get_or`, `with_default`, `value_or`.
-fn unwrap_or[A](option: local Option[A], default: A) -> A
-
-/// The value, or what `make` gives if there is none.
-///
-/// Also known as `get_or_else`.
-fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A does E
-
-/// The value as `Ok`, or `error` as `Err` if there is none.
-///
-/// Also known as `to_result`.
-fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
-
-/// An array with the value if there is one, and no elements otherwise.
-fn to_array[A](option: local Option[A]) -> Array[A]
-
-/// The value, or stops the program with `message` if there is none.
-///
-/// Only for a value that can be missing because of a bug. For a value that input can make missing,
-/// `unwrap_or` gives a default, and `ok_or` gives an error.
-///
-/// Also known as `unwrap`, `get`.
-fn expect[A](option: local Option[A], message: local String) -> A
-
-/// This option, or what `make` gives if this one is `None`.
-fn or_else[A, E](option: local Option[A], make: fn() -> Option[A] does E) -> Option[A] does E
-
-/// The value as `Ok`, or `make()` as `Err` if there is none.
-fn ok_or_else[A, E, X](option: local Option[A], make: fn() -> E does X) -> Result[A, E] does X
-
-/// Removes one layer of `Option`: the inner option if this one is `Some`, and `None` if it is
-/// `None`.
-fn flatten[T](option: local Option[Option[T]]) -> Option[T]
-
-/// A pair of both values if both are `Some`, and `None` otherwise.
-fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
-```
-
 ## `std/packed`
 Files that are read when a program is built, and that the program then carries inside itself.
 Their paths start at the folder of the modules of the package, `src`, and are literals.
@@ -10302,7 +10566,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, Encode, Decode, Shaped, ToHtml, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, Encode, Decode, Shaped, Arbitrary, ToParts, ToHtml
 
 /// A message without anything in it.
 pub type Empty = {
@@ -11331,96 +11595,6 @@ fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8]
 fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
-## `std/regex`
-Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
-part that means the same there works; another pattern says that only the native target has it.
-
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`, `ToRegex`.
-- `Part`, an opaque type. What stands in a `${}` of `regex"..."`. Traits: `Eq`, `Debug`.
-
-```ml
-/// Why a pattern is not a regular expression.
-pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// A part of text that a pattern matched, with its position counted in characters as `String.take`
-/// and `String.skip` count them.
-pub type Match = { start: usize, end: usize, text: String } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// One capture group of a match, with its name if it has one, and no match if the group did not
-/// take part.
-pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The whole match and its capture groups.
-pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What can stand in a `${}` of `regex"..."`.
-pub trait ToRegex {
-  /// What `self` is in a pattern.
-  fn to_regex(self) -> Part
-}
-```
-
-```ml
-/// The pattern in `text`, or a failure that says what is wrong with it.
-///
-/// Also known as `new`.
-fn compile(text: String) -> Pattern does Fail[RegexError]
-
-/// Makes the value of a `${}`. Every `regex"..."` calls it.
-fn embed[T: ToRegex](value: T) -> Part
-
-/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
-/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
-/// is in it, and a pattern in `${}` stays a pattern. A pattern that is wrong stops the program.
-///
-/// ```ml
-/// import std/regex
-///
-/// assert(regex"^[0-9]+$".is_match("42"))
-///
-/// let name = "a.b"
-/// let number = regex"[0-9]+"
-/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
-/// ```
-fn regex(fragments: Array[String], values: Array[Part]) -> Pattern
-
-/// The text of a pattern, for messages and tests.
-fn text(pattern: local Pattern) -> String
-
-/// The first match of a pattern in text, or `None`.
-fn find(pattern: local Pattern, text: String) -> Option[Match]
-
-/// Every match of a pattern in text, from the left, without overlaps.
-///
-/// Also known as `match_all`, `scan`.
-fn find_all(pattern: local Pattern, text: String) -> Array[Match]
-
-/// Whether a pattern matches a part of text.
-///
-/// Also known as `matches`, `test`, `match`.
-fn is_match(pattern: local Pattern, text: String) -> Bool
-
-/// The first match of a pattern in text and its capture groups, or `None`.
-///
-/// Also known as `groups`, `exec`.
-fn captures(pattern: local Pattern, text: String) -> Option[Captures]
-
-/// The capture group with the name `name`, or `None` if there is none or it did not take part.
-fn named(captures: local Captures, name: local String) -> Option[Match]
-
-/// Replaces each match of a pattern by the text that `change` gives for it.
-///
-/// Also known as `replace_all`, `gsub`, `sub`.
-fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String
-
-/// The pieces of text around the matches of a pattern, from the left.
-fn split(pattern: local Pattern, text: String) -> Array[String]
-```
-
 ## `std/remote`
 Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
 
@@ -11993,118 +12167,6 @@ fn rate[T, E](
 ) -> Result[T, Busy] does (Async, Clock, Shared, E)
 ```
 
-## `std/result`
-Functions of `Result`. `value.is_ok()` finds them without an import.
-
-Traits give `Result` more functions, which need no import either:
-- `Debug`: `debug_parts`
-
-```ml
-/// Whether the value is `Ok`.
-///
-/// Also known as `is_success`.
-fn is_ok[T, E](result: local Result[T, E]) -> Bool
-
-/// Whether the value is `Err`.
-///
-/// Also known as `is_error`, `is_failure`.
-fn is_err[T, E](result: local Result[T, E]) -> Bool
-
-/// Changes the value if it is `Ok`.
-///
-/// ```ml
-/// let price: Result[i32, String] = Ok(3)
-/// assert(price.map(fn(number) number * 2) == Ok(6))
-/// ```
-fn map[T, U, E, X](
-  result: local Result[T, E],
-  change: fn(T) -> U does X,
-) -> Result[U, E] does X
-
-/// Changes the error if it is `Err`.
-///
-/// Also known as `map_error`.
-fn map_err[T, E, F, X](
-  result: local Result[T, E],
-  change: fn(E) -> F does X,
-) -> Result[T, F] does X
-
-/// Uses `next` to make the next step from the value if it is `Ok`.
-///
-/// Also known as `flat_map`, `bind`, `chain`.
-fn and_then[T, U, E, X](
-  result: local Result[T, E],
-  next: fn(T) -> Result[U, E] does X,
-) -> Result[U, E] does X
-
-/// The value, or `default` if it is `Err`.
-///
-/// Also known as `get_or`, `with_default`, `value_or`.
-fn unwrap_or[T, E](result: local Result[T, E], default: T) -> T
-
-/// The value, or what `make` gives for the error if it is `Err`.
-///
-/// Also known as `get_or_else`.
-fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) -> T does X
-
-/// The value as `Some` if it is `Ok`, and `None` otherwise.
-///
-/// ```ml
-/// assert(i32.parse("12").ok() == Some(12))
-/// assert(i32.parse("x").ok() == None)
-/// ```
-///
-/// Also known as `to_option`.
-fn ok[T, E](result: local Result[T, E]) -> Option[T]
-
-/// The error as `Some` if it is `Err`, and `None` otherwise.
-///
-/// Also known as `error`.
-fn err[T, E](result: local Result[T, E]) -> Option[E]
-
-/// The value, or `error` in place of the error that is there. For an error that is made from the old
-/// one, or that is costly to make, there is `map_err`.
-///
-/// ```ml
-/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
-/// ```
-///
-/// Also known as `or_error`, `with_error`.
-fn ok_or[T, E, F](result: local Result[T, E], error: F) -> Result[T, F]
-
-/// The value, or stops the program with `message` and the error if it is `Err`. A `Secret` in the error
-/// is shown as `***`.
-///
-/// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
-/// gives a default, and `?` passes the failure on.
-///
-/// Also known as `unwrap`, `get`.
-fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T
-
-/// This result, or `other` if this one is `Err`.
-fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E]
-
-/// Uses `next` for the error if this is `Err`. The result that `next` gives may have another
-/// error type.
-fn or_else[T, E, F, X](
-  result: local Result[T, E],
-  next: fn(E) -> Result[T, F] does X,
-) -> Result[T, F] does X
-```
-
-## `std/secret`
-A value that must not be seen by accident, such as a password or a key.
-
-- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`, `Shaped`.
-
-```ml
-/// Hides a value.
-fn new[T](value: T) -> Secret[T]
-
-/// The value of a secret, for the one place that needs it.
-fn reveal[T](secret: Secret[T]) -> T
-```
-
 ## `std/session`
 Who is signed in: a session for each browser, in a cookie that nobody can read or change, or in a
 store of the program.
@@ -12270,102 +12332,6 @@ fn stored[T: Encode + Decode, E](
 fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T does E
 ```
 
-## `std/set`
-Sets, which keep values without repeats.
-
-A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
-visited in order.
-
-Traits give `Set` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-
-```ml
-/// An empty set.
-///
-/// Also known as `empty`.
-fn new[T]() -> Set[T]
-
-/// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
-/// element stays.
-///
-/// Also known as `from_list`, `of`.
-fn from_array[T: Ord](items: local Array[T]) -> Set[T]
-
-/// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
-/// the set, that earlier element stays.
-///
-/// Also known as `add`, `push`, `put`.
-fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
-
-/// Whether the set has `item`.
-///
-/// Also known as `has`, `includes`.
-fn contains[T: Ord](set: local Set[T], item: local T) -> Bool
-
-/// A set without `item`, if it had it.
-///
-/// Also known as `delete`, `discard`, `erase`.
-fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
-
-/// How many elements the set has.
-///
-/// Also known as `length`, `size`, `count`.
-fn len[T](set: local Set[T]) -> usize
-
-/// Whether the set has no elements.
-fn is_empty[T](set: local Set[T]) -> Bool
-
-/// The smallest element, if the set is not empty.
-fn first[T](set: local Set[T]) -> Option[T]
-
-/// The largest element, if the set is not empty.
-fn last[T](set: local Set[T]) -> Option[T]
-
-/// The elements that are in either set, or in both. If an element is equal by `Ord` to one in
-/// `other`, the element of this set stays.
-///
-/// Also known as `merge`.
-fn union[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
-
-/// The elements that are in both sets. If an element is equal by `Ord` to one in `other`, the
-/// element of this set stays.
-///
-/// Also known as `intersect`.
-fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
-
-/// The elements of the set that `other` does not have.
-///
-/// Also known as `minus`, `subtract`, `except`.
-fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
-
-/// Whether every element of the set is also in `other`.
-///
-/// Also known as `is_subset_of`.
-fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
-
-/// Whether the two sets have no elements in common.
-fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
-
-/// What `change` gives for each element, in order. It is an array, so that equal results are all there,
-/// as in the sum of `items.map(fn(item) item.price)`. `Set.from_array` makes a set of them.
-fn map[T, B, E](set: local Set[T], change: fn(T) -> B does E) -> Array[B] does E
-
-/// Keeps the elements for which `condition` is true, in order.
-fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
-
-/// Combines all elements into one value, in order. It begins with `start`, and adds one element
-/// at a time.
-fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> R does E
-
-/// The elements of the set, in order.
-///
-/// Also known as `values`, `to_list`.
-fn to_array[T](set: local Set[T]) -> Array[T]
-```
-
 ## `std/settings`
 Filling a record with the settings of a program, from default values, files, environment
 variables, and the command line. A later source replaces what an earlier one says:
@@ -12373,7 +12339,7 @@ variables, and the command line. A later source replaces what an earlier one say
 ```ml
 import std/env with Env
 import std/files with Files
-import std/secret with Secret
+import std/core/secret with Secret
 import std/settings with SettingsError
 
 type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
@@ -12520,239 +12486,6 @@ fn connect_with[T, E](
 fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 ```
 
-## `std/string`
-Functions for text. `text.byte_len()` finds them without an import.
-
-Traits give `String` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-
-```ml
-/// How many bytes the text needs in UTF-8. That is not the number of its characters.
-///
-/// ```ml
-/// assert("déjà".byte_len() == 6)
-/// assert("déjà".char_count() == 4)
-/// ```
-///
-/// Also known as `len`, `length`, `size`, `byte_length`, `byte_count`.
-fn byte_len(text: local String) -> usize
-
-/// The characters of the text, each as a Unicode scalar value.
-///
-/// ```ml
-/// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
-/// ```
-///
-/// Also known as `characters`.
-fn chars(text: local String) -> Array[Char]
-
-/// A text made of the characters, in order.
-fn from_chars(characters: local Array[Char]) -> String
-
-/// The bytes of the text in UTF-8.
-///
-/// Also known as `bytes`, `as_bytes`.
-fn to_bytes(text: local String) -> Array[u8]
-
-/// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
-///
-/// Also known as `from_utf8`.
-fn from_bytes(bytes: local Array[u8]) -> Option[String]
-
-/// The text of a part of a longer row of bytes, and the bytes at its end that only begin a character.
-/// They go before the next part. `None` if the part is not UTF-8.
-///
-/// Also known as `from_utf8_lossy`, `decode`.
-fn from_part(bytes: local Array[u8]) -> Option[(String, Array[u8])]
-
-/// Whether the text has no characters.
-fn is_empty(text: local String) -> Bool
-
-/// Whether `part` appears in the text.
-///
-/// Also known as `includes`, `has`.
-fn contains(text: local String, part: local String) -> Bool
-
-/// Whether the text begins with `start`.
-///
-/// Also known as `has_prefix`.
-fn starts_with(text: local String, start: local String) -> Bool
-
-/// Whether the text ends with `end`.
-///
-/// Also known as `has_suffix`.
-fn ends_with(text: local String, end: local String) -> Bool
-
-/// The pieces of the text between the separators, from the left. Panics if the separator is empty;
-/// `checked_split` gives `None` instead.
-///
-/// ```ml
-/// assert("a, b,c".split(",") == ["a", " b", "c"])
-/// ```
-fn split(text: local String, separator: local String) -> Array[String]
-
-/// The two pieces around the first separator, or `None` if there is no separator. Panics if the
-/// separator is empty; `checked_split_once` gives `None` instead.
-///
-/// ```ml
-/// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
-/// assert("name".split_once("=") == None)
-/// ```
-///
-/// Also known as `cut`, `partition`.
-fn split_once(text: local String, separator: local String) -> Option[(String, String)]
-
-/// `split`, or `None` if the separator is empty.
-fn checked_split(text: local String, separator: local String) -> Option[Array[String]]
-
-/// `split_once`, which is also `None` if the separator is empty.
-fn checked_split_once(text: local String, separator: local String) -> Option[(String, String)]
-
-/// The lines of the text. Each line ends with `\n` or `\r\n`.
-///
-/// ```ml
-/// assert("one\ntwo\n".lines() == ["one", "two"])
-/// ```
-///
-/// Also known as `split_lines`, `splitlines`.
-fn lines(text: local String) -> Array[String]
-
-/// The words of the text: what is between spaces, tabs, and line ends, however many there are.
-///
-/// ```ml
-/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
-/// ```
-///
-/// Also known as `split_whitespace`, `fields`, `tokenize`.
-fn words(text: local String) -> Array[String]
-
-/// The text without spaces, tabs, and line ends at both ends.
-///
-/// ```ml
-/// assert("  tea \n".trim() == "tea")
-/// ```
-///
-/// Also known as `strip`.
-fn trim(text: local String) -> String
-
-/// The text without spaces, tabs, and line ends at the start.
-///
-/// Also known as `trim_left`, `lstrip`.
-fn trim_start(text: local String) -> String
-
-/// The text without spaces, tabs, and line ends at the end.
-///
-/// Also known as `trim_right`, `rstrip`.
-fn trim_end(text: local String) -> String
-
-/// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
-/// result is too long (`[TYP-62]`); `checked_replace` gives `None` instead.
-///
-/// ```ml
-/// assert("1.000.000".replace(".", " ") == "1 000 000")
-/// ```
-///
-/// Also known as `replace_all`, `gsub`.
-fn replace(text: local String, part: local String, new: local String) -> String
-
-/// `replace`, or `None` if `part` is empty or the text cannot be that long.
-fn checked_replace(
-  text: local String,
-  part: local String,
-  new: local String,
-) -> Option[String]
-
-/// The parts with `separator` between them.
-///
-/// ```ml
-/// assert(["bread", "tea"].join(", ") == "bread, tea")
-/// ```
-fn join(separator: local String, parts: local Array[String]) -> String
-
-/// The text repeated `count` times. Panics if the result is too long (`[TYP-62]`); `checked_repeat`
-/// gives `None` instead.
-fn repeat(text: local String, count: usize) -> String
-
-/// The text with its characters in the opposite order.
-fn reverse(text: local String) -> String
-
-/// The text in capital letters, by the rules of Unicode that do not depend on a language.
-///
-/// Also known as `to_uppercase`, `to_upper_case`, `uppercase`, `upper`, `upcase`.
-fn to_upper(text: local String) -> String
-
-/// The text in small letters, by the rules of Unicode that do not depend on a language.
-///
-/// Also known as `to_lowercase`, `to_lower_case`, `lowercase`, `lower`, `downcase`.
-fn to_lower(text: local String) -> String
-
-/// The text without `start` at the beginning, or `None` if it does not begin with `start`.
-///
-/// ```ml
-/// assert("v1.2".strip_prefix("v") == Some("1.2"))
-/// assert("1.2".strip_prefix("v") == None)
-/// ```
-///
-/// Also known as `remove_prefix`, `trim_prefix`.
-fn strip_prefix(text: local String, start: local String) -> Option[String]
-
-/// The text without `end` at the end, or `None` if it does not end with `end`.
-///
-/// Also known as `remove_suffix`, `trim_suffix`.
-fn strip_suffix(text: local String, end: local String) -> Option[String]
-
-/// The number of characters in the text.
-///
-/// Also known as `len`, `length`, `size`, `count`.
-fn char_count(text: local String) -> usize
-
-/// The first `count` characters, or the whole text if it has fewer.
-///
-/// ```ml
-/// assert("Asterion".take(3) == "Ast")
-/// ```
-///
-/// Also known as `left`, `truncate`.
-fn take(text: local String, count: usize) -> String
-
-/// The text without its first `count` characters, or empty text if it has fewer.
-///
-/// Also known as `drop`.
-fn skip(text: local String, count: usize) -> String
-
-/// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
-/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
-/// instead.
-///
-/// ```ml
-/// assert("7".pad_start(3, '0') == "007")
-/// ```
-///
-/// Also known as `pad_left`, `rjust`.
-fn pad_start(text: local String, count: usize, fill: Char) -> String
-
-/// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
-/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
-/// instead.
-///
-/// ```ml
-/// assert("tea".pad_end(6, '.') == "tea...")
-/// ```
-///
-/// Also known as `pad_right`, `ljust`.
-fn pad_end(text: local String, count: usize, fill: Char) -> String
-
-/// `repeat`, or `None` if the text cannot be that long.
-fn checked_repeat(text: local String, count: usize) -> Option[String]
-
-/// `pad_start`, or `None` if the text cannot be that long.
-fn checked_pad_start(text: local String, count: usize, fill: Char) -> Option[String]
-
-/// `pad_end`, or `None` if the text cannot be that long.
-fn checked_pad_end(text: local String, count: usize, fill: Char) -> Option[String]
-```
-
 ## `std/testing`
 What only tests can do.
 
@@ -12763,6 +12496,197 @@ What only tests can do.
 ///
 /// Also known as `assert_throws`, `expect_panic`, `should_panic`.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/text/html`
+HTML that a service writes itself. No value can change what stands around it: `<` in a value is shown
+as `<`, and begins nothing.
+
+```ml
+import std/text/html
+
+let guests = ["Ada", "<script>"]
+let rows = guests.map(fn(name) html"<li>${name}</li>")
+let page = html"<ul class=\"guests\">${rows}</ul>"
+assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
+```
+
+A page that does something in the browser is made with `std/page`.
+
+- `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
+- `HtmlPart`, an opaque type. What stands in a `${}` of `html"..."`.
+
+```ml
+/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
+/// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
+pub trait ToHtml {
+  /// What `self` is in HTML.
+  fn to_html(self) -> HtmlPart
+}
+```
+
+```ml
+/// Pieces one after the other. An array of them can also stand in a `${}`.
+///
+/// ```ml
+/// import std/text/html with Html
+///
+/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
+/// ```
+///
+/// Also known as `concat`.
+fn join(pieces: Array[Html]) -> Html
+
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+fn trusted(text: String) -> Html
+
+/// Makes a part of what stands in a `${}` of `html"..."`.
+fn embed[T: ToHtml](value: T) -> HtmlPart
+
+/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
+/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
+/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
+/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
+/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
+///
+/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
+/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+///
+/// A template ends where text can go on, so that it can stand in another one.
+fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
+```
+
+## `std/text/regex`
+Regular expressions: patterns for parts of a text.
+
+```ml
+import std/text/regex
+
+let log = "2026-12-24 start, 2027-01-31 stop"
+let date = regex"(?<year>\d{4})-(?<month>\d\d)-\d\d"
+assert(date.find(log).map(fn(found) found.text()) == Some("2026-12-24"))
+assert(date.find_all(log).filter_map(fn(found) found.named("year")) == ["2026", "2027"])
+assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 01 stop")
+```
+
+The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
+text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
+again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with
+the square of it. In a browser only the simple part works that means the same there; another pattern
+stops the program when it is made, and says that only the native target has it.
+
+- `Regex`, an opaque type. A pattern. `regex"..."` makes one, and `Regex.parse` makes one of a text that is not in the code. Also known as `Pattern`, `RegExp`, `Re`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `RegexPart`, an opaque type. What stands in a `${}` of `regex"..."`.
+- `Match`, an opaque type. A part of a text that a pattern fits, with its groups. A group is a part of the pattern between `(` and `)`, and has a name if it begins with `?<name>`. Traits: `Eq`, `Debug`.
+
+```ml
+/// Why a text is not a pattern.
+pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types whose values can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What the value is in a pattern.
+  fn to_regex(self) -> RegexPart
+}
+```
+
+```ml
+/// The pattern that a text is, or what is wrong with it.
+///
+/// ```ml
+/// import std/text/regex with Regex
+///
+/// assert(Regex.parse("(").is_err())
+/// ```
+///
+/// Also known as `compile`, `new`.
+fn parse(pattern: String) -> Regex does Fail[RegexError]
+
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+fn embed[T: ToRegex](value: T) -> RegexPart
+
+/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. The compiler checks a pattern without `${}`;
+/// another one that is wrong stops the program.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
+/// assert(!regex"^${name}:${number}$".is_match("axb:42"))
+/// ```
+fn regex(fragments: Array[String], values: Array[RegexPart]) -> Regex
+
+/// The part of the text.
+fn text(found: local Match) -> String
+
+/// How many characters come before the match, as `String.take` counts them.
+fn start(found: local Match) -> usize
+
+/// How many characters come before the end of the match.
+fn end(found: local Match) -> usize
+
+/// What the group with a number stands for, counted from 1 by the `(` in the pattern; 0 is the whole
+/// match. `None` if it stands for nothing, as `(b)` in `a|(b)` for the text `a`, or if there is no such
+/// group.
+///
+/// Also known as `capture`, `captures`.
+fn group(found: local Match, number: usize) -> Option[String]
+
+/// What the group with a name stands for. `None` if it stands for nothing, or if there is no such group.
+fn named(found: local Match, name: local String) -> Option[String]
+
+/// Whether some part of the text fits. A pattern between `^` and `$` has to fit all of it.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"^[0-9]+$".is_match("42"))
+/// ```
+///
+/// Also known as `matches`, `test`, `match`.
+fn is_match(pattern: local Regex, text: local String) -> Bool
+
+/// The first match, or `None`.
+///
+/// Also known as `search`, `exec`, `captures`, `match`.
+fn find(pattern: local Regex, text: local String) -> Option[Match]
+
+/// All matches from the left. They never overlap.
+///
+/// Also known as `match_all`, `scan`, `captures_iter`, `findall`, `finditer`.
+fn find_all(pattern: local Regex, text: local String) -> Array[Match]
+
+/// The text with what `change` gives in place of each match.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"(\w+) (\w+)".replace("Ada Lovelace", fn(name) {
+///   "${name.group(2).unwrap_or("")}, ${name.group(1).unwrap_or("")}"
+/// }) == "Lovelace, Ada")
+/// ```
+///
+/// Also known as `replace_all`, `gsub`, `sub`.
+fn replace[E](
+  pattern: local Regex,
+  text: local String,
+  change: fn(Match) -> String does E,
+) -> String does E
+
+/// The pieces of the text between the matches, also empty ones.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"[,;] *".split("a, b;c") == ["a", "b", "c"])
+/// ```
+fn split(pattern: local Regex, text: local String) -> Array[String]
 ```
 
 ## `std/time`
@@ -13318,10 +13242,10 @@ fn all() -> Array[Zone]
 
 ### More
 
-- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
-- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`, `ToRegex`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToParts`, `ToHtml`.
+- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToParts`, `ToHtml`.
 - `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
 - `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`.
 

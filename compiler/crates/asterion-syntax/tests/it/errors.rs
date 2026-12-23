@@ -638,6 +638,9 @@ fn a_format_in_a_text_names_the_functions_for_it() {
         let found = errors(Entry::Fragment, code);
         assert_eq!(found.lines().count(), 1, "{code}\n{found}");
         assert!(found.contains("${value.to_fixed(2)}"), "{code}\n{found}");
-        assert!(found.contains(".pad_start(8, ' ')"), "{code}\n{found}");
+        assert!(
+            found.contains(".pad_start(8, fill: ' ')"),
+            "{code}\n{found}"
+        );
     }
 }

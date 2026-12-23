@@ -272,7 +272,7 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
     let mut waiters: Map[String, Array[(i64, Channel[Unit])]] = Map.new()
     let mut owned: Map[i64, String] = Map.new()
     let mut next_ticket: i64 = 1
-    let mut rates: Map[String, List[Duration]] = Map.new()
+    let mut rates: Map[String, Array[Duration]] = Map.new()
 
     handle body() {
       Shared.breaker_ask(key, at, failures, open_for) => {
@@ -488,19 +488,14 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
       Shared.rate_ask(key, limit, span, at) => {
         if at > now { now = at }
 
-        let prior = match rates.get(key) {
-          Some(times) => times
-          None => []
-        }
-
-        // The newest comes first, so the last one is that whose place is free next.
-        let recent = prior.filter(fn(time) plus_or_far(time, span) > now)
+        // The newest comes last, so the first one is that whose place is free next.
+        let recent = rates.get_or(key, []).filter(fn(time) plus_or_far(time, span) > now)
 
         if recent.len() < limit {
-          rates = rates.insert(key, [now, ..recent])
+          rates = rates.insert(key, recent.push(now))
           resume(Take)
         } else {
-          let oldest = recent.last().unwrap_or(now)
+          let oldest = recent.first().unwrap_or(now)
           let next = plus_or_far(oldest, span)
           rates = rates.insert(key, recent)
           resume(Next(next))

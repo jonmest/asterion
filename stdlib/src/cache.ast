@@ -117,7 +117,7 @@ pub fn in_memory[V, T, E](
 fn evict[V](entries: Map[String, Entry[V]], most: usize, now: Duration) -> Map[String, Entry[V]] {
   if entries.len() <= most { return entries }
 
-  let mut found = entries.filter(fn(_, entry) now < entry.expires)
+  let mut found = entries.filter(fn((_, entry)) now < entry.expires)
   while found.len() > most {
     let mut victim: Option[String] = None
     let mut victim_entry: Option[Entry[V]] = None

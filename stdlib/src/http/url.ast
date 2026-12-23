@@ -147,7 +147,7 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
     port,
     path: steps(path),
     query,
-    fragment,
+    fragment: fragment,
   }
 }
 

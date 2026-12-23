@@ -6,6 +6,7 @@
 /// and the problems of the way between the two programs.
 
 import std/async with Async
+import std/core/list with List
 import std/core/stream with Stream
 import std/encoding with Decode, DecodeError, Encode, Value
 import std/encoding/json
@@ -117,7 +118,7 @@ impl Display for CallProblem {
         "the caller has version ${caller} of the API and the service ${service}"
       Denied(reason) => "the service refused the call: ${reason}"
       Invalid { at, reason } if at.is_empty() => "the service refused a value: ${reason}"
-      Invalid { at, reason } => "the service refused the value at ${".".join(at)}: ${reason}"
+      Invalid { at, reason } => "the service refused the value at ${at.join(".")}: ${reason}"
       Refused { status, message } if message == answered(status) => message
       Refused { status, message } => "${answered(status)}: ${message}"
       Unreadable(reason) => "the answer cannot be read: ${reason}"

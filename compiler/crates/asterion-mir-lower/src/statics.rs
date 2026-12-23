@@ -1,8 +1,8 @@
 //! Objects and functions that the program needs once: functions as values, and the handlers of the
 //! system.
 
-use asterion_abi::{Kind, Returns, RuntimeFunction};
-use asterion_core::{Body, OperationType, Ty};
+use asterion_abi::{Kind, Order, Returns, RuntimeFunction};
+use asterion_core::{Body, Float, Implementation, Integer, Member, OperationType, Ty};
 use asterion_span::ItemId;
 
 use crate::built_in;
@@ -68,6 +68,7 @@ impl<'core> Context<'core> {
         let mut all = vec![itself, handlers];
         all.extend(parameters);
         self.adapters.insert(Adapter { target, hidden }, id);
+        self.note_order(target, id);
         self.define(
             id,
             Function {
@@ -83,11 +84,41 @@ impl<'core> Context<'core> {
 
     /// A static closure for a function that captures nothing.
     pub(crate) fn static_closure(&mut self, function: FunctionId) -> Lowered<StaticId> {
+        let order = self.orders.get(&function).copied();
         self.add_static(Static::Object {
             kind: Kind::Closure,
-            tag: 0,
+            tag: order.unwrap_or(Order::Called).tag(),
             fields: vec![StaticField::Code(function)],
         })
+    }
+
+    /// Notes how the adapter of a function compares, if the function is `compare` of `Ord` for a type
+    /// that the runtime library compares itself (decision 0079).
+    fn note_order(&mut self, target: ItemId, adapter: FunctionId) {
+        let compares = |member: &Member| member.used.function == target;
+        let mut implementations = self.core.implementations.iter();
+        let found = implementations.find(|found| found.functions.iter().any(compares));
+        if let Some(found) = found
+            && let Some(member) = found.functions.iter().find(|member| compares(member))
+        {
+            self.note_order_of(found, member, adapter);
+        }
+    }
+
+    /// The same for the adapter of a function of an implementation.
+    pub(crate) fn note_order_of(
+        &mut self,
+        implementation: &Implementation,
+        member: &Member,
+        adapter: FunctionId,
+    ) {
+        let is_of_ord = Some(implementation.of) == self.core.known.ord;
+        if is_of_ord
+            && member.name == "compare"
+            && let Some(order) = order_of(&implementation.target)
+        {
+            self.orders.insert(adapter, order);
+        }
     }
 
     /// The text that finds the handler of an effect.
@@ -324,5 +355,29 @@ pub(crate) fn has_parameter(ty: &Ty) -> bool {
         Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
             false
         }
+    }
+}
+
+/// How the runtime library compares the words of two values of a type, if it does.
+fn order_of(ty: &Ty) -> Option<Order> {
+    match ty {
+        Ty::Integer(Integer::I8 | Integer::I16 | Integer::I32 | Integer::I64) => {
+            Some(Order::Signed)
+        }
+        Ty::Integer(_) | Ty::Char | Ty::Bool => Some(Order::Unsigned),
+        Ty::Float(Float::F64) => Some(Order::Double),
+        Ty::String => Some(Order::Text),
+        // The words of `f32` are not in its order.
+        Ty::Float(Float::F32)
+        | Ty::Unit
+        | Ty::Never
+        | Ty::Parameter(_)
+        | Ty::Associated(_)
+        | Ty::Named { .. }
+        | Ty::Array(_)
+        | Ty::Tuple(_)
+        | Ty::Function { .. }
+        | Ty::Row(_)
+        | Ty::Effect { .. } => None,
     }
 }

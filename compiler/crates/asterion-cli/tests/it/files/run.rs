@@ -323,8 +323,8 @@ fn splitting_text_once_at_an_empty_separator_panics() {
 #[test]
 fn a_text_that_is_too_long_panics() {
     for program in [
-        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, 'x') }\n",
-        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, fill: 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, fill: 'x') }\n",
         "fn main() -> Unit { let _ = \"ab\".repeat(1125899906842624) }\n",
         // A size that no machine has.
         "fn main() -> Unit { let _ = \"a\".repeat(9007199254740991) }\n",
@@ -465,6 +465,7 @@ fn main() -> Unit {}
 /// Changes the array `items` 200,000 times in a loop with `CHANGE`, and prints how many
 /// milliseconds that took. Copying the array for each change would take minutes.
 const ARRAY_LOOP: &str = "import std/time with Clock
+import std/core/list with List
 import std/console with Console
 
 fn main() -> Unit does Clock, Console {
@@ -530,6 +531,7 @@ fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
 /// milliseconds that took. Copying the array for each one would take minutes.
 const RECORD_LOOP: &str = "import std/time with Clock
+import std/core/list with List
 import std/console with Console
 
 type State = { items: Array[usize], count: usize }

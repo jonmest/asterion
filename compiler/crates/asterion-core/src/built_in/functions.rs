@@ -1,5 +1,6 @@
 //! The functions that every target has itself.
 
+use crate::built_in::collections::CollectionOperation;
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
 use crate::built_in::grpc::GrpcOperation;
@@ -35,7 +36,7 @@ pub enum BuiltIn {
     Reached,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
-    /// A function of `std/regex` (PRG-51).
+    /// A function of `std/text/regex` (PRG-51).
     Regex(RegexOperation),
     /// A database of `SQLite` in memory (PRG-70).
     Sqlite(SqliteOperation),
@@ -117,6 +118,8 @@ pub enum BuiltIn {
     /// A copy of an array ordered by a pure function that gives an `Ordering`. Equal elements
     /// keep their order (TYP-60).
     ArraySortBy,
+    /// A change of an array, a map, or a text, or what a map has at a place.
+    Collection(CollectionOperation),
     /// The array itself, which someone else can reach from now on. An array that only one
     /// variable could reach before is no longer changed in place (EXP-07).
     ArrayShare,
@@ -189,8 +192,8 @@ impl BuiltIn {
         let of_types = Integer::ALL.into_iter();
         let of_types = of_types.flat_map(|ty| [Self::Fits(ty), Self::Read(Number::Integer(ty))]);
         let conversions = Number::ALL.into_iter().flat_map(Self::conversions);
-        let wrapping = Integer::ALL.into_iter().flat_map(Self::wrapping);
-        let bits = Integer::ALL.into_iter().flat_map(Self::bits);
+        let whole = Integer::ALL.into_iter();
+        let whole = whole.flat_map(|ty| Self::wrapping(ty).chain(Self::bits(ty)));
         let floats = [Float::F32, Float::F64].into_iter().flat_map(Self::floats);
         let mut all = [
             Self::Quote,
@@ -228,6 +231,11 @@ impl BuiltIn {
         .into_iter()
         .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
+        .chain(
+            CollectionOperation::IN_LIBRARY
+                .into_iter()
+                .map(Self::Collection),
+        )
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
         .chain(SqliteOperation::ALL.into_iter().map(Self::Sqlite))
@@ -237,8 +245,7 @@ impl BuiltIn {
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
-        .chain(wrapping)
-        .chain(bits)
+        .chain(whole)
         .chain(floats)
         .chain(NumberOperation::all().map(Self::OfNumber));
         all.find(|function| function.name() == name)
@@ -293,6 +300,7 @@ impl BuiltIn {
             Self::ArrayWithHeld => "array_with_held".to_owned(),
             Self::ArrayConcatHeld => "array_concat_held".to_owned(),
             Self::ArrayRelease => "array_release".to_owned(),
+            Self::Collection(operation) => operation.name().to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
             Self::HttpCallHandler => "http_call_handler".to_owned(),
             Self::CatchPanic => "catch_panic".to_owned(),

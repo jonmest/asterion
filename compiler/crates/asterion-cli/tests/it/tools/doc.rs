@@ -75,9 +75,9 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
         "{deleted}"
     );
     let dropped = doc(&folder, &["drop"]).output;
-    assert!(dropped.contains("\nlist.skip") && dropped.contains("\nstring.skip"));
+    assert!(dropped.starts_with("array.skip") && dropped.contains("\nstring.skip"));
     let several = doc(&folder, &["map"]).output;
-    assert!(several.contains("\nlist.map") && several.contains("\noption.map"));
+    assert!(several.starts_with("Iter.map") && several.contains("\nOption.map"));
 }
 
 // [CMD-06], [TYP-73], [TYP-83]

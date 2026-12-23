@@ -2,6 +2,8 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/templates.txt\"))"
 ---
+import std/core/list with List
+
 type Sql = | Number(i32) deriving (Eq)
 trait ToSql { fn to_sql(self) -> Sql }
 impl ToSql for i32 { fn to_sql(self) -> Sql { Number(self) } }
@@ -19,11 +21,11 @@ fn e() -> i32 { wrong"a" }
 fn f() -> String { numbers"${1}" }
 fn g() -> i32 { missing"a" }
 fn h() -> i32 { lists"a" }
-=> main:10 error[TYP-20] `"text"`: `String` does not implement `ToSql` (`embed` needs this for its type parameter `T`)
-=> main:11 error[TYP-15] `"text"`: this element should be `i32`, but is `String`
-=> main:12 error[EXP-29] `one`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
-=> main:13 error[EXP-08] `x`: this is `i32`, not a function
-=> main:14 error[EXP-29] `wrong`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
-=> main:15 error[TYP-15] `numbers"${1}"`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 15: the type of the result]
-=> main:16 error[MOD-24] `missing`: there is no name called `missing` here
-=> main:17 error[EXP-29] `lists`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
+=> main:12 error[TYP-20] `"text"`: `String` does not implement `ToSql` (`embed` needs this for its type parameter `T`)
+=> main:13 error[TYP-15] `"text"`: this element should be `i32`, but is `String`
+=> main:14 error[EXP-29] `one`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
+=> main:15 error[EXP-08] `x`: this is `i32`, not a function
+=> main:16 error[EXP-29] `wrong`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
+=> main:17 error[TYP-15] `numbers"${1}"`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 17: the type of the result]
+=> main:18 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:19 error[EXP-29] `lists`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`

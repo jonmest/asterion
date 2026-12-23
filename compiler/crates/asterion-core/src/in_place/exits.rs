@@ -8,7 +8,7 @@
 //! that cannot fail, and whose arguments do not change in between, may run after the other fields
 //! instead, which then cannot see the difference.
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Change;
 use crate::tree::{Body, Expr, ExprId};
@@ -145,6 +145,13 @@ fn cannot_fail(function: BuiltIn) -> bool {
         BuiltIn::ArrayPushOwned
             | BuiltIn::ArrayConcatOwned
             | BuiltIn::ArrayTakeOwned
+            | BuiltIn::Collection(
+                CollectionOperation::ArrayInsertOwned
+                    | CollectionOperation::TextAppendOwned
+                    | CollectionOperation::ArrayRemoveOwned
+                    | CollectionOperation::MapPutOwned
+                    | CollectionOperation::MapWithoutOwned
+            )
             | BuiltIn::ArrayPushHeld
             | BuiltIn::ArrayConcatHeld
     )
@@ -162,6 +169,13 @@ fn may_leave(expr: &Expr) -> bool {
                 | BuiltIn::ArrayPush
                 | BuiltIn::ArrayConcat
                 | BuiltIn::ArrayTake
+                | BuiltIn::Collection(
+                    CollectionOperation::ArrayInsert
+                        | CollectionOperation::TextAppend
+                        | CollectionOperation::ArrayRemove
+                        | CollectionOperation::MapPut
+                        | CollectionOperation::MapWithout
+                )
         ),
         Expr::Call { .. }
         | Expr::Apply { .. }

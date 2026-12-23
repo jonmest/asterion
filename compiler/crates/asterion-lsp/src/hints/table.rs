@@ -8,14 +8,10 @@ const OPTION_EXPECT: &str =
     "stops the program when the value is `None`; `unwrap_or` gives a value instead";
 const RESULT_EXPECT: &str =
     "stops the program when the value is `Err`; `?` passes the failure on instead";
-const SLICE: &str =
-    "stops the program when the range is not in the array; `checked_slice` gives `None` instead";
-const SPLIT: &str =
-    "stops the program when the separator is empty; `checked_split` gives `None` instead";
-const SPLIT_ONCE: &str =
-    "stops the program when the separator is empty; `checked_split_once` gives `None` instead";
-const REPLACE: &str =
-    "stops the program when the part is empty; `checked_replace` gives `None` instead";
+const SLICE: &str = "stops the program when the range is not in the array";
+const SPLIT: &str = "stops the program when the separator is empty";
+const SPLIT_ONCE: &str = "stops the program when the separator is empty";
+const REPLACE: &str = "stops the program when the part is empty";
 const CLAMP: &str = "stops the program when low is above high; `try_clamp` gives `None` instead";
 const BETWEEN: &str =
     "stops the program when low is above high; `checked_between` gives `None` instead";
@@ -24,7 +20,7 @@ const TEXT: &str =
 
 /// A function of the standard library that can stop the program, and its hint.
 pub(crate) struct Function {
-    /// Its module, such as `std/string`.
+    /// Its module, such as `std/core/string`.
     pub(crate) module: &'static str,
     /// Its name, with that of its trait before it if it has one, as in `Ord.clamp`.
     pub(crate) name: &'static str,
@@ -65,28 +61,10 @@ impl Function {
 pub(crate) const FUNCTIONS: &[Function] = &[
     Function::new(paths::OPTION, "expect", None, OPTION_EXPECT, None),
     Function::new(paths::RESULT, "expect", None, RESULT_EXPECT, None),
-    Function::new(paths::ARRAY, "slice", None, SLICE, Some("checked_slice")),
-    Function::new(
-        paths::STRING,
-        "split",
-        Some(1),
-        SPLIT,
-        Some("checked_split"),
-    ),
-    Function::new(
-        paths::STRING,
-        "split_once",
-        Some(1),
-        SPLIT_ONCE,
-        Some("checked_split_once"),
-    ),
-    Function::new(
-        paths::STRING,
-        "replace",
-        Some(1),
-        REPLACE,
-        Some("checked_replace"),
-    ),
+    Function::new(paths::ARRAY, "slice", None, SLICE, None),
+    Function::new(paths::STRING, "split", Some(1), SPLIT, None),
+    Function::new(paths::STRING, "split_once", Some(1), SPLIT_ONCE, None),
+    Function::new(paths::STRING, "replace", Some(1), REPLACE, None),
     Function::new(
         paths::RANDOM,
         "between",

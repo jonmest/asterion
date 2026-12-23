@@ -217,7 +217,10 @@ fn nothing(kind: String) -> Wire {
 /// The billionths of a second with three, six, or nine digits, or nothing for none.
 fn fraction(nanos: i32) -> String {
   if nanos == 0 { return "" }
-  let digits = "${nanos}".strip_prefix("-").unwrap_or("${nanos}").pad_start(9, '0')
+  let digits = "${nanos}"
+    .strip_prefix("-")
+    .unwrap_or("${nanos}")
+    .pad_start(9, fill: '0')
   let digits = digits.strip_suffix("000").unwrap_or(digits)
   ".${digits.strip_suffix("000").unwrap_or(digits)}"
 }
@@ -309,6 +312,6 @@ fn without_fraction(text: String) -> (String, i32) does Fail[ProtoError] {
     failed("expected at most nine digits after the point")
   }
 
-  let nanos = i32.parse(rest.take(count).pad_end(9, '0')).unwrap_or(0)
+  let nanos = i32.parse(rest.take(count).pad_end(9, fill: '0')).unwrap_or(0)
   ("${start}${rest.skip(count)}", nanos)
 }

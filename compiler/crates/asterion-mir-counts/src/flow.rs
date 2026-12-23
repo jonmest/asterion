@@ -39,6 +39,11 @@ fn changes_argument(function: RuntimeFunction) -> bool {
             | RuntimeFunction::ArrayConcatOwned
             | RuntimeFunction::ArrayWithOwned
             | RuntimeFunction::ArrayTakeOwned
+            | RuntimeFunction::ArrayInsertOwned
+            | RuntimeFunction::ArrayRemoveOwned
+            | RuntimeFunction::MapPutOwned
+            | RuntimeFunction::MapWithoutOwned
+            | RuntimeFunction::TextAppendOwned
             | RuntimeFunction::EmptyPlace
     )
 }

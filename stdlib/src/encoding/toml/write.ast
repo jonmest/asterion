@@ -225,7 +225,7 @@ fn escaped(text: String) -> String {
       '\r' => "\\r"
       '\t' => "\\t"
       _ if character.code() < 32 || character.code() == 127 => {
-        "\\u${character.code().to_base(16).pad_start(4, '0')}"
+        "\\u${character.code().to_base(16).pad_start(4, fill: '0')}"
       }
       _ => "${character}"
     })

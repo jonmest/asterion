@@ -206,7 +206,7 @@ fn step(round: i32) -> usize does Clock, Random {
   let key = crypto.new_key()
   let sealed = crypto.seal(key, "round ${round}".to_bytes(), bound: "a test")
   let points = [3.5, 1.5, 2.5].map(fn(x) Point { x, y: x * x })
-  let sorted = points.sort_by(fn(a, b) a.x.compare(b.x))
+  let sorted = points.sort_with(fn(a, b) a.x.compare(b.x))
   "${Clock.now()} ${sorted.len()} ${sorted[0].y}".byte_len() + sealed.len()
 }
 

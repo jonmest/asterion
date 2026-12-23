@@ -82,8 +82,8 @@ fn definition_leads_to_the_declaration_in_another_file() {
     );
     assert_eq!(place(2), (shapes, json!({ "line": 3, "character": 4 })));
     // `len` is in the standard library, in the file that the host wrote for it.
-    let library = json!(format!("file://{}/array.ast", memory::LIBRARY_FOLDER));
-    assert_eq!(place(3), (library, json!({ "line": 18, "character": 7 })));
+    let library = json!(format!("file://{}/core/array.ast", memory::LIBRARY_FOLDER));
+    assert_eq!(place(3), (library, json!({ "line": 51, "character": 7 })));
     // A variable.
     assert_eq!(
         place(4),
@@ -194,7 +194,7 @@ fn what_deriving_remote_writes_is_found_at_remote() {
     assert_eq!(names, [json!("Note"), json!("Notes"), json!("sent")]);
 }
 
-const OPTIONS: &str = "import std/list
+const OPTIONS: &str = "import std/core/list
 
 fn first(items: list.List[i32]) -> Option[i32] {
   list.first(items)
@@ -205,7 +205,7 @@ fn first(items: list.List[i32]) -> Option[i32] {
 #[test]
 fn definition_leads_into_the_files_of_the_standard_library() {
     let library = |name: &str| json!(format!("file://{}/{name}", memory::LIBRARY_FOLDER));
-    let in_library = format!("{}/list.ast", memory::LIBRARY_FOLDER);
+    let in_library = format!("{}/core/list.ast", memory::LIBRARY_FOLDER);
     let messages = [
         memory::initialize(&[]),
         memory::open("src/main.ast", OPTIONS),
@@ -230,21 +230,24 @@ fn definition_leads_into_the_files_of_the_standard_library() {
         let result = &memory::answer(&answers, id)["result"];
         (result["uri"].clone(), result["range"]["start"].clone())
     };
-    // `Option` is declared in the prelude.
+    // `Option` is declared in a part of the prelude.
     assert_eq!(
         place(1),
         (
-            library("prelude.ast"),
-            json!({ "line": 21, "character": 9 })
+            library("core/option.ast"),
+            json!({ "line": 13, "character": 14 })
         )
     );
     // A module leads to the start of its file.
     assert_eq!(
         place(2),
-        (library("list.ast"), json!({ "line": 0, "character": 0 }))
+        (
+            library("core/list.ast"),
+            json!({ "line": 0, "character": 0 })
+        )
     );
     let (uri, _) = place(3);
-    assert_eq!(uri, library("list.ast"));
+    assert_eq!(uri, library("core/list.ast"));
     let hover = memory::answer(&answers, 4)["result"]["contents"]["value"].clone();
     assert!(
         hover.as_str().unwrap().contains("pub fn first[T]"),

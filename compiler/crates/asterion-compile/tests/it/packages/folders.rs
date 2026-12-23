@@ -165,12 +165,12 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
 #[test]
 fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
     assert_eq!(
-        said("import std/list with zero, pow, parse, sum\n"),
+        said("import std/core/list with zero, pow, parse, sum\n"),
         [
-            "`std/list` does not declare `zero`\n  `zero` is a function of the trait `Zero`: write `Type.zero(...)`",
-            "`std/list` does not declare `pow`\n  `pow` is called on a number: write `value.pow(...)`",
-            "`std/list` does not declare `parse`\n  `parse` is a function of the trait `Integer`: write `i32.parse(...)`",
-            "`std/list` does not declare `sum`\n  `sum` is a function of the trait `Iter`: write `value.sum(...)`",
+            "`std/core/list` does not declare `zero`\n  `zero` is a function of the trait `Zero`: write `Type.zero(...)`",
+            "`std/core/list` does not declare `pow`\n  `pow` is called on a number: write `value.pow(...)`",
+            "`std/core/list` does not declare `parse`\n  `parse` is a function of the trait `Integer`: write `i32.parse(...)`",
+            "`std/core/list` does not declare `sum`\n  `sum` is a function of the trait `Iter`: write `value.sum(...)`",
         ]
     );
     // [MOD-42]: the types of numbers have no modules any more.

@@ -1,5 +1,6 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
+use asterion_abi::Order;
 use asterion_core::{
     BuiltIn, Choice, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed,
     Place, Trait, Ty, TypeDeclaration,
@@ -50,6 +51,8 @@ pub(crate) struct Context<'core> {
     pub(crate) member_adapters: UnorderedMap<Adapter, FunctionId>,
     /// The function for each function as a value, by the number of values that it captures.
     pub(crate) adapters: UnorderedMap<Adapter, FunctionId>,
+    /// How the functions compare that are `compare` of `Ord` for a number or a text.
+    pub(crate) orders: UnorderedMap<FunctionId, Order>,
     /// The functions of the program. Those of Core come first, in their order.
     pub(crate) output: Vec<Option<Function>>,
     /// The static objects.
@@ -88,6 +91,7 @@ impl<'core> Context<'core> {
             members: UnorderedMap::default(),
             member_adapters: UnorderedMap::default(),
             adapters: UnorderedMap::default(),
+            orders: UnorderedMap::default(),
             output: Vec::new(),
             statics: Vec::new(),
             variants: UnorderedMap::default(),

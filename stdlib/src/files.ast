@@ -6,7 +6,6 @@ import std/files/disk
 import std/files/kinds
 import std/files/memory
 import std/files/trees
-import std/map with Map
 import std/paths
 import std/paths/pattern with search
 import std/time with Time
@@ -304,7 +303,7 @@ pub fn read_text(path: String) -> String does Files, Fail[FileError] {
   }
 
   if !rest.is_empty() { Fail.raise(error) }
-  String.join("", texts)
+  texts.join("")
 }
 
 /// Whether there is something at a path. Fails if that cannot be known, as in a folder that the

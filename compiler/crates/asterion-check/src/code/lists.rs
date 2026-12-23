@@ -168,7 +168,7 @@ impl Checker<'_, '_> {
         if let Pattern::Variable(..) = rest.content {
             let message = "the rest of an array cannot be a variable, because it would be a copy";
             let report = Report::new(SpecRule::EXP_49, self.place(rest.node), message);
-            let advice = "write `..` to ignore it, or use a `List`, as in `items.to_list()`";
+            let advice = "write `..` to ignore it, or use a `List`, as in `List.from_array(items)`";
             self.report(report.note(advice));
         }
     }

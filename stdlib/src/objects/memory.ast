@@ -1,6 +1,7 @@
 /// An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
 /// without a server.
 
+import std/core/list with List
 import std/crypto/digest with sha256
 import std/encoding/hex
 import std/http with Header

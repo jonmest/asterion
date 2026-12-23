@@ -265,7 +265,7 @@ impl<'program> Context<'program> {
         }
     }
 
-    /// A type declared in a module of the library, such as `Map` of `std/map`.
+    /// A type declared in a module of the library, such as `Map` of `std/core/map`.
     pub(crate) fn module_type(&self, known: Known) -> Option<ItemId> {
         let program = self.program();
         let file = program.modules.find(known.module)?;
@@ -323,9 +323,7 @@ impl<'program> Context<'program> {
 
     /// The type of `[a, ..rest]` (EXP-49).
     pub(crate) fn list(&self) -> Option<List> {
-        let Definition::Type(item) = self.in_prelude("List")? else {
-            return None;
-        };
+        let item = self.module_type(names::LIST)?;
         let TypeDefinition::Sum(variants) = self.declared(item)?.definition else {
             return None;
         };

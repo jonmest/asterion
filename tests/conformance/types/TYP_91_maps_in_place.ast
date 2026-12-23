@@ -1,0 +1,208 @@
+// A map that a loop changes, where somebody else has an older one, and where a function fails in the
+// middle: nobody sees a change but by the variable that was changed.
+
+import std/testing with assert_panics
+
+effect Ask { fn ask() -> i32 }
+
+effect Other { fn other() -> i32 }
+
+/// Calls a function with effects that it does not know, beside one of its own.
+fn counted[E](map: Map[i32, i32], change: fn(i32) -> i32 does E) -> Map[i32, i32] does (Ask, E) {
+  let mut map = map
+  map = map.update(1, fn(_) change(1) + Ask.ask())
+  map
+}
+
+/// A key whose order panics when it is compared with itself, if it is marked.
+type Key = { number: i32, breaks: Bool }
+
+impl Eq for Key { fn eq(self, other: Self) -> Bool { self.number == other.number } }
+
+impl Ord for Key {
+  fn compare(self, other: Self) -> Ordering {
+    if self.breaks || other.breaks { panic("cannot compare") }
+    self.number.compare(other.number)
+  }
+}
+
+type State = { seen: Set[i32], counts: Map[String, i32], name: String }
+
+fn numbers(count: i32) -> Map[i32, i32] {
+  let mut map: Map[i32, i32] = Map.new()
+  // Goes through all numbers below 1024 in a mixed order.
+  for step in 0..count { map = map.insert((step * 387) % 1024, step) }
+  map
+}
+
+test "older maps stay as they were" {
+  let mut map: Map[i32, i32] = Map.new()
+  let mut older: Array[Map[i32, i32]] = []
+
+  for number in 0..200 {
+    if number % 20 == 0 { older = older.push(map) }
+    map = map.insert(number, number)
+  }
+
+  for number in 0..200 { map = map.insert(number, -1) }
+  for number in 0..200 { map = map.remove(number) }
+  assert(map.is_empty() && map.len() == 0)
+
+  for (place, old) in older.enumerate() {
+    assert(old.len() == place * 20)
+    assert(old.all(fn((key, value)) key == value))
+  }
+}
+
+test "every number of entries, put in and taken out" {
+  for count in [0, 1, 2, 31, 32, 33, 64, 65, 500, 1024] {
+    let map = numbers(count)
+    assert(map.len() == count.try_to_usize().unwrap_or(0))
+    let keys = map.keys()
+    assert(keys == keys.sort())
+    let mut left = map
+    for key in keys { left = left.remove(key) }
+    assert(left.is_empty() && left == Map.new())
+    assert(map.keys() == keys)
+  }
+}
+
+test "a map in a closure, and one in a field" {
+  let mut map = Map.from_array([(1, "a")])
+  let read = fn() map
+  let before = read()
+  map = map.insert(2, "b")
+  assert(read().len() == 2 && before.len() == 1)
+
+  let mut state = State { seen: Set.new(), counts: Map.new(), name: "s" }
+  let first = state
+
+  for word in ["a", "b", "a"] {
+    state.counts = state.counts.update(word, fn(old) old.unwrap_or(0) + 1)
+    state.seen = state.seen.insert(state.counts.len().try_to_i32().unwrap_or(0))
+  }
+
+  assert(first.counts.is_empty() && first.seen.is_empty())
+  assert(state.counts == Map.from_array([("a", 2), ("b", 1)]) && state.seen.to_array() == [1, 2])
+}
+
+test "a loop over a map that its body changes" {
+  let mut map = Map.from_array([(1, 1), (2, 2), (3, 3)])
+  let mut seen: Array[i32] = []
+  for (key, value) in map {
+    seen = seen.push(value)
+    map = map.remove(key).insert(key + 10, value * 2)
+  }
+  assert(seen == [1, 2, 3])
+  assert(map.to_array() == [(11, 2), (12, 4), (13, 6)])
+}
+
+test "a function that fails or panics leaves the map" {
+  let mut map = numbers(100)
+  let before = map.to_array()
+
+  let failed: Result[Unit, String] = attempt {
+    map = map.update(387, fn(_) Fail.raise("no"))?
+  }
+  assert(failed == Err("no") && map.to_array() == before)
+
+  let _ = assert_panics { map = map.insert_with(387, 5, fn(_, _) panic("stop")) }
+  assert(map.to_array() == before)
+
+  let mut keys: Map[Key, i32] = Map.new()
+  for number in 0..100 {
+    keys = keys.insert(Key { number, breaks: false }, number)
+  }
+
+  let _ = assert_panics { keys = keys.insert(Key { number: 5, breaks: true }, 0) }
+  let _ = assert_panics { keys = keys.remove(Key { number: 5, breaks: true }) }
+  assert(keys.values() == (0..100).to_array())
+}
+
+test "a map that a handler reads while it is changed" {
+  let mut map: Map[i32, i32] = Map.new()
+  let mut seen: Array[Map[i32, i32]] = []
+
+  handle {
+    for number in 0..3 {
+      map = map.insert_with(0, number, fn(old, new) old + new + Ask.ask())
+    }
+  } {
+    Ask.ask() => {
+      seen = seen.push(map)
+      resume(10)
+    }
+  }
+
+  assert(map.to_array() == [(0, 23)])
+  assert(seen.map(fn(map) map.values()) == [[0], [11]])
+}
+
+test "putting in what is combined with what is there" {
+  let mut totals: Map[String, i32] = Map.new()
+  for (name, price) in [("tea", 3), ("cake", 5), ("tea", 4)] {
+    totals = totals.insert_with(name, price, fn(old, new) old * 10 + new)
+  }
+  assert(totals.to_array() == [("cake", 5), ("tea", 34)])
+}
+
+test "the function that is called has its effects handled where the step is" {
+  let mut map: Map[i32, i32] = Map.new()
+  handle {
+    map = map.update(0, fn(_) Ask.ask() + Other.other())
+    map = map.insert_with(0, 1, fn(old, new) old + new + Ask.ask())
+    map = counted(map, fn(number) number + Other.other())
+  } {
+    Ask.ask() => resume(10)
+    Other.other() => resume(100)
+  }
+
+  assert(map.to_array() == [(0, 121), (1, 111)])
+
+  let failed = handle {
+    attempt {
+      map = map.update(1, fn(_) if Ask.ask() == 10 { Fail.raise("ten") } else { 1 })?
+    }
+  } {
+    Ask.ask() => resume(10)
+  }
+
+  assert(failed == Err("ten") && map.get(1) == Some(111))
+}
+
+test "a change in the middle of another one" {
+  let mut map: Map[i32, i32] = Map.new()
+  let mut other = map
+  let mut items = [1]
+  let mut state = State { seen: Set.new(), counts: Map.new(), name: "s" }
+
+  map = map.insert(
+    {
+      other = other.insert(1, 2)
+      items = items.push(3)
+      other.len().try_to_i32().unwrap_or(0)
+    },
+    { other = other.remove(1)
+      7 },
+  )
+
+  assert(map.to_array() == [(1, 7)] && other.is_empty() && items == [1, 3])
+
+  map = map.map_values(fn(old) {
+    {
+      items = items.concat([old])
+      state.seen = state.seen.insert(old)
+      old + 1
+    }
+  })
+
+  assert(map.to_array() == [(1, 8)] && items == [1, 3, 7])
+  assert(state.seen.to_array() == [7])
+
+  // The place that is changed is read before the code of the argument runs.
+  map = map.insert({
+    map = map.insert(100, 100)
+    2
+  }, 9)
+  assert(map.to_array() == [(1, 8), (2, 9)])
+}
