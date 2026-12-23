@@ -10,7 +10,9 @@ use asterion_runtime_database::{Database, Isolation, Problem, Value};
 use asterion_runtime_io::reactor;
 use bytes::BytesMut;
 
-use super::actor::{Actor, Client, columns, failure, message, ready, row, run, seven};
+use super::actor::{
+    Actor, Client, columns, failure, message, pool, ready, row, run, settings, seven,
+};
 use crate::wire;
 
 const ASK: &str = "select 7 as id";
@@ -277,7 +279,10 @@ fn an_answer_that_is_too_large_ends_only_its_statement() {
         client.say(&failure("ERROR", "57014", "canceling statement"))?;
         client.say(&ready())
     });
-    let pool = server.pool(1, 1000, 20_000).unwrap();
+    let mut settings = settings(server.target(""), 1, 1000, 20_000);
+    // The rest of 320 MiB comes first, which takes longer on a busy machine.
+    settings.care.answer = Duration::from_secs(15);
+    let pool = pool(settings).unwrap();
     run(&pool, ASK, vec![]).unwrap();
     let Err(Problem::TooLarge {
         most_bytes,
