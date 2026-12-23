@@ -43,6 +43,13 @@ impl Traits {
         self.order.iter().filter(is_found).cloned().collect()
     }
 
+    /// The types that implement a trait.
+    pub(crate) fn types_with(&self, name: &str) -> Vec<String> {
+        let with_it = self.of_type.iter();
+        let with_it = with_it.filter(|(_, traits)| traits.contains(name));
+        with_it.map(|(of, _)| of.clone()).collect()
+    }
+
     fn add_trait(&mut self, node: &SyntaxNode) {
         // One that an index passes on has the place that the index gives it.
         if let Some(import) = Import::cast(node.clone()) {
@@ -113,7 +120,8 @@ fn derived_names(deriving: &DerivingClause) -> Vec<String> {
 fn head(node: &SyntaxNode) -> Option<String> {
     let written = text(node);
     let name = written.split('[').next().unwrap_or_default().trim();
-    let is_name = name.starts_with(|first: char| first.is_ascii_uppercase());
+    // A type of numbers, such as `i32`, has a small letter.
+    let is_name = name.starts_with(|first: char| first.is_ascii_alphabetic());
     is_name.then(|| name.to_owned())
 }
 
@@ -140,5 +148,6 @@ mod tests {
         assert_eq!(traits.of("Kind"), expected);
         assert_eq!(traits.of("Box"), ["Eq"]);
         assert!(traits.of("Other").is_empty());
+        assert_eq!(traits.types_with("Eq"), ["Box", "Kind"]);
     }
 }

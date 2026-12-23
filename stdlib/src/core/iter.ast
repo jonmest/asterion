@@ -14,7 +14,8 @@ pub(pkg) trait Iter {
   type Item
   type State
 
-  /// Where a loop begins.
+  /// Where a loop begins. The state cannot be the value itself, which is `local`, but what is in
+  /// it, as the rest of a list.
   fn start(local self) -> Self.State
 
   /// The next element and the state after it, or `None` at the end.

@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use crate::modules::{Item, Member, Module};
+use crate::modules::{Item, Kind, Member, Module};
 
 /// Something that has documentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +97,12 @@ impl<'modules> Found<'modules> {
         let of_type = before.to_lowercase() == module.name()
             && before.starts_with(|first: char| first.is_ascii_uppercase());
         let is_before = match self {
-            Self::Member(_, item, _) => before.rsplit('.').next() == Some(&item.name),
+            Self::Member(_, item, _) => {
+                let of = before.rsplit(['.', '/']).next().unwrap_or(before);
+                // A trait gives its functions to types, as `map` to `Array` (TYP-70).
+                let mut types = item.types.iter();
+                of == item.name || types.any(|ty| ty == of || ty.to_lowercase() == of)
+            }
             Self::Item(_, item) if item.of.is_some() => {
                 item.of.as_deref() == Some(before.rsplit('.').next().unwrap_or(before))
             }
@@ -155,6 +160,11 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
     let mut named = having(&|found| found.is_called(name));
     if named.is_empty() {
         named = having(&|found| found.is_known_as(name));
+    }
+    // A type that has a function of its own does not get that of a trait.
+    let is_own = |found: &Found<'_>| !matches!(found, Found::Member(_, item, _) if item.kind == Kind::Trait && !name.starts_with(&item.name));
+    if name.contains('.') && named.iter().any(is_own) {
+        named.retain(is_own);
     }
     if !named.is_empty() {
         return Answer::Named(named);

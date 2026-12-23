@@ -33,11 +33,7 @@ fn then(order: Ordering, next: Ordering) -> Ordering
 ///
 /// Also known as `rev`, `reversed`, `backwards`.
 fn reverse[T](range: Range[T]) -> Range[T]
-```
 
-### Functions of `Step`
-
-```ml
 /// The first number, and every `count`th one after it. Panics if `count` is 0.
 ///
 /// ```ml
@@ -82,14 +78,10 @@ pub trait Ord: Eq {
   /// ```ml
   /// assert(3.max(4) == 4)
   /// ```
-  fn max(self, other: Self) -> Self {
-    if self > other { self } else { other }
-  }
+  fn max(self, other: Self) -> Self
 
   /// The smaller one of the two, or `other` if they are equal.
-  fn min(self, other: Self) -> Self {
-    if self < other { self } else { other }
-  }
+  fn min(self, other: Self) -> Self
 
   /// The value itself if it is between `low` and `high`, and otherwise the one that it is beyond.
   /// Panics if `low` is larger than `high`; `checked_clamp` gives `None` instead.
@@ -98,23 +90,10 @@ pub trait Ord: Eq {
   /// ```ml
   /// assert(12.clamp(0, 10) == 10)
   /// ```
-  fn clamp(self, low: Self, high: Self) -> Self {
-    if low > high {
-      panic("the low end of `clamp` is larger than the high one")
-    }
-    if self < low {
-      low
-    } else if self > high {
-      high
-    } else {
-      self
-    }
-  }
+  fn clamp(self, low: Self, high: Self) -> Self
 
   /// `clamp`, or `None` if `low` is larger than `high`.
-  fn checked_clamp(self, low: Self, high: Self) -> Option[Self] {
-    if low > high { None } else { Some(self.clamp(low, high)) }
-  }
+  fn checked_clamp(self, low: Self, high: Self) -> Option[Self]
 }
 
 /// How two values compare.
@@ -171,90 +150,28 @@ pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
   fn bit_not(self) -> Self
 
   /// The sum, or `None` if it does not fit.
-  fn checked_add(self, other: Self) -> Option[Self] {
-    let fits = if other < Self.zero() {
-      self >= Self.smallest() - other
-    } else {
-      self <= Self.largest() - other
-    }
-    if fits { Some(self + other) } else { None }
-  }
+  fn checked_add(self, other: Self) -> Option[Self]
 
   /// The difference, or `None` if it does not fit.
-  fn checked_sub(self, other: Self) -> Option[Self] {
-    let fits = if other < Self.zero() {
-      self <= Self.largest() + other
-    } else {
-      self >= Self.smallest() + other
-    }
-    if fits { Some(self - other) } else { None }
-  }
+  fn checked_sub(self, other: Self) -> Option[Self]
 
   /// The product, or `None` if it does not fit.
-  fn checked_mul(self, other: Self) -> Option[Self] {
-    let zero = Self.zero()
-    if self == zero || other == zero { return Some(zero) }
-
-    // The product is below 0 if only one of the two is.
-    let fits = if (self < zero) == (other < zero) {
-      if self > zero {
-        self <= Self.largest() / other
-      } else {
-        self >= Self.largest() / other
-      }
-    } else if self > zero {
-      other >= Self.smallest() / self
-    } else {
-      self >= Self.smallest() / other
-    }
-
-    if fits { Some(self * other) } else { None }
-  }
+  fn checked_mul(self, other: Self) -> Option[Self]
 
   /// The quotient, or `None` if `other` is zero, or if the result does not fit.
-  fn checked_div(self, other: Self) -> Option[Self] {
-    let zero = Self.zero()
-    // Only the smallest number of a type with a sign has no other half: -128 of `i8` divided by -1.
-    let is_minus_one = other < zero && other + Self.one() == zero
-    if other == zero || (is_minus_one && self == Self.smallest()) {
-      None
-    } else {
-      Some(self / other)
-    }
-  }
+  fn checked_div(self, other: Self) -> Option[Self]
 
   /// The remainder, or `None` if `other` is zero.
-  fn checked_rem(self, other: Self) -> Option[Self] {
-    if other == Self.zero() { None } else { Some(self % other) }
-  }
+  fn checked_rem(self, other: Self) -> Option[Self]
 
   /// The sum, or the end of the type that it is beyond.
-  fn saturating_add(self, other: Self) -> Self {
-    match self.checked_add(other) {
-      Some(sum) => sum
-      None => if other < Self.zero() { Self.smallest() } else { Self.largest() }
-    }
-  }
+  fn saturating_add(self, other: Self) -> Self
 
   /// The difference, or the end of the type that it is beyond.
-  fn saturating_sub(self, other: Self) -> Self {
-    match self.checked_sub(other) {
-      Some(difference) => difference
-      None => if other < Self.zero() { Self.largest() } else { Self.smallest() }
-    }
-  }
+  fn saturating_sub(self, other: Self) -> Self
 
   /// The product, or the end of the type that it is beyond.
-  fn saturating_mul(self, other: Self) -> Self {
-    match self.checked_mul(other) {
-      Some(product) => product
-      None => if (self < Self.zero()) == (other < Self.zero()) {
-        Self.largest()
-      } else {
-        Self.smallest()
-      }
-    }
-  }
+  fn saturating_mul(self, other: Self) -> Self
 
   /// The number raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow`
   /// gives `None` instead.
@@ -262,43 +179,10 @@ pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
   /// ```ml
   /// assert(2.pow(10) == 1024)
   /// ```
-  fn pow(self, exponent: u32) -> Self {
-    let mut result = Self.one()
-    let mut base = self
-    let mut remaining = exponent
-    while remaining > 0 {
-      if remaining % 2 == 1 { result = result * base }
-      remaining /= 2
-      if remaining > 0 { base = base * base }
-    }
-    result
-  }
+  fn pow(self, exponent: u32) -> Self
 
   /// The number raised to `exponent`, or `None` if a result does not fit.
-  fn checked_pow(self, exponent: u32) -> Option[Self] {
-    let mut result = Self.one()
-    let mut base = self
-    let mut remaining = exponent
-
-    while remaining > 0 {
-      if remaining % 2 == 1 {
-        match result.checked_mul(base) {
-          Some(product) => result = product
-          None => return None
-        }
-      }
-
-      remaining /= 2
-      if remaining > 0 {
-        match base.checked_mul(base) {
-          Some(square) => base = square
-          None => return None
-        }
-      }
-    }
-
-    Some(result)
-  }
+  fn checked_pow(self, exponent: u32) -> Option[Self]
 }
 
 /// Types that `for` can go through. Only `start` and `next` have to be written for a type. All other
@@ -307,7 +191,8 @@ pub trait Iter {
   type Item
   type State
 
-  /// Where a loop begins.
+  /// Where a loop begins. The state cannot be the value itself, which is `local`, but what is in
+  /// it, as the rest of a list.
   fn start(local self) -> Self.State
 
   /// The next element and the state after it, or `None` at the end.
@@ -318,12 +203,7 @@ pub trait Iter {
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
   /// ```
-  fn to_array(local self) -> Array[Self.Item] {
-    // Nobody else has `result` before it is returned, so it can grow in place.
-    let mut result: Array[Self.Item] = array_from_list([])
-    for item in self { result = array_grow(result, item) }
-    result
-  }
+  fn to_array(local self) -> Array[Self.Item]
 
   /// An array of what `change` gives for each element.
   /// also: select, collect
@@ -331,11 +211,7 @@ pub trait Iter {
   /// ```ml
   /// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
   /// ```
-  fn map[B, E](local self, change: fn(Self.Item) -> B does E) -> Array[B] does E {
-    let mut result: Array[B] = array_from_list([])
-    for item in self { result = array_grow(result, change(item)) }
-    result
-  }
+  fn map[B, E](local self, change: fn(Self.Item) -> B does E) -> Array[B] does E
 
   /// An array of the elements for which `condition` is true.
   /// also: where, retain
@@ -343,15 +219,7 @@ pub trait Iter {
   /// ```ml
   /// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
   /// ```
-  fn filter[E](local self, condition: fn(Self.Item) -> Bool does E) -> Array[Self.Item] does E {
-    let mut result: Array[Self.Item] = array_from_list([])
-    for item in self {
-      if condition(item) {
-        result = array_grow(result, item)
-      }
-    }
-    result
-  }
+  fn filter[E](local self, condition: fn(Self.Item) -> Bool does E) -> Array[Self.Item] does E
 
   /// An array of the values that `change` gives as `Some`.
   /// also: compact_map, map_not_null
@@ -359,15 +227,7 @@ pub trait Iter {
   /// ```ml
   /// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
   /// ```
-  fn filter_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Array[B] does E {
-    let mut result: Array[B] = array_from_list([])
-    for item in self {
-      if let Some(value) = change(item) {
-        result = array_grow(result, value)
-      }
-    }
-    result
-  }
+  fn filter_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Array[B] does E
 
   /// Changes each element into an array, and joins the results in order.
   /// also: concat_map
@@ -375,13 +235,7 @@ pub trait Iter {
   /// ```ml
   /// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
   /// ```
-  fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E {
-    let mut result: Array[B] = array_from_list([])
-    for item in self {
-      for value in change(item) { result = array_grow(result, value) }
-    }
-    result
-  }
+  fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
   /// also: reduce, foldl, inject, aggregate
@@ -389,35 +243,21 @@ pub trait Iter {
   /// ```ml
   /// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
   /// ```
-  fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E {
-    let mut result = start
-    for item in self { result = combine(result, item) }
-    result
-  }
+  fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E
 
   /// The first element for which `condition` is true, or `None` if none fits.
   ///
   /// ```ml
   /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
   /// ```
-  fn find[E](local self, condition: fn(Self.Item) -> Bool does E) -> Option[Self.Item] does E {
-    for item in self {
-      if condition(item) { return Some(item) }
-    }
-    None
-  }
+  fn find[E](local self, condition: fn(Self.Item) -> Bool does E) -> Option[Self.Item] does E
 
   /// The first value that `change` gives as `Some`, or `None`.
   ///
   /// ```ml
   /// assert(["x", "3"].find_map(fn(text) i32.parse(text).ok()) == Some(3))
   /// ```
-  fn find_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Option[B] does E {
-    for item in self {
-      if let Some(value) = change(item) { return Some(value) }
-    }
-    None
-  }
+  fn find_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Option[B] does E
 
   /// Whether `condition` is true for at least one element.
   /// also: some, exists
@@ -427,30 +267,14 @@ pub trait Iter {
   ///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
   /// }
   /// ```
-  fn any[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E {
-    for item in self {
-      if condition(item) { return true }
-    }
-    false
-  }
+  fn any[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E
 
   /// Whether `condition` is true for every element.
   /// also: every
-  fn all[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E {
-    for item in self {
-      if !condition(item) { return false }
-    }
-    true
-  }
+  fn all[E](local self, condition: fn(Self.Item) -> Bool does E) -> Bool does E
 
   /// How many elements make `condition` true.
-  fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E {
-    let mut total: usize = 0
-    for item in self {
-      if condition(item) { total += 1 }
-    }
-    total
-  }
+  fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E
 }
 
 /// Whole numbers, which ranges can count.
@@ -530,7 +354,7 @@ pub trait Debug {
   fn debug(local self) -> String
 
   /// The same value as data, for the JSON of a log (`std/log`).
-  fn debug_parts(local self) -> debug.DebugParts { Text(self.debug()) }
+  fn debug_parts(local self) -> debug.DebugParts
 }
 
 /// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
@@ -667,6 +491,11 @@ fn parse_with[T: Arguments](
 
 ## `std/array`
 Arrays, whose elements can be read by their position.
+
+Traits give `Array` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
 
 ```ml
 /// The number of elements.
@@ -1253,6 +1082,10 @@ fn get_or_compute[V, E](
 
 ## `std/char`
 Functions for `Char`.
+
+Traits give `Char` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// The number of the character in Unicode: `'a'.code()` is 97.
@@ -2707,9 +2540,7 @@ pub trait ToPart {
   fn to_part(self) -> Part
 
   /// The part that an array of the type stands for: one value, which is an array of the database.
-  fn array_to_part(items: Array[Self]) -> Part {
-    Single(Items(items.map(fn(item) item.to_part().single())))
-  }
+  fn array_to_part(items: Array[Self]) -> Part
 }
 
 /// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
@@ -3001,15 +2832,7 @@ pub trait FromColumn {
   fn from_column(cell: Cell) -> Self does Fail[String]
 
   /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON.
-  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
-    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
-    match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind })?)?
-      Text(text) if cell.is_loose() =>
-        elements(text)?.map(fn(value) Self.from_column(Cell { value, kind: "ANY" })?)?
-      _ => unfit(cell, "an array")
-    }
-  }
+  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String]
 }
 ```
 
@@ -3280,14 +3103,10 @@ pub trait ToAttribute {
   fn to_attribute(self) -> Attribute
 
   /// The attribute that an array of the type becomes.
-  fn array_to_attribute(items: Array[Self]) -> Attribute {
-    List(items.map(fn(item) item.to_attribute()))
-  }
+  fn array_to_attribute(items: Array[Self]) -> Attribute
 
   /// What `self` stands for in a `${}` of `expr`: a value.
-  fn to_expression(self) -> Expression {
-    Expression { fragments: [Value(self.to_attribute())] }
-  }
+  fn to_expression(self) -> Expression
 }
 
 /// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
@@ -3298,17 +3117,10 @@ pub trait FromAttribute {
   fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError]
 
   /// Reads an array of values of this type.
-  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
-    match attribute {
-      List(items) => items.enumerate().map(fn(numbered) {
-        inside_element(numbered.0, fn() Self.from_attribute(numbered.1)?)?
-      })?
-      _ => unfit("a list", attribute)
-    }
-  }
+  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError]
 
   /// The value of an attribute that is not there, if the type has one, as `Option` does.
-  fn missing() -> Option[Self] { None }
+  fn missing() -> Option[Self]
 }
 
 /// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
@@ -3673,6 +3485,10 @@ pub effect Env {
 ## `std/f32`
 Functions for `f32`.
 
+Traits give `f32` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
@@ -3770,6 +3586,10 @@ fn try_to_usize(value: f32) -> Option[usize]
 
 ## `std/f64`
 Functions for `f64`.
+
+Traits give `f64` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
@@ -7248,6 +7068,10 @@ fn with_query[T: Encode](url: Url, value: T) -> Url
 ## `std/i16`
 Functions for `i16`.
 
+Traits give `i16` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 ///
@@ -7368,6 +7192,11 @@ fn checked_pow(value: i16, exponent: u32) -> Option[i16]
 ## `std/i32`
 Functions for `i32`.
 
+Traits give `i32` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
+
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 ///
@@ -7442,6 +7271,10 @@ fn signum(value: i32) -> i32
 
 ## `std/i64`
 Functions for `i64`.
+
+Traits give `i64` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -7562,6 +7395,10 @@ fn checked_pow(value: i64, exponent: u32) -> Option[i64]
 
 ## `std/i8`
 Functions for `i8`.
+
+Traits give `i8` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -7820,11 +7657,11 @@ pub trait Encode {
 
   /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
   /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
-  fn is_text() -> Bool { false }
+  fn is_text() -> Bool
 
   /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
   /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
-  fn can_be_null() -> Bool { false }
+  fn can_be_null() -> Bool
 }
 
 /// Types whose values can be read from JSON (TYP-26).
@@ -7837,7 +7674,7 @@ pub trait Decode {
 
   /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
   /// `std/settings` cannot find the fields of the type or tell a text from a number.
-  fn shape() -> Shape { AnyValue }
+  fn shape() -> Shape
 }
 
 /// What the values of a type are read from. The parts are in a function, because a type can have a
@@ -8188,6 +8025,11 @@ fn in_memory[T, E](
 ## `std/list`
 Linked lists.
 
+Traits give `List` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+
 - `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
@@ -8510,6 +8352,10 @@ Maps, which keep values by their keys.
 
 The entries are kept in a balanced tree, so finding, adding, and removing a key take
 logarithmic time. Going through a map visits its entries in the order of the keys.
+
+Traits give `Map` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
 
 - `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
@@ -10138,6 +9984,10 @@ fn keep[T, E](
 ## `std/option`
 Functions of `Option`. `value.is_some()` finds them without an import.
 
+Traits give `Option` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Whether the value is `Some`.
 ///
@@ -11252,9 +11102,7 @@ pub trait ToParts {
   fn to_parts(self) -> Array[Array[u8]]
 
   /// The parts that an array of the type stands for.
-  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]] {
-    items.flat_map(fn(item) item.to_parts())
-  }
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]]
 }
 
 /// What to listen to.
@@ -11828,12 +11676,7 @@ pub trait FromReply {
   fn from_reply(reply: Reply) -> Self does Fail[String]
 
   /// Reads an array of the type.
-  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
-    match reply {
-      Several(items) => items.map(fn(item) Self.from_reply(item)?)?
-      _ => unfit(reply, "an array")
-    }
-  }
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String]
 }
 ```
 
@@ -12095,10 +11938,10 @@ pub effect Caller {
 /// and which operations only read.
 pub trait Call {
   /// Whether the operation of the call gives a `Feed` (PRG-24).
-  fn gives_stream(local self) -> Bool { false }
+  fn gives_stream(local self) -> Bool
   /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
   /// (PRG-21).
-  fn reads(operation: String) -> Bool { false }
+  fn reads(operation: String) -> Bool
 }
 
 /// A call that `exchange` found in the body that it was given.
@@ -12554,6 +12397,9 @@ fn rate[T, E](
 ## `std/result`
 Functions of `Result`. `value.is_ok()` finds them without an import.
 
+Traits give `Result` more functions, which need no import either:
+- `Debug`: `debug_parts`
+
 ```ml
 /// Whether the value is `Ok`.
 ///
@@ -12831,6 +12677,10 @@ Sets, which keep values without repeats.
 A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
 visited in order.
 
+Traits give `Set` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+
 - `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
@@ -13073,6 +12923,10 @@ fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 
 ## `std/string`
 Functions for text. `text.byte_len()` finds them without an import.
+
+Traits give `String` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -13439,6 +13293,10 @@ fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 ## `std/u16`
 Functions for `u16`.
 
+Traits give `u16` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 ///
@@ -13543,6 +13401,11 @@ fn checked_pow(value: u16, exponent: u32) -> Option[u16]
 ## `std/u32`
 Functions for `u32`.
 
+Traits give `u32` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
+
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 ///
@@ -13597,6 +13460,10 @@ fn checked_shift_right(value: u32, count: usize) -> Option[u32]
 
 ## `std/u64`
 Functions for `u64`.
+
+Traits give `u64` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -13702,6 +13569,10 @@ fn checked_pow(value: u64, exponent: u32) -> Option[u64]
 ## `std/u8`
 Functions for `u8`.
 
+Traits give `u8` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 ///
@@ -13805,6 +13676,10 @@ fn checked_pow(value: u8, exponent: u32) -> Option[u8]
 
 ## `std/usize`
 Functions for `usize`.
+
+Traits give `usize` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.

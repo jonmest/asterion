@@ -38,6 +38,40 @@ fn shop(main: &str) -> String {
     format!("//! package: shop -> data\n//! file: main\n{main}{DATA}")
 }
 
+// [MOD-40]
+#[test]
+fn what_nobody_can_reach_in_a_part_has_a_warning() {
+    let text = "\
+//! package: calendar
+//! file: lib
+pub import day with Day, Clock
+//! file: day
+pub(pkg) opaque type Day = i32
+pub(pkg) effect Clock { fn now() -> i32 }
+pub fn parse(text: String) -> Option[Day] { i32.parse(text).ok().map(fn(day) Day(day)) }
+pub fn today() -> i32 does Clock { Clock.now() }
+pub fn helper(day: i32) -> i32 { day }
+pub type Lost = { day: i32 }
+//! file: route
+pub fn go() -> i32 { 1 }
+";
+    let compilation = compile(text);
+    let note = "a type or effect";
+    let found = compilation.diagnostics.iter().map(|found| {
+        let report = found.report();
+        assert!(report.notes().iter().any(|text| text.contains(note)));
+        report.message().to_owned()
+    });
+    let found: Vec<_> = found.collect();
+    assert_eq!(
+        found,
+        [
+            "`helper` is `pub`, but no other package can use it",
+            "`Lost` is `pub`, but no other package can use it",
+        ]
+    );
+}
+
 // [MOD-33], [MOD-34], [EXP-39], [EXP-40], [PKG-06]
 #[test]
 fn another_package_uses_what_an_index_passes_on() {
