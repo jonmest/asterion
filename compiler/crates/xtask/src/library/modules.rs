@@ -27,7 +27,7 @@ struct PassedOn {
 
 /// A file of the library.
 pub(super) struct Module {
-    /// Its path in imports, such as `std/net/http/inner/read`, and with `lib` at the end if it only
+    /// Its path in imports, such as `std/http/fields`, and with `lib` at the end if it only
     /// passes on.
     pub(super) path: String,
     pub(super) lines: usize,

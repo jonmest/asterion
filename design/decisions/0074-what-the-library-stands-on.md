@@ -12,6 +12,8 @@
 - Code that `deriving` writes finds declarations only through the table.
 - The targets do not look for names or files. Core has the declarations that they treat in a special way (`Program::known`), and the step that makes Core finds them with the table.
 
+Sentences name modules as well: messages, comments, documents, and the specification. `cargo xtask check` looks for each of them, so a sentence about a module that moved is an error.
+
 A few names are still outside of the table: those of the operations that the runtime library does, in `asterion-mir-lower` and in `runtime.js`. A test compares the first list with the library, and every program for a page needs the second.
 
 ## Folders whose parts nobody can import

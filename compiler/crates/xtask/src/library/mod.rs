@@ -3,6 +3,7 @@
 //! What breaks one today is in the list `stdlib/not_yet.txt`, one line each. A new line is a mistake,
 //! and so is one that is right by now, so the list only gets shorter. Its length is in `ratchet.toml`.
 
+mod mentioned;
 mod modules;
 mod names;
 mod shape;
@@ -14,6 +15,8 @@ use std::io::Write;
 use crate::Result;
 use crate::files::Repository;
 use crate::library::modules::Module;
+
+pub(crate) use mentioned::check as check_sentences;
 
 /// What breaks a principle today.
 const NOT_YET: &str = "stdlib/not_yet.txt";

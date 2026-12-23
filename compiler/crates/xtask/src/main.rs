@@ -94,6 +94,7 @@ fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
         layers::check(repository)?,
         layout::check(repository)?,
         library::check(repository)?,
+        library::check_sentences(repository)?,
         licenses::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,
