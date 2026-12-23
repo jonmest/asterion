@@ -8,4 +8,5 @@ mod examples;
 mod http;
 mod objects;
 mod regex;
+mod suites;
 mod types;

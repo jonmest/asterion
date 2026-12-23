@@ -211,6 +211,14 @@ dist-archives:
     sha256sum -- * >SHA256SUMS
     cat SHA256SUMS
 
+# The public test suites in `tests/suites`, and a table of what they gave.
+suites:
+    rm -rf target/tmp/suite_*
+    cargo nextest run -p asterion-cli --locked suites::
+    @echo '| Suite | Target | Cases | Right | Wrong | Refused on purpose |'
+    @echo '|---|---|---|---|---|---|'
+    @cat target/tmp/suite_*/dist/result.txt
+
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture

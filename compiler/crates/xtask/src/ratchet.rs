@@ -73,6 +73,10 @@ fn measure(repository: &Repository) -> Result<Counts> {
         "conformance files not on the native target".to_owned(),
         not_native(repository)?,
     );
+    counts.insert(
+        "failing cases of public test suites".to_owned(),
+        failing(repository)?,
+    );
     Ok(counts)
 }
 
@@ -95,6 +99,18 @@ fn not_native(repository: &Repository) -> Result<i64> {
         passing += 1;
     }
     Ok(i64::try_from(programs.len())? - passing)
+}
+
+/// How many cases of the suites in `tests/suites` fail: the lines of the lists beside them
+/// (decision 0068).
+fn failing(repository: &Repository) -> Result<i64> {
+    let files = repository.all_files("tests/suites")?.into_iter();
+    let lists = files.filter(|file| file.name.ends_with("/fails.txt"));
+    let counts = lists.map(|list| {
+        let text = String::from_utf8_lossy(&list.bytes);
+        text.lines().filter(|line| line.contains(" -- ")).count()
+    });
+    Ok(i64::try_from(counts.sum::<usize>())?)
 }
 
 fn parse(text: &str) -> Result<Counts> {
