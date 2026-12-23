@@ -890,7 +890,7 @@ test "two pages at once" {
 }
 ```
 
-`scope.start { ... }` is for a task whose result nobody needs, and `task.cancel()` stops one. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
+A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
 
 Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
 

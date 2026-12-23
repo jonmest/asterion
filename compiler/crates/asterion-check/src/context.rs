@@ -219,6 +219,13 @@ impl<'program> Context<'program> {
             && (symbols.intern("spawn") == item.name || symbols.intern("start") == item.name)
     }
 
+    /// Whether `item` is the type `Task` from `std/async` (EFF-21).
+    pub(crate) fn is_task(&self, item: ItemId) -> bool {
+        let name = "Task";
+        let module = ASYNC.module;
+        self.is(item, &SystemEffect { module, name })
+    }
+
     fn is(&self, item: ItemId, effect: &SystemEffect) -> bool {
         let Program {
             symbols, modules, ..

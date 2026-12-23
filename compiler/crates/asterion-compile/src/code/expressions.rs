@@ -18,8 +18,17 @@ impl Lowering<'_, '_> {
             Some(failure) if !self.is_operation(id) => self.kept(id, failure)?,
             Some(_) | None => self.content(id)?,
         };
-        let value = self.expressions.alloc(expr);
+        let mut value = self.expressions.alloc(expr);
         self.place(id, value);
+        if self.code.checked.alone.contains(&id) {
+            let pattern = self.patterns.alloc(Pattern::Any);
+            let steps = [Step { pattern, value }].into();
+            let nothing = self.optional(None)?;
+            value = self.expressions.alloc(Expr::Block {
+                steps,
+                value: nothing,
+            });
+        }
         let value = match self.code.checked.widened.get(&id).copied() {
             Some(wanted) => self.widen(id, value, wanted)?,
             None => value,

@@ -99,7 +99,7 @@ impl Checker<'_, '_> {
             | Ty::Row(_)
             | Ty::Effect(..) => false,
         };
-        if is_fine || self.report_lost(value, ty) {
+        if is_fine || self.is_task_without_result(ty) || self.report_lost(value, ty) {
             return;
         }
         let place = self.place(self.node(value));

@@ -128,6 +128,8 @@ pub(crate) struct Found {
     pub(crate) passed: Passed,
     /// The calls of `echo` at the end of a block without a value (PRG-77).
     pub(crate) dropped: Vec<ExprId>,
+    /// The tasks at the end of code without a value (EXP-63).
+    pub(crate) alone: Vec<ExprId>,
     /// Where the code uses `echo` and `todo` (PRG-77).
     pub(crate) unfinished: Vec<Unfinished>,
     /// Where the types of numbers without a suffix were decided.
@@ -224,6 +226,7 @@ impl Checker<'_, '_> {
         }
         self.collect_defaults(&mut found, &mut checked, &mut done);
         checked.dropped = found.dropped;
+        checked.alone = found.alone;
         checked.unfinished = found.unfinished;
         checked.created = found.created;
         checked.expected = found.expected;

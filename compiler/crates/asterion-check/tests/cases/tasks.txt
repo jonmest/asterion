@@ -69,3 +69,10 @@ fn array_changed_in_place() -> usize does Async {
     Collect.item(value) => { items = items.push(value); resume(()) }
   }
 }
+----
+import std/async with Async
+fn a() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { 1 }; () }) }
+fn b() -> Unit does Async { async.scope(fn(tasks) { let _: Unit = tasks.spawn { () }; () }) }
+fn keep(value: Unit) -> Unit { value }
+fn c() -> Unit does Async { async.scope(fn(tasks) { keep(tasks.spawn { () }) }) }
+fn d() -> Unit does Async { async.scope(fn(tasks) { for _ in 0..3 { tasks.spawn { 1 } } }) }

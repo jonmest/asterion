@@ -77,7 +77,7 @@ impl Checker<'_, '_> {
         let found = self.infer(id, node, want);
         self.record_expr(id, found);
         if let Some(want) = want
-            && self.is_forgotten(id, found, want)
+            && (self.is_task_at_the_end(id, found, want) || self.is_forgotten(id, found, want))
         {
             return want.ty;
         }

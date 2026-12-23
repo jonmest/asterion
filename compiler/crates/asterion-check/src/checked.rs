@@ -51,6 +51,8 @@ pub struct Checked {
     pub uses: Vec<Use>,
     /// The calls of `echo` at the end of a block that has no value (PRG-77).
     pub dropped: Vec<ExprId>,
+    /// The tasks at the end of code without a value, which nobody looks at (EXP-63).
+    pub alone: Vec<ExprId>,
     /// Where the code uses `echo` and `todo`, which no program that is built has (PRG-77).
     pub unfinished: Vec<Unfinished>,
     /// The top-level values that are used, in the order of the code.
