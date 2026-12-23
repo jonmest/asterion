@@ -70,7 +70,7 @@ fn asking_redis[T, E](body: fn() -> T does (Fail[RedisError], E)) -> T does Log,
 type Visitor = { customer: String } deriving (Codec)
 
 /// Signs in whoever says their name. A real service asks for a password first, as
-/// `std/crypto/password` keeps them.
+/// `std/crypto/passwords` keeps them.
 fn sign_in(request: Request) -> Response does Session[Unit], Fail[Refusal] {
   let visitor: Visitor = request.read_json()?
   Session.start(visitor.customer, ())

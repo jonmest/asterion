@@ -14,7 +14,7 @@ import std/session with Kept, SessionStore
 
 import board_api with Change, Project, Stage
 
-/// An account, with the hash of its password (`std/crypto/password`), or with who it is at the
+/// An account, with the hash of its password (`std/crypto/passwords`), or with who it is at the
 /// provider that they sign in at.
 pub type Account = {
   name: String,

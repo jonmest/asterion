@@ -94,8 +94,8 @@ fn main() -> Unit does StandardError, Clock, Async {
     scope.start {
       with log.fields([Field.new("task", task)])
       for step in 0..20 {
-        log.info("100%s of ${step}", [Field.new("text", "ab".repeat(4000))])
-        log.detail("nobody asked", [])
+        log.info("100%s of ${step}", fields: [Field.new("text", "ab".repeat(4000))])
+        log.debug("nobody asked")
       }
     }
   }
