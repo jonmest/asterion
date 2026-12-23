@@ -2,11 +2,11 @@
 //! secrets. The tests play the standard error and the clock.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/console with StandardError
 import std/json with DecodeError
 import std/observe/log with Field, Log, LogEntry, LogLevel, LogStyle
 import std/secret with Secret
+import std/time with Clock, Duration, Time, Zone
 
 type Order = { item: String, count: i32 } deriving (Debug)
 
@@ -34,7 +34,8 @@ fn lines[E](
       resume(time)
     }
 
-    Clock.elapsed_nanos() => resume(seconds * 1000000000)
+    Clock.elapsed() => resume(Duration.seconds(seconds))
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
   written
@@ -74,9 +75,9 @@ test "lines are JSON where no person reads them, and leave out what matters less
     place(Order { item: "tea", count: 2 })
   }
   assert(written == [
-    "{\"time\":\"2025-12-17T19:33:20.000Z\",\"level\":\"info\",\"message\":\"order placed\",\"fields\":{\"order\":{\"item\":\"tea\",\"count\":2},\"customer\":\"Ada B\"}}",
-    "{\"time\":\"2025-12-17T19:33:21.000Z\",\"level\":\"warning\",\"message\":\"the stock is low\",\"fields\":{\"left\":2,\"share\":0.5}}",
-    "{\"time\":\"2025-12-17T19:33:22.000Z\",\"level\":\"error\",\"message\":\"no more\",\"fields\":{\"item\":\"tea\"}}",
+    "{\"time\":\"2025-12-17T19:33:20.000000Z\",\"level\":\"info\",\"message\":\"order placed\",\"fields\":{\"order\":{\"item\":\"tea\",\"count\":2},\"customer\":\"Ada B\"}}",
+    "{\"time\":\"2025-12-17T19:33:21.000000Z\",\"level\":\"warning\",\"message\":\"the stock is low\",\"fields\":{\"left\":2,\"share\":0.5}}",
+    "{\"time\":\"2025-12-17T19:33:22.000000Z\",\"level\":\"error\",\"message\":\"no more\",\"fields\":{\"item\":\"tea\"}}",
   ])
 }
 
@@ -87,9 +88,9 @@ test "lines are easy to read in a terminal" {
     log.error("two\nlines", fields: [Field.new("text", "a \"b\"\nc"), Field.new("none", "")])
   }
   assert(written == [
-    "2025-12-17T19:33:20.000Z WARNING the stock is low left=2 share=0.5",
-    "2025-12-17T19:33:21.000Z ERROR no more item=tea",
-    "2025-12-17T19:33:22.000Z ERROR \"two\\nlines\" text=\"a \\\"b\\\"\\nc\" none=\"\"",
+    "2025-12-17T19:33:20.000000Z WARNING the stock is low left=2 share=0.5",
+    "2025-12-17T19:33:21.000000Z ERROR no more item=tea",
+    "2025-12-17T19:33:22.000000Z ERROR \"two\\nlines\" text=\"a \\\"b\\\"\\nc\" none=\"\"",
   ])
 }
 
@@ -98,7 +99,7 @@ test "the code can choose how lines look, whatever reads them" {
     with log.to_standard_error(style: shape)
     log.info("hello")
   }
-  assert(hello(Readable) == ["2025-12-17T19:33:20.000Z INFO hello"])
+  assert(hello(Readable) == ["2025-12-17T19:33:20.000000Z INFO hello"])
   assert(hello(JsonLines)[0].ends_with("\"message\":\"hello\",\"fields\":{}}"))
 }
 
@@ -135,8 +136,8 @@ test "fields of a block come first, hold in its tasks, and give way to a later o
   }
 
   assert(written == [
-    "2025-12-17T19:33:20.000Z INFO outside user=ada step=2",
-    "2025-12-17T19:33:21.000Z INFO in a task user=ada step=1 task=slow",
+    "2025-12-17T19:33:20.000000Z INFO outside user=ada step=2",
+    "2025-12-17T19:33:21.000000Z INFO in a task user=ada step=1 task=slow",
   ])
 }
 
@@ -159,7 +160,7 @@ test "the fields that name a trace are where others look for them" {
     log.info("hello", fields: [Field.new("time", "noon")])
   }
   assert(written == [
-    "{\"time\":\"2025-12-17T19:33:20.000Z\",\"level\":\"info\",\"message\":\"hello\",\"trace_id\":\"0af7\",\"fields\":{\"user\":\"ada\",\"time\":\"noon\"}}",
+    "{\"time\":\"2025-12-17T19:33:20.000000Z\",\"level\":\"info\",\"message\":\"hello\",\"trace_id\":\"0af7\",\"fields\":{\"user\":\"ada\",\"time\":\"noon\"}}",
   ])
 }
 

@@ -874,7 +874,7 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
         "//! file: main\n\
          import std/web with Route\n\
          import std/http/server with serve\n\
-         import std/clock with Request, sleep, Json, print_line, Some, Nowhere\n\
+         import std/time with Request, sleep, Json, print_line, Some, Nowhere\n\
          import std/json with Null, encode\n\
          import std/jsn as j with Decode\n\
          import json\n\
@@ -1156,13 +1156,51 @@ fn a_function_of_another_package_has_no_warning() {
 #[test]
 fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/date with Date\n\
+        "import std/time with Date, date\n\
          fn good() -> Date { date\"2028-02-29\" }\n\
          fn missing() -> Date { date\"2027-02-29\" }\n\
          fn other() -> Date { date\"31.12.2027\" }\n\
          fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
          fn read() -> Date { Date.parse(\"2027-01-31\")? }\n\
          fn from_outside(text: String) -> Date { Date.parse(text)? }\n"
+    ));
+}
+
+// [PRG-14], [EXP-29]
+#[test]
+fn a_time_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Time\n\
+         fn good() -> Time { time\"2027-01-31T09:30:00+01:00\" }\n\
+         fn missing() -> Time { time\"2027-02-29T00:00:00Z\" }\n\
+         fn no_zone() -> Time { time\"2027-01-31T09:30:00\" }\n\
+         fn made(hour: i32) -> Time { time\"2027-01-31T${hour}:00:00Z\" }\n\
+         fn read() -> Time { Time.parse(\"2027-01-31T09:30:00Z\")? }\n"
+    ));
+}
+
+// [TYP-23], [MOD-32]
+#[test]
+fn an_operator_that_a_type_of_the_library_has_not_names_the_function() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Date, Duration, Time\n\
+         fn end(start: Time, length: Duration) -> Time { start + length }\n\
+         fn took(start: Time, end: Time) -> Duration { end - start }\n\
+         fn half(length: Duration) -> Duration { length / 2 }\n\
+         fn nights(from: Date, to: Date) -> i64 { to - from }\n\
+         fn shown(time: Time) -> i32 { time.hour() }\n"
+    ));
+    let own = problems_with_advice(
+        "type Time = { minutes: i32 }\nfn shown(time: Time) -> i32 { time.hour() }\n",
+    );
+    assert!(!own.contains("to_local"), "{own}");
+}
+
+// [MOD-24]
+#[test]
+fn an_import_near_the_top_of_the_library_is_named_first() {
+    assert_snapshot!(problems_with_advice(
+        "fn wait() -> Duration { duration\"5s\" }\n"
     ));
 }
 

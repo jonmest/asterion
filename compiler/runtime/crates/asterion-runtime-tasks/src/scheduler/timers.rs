@@ -34,9 +34,9 @@ pub(crate) enum Timer {
     Timeout(Id),
 }
 
-/// Sets a timer that is due after `millis` milliseconds.
-pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Timer) -> TimerKey {
-    let due = time(world, scheduler).saturating_add(millis.max(0));
+/// Sets a timer that is due after `micros` microseconds.
+pub(crate) fn set_timer(world: &mut World, scheduler: Id, micros: i64, timer: Timer) -> TimerKey {
+    let due = time(world, scheduler).saturating_add(micros.max(0));
     set_timer_due(world, scheduler, due, timer)
 }
 
@@ -57,11 +57,11 @@ pub(crate) fn set_timer_due(world: &mut World, scheduler: Id, due: i64, timer: T
     let first = scheduler.armed.is_none_or(|armed| key.due < armed.due);
     if scheduler.clock == Clock::Real && first {
         scheduler.armed = Some(key);
-        let millis = u64::try_from(due.saturating_sub(now)).unwrap_or(0);
+        let micros = u64::try_from(due.saturating_sub(now)).unwrap_or(0);
         world.after.push(After::Timer {
             scheduler: id,
             key,
-            millis,
+            micros,
         });
     }
     key
@@ -81,11 +81,11 @@ pub(super) fn rearm(world: &mut World, scheduler: Id, ended: TimerKey) {
     }
     found.armed = found.timers.keys().next().copied();
     if let Some(key) = found.armed {
-        let millis = u64::try_from(key.due.saturating_sub(now)).unwrap_or(0);
+        let micros = u64::try_from(key.due.saturating_sub(now)).unwrap_or(0);
         world.after.push(After::Timer {
             scheduler,
             key,
-            millis,
+            micros,
         });
     }
 }
@@ -97,7 +97,7 @@ pub(crate) fn remove_timer(world: &mut World, scheduler: Id, key: TimerKey) {
     }
 }
 
-/// The time of a scheduler, in milliseconds since it started.
+/// The time of a scheduler, in microseconds since it started.
 pub(crate) fn time(world: &World, scheduler: Id) -> i64 {
     let Some(scheduler) = world.schedulers.get(&scheduler) else {
         return 0;
@@ -108,9 +108,9 @@ pub(crate) fn time(world: &World, scheduler: Id) -> i64 {
     }
 }
 
-/// The time of a real clock that started at `started`, in milliseconds.
+/// The time of a real clock that started at `started`, in microseconds.
 pub(crate) fn real_now(started: Instant) -> i64 {
-    i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX)
+    i64::try_from(started.elapsed().as_micros()).unwrap_or(i64::MAX)
 }
 
 /// Lets the clock of a simulation go on to the next timer, and fires the timers that are due then.

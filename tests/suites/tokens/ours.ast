@@ -1,10 +1,10 @@
 //! What the library has for signed tokens, for the harness of the suites.
 
-import std/clock with Time
 import std/crypto with Hash
 import std/crypto/encoding with from_base64_url
 import std/crypto/jwt with TokenKey
 import std/json with Json
+import std/time with Time
 
 import cases
 import values
@@ -14,7 +14,7 @@ fn main() {
     let set = values.read(cases.text(fields, 0))
     let keys = TokenKey.from_json(set, "nobody").concat(shared(set))
 
-    let checked = clock.at(Time.from_unix_millis(0)) {
+    let checked = time.clock_at(Time.from_unix_millis(0)) {
       jwt.check(cases.text(fields, 1), keys, "nobody")
     }
 

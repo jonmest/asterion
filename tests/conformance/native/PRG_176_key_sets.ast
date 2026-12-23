@@ -1,12 +1,12 @@
 //! Sets of public keys as JSON: the examples of RFC 7517 and RFC 8037, keys that are for something
 //! else, and keys that are written and read again.
 
-import std/clock with Duration, Time
 import std/crypto/encoding with base64_url
 import std/crypto/jwt with Claims, TokenError, TokenKey
 import std/crypto/keys with PrivateKey, PublicKey
 import std/json
 import std/random with Random
+import std/time with Duration, Time
 
 fn read(text: String) -> Array[TokenKey] {
   TokenKey.from_json(json.parse(text).expect("JSON"), "https://a.test")
@@ -162,7 +162,7 @@ test "a key that is written and read checks what its other half signs, for its o
       assert(names([signer]).len() == 1 && !set.to_text().contains("\"d\""))
 
       let check = fn(issuer: String) -> Result[Claims, TokenError] {
-        clock.at(Time.from_unix_millis(1000)) {
+        time.clock_at(Time.from_unix_millis(1000)) {
           let token = jwt.sign(Claims.new("7", "shop", Duration.seconds(9)), signer)
           jwt.check(token, TokenKey.from_json(set, issuer), "shop")
         }

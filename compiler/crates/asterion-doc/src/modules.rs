@@ -358,7 +358,7 @@ mod tests {
     fn read(text: &str) -> Module {
         let module = ModuleText {
             package: "std",
-            path: "std/clock",
+            path: "std/time",
             text,
         };
         crate::read(&[module]).pop().unwrap()

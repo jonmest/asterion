@@ -1,13 +1,11 @@
 /// Databases that speak SQL as an effect: queries whose values are always parameters, rows as
 /// records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
-import std/clock with Time
 import std/core/decimal with Decimal
 import std/database/types with Cell, FromColumn, Value
-import std/date with Date, DateTime, TimeOfDay
 import std/json with Json
+import std/time with Date, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
-import std/zone with Zone
 
 /// A statement and its values, which go to the server apart from its text. `sql` makes one.
 pub opaque type Query = { text: Array[String], values: Array[Value] } deriving (Eq, Debug)
@@ -158,7 +156,7 @@ impl ToPart for Date { fn to_part(self) -> Part { Single(Day(self)) } }
 
 impl ToPart for TimeOfDay { fn to_part(self) -> Part { Single(Hours(self)) } }
 
-impl ToPart for DateTime {
+impl ToPart for LocalDateTime {
   fn to_part(self) -> Part {
     Single(Shown { date: self.date, time: self.time })
   }

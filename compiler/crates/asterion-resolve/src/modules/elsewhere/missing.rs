@@ -184,7 +184,11 @@ impl<'program> Missing<'program> {
         if found.is_empty() || (!self.is_upper() && found.len() > MOST) {
             return None;
         }
-        found.sort();
+        // Deep inside of the library is what fewer programs mean.
+        found.sort_by_cached_key(|found| {
+            let depth = found.path.matches('/').count();
+            (found.role.clone(), depth, found.path.clone())
+        });
         found.truncate(MOST);
         let hints = found.iter().map(|found| self.hint(found));
         Some(Advice::Changes(hints.collect()))

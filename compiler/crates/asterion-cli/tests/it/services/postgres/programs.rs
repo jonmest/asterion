@@ -129,7 +129,7 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 
 /// A program with one connection, which a slow statement uses while a second task waits for it.
 const COUNTING: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/database with DatabaseError, sql
 import std/env with Env, EnvError
 import std/observe/inspect with Inspect
@@ -341,7 +341,7 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 fn a_forgotten_transaction_is_taken_back_when_its_last_value_goes() {
     Server::during(|server| {
         let body = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn lose(pool: Pool) -> Unit does Postgres, Fail[DatabaseError] {
   let outer = Postgres.begin(pool, None, AsSet)?

@@ -1,7 +1,7 @@
 /// What HTTP does, seen in logs, numbers, and traces.
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/http with Route
 /// import std/http/route
 /// import std/net/http/observed

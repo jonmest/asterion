@@ -1,10 +1,10 @@
 //! A lock in Redis is given up in time, also if somebody sets the clock of the system back.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/redis with Redis, RedisError
 import std/redis/locks with LockError
 import std/redis/wire with Reply
+import std/time with Clock, Duration, Time
 
 /// Runs `body` with a server that gives the first lock and is gone after that, and with a system
 /// whose clock goes back by an hour with each look. Gives how long it took as well.
@@ -13,7 +13,7 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
   let mut is_there = true
 
   async.simulate_at(Time.from_unix_millis(0)) {
-    let start = Clock.elapsed_nanos()
+    let start = Clock.elapsed()
     let result = handle body() {
       Redis.send(_, _) => {
         let answers: Result[Array[Reply], RedisError] =
@@ -31,10 +31,11 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
         resume(Time.from_unix_millis(1767225600000 - hours * 3600000))
       }
 
-      Clock.elapsed_nanos() => resume(Clock.elapsed_nanos())
+      Clock.elapsed() => resume(Clock.elapsed())
+      Clock.zone() => resume(Clock.zone())
     }
 
-    (result, (Clock.elapsed_nanos() - start) / 1000000)
+    (result, (Clock.elapsed() - start).to_millis())
   }
 }
 

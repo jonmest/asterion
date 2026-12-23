@@ -1,7 +1,6 @@
 /// Links for a storage that has no server of its own, such as `std/objects/folder`: the program
 /// makes them itself, and answers those who use them.
 
-import std/clock with Clock, Duration, Time
 import std/crypto with hmac, is_same
 import std/crypto/encoding with base64_url, from_base64_url
 import std/http with Header, Request, Response, Route
@@ -9,6 +8,7 @@ import std/http/route
 import std/http/url
 import std/json
 import std/objects with Link, ObjectError, Objects, Purpose
+import std/time with Clock, Duration, Time
 
 /// Where the links go, and the secret that shows that this program made them.
 pub opaque type Links = { address: String, secret: Array[u8] }

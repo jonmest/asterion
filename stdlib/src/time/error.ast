@@ -1,0 +1,33 @@
+/// Why a text or numbers are not a time.
+
+/// Why a text or numbers are not what a function of `std/time` reads.
+///
+/// ```ml
+/// import std/time with Date
+///
+/// assert(Date.parse("2027-02-30").map_err(fn(error) error.problem) == Err(OutOfRange))
+/// ```
+pub(pkg) type TimeError = {
+  text: String,
+  /// What was asked for, with an example, such as "a date such as `2027-01-31`".
+  form: String,
+  problem: TimeProblem,
+} deriving (Eq, Debug)
+
+/// The kind of a `TimeError`.
+pub(pkg) type TimeProblem =
+  /// The text has another form.
+  | NotRead
+  /// The form is right, but there is no such time, as with the 30th of February, the parts do not
+  /// fit each other, as with a wrong day of the week, or it is too far away.
+  | OutOfRange
+  deriving (Eq, Debug)
+
+impl Display for TimeError {
+  fn display(self) -> String {
+    match self.problem {
+      NotRead => "`${self.text}` is not ${self.form}"
+      OutOfRange => "a part of `${self.text}` is out of range"
+    }
+  }
+}

@@ -1,12 +1,12 @@
 /// The requests that a program sends, in numbers and traces.
 
-import std/clock with Clock
 import std/http with Http, HttpError, Request, Stream
 import std/http/url with Url
 import std/net/http/observed/names with ends
 import std/observe/log with Field
 import std/observe/metrics with Histogram, Metrics
 import std/observe/trace with Ended, Trace
+import std/time with Clock
 
 let durations: Histogram = Histogram.new(
   "http_client_request_duration_seconds",
@@ -64,13 +64,13 @@ fn open_traced(request: Request) -> Result[Stream, HttpError] does Http, Trace {
 pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E {
   handle body() {
     Http.open(request) => {
-      let start = Clock.elapsed_nanos()
+      let start = Clock.elapsed()
       let answer = Http.open(request)
       let status = match answer {
         Ok(stream) => "${stream.status()}"
         Err(_) => ""
       }
-      let seconds = (Clock.elapsed_nanos() - start).to_f64() / 1000000000.0
+      let seconds = (Clock.elapsed() - start).to_seconds_f64()
       let labels = ["${request.method}", server_of(request), status]
       durations.observe(seconds, labels:)
       resume(answer)

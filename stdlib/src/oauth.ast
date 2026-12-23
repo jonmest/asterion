@@ -25,7 +25,6 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto with digest
 import std/crypto/encoding with base64, hex
 import std/crypto/jwt with Claims, TokenError, TokenKey
@@ -34,6 +33,7 @@ import std/http/url
 import std/json with Decode, Json
 import std/oauth/shared with Held, Shelf
 import std/random with Random
+import std/time with Clock, Duration, Time, duration
 import std/uuid
 
 /// A service that has the accounts of people or of programs and gives tokens for them.
@@ -261,12 +261,19 @@ pub type Keep =
   /// Until a little before the end of the token that it has: a fifth of its life, and at most a
   /// minute.
   | UntilEnd
-  /// The same, but an answer from after this moment, because an API did not take the token.
-  | After(Time)
+  /// The same, but an answer that was asked for after this one, as its `asked_at` says, because an API
+  /// did not take its token.
+  | After(Duration)
   deriving (Eq, Debug)
 
-/// What a provider answered, and when.
-pub type Answer = { json: Json, at: Time } deriving (Eq)
+/// What a provider answered.
+pub type Answer = {
+  json: Json,
+  /// When it was asked, from which on the times in the answer are counted.
+  at: Time,
+  /// The same as `Clock.elapsed` counts, to measure how old the answer is.
+  asked_at: Duration,
+} deriving (Eq)
 
 /// Runs `body`, which can ask providers. It stands around the whole program, so that all share what
 /// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
@@ -356,7 +363,7 @@ pub fn check_address(address: String) -> Unit does Fail[OAuthError] {
 fn addresses_of(provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
   if let Known(addresses) = provider.addresses { return addresses }
 
-  let fresh = fn(held: Held[Fact], now: Time) now < held.until
+  let fresh = fn(held: Held[Fact], now: Duration) now < held.until
   let found = shared.get("at ${provider.issuer}", fresh, fn(before) {
     match (told_by(provider), before) {
       (Ok(addresses), _) => (Fact.Places(addresses), Duration.days(1))
@@ -434,8 +441,8 @@ fn keys_of(
     _ => true
   }
 
-  let is_right = fn(held: Held[Fact], now: Time) {
-    let is_new = now.since(held.made) < Duration.minutes(1)
+  let is_right = fn(held: Held[Fact], now: Duration) {
+    let is_new = now - held.made < duration"1m"
     now < held.until && (is_new || has(held.value))
   }
 
@@ -475,8 +482,12 @@ fn sent(
   let question = "${app.id} ${address} ${http.encode_query(form)}"
   let name = "answer ${hex(digest(Sha256, question.to_bytes()))}"
 
-  let fresh = fn(held: Held[Fact], now: Time) {
-    let is_after = if let After(time) = keep { held.made > time } else { true }
+  let fresh = fn(held: Held[Fact], now: Duration) {
+    // `made` is when an answer came, which is later also for the one that was not taken.
+    let is_after = match (keep, held.value) {
+      (After(asked), Answered(answer)) => answer.asked_at > asked
+      _ => true
+    }
     now < held.until && is_after
   }
 
@@ -521,7 +532,7 @@ fn send_now(
     |> http.with_text(http.encode_query(form.concat(more)))
 
   let request = { request with headers: request.headers.concat(headers) }
-  let at = Clock.now()
+  let (at, asked_at) = (Clock.now(), Clock.elapsed())
   let response = asked(request)?
 
   // Ending a token is answered without a body.
@@ -529,6 +540,7 @@ fn send_now(
   Answer {
     json: if is_empty { Json.Null } else { json_of(address, response)? },
     at,
+    asked_at,
   }
 }
 

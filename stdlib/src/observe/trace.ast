@@ -18,8 +18,8 @@
 /// In a service, `std/net/http/observed` makes a span for each request and for each call to another
 /// service, passes the trace on, and sends the spans to a collector of OpenTelemetry.
 
-import std/clock with Time
 import std/observe/log with Field
+import std/time with Duration, Time
 
 /// A place in a trace, which is also what one program tells another one about it (W3C Trace Context).
 /// also: TraceContext, traceparent
@@ -64,9 +64,9 @@ pub type Span = {
   fields: Array[Field],
   start: Time,
 
-  /// What `Clock.elapsed_nanos()` was at its start, from which its length is measured, because the clock
+  /// What `Clock.elapsed()` was at its start, from which its length is measured, because the clock
   /// of `start` can be set.
-  begun: i64,
+  begun: Duration,
 
   /// Whether it was left by a failure or stopped, or says itself that it failed.
   has_failed: Bool,
@@ -80,7 +80,7 @@ pub effect Trace {
 
   /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
   /// nobody keeps any.
-  fn begin(parent: Option[SpanContext]) -> Option[(SpanContext, Time, i64)]
+  fn begin(parent: Option[SpanContext]) -> Option[(SpanContext, Time, Duration)]
 
   /// Gives a span that ended now to the handler.
   fn end(span: Span) -> Unit
@@ -174,7 +174,7 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
         state: "",
       }
       let context = { parent.unwrap_or(new) with span: "${last}".pad_start(16, '0') }
-      resume(Some((context, Time.from_unix_millis(0), 0)))
+      resume(Some((context, Time.from_unix_millis(0), Duration.zero())))
     }
 
     Trace.end(span) => {

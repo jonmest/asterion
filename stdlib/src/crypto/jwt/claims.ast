@@ -1,7 +1,7 @@
 /// The type `Claims` of `std/crypto/jwt`, and its JSON.
 
-import std/clock with Clock, Duration, Time
 import std/json with Json
+import std/time with Clock, Duration, Time
 
 /// What a token says.
 pub(pkg) type Claims = {
@@ -77,9 +77,7 @@ pub(pkg) fn written(claims: Claims) -> Json {
 
   for (name, value) in times {
     if let Some(time) = value {
-      let millis = time.unix_millis()
-      let seconds = (millis - (millis % 1000 + 1000) % 1000) / 1000
-      fields = fields.push((name, Json.Number(seconds.to_f64())))
+      fields = fields.push((name, Json.Number(time.to_unix_seconds().to_f64())))
     }
   }
 

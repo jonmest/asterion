@@ -2,7 +2,7 @@
 //! second one names the run, whose messages every reader tells from those of other runs.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env, EnvError
 import std/kafka with Kafka, KafkaError, Login, Messages
 

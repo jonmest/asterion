@@ -1,7 +1,7 @@
 // `try_send` puts a value into a channel when there is room or a receiver waits, and never waits.
 
 import std/async with Channel
-import std/clock with Duration
+import std/time with Duration
 
 test "try_send puts the value in while there is room, and gives false when the channel is full" {
   let sent = async.simulate {

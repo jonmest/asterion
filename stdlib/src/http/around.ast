@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock, Duration
+/// import std/time with Clock, Duration
 /// import std/http with Route
 /// import std/http/around
 /// import std/http/route
@@ -24,9 +24,9 @@
 /// ```
 
 import std/async with Async
-import std/clock with Duration
 import std/compress with Format
 import std/http with Asked, Header, HttpError, HttpParts, Refusal, Request, Response
+import std/time with Duration
 
 /// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to
 /// change with `with`.
@@ -101,7 +101,7 @@ pub fn cors[E](request: Request, cors: Cors, body: fn() -> Response does E) -> R
         },
         Header {
           name: "access-control-max-age",
-          value: "${cors.lives.to_millis() / 1000}",
+          value: "${cors.lives.to_seconds()}",
         },
       ]),
       fn() http.empty(204),

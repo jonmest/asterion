@@ -2,7 +2,7 @@
 // that have `Debug`, it also gives both values.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 type Plain = | Plain(i32) deriving (Eq)
 

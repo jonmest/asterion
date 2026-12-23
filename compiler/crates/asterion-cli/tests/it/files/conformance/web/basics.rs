@@ -6,7 +6,7 @@ use crate::files::conformance::same;
 /// and the client, which sends whole bodies and bodies in parts, and fails in the ways of `fetch`.
 /// The scope ends with a failure, which cancels the server.
 const WEB: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
 
@@ -95,7 +95,7 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 /// A client that stops waiting for an answer: the task of the request function is cancelled, so
 /// its `defer` runs and it does not go on. The scope ends with a failure, which cancels the server.
 const LEFT: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/http/route
 

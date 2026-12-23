@@ -1,19 +1,21 @@
 /// The requests of a service in logs, numbers, and traces.
 
-import std/clock with Clock
+import std/crypto/encoding with hex
 import std/http with Refusal, Request, Response
 import std/net/http/observed/names with ends
 import std/observe/log with Field, Log
 import std/observe/metrics with Gauge, Histogram, Metrics
 import std/observe/trace with Ended, SpanContext, Trace
+import std/random with Random
 import std/remote
+import std/time with Clock, Duration
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields `method`,
 /// `path` without the query, `status`, and `millis`, the time that `body` took. Its level is `Error`
 /// from status 500 on, and `Info` otherwise.
 ///
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
-/// or else a number of this program.
+/// or else a new one with 16 hexadecimal digits.
 ///
 /// If `body` fails, the entry has status 500 and the text of the failure in the field `failure`, and
 /// the failure goes on. If `body` is stopped, as when the caller went away, the entry is
@@ -22,9 +24,9 @@ import std/remote
 pub(pkg) fn logged[X: Display, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
-) -> Response does Log, Clock, Fail[X], E {
-  let start = Clock.elapsed_nanos()
-  let id = remote.request_id(request).unwrap_or("${start}")
+) -> Response does Log, Clock, Random, Fail[X], E {
+  let start = Clock.elapsed()
+  let id = remote.request_id(request).unwrap_or_else(fn() hex(Random.bytes(8)))
   with log.fields([Field.new("request_id", id)])
 
   let mut ending: Option[Ending] = None
@@ -46,10 +48,13 @@ pub(pkg) fn logged[X: Display, E](
 /// How the work for a request ended.
 type Ending = { status: u16, failure: Option[String] }
 
-/// Writes the entry about a request, which was stopped if it has no ending. `start` is in
-/// nanoseconds.
-fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = ((Clock.elapsed_nanos() - start) / 1000).to_f64() / 1000.0
+/// Writes the entry about a request, which was stopped if it has no ending.
+fn write_request(
+  request: Request,
+  start: Duration,
+  ending: Option[Ending],
+) -> Unit does Log, Clock {
+  let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
     Field.new("method", "${request.method}"),
     Field.new("path", http.path(request)),
@@ -95,10 +100,10 @@ pub(pkg) fn measured[X, E](
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
   let method = "${request.method}"
-  let start = Clock.elapsed_nanos()
+  let start = Clock.elapsed()
 
   let finished = fn(status: u16) {
-    let seconds = (Clock.elapsed_nanos() - start).to_f64() / 1000000000.0
+    let seconds = (Clock.elapsed() - start).to_seconds_f64()
     durations.observe(seconds, labels: [method, "${status}"])
   }
 

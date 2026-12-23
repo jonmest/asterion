@@ -1,6 +1,6 @@
 import std/async
-import std/clock with Time
 import std/kafka with KafkaError, Message, Messages, Place, Received
+import std/time with Time
 
 type Order = { id: i64, customer: String } deriving (Eq, Debug, Codec)
 

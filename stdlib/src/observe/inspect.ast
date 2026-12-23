@@ -17,8 +17,8 @@
 /// its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
 /// that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
 
-import std/clock with Duration
 import std/observe/metrics with Gauge, Metrics
+import std/time with Duration
 
 /// Looking into the program itself. Only a native program can.
 pub effect Inspect {

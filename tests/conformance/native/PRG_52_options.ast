@@ -5,7 +5,6 @@ import std/console with StandardError
 import std/core/decimal with Decimal
 import std/env with Env, EnvError
 import std/testing with assert_panics
-import std/zone
 
 /// Copies files.
 ///
@@ -250,7 +249,6 @@ fn started(arguments: Array[String]) -> (Bool, String, String) {
     exit_code(7)
   }) {
     Env.args() => resume(arguments)
-    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(Err(EnvError.Missing(name)))
 
     Console.print(text) => {

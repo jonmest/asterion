@@ -17,10 +17,10 @@
 /// An entry goes to the standard error and nowhere else: whoever runs the program sends it on, into a
 /// file, to `journald`, or to a collector.
 
-import std/clock with Clock, Time
 import std/console with StandardError
 import std/debug as parts with DebugParts
 import std/json with Decode, DecodeError, Json, Shape
+import std/time with Clock, Duration, Time
 
 /// How much an entry matters. A later one matters more.
 pub type LogLevel =
@@ -86,7 +86,7 @@ pub effect Log {
 
 /// How `to_standard_error` writes an entry.
 pub type LogStyle =
-  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
   | Readable
   /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
   | JsonLines
@@ -189,7 +189,7 @@ pub fn to_standard_error[T, E](
   handle body() {
     Log.write(entry) => {
       if entry.level >= least {
-        let (is_written, left_out) = Repeated.count(entry, Clock.elapsed_nanos())
+        let (is_written, left_out) = Repeated.count(entry, Clock.elapsed())
         for entry in left_out { write(entry) }
         if is_written { write(entry) }
       }
@@ -202,7 +202,7 @@ pub fn to_standard_error[T, E](
 /// wait for each other only here, and an entry below the level waits for nobody.
 effect Repeated {
   /// Whether to write an entry at this time, and what to write about others before it.
-  fn count(entry: LogEntry, nanos: i64) -> (Bool, Array[LogEntry])
+  fn count(entry: LogEntry, now: Duration) -> (Bool, Array[LogEntry])
 }
 
 /// The entries of this second with one level and one message.
@@ -214,16 +214,16 @@ fn counted[T, E](
   write: fn(LogEntry) -> Unit does (StandardError, Clock),
   body: fn() -> T does (Repeated, E),
 ) -> T does StandardError, Clock, E {
-  let mut start: i64 = 0
+  let mut start = Duration.zero()
   let mut seen: Map[(String, LogLevel), Same] = Map.new()
   defer for entry in left_out(seen) { write(entry) }
 
   handle body() {
-    Repeated.count(entry, nanos) => {
+    Repeated.count(entry, now) => {
       let mut before: Array[LogEntry] = []
-      if nanos - start >= 1000000000 || nanos < start {
+      if now - start >= Duration.seconds(1) || now < start {
         before = left_out(seen)
-        start = nanos
+        start = now
         seen = Map.new()
       }
 

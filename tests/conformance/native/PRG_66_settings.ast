@@ -1,15 +1,14 @@
 //! Filling a record from default values, files, environment variables, and the command line.
 
 import std/core/decimal with Decimal
-import std/date with Date
 import std/env with Env, EnvError
 import std/files with FileError
 import std/json with Decode, DecodeError, Json
 import std/map with Map
 import std/secret with Secret
 import std/settings with SettingsError, Sources
+import std/time with Date
 import std/yaml
-import std/zone
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)
 
@@ -48,7 +47,6 @@ fn with_variables[T, E](
 ) -> T does E {
   handle body() {
     Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(match variables.find(fn(variable) variable.0 == name) {
       Some((_, text)) => Ok(text)
       None => Err(EnvError.Missing(name))

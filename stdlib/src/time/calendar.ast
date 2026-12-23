@@ -1,0 +1,115 @@
+/// The Gregorian calendar as numbers: a day is counted from the start of 1970. The types of
+/// `std/time` calculate with it.
+
+/// A day of the calendar.
+pub(pkg) type Day = { year: i64, month: i64, day: i64 }
+
+/// Division that rounds down, for a positive divisor. `modulo` gives the rest.
+pub(pkg) fn floor_div(value: i64, divisor: i64) -> i64 {
+  let quotient = value / divisor
+  if value % divisor < 0 { quotient - 1 } else { quotient }
+}
+
+/// The date of a day. The years are counted in eras of 400 years, which start on the first of March,
+/// so that the leap day is the last day of a year.
+pub(pkg) fn date_of(days: i64) -> Day {
+  let shifted = days + 719468
+  let era = floor_div(shifted, 146097)
+  let of_era = shifted - era * 146097
+  let year_of_era = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146096) / 365
+  let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100)
+  let from_march = (5 * of_year + 2) / 153
+  let day = of_year - (153 * from_march + 2) / 5 + 1
+  let month = if from_march < 10 { from_march + 3 } else { from_march - 9 }
+  let year = year_of_era + era * 400 + if month <= 2 { 1 } else { 0 }
+  Day { year, month, day }
+}
+
+/// The day of a date that exists: the reverse of `date_of`.
+pub(pkg) fn days_of(year: i64, month: i64, day: i64) -> i64 {
+  let from_march = if month > 2 { month - 3 } else { month + 9 }
+  let year = if month > 2 { year } else { year - 1 }
+  let era = floor_div(year, 400)
+  let year_of_era = year - era * 400
+  let of_year = (153 * from_march + 2) / 5 + day - 1
+  let of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + of_year
+  era * 146097 + of_era - 719468
+}
+
+/// Whether the calendar has this date.
+pub(pkg) fn is_date(year: i64, month: i64, day: i64) -> Bool {
+  month >= 1 && month <= 12 && day >= 1 && day <= length_of_month(year, month)
+}
+
+/// Whether a day has a moment that a `Time` can hold: these days are in the range of a `Date`.
+pub(pkg) fn is_in_range(days: i64) -> Bool {
+  days >= -106751992 && days <= 106751991
+}
+
+/// The number of days of a month from 1 to 12.
+pub(pkg) fn length_of_month(year: i64, month: i64) -> i64 {
+  if month == 2 {
+    let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    if is_leap { 29 } else { 28 }
+  } else if month == 4 || month == 6 || month == 9 || month == 11 {
+    30
+  } else {
+    31
+  }
+}
+
+/// The microseconds from the start of 1970 to a time of day, or `None` if a `Time` cannot hold them.
+pub(pkg) fn moment(days: i64, of_day: i64) -> Option[i64] {
+  // The first day starts before the first moment, so its end is taken.
+  let (days, of_day) = if days < 0 {
+    (days + 1, of_day - 86400000000)
+  } else {
+    (days, of_day)
+  }
+  days.try_mul(86400000000).and_then(fn(start) start.try_add(of_day))
+}
+
+/// `moment`, or the first or the last one that a `Time` can hold.
+pub(pkg) fn nearest_moment(days: i64, of_day: i64) -> i64 {
+  moment(days, of_day).unwrap_or(if days < 0 { i64.smallest() } else { i64.largest() })
+}
+
+/// The day of the week, from 0 for Monday to 6.
+pub(pkg) fn weekday_of(days: i64) -> i64 {
+  // The first day of 1970 was a Thursday.
+  (days + 3).modulo(7)
+}
+
+/// The year and the number of the week in ISO 8601. The week belongs to the year of its Thursday.
+pub(pkg) fn week_of(days: i64) -> (i64, i64) {
+  let thursday = days - weekday_of(days) + 3
+  let year = date_of(thursday).year
+  (year, (thursday - days_of(year, 1, 1)) / 7 + 1)
+}
+
+/// The text of a day, such as `2027-01-31`.
+pub(pkg) fn date_text(days: i64) -> String {
+  let on = date_of(days)
+  "${year_text(on.year)}-${two(on.month)}-${two(on.day)}"
+}
+
+/// Four digits, or a sign and at least six digits for a year before 0 or after 9999.
+pub(pkg) fn year_text(year: i64) -> String {
+  if year < 0 {
+    "-${"${-year}".pad_start(6, '0')}"
+  } else if year > 9999 {
+    "+${"${year}".pad_start(6, '0')}"
+  } else {
+    "${year}".pad_start(4, '0')
+  }
+}
+
+/// The hour, the minute, and the second of the microseconds since midnight, such as `09:30:00`.
+pub(pkg) fn clock_text(micros: i64) -> String {
+  "${two(micros / 3600000000)}:${two(micros / 60000000 % 60)}:${two(micros / 1000000 % 60)}"
+}
+
+/// A number with at least two digits.
+pub(pkg) fn two(number: i64) -> String {
+  if number >= 0 && number < 10 { "0${number}" } else { "${number}" }
+}

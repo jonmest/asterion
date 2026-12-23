@@ -1,5 +1,6 @@
 /// UUIDs: 128 bits that name something, such as the row of a table.
 
+import std/json with Decode, Encode
 import std/random with Random
 
 /// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`.

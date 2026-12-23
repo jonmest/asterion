@@ -1,0 +1,164 @@
+//! Time zones: what their clocks show at a moment, and the moments at which they show something.
+
+import std/time with AtChange, LocalDateTime, Time, TimeProblem, Zone, date
+
+fn in_zone(name: String) -> Zone { Zone.parse(name).expect("a zone") }
+
+fn moment(text: String) -> Time { Time.parse(text).expect("a time") }
+
+fn shown(text: String) -> LocalDateTime {
+  LocalDateTime.parse(text).expect("a date and a time")
+}
+
+fn clocks(name: String, text: String) -> String {
+  "${moment(text).to_local(in_zone(name))}"
+}
+
+/// The moments, as the clocks of UTC show them.
+fn times(name: String, text: String) -> Array[String] {
+  shown(text).to_times(in_zone(name)).map(fn(time) "${time.to_local(Zone.utc())}")
+}
+
+fn start(name: String, text: String) -> String {
+  let day = shown("${text}T00:00").date
+  "${day.start_of_day(in_zone(name)).to_local(Zone.utc())}"
+}
+
+test "a zone has its name in the database" {
+  let stockholm = in_zone("Europe/Stockholm")
+  assert("${stockholm}" == "Europe/Stockholm" && stockholm.debug() == "Europe/Stockholm")
+  assert(in_zone("UTC") == Zone.utc() && in_zone("Asia/Calcutta") != in_zone("Asia/Kolkata"))
+
+  for name in [
+    "",
+    "Europe/Atlantis",
+    "europe/stockholm",
+    "us/eastern",
+    "US/EASTERN",
+    "+01:00",
+    "../UTC",
+    "Europe",
+  ] {
+    let read = Zone.parse(name)
+    assert(problem(read) == Some(NotRead))
+    let expected = "`${name}` is not a time zone such as `Europe/Stockholm`"
+    assert(read.map_err(fn(error) "${error}") == Err(expected))
+  }
+}
+
+fn problem(read: local Result[Zone, time.TimeError]) -> Option[TimeProblem] {
+  read.err().map(fn(error) error.problem)
+}
+
+test "all zones, for a list" {
+  let names = Zone.all().map(fn(zone) "${zone}")
+  assert(names.len() > 300 && names.sort() == names && names.distinct() == names)
+  for name in ["UTC", "Europe/Stockholm", "America/New_York", "Pacific/Auckland"] {
+    assert(names.contains(name))
+  }
+  assert(names.all(fn(name) Zone.parse(name).is_ok()))
+}
+
+test "the clocks of a zone at a moment" {
+  let stockholm = in_zone("Europe/Stockholm")
+  assert(stockholm.offset_seconds(moment("2026-12-22T09:30:00Z")) == 3600)
+  assert(stockholm.offset_seconds(moment("2026-07-01T09:30:00Z")) == 7200)
+
+  for (name, moment, shown) in [
+    (
+      "Europe/Stockholm",
+      "2026-12-31T23:30:00.250Z",
+      "2027-01-01T00:30:00.250",
+    ),
+    ("America/New_York", "2026-12-22T03:00:00Z", "2026-12-21T22:00:00"),
+    ("Asia/Kathmandu", "2026-12-22T00:00:00Z", "2026-12-22T05:45:00"),
+    ("Australia/Sydney", "2026-01-01T00:00:00Z", "2026-01-01T11:00:00"),
+    ("UTC", "2026-12-22T09:30:00Z", "2026-12-22T09:30:00"),
+    // Long after the last change that the database writes down, the rule still holds.
+    ("Europe/Stockholm", "2150-07-01T00:00:00Z", "2150-07-01T02:00:00"),
+    (
+      "Europe/Stockholm",
+      "1969-12-31T23:59:59.999Z",
+      "1970-01-01T00:59:59.999",
+    ),
+    // The clocks change at a moment.
+    (
+      "Europe/Stockholm",
+      "2026-03-29T00:59:59.999999Z",
+      "2026-03-29T01:59:59.999999",
+    ),
+    ("Europe/Stockholm", "2026-03-29T01:00:00Z", "2026-03-29T03:00:00"),
+    ("Europe/Stockholm", "2026-10-25T00:59:59Z", "2026-10-25T02:59:59"),
+    ("Europe/Stockholm", "2026-10-25T01:00:00Z", "2026-10-25T02:00:00"),
+  ] {
+    assert(clocks(name, moment) == shown)
+  }
+}
+
+test "the hour that is missing, and the one that is there twice" {
+  let name = "Europe/Stockholm"
+  assert(times(name, "2026-12-22T09:30") == ["2026-12-22T08:30:00"])
+  assert(times(name, "2026-03-29T02:30") == [])
+  assert(times(name, "2026-10-25T02:30") == ["2026-10-25T00:30:00", "2026-10-25T01:30:00"])
+  // Half an hour, and a whole day that Samoa left out.
+  assert(times("Australia/Lord_Howe", "2026-04-05T01:45").len() == 2)
+  assert(times("Pacific/Apia", "2011-12-30T12:00") == [])
+}
+
+test "the code says which moment is meant where the clocks change" {
+  let stockholm = in_zone("Europe/Stockholm")
+  let time = fn(text: String, choice: AtChange) {
+    "${shown(text).to_time(stockholm, at_change: choice).to_local(Zone.utc()).time}"
+  }
+
+  for choice in [AtChange.Usual, Earlier, Later] {
+    assert(time("2026-12-22T09:30", choice) == "08:30:00")
+  }
+
+  let twice = "2026-10-25T02:30"
+  assert(time(twice, Usual) == "00:30:00" && time(twice, Earlier) == "00:30:00")
+  assert(time(twice, Later) == "01:30:00")
+  assert(shown(twice).to_time(stockholm) == moment("2026-10-25T00:30:00Z"))
+
+  // 03:30, 01:30, and 03:30 on the clocks there.
+  let never = "2026-03-29T02:30"
+  assert(time(never, Usual) == "01:30:00" && time(never, Earlier) == "00:30:00")
+  assert(time(never, Later) == "01:30:00")
+  assert("${shown(never).to_time(stockholm).to_local(stockholm)}" == "2026-03-29T03:30:00")
+}
+
+test "the start of a day" {
+  for (name, day, moment) in [
+    ("Europe/Stockholm", "2026-12-22", "2026-12-21T23:00:00"),
+    ("UTC", "2026-12-22", "2026-12-22T00:00:00"),
+    // The clocks jump from 00:00 to 01:00, and from 23:30 to 00:30.
+    ("America/Sao_Paulo", "2018-11-04", "2018-11-04T03:00:00"),
+    ("America/Toronto", "1919-03-31", "1919-03-31T04:30:00"),
+    // The clocks show the hour after midnight twice.
+    ("America/Havana", "2026-11-01", "2026-11-01T04:00:00"),
+    // Samoa left this day out.
+    ("Pacific/Apia", "2011-12-30", "2011-12-30T10:00:00"),
+  ] {
+    assert(start(name, day) == moment)
+  }
+
+  let stockholm = in_zone("Europe/Stockholm")
+  let length = fn(day: time.Date) {
+    day
+      .plus_days(1)
+      .start_of_day(stockholm)
+      .since(day.start_of_day(stockholm))
+  }
+
+  assert("${length(date"2026-03-29")} ${length(date"2026-10-25")}" == "23h 1d 1h")
+}
+
+test "times far away stay in range" {
+  let last = Time.from_unix_micros(9223372036854775807)
+  let first = Time.from_unix_micros(-9223372036854775808)
+  let (tokyo, lima) = (in_zone("Asia/Tokyo"), in_zone("America/Lima"))
+  assert(last.to_local(tokyo).to_time(tokyo) <= last)
+  assert(first.to_local(lima).to_time(lima) >= first)
+  assert(first.to_local(Zone.utc()).date.start_of_day(Zone.utc()) == first)
+  assert(last.to_local(Zone.utc()).date.start_of_day(tokyo) < last)
+}

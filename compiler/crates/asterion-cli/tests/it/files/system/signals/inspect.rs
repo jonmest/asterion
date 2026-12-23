@@ -12,7 +12,7 @@ use crate::program;
 /// A program whose tasks wait for one thing each. It says when all of them do, and ends when its
 /// input does.
 const WAITING: &str = r#"import std/async with Async, Channel, Lock
-import std/clock with Duration
+import std/time with Duration
 
 fn hold(lock: Lock) -> Unit does Async {
   lock.alone { Async.sleep(Duration.seconds(1000)) }
@@ -143,7 +143,7 @@ task 8 waits for task 1
 
 /// A program that asks itself while one of its tasks is busy, and prints the text.
 const ITSELF: &str = r"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/observe/inspect with Inspect
 
 fn main() -> Unit does Async, Clock, Console, Inspect {
@@ -195,7 +195,7 @@ task 1 runs
 /// of Rust and C, in clauses of `sort_by`, and in code that calls nothing. It asks itself many times
 /// what the task does.
 const EVERYWHERE: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/crypto with Key
 import std/observe/inspect with Inspect
 import std/random with Random
@@ -249,7 +249,7 @@ fn a_task_in_the_runtime_library_is_in_the_line_that_called_it() {
 
 /// A program that keeps objects, and writes both profiles to files that it names.
 const PROFILED: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/env with Env
 import std/files with FileError, Files
 import std/observe/inspect with Inspect, InspectError
@@ -360,7 +360,7 @@ fn a_program_without_a_profile_has_no_names_for_one() {
 
 /// A program that makes text all the time while it makes one profile after the other.
 const MANY_PROFILES: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/observe/inspect with Inspect, InspectError
 
 fn work(count: i32) -> usize {

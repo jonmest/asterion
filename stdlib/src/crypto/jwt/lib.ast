@@ -2,7 +2,7 @@
 /// which only the holder of a key can make, and everybody can read.
 ///
 /// ```ml
-/// import std/clock with Clock, Duration
+/// import std/time with Clock, Duration
 /// import std/crypto/jwt with Claims, TokenKey
 /// import std/crypto/keys with PrivateKey
 /// import std/random with Random

@@ -1,0 +1,57 @@
+/// The types `Weekday` and `Week` of `std/time`.
+
+import std/time/calendar
+
+/// A day of the week. The week starts with Monday, as in ISO 8601.
+/// also: DayOfWeek
+pub(pkg) type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+  deriving (Eq, Ord, Debug)
+
+/// The name in English, such as `Monday`.
+impl Display for Weekday {
+  fn display(self) -> String { self.debug() }
+}
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
+/// of January can be in the last week of the year before.
+pub(pkg) type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
+
+/// `2027-W05`
+impl Display for Week {
+  fn display(self) -> String {
+    "${calendar.year_text(self.year.to_i64())}-W${calendar.two(self.number.to_i64())}"
+  }
+}
+
+/// 0 for Monday, to 6.
+pub(pkg) fn number(day: local Weekday) -> i64 {
+  match day {
+    Monday => 0
+    Tuesday => 1
+    Wednesday => 2
+    Thursday => 3
+    Friday => 4
+    Saturday => 5
+    Sunday => 6
+  }
+}
+
+/// The day with such a number.
+pub(pkg) fn weekday(number: i64) -> Weekday {
+  match number {
+    0 => Monday
+    1 => Tuesday
+    2 => Wednesday
+    3 => Thursday
+    4 => Friday
+    5 => Saturday
+    _ => Sunday
+  }
+}

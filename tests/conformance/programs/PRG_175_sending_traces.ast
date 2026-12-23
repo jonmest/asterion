@@ -1,13 +1,13 @@
 //! Sending spans to a collector of OpenTelemetry, which the tests play.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Header, Http, HttpError, Request
 import std/json with Json
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/trace with Trace
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 let url: String = "http://127.0.0.1:4318/v1/traces"
 
@@ -26,10 +26,12 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
       resume(Time.from_unix_millis(1766000000000 + looks))
     }
 
-    Clock.elapsed_nanos() => {
+    Clock.elapsed() => {
       looks += 1
-      resume(looks * 1000000)
+      resume(Duration.millis(looks))
     }
+
+    Clock.zone() => resume(Ok(Zone.utc()))
 
     Random.bytes(size) => {
       count = count.wrapping_add(1)

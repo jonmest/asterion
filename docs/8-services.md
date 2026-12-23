@@ -370,7 +370,7 @@ A failure of PostgreSQL says whether something was kept: nothing after `NotConne
 `std/redis` keeps values in Redis or Valkey, which all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done.
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env
 import std/redis with Redis, RedisError, cmd
 import std/redis/scores
@@ -437,7 +437,7 @@ fn main() {
 A service on several machines keeps the files of its users in an object storage, where each file has a key. `std/objects` works with every server that speaks the protocol of S3:
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/objects with ObjectError, Objects, about
 import std/objects/server
 
@@ -555,7 +555,7 @@ If somebody changed the file or cut its end off, `restore` fails, and the old `o
 `std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/http with Request, Response, Route
 import std/http/route
@@ -590,7 +590,7 @@ The route of a form begins with `Session.check_form(request)`, and the page has 
 `std/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/http with Route
 import std/oauth with OAuth
@@ -623,7 +623,7 @@ A link to `/in?to=/orders` leads to the provider and back to `/orders`. The prov
 An API for other programs puts `api.checked` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/oauth with OAuth
@@ -653,7 +653,7 @@ The other side gets its tokens with `std/oauth/access`: `with access.to(access.s
 `std/crypto/jwt` makes and checks signed tokens (JWT) without a provider:
 
 ```ml
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/crypto/jwt with Claims, TokenError, TokenKey
 import std/random with Random
 
@@ -685,7 +685,7 @@ fn main() {
 }
 ```
 
-In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `log.debug`, `log.info`, `log.warning`, and `log.error`, and `log.to_standard_error(least: Debug)` writes all of them. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `Field.new("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
+In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `log.debug`, `log.info`, `log.warning`, and `log.error`, and `log.to_standard_error(least: Debug)` writes all of them. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `Field.new("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
 
 A warning or an error that comes more than a hundred times in a second is left out from then on, and one line says how often it came. If nobody reads the log, lines are lost and the service goes on.
 
@@ -730,7 +730,7 @@ All entries of its code have the trace and the number of the request, which is i
 `std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/http with Request, Response
 import std/observe/inspect with Inspect, InspectError
 
@@ -865,7 +865,7 @@ A body can go in parts, so that a large file is never in memory at once. That is
 
 ```ml
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpParts, Request, Response
 import std/http/events
 

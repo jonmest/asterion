@@ -1,7 +1,7 @@
 // What is known about files, and links between them.
 
-import std/clock with Time
 import std/files with Files
+import std/time with Time
 
 test "a link and what it leads to" {
   with files.in_memory([("releases/7/run", "7"), ("releases/8/run", "8")])

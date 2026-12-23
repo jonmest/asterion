@@ -48,12 +48,12 @@ impl Default for Care {
 impl Settings {
     /// The settings of an `Options` of the program.
     pub(crate) fn from_object(options: u64) -> Result<Settings, Problem> {
-        let millis = |field: u32| Duration::from_millis(objects::field(options, field));
+        let micros = |field: u32| Duration::from_micros(objects::field(options, field));
         Ok(Settings::new(
             Target::read(&text::string(objects::field(options, 0)))?,
             objects::field(options, 1),
-            millis(2),
-            millis(3),
+            micros(2),
+            micros(3),
         ))
     }
 

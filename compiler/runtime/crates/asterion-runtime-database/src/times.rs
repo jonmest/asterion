@@ -24,9 +24,9 @@ impl Day {
     }
 }
 
-/// The text of a time of day, given in microseconds since midnight, such as `09:30:00.250`, or
-/// `09:30:00.250125` if there is something smaller than a millisecond. Such texts have the order of
-/// their times.
+/// The text of a time of day, given in microseconds since midnight: `09:30:00`, or `09:30:00.250` and
+/// `09:30:00.250125` if there is something smaller than a second or a millisecond. Such texts have the
+/// order of their times, and that of a whole second is what `current_timestamp` of `SQLite` gives.
 #[must_use]
 pub fn hours_text(micros: i64) -> String {
     let seconds = micros / 1_000_000;
@@ -37,7 +37,9 @@ pub fn hours_text(micros: i64) -> String {
         seconds % 60,
     );
     let rest = micros % 1_000_000;
-    if rest % 1000 == 0 {
+    if rest == 0 {
+        whole
+    } else if rest % 1000 == 0 {
         format!("{whole}.{:03}", rest / 1000)
     } else {
         format!("{whole}.{rest:06}")

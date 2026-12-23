@@ -38,13 +38,12 @@
     |---|---|
     | `std/args` | `native` |
     | `std/aws` | `native` |
-    | `std/compress` | `native` |
     | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
     | `std/crypto/jwt` | `native` |
     | `std/crypto/keys` | `native` |
     | `std/crypto/passwords` | `native` |
-    | `std/csv/table` | `native` |
+    | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
     | `std/files` | `native` |

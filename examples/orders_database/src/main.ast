@@ -2,7 +2,6 @@
 /// were looked at. `README.md` says how to run it.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto with Key
 import std/database with Column, Database, DatabaseError, Query, Rows
 import std/http with Http, Refusal, Request, Response, Route
@@ -18,6 +17,7 @@ import std/redis/memory
 import std/redis/sessions
 import std/session with Session
 import std/settings
+import std/time with Clock, Duration, Time
 
 import config
 import orders with NewOrder, Order, OrderError

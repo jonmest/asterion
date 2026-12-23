@@ -3,13 +3,13 @@
 
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Source
-import std/clock with Clock, Duration, Time
 import std/core/decimal with Decimal
 import std/crypto/encoding with base64, from_base64
 import std/env with Env
 import std/http with Http, HttpError
 import std/json with DecodeError, Json, inside, inside_element
 import std/random with Random
+import std/time with Clock, Duration, Time
 import std/uuid with Uuid
 
 /// A value of DynamoDB. An item is an `Object`.
@@ -491,7 +491,7 @@ impl FromAttribute for String {
   }
 }
 
-/// The text of the time, such as `2026-12-18T19:31:52.004Z`, so that a key is in the order of time.
+/// The text of the time, such as `2026-12-18T19:31:52.004000Z`, so that a key is in the order of time.
 impl ToAttribute for Time { fn to_attribute(self) -> Attribute { Text("${self}") } }
 
 impl FromAttribute for Time {

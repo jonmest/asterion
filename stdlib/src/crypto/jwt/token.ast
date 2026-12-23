@@ -1,12 +1,11 @@
 /// Making and checking tokens, for `std/crypto/jwt`.
 
-import std/clock with Clock, Duration, Time
 import std/crypto/encoding with base64_url, from_base64_url
 import std/crypto/jwt/claims as content with Claims
 import std/crypto/jwt/key with TokenKey
-import std/duration
 import std/json with Json
 import std/random with Random
+import std/time with Clock, Duration, Time, duration
 
 /// A token that says `claims`, signed with `key`, and with its issuer if they name none. Its `kind`
 /// (`typ`) is for programs that make tokens for several uses, such as `refresh+jwt`: `check` takes only

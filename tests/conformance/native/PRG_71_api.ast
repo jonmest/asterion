@@ -1,7 +1,6 @@
 // An API that takes tokens, a program without a browser, and signing out at the provider.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto/jwt with Claims
 import std/http with Request, Response, Route
 import std/http/route
@@ -14,6 +13,7 @@ import std/oauth/pretend with Pretend
 import std/oauth/providers
 import std/oauth/sign_in
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 effect Later { fn pass(time: Duration) -> Unit }
 
@@ -37,7 +37,8 @@ fn world[T](body: fn() -> T does World) -> T {
       body()?
     }) {
       Clock.now() => resume(now)
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
+      Clock.zone() => resume(Ok(Zone.utc()))
 
       Later.pass(time) => {
         now = now.plus(time)
@@ -140,7 +141,10 @@ test "a token that does not hold is refused, and the answer says why" {
     let bound = asked_with(guard, jwt.sign(bound, pretend.signing_key(there())))
     assert(why(bound) == invalid("the token is for another use"))
     Later.pass(Duration.minutes(12))
-    assert(why(asked_with(guard, good)) == invalid("the token ended at 2027-01-15T08:10:00.000Z"))
+
+    assert(
+      why(asked_with(guard, good)) == invalid("the token ended at 2027-01-15T08:10:00.000000Z"),
+    )
 
     // Nobody knows whether it holds, which is not the mistake of who asks.
     let away = api.guard(providers.openid("https://id.test/away"), name())

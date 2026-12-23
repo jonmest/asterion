@@ -1,7 +1,6 @@
 //! Signed tokens: the examples of RFC 7515, tokens that OpenSSL signed, and tokens that are made here.
 //! The keys are the ones of `PRG_39_key_files.ast`.
 
-import std/clock with Clock, Duration, Time
 import std/crypto with Hash, KeyError, hmac
 import std/crypto/encoding with base64_url, from_base64_url
 import std/crypto/jwt with Claims, TokenError, TokenKey
@@ -9,6 +8,7 @@ import std/crypto/keys with PrivateKey, PublicKey, Scheme
 import std/json with Json
 import std/random with Random
 import std/testing with assert_panics
+import std/time with Clock, Duration, Time
 
 /// Checks `text` at a time in seconds since 1970, without a tolerance.
 fn checked(text: String, key: TokenKey, seconds: i64) -> Result[Claims, TokenError] {
@@ -16,10 +16,10 @@ fn checked(text: String, key: TokenKey, seconds: i64) -> Result[Claims, TokenErr
 }
 
 fn at[T, E](seconds: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  clock.at(time(seconds), body)
+  time.clock_at(second(seconds), body)
 }
 
-fn time(seconds: i64) -> Time {
+fn second(seconds: i64) -> Time {
   Time.from_unix_millis(seconds * 1000)
 }
 
@@ -74,7 +74,7 @@ fn signed(claims: Claims, key: TokenKey, kind: String = "JWT") -> String {
 test "claims are about somebody, for a service, and end" {
   let claims = ada()
   assert(claims.subject == Some("ada") && claims.audience == ["api"] && claims.issuer == None)
-  assert(claims.issued == Some(time(1000)) && claims.expires == Some(time(2000)))
+  assert(claims.issued == Some(second(1000)) && claims.expires == Some(second(2000)))
 }
 
 test "a token that is made with little passes the check" {
@@ -111,7 +111,7 @@ test "the examples of RFC 7515 for HS256 and ES256 are genuine" {
   // They have no audience, which is found after everything else.
   for (text, key) in rows {
     assert(checked(text, key, 1300819379) == Err(WrongAudience))
-    assert(checked(text, key, 1300819380) == Err(Expired(time(1300819380))))
+    assert(checked(text, key, 1300819380) == Err(Expired(second(1300819380))))
     assert(checked("${text.take(70)}A${text.skip(71)}", key, 1300819379) == Err(NotGenuine))
   }
 }
@@ -152,8 +152,8 @@ test "a token comes back as it was made, with every kind of key" {
   let claims = { ada() with
     issuer: Some("board"),
     audience: ["web", "api"],
-    not_before: Some(time(1000)),
-    issued: Some(time(999)),
+    not_before: Some(second(1000)),
+    issued: Some(second(999)),
     id: Some("t1"),
     more: [("role", Json.Text("admin")), ("age", Json.Number(36.0))],
   }
@@ -182,14 +182,14 @@ test "RFC 9864 calls EdDSA by the name of its curve" {
 }
 
 test "a genuine token says why it is refused" {
-  let claims = { ada() with not_before: Some(time(1000)) }
+  let claims = { ada() with not_before: Some(second(1000)) }
   let refused = fn(claims: Claims, seconds: i64) {
     checked(signed(claims, secret()), secret(), seconds).err()
   }
 
   assert(refused(claims, 1000) == None && refused(claims, 1999) == None)
-  assert(refused(claims, 2000) == Some(Expired(time(2000))))
-  assert(refused(claims, 999) == Some(NotYetValid(time(1000))))
+  assert(refused(claims, 2000) == Some(Expired(second(2000))))
+  assert(refused(claims, 999) == Some(NotYetValid(second(1000))))
   assert(refused({ claims with expires: None }, 1500) == Some(NoEnd))
   assert(refused({ claims with audience: ["web"] }, 1500) == Some(WrongAudience))
   assert(refused({ claims with audience: [] }, 1500) == Some(WrongAudience))
@@ -200,10 +200,12 @@ test "a genuine token says why it is refused" {
 }
 
 test "clocks may differ by a minute, or by what the program says" {
-  let text = signed({ ada() with not_before: Some(time(1000)) }, secret())
+  let text = signed({ ada() with not_before: Some(second(1000)) }, secret())
   let found = fn(seconds: i64) at(seconds) { jwt.check(text, [secret()], "api").err() }
   assert(found(2059) == None && found(940) == None)
-  assert(found(2060) == Some(Expired(time(2000))) && found(939) == Some(NotYetValid(time(1000))))
+  assert(
+    found(2060) == Some(Expired(second(2000))) && found(939) == Some(NotYetValid(second(1000))),
+  )
   assert(checked(text, secret(), 2000).is_err())
 }
 
@@ -216,7 +218,7 @@ test "a token without an end is taken only if the program asks for it" {
   // An end that is there still counts.
   let ended = signed(ada(), secret())
   let found = at(9999) { jwt.check(ended, [secret()], "api", needs_end: false) }
-  assert(found == Err(Expired(time(2000))))
+  assert(found == Err(Expired(second(2000))))
 }
 
 test "a token cannot choose that it needs no signature" {
@@ -328,7 +330,7 @@ test "a claim that is there twice is written once" {
   ]
   let made = checked(signed({ ada() with more }, secret()), secret(), 1500)
   assert(made.map(fn(claims) claims.more) == Ok([("role", Json.Text("a"))]))
-  assert(made.map(fn(claims) claims.expires) == Ok(Some(time(2000))))
+  assert(made.map(fn(claims) claims.expires) == Ok(Some(second(2000))))
 }
 
 test "claims that do not have their form" {

@@ -1,9 +1,9 @@
 //! Spans of a program: how they belong together, and how a place in a trace is written.
 
 import std/async with Async
-import std/clock with Duration, Time
 import std/observe/log with Field
 import std/observe/trace with Span, SpanContext, Trace
+import std/time with Duration, Time
 
 fn work() -> i32 does Trace {
   with trace.span("work", fields: [Field.new("item", "tea")])
@@ -73,7 +73,11 @@ fn dropped[T, E](body: fn() -> T does (Trace, E)) -> T does E {
     Trace.current() => resume(None)
     Trace.begin(parent) => {
       let start = Time.from_unix_millis(0)
-      resume(if parent.is_none() { Some((context, start, 0)) } else { None })
+      resume(if parent.is_none() {
+        Some((context, start, Duration.zero()))
+      } else {
+        None
+      })
     }
     Trace.end(_) => panic("nobody keeps this span")
   }

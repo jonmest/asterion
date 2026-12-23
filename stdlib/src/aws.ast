@@ -1,12 +1,12 @@
 /// What every service of AWS asks for: keys, and requests that are signed with them.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto with digest, hmac
 import std/crypto/encoding with hex
 import std/env with Env
 import std/http with Http, Request
 import std/json with Json
+import std/time with Clock, Duration, Time
 
 /// Keys that requests are signed with. The secret one is in no text that this module makes.
 pub opaque type Keys = { id: String, secret: String, session: Option[String] } deriving (Eq)
@@ -370,7 +370,7 @@ pub fn sign_url(
       ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
       ("X-Amz-Credential", "${keys.id}/${place}"),
       ("X-Amz-Date", moment(time)),
-      ("X-Amz-Expires", "${length.to_millis() / 1000}"),
+      ("X-Amz-Expires", "${length.to_seconds()}"),
       ("X-Amz-SignedHeaders", names_of(signed_headers(request))),
     ].concat(session),
   )

@@ -9,6 +9,7 @@ mod numbers;
 mod operations;
 mod operators;
 mod sqlite;
+mod zones;
 
 pub use compress::CompressOperation;
 pub use crypto::CryptoOperation;
@@ -21,3 +22,4 @@ pub use operations::{
 };
 pub use operators::{Arithmetic, Comparison};
 pub use sqlite::SqliteOperation;
+pub use zones::ZoneOperation;

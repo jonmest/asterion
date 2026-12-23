@@ -1,9 +1,9 @@
 //! `Inspect` with handlers of a program, and the numbers of the runtime library among those of
 //! `std/observe/metrics`.
 
-import std/clock with Duration
 import std/observe/inspect with DatabaseUsage, Inspect, InspectError, Usage
 import std/observe/metrics with Metrics
+import std/time with Duration
 
 let some: Usage = Usage {
   memory: 4096,

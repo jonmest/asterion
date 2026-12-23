@@ -1,22 +1,27 @@
 //! The requests of a service, and those that a program sends, in logs, numbers, and traces.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Http, HttpError, Refusal, Request, Response
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/metrics with Metrics
 import std/observe/trace with Trace
+import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
-/// Runs `body` with a clock that is a quarter of a second later at each look.
-fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+/// Runs `body` with a clock that is a quarter of a second later at each look, and with random bytes that
+/// are always the same.
+fn timed[T, E](body: fn() -> T does (Clock, Random, E)) -> T does E {
   let mut looks: i64 = 0
   handle body() {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => {
+    Clock.elapsed() => {
       looks += 1
-      resume(looks * 250000000)
+      resume(Duration.millis(looks * 250))
     }
+
+    Clock.zone() => resume(Ok(Zone.utc()))
+    Random.bytes(count) => resume(Array.repeat(171, count))
   }
 }
 
@@ -92,7 +97,7 @@ test "a refusal of the body is an answer" {
   assert(text.contains("http_response_status_code=\"403\",le=\"+Inf\"} 1\n"))
 }
 
-test "a request without an ID, or with one that nobody could read, gets a number" {
+test "a request without an ID, or with one that nobody could read, gets a new one" {
   for request in [http.request(Get, "/"), asking("request-id", "a b\"")] {
     let (_, entries) = timed {
       log.collected {
@@ -104,7 +109,7 @@ test "a request without an ID, or with one that nobody could read, gets a number
       }
     }
 
-    assert(entries[0].fields == [Field.new("request_id", "250000000")])
+    assert(entries[0].fields == [Field.new("request_id", "abababababababab")])
     assert(entries[1].fields[0] == entries[0].fields[0])
   }
 }

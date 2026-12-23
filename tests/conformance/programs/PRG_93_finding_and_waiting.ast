@@ -1,7 +1,6 @@
 /// Tests of how a test finds what is on a page, and of the time and the chance that a page sees there.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/page
 import std/page/components with Cell, View, button, field, start, state
 import std/page/intent
@@ -9,6 +8,7 @@ import std/page/routes with Routes, route
 import std/page/visit with Visit
 import std/random
 import std/testing
+import std/time with Clock, Duration
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   let app: Routes = routes.routes([route("/", view)])
@@ -111,7 +111,7 @@ test "the code of an event waits, asks for the time, and rolls dice, the same in
   let app = routes.routes([route("/", waiting)])
   visit.without_calls {
     let page = visit.open(app, "/").type_into("Search", "tea")
-    assert(page.shows("[tea at 2026-01-01T12:00:00.300Z]"))
+    assert(page.shows("[tea at 2026-01-01T12:00:00.300000Z]"))
     let rolled = page.click("Roll").click("Roll")
     assert(rolled.shows("2") && rolled.text() == page.click("Roll").click("Roll").text())
   }

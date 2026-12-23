@@ -2,10 +2,10 @@
 /// they would over a network.
 
 import std/async with Async
-import std/clock with Duration
 import std/core/decimal with Decimal
 import std/http with Http, Request, Response
 import std/remote
+import std/time with Duration
 
 import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
 

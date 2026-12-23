@@ -1,14 +1,13 @@
 /// Sending spans to a collector, as OTLP over HTTP with JSON.
 
 import std/async with Async, Channel
-import std/clock with Clock, Duration, Time
 import std/crypto/encoding with hex
-import std/duration
 import std/http with Header, Http, HttpError, Response
 import std/json with Json
 import std/observe/log with Field, Log
 import std/observe/trace with Span, SpanContext, Trace
 import std/random with Random
+import std/time with Clock, Duration, Time, duration
 
 /// How often spans are sent, and the longest time between two tries while the collector is away.
 let pause: Duration = duration"1s"
@@ -61,14 +60,14 @@ pub(pkg) fn traces_sent[T, E](
         Some(parent) if !parent.is_kept => None
         Some(parent) => {
           let span = hex(Random.bytes(8))
-          Some(({ parent with span }, Clock.now(), Clock.elapsed_nanos()))
+          Some(({ parent with span }, Clock.now(), Clock.elapsed()))
         }
-        None => Some((new_trace(part), Clock.now(), Clock.elapsed_nanos()))
+        None => Some((new_trace(part), Clock.now(), Clock.elapsed()))
       })
     }
 
     Trace.end(span) => {
-      Waiting.add(Finished { span, took: Clock.elapsed_nanos() - span.begun })
+      Waiting.add(Finished { span, end: span.start.plus(Clock.elapsed() - span.begun) })
       resume(())
     }
   }
@@ -94,7 +93,7 @@ fn new_trace(part: f64) -> SpanContext does Random {
 type Collector = { url: String, service: String, headers: Array[Header] }
 
 /// A span with its length in nanoseconds.
-type Finished = { span: Span, took: i64 }
+type Finished = { span: Span, end: Time }
 
 /// The spans that wait to be sent.
 effect Waiting {
@@ -268,7 +267,7 @@ fn spans_json(service: String, spans: Array[Finished]) -> Json {
 }
 
 fn span_json(finished: Finished) -> Json {
-  let { span, took } = finished
+  let { span, end } = finished
   let kind = match span.kind {
     Internal => 1.0
     Server => 2.0
@@ -283,8 +282,8 @@ fn span_json(finished: Finished) -> Json {
     ("spanId", Text(span.context.span)),
     ("name", Text(span.name)),
     ("kind", Number(kind)),
-    ("startTimeUnixNano", nanos(span.start, 0)),
-    ("endTimeUnixNano", nanos(span.start, took)),
+    ("startTimeUnixNano", nanos(span.start)),
+    ("endTimeUnixNano", nanos(end)),
     ("attributes", List(attributes)),
   ]
 
@@ -303,10 +302,8 @@ fn span_json(finished: Finished) -> Json {
   Object(fields)
 }
 
-/// A time and nanoseconds after it, in nanoseconds since the start of 1970.
-fn nanos(time: Time, after: i64) -> Json {
-  Text("${time.unix_millis() * 1000000 + after}")
-}
+/// A time in nanoseconds since the start of 1970.
+fn nanos(time: Time) -> Json { Text("${time.to_unix_micros()}000") }
 
 fn attribute(name: String, value: Json) -> Json {
   Object([("key", Text(name)), ("value", typed(value))])

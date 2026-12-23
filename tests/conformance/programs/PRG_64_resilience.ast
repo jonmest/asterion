@@ -1,11 +1,11 @@
 //! Wrappers that go around a block: retry, breaker, at_most, rate, and a time limit.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with HttpError, HttpProblem, Response
 import std/random with Random
 import std/resilience
 import std/testing with assert_panics
+import std/time with Clock, Duration, Time, Zone
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
@@ -53,7 +53,8 @@ test "retry tries named failures again with growing waits" {
       resume(at)
     }
 
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume(zeros(count))
 
     Saw.note(text) => {
@@ -86,7 +87,8 @@ test "retry stops on a failure that the program does not name and after most tri
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume(zeros(count))
   }
   check(stopped == Err("fatal") && fired == 1, stopped.debug())
@@ -103,7 +105,8 @@ test "retry stops on a failure that the program does not name and after most tri
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume(zeros(count))
   }
 
@@ -111,7 +114,7 @@ test "retry stops on a failure that the program does not name and after most tri
 }
 
 test "retry limits all tries together and respects retry-after" {
-  let mut looks = 0
+  let mut looks: i64 = 0
   let mut tried = 0
 
   let spent: Result[i32, String] = handle {
@@ -129,10 +132,11 @@ test "retry limits all tries together and respects retry-after" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => {
+    Clock.elapsed() => {
       looks = looks + 1
-      resume(looks * 10000000000)
+      resume(Duration.seconds(looks * 10))
     }
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume(zeros(count))
   }
   check(spent == Err("busy") && tried == 1, "${tried}")
@@ -159,7 +163,8 @@ test "retry limits all tries together and respects retry-after" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume(zeros(count))
 
     Saw.note(text) => {
@@ -219,12 +224,15 @@ test "chance comes from `Random`, so two programs do not wait equally long" {
   let millis = fn(numbers: Array[i64]) numbers.map(Duration.millis)
   assert(waits(0.0, 0, Again) == millis([100, 200, 400, 800]))
   assert(waits(0.5, 0, Again) == millis([50, 100, 200, 400]))
-  assert(waits(0.5, 128, Again) == millis([75, 150, 300, 601]))
-  assert(waits(0.5, 128, After(Duration.seconds(1))) == millis([1025, 1050, 1100, 1201]))
+  assert(waits(0.5, 128, Again) == [75098, 150196, 300392, 600784].map(Duration.micros))
+  assert(
+    waits(0.5, 128, After(Duration.seconds(1)))
+      == [1025098, 1050196, 1100392, 1200784].map(Duration.micros),
+  )
 }
 
 test "a request is tried again if it can work a moment later" {
-  let after = fn(problem: HttpProblem) clock.at(Time.from_unix_millis(784111717000)) {
+  let after = fn(problem: HttpProblem) time.clock_at(Time.from_unix_millis(784111717000)) {
     resilience.for_http(HttpError { url: "http://service", problem })
   }
 
@@ -275,7 +283,8 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
       Random.bytes(count) => resume(zeros(count))
     }
   }
@@ -291,7 +300,8 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
       Random.bytes(count) => resume(zeros(count))
     }
   }
@@ -307,7 +317,8 @@ test "retry policies with impossible values are panics" {
       }
     }) {
       Clock.now() => resume(Time.from_unix_millis(0))
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
       Random.bytes(count) => resume(zeros(count))
     }
   }
@@ -371,7 +382,8 @@ test "breaker opens after failures, waits, and closes after success" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(now))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Saw.note(text) => {
       events = events.push(text)
       resume(())
@@ -482,7 +494,8 @@ test "rate allows so many in a time for each key" {
       now = now + 1000
       resume(at)
     }
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
   let (a, b, c, other, waited) = outcome
@@ -669,7 +682,8 @@ test "after the open time one call tries the breaker and the others wait for its
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(now))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Saw.note(text) => {
       order = order.push(text)
       resume(())
