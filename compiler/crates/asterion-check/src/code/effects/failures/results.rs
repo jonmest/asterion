@@ -41,12 +41,10 @@ pub(crate) struct Expected {
     want: Option<Want>,
     /// What the function should give, if that is clear before it is known whether it can fail.
     given: Option<Want>,
-    /// The failure with the error of the `Result` that is needed.
-    failure: Option<TyId>,
+    /// Where the failures of closures that are arguments end up.
+    pub(crate) destination: Destination,
     /// Whether the functions that are arguments can still bring a failure.
     is_open: bool,
-    /// Whether it is clear that the function gives a `Result` itself.
-    gives_result: bool,
 }
 
 /// Code that waits until it is clear which of its failures is which type parameter.
@@ -57,20 +55,6 @@ struct Failing {
     to: TyId,
     limit: Limit,
     node: NodeId,
-}
-
-impl Expected {
-    /// Where the failures of closures that are arguments end up.
-    pub(crate) fn destination(&self) -> Destination {
-        match self.way {
-            Way::Kept => Destination::Result(self.failure),
-            Way::PassedOn => self
-                .failure
-                .filter(|_| !self.gives_result)
-                .map_or(Destination::Around, Destination::Either),
-            Way::Stops | Way::With => Destination::Around,
-        }
-    }
 }
 
 impl Checker<'_, '_> {
@@ -124,17 +108,28 @@ impl Checker<'_, '_> {
             }
             Way::Kept | Way::PassedOn | Way::Stops | Way::With => call.want,
         };
-        let error = parts.map(|(_, error)| error);
-        let error = error.filter(|error| !self.is_undecided(*error));
-        let failure = self.context.fail().zip(error);
         Expected {
             way,
             named,
             want: call.want,
             given,
-            failure: failure.map(|(fail, error)| self.failure(fail, error)),
+            destination: self.destination(way, parts.map(|(_, error)| error), callable.result),
             is_open: !is_closed,
-            gives_result,
+        }
+    }
+
+    /// Where the failures of closures that are arguments end up, if the `Result` that is needed has this
+    /// error, and the function gives a `given`.
+    fn destination(&mut self, way: Way, error: Option<TyId>, given: TyId) -> Destination {
+        let error = error.filter(|error| !self.is_undecided(*error));
+        let failure = self.context.fail().zip(error);
+        let failure = failure.map(|(fail, error)| self.failure(fail, error));
+        match way {
+            Way::Kept => Destination::Result(failure),
+            Way::PassedOn => failure
+                .filter(|_| !self.is_result(given))
+                .map_or(Destination::Around, Destination::Either),
+            Way::Stops | Way::With => Destination::Around,
         }
     }
 

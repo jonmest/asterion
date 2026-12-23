@@ -213,15 +213,17 @@ impl Checker<'_, '_> {
                         return Some(versions);
                     };
                     let within = self.call_around(rest, index)?;
-                    if self.context.fail() == Some(effect) {
-                        match within.failures {
-                            Destination::Result(wanted) => {
-                                versions.push(wanted?);
-                                return Some(versions);
-                            }
-                            Destination::Either(kept) => versions.push(kept),
-                            Destination::Around => {}
-                        }
+                    let is_failure = self.context.fail() == Some(effect);
+                    if let Destination::Result(wanted) = within.failures
+                        && is_failure
+                    {
+                        versions.push(wanted?);
+                        return Some(versions);
+                    }
+                    if let Destination::Either(kept) = within.failures
+                        && is_failure
+                    {
+                        versions.push(kept);
                     }
                     end = within.scopes;
                 }

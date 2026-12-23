@@ -26,7 +26,7 @@ price(2)   // 8
 price(2, each: 5)   // 10
 ```
 
-A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name. A default value is one word or one text: a number, `None`, `[]`, `duration"5s"`, or the name of a `let` at the top of a file.
+A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name. Only the first one needs no name, as in `files.in_memory([("a.txt", "old")])`. A default value is one word or one text: a number, `None`, `[]`, `duration"5s"`, or the name of a `let` at the top of a file.
 
 A function with one expression can be written with `=`. One that gives nothing has the result `Unit`:
 

@@ -45,15 +45,10 @@ impl Checker<'_, '_> {
             return Some(want);
         }
         let is_open = self.unifier.effects(callable.row).rest.is_some();
-        let blocks = call.arguments.iter().filter_map(|argument| {
+        let gives_result = call.arguments.iter().any(|argument| {
             let content = &self.body.expressions[argument.value].content;
-            let Expr::Closure(closure) = content else {
-                return None;
-            };
-            Some(closure.value)
+            matches!(content, Expr::Closure(closure) if self.ends_in_result(closure.value))
         });
-        let blocks: Vec<_> = blocks.collect();
-        let gives_result = blocks.into_iter().any(|block| self.ends_in_result(block));
         Some(want).filter(|_| !is_open || gives_result)
     }
 

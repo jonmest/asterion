@@ -279,7 +279,7 @@ impl Checker<'_, '_> {
         self.settle_associated_types();
         let within = self.within.len();
         self.find_swapped(callable, call.arguments, &positions, |checker| {
-            let failures = expected.destination();
+            let failures = expected.destination;
             checker.check_arguments(callable, call.arguments, &positions, failures);
         });
         self.within.truncate(within);

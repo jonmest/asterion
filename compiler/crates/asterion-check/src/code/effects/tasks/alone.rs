@@ -46,10 +46,11 @@ impl Checker<'_, '_> {
     }
 
     fn result_of_task(&self, ty: TyId) -> Option<TyId> {
-        match self.unifier.get(ty) {
-            Ty::Named(item, parts) if self.context.is_task(*item) => parts.first().copied(),
-            _ => None,
-        }
+        let Ty::Named(item, parts) = self.unifier.get(ty) else {
+            return None;
+        };
+        let result = parts.first().copied();
+        result.filter(|_| self.context.is_task(*item))
     }
 
     /// Whether a value is a task that gives nothing, or another such task, as the one at the end of a

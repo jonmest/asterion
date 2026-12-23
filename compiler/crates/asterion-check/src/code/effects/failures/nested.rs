@@ -53,24 +53,22 @@ impl Checker<'_, '_> {
     /// Whether the code around a value uses it without a look at the value in `Ok`.
     fn is_unseen(&self, id: ExprId) -> bool {
         let mut contents = self.body.expressions.iter().map(|(_, expr)| &expr.content);
-        self.found.hidden.contains(&id)
-            || contents.any(|content| match content {
-                Expr::Block { statements, .. } => {
-                    let mut statements = statements.iter();
-                    statements.any(|statement| self.is_unseen_after(statement, id))
-                }
-                Expr::MethodCall { receiver, name, .. } => {
-                    *receiver == id && BLIND.contains(&&*self.text(*name))
-                }
-                Expr::Match { value, arms } => {
-                    let mut patterns = arms.iter().map(|arm| arm.pattern);
-                    *value == id && patterns.all(|pattern| self.leaves_value_out(pattern))
-                }
-                Expr::IfLet { value, pattern, .. } => {
-                    *value == id && self.leaves_value_out(*pattern)
-                }
-                _ => false,
-            })
+        let is_unseen_in = |content: &Expr| {
+            if let Expr::Block { statements, .. } = content {
+                let mut statements = statements.iter();
+                statements.any(|statement| self.is_unseen_after(statement, id))
+            } else if let Expr::MethodCall { receiver, name, .. } = content {
+                *receiver == id && BLIND.contains(&&*self.text(*name))
+            } else if let Expr::Match { value, arms } = content {
+                let mut patterns = arms.iter().map(|arm| arm.pattern);
+                *value == id && patterns.all(|pattern| self.leaves_value_out(pattern))
+            } else if let Expr::IfLet { value, pattern, .. } = content {
+                *value == id && self.leaves_value_out(*pattern)
+            } else {
+                false
+            }
+        };
+        self.found.hidden.contains(&id) || contents.any(is_unseen_in)
     }
 
     /// Whether a statement gives the value a name, and nothing that uses this name sees what is in
