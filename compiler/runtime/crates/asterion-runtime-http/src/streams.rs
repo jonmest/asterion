@@ -21,7 +21,7 @@ use crate::kept;
 use crate::problems::HttpProblem;
 use crate::server::answers;
 use crate::server::arrived::SILENCE;
-use crate::server::gone::Gone;
+use crate::server::ending::gone::Gone;
 
 /// Where the bytes of a body come from.
 enum Body {
@@ -113,6 +113,9 @@ fn insert(number: u64, url: &str, body: Body, of: Of) {
     streams.insert(number, Arc::new(open));
 }
 
+/// The message of the panic for the use of a stream that was closed.
+const CLOSED: &str = "the stream was closed";
+
 /// `Http.read(stream, count)`, or the same for the body of a request of a server: the next bytes, at most `count`, and none at the end.
 pub fn read(stream: u64, count: u64) -> Pair {
     let number = objects::field(stream, 0);
@@ -121,7 +124,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
         streams.get(&number).map(Arc::clone)
     };
     let Some(found) = found else {
-        failure::panic("the stream was closed")
+        return failure::raised(CLOSED);
     };
     let url = found.url.clone();
     if count == 0 {
@@ -185,15 +188,17 @@ async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem>
 
 /// `Http.close(stream)`: stops the transfer if the body has not ended. Closing a stream that was
 /// closed is a panic.
-pub fn close(stream: u64) {
+#[must_use]
+pub fn close(stream: u64) -> Pair {
     let number = objects::field(stream, 0);
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
     if removed.is_none() {
-        failure::panic("the stream was closed")
+        return failure::raised(CLOSED);
     }
+    results::unit()
 }
 
 /// Closes the stream `number` if it is open, when the last reference to its `Stream` went.

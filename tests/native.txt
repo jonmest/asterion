@@ -391,6 +391,7 @@ programs/PRG_90_flows.ast
 programs/PRG_91_forms_and_keys.ast
 programs/PRG_92_address_and_storage.ast
 programs/PRG_93_finding_and_waiting.ast
+programs/PRG_101_html.ast
 programs/PRG_113_joining_paths.ast
 programs/PRG_113_paths.ast
 programs/PRG_113_patterns.ast

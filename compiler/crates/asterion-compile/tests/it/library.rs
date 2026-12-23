@@ -270,3 +270,55 @@ fn a_trait_after_deriving_is_found_in_a_program_that_reaches_few_modules() {
         assert_eq!(said(&few), said(&compile(&whole, &text)), "{name}");
     }
 }
+
+/// The parameters of a function, from the text after its `(`: each with its type.
+fn parameters(text: &str) -> Vec<&str> {
+    let (mut depth, mut from) = (0_usize, 0);
+    let mut found = Vec::new();
+    for (at, character) in text.char_indices() {
+        match character {
+            '(' | '[' | '{' => depth += 1,
+            ')' if depth == 0 => {
+                found.push(text.get(from..at).unwrap_or(""));
+                break;
+            }
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                found.push(text.get(from..at).unwrap_or(""));
+                from = at + 1;
+            }
+            _ => {}
+        }
+    }
+    let written = found.into_iter().map(str::trim);
+    written.filter(|one| !one.is_empty()).collect()
+}
+
+// [EXP-51]
+#[test]
+fn a_function_that_the_library_runs_as_a_body_is_the_last_argument() {
+    let is_body = |parameter: &str| {
+        let kind = parameter.strip_prefix("body: ");
+        kind.is_some_and(|kind| kind.starts_with("fn(") || kind.starts_with("kept fn("))
+    };
+    let mut bodies = 0;
+    for (module, text) in asterion_compile::library() {
+        for function in text.split("\npub fn ").skip(1) {
+            let name = function.split(['(', '[']).next().unwrap_or("");
+            let Some((_, rest)) = function.split_once('(') else {
+                continue;
+            };
+            let parameters = parameters(rest);
+            let Some(at) = parameters.iter().position(|one| is_body(one)) else {
+                continue;
+            };
+            bodies += 1;
+            assert_eq!(
+                at + 1,
+                parameters.len(),
+                "`with` cannot call `{name}` of `{module}`"
+            );
+        }
+    }
+    assert!(bodies > 50, "{bodies}");
+}

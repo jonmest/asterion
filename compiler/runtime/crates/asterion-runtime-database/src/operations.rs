@@ -98,10 +98,9 @@ impl<T: ?Sized> Open<T> {
         values::numbered(number, held)
     }
 
-    /// What a record of the program stands for. Panics with `closed` if it is not open.
-    fn find(&self, record: u64, closed: &str) -> Arc<T> {
-        let found = self.all().get(&objects::field(record, 0)).map(Arc::clone);
-        found.unwrap_or_else(|| failure::panic(closed))
+    /// What a record of the program stands for, if it is open.
+    fn find(&self, record: u64) -> Option<Arc<T>> {
+        self.all().get(&objects::field(record, 0)).map(Arc::clone)
     }
 
     fn remove(&self, number: u64) -> Option<Arc<T>> {
@@ -128,18 +127,25 @@ fn result<T>(result: Result<T, Problem>, make: impl FnOnce(T) -> u64) -> u64 {
     }
 }
 
-fn open_transaction(record: u64) -> Arc<dyn Transaction> {
-    let found = TRANSACTIONS.find(record, ENDED);
-    if found.is_kept() {
-        failure::panic(ENDED);
-    }
-    found
+/// A transaction that is open.
+type Shared = Arc<dyn Transaction>;
+
+/// The transaction of a record, if it has not ended.
+fn open_transaction(record: u64) -> Option<Shared> {
+    TRANSACTIONS.find(record).filter(|found| !found.is_kept())
 }
 
-/// The transaction in an `Option[Transaction]`.
-fn within(option: u64) -> Option<Arc<dyn Transaction>> {
-    (values::tag(option) == 0).then(|| open_transaction(objects::field(option, 0)))
+/// The transaction in an `Option[Transaction]`, or `Err` if it has ended.
+fn within(option: u64) -> Result<Option<Shared>, Ended> {
+    if values::tag(option) != 0 {
+        return Ok(None);
+    }
+    let found = open_transaction(objects::field(option, 0));
+    found.map(Some).ok_or(Ended)
 }
+
+/// A transaction was used after its end, which is a panic.
+struct Ended;
 
 /// `open(options)` of each effect.
 #[must_use]
@@ -163,20 +169,27 @@ pub fn usage() -> Vec<Usage> {
 }
 
 /// `close(pool)`.
-pub fn close(database: u64) {
-    match DATABASES.remove(objects::field(database, 0)) {
-        Some(database) => database.close(),
-        None => failure::panic(CLOSED),
-    }
+#[must_use]
+pub fn close(database: u64) -> Pair {
+    let Some(database) = DATABASES.remove(objects::field(database, 0)) else {
+        return failure::raised(CLOSED);
+    };
+    database.close();
+    results::unit()
 }
 
 /// `run(pool, within, query)`.
 #[must_use]
 pub fn run(database: u64, within: u64, query: u64) -> Pair {
-    let database = DATABASES.find(database, CLOSED);
+    let Some(database) = DATABASES.find(database) else {
+        return failure::raised(CLOSED);
+    };
+    let Ok(within) = self::within(within) else {
+        return failure::raised(ENDED);
+    };
     let statement = Statement::from_object(query);
     let wait = database.wait();
-    let work = match self::within(within) {
+    let work = match within {
         Some(transaction) => transaction.run(statement),
         None => database.run(statement),
     };
@@ -188,7 +201,12 @@ pub fn run(database: u64, within: u64, query: u64) -> Pair {
 /// `begin(pool, within, isolation)`.
 #[must_use]
 pub fn begin(database: u64, within: u64, isolation: u64) -> Pair {
-    let database = DATABASES.find(database, CLOSED);
+    let Some(database) = DATABASES.find(database) else {
+        return failure::raised(CLOSED);
+    };
+    let Ok(within) = self::within(within) else {
+        return failure::raised(ENDED);
+    };
     let isolation = match values::tag(isolation) {
         0 => Isolation::AsSet,
         1 => Isolation::RepeatableRead,
@@ -197,7 +215,7 @@ pub fn begin(database: u64, within: u64, isolation: u64) -> Pair {
         _ => Isolation::Migrating,
     };
     let wait = database.wait();
-    let work = match self::within(within) {
+    let work = match within {
         Some(outer) => outer.begin(isolation),
         None => database.begin(isolation),
     };
@@ -209,7 +227,9 @@ pub fn begin(database: u64, within: u64, isolation: u64) -> Pair {
 /// `commit(transaction)`.
 #[must_use]
 pub fn commit(transaction: u64) -> Pair {
-    let transaction = open_transaction(transaction);
+    let Some(transaction) = open_transaction(transaction) else {
+        return failure::raised(ENDED);
+    };
     let waited = waited(transaction.wait(), transaction.commit());
     results::answer(waited, |ended| match ended {
         Ok(()) => results::ok_number(0),
@@ -219,11 +239,13 @@ pub fn commit(transaction: u64) -> Pair {
 
 /// `finish(transaction)`. The changes that were not committed are taken back when the last
 /// operation of the transaction has ended.
-pub fn finish(transaction: u64) {
-    match TRANSACTIONS.remove(objects::field(transaction, 0)) {
-        Some(transaction) => transaction.end(),
-        None => failure::panic(ENDED),
-    }
+#[must_use]
+pub fn finish(transaction: u64) -> Pair {
+    let Some(transaction) = TRANSACTIONS.remove(objects::field(transaction, 0)) else {
+        return failure::raised(ENDED);
+    };
+    transaction.end();
+    results::unit()
 }
 
 /// Lets go of a database or a transaction whose last value went, if it is still open.

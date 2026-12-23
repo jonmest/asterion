@@ -11,7 +11,7 @@
 //!
 //! A panic inside `catch_panic` leaves the code of a fiber as a stop signal does, but runs no
 //! deferred code (MODE-26): a clause that panics stops the code that waits with a panic that has no
-//! message, which `catch_panic` passes on (decision 0029).
+//! message, which `catch_panic` passes on (decision 0029). In a request, deferred code runs (PRG-100).
 //!
 //! A task runs on a fiber too (EFF-21). When it waits, its fiber is put aside, and so is every
 //! fiber of a `handle` inside of it, until the scheduler of the task goes on with it. A panic that
@@ -19,6 +19,7 @@
 //! code on this thread before the program ends (EFF-35).
 
 use std::cell::RefCell;
+use std::mem;
 use std::ops::Range;
 use std::ptr;
 
@@ -60,7 +61,7 @@ pub enum Step {
     Ended(Pair),
     /// It waits, for the scheduler with this number.
     Waits(u64),
-    /// It panicked outside of `catch_panic`, and was left where it was. Its fiber is never freed.
+    /// It panicked, which ends the program, and was left where it was. Its fiber is never freed.
     Panicked,
 }
 
@@ -85,8 +86,7 @@ pub(crate) struct Fiber {
     results: Results,
     /// Whose code it runs.
     runs: Runs,
-    /// For a task: whether its scope was opened inside of `catch_panic`, so that a panic of the
-    /// task unwinds to the scope (MOD-30).
+    /// For a task: what a panic of it ends. If not the program, it unwinds to the scope of the task.
     caught: Caught,
 }
 
@@ -104,13 +104,15 @@ impl Fiber {
     }
 }
 
-/// Whether the code of a task is inside of `catch_panic`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a panic of the code of a task ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Caught {
-    /// Its scope was opened outside of `catch_panic`.
+    /// The program.
     No,
-    /// Its scope was opened inside of `catch_panic`.
-    Yes,
+    /// The request that the task answers, or that its scope was opened in (PRG-100).
+    Request,
+    /// The call of `catch_panic` that its scope was opened in (MOD-30).
+    Test,
 }
 
 /// What the results of a `handle` are.
@@ -462,16 +464,22 @@ pub fn current() -> u64 {
     RUNNING.with_borrow(|running| running.last().copied().unwrap_or(0))
 }
 
-/// Whether the code that runs now is a task whose scope was opened inside of `catch_panic`.
+/// What a panic of the code that runs now ends, as far as its tasks know.
 #[must_use]
 #[inline(never)]
-pub fn inherits_catch() -> bool {
-    RUNNING.with_borrow(|running| {
-        running.iter().any(|fiber| {
-            // SAFETY: a running fiber is alive.
-            unsafe { (*memory::pointer::<Fiber>(*fiber)).caught == Caught::Yes }
-        })
-    })
+pub fn caught() -> Caught {
+    // SAFETY: a running fiber is alive.
+    let of = |fiber: &u64| unsafe { (*memory::pointer::<Fiber>(*fiber)).caught };
+    // A `catch_panic` goes before a request.
+    RUNNING.with_borrow(|running| running.iter().map(of).max().unwrap_or(Caught::No))
+}
+
+/// Sets what a panic ends of the task whose code runs on `fiber`, and gives back what it was.
+#[must_use]
+pub fn set_caught(fiber: u64, caught: Caught) -> Caught {
+    // SAFETY: a running fiber is alive, and only its own thread uses this field while it runs.
+    let place = unsafe { &mut (*memory::pointer::<Fiber>(fiber)).caught };
+    mem::replace(place, caught)
 }
 
 /// Whether `fiber` is the innermost fiber whose code runs on this thread: for a task, whether its

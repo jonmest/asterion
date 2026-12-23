@@ -7,10 +7,11 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 use asterion_runtime_values::values;
 use tokio::time;
 
-use super::file::{OpenFile, file_of, with_file};
+use super::file::{CLOSED, OpenFile, file_of, with_file};
 use crate::files::problems::{self, Failed};
 use crate::reactor::{self, Work};
 use crate::results;
@@ -61,7 +62,9 @@ pub fn lock_now(file: u64, kind: u64) -> Pair {
 #[must_use]
 pub fn lock(file: u64, kind: u64) -> Pair {
     let kind = kind_of(kind);
-    let file = file_of(file);
+    let Some(file) = file_of(file) else {
+        return failure::raised(CLOSED);
+    };
     let waited = reactor::wait_there(Work::File, async move {
         let mut pause = FIRST_WAIT;
         while !take_shared(&file, kind)? {

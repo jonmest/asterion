@@ -20,7 +20,7 @@ use tokio::task::AbortHandle;
 use crate::client;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
-use crate::server::gone::{Gone, Watch};
+use crate::server::ending::gone::{Gone, Watch};
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
@@ -143,14 +143,14 @@ impl Misused {
     }
 }
 
-/// Uses the open writer of a `Writer`. Panics for one that was stopped or used wrongly, but without
-/// the lock, which other tasks need after a panic (EFF-35).
-fn with_writer<T>(writer: u64, using: impl FnOnce(&mut Writer) -> Result<T, Misused>) -> T {
+/// Uses the open writer of a `Writer`, or says how it is used wrongly.
+fn with_writer<T>(
+    writer: u64,
+    using: impl FnOnce(&mut Writer) -> Result<T, Misused>,
+) -> Result<T, Misused> {
     let number = objects::field(writer, 0);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let used = open.get_mut(&number).map_or(Err(Misused::Stopped), using);
-    drop(open);
-    used.unwrap_or_else(|misused| failure::panic(misused.message()))
+    open.get_mut(&number).map_or(Err(Misused::Stopped), using)
 }
 
 /// A `Pair` of a value without a stop signal.
@@ -178,7 +178,7 @@ fn refused(url: &str, failed: Option<&(Failed, bool)>) -> u64 {
 /// `HttpParts.write(writer, bytes)`: waits until the other side can take more.
 #[must_use]
 pub fn write(writer: u64, bytes: u64) -> Pair {
-    let (parts, url, failed) = with_writer(writer, |found| {
+    let used = with_writer(writer, |found| {
         let Some(parts) = &found.parts else {
             return Err(Misused::BodyEnded);
         };
@@ -188,6 +188,10 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
             .map(|client| (Arc::clone(&client.failure), client.goes_on));
         Ok((parts.clone(), found.url.clone(), failed))
     });
+    let (parts, url, failed) = match used {
+        Ok(used) => used,
+        Err(misused) => return failure::raised(misused.message()),
+    };
     let bytes = bytes::to_vec(bytes);
     if bytes.is_empty() || parts.is_closed() {
         let value = if parts.is_closed() {
@@ -212,7 +216,7 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
 /// `HttpParts.end(writer)`: ends the body, so the other side sees it whole.
 #[must_use]
 pub fn end(writer: u64) -> Pair {
-    let value = with_writer(writer, |found| {
+    let ended = with_writer(writer, |found| {
         Ok(match found.parts.take() {
             Some(parts) if parts.is_closed() && found.client.is_none() => {
                 HttpProblem::client_gone().failure(&found.url)
@@ -220,14 +224,17 @@ pub fn end(writer: u64) -> Pair {
             Some(_) | None => results::ok_number(0),
         })
     });
-    done(value)
+    match ended {
+        Ok(value) => done(value),
+        Err(misused) => failure::raised(misused.message()),
+    }
 }
 
 /// `HttpParts.reply(writer)`: ends the body of a request, unless its connection goes on in another
 /// protocol, and waits for the answer.
 #[must_use]
 pub fn reply(writer: u64) -> Pair {
-    let (answer, url) = with_writer(writer, |found| {
+    let taken = with_writer(writer, |found| {
         let Some(client) = &mut found.client else {
             return Err(Misused::NoReply);
         };
@@ -239,6 +246,10 @@ pub fn reply(writer: u64) -> Pair {
         };
         Ok((answer, found.url.clone()))
     });
+    let (answer, url) = match taken {
+        Ok(taken) => taken,
+        Err(misused) => return failure::raised(misused.message()),
+    };
     let waited = reactor::wait(Work::Answer, answer);
     results::answer(waited, |answered| match answered {
         Ok(Ok(response)) => client::stream_of(response, &url),
@@ -249,9 +260,12 @@ pub fn reply(writer: u64) -> Pair {
 
 /// `HttpParts.stop(writer)`: a body that was not ended is broken off. Stopping a writer that was
 /// stopped is a panic.
-pub fn stop(writer: u64) {
-    if !remove(objects::field(writer, 0)) {
-        failure::panic("the writer was stopped")
+#[must_use]
+pub fn stop(writer: u64) -> Pair {
+    if remove(objects::field(writer, 0)) {
+        done(0)
+    } else {
+        failure::raised(Misused::Stopped.message())
     }
 }
 

@@ -257,7 +257,11 @@ impl Analysis {
     /// after it forget everything that it or the `Stopped` changed.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: &Block) {
         let call = self.last_call.take();
-        let arrays = changed_arrays_in(then);
+        // Then the code goes on only if nothing stopped, with all that is known. Most ways out are of
+        // this kind, and a function with requests has one after nearly every value.
+        if only_leaves(then) {
+            return;
+        }
         let mut given = BTreeSet::new();
         given.insert(value);
         given.insert(signal);
@@ -275,7 +279,7 @@ impl Analysis {
         let next = self.facts.next;
         self.facts = before;
         self.facts.ensure_next(next);
-        for array in &arrays {
+        for array in &changed_arrays_in(then) {
             if let Some(key) = self.facts.key_of(*array) {
                 self.facts.changed_array(key);
             }
@@ -386,6 +390,12 @@ fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
         }
     }
     changed
+}
+
+/// Whether the code after a stop only lets go of values and leaves the function.
+fn only_leaves(Block(then): &Block) -> bool {
+    then.iter()
+        .all(|statement| matches!(statement, Statement::Drop(_) | Statement::Unwind { .. }))
 }
 
 #[cfg(test)]

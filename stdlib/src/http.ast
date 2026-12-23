@@ -4,6 +4,7 @@
 
 import std/async with Async
 import std/clock with Duration
+import std/html as markup with Html
 import std/http/fields
 import std/http/form with FormError, Limits, Part
 import std/json as values with Decode, DecodeError, Encode, Json
@@ -930,9 +931,17 @@ pub fn response(status: u16, text: local String) -> Response {
   bytes(status, "text/plain; charset=utf-8", text.to_bytes())
 }
 
-/// Makes a response with `text` as UTF-8 and a `text/html` content type.
-pub fn html(status: u16, text: local String) -> Response {
-  bytes(status, "text/html; charset=utf-8", text.to_bytes())
+/// Makes a response with HTML, which `html"..."` of `std/html` makes: no value in it can change the
+/// page. A page that is text already, such as a file, is `html.trusted(text)`.
+///
+/// ```ml
+/// import std/html
+/// import std/http with Response
+///
+/// fn hello(who: String) -> Response { http.html(200, html"<p>Hello ${who}</p>") }
+/// ```
+pub fn html(status: u16, page: Html) -> Response {
+  bytes(status, "text/html; charset=utf-8", "${page}".to_bytes())
 }
 
 /// Makes a response with `value` in JSON and an `application/json` content type.

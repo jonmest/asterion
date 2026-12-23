@@ -1,4 +1,5 @@
-//! `defer` (EXP-33): deferred code runs however its block ends, except by a panic (MODE-26). It is
+//! `defer` (EXP-33): deferred code runs however its block ends, except by a panic that ends the
+//! program (MODE-26); `panics.rs` has the way of a panic that ends a request. Deferred code is
 //! lowered again at each way out: at the end of the block, before `break`, `continue`, and
 //! `return`, and where a stop signal leaves the block. A handler further out cannot stop it: a stop
 //! signal that would leave it is a panic (EXP-36), as on JavaScript. Deferred code that has effects
@@ -9,11 +10,11 @@ use asterion_core::{Body, Expr, ExprId};
 
 use crate::code::children;
 use crate::code::function::Lowering;
-use crate::effects::exits::Exit;
+use crate::effects::exits::{Deferred, Exit};
 use crate::problem::{Lowered, Problem};
 use crate::types;
 use asterion_mir::Value;
-use asterion_mir::{Class, LabelId, LocalId, Statement};
+use asterion_mir::{Class, LabelId, LocalId};
 
 /// A stop that leaves a block with deferred code: its value and signal (ARC-26).
 #[derive(Debug, Clone, Copy)]
@@ -35,7 +36,10 @@ impl Lowering<'_, '_> {
     /// `defer code`: remembers the code for the ways out of the innermost block.
     pub(crate) fn defer(&mut self, code: ExprId) {
         if let Some(Exit::Deferred(deferred)) = self.exits.last_mut() {
-            deferred.push(code);
+            deferred.push(Deferred {
+                code,
+                landing: None,
+            });
         }
     }
 
@@ -54,7 +58,7 @@ impl Lowering<'_, '_> {
         for (position, exit) in exits.iter().enumerate().rev() {
             match (exit, target) {
                 (Exit::Loop(label), Target::Loop(target)) if *label == target => return Ok(()),
-                (Exit::Barrier, _) => return Ok(()),
+                (Exit::Barrier(_), _) => return Ok(()),
                 (Exit::Deferred(_), _) => self.run_deferred(position, None)?,
                 (Exit::Loop(_) | Exit::Handle(_) | Exit::Leave(_), _) => {}
             }
@@ -75,8 +79,7 @@ impl Lowering<'_, '_> {
             return Err(Problem::Broken("no deferred code at this place"));
         };
         let kept = self.exits.split_off(position);
-        self.exits.push(Exit::Barrier);
-        let marked = deferred.iter().any(|code| has_effects(self.body, *code));
+        let marked = deferred.iter().any(|one| has_effects(self.body, one.code));
         if marked {
             self.local_value(
                 "entered",
@@ -85,12 +88,20 @@ impl Lowering<'_, '_> {
             )?;
         }
         let mut result = Ok(());
-        for code in deferred.iter().rev() {
-            result = self.expression(*code).map(|_| ());
+        for (before, one) in deferred.iter().enumerate().rev() {
+            self.exits.truncate(position);
+            // After a panic in this code, what was deferred before it still runs in a request.
+            if self.context.answers_requests() && before > 0 {
+                let before = deferred.iter().take(before).copied().collect();
+                self.exits.push(Exit::Deferred(before));
+            }
+            self.exits.push(Exit::Barrier(stopping));
+            result = self.expression(one.code).map(|_| ());
             if result.is_err() {
                 break;
             }
         }
+        self.check_panic();
         self.exits.truncate(position);
         if marked && result.is_ok() {
             // A task that was cancelled while the code ran stops now, as if its block had ended
@@ -103,7 +114,7 @@ impl Lowering<'_, '_> {
 
     /// Tells the runtime library that deferred code with effects ended, with the stop that leaves
     /// the block, if any, and stops the task if it was cancelled meanwhile.
-    fn leave_deferred_code(&mut self, stopping: Option<Stopping>) -> Lowered<()> {
+    pub(super) fn leave_deferred_code(&mut self, stopping: Option<Stopping>) -> Lowered<()> {
         let arguments = if let Some(Stopping { value, signal }) = stopping {
             vec![value, signal]
         } else {
@@ -114,20 +125,10 @@ impl Lowering<'_, '_> {
         self.local_value("left", Class::Number, leave)?;
         self.check_stop()
     }
-
-    /// A handler further out stopped deferred code: a panic, as on JavaScript.
-    pub(crate) fn stopped_deferred_code(&mut self) -> Lowered<()> {
-        let message = self
-            .context
-            .text("a handler stopped the code of a `defer`")?;
-        let message = self.local_value("message", Class::Object, Value::Static(message))?;
-        self.emit(Statement::Panic(message));
-        Ok(())
-    }
 }
 
 /// Whether code calls something with effects, which can wait, outside of its closures.
-fn has_effects(body: &Body, code: ExprId) -> bool {
+pub(super) fn has_effects(body: &Body, code: ExprId) -> bool {
     let mut left = vec![code];
     while let Some(id) = left.pop() {
         let expression = &body.expressions[id];

@@ -155,7 +155,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   let user = find_user(id)   // if this fails, the rollback still runs
   tx.commit()
   ```
-- **[EXP-33]** Deferred expressions SHALL run however the block ends: normally, through `return`, `break`, `continue`, or `?`, or because a handler stopped it per `[EFF-13]`. `panic` is the only exception, per `[MODE-26]`.
+- **[EXP-33]** Deferred expressions SHALL run however the block ends: normally, through `return`, `break`, `continue`, or `?`, or because a handler stopped it per `[EFF-13]`. A `panic` that ends the program is the only exception, per `[MODE-26]`.
 - **[EXP-34]** Deferred expressions in a block run in reverse order, last declared first, after the block's result has been computed. In a loop body they run at the end of each iteration.
 - **[EXP-35]** A deferred expression runs with the same effect handlers in scope as its block, and its effects count toward the enclosing function's effect row.
 - **[EXP-36]** A deferred expression SHALL NOT fail outward:

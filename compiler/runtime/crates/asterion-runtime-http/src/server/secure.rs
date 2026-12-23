@@ -7,8 +7,8 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::{race, tls};
 use asterion_runtime_panics::console;
-use rustls::crypto::ring;
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -17,6 +17,7 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
+use super::ending::finishing::Finishing;
 use super::keys::{self, KeyFiles};
 use super::{idle, names, servers};
 use crate::io::upgraded::Running;
@@ -133,7 +134,7 @@ impl Keys {
 /// The settings of TLS for what is in the files of a server, or why they cannot be used.
 fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
     let pair = files.keys.pair(&tls.keys)?;
-    let provider = Arc::new(ring::default_provider());
+    let provider = tls::provider();
     let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
         .map_err(|error| HttpProblem::NoAnswer(error.to_string()))?;
@@ -195,16 +196,18 @@ pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStre
 }
 
 /// Answers the requests of one connection over TLS, with HTTP/2 or HTTP/1.1. A connection that does
-/// not finish its handshake in time, or does not speak TLS, is closed.
+/// not finish its handshake in time or before the server ends, or does not speak TLS, is closed.
 pub(crate) fn serve(
     keys: &Arc<Keys>,
     stream: TcpStream,
     from: Arc<str>,
     arrival: Arc<Arrival>,
+    finishing: Arc<Finishing>,
 ) -> impl Future<Output = ()> + use<> {
     let keys = Arc::clone(keys);
     async move {
-        let Some(secure) = accept(keys, stream).await else {
+        let accepted = race::unless(accept(keys, stream), finishing.asked()).await;
+        let Some(secure) = accepted.flatten() else {
             return;
         };
         let peer = Arc::new(Peer {
@@ -214,9 +217,9 @@ pub(crate) fn serve(
         });
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {
-            servers::serve_http1(secure, peer, arrival).await;
+            servers::serve_http1(secure, peer, arrival, finishing).await;
             return;
         }
-        idle::serve_http2(secure, peer, arrival).await;
+        idle::serve_http2(secure, peer, arrival, finishing).await;
     }
 }

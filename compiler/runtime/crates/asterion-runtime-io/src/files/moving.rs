@@ -9,7 +9,7 @@ use std::path::Path;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
 
-use super::paths::{self, Place};
+use super::paths::Place;
 use super::problems::{self, Failed, FileProblem};
 use super::{names, permissions, replacing};
 use crate::results;

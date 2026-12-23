@@ -4,6 +4,7 @@
 
 import std/crypto/digest
 import std/crypto/encoding
+import std/json as values with Decode, DecodeError, Json, Shape
 import std/random with Random
 
 extern "intrinsic" {
@@ -70,9 +71,46 @@ pub fn key_to_text(key: local Key) -> String {
   base64_url(bytes)
 }
 
-/// The key that `key_to_text` made a text of.
-pub fn key_from_text(text: local String) -> Option[Key] {
-  from_base64_url(text.trim()).and_then(fn(bytes) key_from_bytes(bytes))
+/// Why a text is not a key. It has nothing of the text, which may be almost all of the key.
+pub type KeyError =
+  /// The text is not in base64.
+  | NotBase64
+
+  /// The text stands for another number of bytes than 32.
+  | WrongLength(usize)
+  deriving (Eq, Debug)
+
+impl Display for KeyError {
+  fn display(self) -> String {
+    match self {
+      NotBase64 => "this is not base64: a key is 32 bytes in base64"
+      WrongLength(1) => "this is 1 byte, and a key has 32"
+      WrongLength(count) => "this is ${count} bytes, and a key has 32"
+    }
+  }
+}
+
+/// The key in a text, such as one of `key_to_text` or of `openssl rand -base64 32`. Both forms of
+/// base64 are read, with and without `=` at the end.
+pub fn key_from_text(text: local String) -> Key does Fail[KeyError] {
+  Key(crypto_hide(key_bytes(text)))
+}
+
+/// The 32 bytes of any key in a text.
+fn key_bytes(text: local String) -> Array[u8] does Fail[KeyError] {
+  let text = text.trim().replace("-", "+").replace("_", "/")
+  let bytes = from_base64(text).or_fail(NotBase64)
+  if bytes.len() != 32 { Fail.raise(WrongLength(bytes.len())) }
+  bytes
+}
+
+/// Text as `key_from_text` reads it, so a setting can be a key.
+impl Decode for Key {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    values.checked(String.decode(json), fn(text) key_from_text(text))
+  }
+
+  fn shape() -> Shape { FormedText }
 }
 
 /// The 32 bytes of the key.
@@ -173,9 +211,9 @@ pub fn signing_key_to_text(key: local SigningKey) -> String {
   base64_url(key.secret)
 }
 
-/// The key that `signing_key_to_text` made a text of.
-pub fn signing_key_from_text(text: local String) -> Option[SigningKey] {
-  from_base64_url(text.trim()).and_then(fn(secret) signing_key(secret))
+/// The key that `signing_key_to_text` made a text of, read as `key_from_text` does.
+pub fn signing_key_from_text(text: local String) -> SigningKey does Fail[KeyError] {
+  signing_key(key_bytes(text)).or_fail(WrongLength(32))
 }
 
 /// The other half, to give to those who check the signatures.
@@ -189,11 +227,9 @@ pub fn verifying_key_to_text(key: local VerifyingKey) -> String {
   base64_url(bytes)
 }
 
-/// The key that `verifying_key_to_text` made a text of.
-pub fn verifying_key_from_text(text: local String) -> Option[VerifyingKey] {
-  from_base64_url(text.trim()).filter(fn(bytes) bytes.len() == 32).map(fn(bytes) {
-    VerifyingKey(bytes)
-  })
+/// The key that `verifying_key_to_text` made a text of, read as `key_from_text` does.
+pub fn verifying_key_from_text(text: local String) -> VerifyingKey does Fail[KeyError] {
+  VerifyingKey(key_bytes(text))
 }
 
 /// The 64 bytes of a signature, which show that who has the key has seen `bytes`.

@@ -63,8 +63,8 @@ pub(crate) extern "C" fn ast_files_keep(file: u64) -> Pair {
     files::keep(file)
 }
 
-pub(crate) extern "C" fn ast_files_close(file: u64) {
-    files::close(file);
+pub(crate) extern "C" fn ast_files_close(file: u64) -> Pair {
+    files::close(file)
 }
 
 pub(crate) extern "C" fn ast_files_info(path: u64) -> Pair {

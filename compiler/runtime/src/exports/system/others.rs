@@ -23,8 +23,8 @@ pub(crate) extern "C" fn ast_processes_write(process: u64, bytes: u64) -> Pair {
     io::process_write(process, bytes)
 }
 
-pub(crate) extern "C" fn ast_processes_end_input(process: u64) {
-    io::process_end_input(process);
+pub(crate) extern "C" fn ast_processes_end_input(process: u64) -> Pair {
+    io::process_end_input(process)
 }
 
 pub(crate) extern "C" fn ast_processes_wait(process: u64) -> Pair {
@@ -59,10 +59,10 @@ pub(crate) extern "C" fn ast_net_write(connection: u64, bytes: u64) -> Pair {
     io::net_write(connection, bytes)
 }
 
-pub(crate) extern "C" fn ast_net_close(connection: u64) {
-    io::net_close(connection);
+pub(crate) extern "C" fn ast_net_close(connection: u64) -> Pair {
+    io::net_close(connection)
 }
 
-pub(crate) extern "C" fn ast_net_stop(listener: u64) {
-    io::net_stop(listener);
+pub(crate) extern "C" fn ast_net_stop(listener: u64) -> Pair {
+    io::net_stop(listener)
 }

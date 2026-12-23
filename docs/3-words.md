@@ -55,7 +55,7 @@ Every technical word we use, sorted by where you meet it.
 | **Clause** | The part of a handler that answers one operation |
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. `try` catches the failure |
-| **Panic** | The program ends because of a bug |
+| **Panic** | The program ends because of a bug, or, if a request to its server ran into it, that request |
 | **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
@@ -136,6 +136,7 @@ Every technical word we use, sorted by where you meet it.
 | **Sealing**, **nonce**, **AEAD** | *Sealing* hides bytes with a key, and protects them and other bytes next to them from changes, which others call AEAD. AES-GCM and ChaCha20-Poly1305 do it. A *nonce* is a few bytes that are another ones each time a key is used, and no secret |
 | **Public key**, **signature** | Keys that come in pairs: the *private* half stays secret, and everyone can have the *public* half. A *signature* is made with the private half and checked with the public one, so it shows who wrote something. Ed25519, ECDSA, and RSA do it |
 | **Agreeing on a secret**, **HKDF** | Two sides that send each other only their public keys get the same secret, which nobody else can find. X25519 and ECDH do it. HKDF makes keys of such a secret, another one for each use |
+| **Quantum computer**, **ML-KEM**, **X25519MLKEM768** | A *quantum computer* that is large enough could find the secret of X25519 and ECDH from what was sent, also from a connection that was recorded years before. Nobody has one yet. *ML-KEM* agrees on a secret in a way for which no such method is known: one side sends a public key, and the other one hides a secret with it. *X25519MLKEM768* is both together, so that both have to be broken |
 | **Token**, **JWT**, **claim** | A short text that says who someone is and until when, with a signature. JSON Web Tokens (JWT) are the usual form. A *claim* is one thing that it says |
 | **OAuth**, **OpenID Connect**, **provider**, **scope** | OAuth 2 lets a program use a service in the name of a person without their password: a *provider*, which has the account, gives it a token. A *scope* is one thing that the token is good for, such as `orders:read`. OpenID Connect adds an *ID token*, which says who the person is, so that they can sign in with this account elsewhere. `std/oauth` has both |
 | **PKCE**, **state**, **nonce** of a sign-in | Three secrets for one use that tie an answer of a provider to the browser that asked. PKCE shows the provider that the same program asks for the token, `state` shows the program that the answer belongs to this browser, and the nonce that the ID token was made for this sign-in |
@@ -149,7 +150,7 @@ Every technical word we use, sorted by where you meet it.
 | **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
-| **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
+| **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |
@@ -292,7 +293,7 @@ Every technical word we use, sorted by where you meet it.
 | **Upward call** | A call from a lower crate into a higher one, through a function pointer that the higher one installs at the start, so that the lower crate does not depend on it |
 | **`unsafe`** | Rust code that the Rust compiler cannot prove safe, such as reading memory at an address. The runtime library needs it; the compiler forbids it |
 | **`extern "C"`** | A Rust function that is called the way C calls functions, so that machine code from Cranelift can call it |
-| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure or a panic inside `catch_panic` |
+| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure, or a panic inside `catch_panic` or a request |
 | **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
 | **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
 | **Standard output**, **standard input** | Where a program prints text, and where it reads text that comes from outside. A panic writes standard output out before it ends the program |

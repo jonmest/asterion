@@ -89,10 +89,12 @@ impl OpenFile {
     }
 }
 
-/// The open file of a `File`. Panics for a file that was closed.
-pub(super) fn file_of(file: u64) -> Arc<Mutex<OpenFile>> {
-    let found = OPEN.get(objects::field(file, 0));
-    found.unwrap_or_else(|| failure::panic("the file was closed"))
+/// The message of the panic for the use of a file that was closed.
+pub(super) const CLOSED: &str = "the file was closed";
+
+/// The open file of a `File`, or `None` for one that was closed.
+pub(super) fn file_of(file: u64) -> Option<Arc<Mutex<OpenFile>>> {
+    OPEN.get(objects::field(file, 0))
 }
 
 /// Runs work on an open file on a thread for work that blocks, and makes its answer.
@@ -101,15 +103,18 @@ pub(super) fn with_file<T: Send + 'static>(
     work: impl FnOnce(&mut OpenFile) -> Result<T, Failed> + Send + 'static,
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
-    let file = file_of(file);
+    let Some(file) = file_of(file) else {
+        return failure::raised(CLOSED);
+    };
     let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
     problems::wait(work, make)
 }
 
 /// Does something with an open file that needs no work of the system, on this thread. Gives `None` if
-/// another task uses the file at this moment, or if `work` does: it then needs the system.
+/// the file was closed, if another task uses it at this moment, or if `work` does: then `with_file`
+/// does it.
 pub(super) fn at_once<T>(file: u64, work: impl FnOnce(&mut OpenFile) -> Option<T>) -> Option<T> {
-    let file = file_of(file);
+    let file = file_of(file)?;
     let mut file = file.try_lock().ok()?;
     work(&mut file)
 }
@@ -161,9 +166,12 @@ pub fn file_info(file: u64) -> Pair {
 }
 
 /// `Files.close(file)`. Closing a file that was closed is a panic.
-pub fn close(file: u64) {
-    if !OPEN.remove(objects::field(file, 0)) {
-        failure::panic("the file was closed");
+#[must_use]
+pub fn close(file: u64) -> Pair {
+    if OPEN.remove(objects::field(file, 0)) {
+        results::unit()
+    } else {
+        failure::raised(CLOSED)
     }
 }
 

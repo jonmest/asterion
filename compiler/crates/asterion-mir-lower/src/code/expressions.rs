@@ -12,6 +12,14 @@ use crate::types;
 use asterion_mir::Statement;
 use asterion_mir::{Compared, Comparison, Operator, Value};
 
+/// What happens at the end of a block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    Plain,
+    /// Its deferred code runs, whose exit is the innermost one.
+    RunsDeferred,
+}
+
 impl Lowering<'_, '_> {
     /// Lowers an expression, and gives back the local with its value. The locals that are made for
     /// it know its place.
@@ -218,8 +226,27 @@ impl Lowering<'_, '_> {
         if has_deferred {
             self.exits.push(Exit::Deferred(Vec::new()));
         }
-        for step in steps {
-            if let Expr::Defer(code) = &body.expressions[step.value] {
+        let end = if has_deferred {
+            End::RunsDeferred
+        } else {
+            End::Plain
+        };
+        self.steps_from(steps, value, end)
+    }
+
+    /// The steps of a block from one on, and its value.
+    pub(crate) fn steps_from(
+        &mut self,
+        steps: &[Step],
+        value: ExprId,
+        end: End,
+    ) -> Lowered<Valued> {
+        for (position, step) in steps.iter().enumerate() {
+            if let Expr::Defer(code) = &self.body.expressions[step.value] {
+                if self.context.answers_requests() {
+                    let rest = steps.get(position + 1..).unwrap_or_default();
+                    return self.defer_in_request(*code, rest, value);
+                }
                 self.defer(*code);
                 continue;
             }
@@ -231,7 +258,7 @@ impl Lowering<'_, '_> {
         }
         let result = self.expression(value)?;
         let result = self.last_of_block(value, result)?;
-        if has_deferred {
+        if end == End::RunsDeferred {
             self.end_deferred()?;
         }
         Ok(result)
