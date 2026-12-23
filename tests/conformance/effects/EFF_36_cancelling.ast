@@ -23,13 +23,13 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
 test "defer runs last one first on cancelling, including a defer that waits" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("first")
         defer {
           Log.write("wait-start")
-          async.check()
+          Async.check()
           Async.sleep(Duration.millis(15))
-          async.check()
+          Async.check()
           Log.write("wait-end")
         }
 
@@ -63,7 +63,7 @@ test "defer runs last one first on cancelling, including a defer that waits" {
 test "a waiting defer already in progress finishes when cancelled" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("outer-defer")
         {
           defer {
@@ -76,11 +76,13 @@ test "a waiting defer already in progress finishes when cancelled" {
         Log.write("after-inner-block")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         Async.sleep(Duration.millis(5))
         Log.write("fail")
         Fail.raise("stop")
       })
+
+      ()
     })
 
     Log.write("done")
@@ -101,20 +103,20 @@ test "check lets other tasks run and stops a long loop when cancelled" {
   let (result, events) = record(fn() {
     let mut turns = 0
     let outcome: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("loop-defer")
         let mut i = 0
         while i < 100000 {
           i = i + 1
           Log.write("tick:${i}")
-          async.check()
+          Async.check()
         }
         Log.write("loop-finished")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         Log.write("stopper-1")
-        async.check()
+        Async.check()
         Log.write("stopper-2")
         Fail.raise("enough")
       })
@@ -134,11 +136,11 @@ test "check lets other tasks run and stops a long loop when cancelled" {
 test "cancelling a waiting task cancels inner scopes and tasks inside it" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(outer) {
-      outer.start(fn() {
+      outer.spawn(fn() {
         defer Log.write("parent-defer")
         async.scope(fn(inner) {
           defer Log.write("inner-body-defer")
-          inner.start(fn() {
+          inner.spawn(fn() {
             defer {
               Async.sleep(Duration.millis(5))
               Log.write("child-defer")
@@ -173,7 +175,7 @@ test "cancelling a task cancels another task waiting on it" {
         1
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("waiter-defer")
         let _ = slow.wait()
         Log.write("waiter-after")
@@ -195,7 +197,7 @@ test "waiting task is cancelled at once without waiting for its sleep" {
     async.scope(fn(outer) {
       let inner_result = outer.spawn(fn() {
         let outcome: Result[Unit, String] = async.scope(fn(s) {
-          s.start(fn() {
+          s.spawn(fn() {
             defer Log.write("cancelled-at-10")
             Async.sleep(Duration.millis(100))
           })
@@ -205,7 +207,7 @@ test "waiting task is cancelled at once without waiting for its sleep" {
         outcome
       })
 
-      outer.start(fn() {
+      outer.spawn(fn() {
         Async.sleep(Duration.millis(20))
         Log.write("clock-20")
       })
@@ -219,8 +221,8 @@ test "waiting task is cancelled at once without waiting for its sleep" {
 }
 
 // panics: a handler stopped the code of a `defer`
-// |   effects/EFF_36_cancelling.ast:225 in a function in test "a handler stopping a defer of a cancelled task panics"
-// |   effects/EFF_36_cancelling.ast:225 in test "a handler stopping a defer of a cancelled task panics"
+// |   effects/EFF_36_cancelling.ast:227 in a function in test "a handler stopping a defer of a cancelled task panics"
+// |   effects/EFF_36_cancelling.ast:227 in test "a handler stopping a defer of a cancelled task panics"
 test "a handler stopping a defer of a cancelled task panics" {
   let _ = handle async.simulate(fn() {
     async.timeout(Duration.millis(10), fn() {
@@ -235,12 +237,12 @@ test "a handler stopping a defer of a cancelled task panics" {
 }
 
 // panics: a handler stopped the code of a `defer`
-// |   effects/EFF_36_cancelling.ast:242 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
-// |   effects/EFF_36_cancelling.ast:241 in test "a handler stopping a defer during sibling failure panics even inside attempt"
+// |   effects/EFF_36_cancelling.ast:244 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
+// |   effects/EFF_36_cancelling.ast:243 in test "a handler stopping a defer during sibling failure panics even inside attempt"
 test "a handler stopping a defer during sibling failure panics even inside attempt" {
   let _ = handle async.simulate(fn() {
     let _: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer {
           Async.sleep(Duration.millis(5))
           Abort.stop()

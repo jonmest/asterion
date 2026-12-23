@@ -1,0 +1,142 @@
+// A lock with several places, and `run_now`, which does not wait for one.
+
+import std/async with Async, Lock
+import std/clock with Clock, Duration
+import std/testing with assert_panics
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged(body: fn() -> Unit does (Async, Clock, Log)) -> Array[String] {
+  let mut lines: Array[String] = []
+  handle async.simulate(body) {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  lines
+}
+
+fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+
+test "as many tasks at once as there are places, in the order in which they came" {
+  let lines = logged {
+    let lock = Lock.new(at_once: 2)
+    with tasks = async.scope
+    for number in 1..=5 {
+      tasks.spawn {
+        with lock.run
+        Log.write("${number} at ${millis()}")
+        Async.sleep(Duration.millis(10 * number.to_i64()))
+      }
+    }
+  }
+
+  assert(lines == ["1 at 0", "2 at 0", "3 at 10", "4 at 20", "5 at 40"])
+}
+
+test "run_now gives nothing if there is no place" {
+  let lines = logged {
+    let lock = Lock.new()
+    with tasks = async.scope
+    tasks.spawn { lock.run { Async.sleep(Duration.millis(10)) } }
+    Async.sleep(Duration.millis(5))
+    Log.write(lock.run_now { "ran" }.debug())
+    Async.sleep(Duration.millis(5))
+    Log.write(lock.run_now { "ran" }.debug())
+  }
+  assert(lines == ["None", "Some(\"ran\")"])
+}
+
+test "the place is free after a failure, a limit, and a task that was cancelled in the line" {
+  let lines = logged {
+    let lock = Lock.new(at_once: 1)
+    let failed: Result[Option[i32], String] = lock.run_now { Fail.raise("no") }
+    let late = async.timeout(Duration.millis(5)) { lock.run { Async.sleep(Duration.seconds(9)) } }
+    with tasks = async.scope
+    tasks.spawn { lock.run { Async.sleep(Duration.millis(10)) } }
+    Async.sleep(Duration.millis(1))
+
+    let waiting = tasks.spawn { lock.run { Log.write("never") } }
+    Async.sleep(Duration.millis(1))
+    waiting.cancel()
+    Async.sleep(Duration.millis(20))
+    Log.write("${failed.debug()} ${late.debug()} ${lock.run_now { 1 }.debug()}")
+  }
+
+  assert(lines == ["Err(\"no\") None Some(1)"])
+}
+
+test "a task that got the lock and is cancelled before it goes on gives it back" {
+  let lines = logged {
+    let lock = Lock.new()
+    with tasks = async.scope
+    tasks.spawn { lock.run { Async.sleep(Duration.millis(10)) } }
+    let waiting = tasks.spawn { lock.run { Log.write("never") } }
+    Async.sleep(Duration.millis(1))
+    // At 10, the first task ends and hands the lock over, and this one cancels who got it.
+    Async.sleep(Duration.millis(9))
+    waiting.cancel()
+    Async.sleep(Duration.millis(1))
+    Log.write(lock.run_now { 1 }.debug())
+  }
+
+  assert(lines == ["Some(1)"])
+}
+
+test "deferred code of a cancelled task waits for a lock" {
+  let lines = logged {
+    let lock = Lock.new()
+    with tasks = async.scope
+    tasks.spawn { lock.run { Async.sleep(Duration.millis(20)) } }
+    let _ = async.timeout(Duration.millis(5)) {
+      defer lock.run { Log.write("cleaned up at ${millis()}") }
+      Async.sleep(Duration.seconds(9))
+    }
+    Log.write("after")
+  }
+
+  assert(lines == ["cleaned up at 20", "after"])
+}
+
+test "a task has one place at most, and a lock has one at least" {
+  let again = assert_panics {
+    async.simulate {
+      let lock = Lock.new(at_once: 2)
+      lock.run { lock.run { () } }
+    }
+  }
+  assert(again.contains("this task already holds the lock"))
+
+  let now = assert_panics {
+    async.simulate {
+      let lock = Lock.new(at_once: 2)
+      let _ = lock.run { lock.run_now { () } }
+    }
+  }
+  assert(now.contains("this task already holds the lock"))
+
+  // The body of a limit and of a scope belongs to the task that called it, and other tasks do not.
+  let inside = assert_panics {
+    async.simulate {
+      let lock = Lock.new()
+      let _ = lock.run {
+        with async.timeout(Duration.seconds(1))
+        with _ = async.scope
+        lock.run { () }
+      }
+    }
+  }
+  assert(inside.contains("this task already holds the lock"))
+
+  let others = async.simulate {
+    let lock = Lock.new(at_once: 2)
+    lock.run {
+      async.map([1, 2], at_once: 2, change: fn(number) lock.run { number })
+    }
+  }
+  assert(others == [1, 2])
+
+  let none = assert_panics { async.simulate { let _ = Lock.new(at_once: 0) } }
+  assert(none.contains("a lock needs a place for at least one task"))
+}

@@ -1,0 +1,124 @@
+/// Trying again what failed, if the failure says that it helps.
+
+import std/async/channel with Closed
+import std/async/scope with Async
+import std/clock with Duration
+import std/duration as lengths with duration
+import std/number with ParseError
+
+/// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
+/// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
+/// says that trying again does not help.
+///
+/// ```ml
+/// import std/async with CanRetry
+///
+/// type PrinterError = | Busy | NoPaper | Unclear deriving (Eq)
+///
+/// impl CanRetry for PrinterError {
+///   fn can_retry(self) -> Bool { self == Busy }             // nothing was printed
+///   fn is_temporary(self) -> Bool { true }                  // after `Unclear`, there may be a page
+/// }
+/// ```
+pub(pkg) trait CanRetry {
+  /// Whether trying again is safe and can help: nothing was done, or doing it twice does no more than
+  /// doing it once. It is `false` if nobody knows whether something was done.
+  fn can_retry(self) -> Bool { false }
+
+  /// Whether the same thing can work later, because it failed for a reason that is not in what was
+  /// asked, such as a service that is away. It may have been done already.
+  fn is_temporary(self) -> Bool { self.can_retry() }
+
+  /// How long the other side asks to be left alone.
+  fn retry_after(self) -> Option[Duration] { None }
+}
+
+impl CanRetry for Never {}
+
+impl CanRetry for String {}
+
+impl CanRetry for ParseError {}
+
+impl CanRetry for Closed {}
+
+/// How `body` ended.
+type Ended[T, X, Y, Z] =
+  | Done(T)
+  | One(X)
+  | Two(Y)
+  | Three(Z)
+
+/// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
+/// together. The pause between two tries begins with `first`, doubles up to `longest`, and is up to
+/// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
+/// more than `longest`, the failure goes on at once, as the last one does.
+///
+/// With `repeatable: true` you say that `body` can be done twice, as a payment with a key by which the
+/// other side knows it again. Then `is_temporary` decides, so it is also tried again when nobody
+/// knows whether it was done.
+/// also: backoff, again, attempts
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with Http, HttpError
+/// import std/http/client
+///
+/// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
+///   let shop = client.at("https://shop.example.com")
+///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?
+/// }
+/// ```
+pub(pkg) fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
+  tries: usize = 5,
+  first: Duration = duration"100ms",
+  longest: Duration = duration"5s",
+  repeatable: Bool = false,
+  body: fn() -> T does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> T does (Async, Fail[X], Fail[Y], Fail[Z], E) {
+  if tries == 0 { panic("`async.retry` needs at least one try") }
+
+  let mut pause = first.min(longest)
+  for _ in 1..tries {
+    let ended = handle Done(body()?) {
+      Fail[X].raise(problem) => One(problem)
+      Fail[Y].raise(problem) => Two(problem)
+      Fail[Z].raise(problem) => Three(problem)
+    }
+
+    match ended {
+      Done(value) => return value
+      One(problem) => if !waited(problem, pause, longest, repeatable) {
+        Fail.raise(problem)
+      }
+      Two(problem) => if !waited(problem, pause, longest, repeatable) {
+        Fail.raise(problem)
+      }
+      Three(problem) => if !waited(problem, pause, longest, repeatable) {
+        Fail.raise(problem)
+      }
+    }
+
+    pause = match longest.checked_sub(pause) {
+      Some(rest) if rest > pause => pause + pause
+      _ => longest
+    }
+  }
+
+  body()?
+}
+
+/// Waits before the next try, if there should be one, and says whether there should.
+fn waited[X: CanRetry](
+  problem: X,
+  pause: Duration,
+  longest: Duration,
+  repeatable: Bool,
+) -> Bool does Async {
+  let helps = if repeatable { problem.is_temporary() } else { problem.can_retry() }
+  let asked = problem.retry_after().unwrap_or(Duration.millis(0))
+  if !helps || asked > longest { return false }
+
+  if asked > Duration.millis(0) { Async.sleep(asked) }
+  Async.sleep_about(pause)
+  true
+}

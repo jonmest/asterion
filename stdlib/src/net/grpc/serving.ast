@@ -30,7 +30,7 @@ pub(pkg) fn serve[E](
   async.scope(fn(scope) {
     while true {
       let arrived = Grpc.next(server)?
-      scope.start(fn() take(arrived, most_bytes, services))
+      scope.spawn(fn() take(arrived, most_bytes, services))
     }
   })?
 }

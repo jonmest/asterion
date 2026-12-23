@@ -152,7 +152,7 @@ pub fn sent_to[T, E](
   with scope = async.scope
 
   let is_over: Channel[Unit] = scope.channel(1)
-  scope.start(fn() send_often(url, service, is_over))
+  scope.spawn(fn() send_often(url, service, is_over))
   defer is_over.close()
 
   handle body() {

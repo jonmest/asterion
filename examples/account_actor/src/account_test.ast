@@ -10,7 +10,7 @@ fn open_account[T](body: fn(Channel[Message]) -> T does Async) -> T {
   async.simulate(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
-      s.start(fn() account.serve(inbox))
+      s.spawn(fn() account.serve(inbox))
       defer inbox.close()
       body(inbox)
     })
@@ -39,7 +39,7 @@ test "deposits from a hundred tasks at once are all counted" {
   let total = open_account(fn(inbox) {
     async.scope(fn(s) {
       for i in 1..=100 {
-        s.start(fn() {
+        s.spawn(fn() {
           Async.sleep(Duration.millis(i % 7))
           let _ = account.deposit(inbox, i)
         })
@@ -55,7 +55,7 @@ test "an account whose inbox is closed answers nothing" {
   let result = async.simulate(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
-      s.start(fn() account.serve(inbox))
+      s.spawn(fn() account.serve(inbox))
       inbox.close()
       (account.deposit(inbox, 5), account.balance(inbox))
     })

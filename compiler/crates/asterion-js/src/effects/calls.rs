@@ -110,7 +110,6 @@ impl Code<'_> {
         match operation {
             AsyncOperation::Scope => run("async_scope"),
             AsyncOperation::Spawn => format!("yield* $.async_spawn{at}({args})"),
-            AsyncOperation::Start => format!("(yield* $.async_spawn{at}({args}), undefined)"),
             AsyncOperation::Wait => format!("yield* $.async_wait{at}({args})"),
             AsyncOperation::Check => {
                 format!("yield* $.async_check{at}({}, {})", handlers(), async_key())
@@ -133,7 +132,11 @@ impl Code<'_> {
                     )
                 }
             }
-            AsyncOperation::Alone => run("async_alone"),
+            AsyncOperation::Chance => {
+                format!("$.async_chance{at}({}, {})", handlers(), async_key())
+            }
+            AsyncOperation::Locked => run("async_locked"),
+            AsyncOperation::LockedNow => run("async_locked_now"),
             AsyncOperation::Send => format!("yield* $.async_send{at}({args})"),
             AsyncOperation::Receive => format!("yield* $.async_receive{at}({args})"),
             // These do not wait.
@@ -367,7 +370,7 @@ impl Code<'_> {
         if let (Some(mark), Some(_)) = (&mark, hidden::single_parameter(&effects.row)) {
             return format!("{all}[{mark}]");
         }
-        if effects.handlers.is_empty() {
+        if effects.handlers.is_empty() && !effects.row.parts().any(Ty::never_fails) {
             return all;
         }
         let mut parts = Vec::new();
@@ -382,7 +385,12 @@ impl Code<'_> {
                 continue;
             }
             let key = self.shared.keys.text(effect);
-            let value = caught.map_or_else(|| format!("{HANDLERS}[{key}]"), str::to_owned);
+            let value = match caught {
+                Some(handler) => handler.to_owned(),
+                // The code around the call may have no handlers at all.
+                None if effect.never_fails() => "{}".to_owned(),
+                None => format!("{HANDLERS}[{key}]"),
+            };
             parts.push(if key.starts_with('"') {
                 format!("{key}: {value}")
             } else {

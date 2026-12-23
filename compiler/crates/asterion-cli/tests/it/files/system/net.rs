@@ -155,7 +155,7 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
   let address = net.address(probe)
   Net.stop(probe)
   async.scope(fn(scope) {
-    scope.start(fn() net.serve(address, echo)?)
+    scope.spawn(fn() net.serve(address, echo)?)
     Async.sleep(Duration.millis(50))
     Console.print_line(address)
   })?
@@ -213,7 +213,7 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
   let listener = Net.listen("127.0.0.1:0")?
   let address = net.address(listener)
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       defer Net.stop(listener)
       let connection = Net.accept(listener)?
       defer Net.close(connection)
@@ -222,7 +222,7 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
         None => ()
       }
     })
-    scope.start(fn() {
+    scope.spawn(fn() {
       let connection = Net.connect(address)?
       defer Net.close(connection)
       net.write_text(connection, "hi\n")?
@@ -347,7 +347,7 @@ fn main() -> Unit does Async, Console, Net, Fail[NetError] {
   let address = net.address(probe)
   Net.stop(probe)
   async.scope(fn(scope) {
-    scope.start(fn() net.serve(address, echo)?)
+    scope.spawn(fn() net.serve(address, echo)?)
     for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
       let connection = connected(address)
       Net.write(connection, bytes)?

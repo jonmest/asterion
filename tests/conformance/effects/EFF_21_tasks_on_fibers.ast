@@ -35,11 +35,11 @@ test "tasks wait for each other and give back objects" {
 
 fn failing() -> String does (Async, Fail[String], Log2) {
   async.scope(fn(s) {
-    s.start(fn() {
+    s.spawn(fn() {
       defer Log2.note("deferred of the sleeper")
       Async.sleep(Duration.seconds(10))
     })
-    s.start(fn() {
+    s.spawn(fn() {
       Async.sleep(Duration.millis(1))
       Fail.raise("failed".to_upper())
     })
@@ -67,7 +67,7 @@ test "a handle whose clause resumes later inside tasks that wait" {
   let lines = logged(fn() {
     async.scope(fn(s) {
       for k in 1..=2 {
-        s.start(fn() {
+        s.spawn(fn() {
           let total = handle {
             Async.sleep(Duration.millis(k.to_i64()))
             let a = Ask.ask(k)

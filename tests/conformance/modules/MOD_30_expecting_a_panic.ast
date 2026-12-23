@@ -1,4 +1,4 @@
-import std/async with Async
+import std/async with Async, Task
 import std/clock with Duration
 import std/testing with assert_panics
 
@@ -115,11 +115,11 @@ test "a panic in a task ends the scope and is the panic of the function" {
   let message = assert_panics {
     async.simulate(fn() {
       async.scope(fn(s) {
-        s.start(fn() {
+        s.spawn(fn() {
           Async.sleep(Duration.millis(5))
           panic("task")
         })
-        s.start(fn() { Async.sleep(Duration.millis(50)) })
+        s.spawn(fn() { Async.sleep(Duration.millis(50)) })
       })
     })
   }
@@ -135,7 +135,7 @@ test "a function that waits can be expected to panic inside of a simulation" {
     }
     let second = async.scope(fn(s) {
       let task = s.spawn(fn() { assert_panics { panic("in a task") } })
-      async.wait(task)
+      task.wait()
     })
     [first, second]
   })
@@ -145,8 +145,8 @@ test "a function that waits can be expected to panic inside of a simulation" {
 
 test "the scope of an earlier panic does not keep the next scope from working" {
   let _message = assert_panics {
-    async.simulate(fn() { async.scope(fn(s) { s.start(fn() { panic("first") }) }) })
+    async.simulate(fn() { async.scope(fn(s) { s.spawn(fn() { panic("first") }) }) })
   }
-  let value = async.simulate(fn() { async.scope(fn(s) { async.wait(s.spawn(fn() { 7 })) }) })
+  let value = async.simulate(fn() { async.scope(fn(s) { Task.wait(s.spawn(fn() { 7 })) }) })
   assert(value == 7)
 }

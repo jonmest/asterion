@@ -35,7 +35,7 @@ test "each task that waits has a line" {
           second.send(2)?
         }
       })
-      s.start(fn() sender.wait())
+      s.spawn(fn() sender.wait())
       let _ = first.receive()
     })
   })
@@ -50,7 +50,7 @@ test "a consumer that nobody closes the channel for" {
   async.simulate(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
-      s.start(fn() {
+      s.spawn(fn() {
         while let Some(_) = numbers.receive() { () }
       })
       let _ = numbers.send(1)
@@ -62,7 +62,7 @@ test "a task that sleeps can still wake the others" {
   let got = async.simulate(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      s.start(fn() {
+      s.spawn(fn() {
         Async.sleep(Duration.seconds(3600))
         let _ = numbers.send(4)
       })

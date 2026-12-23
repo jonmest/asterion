@@ -62,7 +62,7 @@ fn against[T](
           )))
         }
 
-        Breaks(problem) => resume(Err(HttpError { url: request.url, problem }))
+        Breaks(problem) => resume(Err(HttpError { url: request.url, problem, repeatable: false }))
 
         Hangs => {
           Async.sleep(Duration.seconds(600))

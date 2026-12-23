@@ -7,7 +7,7 @@ fn numbers(count: i32, body: fn(Channel[(i32, String)]) -> i32 does Async) -> i3
   async.simulate {
     async.scope(fn(s) {
       let line: Channel[(i32, String)] = s.channel(2)
-      s.start {
+      s.spawn {
         defer line.close()
         let _ = attempt { for n in 1..=count { line.send((n, "${n}"))? } }
       }

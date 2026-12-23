@@ -1,0 +1,63 @@
+// `Fail[Never]` is no failure: a call with it gives its value.
+
+import std/async with Async
+import std/async/cache with Cache
+import std/clock with Clock, Duration
+
+type Kept[X] = { problem: Option[X] }
+
+fn look[X](kept: Kept[X], number: i32) -> i32 does Fail[X] {
+  match kept.problem {
+    Some(problem) => Fail.raise(problem)
+    None => number
+  }
+}
+
+fn twice[X, E](kept: Kept[X], make: fn() -> i32 does (Fail[X], E)) -> i32 does Fail[X], E {
+  look(kept, make()?)? + make()?
+}
+
+test "nothing to look at, and no question mark" {
+  let safe: Kept[Never] = Kept { problem: None }
+  assert(look(safe, 3) == 3)
+  assert(twice(safe) { 4 } == 8)
+  assert([1, 2].map(fn(number) look(safe, number)) == [1, 2])
+}
+
+test "another error of the same functions is still a failure" {
+  let broken = Kept { problem: Some("no") }
+  assert(look(broken, 3) == Err("no"))
+  let fine: Kept[String] = Kept { problem: None }
+  assert(twice(fine) { 4 } == Ok(8))
+}
+
+effect Log { fn write(text: String) -> Unit }
+
+test "other effects of the call stay" {
+  let safe: Kept[Never] = Kept { problem: None }
+  let mut lines: Array[String] = []
+
+  let sum = handle twice(safe, fn() {
+    Log.write("asked")
+    5
+  }) {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+
+  assert(sum == 10 && lines == ["asked", "asked"])
+}
+
+fn price(prices: Cache[String, i32, Never], name: String) -> i32 does Async, Clock {
+  prices.get(name) { name.char_count().try_to_i32().unwrap_or(0) }
+}
+
+test "a function does not have to say it" {
+  let sum = async.simulate {
+    let prices = Cache.new(most: 10, lives: Duration.minutes(1))
+    price(prices, "tea") + price(prices, "bread")
+  }
+  assert(sum == 8)
+}

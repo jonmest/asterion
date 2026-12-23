@@ -83,7 +83,7 @@ fn send_beside[Q: ProtoMessage, E](
   is_small: Bool,
 ) -> Channel[Status] does Async {
   let failed: Channel[Status] = scope.channel(1)
-  scope.start(fn() {
+  scope.spawn(fn() {
     match send_all(link, requests, is_small) {
       Ok(_) => open.finish(link)
       Err(status) => {

@@ -872,7 +872,7 @@ fn main() -> Unit does Async, Console, Http, IO {
   Console.print("buffered:")
   later(3000, fn() panic("cb_boom"))
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       let _ = http.get("__BASE__/never")
     })
   })

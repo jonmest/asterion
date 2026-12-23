@@ -1,7 +1,7 @@
 /// Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen,
 /// with `EventSource` or with `next`.
 
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel
 import std/clock with Duration
 import std/http with Header, Http, HttpError, HttpParts, Response, Stream, Writer
 import std/json as values with Encode
@@ -82,11 +82,11 @@ pub fn send_from[E](
   next: fn() -> Option[Event] does (Async, E),
 ) -> Unit does HttpParts, Async, Fail[HttpError], E {
   async.scope(fn(tasks) {
-    let sent: Channel[Unit] = async.channel(tasks, 1)
-    async.start(tasks, fn() keep_alive(out, sent)?)
+    let sent: Channel[Unit] = tasks.channel(1)
+    tasks.spawn(fn() keep_alive(out, sent)?)
     while let Some(event) = next() {
       out.write_text(written(event))?
-      let _ = sent.try_send(())
+      let _ = sent.send_now(())
     }
     sent.close()
   })?
@@ -117,6 +117,30 @@ pub type EventError =
   /// The body ended in the middle of a line, so the server did not end the stream there.
   | Cut
   deriving (Eq, Debug)
+
+impl CanRetry for EventError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Broke(error) => error.can_retry()
+      Overlong | Cut => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      Broke(error) => error.is_temporary()
+      Cut => true
+      Overlong => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      Broke(error) => error.retry_after()
+      Overlong | Cut => None
+    }
+  }
+}
 
 impl Display for EventError {
   fn display(self) -> String {

@@ -54,7 +54,7 @@ test "JSON goes in and out in one line" {
 test "a failure has the status and the body, and says so" {
   let missing: Result[Book, HttpError] = asking { shop().get("/books/9") }
   match missing {
-    Err({ url, problem: Unexpected(answer) }) => {
+    Err({ url, problem: Unexpected(answer), .. }) => {
       assert(url == "https://shop.example/api/books/9" && answer.status == 404)
       assert(answer.text()?.contains("there is no book 9"))
     }

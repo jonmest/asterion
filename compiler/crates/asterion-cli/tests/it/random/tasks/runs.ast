@@ -1,0 +1,284 @@
+//! Does the programs of `tasks.rs`, each a line of numbers, with `std/async`.
+
+import std/async with Async, Channel, Lock, Task
+import std/clock with Clock, Duration
+
+type Step = { id: usize, what: What }
+
+type What =
+  | Say
+  | Sleep(i64)
+  | Send(usize)
+  | SendNow(usize)
+  | Receive(usize)
+  | Close(usize)
+  | Locked(usize, Array[Step])
+  | LockedNow(usize, Array[Step])
+  | Limit(i64, Array[Step])
+  | Guarded(Array[Step], Array[Step])
+  | Attempt(Array[Step])
+  | Failure
+  | Group(Array[Array[Step]], Array[Step])
+  | Cancel(usize)
+  | Wait(usize)
+  | Check
+
+/// What all tasks of a program share.
+type World = { channels: Array[Channel[usize]], locks: Array[Lock] }
+
+effect Saw {
+  fn say(id: usize, mark: String) -> Unit
+  /// The block of a lock ends, however it does.
+  fn leave(id: usize) -> Unit
+}
+
+/// What the block of a lock, a limit, or a task needs.
+effect Doing = Async, Clock, Saw, Fail[String]
+
+fn place(numbers: Array[i64], at: usize) -> usize {
+  numbers[at].try_to_usize().unwrap_or(0)
+}
+
+fn read_block(numbers: Array[i64], at: usize) -> (Array[Step], usize) {
+  let mut steps: Array[Step] = []
+  let mut next = at + 1
+  for _ in 0..numbers[at] {
+    let (step, after) = read_step(numbers, next)
+    steps = steps.push(step)
+    next = after
+  }
+  (steps, next)
+}
+
+fn read_step(numbers: Array[i64], id: usize) -> (Step, usize) {
+  let one = fn(what: What) (Step { id, what }, id + 2)
+  let with_block = fn(at: usize, make: fn(Array[Step]) -> What) {
+    let (body, next) = read_block(numbers, at)
+    (Step { id, what: make(body) }, next)
+  }
+
+  match numbers[id] {
+    0 => (Step { id, what: Say }, id + 1)
+    1 => one(Sleep(numbers[id + 1]))
+    2 => one(Send(place(numbers, id + 1)))
+    3 => one(SendNow(place(numbers, id + 1)))
+    4 => one(Receive(place(numbers, id + 1)))
+    5 => one(Close(place(numbers, id + 1)))
+    6 => with_block(id + 2, fn(body) Locked(place(numbers, id + 1), body))
+    7 => with_block(id + 2, fn(body) LockedNow(place(numbers, id + 1), body))
+    8 => with_block(id + 2, fn(body) Limit(numbers[id + 1], body))
+
+    9 => {
+      let (cleanup, next) = read_block(numbers, id + 1)
+      with_block(next, fn(body) Guarded(cleanup, body))
+    }
+
+    10 => with_block(id + 1, fn(body) Attempt(body))
+    11 => (Step { id, what: Failure }, id + 1)
+
+    12 => {
+      let mut tasks: Array[Array[Step]] = []
+      let mut next = id + 2
+      for _ in 0..numbers[id + 1] {
+        let (task, after) = read_block(numbers, next)
+        tasks = tasks.push(task)
+        next = after
+      }
+      with_block(next, fn(body) Group(tasks, body))
+    }
+
+    13 => one(Cancel(place(numbers, id + 1)))
+    14 => one(Wait(place(numbers, id + 1)))
+    _ => (Step { id, what: Check }, id + 1)
+  }
+}
+
+fn do_all(steps: Array[Step], world: World, group: Array[Task[Unit]]) -> Unit does Doing {
+  for step in steps { do_one(step, world, group)? }
+}
+
+fn do_one(step: Step, world: World, group: Array[Task[Unit]]) -> Unit does Doing {
+  let id = step.id
+  let locked = fn(body: Array[Step]) {
+    Saw.say(id, "(")
+    defer Saw.leave(id)
+    do_all(body, world, group)?
+    Saw.say(id, ")")
+  }
+
+  match step.what {
+    Say => Saw.say(id, "")
+
+    Sleep(millis) => {
+      Async.sleep(Duration.millis(millis))
+      Saw.say(id, "@${Clock.elapsed_nanos() / 1000000}")
+    }
+
+    Send(channel) => {
+      let sent = world.channels[channel].send(id)
+      Saw.say(id, if sent.is_ok() { "s" } else { "x" })
+    }
+
+    SendNow(channel) => {
+      let is_sent = world.channels[channel].send_now(id)
+      Saw.say(id, if is_sent { "t" } else { "f" })
+    }
+
+    Receive(channel) => match world.channels[channel].receive() {
+      Some(value) => Saw.say(id, "=${value}")
+      None => Saw.say(id, "-")
+    }
+
+    Close(channel) => {
+      Saw.say(id, "c")
+      world.channels[channel].close()
+    }
+
+    Locked(lock, body) => world.locks[lock].run { locked(body)? }?
+
+    LockedNow(lock, body) => {
+      let ran = world.locks[lock].run_now { locked(body)? }?
+      if ran == None { Saw.say(id, "n") }
+    }
+
+    Limit(millis, body) => {
+      let ended = async.timeout(Duration.millis(millis)) { do_all(body, world, group)? }?
+      Saw.say(id, if ended == None { "o" } else { "y" })
+    }
+
+    Guarded(cleanup, body) => {
+      defer { let _ = attempt { do_all(cleanup, world, [])? } }
+      do_all(body, world, group)?
+    }
+
+    Attempt(body) => {
+      let ended = attempt { do_all(body, world, group)? }
+      Saw.say(id, if ended.is_ok() { "k" } else { "e" })
+    }
+
+    Failure => Fail.raise("failed")
+
+    Group(tasks, body) => {
+      async.scope(fn(scope) {
+        let started = tasks.map(fn(task) scope.spawn { do_all(task, world, [])? })
+        do_all(body, world, started)?
+      })?
+      Saw.say(id, "g")
+    }
+
+    Cancel(task) => {
+      Saw.say(id, "a")
+      group[task].cancel()
+    }
+
+    Wait(task) => {
+      group[task].wait()
+      Saw.say(id, "w")
+    }
+
+    Check => Async.check()
+  }
+}
+
+/// Whether all places of the locks are free: this task takes one, and another task the second one of the
+/// lock that has two.
+fn are_free(locks: Array[Lock]) -> Bool does Async {
+  let both = locks[1].run_now {
+    with tasks = async.scope
+    let other = tasks.spawn { locks[1].run_now { true } }
+    other.wait() == Some(true)
+  }
+  locks[0].run_now { true } == Some(true) && both == Some(true)
+}
+
+/// Everything that a program says. The limit is that of `tasks/random.rs`.
+fn simulated(line: String) -> String {
+  let numbers = line.split(" ").map(fn(number) i64.parse(number).unwrap_or(0))
+  let (steps, _) = read_block(numbers, 0)
+  let mut said: Array[String] = []
+
+  handle async.simulate(fn() {
+    async.scope(fn(scope) {
+      let world = World {
+        channels: [scope.channel(1), scope.channel(2)],
+        locks: [Lock.new(), Lock.new(at_once: 2)],
+      }
+
+      let ended = attempt { async.timeout(Duration.millis(97)) { do_all(steps, world, [])? }? }
+      if let Ok(ended) = ended {
+        Saw.say(0, if ended == None { "o" } else { "y" })
+      }
+
+      // Whatever happened, nobody has a place any more.
+      assert(are_free(world.locks))
+    })
+  }) {
+    Saw.say(id, mark) => {
+      said = said.push("${id}${mark}")
+      resume(())
+    }
+    Saw.leave(_) => resume(())
+  }
+
+  said.join(" ")
+}
+
+/// Runs a program with the clock and the threads of `main`. Gives what is wrong, or nothing.
+fn at_once(line: String) -> String does Async, Clock {
+  let numbers = line.split(" ").map(fn(number) i64.parse(number).unwrap_or(0))
+  let (steps, _) = read_block(numbers, 0)
+  let mut places = [0, 0]
+  let mut got: Array[String] = []
+  let mut wrong: Array[String] = []
+
+  handle async.scope(fn(scope) {
+    let world = World {
+      channels: [scope.channel(1), scope.channel(2)],
+      locks: [Lock.new(), Lock.new(at_once: 2)],
+    }
+    let _ = attempt { async.timeout(Duration.millis(97)) { do_all(steps, world, [])? }? }
+    are_free(world.locks)
+  }) {
+    Saw.say(id, mark) => {
+      if mark == "(" {
+        let lock = place(numbers, id + 1)
+        let now = places[lock] + 1
+        places = places.set(lock, now)
+        if now > lock.to_i64() + 1 {
+          wrong = wrong.push("${id}: ${now} tasks have lock ${lock}")
+        }
+      }
+
+      if mark.starts_with("=") {
+        if got.contains(mark) {
+          wrong = wrong.push("${id}: a value came twice")
+        }
+        got = got.push(mark)
+      }
+
+      resume(())
+    }
+
+    Saw.leave(id) => {
+      let lock = place(numbers, id + 1)
+      places = places.set(lock, places[lock] - 1)
+      resume(())
+    }
+
+    return is_free => {
+      if !is_free { wrong = wrong.push("a task still has a lock") }
+      wrong.join(", ")
+    }
+  }
+}
+
+fn main() {
+  let lines = Console.read_all().lines()
+  let programs = lines.skip(1)
+  let results = if lines[0] == "simulated" {
+    programs.map(simulated)
+  } else {
+    async.map(programs, at_once: 64, change: at_once)
+  }
+  for result in results { print_line(result) }
+}

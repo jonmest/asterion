@@ -23,7 +23,7 @@ pub fn answered(request: Request) -> Result[Response, HttpError] does Http, Asyn
         Some(id) => "${waited}, request ${id}"
         None => waited
       }
-      Err(HttpError { url: request.url, problem: TimedOut(text) })
+      Err(http.failed(request, TimedOut(text)))
     }
   }
 }

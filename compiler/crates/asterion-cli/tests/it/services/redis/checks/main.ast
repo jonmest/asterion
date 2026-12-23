@@ -166,7 +166,7 @@ fn topics() -> Unit does Work {
     let all: Array[Topic] = [Named("n:a"), Like("n:b*")]
     let listening = scope.spawn {
       let ended: Result[Unit, String] = attempt { redis.listen(all, fn(heard: Heard) {
-        let _ = messages.try_send(heard)
+        let _ = messages.send_now(heard)
         if let Message { topic: "n:bye", .. } = heard { Fail.raise("bye") }
       })? }?
       ended
@@ -235,7 +235,7 @@ fn locking() -> Unit does Work {
     Async.sleep(Duration.millis(500))
   })?
   async.scope(fn(scope) {
-    scope.start { run(2000, 0, fn(_) Async.sleep(Duration.millis(300)))? }
+    scope.spawn { run(2000, 0, fn(_) Async.sleep(Duration.millis(300)))? }
     Async.sleep(Duration.millis(100))
     run(2000, 50, fn(_) print_line("never"))?
     run(2000, 2000, fn(number) print_line("now with number ${number}"))?

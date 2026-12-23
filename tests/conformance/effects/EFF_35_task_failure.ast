@@ -19,14 +19,14 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
 test "failure in body cancels running tasks and runs their defer before propagating" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("t1-defer")
         Log.write("t1-start")
         Async.sleep(Duration.millis(50))
         Log.write("t1-after")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("t2-defer")
         Log.write("t2-start")
         Async.sleep(Duration.millis(50))
@@ -64,7 +64,7 @@ test "failure in a task cancels waiting body and sibling tasks" {
         Fail.raise("worker broke")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("sibling-defer")
         Async.sleep(Duration.millis(100))
         Log.write("sibling-after")
@@ -85,16 +85,19 @@ test "failure in a task cancels waiting body and sibling tasks" {
 test "two tasks failing at the same simulated time keep the first failure" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("first-defer")
         Async.sleep(Duration.millis(10))
         Fail.raise("first")
       })
-      s.start(fn() {
+
+      s.spawn(fn() {
         defer Log.write("second-defer")
         Async.sleep(Duration.millis(10))
         Fail.raise("second")
       })
+
+      ()
     })
 
     outcome
@@ -108,7 +111,7 @@ test "attempt around start does not catch a failure raised by the task" {
   let (result, events) = record(fn() {
     let outer: Result[Unit, String] = async.scope(fn(s) {
       let inner: Result[Unit, String] = attempt {
-        s.start(fn() {
+        s.spawn(fn() {
           Async.sleep(Duration.millis(5))
           Fail.raise("from-task")
         })
@@ -128,15 +131,17 @@ test "attempt around start does not catch a failure raised by the task" {
 test "two tasks failing without waiting keep the first and skip the second" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("first-defer")
         Fail.raise("first")
       })
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("second-defer")
         Log.write("second-ran")
         Fail.raise("second")
       })
+
+      ()
     })
 
     outcome
@@ -173,18 +178,18 @@ test "a Result inside a task keeps its failure from the other tasks" {
 }
 
 // panics: task boom
-// |   effects/EFF_35_task_failure.ast:189 in a function in test "panic in a task runs sibling defer and then propagates"
-// |   effects/EFF_35_task_failure.ast:181 in a function in test "panic in a task runs sibling defer and then propagates"
-// |   effects/EFF_35_task_failure.ast:181 in test "panic in a task runs sibling defer and then propagates"
+// |   effects/EFF_35_task_failure.ast:194 in a function in test "panic in a task runs sibling defer and then propagates"
+// |   effects/EFF_35_task_failure.ast:186 in a function in test "panic in a task runs sibling defer and then propagates"
+// |   effects/EFF_35_task_failure.ast:186 in test "panic in a task runs sibling defer and then propagates"
 test "panic in a task runs sibling defer and then propagates" {
   let mut events: Array[String] = []
   handle async.simulate(fn() {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("sibling-cleaned")
         Async.sleep(Duration.millis(50))
       })
-      s.start(fn() {
+      s.spawn(fn() {
         Async.sleep(Duration.millis(10))
         panic("task boom")
       })

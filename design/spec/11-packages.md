@@ -81,7 +81,6 @@
     | `std/oauth/api` | `native` |
     | `std/oauth/pretend` | `native` |
     | `std/oauth/providers` | `native` |
-    | `std/oauth/shared` | `native` |
     | `std/oauth/sign_in` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |

@@ -57,13 +57,13 @@ fn later(round: i32) -> usize {
 fn tasks(round: i32) -> usize {
   async.simulate(fn() {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         let held = ["held ${round}"]
         Async.sleep(Duration.millis(5))
         let _size = held.len()
       })
       let task = s.spawn(fn() { later(round) })
-      async.wait(task)
+      task.wait()
     })
   })
 }

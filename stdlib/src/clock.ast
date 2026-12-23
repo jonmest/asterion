@@ -63,7 +63,7 @@ impl Display for TimeError {
 }
 
 /// Runs `body` while the clock stands still at `time`, for a test. The clock of
-/// `async.simulate_at` goes on with everything that sleeps.
+/// `async.simulate` goes on with everything that sleeps.
 pub fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E {
   handle body() {
     Clock.now() => resume(time)

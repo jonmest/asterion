@@ -1,11 +1,12 @@
 // The parts of `std/net/grpc` that work without a network: failures with details, the caller of a
 // service, and what a caller gives to the system.
 
+import std/async with CanRetry
 import std/clock with Duration
 import std/encoding/proto
-import std/encoding/proto/well_known with Empty, StringValue, Timestamp
+import std/encoding/proto/well_known with Any, Empty, StringValue, Timestamp
 import std/http with Header
-import std/net/grpc with GrpcCaller, Status, Target
+import std/net/grpc with Code, GrpcCaller, Status, Target
 
 fn header(name: String, value: String) -> Header {
   Header { name, value }
@@ -38,4 +39,29 @@ test "a target shows none of its headers" {
     within: Duration.seconds(2),
   )
   assert(target.debug() == "Target(\"https://example.com:443\")")
+}
+
+/// A failure of a server that asks to be left alone for three and a half seconds: the message
+/// `google.rpc.RetryInfo`, as every language writes it.
+fn asked_to_wait(code: Code) -> Status {
+  let delay = proto.encode(well_known.from_duration(Duration.millis(3500)))
+  let info = Any {
+    type_url: "type.googleapis.com/google.rpc.RetryInfo",
+    value: [10, delay.len().to_u8()].concat(delay),
+    unknown: proto.no_unknown(),
+  }
+  { Status.new(code, "later") with details: [info] }
+}
+
+test "a failure says whether another try helps" {
+  // PRG-239: `Unavailable` alone does not say whether the server did what it was asked.
+  assert(!Status.new(Unavailable, "").can_retry() && Status.new(Unavailable, "").is_temporary())
+  assert(Status.new(Aborted, "").can_retry())
+  assert({ Status.new(Unavailable, "") with repeatable: true }.can_retry())
+  assert(!{ Status.new(Internal, "") with repeatable: true }.can_retry())
+
+  assert(asked_to_wait(ResourceExhausted).can_retry())
+  assert(asked_to_wait(Unavailable).retry_after() == Some(Duration.millis(3500)))
+  assert(!asked_to_wait(NotFound).can_retry())
+  assert(!Status.new(NotFound, "").is_temporary())
 }

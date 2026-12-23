@@ -142,6 +142,29 @@ impl Asked {
     }
 }
 
+/// What came from the address that an answer pointed to, for a request that must not be sent twice. The
+/// first server may have done what was asked, as one that answers a `POST` with 303 does. So this never
+/// says that nothing was done, which a refused connection or the status 429 of the second one would
+/// (PRG-152).
+pub(super) fn after_answer(
+    answered: Result<Response<Incoming>, HttpProblem>,
+) -> Result<Response<Incoming>, HttpProblem> {
+    let elsewhere = |what: String| {
+        HttpProblem::NoAnswer(format!(
+            "no answer came from the address that the server pointed to ({what})"
+        ))
+    };
+    match answered {
+        Err(HttpProblem::Refused(message) | HttpProblem::NameNotFound(message)) => {
+            Err(elsewhere(message))
+        }
+        Ok(response) if matches!(response.status().as_u16(), 408 | 425 | 429 | 503) => {
+            Err(elsewhere(format!("status {}", response.status().as_u16())))
+        }
+        answered => answered,
+    }
+}
+
 /// The request that the answer points to, or nothing if it does not point elsewhere.
 pub(super) fn next(
     mut asked: Asked,

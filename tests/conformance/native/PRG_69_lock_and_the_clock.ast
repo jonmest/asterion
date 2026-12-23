@@ -12,7 +12,7 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
   let mut hours = 0
   let mut is_there = true
 
-  async.simulate_at(Time.from_unix_millis(0)) {
+  async.simulate(Time.from_unix_millis(0)) {
     let start = Clock.elapsed_nanos()
     let result = handle body() {
       Redis.send(_, _) => {

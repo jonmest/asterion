@@ -14,9 +14,9 @@ fn main() -> Unit does (Console, Async) {
     // A task that has not started when the panic comes has no deferred code.
     let started: async.Channel[Unit] = s.channel(10)
     for n in 0..10 {
-      s.start {
+      s.spawn {
         defer Console.print_line("cleaned ${n}")
-        let _ = started.try_send(())
+        let _ = started.send_now(())
         while true { Async.sleep(Duration.millis(1)) }
       }
     }

@@ -9,7 +9,7 @@ test "a subscriber leaves when the scope of the task that listened ends" {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let listening = async.scope(fn(page) {
-        page.start {
+        page.spawn {
           let mine = news.subscribe(4)
           defer mine.close()
           Async.sleep(Duration.seconds(1))

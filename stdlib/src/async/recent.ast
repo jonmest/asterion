@@ -1,0 +1,97 @@
+/// Values by key for what is kept in memory only up to a limit: it knows which ones nobody used for
+/// a long time.
+
+/// Values by key, and a line of the keys. Using a value only marks it, which is cheap. Who comes to the
+/// front of the line goes, unless it was used since it joined the line: then it begins at the end again.
+pub(pkg) opaque type Recent[K, V] = {
+  values: Map[K, Kept[V]],
+  /// The keys by their numbers in the line.
+  line: Map[u64, K],
+  next: u64,
+  /// The room that all of them take.
+  room: usize,
+}
+
+/// A value, and whether it was used since it joined the line.
+pub(pkg) type Kept[V] = { value: V, room: usize, place: u64, is_used: Bool }
+
+pub(pkg) fn new[K, V]() -> Recent[K, V] {
+  Recent { values: Map.new(), line: Map.new(), next: 0, room: 0 }
+}
+
+/// What is kept under a key.
+pub(pkg) fn get[K: Ord, V](recent: Recent[K, V], key: K) -> Option[Kept[V]] {
+  recent.values.get(key)
+}
+
+/// Notes that the value of a key was used, which `is_used` says already for most of them.
+pub(pkg) fn use[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
+  match recent.values.get(key) {
+    Some(kept) if !kept.is_used =>
+      { recent with values: recent.values.insert(key, { kept with is_used: true }) }
+    _ => recent
+  }
+}
+
+/// Keeps a value, which takes this much `room`, in place of an older one.
+pub(pkg) fn insert[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Recent[K, V] {
+  if let Some(old) = recent.values.get(key) {
+    let kept = Kept { value, room, place: old.place, is_used: true }
+    return { recent with
+      values: recent.values.insert(key, kept),
+      room: recent.room - old.room + room,
+    }
+  }
+
+  let place = recent.next
+  Recent {
+    values: recent.values.insert(key, Kept { value, room, place, is_used: false }),
+    line: recent.line.insert(place, key),
+    next: place + 1,
+    room: recent.room + room,
+  }
+}
+
+/// Removes a key, if it is there.
+pub(pkg) fn remove[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
+  match recent.values.get(key) {
+    Some(kept) => { recent with
+      values: recent.values.remove(key),
+      line: recent.line.remove(kept.place),
+      room: recent.room - kept.room,
+    }
+    None => recent
+  }
+}
+
+/// Makes room until everything takes at most `most`. It also looks at two more of the line each time,
+/// and removes those of which `is_over` says so, so that what nobody asks for does not stay for ever.
+pub(pkg) fn trim[K: Ord, V](
+  recent: Recent[K, V],
+  most: usize,
+  is_over: fn(V) -> Bool,
+) -> Recent[K, V] {
+  let mut left = recent
+  let mut looks = 0
+
+  while left.room > most || looks < 2 {
+    looks += 1
+
+    let Some((place, key)) = left.line.first() else { return left }
+    let Some(kept) = left.values.get(key) else { return left }
+
+    left = if kept.is_used && !is_over(kept.value) {
+      { left with
+        values: left.values.insert(key, { kept with place: left.next, is_used: false }),
+        line: left.line.remove(place).insert(left.next, key),
+        next: left.next + 1,
+      }
+    } else if left.room > most || is_over(kept.value) {
+      left.remove(key)
+    } else {
+      return left
+    }
+  }
+
+  left
+}

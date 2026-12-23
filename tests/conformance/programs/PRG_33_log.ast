@@ -127,7 +127,7 @@ test "fields of a block come first, hold in its tasks, and give way to a later o
       with log.to_standard_error(Info, Readable)
       with log.with_fields([log.field("user", "ada"), log.field("step", 1)])
       with scope = async.scope
-      scope.start {
+      scope.spawn {
         Async.sleep(Duration.seconds(1))
         with log.with_fields([log.field("task", "slow")])
         log.info("in a task", [])

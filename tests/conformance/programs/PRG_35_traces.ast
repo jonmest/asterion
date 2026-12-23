@@ -213,7 +213,7 @@ test "a collector that does not answer is in the log once, and again when it wor
     fn(_) {
       count = count + 1
       if count == 1 {
-        Err(HttpError { url: url(), problem: Refused("no") })
+        Err(HttpError { url: url(), problem: Refused("no"), repeatable: false })
       } else if count == 2 {
         Async.sleep(Duration.seconds(60))
         Ok(200)

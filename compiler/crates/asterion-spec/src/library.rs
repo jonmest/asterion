@@ -65,6 +65,7 @@ pub mod paths {
         ARGS = "std/args";
         ARRAY = "std/array";
         ASYNC = "std/async";
+        ASYNC_SCOPE = "std/async/scope";
         BROWSER = "std/page/browser";
         CHAR = "std/char";
         CLOCK = "std/clock";
@@ -189,10 +190,9 @@ pub mod names {
         RESULT_OK_OR = RESULT "ok_or";
         SECRET = SECRET "Secret";
         SET = SET "Set";
-        SPAWN = ASYNC "spawn";
+        SPAWN = ASYNC_SCOPE "spawn";
         SQLITE = SQLITE "Sqlite";
         STANDARD_ERROR = CONSOLE "StandardError";
-        START = ASYNC "start";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";

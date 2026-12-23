@@ -23,8 +23,7 @@ import storage with Store
 fn service_in_process[T](
   body: fn(Channel[Versioned[Change]]) -> T does (Http, Store, Requests, Changes, Async),
 ) -> T {
-  with clock.at(from_unix_millis(1000))
-  with async.simulate
+  with async.simulate(start: from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope

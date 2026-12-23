@@ -20,7 +20,7 @@ test "polls" {
   async.simulate {
     async.scope(fn(scope) {
       let line: Channel[i32] = scope.channel(1)
-      scope.start {
+      scope.spawn {
         while true { Async.sleep(Duration.seconds(1)) }
       }
       let _ = line.receive()

@@ -58,7 +58,11 @@ fn fake_server[T, E](
         resume(Ok(http.asked(number, entry.0, entry.1)))
       } else {
         Async.sleep(Duration.millis(1000))
-        resume(Err(HttpError { url: listening, problem: NoAnswer("no more requests") }))
+        resume(Err(HttpError {
+          url: listening,
+          problem: NoAnswer("no more requests"),
+          repeatable: false,
+        }))
       }
     }
 

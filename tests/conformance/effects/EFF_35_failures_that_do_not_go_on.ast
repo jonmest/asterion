@@ -9,11 +9,13 @@ test "a scope that is cancelled while a failure waits for the other tasks gives 
   let outcome = async.simulate {
     async.timeout(Duration.millis(5), fn() {
       let inner: Result[Unit, String] = async.scope(fn(s) {
-        s.start(fn() {
+        s.spawn(fn() {
           defer Async.sleep(Duration.millis(20))
           Async.sleep(Duration.millis(100))
         })
-        s.start(fn() { Fail.raise("failed after ${1} task") })
+        s.spawn(fn() { Fail.raise("failed after ${1} task") })
+
+        ()
       })
       inner
     })
@@ -38,14 +40,16 @@ test "a task that is cancelled while its deferred code runs after a failure stop
 test "a task that fails while another failure waits for it keeps the first" {
   let outcome: Result[Unit, String] = async.simulate {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Async.sleep(Duration.millis(10))
         Fail.raise("first ${1}")
       })
-      s.start(fn() {
+      s.spawn(fn() {
         defer Async.sleep(Duration.millis(20))
         Fail.raise("second ${2}")
       })
+
+      ()
     })
   }
 

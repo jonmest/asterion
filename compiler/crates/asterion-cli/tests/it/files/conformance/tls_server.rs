@@ -13,7 +13,7 @@ use super::same;
 use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
-const OWN: &str = r#"import std/async with Async
+const OWN: &str = r#"import std/async with Async, Scope
 import std/clock with Duration
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, TlsKeys
 import std/http/route
@@ -66,14 +66,14 @@ fn main() -> Unit does Http, HttpParts, HttpServer, HttpSetup, Async, Console, F
   HttpServer.stop(probe)
   let base = "https://localhost:${port}"
   let ended = async.scope(fn(scope) {
-    async.start(scope, fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()])?)
+    scope.spawn(fn() http.serve_with("127.0.0.1:${port}", http.settings().with_keys(keys), [route.all(answer).in_parts()])?)
     while http.get("${base}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
     print_line(shown(http.get("${base}/hello?x=1")))
     print_line(shown(http.send(http.request(Post, "${base}/upload").with_text("hello"))))
     print_line(shown(http.get("${base}/events")))
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }

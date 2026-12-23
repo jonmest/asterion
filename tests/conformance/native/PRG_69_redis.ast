@@ -106,7 +106,7 @@ fn scripted[T](
   }
 
   let work = fn() {
-    with async.simulate_at(Time.from_unix_millis(0))
+    with async.simulate(Time.from_unix_millis(0))
     redis.connect_with(options, body)
   }
 
@@ -211,7 +211,7 @@ test "a wrong password and an address that cannot be read are failures at once" 
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
-  with async.simulate_at(Time.from_unix_millis(1798104600250))
+  with async.simulate(Time.from_unix_millis(1798104600250))
   let ended = memory.keep { body() }
   match ended {
     Ok(value) => value
@@ -257,7 +257,7 @@ test "a listener hears what is published while it listens" {
       let listening = scope.spawn {
         let ended: Result[Unit, String] = attempt {
           redis.listen([Like("n?ws")], fn(one) {
-            let _ = heard.try_send(one)
+            let _ = heard.send_now(one)
             if one != Listening { Fail.raise("enough") }
           })?
         }?
@@ -314,7 +314,7 @@ test "sessions are kept until they end, change, and are deleted together" {
   }
 
   let ended: Result[Unit, RedisError] = attempt {
-    with async.simulate_at(Time.from_unix_millis(0))
+    with async.simulate(Time.from_unix_millis(0))
     with memory.keep
     with sessions.keep?
 

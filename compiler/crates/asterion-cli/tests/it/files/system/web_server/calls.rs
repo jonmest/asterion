@@ -83,7 +83,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   let address = "http://${http.address(server)}"
   in_memory {
     async.scope(fn(scope) {
-      scope.start {
+      scope.spawn {
         for _ in 0..4 {
           let asked = HttpServer.next(server)?
           let body = HttpServer.read(asked, 65536)?

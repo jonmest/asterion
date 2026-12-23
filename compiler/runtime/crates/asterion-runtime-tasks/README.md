@@ -53,9 +53,9 @@ turns, and the one way in which work outside of the program waits for a task (de
   task waits for and it is not the body of its scope, and the table otherwise, or when it is the
   last task of its scope. A send, a receive, the wake of the task at the other end, and waiting for
   input or output only take the lock of the channel or the work, and that of the task.
-- **Waiting for a task.** `async.wait` notes the waiter under the lock of the task that it waits
+- **Waiting for a task.** `task.wait` notes the waiter under the lock of the task that it waits
   for, and with the table locked; a task with waiters ends with the table locked. So a task either
-  ends before the waiter looks, or finds the waiter. A task that `async.cancel` stopped notes that
+  ends before the waiter looks, or finds the waiter. A task that `task.cancel` stopped notes that
   (`Cell::stop`), and a wait for it is a panic, because nothing stops the waiter.
 - **Every task waits.** The tasks of a scheduler of `main` count in `Counts::busy` from when they
   are woken until they wait, and a wait for input or output counts until the task goes on. When it

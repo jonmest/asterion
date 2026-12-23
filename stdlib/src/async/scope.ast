@@ -1,0 +1,107 @@
+/// Waiting, and tasks that run at the same time.
+
+import std/clock with Duration
+
+/// Waiting for a timer.
+pub(pkg) effect Async {
+  /// Waits for at least `duration`.
+  /// also: delay, pause
+  fn sleep(duration: Duration) -> Unit
+}
+
+/// A scope that runs tasks with the handlers for `E` and ends only after all of them do.
+pub(pkg) opaque type Scope[E] = fn() -> Unit does E
+
+/// A task whose result has type `T`.
+/// also: Promise, Future, Thread
+pub(pkg) opaque type Task[T] = fn() -> T
+
+extern "intrinsic" {
+  fn async_scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+
+  fn async_spawn[T, E](
+    scope: local Scope[E],
+    task: kept fn() -> T does (Async, E),
+  ) -> Task[T] does Async
+
+  fn async_wait[T](task: Task[T]) -> T does Async
+  fn async_cancel[T](task: Task[T]) -> Unit does Async
+  fn async_check() -> Unit does Async
+
+  /// A number by chance from 0 to 1,000,000, and 1,000,000 wherever a test handles `Async`.
+  fn async_chance() -> i64 does Async
+
+  fn async_timeout[T, E](
+    within: Duration,
+    body: fn() -> T does (Async, E),
+  ) -> Option[T] does (Async, E)
+}
+
+/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended. If
+/// one of them fails, the others are cancelled and the failure goes on.
+/// also: nursery, task_group
+pub(pkg) fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E) {
+  async_scope(body)
+}
+
+/// Starts `task` in `scope`. A task that gives nothing can stand alone, and `wait` gives the result
+/// of any other.
+/// also: launch, go, start
+pub fn spawn[T, E](
+  scope: local Scope[E],
+  task: kept fn() -> T does (Async, E),
+) -> Task[T] does Async {
+  async_spawn(scope, task)
+}
+
+/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
+/// also: await, join
+pub fn wait[T](task: Task[T]) -> T does Async { async_wait(task) }
+
+/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
+/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
+/// the scope go on.
+/// also: abort, kill
+pub fn cancel[T](task: Task[T]) -> Unit does Async {
+  async_cancel(task)
+}
+
+/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
+/// `Async.check()` in a long calculation.
+/// also: yield
+pub fn check() -> Unit does Async { async_check() }
+
+/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
+/// for the same thing do not come back at the same moment. In `async.simulate` it is all of it.
+/// also: jitter
+pub fn sleep_about(duration: Duration) -> Unit does Async {
+  let millis = duration.to_millis()
+  let half = millis / 2
+  let part = async_chance()
+  let more = (millis - half) / 1000000 * part + (millis - half) % 1000000 * part / 1000000
+  Async.sleep(Duration.millis(half + more))
+}
+
+/// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
+/// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
+/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
+/// also: with_timeout, deadline, within
+///
+/// ```ml
+/// import std/async with Async
+/// import std/duration
+///
+/// let answer = async.simulate {
+///   async.timeout(duration"5s") {
+///     Async.sleep(duration"1h")
+///     "late"
+///   }
+/// }
+/// assert(answer == None)
+/// ```
+pub(pkg) fn timeout[T, E](
+  within: Duration,
+  body: fn() -> T does (Async, E),
+) -> Option[T] does (Async, E) {
+  async_timeout(within, body)
+}

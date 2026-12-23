@@ -59,3 +59,20 @@ std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
 std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
 std/INT.round_to_f32 -> std/core.to_f32
 std/INT.round_to_f64 -> std/core.to_f64
+std/async.{Async Scope Task Lock Channel Publisher Closed scope map first timeout} -> std/async.*
+std/async.{spawn wait cancel check channel send receive close stream publisher subscribe publish subscribers} -> std/async.*
+std/async.lock -> std/async.new
+std/async.alone -> std/async.run
+std/async.try_send -> std/async.send_now
+std/async.start -> std/async.spawn
+std/async.simulate -> std/async.simulate
+std/async.simulate_at -> std/async.simulate
+std/cache.{Lookup Cache in_memory forget forget_all get_or_compute} !> std/async/cache.Cache   # a value: `Cache.new(..)`, `cache.get(key) { .. }`
+std/oauth/shared.* -> -   # `std/async/cache`
+std/resilience.retry !> std/async.retry   # settings are parameters, and the failure says whether it helps
+std/resilience.{Retry retry_policy Decision RetryEvent for_http} !> std/async.retry   # `async.retry { .. }` asks the failure itself
+std/resilience.retry_after !> std/async.CanRetry   # `HttpError.retry_after()`
+std/resilience.at_most !> std/async.Lock   # `Lock.new(at_once: 5)`, and `lock.run { .. }`
+std/resilience.{Rate rate rate_policy Busy} !> std/async/rate.Rate   # a value: `Rate.new(..)`, `rate.take(key)?`
+std/resilience.{Breaker breaker_policy BreakerEvent breaker} -> -   # design/later/breaker.md
+std/resilience.{Shared shared Full LimitEvent Outcome BreakerDecision RateDecision SlotTicket BreakerEnd} -> -   # inside

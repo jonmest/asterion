@@ -1,7 +1,10 @@
 /// How a call of gRPC fails: the types `Code` and `Status` of `std/net/grpc`.
 
+import std/async with CanRetry
+import std/clock with Duration
 import std/crypto/encoding
 import std/encoding/proto with ProtoMessage
+import std/encoding/proto/inner/wire
 import std/encoding/proto/well_known with Any
 import std/http with Header
 import std/net/grpc/inner/rpc_status
@@ -141,6 +144,47 @@ pub fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status {
 /// The first detail of a type, as in `let wrong: Option[BadRequest] = status.detail()`.
 pub fn detail[T: ProtoMessage](status: Status) -> Option[T] {
   status.details.find_map(fn(any) any.from_any().ok().unwrap_or(None))
+}
+
+/// Another try helps if no server began the call, or if the server asks for one, with `Aborted` or with
+/// the time to wait. `Unavailable` alone does not say it: a connection that breaks during a call gives
+/// the same code.
+impl CanRetry for Status {
+  fn can_retry(self) -> Bool {
+    let is_away = self.code == Unavailable || self.code == ResourceExhausted
+    self.code == Aborted || is_away && (self.repeatable || self.retry_after() != None)
+  }
+
+  /// Also a login that does not work, and a method that the server gets with its next version.
+  fn is_temporary(self) -> Bool {
+    let codes: Array[Code] = [
+      Unavailable,
+      ResourceExhausted,
+      Aborted,
+      Unknown,
+      DeadlineExceeded,
+      Internal,
+      Unimplemented,
+      PermissionDenied,
+      Unauthenticated,
+      Cancelled,
+    ]
+    codes.contains(self.code)
+  }
+
+  /// The time in the message `google.rpc.RetryInfo` among the details, with which servers in all
+  /// languages say it. Its only field is a `Duration` with the number 1.
+  fn retry_after(self) -> Option[Duration] {
+    let info = self.details.find(fn(any) any.type_name() == "google.rpc.RetryInfo")
+    let fields = info.and_then(fn(info) wire.split(info.value).ok()).unwrap_or([])
+    fields.find_map(fn(field) match field {
+      { number: 1, value: Bytes(bytes) } => {
+        let delay: Option[well_known.Duration] = proto.decode(bytes).ok()
+        delay.and_then(fn(delay) delay.to_duration())
+      }
+      _ => None
+    })
+  }
 }
 
 /// The name of the header with the details.

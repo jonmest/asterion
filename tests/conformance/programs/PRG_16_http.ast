@@ -70,10 +70,15 @@ fn fake_server[T, E](body: fn() -> T does (Http, E)) -> (T, ServerLog) does E {
     Http.open(request) => {
       requests = requests.push(request)
       if !is_http_url(request.url) {
-        resume(Err(HttpError { url: request.url, problem: BadUrl }))
+        resume(Err(HttpError { url: request.url, problem: BadUrl, repeatable: false }))
       } else {
         match table.find(fn(route) route.url == request.url) {
-          None => resume(Err(HttpError { url: request.url, problem: NoAnswer("unknown host") }))
+          None => resume(Err(HttpError {
+            url: request.url,
+            problem: NoAnswer("unknown host"),
+            repeatable: false,
+          }))
+
           Some(route) => {
             opened = opened + 1
             let id = opened
@@ -233,30 +238,38 @@ test "BadUrl, NoAnswer, bad UTF-8, and Display" {
   })
 
   let (bad, no_url, missing, raw) = outcome
-  assert(bad == Err(HttpError { url: "ftp://example.test", problem: BadUrl }))
-  assert(no_url == Err(HttpError { url: "not a url", problem: BadUrl }))
+  assert(bad == Err(HttpError { url: "ftp://example.test", problem: BadUrl, repeatable: false }))
+  assert(no_url == Err(HttpError { url: "not a url", problem: BadUrl, repeatable: false }))
 
-  assert(
-    missing == Err(HttpError { url: "https://unknown.test", problem: NoAnswer("unknown host") }),
-  )
+  assert(missing == Err(HttpError {
+    url: "https://unknown.test",
+    problem: NoAnswer("unknown host"),
+    repeatable: false,
+  }))
 
   match raw {
     Err(_) => assert(false)
-    Ok(response) => assert(response.text() == Err(HttpError { url: "", problem: NotText }))
+    Ok(response) =>
+      assert(response.text() == Err(HttpError { url: "", problem: NotText, repeatable: false }))
   }
 
   assert(log.opened == 1 && log.closed == [1])
 
-  let bad_text = HttpError { url: "not a url", problem: BadUrl }.display()
+  let bad_text = HttpError { url: "not a url", problem: BadUrl, repeatable: false }.display()
   assert(bad_text == "`not a url` is not a valid URL")
 
-  let down_text = HttpError { url: "https://a.test", problem: NoAnswer("refused") }.display()
+  let down_text = HttpError {
+    url: "https://a.test",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  }.display()
   assert(down_text == "`https://a.test`: refused")
 
-  let bytes_text = HttpError { url: "", problem: NotText }.display()
+  let bytes_text = HttpError { url: "", problem: NotText, repeatable: false }.display()
   assert(bytes_text == "the answer is not text in UTF-8")
 
-  let named_bytes = HttpError { url: "https://a.test", problem: NotText }.display()
+  let named_bytes =
+    HttpError { url: "https://a.test", problem: NotText, repeatable: false }.display()
   assert(named_bytes == "`https://a.test` is not text in UTF-8")
   assert(Header { name: "a", value: "1" } == Header { name: "a", value: "1" })
   assert(http.Method.Get.debug() == "Get")

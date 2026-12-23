@@ -1,6 +1,6 @@
 /// Network connections (TCP).
 
-import std/async with Async
+import std/async with Async, CanRetry
 
 extern "intrinsic" {
   fn http_write_failure(text: local String) -> Unit does ()
@@ -65,6 +65,17 @@ pub type NetProblem =
   | Other(String)
   deriving (Eq, Debug)
 
+/// Another try helps if nobody listened yet, or a listener still has the port. What went through a
+/// connection before it was lost, nobody knows.
+impl CanRetry for NetError {
+  fn can_retry(self) -> Bool {
+    self.problem == Refused || self.problem == InUse
+  }
+
+  /// Also a name that was not found: the service that knows the names can be away.
+  fn is_temporary(self) -> Bool { true }
+}
+
 impl Display for NetError {
   fn display(self) -> String {
     let address = self.address
@@ -123,7 +134,7 @@ pub fn serve[E](
 
     while true {
       let connection = Net.accept(listener)?
-      async.start(scope, fn() {
+      scope.spawn(fn() {
         let peer = connection.peer()
         match handler(connection) {
           Ok(_) => ()

@@ -32,7 +32,7 @@ pub(pkg) fn messages[T, E](
   stream: Stream[T, (Async, Fail[Status], E)],
 ) -> MessageStream[T] does Async {
   let channel: Channel[Result[T, Status]] = scope.channel(1)
-  scope.start(fn() {
+  scope.spawn(fn() {
     defer channel.close()
     if let Err(status) = send_all(channel, stream) {
       let _: Result[Unit, Closed] = channel.send(Err(status))

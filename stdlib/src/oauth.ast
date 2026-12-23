@@ -24,7 +24,8 @@
 /// }
 /// ```
 
-import std/async with Async
+import std/async with Async, CanRetry
+import std/async/cache with Cache
 import std/clock with Clock, Duration, Time
 import std/crypto with base64, hex, sha256
 import std/crypto/key_set
@@ -32,7 +33,6 @@ import std/crypto/token with CheckingKey, SigningKey, TokenError
 import std/http with Header, Http, HttpError, Request, Response
 import std/http/url
 import std/json with Decode, Json
-import std/oauth/shared with Held, Shelf
 import std/random with Random
 import std/uuid
 
@@ -208,6 +208,34 @@ pub type OAuthError =
   | TooLate
   deriving (Eq, Debug)
 
+/// As for the request to the provider. A code is good for one answer only, so a sign-in whose answer
+/// was lost begins anew.
+impl CanRetry for OAuthError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.can_retry()
+      _ => false
+    }
+  }
+
+  /// Also a provider that is busy, and the name or the secret of this program that it does not take.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.is_temporary()
+      Refused(code, _) =>
+        ["server_error", "temporarily_unavailable", "invalid_client"].contains(code)
+      _ => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      NoAnswer(error) => error.retry_after()
+      _ => None
+    }
+  }
+}
+
 impl Display for OAuthError {
   fn display(self) -> String {
     match self {
@@ -268,11 +296,11 @@ pub type Answer = { json: Json, at: Time } deriving (Eq)
 /// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
 /// 10,000 answers. A request takes at most 10 seconds, and an answer has at most 1 MiB.
 pub fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {
-  with shared.in_memory(10000)
+  let facts: Facts = Cache.new(most: 10000, lives: Duration.days(365))
   handle body() {
-    OAuth.addresses(provider) => resume(addresses_of(provider))
-    OAuth.keys(provider, id) => resume(keys_of(provider, id))
-    OAuth.send(app, address, form, keep) => resume(sent(app, address, form, keep))
+    OAuth.addresses(provider) => resume(addresses_of(facts, provider))
+    OAuth.keys(provider, id) => resume(keys_of(facts, provider, id))
+    OAuth.send(app, address, form, keep) => resume(sent(facts, app, address, form, keep))
 
     OAuth.read(address, token) => resume(
       attempt {
@@ -291,8 +319,20 @@ type Fact =
   | Keys(Array[CheckingKey])
   | Answered(Answer)
 
+/// A fact, when it was learned, and until when it is good.
+type Held = { fact: Fact, made: Time, until: Time }
+
+/// What is known by its name, and once for all tasks. A fact that is over stays for a while, because
+/// it is still better than none if the provider is away.
+type Facts = Cache[String, Held, OAuthError]
+
+fn held(fact: Fact, life: Duration) -> Held does Clock {
+  let made = Clock.now()
+  Held { fact, made, until: made.checked_plus(life).unwrap_or(made) }
+}
+
 /// What asking a provider needs.
-effect Asking = Shelf[Fact, OAuthError], Http, Async, Clock, Random
+effect Asking = Http, Async, Clock, Random
 
 /// The answer to one request, which goes to no other address and is not waited for without end.
 fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
@@ -303,7 +343,7 @@ fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
     request.without_redirects()
     |> http.with_header("accept", "application/json")
     |> http.with_header("user-agent", "asterion")
-  let late = HttpError { url: request.url, problem: TimedOut("no answer within ${limit}") }
+  let late = http.failed(request, TimedOut("no answer within ${limit}"))
   let answered = async.timeout(limit, fn() http.send_at_most(request, 1048576))
   answered.unwrap_or(Err(late)).map_err(NoAnswer)?
 }
@@ -322,7 +362,7 @@ fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
   }
 
   if !response.is_ok() {
-    Fail.raise(NoAnswer(HttpError { url, problem: Unexpected(response) }))
+    Fail.raise(NoAnswer(HttpError { url, problem: Unexpected(response), repeatable: false }))
   }
 
   read.ok_or(Unreadable("the answer is not JSON"))?
@@ -349,20 +389,20 @@ pub fn check_address(address: String) -> Unit does Fail[OAuthError] {
   if !is_safe { Fail.raise(NotSecure(shown(address))) }
 }
 
-fn addresses_of(provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
+fn addresses_of(facts: Facts, provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
   if let Known(addresses) = provider.addresses { return addresses }
 
-  let fresh = fn(held: Held[Fact], now: Time) now < held.until
-  let found = shared.get("at ${provider.issuer}", fresh, fn(before) {
+  let now = Clock.now()
+  let found = facts.get_if("at ${provider.issuer}", fn(held) now < held.until, fn(before) {
     match (told_by(provider), before) {
-      (Ok(addresses), _) => (Fact.Places(addresses), Duration.days(1))
+      (Ok(addresses), _) => held(Places(addresses), Duration.days(1))
       // A provider that is away for a while still has its addresses.
-      (Err(_), Some(held)) => (held.value, Duration.minutes(1))
+      (Err(_), Some(old)) => held(old.fact, Duration.minutes(1))
       (Err(error), None) => Fail.raise(error)
     }
   })?
 
-  match found {
+  match found.fact {
     Places(addresses) => addresses
     _ => panic("the addresses of a provider are kept under another name")
   }
@@ -419,10 +459,11 @@ fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
 }
 
 fn keys_of(
+  facts: Facts,
   provider: Provider,
   id: Option[String],
 ) -> Array[CheckingKey] does Asking, Fail[OAuthError] {
-  let addresses = addresses_of(provider)?
+  let addresses = addresses_of(facts, provider)?
   let address = addresses.keys.ok_or(OAuthError.NotOffered("its keys"))?
 
   let has = fn(fact: Fact) match (fact, id) {
@@ -430,12 +471,13 @@ fn keys_of(
     _ => true
   }
 
-  let is_right = fn(held: Held[Fact], now: Time) {
+  let now = Clock.now()
+  let is_right = fn(held: Held) {
     let is_new = now.since(held.made) < Duration.minutes(1)
-    now < held.until && (is_new || has(held.value))
+    now < held.until && (is_new || has(held.fact))
   }
 
-  let found = shared.get("keys at ${address}", is_right, fn(before) {
+  let found = facts.get_if("keys at ${address}", is_right, fn(before) {
     match (
       attempt { json_of(address, asked(http.request(Get, address))?)? },
       before,
@@ -446,20 +488,21 @@ fn keys_of(
         } else {
           Some(addresses.issuer)
         }
-        (Fact.Keys(key_set.read(set, issuer)), Duration.hours(1))
+        held(Keys(key_set.read(set, issuer)), Duration.hours(1))
       }
-      (Err(_), Some(held)) => (held.value, Duration.minutes(1))
+      (Err(_), Some(old)) => held(old.fact, Duration.minutes(1))
       (Err(error), None) => Fail.raise(error)
     }
   })?
 
-  match found {
+  match found.fact {
     Keys(keys) => keys
     _ => panic("the keys of a provider are kept under another name")
   }
 }
 
 fn sent(
+  facts: Facts,
   app: App,
   address: String,
   form: Array[(String, String)],
@@ -471,12 +514,13 @@ fn sent(
   let question = "${app.id} ${address} ${http.encode_query(form)}"
   let name = "answer ${hex(sha256(question.to_bytes()))}"
 
-  let fresh = fn(held: Held[Fact], now: Time) {
+  let now = Clock.now()
+  let fresh = fn(held: Held) {
     let is_after = if let After(time) = keep { held.made > time } else { true }
     now < held.until && is_after
   }
 
-  let found = shared.get(name, fresh, fn(_) {
+  let found = facts.get_if(name, fresh, fn(_) {
     let answer = send_now(app, address, form)?
     let good = useful_life(answer.json)
     let life = match (keep, good) {
@@ -484,10 +528,10 @@ fn sent(
       (For(life), None) => life
       _ => good.unwrap_or(Duration.seconds(0))
     }
-    (Fact.Answered(answer), life)
+    held(Answered(answer), life)
   })?
 
-  match found {
+  match found.fact {
     Answered(answer) => answer
     _ => panic("the answer of a provider is kept under another name")
   }

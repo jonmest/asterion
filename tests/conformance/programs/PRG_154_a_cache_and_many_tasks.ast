@@ -1,0 +1,149 @@
+// Up to eight tasks share a cache, and do what chance says: ask, give up, want a newer value, and remove
+// (PRG-154, PRG-155). No key has two values made at the same time, unless it was removed, and nobody who
+// asks after a removal gets a value from before it.
+
+import std/async with Async
+import std/async/cache with Cache
+import std/clock with Clock, Duration
+import std/property with forall
+
+type Step =
+  | Get { key: u8, cost: u8, fails: Bool }
+  /// Asks, and gives up after so many milliseconds.
+  | GiveUp { key: u8, cost: u8, limit: u8 }
+  /// Asks for a value that was begun after this step.
+  | Newer { key: u8, cost: u8 }
+  | Remove(u8)
+  | Clear
+  | Pass(u8)
+  deriving (Eq, Debug, Arbitrary)
+
+/// `after` is how many removals the value has seen, and `number` how many values were begun.
+type Value = { after: i32, number: i32, made: i64 } deriving (Eq, Debug)
+
+/// What the test knows of the cache.
+effect Seen {
+  fn removals(key: u8) -> i32
+  fn removed(keys: Array[u8]) -> Unit
+  fn values() -> i32
+  /// Notes that a value is made, and gives its number.
+  fn begin(key: u8, after: i32) -> i32
+  fn end(key: u8, after: i32) -> Unit
+}
+
+/// How long the cache keeps a value, in milliseconds.
+let lives: i64 = 50
+
+let keys: Array[u8] = [0, 1, 2]
+
+fn now() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+
+fn pass(millis: u8, most: i64) -> Unit does Async {
+  Async.sleep(Duration.millis(millis.to_i64() % most))
+}
+
+fn made(key: u8, cost: u8, fails: Bool) -> Value does Async, Clock, Seen, Fail[String] {
+  let after = Seen.removals(key)
+  let number = Seen.begin(key, after)
+  defer Seen.end(key, after)
+  pass(cost, 20)
+  if fails { Fail.raise("no") }
+  Value { after, number, made: now() }
+}
+
+fn run(cache: Cache[u8, Value, String], step: Step) -> Unit does Async, Clock, Seen {
+  let start = now()
+  match step {
+    Get { key, cost, fails } => {
+      let key = key % 3
+      let after = Seen.removals(key)
+      if let Ok(value) = (cache.get(key) { made(key, cost, fails)? }) {
+        assert(value.after >= after && start - value.made < lives)
+      }
+    }
+
+    GiveUp { key, cost, limit } => {
+      let key = key % 3
+      let after = Seen.removals(key)
+      let got = async.timeout(Duration.millis(limit.to_i64() % 25)) {
+        cache.get(key) { made(key, cost, false)? }
+      }
+      if let Some(Ok(value)) = got { assert(value.after >= after) }
+    }
+
+    Newer { key, cost } => {
+      let key = key % 3
+      let number = Seen.values()
+      let got = cache.get_if(key, fn(value) value.number > number, fn(_) made(key, cost, false)?)
+      if let Ok(value) = got { assert(value.number > number) }
+    }
+
+    Remove(key) => {
+      Seen.removed([key % 3])
+      cache.remove(key % 3)
+    }
+
+    Clear => {
+      Seen.removed(keys)
+      cache.clear()
+    }
+
+    Pass(millis) => pass(millis, 30)
+  }
+}
+
+/// Runs `body`, and panics if a value is made while the same one is made already.
+fn seeing(body: fn() -> Unit does Seen) -> Unit {
+  let mut removals: Map[u8, i32] = Map.new()
+  let mut open: Set[(u8, i32)] = Set.new()
+  let mut count = 0
+
+  handle body() {
+    Seen.removals(key) => resume(removals.get_or(key, 0))
+    Seen.values() => resume(count)
+
+    Seen.removed(keys) => {
+      for key in keys {
+        removals = removals.insert(key, removals.get_or(key, 0) + 1)
+      }
+      resume(())
+    }
+
+    Seen.begin(key, after) => {
+      assert(!open.contains((key, after)))
+      open = open.insert((key, after))
+      count += 1
+      resume(count)
+    }
+
+    Seen.end(key, after) => {
+      open = open.remove((key, after))
+      resume(())
+    }
+  }
+
+  assert(open.is_empty())
+}
+
+test "one value at a time for each key, and none from before a removal" {
+  forall(fn(given: (Array[Array[Step]], Bool)) {
+    let (tasks, is_small) = given
+    with seeing
+    with async.simulate
+
+    let most = if is_small { 1 } else { 3 }
+    let cache: Cache[u8, Value, String] = Cache.new(most:, lives: Duration.millis(lives))
+
+    async.scope(fn(all) {
+      for steps in tasks.take(8) {
+        all.spawn { for step in steps { run(cache, step) } }
+      }
+    })
+
+    // Nobody is left who would keep others waiting.
+    for key in keys {
+      let last = async.timeout(Duration.hours(1)) { cache.get(key) { made(key, 1, false)? } }
+      assert(last.is_some())
+    }
+  })
+}

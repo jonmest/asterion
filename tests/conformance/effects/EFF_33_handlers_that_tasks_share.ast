@@ -32,7 +32,7 @@ test "tasks share a handler that keeps a mut variable, and the count is read whe
     counted {
       with s = async.scope
       for amount in [1, 2, 3] {
-        s.start { Tally.add(amount) }
+        s.spawn { Tally.add(amount) }
       }
       let seen = Tally.read()
       assert(seen >= 0)

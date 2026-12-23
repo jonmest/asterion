@@ -1,7 +1,7 @@
 /// A lock that programs on several machines share, with an end, so that a program that crashed does
 /// not keep it.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/clock with Clock, Duration, Time
 import std/redis with Redis, RedisError, script
 
@@ -12,6 +12,18 @@ pub type LockError =
   /// It could not be kept: the server was not reached in time, or it forgot the lock.
   | Lost(String)
   deriving (Eq, Debug)
+
+/// Another try helps if somebody else had the lock. If it was lost, part of the work can be done.
+impl CanRetry for LockError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotFree(_) => true
+      Lost(_) => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool { true }
+}
 
 impl Display for LockError {
   fn display(self) -> String {
@@ -70,7 +82,7 @@ pub fn alone[T, E](
 
   let ended: Result[Never, Done[T]] = attempt {
     async.scope(fn(scope) {
-      scope.start { keep(name, number, ends, since)? }
+      scope.spawn { keep(name, number, ends, since)? }
       // The failure ends the task that keeps the lock.
       Fail.raise(Done(body(number)))
     })?

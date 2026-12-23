@@ -66,7 +66,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
   HttpServer.stop(probe)
   let base = "http://${address}"
   let ended: Result[Unit, HttpError] = async.scope(fn(scope) {
-    scope.start { http.serve(address, routes())? }
+    scope.spawn { http.serve(address, routes())? }
     while http.get("${base}/login").is_err() { Async.sleep(Duration.millis(10)) }
     let asking = fn(range: String) {
       let request = http.request(Get, "${base}/files/text.txt").with_header("range", range)
@@ -94,7 +94,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     print_line(shown(http.request(Get, "${base}/parts"), ["x-frame-options"]))
     print_line(shown(http.request(Head, "${base}/parts"), ["x-frame-options"]))
     print_line(shown(http.request(Delete, "${base}/away"), ["allow", "x-frame-options"]))
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }
@@ -158,7 +158,7 @@ fn routes() -> Array[Route[(Files, HttpParts)]] {
       ]
       http.response_stream(200, headers, fn(out) {
         out.write_text("x".repeat(3000))?
-        Fail.raise(HttpError { url: "the source", problem: NotText })
+        Fail.raise(HttpError { url: "the source", problem: NotText, repeatable: false })
       })?
     }),
   ]
@@ -187,7 +187,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     }
   }
   let ended: Result[Unit, HttpError] = async.scope(fn(scope) {
-    scope.start { http.serve(address, routes())? }
+    scope.spawn { http.serve(address, routes())? }
     while http.get("${base}/json").is_err() { Async.sleep(Duration.millis(10)) }
     ask(Get, "/json")
     ask(Get, "/files/text.txt")
@@ -196,7 +196,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     ask(Get, "/events")
     ask(Get, "/broken")
     ask(Get, "/json")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }

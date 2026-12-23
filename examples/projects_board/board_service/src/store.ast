@@ -5,7 +5,7 @@
 /// the old one, and tells every page that listens what changed. If that fails, nothing changed, and
 /// only the call that wanted the change fails.
 
-import std/async with Async, Channel, Publisher
+import std/async with Async, Channel, Lock, Publisher
 import std/clock with Clock
 import std/files with FileError, Files
 import std/json
@@ -225,14 +225,14 @@ pub fn holding[T, E](
 ) -> T does Async, E {
   let mut stored = start
   let mut version: u64 = 0
-  let changing = async.lock()
+  let changing = Lock.new()
   let mut watching: Array[(String, Channel[Versioned[Change]])] = []
 
   handle body() {
     Store.now() => resume(Versioned { version, value: stored })
 
     Store.change(next) => resume(
-      async.alone(changing) {
+      changing.run {
         let (changed, learned) = next(stored)
         if changed != stored { save(changed)? }
 
@@ -244,7 +244,7 @@ pub fn holding[T, E](
           if still.contains(id) {
             active = active.push((id, channel))
           } else {
-            async.close(channel)
+            channel.close()
           }
         }
 

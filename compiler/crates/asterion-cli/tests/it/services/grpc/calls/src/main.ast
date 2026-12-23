@@ -1,6 +1,6 @@
 // A server and its callers in one program. The Rust test beside it compares what it prints.
 
-import std/async with Async, Channel, Closed
+import std/async with Async, CanRetry, Channel, Closed
 import std/clock with Duration
 import std/core/stream with Stream
 import std/encoding/proto
@@ -229,7 +229,7 @@ fn served[E](
   // The server ends when the body did.
   let _: Result[Unit, Unit] = attempt {
     with scope = async.scope
-    scope.start(fn() {
+    scope.spawn(fn() {
       grpc.serve(
         address,
         health.with_health([letters.post_service(carrying)]),
@@ -258,6 +258,17 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       Async.sleep(Duration.millis(100))
       for line in Seen.all().sort() { print_line(line) }
     })?
+
+    // What a call says about making it again, for servers at these ports that do not answer.
+    Some("again") => for port in Env.args().skip(2) {
+      with letters.post_at(Target.new("http://127.0.0.1:${port}"))
+      match Post.echo(letter("pay")) {
+        Ok(_) => print_line("it worked")
+        Err(status) => {
+          print_line("${status.code} ${status.can_retry()} ${status.is_temporary()}")
+        }
+      }
+    }
 
     Some("serve") => {
       grpc.serve(address, health.with_health([letters.post_service(carrying)]))?
