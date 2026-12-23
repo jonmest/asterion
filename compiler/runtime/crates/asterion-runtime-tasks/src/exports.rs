@@ -159,7 +159,7 @@ pub extern "C" fn ast_async_cancel(task: u64) {
     with(|world| scopes::stop_task(world, task));
 }
 
-/// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+/// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
 #[must_use]
 pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     let Some(running) = current(target_of(handlers, key)) else {
@@ -379,7 +379,7 @@ pub extern "C" fn ast_async_close(channel: u64) {
     with(|world| channels::close(world, &channel));
 }
 
-/// `async.try_send(channel, value)`.
+/// `channel.send_now(value)`.
 #[must_use]
 pub extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u64) -> u64 {
     let channel = channel_from(channel);
@@ -396,7 +396,7 @@ pub extern "C" fn ast_async_publisher(scope: u64) -> u64 {
     native(Native::Publisher, publisher)
 }
 
-/// `async.subscribe(publisher, capacity)`.
+/// `publisher.subscribe(capacity)`.
 #[must_use]
 pub extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
     if capacity < 1 {
@@ -409,7 +409,7 @@ pub extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
     }
 }
 
-/// `async.publish(publisher, value)`.
+/// `publisher.publish(value)`.
 pub extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
     let publisher = id_of(publisher, Native::Publisher);
     with(|world| publishers::publish(world, publisher, value, results(objects)));

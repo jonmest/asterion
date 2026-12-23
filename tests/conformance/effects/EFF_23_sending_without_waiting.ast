@@ -1,9 +1,9 @@
-// `try_send` puts a value into a channel when there is room or a receiver waits, and never waits.
+// `send_now` puts a value into a channel when there is room or a receiver waits, and never waits.
 
 import std/async with Async, Channel
 import std/clock with Duration
 
-test "try_send puts the value in while there is room, and gives false when the channel is full" {
+test "send_now puts the value in while there is room, and gives false when the channel is full" {
   let sent = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(2)
@@ -20,7 +20,7 @@ test "try_send puts the value in while there is room, and gives false when the c
   assert(sent == ([true, true, false], [1, 2]))
 }
 
-test "try_send gives the value to a receiver that waits, also when the channel is full" {
+test "send_now gives the value to a receiver that waits, also when the channel is full" {
   let got = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
@@ -35,7 +35,7 @@ test "try_send gives the value to a receiver that waits, also when the channel i
   assert(got == (true, true, Some(7), Some(8)))
 }
 
-test "try_send to a closed channel gives false and sends nothing" {
+test "send_now to a closed channel gives false and sends nothing" {
   let got = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
@@ -46,7 +46,7 @@ test "try_send to a closed channel gives false and sends nothing" {
   assert(got == (false, None))
 }
 
-test "a full channel makes try_send give false without waiting for the receiver" {
+test "a full channel makes send_now give false without waiting for the receiver" {
   let elapsed = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)

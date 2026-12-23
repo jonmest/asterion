@@ -271,20 +271,6 @@ pub fn field(object: u64, field: u32) -> u64 {
     memory::read(object, field_offset(field))
 }
 
-/// Puts an object into a field, takes over its reference, and gives back the object that was there
-/// with its reference. If tasks share the object with the field, they see this as one step.
-#[must_use]
-pub fn swap_field(object: u64, position: u32, value: u64) -> u64 {
-    let offset = field_offset(position);
-    if count(object) > 0 {
-        let before = memory::read(object, offset);
-        memory::write(object, offset, value);
-        return before;
-    }
-    share(value);
-    memory::atomic_word(object, offset).swap(value, Ordering::AcqRel)
-}
-
 /// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it
 /// or another one in. The field is 0 meanwhile, for a few steps of the processor and never while code
 /// of the program runs, so other tasks just look again.
@@ -304,6 +290,21 @@ fn take_from_cell(cell: u64) -> (&'static AtomicU64, u64) {
             hint::spin_loop();
         }
     }
+}
+
+/// Puts an object into a cell, takes over its reference, and gives back the object that was there with its
+/// reference. If tasks share the cell, they see this as one step.
+#[must_use]
+pub fn swap_cell(cell: u64, value: u64) -> u64 {
+    if count(cell) > 0 {
+        let before = field(cell, 0);
+        memory::write(cell, field_offset(0), value);
+        return before;
+    }
+    share(value);
+    let (place, before) = take_from_cell(cell);
+    place.store(value, Ordering::Release);
+    before
 }
 
 /// The object in a cell now, with a reference of its own.
@@ -328,7 +329,7 @@ pub fn replace_cell(cell: u64, before: u64, after: u64) -> bool {
         let is_there = field(cell, 0) == before;
         if is_there && before != after {
             retain(after);
-            release(swap_field(cell, 0, after));
+            release(swap_cell(cell, after));
         }
         return is_there;
     }
@@ -440,11 +441,13 @@ fn free(object: u64) {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 
     use super::field_offset;
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
-    use super::{retain, share};
+    use super::{read_cell, replace_cell, retain, share, swap_cell};
     use crate::checks::{self, Checking};
     use crate::memory;
 
@@ -494,6 +497,55 @@ mod tests {
 
     /// The bytes of an object of three fields.
     const THREE: u64 = 48;
+
+    /// The number in the object in a cell of the test below.
+    fn number(object: u64) -> u64 {
+        memory::read(object, field_offset(0))
+    }
+
+    /// Adds one to the number in a cell, as `Cell.change` of the library does.
+    fn add_one(cell: u64) {
+        let mut is_done = false;
+        while !is_done {
+            let before = read_cell(cell);
+            let after = three([number(before) + 1, 0, 0], 0);
+            is_done = replace_cell(cell, before, after);
+            release(before);
+            release(after);
+        }
+    }
+
+    /// Takes what is in the cell, and starts again with 0.
+    fn take(cell: u64) -> u64 {
+        let taken = swap_cell(cell, three([0, 0, 0], 0));
+        let found = number(taken);
+        release(taken);
+        found
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_cell_loses_nothing_that_threads_do_at_the_same_time() {
+        const ROUNDS: u64 = 2000;
+        let cell = three([three([0, 0, 0], 0), 0, 0], 0b001);
+        share(cell);
+        let round = |_| {
+            for _ in 0..9 {
+                add_one(cell);
+            }
+            take(cell)
+        };
+        let taken: u64 = thread::scope(|scope| {
+            let threads = [(); 4].map(|()| scope.spawn(|| (0..ROUNDS).map(round).sum::<u64>()));
+            threads.map(|thread| thread.join().unwrap()).iter().sum()
+        });
+        let last = read_cell(cell);
+        // Shared, with the reference of the cell and this one.
+        assert_eq!(count(last), -2);
+        assert_eq!(taken + number(last), 4 * 9 * ROUNDS);
+        release(last);
+        release(cell);
+    }
 
     // [ARC-18]
     #[test]

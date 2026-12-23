@@ -30,7 +30,7 @@ pub(crate) extern "C" fn ast_share(object: u64) {
 
 pub(crate) extern "C" fn ast_cell_swap(cell: u64, value: u64) -> u64 {
     objects::retain(value);
-    objects::swap_field(cell, 0, value)
+    objects::swap_cell(cell, value)
 }
 
 pub(crate) extern "C" fn ast_cell_read(cell: u64) -> u64 {

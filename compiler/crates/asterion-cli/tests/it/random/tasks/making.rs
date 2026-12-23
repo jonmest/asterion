@@ -19,7 +19,7 @@ pub(super) const LIMIT_OF_ALL: i64 = 97;
 #[derive(Clone, Copy)]
 struct Around {
     depth: u32,
-    /// The locks that this task has, as bits.
+    /// The locks that this task has, as bits. The body of a limit or a group belongs to it.
     locks: u8,
     /// How many tasks the group around it has.
     tasks: u64,
@@ -105,7 +105,7 @@ impl Random {
             15 | 16 => {
                 let millis = self.millis();
                 out.extend([LIMIT, millis]);
-                self.block(out, 4, Around { locks: 0, ..inner });
+                self.block(out, 4, inner);
             }
             17 | 18 => {
                 out.push(GUARDED);
@@ -161,7 +161,6 @@ impl Random {
             WAIT
         };
         let body = Around {
-            locks: 0,
             tasks,
             kind,
             ..around

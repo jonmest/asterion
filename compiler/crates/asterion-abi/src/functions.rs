@@ -80,7 +80,7 @@ macro_rules! with_runtime_functions {
             fn ast_async_wait(task) -> Pair = AsyncWait;
             /// `task.cancel()` (EFF-36).
             fn ast_async_cancel(task) -> Nothing = AsyncCancel;
-            /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+            /// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
             fn ast_async_timeout(millis, body, handlers, key, objects) -> Pair = AsyncTimeout;
@@ -104,13 +104,13 @@ macro_rules! with_runtime_functions {
             fn ast_async_receive(channel) -> Pair = AsyncReceive;
             /// `channel.close()`.
             fn ast_async_close(channel) -> Nothing = AsyncClose;
-            /// `async.try_send(channel, value)`.
+            /// `channel.send_now(value)`.
             fn ast_async_try_send(channel, value, objects) -> Word = AsyncTrySend;
             /// `async.publisher(scope)` (EFF-48).
             fn ast_async_publisher(scope) -> Word = AsyncPublisher;
-            /// `async.subscribe(publisher, capacity)`.
+            /// `publisher.subscribe(capacity)`.
             fn ast_async_subscribe(publisher, capacity) -> Pair = AsyncSubscribe;
-            /// `async.publish(publisher, value)`.
+            /// `publisher.publish(value)`.
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;

@@ -180,6 +180,17 @@ fn do_one(step: Step, world: World, group: Array[Task[Unit]]) -> Unit does Doing
   }
 }
 
+/// Whether all places of the locks are free: this task takes one, and another task the second one of the
+/// lock that has two.
+fn are_free(locks: Array[Lock]) -> Bool does Async {
+  let both = locks[1].run_now {
+    with tasks = async.scope
+    let other = tasks.spawn { locks[1].run_now { true } }
+    other.wait() == Some(true)
+  }
+  locks[0].run_now { true } == Some(true) && both == Some(true)
+}
+
 /// Everything that a program says. The limit is that of `tasks/random.rs`.
 fn simulated(line: String) -> String {
   let numbers = line.split(" ").map(fn(number) i64.parse(number).unwrap_or(0))
@@ -199,11 +210,7 @@ fn simulated(line: String) -> String {
       }
 
       // Whatever happened, nobody has a place any more.
-      assert(world.locks[0].run_now { true } == Some(true))
-
-      let both =
-        world.locks[1].run_now { async.timeout(Duration.millis(1)) { world.locks[1].run { true } } }
-      assert(both == Some(Some(true)))
+      assert(are_free(world.locks))
     })
   }) {
     Saw.say(id, mark) => {
@@ -230,33 +237,36 @@ fn at_once(line: String) -> String does Async, Clock {
       locks: [Lock.new(), Lock.new(at_once: 2)],
     }
     let _ = attempt { async.timeout(Duration.millis(97)) { do_all(steps, world, [])? }? }
-    let first = world.locks[0].run_now { true }
-    let both = world.locks[1].run_now {
-      async.timeout(Duration.seconds(60)) { world.locks[1].run_now { true } }
-    }
-    (first, both)
+    are_free(world.locks)
   }) {
     Saw.say(id, mark) => {
       if mark == "(" {
         let lock = place(numbers, id + 1)
         let now = places[lock] + 1
         places = places.set(lock, now)
-        if now > lock.to_i64() + 1 { wrong = wrong.push("${id}: ${now} tasks have lock ${lock}") }
+        if now > lock.to_i64() + 1 {
+          wrong = wrong.push("${id}: ${now} tasks have lock ${lock}")
+        }
       }
+
       if mark.starts_with("=") {
-        if got.contains(mark) { wrong = wrong.push("${id}: a value came twice") }
+        if got.contains(mark) {
+          wrong = wrong.push("${id}: a value came twice")
+        }
         got = got.push(mark)
       }
+
       resume(())
     }
+
     Saw.leave(id) => {
       let lock = place(numbers, id + 1)
       places = places.set(lock, places[lock] - 1)
       resume(())
     }
-    return (first, both) => {
-      if first != Some(true) { wrong = wrong.push("a task still has lock 0") }
-      if both != Some(Some(Some(true))) { wrong = wrong.push("a task still has lock 1") }
+
+    return is_free => {
+      if !is_free { wrong = wrong.push("a task still has a lock") }
       wrong.join(", ")
     }
   }

@@ -261,7 +261,7 @@
   - `run` waits until the lock has a place, runs `body`, and gives its result. Tasks get their turn in the order in which they came.
   - `run_now` gives `None` if there is no place at this moment, and does not wait for one.
   - The place is free again however `body` ends: with a result, a failure, a panic that a scope passes on, or by being cancelled. A task that is cancelled while it waits for its turn does not get it.
-  - A task has at most one place of a lock. Calling `run` or `run_now` with a lock inside of `body` of the same lock could wait forever, and is a panic that says so.
+  - A task has at most one place of a lock. Calling `run` or `run_now` with a lock inside of `body` of the same lock could wait forever, and is a panic that says so, also inside of an `async.scope` or `async.timeout` there. A task that `body` starts with `spawn` is another one.
   - A `Lock` is an ordinary value: it can be kept, and used by tasks. It works under `async.simulate` in the same way.
 
 - **[EFF-23]** **Channels:** Tasks send each other values through a `Channel[T]`. A channel is made for a scope, with a capacity: the number of values that can wait in it.

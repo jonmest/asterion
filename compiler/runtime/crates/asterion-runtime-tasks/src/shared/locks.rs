@@ -1,6 +1,7 @@
 //! Locks, which let one task at a time run code under them, or as many as they have places (EFF-47).
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
@@ -61,7 +62,7 @@ pub(crate) fn acquire(
     let Some(found) = world.locks.get(&lock) else {
         failure::panic("a lock that no longer exists")
     };
-    if found.holders.contains(&holder) {
+    if !found.holders.is_empty() && has_place(found, running, holder) {
         return Acquired::Panics("this task already holds the lock");
     }
     if let Some(running) = running
@@ -85,6 +86,26 @@ pub(crate) fn acquire(
     found.waiters.push_back(running.task);
     scopes::waits_cell(&running.cell, Reason::Lock(lock));
     Acquired::Later
+}
+
+/// Whether the task has a place already. The body of `async.scope` and `async.timeout` belongs to the
+/// task that called it, and would wait for that one forever.
+fn has_place(lock: &Lock, running: Option<&Running>, holder: Id) -> bool {
+    let mut holder = holder;
+    let mut cell = running.map(|running| Arc::clone(&running.cell));
+    while !lock.holders.contains(&holder) {
+        let Some(body) = cell else {
+            return false;
+        };
+        holder = match &body.scope {
+            Some(scope) if scope.body == body.id => scope.parent,
+            Some(_) => return false,
+            // The first task of `main` belongs to the code of `main` outside of any task.
+            None => 0,
+        };
+        cell = registry::task(holder);
+    }
+    true
 }
 
 /// Frees the place that the task has, and gives it to the first task that waits for one.
@@ -145,6 +166,9 @@ pub(crate) fn release_all(world: &mut World, holder: Id) {
 /// Takes a task that is cancelled out of the line of a lock.
 pub(crate) fn unhook(world: &mut World, lock: Id, task: Id) {
     if let Some(found) = world.locks.get_mut(&lock) {
-        found.waiters.retain(|waiter| *waiter != task);
+        // Those who are cancelled together stand at the front, one after the other.
+        if let Some(place) = found.waiters.iter().position(|waiter| *waiter == task) {
+            found.waiters.remove(place);
+        }
     }
 }

@@ -2552,6 +2552,16 @@ const $ = (() => {
   const asyncChance = (handlers, asyncKey) =>
     handlers?.[asyncKey]?.[schedulerOf] === REAL ? BigInt(Math.floor(Math.random() * 1000001)) : 1000000n;
   const asyncLock = (places) => ({ places, holders: new Set(), waiters: [] });
+  // Whether a task has a place already. The body of `async.scope` and `async.timeout` belongs to the
+  // task that called it, and would wait for that one forever.
+  const hasPlace = (lock, task) => {
+    let holder = task;
+    while (holder !== null && !lock.holders.has(holder)) {
+      const { scope } = holder;
+      holder = scope !== null && scope.bodyTask === holder ? scope.parentTask : null;
+    }
+    return holder !== null;
+  };
   function* asyncLocked(lock, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
@@ -2559,7 +2569,7 @@ const $ = (() => {
     if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
       panic("tasks cannot run under a handler for `Async` alone");
     }
-    if (task !== null && lock.holders.has(task)) panic("this task already holds the lock");
+    if (hasPlace(lock, task)) panic("this task already holds the lock");
     try {
       // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
       const stops = task?.cancelRequested && !task.unwinding && task.deferDepth === 0;
@@ -2575,8 +2585,7 @@ const $ = (() => {
     }
   }
   function* asyncLockedNow(lock, body, handlers, asyncKey) {
-    const isMine = currentTask !== null && lock.holders.has(currentTask);
-    if (!isMine && lock.holders.size >= lock.places) return { tag: "None" };
+    if (!hasPlace(lock, currentTask) && lock.holders.size >= lock.places) return { tag: "None" };
     return { tag: "Some", _0: yield* asyncLocked(lock, body, handlers, asyncKey) };
   }
 
