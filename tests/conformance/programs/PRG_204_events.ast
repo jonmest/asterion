@@ -1,0 +1,301 @@
+/// What the code of an event does, when it runs, and what a person sees meanwhile.
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/http
+import std/random
+import std/testing
+import std/web/page with
+  State, View, attribute, button, copy, div, download, each, element, field, focus, h2, input, li,
+  notice, on_appear, on_check, on_click, on_input, on_key, on_leave, p, pre, route, span, start,
+  state, text, ul
+import std/web/page/visit with Visit
+
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open([route("/", view)]) }
+}
+
+/// A button whose label changes while it works, and others beside it.
+fn saving() -> Unit does View {
+  let is_saving = state(false)
+  let count = state(0)
+  p { text("saved ${count.get()} times") }
+  button(if is_saving.get() { "Saving..." } else { "Save" }) {
+    is_saving.set(true)
+    let _ = http.get("/save")
+    count.update(fn(old) old + 1)
+    is_saving.set(false)
+  }
+  for name in ["a", "b"] { button("Other ${name}") { count.set(100) } }
+}
+
+test "a button does its work once at a time, also while its label changes" {
+  let page = opened(saving)
+  let (busy, call) = page.click_until_call("Save")
+  assert(call.map(fn(call) call.url) == Some("/save"))
+
+  assert(
+    busy
+      .html()
+      .contains("<button type=\"button\" aria-disabled=\"true\" aria-busy=\"true\">Saving...</button>"),
+  )
+
+  let again = testing.assert_panics { let _ = busy.click_until_call("Saving...") }
+  assert(again.starts_with("the button `Saving...` cannot be used now"))
+  assert(visit.without_calls { busy.click("Other b") }.shows("saved 100 times"))
+
+  let (done, none) = page.click_until_call("Save", answers: [Ok(http.empty(204))])
+  assert(none == None && done.shows("saved 1 times") && done.shows("Save"))
+}
+
+test "code that fails says why after its button, until it is pressed again" {
+  let view = fn() {
+    let tries = state(0)
+    ul {
+      each(["a", "b"], fn(name) name, fn(name) {
+        li {
+          button("Delete ${name}") {
+            tries.update(fn(old) old + 1)
+            if tries.get() < 2 { Fail.raise("not ${name}") }
+          }
+        }
+      })
+    }
+  }
+
+  visit.without_calls {
+    let failed = opened(view).click("Delete a")
+    assert(
+      failed
+        .html()
+        .contains("<li><button type=\"button\">Delete a</button><p class=\"problem\" role=\"alert\">not a</p></li><li><button type=\"button\">Delete b</button></li>"),
+    )
+    assert(!failed.click("Delete a").html().contains("problem"))
+  }
+}
+
+/// A search that starts once typing stops, a message that goes away, and a dice.
+fn waiting() -> Unit does View {
+  let typed = state("")
+  let searched = state("")
+  let message = state("")
+  let rolled: State[Array[i32]] = state([])
+
+  input {
+    attribute("aria-label", "Search")
+    on_input(fn(content) {
+      typed.set(content)
+      Async.sleep(Duration.millis(300))
+      if typed.get() == content {
+        searched.set("${content} at ${Clock.now()}")
+      }
+    })
+  }
+
+  button("Save") {
+    message.set("Saved")
+    start {
+      Async.sleep(Duration.seconds(3))
+      message.set("")
+    }
+  }
+
+  button("Roll") {
+    let number = random.between(1, 1000000)
+    rolled.update(fn(old) old.push(number))
+  }
+
+  notice(message.get())
+  p { text("[${searched.get()}] ${rolled.get().distinct().len()}") }
+}
+
+test "the code of an event waits, asks for the time, and rolls dice, the same in every run" {
+  visit.without_calls {
+    let page = opened(waiting).type_into("Search", "tea")
+    assert(page.shows("[tea at 2026-01-01T12:00:00.300Z]"))
+    let rolled = page.click("Roll").click("Roll")
+    assert(rolled.shows("] 2") && rolled.text() == page.click("Roll").click("Roll").text())
+  }
+}
+
+test "code that is started runs beside the event, as far as time goes" {
+  visit.without_calls {
+    let page = opened(waiting).click("Save")
+    assert(page.shows("Saved") && page.html().contains("<button type=\"button\">Save</button>"))
+    assert(page.wait(Duration.millis(2999)).shows("Saved"))
+    assert(!page.wait(Duration.seconds(3)).shows("Saved"))
+    // Two waits are as one.
+    assert(page.wait(Duration.seconds(2)).shows("Saved"))
+    assert(!page.wait(Duration.seconds(2)).wait(Duration.seconds(1)).shows("Saved"))
+  }
+}
+
+/// Counts the seconds while it is there.
+fn ticking() -> Unit does View {
+  let seconds = state(0)
+  let is_there = state(true)
+  button("Hide") { is_there.update(fn(old) !old) }
+
+  if is_there.get() {
+    on_appear {
+      seconds.set(0)
+      while true {
+        Async.sleep(Duration.seconds(1))
+        seconds.update(fn(old) old + 1)
+      }
+    }
+  }
+
+  p { text("${seconds.get()} seconds") }
+}
+
+test "the code of a part that appears runs until the part goes" {
+  visit.without_calls {
+    let page = opened(ticking).wait(Duration.seconds(3))
+    assert(page.shows("3 seconds") && page.wait(Duration.seconds(4)).shows("7 seconds"))
+    let hidden = page.click("Hide").wait(Duration.minutes(1))
+    assert(hidden.shows("3 seconds"))
+    assert(hidden.click("Hide").wait(Duration.seconds(2)).shows("2 seconds"))
+  }
+}
+
+/// A row that is edited until Escape is pressed or the focus leaves it.
+fn row(name: String) -> Unit does View {
+  let is_editing = state(false)
+  let content = state(name)
+
+  li {
+    if is_editing.get() {
+      div {
+        field("Name", content)
+        on_key("Escape") {
+          content.set(name)
+          is_editing.set(false)
+          focus("Edit")
+        }
+        on_leave { is_editing.set(false) }
+      }
+    } else {
+      span { text("${content.get()};") }
+    }
+
+    button("Edit") {
+      is_editing.set(true)
+      focus("Name")
+    }
+  }
+}
+
+test "a key is heard around the focus, and the focus goes to the nearest field" {
+  visit.without_calls {
+    let rows = opened(fn() ul { each(["a", "b"], fn(name) name, row) })
+    let page = rows.click("Edit", in_row: "b")
+    assert(page.focused() == Some("Name"))
+
+    let typed = page.type_into("Name", "bee")
+    assert(typed.press("Escape").shows("b;") && typed.press("Escape").focused() == Some("Edit"))
+
+    // The code of `on_leave` runs before that of the button that is pressed.
+    assert(typed.click("Edit", in_row: "a").shows("bee;"))
+
+    let unheard = testing.assert_panics { rows.press("Escape") }
+    assert(unheard.starts_with("nothing hears the key `Escape`: nothing has the focus"))
+
+    let twice = testing.assert_panics { rows.click("Edit") }
+    assert(
+      twice.starts_with("the page has 2 times the button or link `Edit`: name its row with `in_row:`, one of a, b"),
+    )
+  }
+}
+
+test "a key without the name of a browser is a panic that shows the names" {
+  let message = testing.assert_panics { opened(fn() div { on_key("Esc") { () } }) }
+  assert(message.starts_with("there is no key `Esc`: a key is a letter such as `k`"))
+}
+
+test "elements hear clicks and boxes, and give the person what the code makes" {
+  let view = fn() {
+    let shown = state("")
+    p {
+      on_click {
+        shown.set("clicked")
+        copy("the card")
+        download("card.txt", "card".to_bytes())
+      }
+      text("Card")
+    }
+
+    input(kind: "checkbox") {
+      attribute("aria-label", "Box")
+      on_check(fn(is_on) shown.set("box ${is_on}"))
+    }
+
+    element("details") { element("summary") { text("More") } }
+    pre { text(shown.get()) }
+  }
+
+  visit.without_calls {
+    let page = opened(view).click("Card")
+    assert(page.shows("clicked") && page.copied() == Some("the card"))
+    assert(page.downloads() == [("card.txt", "card".to_bytes())])
+    assert(page.click("Box").shows("box true"))
+  }
+}
+
+test "classes add up, and any other attribute is there once" {
+  let page = opened(fn() {
+    p(class: "row") {
+      text("Tea")
+      attribute("class", "new")
+      attribute("lang", "en")
+    }
+  })
+  assert(page.html() == "<p class=\"row new\" lang=\"en\">Tea</p>")
+
+  for (view, why) in [
+    (
+      fn() p(id: "a") { attribute("id", "b") },
+      "`p` has the attribute `id` twice",
+    ),
+    (
+      fn() p {
+        on_click { () }
+        on_click { () }
+      },
+      "`p` has `on_click` twice",
+    ),
+    (fn() element("br") { text("x") }, "`br` cannot have anything in it"),
+    (
+      fn() attribute("lang", "en"),
+      "the attribute `lang` is not inside of an element",
+    ),
+    (
+      fn() p { attribute("onclick", "x") },
+      "the value of the attribute `onclick` would be code",
+    ),
+    (
+      fn() p { attribute("a b", "x") },
+      "an attribute cannot have the name \"a b\"",
+    ),
+  ] {
+    assert(testing.assert_panics { opened(view) }.starts_with(why))
+  }
+}
+
+test "what has the effect of the program around it is drawn as well" {
+  let page = opened(fn() {
+    with named("Ada")
+    div { greeting() }
+  })
+  assert(page.html() == "<div><h2>Hello Ada</h2></div>")
+}
+
+effect Me { fn name() -> String }
+
+fn named[E](name: String, body: fn() -> Unit does (Me, E)) -> Unit does E {
+  handle body() { Me.name() => resume(name) }
+}
+
+fn greeting() -> Unit does View, Me {
+  h2 { text("Hello ${Me.name()}") }
+}

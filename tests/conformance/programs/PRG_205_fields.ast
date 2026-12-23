@@ -1,0 +1,210 @@
+/// Fields, forms, and dialogs, and what a person does with them without a mouse.
+
+import std/http
+import std/testing
+import std/web/page with
+  State, View, button, checkbox, choice, dialog, each, field, file_field, focus, form, li,
+  long_field, p, route, state, submit, text, ul
+import std/web/page/visit with Visit
+
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open([route("/", view)]) }
+}
+
+type Stage =
+  | Planned
+  | Active
+  | Done
+  deriving (Eq, Debug, Codec)
+
+impl Display for Stage { fn display(self) -> String { self.debug() } }
+
+/// A list of tasks, and the form that adds one.
+fn tasks() -> Unit does View {
+  let tasks: State[Array[String]] = state([])
+  let title = state("")
+  let note = state("")
+
+  let add = fn() {
+    let task = "${title.get()}/${note.get()}"
+    tasks.update(fn(old) old.push(task))
+    title.set("")
+    focus("Title")
+  }
+
+  form(add) {
+    field("Title", title, placeholder: "What to do")
+    long_field("Note", note)
+    button("Clear") { title.set("") }
+    submit("Add", disabled: title.get().is_empty())
+  }
+
+  ul {
+    each(tasks.get(), fn(task) task, fn(task) li { text("has ${task};") })
+  }
+}
+
+test "Enter in a field and the button send a form, and the focus goes where the code says" {
+  visit.without_calls {
+    let page = opened(tasks).type_into("Title", "Tea").press("Enter")
+    assert(page.shows("has Tea/;"))
+    // The button of the form is not the first one in it.
+    let more = page.type_into("Title", "Cake").click("Add")
+    assert(more.shows("has Cake/;") && more.focused() == Some("Title"))
+    assert(more.html().starts_with("<form method=\"dialog\" novalidate>"))
+    assert(more.html().contains("<button class=\"main\" type=\"submit\" disabled>Add</button>"))
+  }
+}
+
+test "a form that is turned off is not sent with Enter, and Enter in a long field is text" {
+  visit.without_calls {
+    let page = opened(tasks)
+    let off = testing.assert_panics { page.type_into("Title", "").press("Enter") }
+    assert(off.starts_with("the form cannot be sent now: its button `Add` is off"))
+    let line = testing.assert_panics {
+      page.type_into("Title", "a").type_into("Note", "b").press("Enter")
+    }
+    assert(line.starts_with("nothing hears the key `Enter`: the focus is on `Note`"))
+  }
+}
+
+test "a form that is sent again while its code runs does nothing, and says why it failed" {
+  let view = fn() {
+    let count = state(0)
+    let send = fn() {
+      count.update(fn(old) old + 1)
+      let answer = http.get("/x")?
+      if answer.status != 200 {
+        Fail.raise("the answer was ${answer.status}")
+      }
+    }
+
+    form(send) {
+      p { text("sent ${count.get()}") }
+      submit("Send")
+    }
+  }
+
+  let page = opened(view)
+  let (half, call) = page.click_until_call("Send")
+  assert(call.is_some() && half.shows("sent 1"))
+  assert(half.html().contains("aria-disabled=\"true\" aria-busy=\"true\">Send</button>"))
+
+  let (done, _) = page.click_until_call("Send", answers: [Ok(http.empty(500))])
+  assert(done.html().ends_with("<p class=\"problem\" role=\"alert\">the answer was 500</p></form>"))
+}
+
+/// Fields that show the state, one whose change nobody takes over, and a button that sets them.
+fn fields() -> Unit does View {
+  let stage = state(Active)
+  let is_done = state(false)
+  let never = state(false)
+  choice("Stage", stage, [Planned, Active, Done])
+  checkbox("Done", is_done)
+  checkbox("Never", never.piece(fn(never) never, fn(_, _) false))
+
+  button("Reset") {
+    stage.set(Planned)
+    is_done.set(false)
+  }
+
+  p { text("${stage.get()} ${is_done.get()} ${never.get()}") }
+}
+
+test "a choice and a box show the state and change it" {
+  visit.without_calls {
+    let page = opened(fields)
+    assert(
+      page.html()
+        .starts_with("<div class=\"field\"><label><span>Stage</span><select name=\"stage\"><option value=\"0\">Planned</option><option value=\"1\" selected>Active</option>"),
+    )
+
+    let done = page.choose("Stage", "Done").click("Done").click("Never")
+    assert(done.shows("Done true false"))
+
+    assert(
+      done
+        .html()
+        .contains("<label class=\"check\"><input type=\"checkbox\" name=\"done\" checked><span>Done</span></label>"),
+    )
+
+    assert(done.click("Done").shows("Done false") && done.click("Reset").shows("Planned false"))
+
+    let wrong = testing.assert_panics { page.choose("Stage", "Late") }
+    assert(
+      wrong.starts_with("the choice `Stage` has no `Late`: it has `Planned`, `Active`, `Done`"),
+    )
+  }
+}
+
+test "a choice shows a value that is not among those to choose" {
+  let page = opened(fn() choice("Stage", state(Done), [Planned, Active]))
+  assert(page.html().contains("<option value selected>Done</option>"))
+}
+
+test "Tab goes on to the next field or button, and Enter presses it" {
+  visit.without_calls {
+    let page = opened(fields).press("Tab")
+    assert(page.focused() == Some("Stage"))
+    let reset = page.choose("Stage", "Done").press("Tab").press("Tab").press("Tab")
+    assert(reset.focused() == Some("Reset") && reset.press("Enter").shows("Planned false"))
+  }
+}
+
+fn deleting() -> Unit does View {
+  let is_asking = state(false)
+  let is_there = state(true)
+  button("Delete", kind: Danger) { is_asking.set(true) }
+  if is_there.get() { p { text("a note") } }
+
+  dialog("Delete this note?", is_asking) {
+    button("Yes") {
+      is_there.set(false)
+      is_asking.set(false)
+    }
+    button("No") { is_asking.set(false) }
+  }
+}
+
+test "while a dialog is there, nothing else can be used, and Escape closes it" {
+  visit.without_calls {
+    let page = opened(deleting)
+    assert(!page.shows("Delete this note?"))
+
+    let asking = page.click("Delete")
+    assert(
+      asking
+        .html()
+        .contains("<dialog aria-labelledby=\"a1\"><h2 id=\"a1\">Delete this note?</h2><button type=\"button\">Yes"),
+    )
+
+    let behind = testing.assert_panics { asking.click("Delete") }
+    assert(behind.starts_with("the page has no button or link `Delete`: it has `Yes`, `No`"))
+
+    let kept = asking.press("Escape")
+    assert(kept.shows("a note") && !kept.shows("Delete this note?"))
+    assert(!asking.click("Yes").shows("a note"))
+  }
+}
+
+test "a field for files gives those that a person chose, with their bytes" {
+  let view = fn() {
+    let shown = state("")
+    file_field("Pictures", accept: "image/*", several: true, run: fn(files) {
+      for file in files {
+        let bytes = file.bytes().unwrap_or([])
+        shown.update(fn(old) "${old}${file.name()} ${file.size()} ${bytes.len()};")
+      }
+    })
+    p { text(shown.get()) }
+  }
+
+  visit.without_calls {
+    let page = opened(view)
+    assert(
+      page.html().contains("<input type=\"file\" name=\"pictures\" accept=\"image/*\" multiple>"),
+    )
+    let chosen = page.choose_files("Pictures", [("a.png", [1, 2]), ("b.png", [3])])
+    assert(chosen.shows("a.png 2 2;b.png 1 1;"))
+  }
+}

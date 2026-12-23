@@ -1,0 +1,130 @@
+/// The pages of an app: which address has which page, what a link does, and going back.
+
+import std/testing
+import std/web/page with
+  PageRoute, View, a, button, go, h1, img, link, not_found, p, param, route, state, text, title
+import std/web/page/visit
+
+fn home() -> Unit does View {
+  title("Notes")
+
+  let count = state(0)
+  h1 { text("Home ${count.get()}") }
+  button("Count") { count.update(fn(old) old + 1) }
+  link("Third", "/notes/3")
+  link("Itself", "/?a=1")
+  link("Service", "/sign-in")
+  link("Elsewhere", "https://a.example/notes/3")
+  link("Below", "#below")
+  a("/notes/4") { img("/four.png", alt: "Fourth") }
+  button("Leave") { go("/sign-in") }
+}
+
+fn note() -> Unit does View {
+  let id: i32 = param("id")
+  if id > 9 { not_found() }
+  title("Note ${id}")
+  h1 { text("Note ${id}") }
+  link("All", "/")
+}
+
+fn tag() -> Unit does View {
+  let team: String = param("team")
+  let name: String = param("name")
+  p { text("${team}: ${name}") }
+}
+
+fn app() -> Array[PageRoute] {
+  [
+    route("/", home),
+    route("/notes/:id", note),
+    route("/teams/:team/tags/:name", tag),
+    route("/notes/new", fn() p { text("a new one") }),
+    route("/files/*path", fn() {
+      let path: String = param("path")
+      p { text("file ${path}") }
+    }),
+  ]
+}
+
+fn at(address: String) -> visit.Visit {
+  visit.without_calls { visit.open(app(), address: address) }
+}
+
+test "an address has the page whose pattern says most, with its parts decoded" {
+  assert(at("/notes/3").shows("Note 3") && at("/notes/3").title() == "Note 3")
+  assert(at("/notes/new").text() == "a new one")
+  assert(at("/teams/gr%C3%BCn/tags/a%2Fb").text() == "grün: a/b")
+  assert(at("/files/a/b%20c").text() == "file a/b c")
+}
+
+test "an address without a page, a part that does not fit, and a page that says so are not found" {
+  for address in ["/nowhere", "/notes/tea", "/notes/10", "/notes/3/more"] {
+    let page = at(address)
+    assert(page.is_missing() && page.shows("There is no page at ${address}."))
+    assert(page.title() == "Not found")
+  }
+  assert(!at("/notes/9").is_missing())
+}
+
+test "an app says itself what stands where nothing is found" {
+  let own = app().push(route("*", fn() p { text("Gone fishing") }))
+  visit.without_calls {
+    for address in ["/nowhere", "/notes/10"] {
+      let page = visit.open(own, address: address)
+      assert(page.text() == "Gone fishing" && page.is_missing())
+    }
+  }
+}
+
+test "a link goes to a page of the app, and leaves every other address to the browser" {
+  visit.without_calls {
+    let page = at("/")
+    let third = page.click("Third")
+    assert(third.address() == "/notes/3" && third.shows("Note 3"))
+    assert(page.click("Fourth").shows("Note 4"))
+    assert(page.click("Service").address() == "/sign-in")
+    assert(page.click("Elsewhere").address() == "https://a.example/notes/3")
+    assert(page.click("Leave").address() == "/sign-in")
+
+    let gone = testing.assert_panics { page.click("Service").click("Third") }
+    assert(gone.starts_with("the browser left the app for `/sign-in`"))
+    assert(page.html().contains("<a href=\"/?a=1\" aria-current=\"page\">Itself</a>"))
+    assert(page.html().contains("<a href=\"/sign-in\">Service</a>"))
+    assert(page.click("Count").click("Itself").shows("Home 1"))
+  }
+}
+
+test "going back shows the page as it was, and a link shows it fresh" {
+  visit.without_calls {
+    let there = at("/").click("Count").click("Count").click("Third")
+    assert(there.back().shows("Home 2") && there.back().address() == "/")
+    assert(there.click("All").shows("Home 0"))
+    assert(there.back().forward().shows("Note 3"))
+    let none = testing.assert_panics { at("/").back() }
+    assert(none.starts_with("the history has no page before this one"))
+  }
+}
+
+test "nothing that a page shows runs as code of somebody else" {
+  for address in [
+    "javascript:alert(1)",
+    " JavaScript:alert(1)",
+    "java\nscript:x",
+    "data:text/html,x",
+  ] {
+    let page = visit.without_calls { visit.open([route("/", fn() link("Site", address))]) }
+    assert(page.html() == "<a href=\"about:invalid\">Site</a>")
+  }
+}
+
+test "a pattern that is none is a panic" {
+  for (path, why) in [
+    ("notes", "has to start with `/`"),
+    ("/a/*b/c", "`*b` has to be the last step"),
+    ("/:a/:a", "`:a` needs a name of its own"),
+    ("/:", "`:` needs a name of its own"),
+  ] {
+    assert(testing.assert_panics(fn() { let _ = route(path, fn() ()) }).contains(why))
+  }
+}

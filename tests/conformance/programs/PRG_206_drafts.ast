@@ -1,0 +1,245 @@
+/// Forms for a record: what is typed, why it is refused, and what a service says about it.
+
+import std/date with Date
+import std/http with Http, Request
+import std/remote with Api
+import std/testing
+import std/web/page with
+  Draft, PageRoute, View, ask, button, checkbox, choice, draft, draft_from, each, field, form, li,
+  long_field, route, state, submit, text, ul
+import std/web/page/visit with Visit
+
+pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(title))
+
+pub fn title(text: String) -> Title does Fail[String] {
+  if text.trim().is_empty() { Fail.raise("a note needs a title") }
+  if text.char_count() > 10 {
+    Fail.raise("a title has at most 10 characters")
+  }
+  Title(text)
+}
+
+type Color =
+  | Red
+  | Blue
+  deriving (Eq, Debug, Codec)
+
+impl Display for Color { fn display(self) -> String { self.debug() } }
+
+type NewNote = {
+  title: Title,
+  text: String,
+  stars: i32,
+  due: Option[Date],
+  color: Color,
+  is_public: Bool,
+} deriving (Eq, Debug, Codec)
+
+type Problem = | Full deriving (Eq, Debug, Codec)
+
+impl Display for Problem { fn display(self) -> String { "No more notes fit." } }
+
+effect Notes {
+  fn add(note: NewNote) -> i32 does Fail[Problem]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn note_form() -> Unit does View {
+  let note: Draft[NewNote] = draft()
+  let sent: page.State[Array[i32]] = state([])
+
+  let add = fn() {
+    if let Some(id) = note.send(fn(new) ask(Notes.exchange) { Notes.add(new)? }) {
+      note.clear()
+      sent.update(fn(old) old.push(id))
+    }
+  }
+
+  form(add) {
+    field("Title", note.field("title"))
+    long_field("Text", note.field("text"))
+    field("Stars", note.field("stars"), kind: Number, hint: "One to five.")
+    field("Due", note.field("due"), kind: Date)
+    choice("Color", note.field("color"), [Red, Blue])
+    checkbox("Public", note.field("is_public"))
+    submit("Add")
+    button("Clear") { note.clear() }
+  }
+
+  ul { each(sent.get(), fn(id) id, fn(id) li { text("note ${id}") }) }
+}
+
+fn app() -> Array[PageRoute] { [route("/", note_form)] }
+
+/// A service that takes three notes.
+fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  let mut count = 0
+  let answer = fn(request: Request) {
+    remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, ""))
+  }
+  handle http.answered(answer, body) {
+    Notes.add(_) => {
+      count += 1
+      resume(if count > 3 { Err(Full) } else { Ok(count) })
+    }
+  }
+}
+
+/// A service that refuses the field at `at`, as one that was updated and checks more than the page.
+fn refusing[T, E](at: String, body: fn() -> T does (Http, E)) -> T does E {
+  let refusal = "{\"problem\":\"no\",\"invalid\":{\"at\":[${at}],\"reason\":\"no tea today\"}}"
+  http.answered(
+    fn(_) http.response(400, refusal).with_header("api-version", "1"),
+    body,
+  )
+}
+
+fn filled(page: Visit) -> Visit does Http {
+  page.type_into("Title", "Tea").type_into("Stars", "4").choose("Color", "Blue")
+}
+
+test "a form that is wrong sends nothing, says why beside each field, and goes to the first" {
+  visit.without_calls {
+    let page = visit.open(app())
+
+    // Nothing is wrong before somebody sends it.
+    assert(!page.html().contains("problem"))
+
+    let wrong = page.type_into("Stars", "many").click("Add")
+    assert(
+      wrong
+        .html()
+        .contains("<div class=\"field\"><label><span>Title</span><input type=\"text\" name=\"title\" aria-describedby=\"a1\" aria-invalid=\"true\" value></label><p class=\"problem\" id=\"a1\">a note needs a title</p></div>"),
+    )
+
+    assert(wrong.shows("Stars") && wrong.shows("This is not a number."))
+    assert(wrong.html().contains("aria-describedby=\"a2 a3\" aria-invalid=\"true\" value=\"many\""))
+    assert(wrong.shows("This is needed.") && wrong.focused() == Some("Title"))
+
+    // A reason goes when its field fits, and changes when it is wrong in another way.
+    let long = wrong.type_into("Title", "a very long title")
+    assert(long.shows("a title has at most 10 characters"))
+
+    assert(
+      !long
+        .type_into("Title", "Tea")
+        .html()
+        .contains("name=\"title\" aria-describedby"),
+    )
+
+    assert(long.type_into("Title", "Tea").shows("This is not a number."))
+  }
+}
+
+test "a form that is right is sent as its record, and is empty again" {
+  served {
+    let page = filled(visit.open(app())).type_into("Due", "2027-01-31").click("Public")
+    let (busy, call) = page.click_until_call("Add")
+    let expected = "{\"note\":{\"title\":\"Tea\",\"text\":\"\",\"stars\":4,\"due\":\"2027-01-31\",\"color\":\"Blue\",\"is_public\":true}}"
+    assert(call.and_then(fn(call) String.from_bytes(call.body)) == Some(expected))
+
+    assert(
+      busy
+        .html()
+        .contains("<button class=\"main\" type=\"submit\" aria-disabled=\"true\" aria-busy=\"true\">Add"),
+    )
+
+    let done = page.type_into("Title", "Cake").press("Enter")
+    assert(
+      done.shows("note 1")
+        && done.html()
+          == visit.open(app())
+            .click("Clear")
+            .html()
+            .replace("<ul></ul>", "<ul><li>note 1</li></ul>"),
+    )
+  }
+}
+
+test "a failure of the service stands below the form, and one of a field beside it" {
+  served {
+    let page = visit.open(app())
+    let mut last = page
+    for _ in 0..4 { last = filled(last).click("Add") }
+    assert(
+      last.html().contains("<p class=\"problem\" role=\"alert\">No more notes fit.</p></form>"),
+    )
+    // What was typed is still there.
+    assert(last.html().contains("value=\"Tea\""))
+    assert(!filled(last).click("Clear").shows("No more notes fit."))
+  }
+
+  let refused = refusing("\"note\",\"title\"") { filled(visit.open(app())).click("Add") }
+  assert(refused.html().contains("<p class=\"problem\" id=\"a1\">no tea today</p>"))
+  assert(refused.focused() == Some("Title"))
+
+  let whole = refusing("\"note\"") { filled(visit.open(app())).click("Add") }
+  assert(whole.html().contains("role=\"alert\">The service refused `note`: no tea today."))
+}
+
+test "an empty text is nothing for a field that may be missing" {
+  served {
+    let (_, call) = filled(visit.open(app())).click_until_call("Add")
+    let sent = call.and_then(fn(call) String.from_bytes(call.body)).unwrap_or("")
+    assert(sent.contains("\"due\":null"))
+    let odd = filled(visit.open(app())).type_into("Due", "soon").click("Add")
+    assert(odd.html().contains("name=\"due\" aria-describedby"))
+  }
+}
+
+test "a draft begins with the fields of a value that have the same names" {
+  let note = NewNote {
+    title: title("Tea").expect("a title"),
+    text: "green",
+    stars: 3,
+    due: None,
+    color: Blue,
+    is_public: true,
+  }
+
+  let view = fn() {
+    let changed: Draft[NewNote] = draft_from(note)
+    form(fn() if let Some(new) = changed.read() { assert(new == note) }) {
+      field("Title", changed.field("title"))
+      choice("Color", changed.field("color"), [Red, Blue])
+      checkbox("Public", changed.field("is_public"))
+      submit("Save")
+    }
+  }
+
+  visit.without_calls {
+    let page = visit.open([route("/", view)])
+    assert(page.html().contains("value=\"Tea\"") && page.html().contains("selected>Blue"))
+    assert(!page.click("Save").html().contains("problem"))
+  }
+}
+
+test "a reason that no field shows stands below the form" {
+  let view = fn() {
+    let note: Draft[NewNote] = draft()
+    form(fn() { let _ = note.read() }) {
+      field("Title", note.field("title"))
+      submit("Save")
+    }
+  }
+
+  visit.without_calls {
+    let page = visit.open([route("/", view)]).click("Save")
+    assert(page.html().contains("<p class=\"problem\" role=\"alert\">stars: This is needed.</p>"))
+    assert(page.shows("color: This is needed."))
+  }
+}
+
+test "a field that the record does not have is a panic at the first draw" {
+  let view = fn() {
+    let note: Draft[NewNote] = draft()
+    field("Titel", note.field("titel"))
+  }
+  let message = testing.assert_panics {
+    visit.without_calls { visit.open([route("/", view)]) }
+  }
+  assert(
+    message.starts_with("the record of this draft has no field `titel`: it has `title`, `text`, `stars`"),
+  )
+}
