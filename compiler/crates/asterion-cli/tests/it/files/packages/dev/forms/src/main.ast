@@ -13,6 +13,7 @@ fn tasks() -> Unit does View {
   let tasks = state(["Milk"])
   let name = state("")
   let note = state("")
+
   let add = fn() {
     let task = name.get()
     Async.sleep(Duration.millis(300))
@@ -20,6 +21,7 @@ fn tasks() -> Unit does View {
     name.set("")
     focus("Title")
   }
+
   section {
     h2 { text("Tasks") }
     form(add) {
@@ -36,6 +38,7 @@ fn tasks() -> Unit does View {
 fn task_row(task: String) -> Unit does View {
   let is_editing = state(false)
   let name = state(task)
+
   li {
     if is_editing.get() {
       div {
@@ -52,6 +55,7 @@ fn task_row(task: String) -> Unit does View {
     } else {
       p { text("name: ${name.get()}") }
     }
+
     button("Rename") {
       is_editing.set(true)
       focus("Name of ${task}")
@@ -66,16 +70,22 @@ fn fields() -> Unit does View {
   let is_never = state(false)
   let raw = state("")
   let chosen = state("")
+
   section {
     h2 { text("Fields") }
     choice("Stage", stage, ["a", "b", "c"])
     checkbox("Done", is_done)
     checkbox("Never", is_never.piece(fn(now) now, fn(_, _) false))
+
     button("Reset") {
       stage.set("a")
       is_done.set(false)
     }
-    p { text("stage ${stage.get()}, done ${is_done.get()}, never ${is_never.get()}") }
+
+    p {
+      text("stage ${stage.get()}, done ${is_done.get()}, never ${is_never.get()}")
+    }
+
     element("form") {
       input {
         attribute("aria-label", "Raw")
@@ -84,6 +94,7 @@ fn fields() -> Unit does View {
         on_input(fn(text) raw.set(text))
       }
     }
+
     p { text("raw ${raw.get()}") }
     file_field("Files", several: true, run: fn(files) {
       for file in files {
@@ -91,6 +102,7 @@ fn fields() -> Unit does View {
         chosen.update(fn(old) "${old} ${file.name()}:${file.size()}:${bytes.len()}")
       }
     })
+
     p { text("files${chosen.get()}") }
   }
 }
@@ -100,11 +112,16 @@ fn kept() -> Unit does View {
   let show = query("show", "all")
   let me = stored("me", "nobody")
   let message = state("")
+
   section {
     h2 { text("Kept") }
-    p { text("show ${show.get()}, me ${me.get()}, message [${message.get()}]") }
+    p {
+      text("show ${show.get()}, me ${me.get()}, message [${message.get()}]")
+    }
+
     button("Basket") { show.set("basket") }
     button("I am Ada") { me.set("Ada") }
+
     button("Save") {
       start {
         Async.sleep(Duration.millis(500))
@@ -112,11 +129,13 @@ fn kept() -> Unit does View {
       }
       message.set("saved")
     }
+
     button("Fail") { Fail.raise("this cannot be done") }
     button("Break") {
       let numbers = [1]
       message.set("${numbers[numbers.len() + 1]}")
     }
+
     link("Other", "/other?show=all")
     link("Service", "/index.html")
   }
@@ -127,33 +146,40 @@ fn others() -> Unit does View {
   let is_asking = state(false)
   let answer = state("none")
   let seconds = state(0)
+
   on_appear {
     while true {
       Async.sleep(Duration.millis(200))
       seconds.update(fn(old) old + 1)
     }
   }
+
   section {
     h2 { text("Others") }
     button("Ask") { is_asking.set(true) }
+
     dialog("Really?", is_asking) {
       button("Yes") {
         answer.set("yes")
         is_asking.set(false)
       }
     }
+
     notice("answer ${answer.get()}")
     p { text(if seconds.get() > 2 { "time goes by" } else { "" }) }
+
     button("Give") {
       copy("a text")
       download("a.txt", "abc".to_bytes())
     }
+
     element("svg") {
       attribute("viewBox", "0 0 10 10")
       attribute("width", "40")
       element("linearGradient", id: "light") { () }
       element("circle") { attribute("r", "4") }
     }
+
     ul { for number in 0..200 { li { text("line ${number}") } } }
     link("Far", "/other?show=far")
   }
