@@ -1,0 +1,25 @@
+A certificate that cannot be used is refused with the reason of OpenSSL at the end of the text.
+
+librdkafka 2.16.0 has the same text for a certificate that has expired, one for another host, and one that
+nobody trusts: "certificate verify failed", and that `ssl.ca.location` can be wrong. Its callback for
+certificates would say more, but `rdkafka` cannot set one. This changes only the text.
+
+`with-musl.sh` applies this. It is not needed any more when librdkafka says why. See decision 0077.
+
+--- a/rdkafka_ssl.c
++++ b/rdkafka_ssl.c
+@@ -765,9 +765,11 @@
+                         err = RD_KAFKA_RESP_ERR__TRANSPORT;
+                 }
+ 
+-                rd_kafka_broker_fail(rkb, LOG_ERR, err,
+-                                     "SSL handshake failed: %s%s", errstr,
+-                                     extra);
++                r = SSL_get_verify_result(rktrans->rktrans_ssl);
++                rd_kafka_broker_fail(
++                    rkb, LOG_ERR, err, "SSL handshake failed: %s%s%s%s",
++                    errstr, extra, r == X509_V_OK ? "" : ": ",
++                    r == X509_V_OK ? "" : X509_verify_cert_error_string(r));
+                 return -1;
+         }
+ 

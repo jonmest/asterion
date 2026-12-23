@@ -28,7 +28,8 @@ SQLite, `ring`, and ML-KEM are C as well, but need nothing besides the C compile
 headers of musl that they need are in `musl/`.
 
 `with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
-makes a compiler that finds them, and makes our one change to `librdkafka` (`patches/`). It needs
+makes a compiler that finds them, and makes our changes to `librdkafka` (`patches/`), each in a file
+with the name of the one that it changes. It needs
 `clang`, `curl`, `ar`, `tar`, `xz`, `perl`, `make`, and `patch`.
 `just runtime-kafka linux-arm64` builds it for the other machine.
 

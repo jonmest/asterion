@@ -130,6 +130,12 @@ check-kafka: runtime-kafka
     cd runtime && ./with-musl.sh {{arch()}} cargo test --package asterion-runtime-kafka --locked --target {{musl}} --target-dir target/kafka --quiet
     cargo nextest run --package asterion-cli --locked kafka
 
+# What `check-kafka` leaves out: the client of Kafka and programs that use it, with real servers, Apache
+# Kafka and Redpanda. Needs Docker, and loads the images once, 850 MB. It starts containers whose names
+# begin with `asterion-kafka-check-`, on ports that are free, and removes them at the end.
+check-kafka-servers: runtime-kafka
+    ./runtime/crates/asterion-runtime-kafka/with-servers.sh {{arch()}}
+
 # What `test` leaves out: the client of Postgres and programs that use it, with real servers. Needs Docker, and
 # loads the images once. It starts containers whose names begin with `asterion-pg-check-`, on ports
 # that are free, and removes them at the end.

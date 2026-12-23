@@ -24,6 +24,11 @@ impl<T> Open<T> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Everything that is open.
+    pub(crate) fn list(&self) -> Vec<Arc<T>> {
+        self.all().values().map(Arc::clone).collect()
+    }
+
     /// Keeps something, and gives back a new record of the program with its number.
     pub(crate) fn keep(&self, thing: Arc<T>) -> u64 {
         let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;

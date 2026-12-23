@@ -7,8 +7,11 @@
 //! them from there without waiting, and hears from the threads of `librdkafka` when a queue has
 //! some again.
 
+mod counted;
 mod lines;
 mod membership;
+mod moves;
+mod news;
 mod notes;
 mod queue;
 mod shared;
@@ -18,4 +21,5 @@ mod watcher;
 
 pub(crate) use lines::Partition;
 pub(crate) use membership::Member;
+pub(crate) use moves::HAND_OVER;
 pub(crate) use notes::Done;

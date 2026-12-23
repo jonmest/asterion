@@ -190,6 +190,10 @@ pub effect Messages {
   /// Says that a message is done. It does not wait.
   fn done(member: Member, place: Place) -> Unit
 
+  /// Ends the work on a message that is not done. It comes again after `wait`, before every other one
+  /// of its partition. It does not wait.
+  fn again(member: Member, received: Received, wait: Duration) -> Unit
+
   /// Ends the membership, and waits until Kafka knows which messages are done.
   fn leave(member: Member) -> Unit
 }
@@ -220,14 +224,19 @@ pub fn consume[E](
     for _ in 0..group.at_once.max(1) {
       async.start(scope, fn() {
         while let Some(received) = Messages.next(member)? {
-          let place = received.place
-          each(received)
-          Messages.done(member, place)
+          // The client ends this limit when the partition goes to another member (PRG-131).
+          match async.timeout(no_limit(), fn() each(received)) {
+            Some(_) => Messages.done(member, received.place)
+            None => Messages.again(member, received, Duration.millis(0))
+          }
         }
       })
     }
   })?
 }
+
+/// A length of time that no function needs for a message.
+fn no_limit() -> Duration { Duration.days(10000) }
 
 /// How a program says who it is.
 pub type Login =
@@ -276,6 +285,13 @@ pub effect Kafka {
   /// Like `Messages.done`.
   fn done(member: Member, place: Place) -> Unit
 
+  /// Like `Messages.again`.
+  fn again(member: Member, received: Received, wait: Duration) -> Unit
+
+  /// What is wrong with the connections and the members of the program now, in words. Empty: all is
+  /// well.
+  fn problems(client: local Client) -> Array[String]
+
   /// Like `Messages.leave`.
   fn leave(member: Member) -> Unit
 
@@ -303,16 +319,22 @@ pub fn connect_with[T, E](
     Messages.join(group) => resume(Kafka.join(client, group))
     Messages.next(member) => resume(Kafka.next(member))
     Messages.done(member, place) => resume(Kafka.done(member, place))
+    Messages.again(member, received, wait) => resume(Kafka.again(member, received, wait))
     Messages.leave(member) => resume(Kafka.leave(member))
   }
 }
 
-/// A message in the memory of `in_memory`, and the groups that are done with it.
-type Stored = { message: Message, place: Place, done: Array[String] }
+/// A message in the memory of `in_memory`, the groups that are done with it, and how often it had to
+/// come again.
+type Stored = { message: Message, place: Place, done: Array[String], tries: i32 }
+
+/// How many bytes a message can have if a topic does not say otherwise.
+fn largest() -> usize { 1048588 }
 
 /// Runs `body` with topics that are only in memory, for tests, and gives its result and all
-/// messages: those of `given`, and then those that `body` sent. Each topic has one partition.
-/// `consume` ends when its group is done with every message.
+/// messages: those of `given`, and then those that `body` sent. Each topic has one partition, and takes
+/// messages of up to 1 MB, as topics do that do not say otherwise. `consume` ends when its group is done
+/// with every message.
 pub fn in_memory[T, E](
   given: Array[Message],
   body: fn() -> T does (Messages, E),
@@ -323,17 +345,29 @@ pub fn in_memory[T, E](
   // The members that handle a message, with their groups and the topics of the messages.
   let mut busy: Array[(i64, String, String)] = []
   handle body() {
-    Messages.send(messages) => {
-      let before = log.len()
-      log = add_all(log, messages)
-      resume(Ok(log.skip(before).map(fn(one) one.place)))
+    Messages.send(messages) => match messages.find(fn(message) size(message) > largest()) {
+      Some(message) => resume(Err(too_large(message)))
+      None => {
+        let before = log.len()
+        log = add_all(log, messages)
+        resume(Ok(log.skip(before).map(fn(one) one.place)))
+      }
     }
 
     Messages.join(group) => {
-      let is_known = members.any(fn(member) member.name == group.name)
-      if group.start == Newest && !is_known {
-        log = log.map(fn(one) { one with done: one.done.push(group.name) })
+      // The topics that the group reads already keep their places.
+      let known = members.filter(fn(member) member.name == group.name).flat_map(fn(one) one.topics)
+      if group.start == Newest {
+        log = log.map(fn(one) {
+          let topic = one.place.topic
+          if group.topics.contains(topic) && !known.contains(topic) {
+            { one with done: one.done.push(group.name) }
+          } else {
+            one
+          }
+        })
       }
+
       members = members.push(group)
       resume(Ok(Member { number: members.len().to_i64() - 1 }))
     }
@@ -368,12 +402,45 @@ pub fn in_memory[T, E](
       resume(())
     }
 
+    Messages.again(member, received, _) => {
+      let place = received.place
+      let name = group_of(members, member).name
+      busy = busy.filter(fn(one) one != (member.number, name, place.topic))
+
+      log = log.map(fn(one) if one.place == place {
+        { one with tries: one.tries + 1 }
+      } else {
+        one
+      })
+
+      if log.any(fn(one) one.tries > 1000) {
+        panic("the message ${place} came again a thousand times, and no function was done with it")
+      }
+
+      resume(())
+    }
+
     Messages.leave(member) => {
       busy = busy.filter(fn(one) one.0 != member.number)
       resume(())
     }
 
     return value => (value, log.map(fn(one) one.message))
+  }
+}
+
+/// How many bytes the key and the value of a message have.
+fn size(message: local Message) -> usize {
+  message.key.map(fn(key) key.len()).unwrap_or(0)
+    + message.value.map(fn(value) value.len()).unwrap_or(0)
+}
+
+/// What the servers say to a message that is too large.
+fn too_large(message: local Message) -> KafkaError {
+  let text = "a message of ${size(message)} bytes is too large for the topic `${message.topic}`"
+  Rejected {
+    code: "MSG_SIZE_TOO_LARGE",
+    message: "${text}: its setting `max.message.bytes` is smaller",
   }
 }
 
@@ -391,7 +458,8 @@ fn add_all(log: Array[Stored], messages: Array[Message]) -> Array[Stored] {
   for message in messages {
     let topic = message.topic
     let offset = all.filter(fn(one) one.place.topic == topic).len().to_i64()
-    all = all.push(Stored { message, place: Place { topic, partition: 0, offset }, done: [] })
+    let place = Place { topic, partition: 0, offset }
+    all = all.push(Stored { message, place, done: [], tries: 0 })
   }
   all
 }

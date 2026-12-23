@@ -1,22 +1,17 @@
 //! Programs that use Kafka (PRG-31), on the native target. A server of the tests speaks the
 //! protocol, so they need no Kafka. Those that run a program need the start program with the client
 //! of Kafka next to `asterion`, which `just runtime-kafka` builds. Without it they pass and do
-//! nothing, and the last lines of `just test` say so. One more test runs only when `ASTERION_TEST_KAFKA` holds the
-//! servers of a real one, such as `plaintext://127.0.0.1:9092`, with a topic `asterion-test` that
-//! has several partitions. `KAFKA_USER` and `KAFKA_PASSWORD` are for a login with SCRAM-SHA-256.
+//! nothing, and the last lines of `just test` say so.
 
-use std::collections::BTreeMap;
-use std::env;
 use std::fs;
-use std::io::{BufRead, BufReader, Lines};
 use std::path::{Path, PathBuf};
-use std::process::{self, Child, ChildStdout, Command, Output, Stdio};
+use std::process::{Command, Output};
 
 use super::server::{Fault, Server};
 use crate::files::folder;
 
 /// Whether the start program with the client of Kafka is there. `just test` prints the answer.
-fn has_client() -> bool {
+pub(super) fn has_client() -> bool {
     let compiler = Path::new(env!("CARGO_BIN_EXE_asterion"));
     let is_there = compiler.with_file_name("asterion-start-kafka").is_file();
     let line = if is_there {
@@ -50,7 +45,7 @@ fn scripted() -> String {
         .to_owned()
 }
 
-fn text(bytes: &[u8]) -> String {
+pub(super) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
@@ -176,26 +171,34 @@ fn a_group_whose_place_was_deleted_goes_on_with_the_first_message_that_is_kept()
     });
 }
 
-// [PRG-31]
+// [PRG-31] [PRG-133]
 #[test]
-fn servers_that_cannot_be_reached_are_a_failure_at_once() {
+fn servers_that_cannot_be_reached_are_a_failure_when_the_time_is_up() {
     if !has_client() {
         return;
     }
+    let program = built("kafka_connecting", include_str!("connecting/main.ast"));
     let run = |servers: &str| {
-        let output = asterion(&["run", "--target", "native", &scripted()], servers);
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", servers)
+            .output()
+            .unwrap();
         assert!(!output.status.success());
         text(&output.stderr)
     };
     let refused = run("plaintext://127.0.0.1:1");
-    assert!(refused.contains("no connection to Kafka: "), "{refused}");
-    assert!(refused.contains("refused"), "{refused}");
+    let why = "127.0.0.1:1: connection refused, because nothing listens there";
+    let expected = format!(
+        "kafka: no server answers yet ({why}); they are tried for 1 second more\n\
+         error: no connection to Kafka: {why}\n"
+    );
+    assert_eq!(refused, expected);
     let wrong = run("https://127.0.0.1:1");
     assert!(wrong.contains("the servers cannot be read"), "{wrong}");
 }
 
 /// The executable of a program in a folder of its own.
-fn built(name: &str, source: &str) -> PathBuf {
+pub(super) fn built(name: &str, source: &str) -> PathBuf {
     let folder = folder::empty(name);
     folder::write(&folder.join("src/main.ast"), source);
     let folder_name = folder.to_str().unwrap();
@@ -271,80 +274,4 @@ fn a_program_that_connects_cannot_become_javascript() {
         assert!(!output.status.success());
         assert!(text(&output.stderr).contains(expected), "{output:?}");
     }
-}
-
-/// A program that reads, and the lines that it prints.
-struct Reader {
-    process: Child,
-    lines: Lines<BufReader<ChildStdout>>,
-}
-
-impl Reader {
-    fn start(program: &Path, servers: &str, run: &str) -> Reader {
-        let mut process = Command::new(program)
-            .args(["read", run])
-            .env("KAFKA_SERVERS", servers)
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let output = BufReader::new(process.stdout.take().unwrap());
-        let mut reader = Reader {
-            process,
-            lines: output.lines(),
-        };
-        assert_eq!(reader.next(), "reading");
-        reader
-    }
-
-    /// Waits for the next line.
-    fn next(&mut self) -> String {
-        self.lines.next().unwrap().unwrap()
-    }
-
-    /// Asks the program to end, as Ctrl-C does, and gives the lines that it printed until then.
-    fn stop(mut self) -> Vec<String> {
-        let id = self.process.id().to_string();
-        let asked = Command::new("kill").args(["-TERM", &id]).status().unwrap();
-        assert!(asked.success());
-        self.process.wait().unwrap();
-        self.lines.map(Result::unwrap).collect()
-    }
-}
-
-/// Checks that the orders of each customer came in order.
-fn check_order(lines: &[String]) {
-    let mut last: BTreeMap<&str, i32> = BTreeMap::new();
-    for line in lines {
-        let (customer, number) = line.split_once(' ').unwrap();
-        let number: i32 = number.parse().unwrap();
-        assert!(last.insert(customer, number) < Some(number), "{line}");
-    }
-}
-
-// [PRG-31]
-#[test]
-fn members_share_the_messages_of_a_real_server_if_there_is_one() {
-    let Some(servers) = env::var_os("ASTERION_TEST_KAFKA").filter(|_| has_client()) else {
-        return;
-    };
-    let servers = servers.into_string().unwrap();
-    let run = process::id().to_string();
-    let program = built("kafka_real", include_str!("real/main.ast"));
-    let mut first = Reader::start(&program, &servers, &run);
-    let written = Command::new(&program)
-        .args(["write", &run])
-        .env("KAFKA_SERVERS", &servers)
-        .status();
-    assert!(written.unwrap().success());
-    // The first member handles some orders, then the second one takes over the rest.
-    let mut came: Vec<String> = (0..20).map(|_| first.next()).collect();
-    let mut second = Reader::start(&program, &servers, &run);
-    came.extend(first.stop());
-    while came.len() < 200 {
-        came.push(second.next());
-    }
-    // Both ended in order, so nothing came twice and nothing is missing.
-    came.extend(second.stop());
-    check_order(&came);
-    assert_eq!(came.len(), 200);
 }

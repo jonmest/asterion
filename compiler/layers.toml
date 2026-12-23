@@ -125,13 +125,15 @@ internal = [
 ]
 external = ["bytes", "h2", "http", "tokio"]
 
-# The client of Kafka on librdkafka, and the members of its groups (decision 0036).
+# The client of Kafka on librdkafka, and the members of its groups, which cut off tasks whose messages
+# go to others (decisions 0036 and 0077).
 [crates.asterion-runtime-kafka]
 internal = [
     "asterion-abi",
     "asterion-runtime-io",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
+    "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
 external = ["rdkafka", "tokio"]

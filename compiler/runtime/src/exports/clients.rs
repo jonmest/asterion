@@ -14,6 +14,6 @@ pub(crate) use grpc::{
     ast_grpc_stop_server, ast_grpc_trail,
 };
 pub(crate) use kafka::{
-    ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave, ast_kafka_next,
-    ast_kafka_open, ast_kafka_send,
+    ast_kafka_again, ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave,
+    ast_kafka_next, ast_kafka_open, ast_kafka_problems, ast_kafka_send, finish as finish_kafka,
 };

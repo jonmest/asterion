@@ -747,6 +747,10 @@ fn main() {
 
 A message is done only when the function returned for it. If the program ends before that, the message comes again. So nothing is lost, but a message can come twice, and the function has to be safe to repeat. A failure that the function lets go on ends `consume`, so `bill` sends what it cannot read to a topic of its own.
 
+When another member takes a partition over, or the system asks the program to stop, the functions that run have 10 seconds to end. Then they are cut off, and their messages come again. So a function that takes longer is repeated at each deploy: split its work, or note how far it is.
+
+The program writes lines that begin with `kafka: ` to the standard error when something happens that a person should see: a server is away, the group is new or has other members, messages were deleted before anybody read them, or a function does not end. A line that says that a group is new, when it is not, means that its name is wrong.
+
 A topic often has more kinds of messages than a program wants. End the type of the messages with `| Other as _`: it takes every kind that the type does not have, so that only broken messages are failures ([Other names](1-language.md#json)).
 
 The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. Programs with Kafka need `just runtime-kafka` once. `kafka.in_memory` is for tests. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.

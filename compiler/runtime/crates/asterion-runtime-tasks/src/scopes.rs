@@ -11,7 +11,7 @@ mod task;
 pub(crate) use super::waking::{suspended, take_turns, wait_for, wait_for_alone};
 pub(crate) use super::waking::{waits, waits_cell, wake};
 pub(crate) use cancel::{cancel_task, stop_task, time_up};
-pub use limits::time_left;
+pub use limits::{Limit, end_limit, limit_of, time_left};
 pub(crate) use panicked::{is_alive, left_by_panic};
 pub(crate) use scope::{Opening, Scope, Timeout, open, open_on_fiber, set_waiting_timers};
 pub(crate) use task::{

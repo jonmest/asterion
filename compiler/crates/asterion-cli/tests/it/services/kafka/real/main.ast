@@ -39,6 +39,18 @@ fn read(topic: String, run: String) -> Unit does Messages, Console, Async, Fail[
   })?
 }
 
+/// Prints each order of the run and works on it for ever.
+fn hold(topic: String, run: String) -> Unit does Messages, Console, Async, Fail[KafkaError] {
+  Console.print_line("reading")
+  kafka.consume(kafka.group("asterion-test-${run}", [topic]), fn(received) {
+    let order: Order = received.decode()?
+    if order.run == run {
+      Console.print_line("${order.customer} ${order.number}")
+      Async.sleep(Duration.hours(1))
+    }
+  })?
+}
+
 fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
   let topic = "asterion-test"
   let options = { kafka.options(Env.var("KAFKA_SERVERS")?) with login: login() }
@@ -46,6 +58,7 @@ fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaErr
   match Env.args() {
     ["write", run] => write(topic, run)?
     ["read", run] => read(topic, run)?
-    _ => Console.print_line("write or read, and the name of a run")
+    ["hold", run] => hold(topic, run)?
+    _ => Console.print_line("write, read, or hold, and the name of a run")
   }
 }

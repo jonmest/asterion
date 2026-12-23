@@ -4,13 +4,15 @@
 //! A client in another language can send such names, and one message must not end a program.
 
 use std::ffi::{CStr, c_char, c_void};
+use std::time::Duration;
 use std::{ptr, slice};
 
 use rdkafka::bindings::{
     rd_kafka_commit_queue, rd_kafka_header_get_all, rd_kafka_headers_t, rd_kafka_mem_free,
-    rd_kafka_memberid, rd_kafka_message_headers, rd_kafka_queue_destroy,
-    rd_kafka_queue_get_consumer, rd_kafka_resp_err_t,
+    rd_kafka_memberid, rd_kafka_message_headers, rd_kafka_offsets_for_times,
+    rd_kafka_queue_destroy, rd_kafka_queue_get_consumer, rd_kafka_resp_err_t,
 };
+use rdkafka::client::{Client, ClientContext};
 use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext};
 use rdkafka::message::BorrowedMessage;
 use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
@@ -93,7 +95,7 @@ pub(crate) fn done(list: &TopicPartitionList) -> Vec<Done> {
     let named = elements.iter().map(|element| Done {
         partition: Partition {
             // SAFETY: the topic is a text that ends with a zero, and the list keeps it.
-            topic: unsafe { text(element.topic) },
+            topic: unsafe { text(element.topic) }.into(),
             number: element.partition,
         },
         next: element.offset,
@@ -108,6 +110,25 @@ pub(crate) fn list(partitions: &[Partition]) -> TopicPartitionList {
         list.add_partition(topic, *number);
     }
     list
+}
+
+/// Whether the servers answered for every partition in a list.
+pub(crate) fn is_whole(list: &TopicPartitionList) -> bool {
+    list.elements().iter().all(|one| one.error().is_ok())
+}
+
+/// Has the servers put a place where `asked` has a time, if they answer for every partition. `rdkafka`
+/// has this only for a consumer, which stops before a transaction that is still open.
+pub(crate) fn places<C: ClientContext>(
+    client: &Client<C>,
+    asked: TopicPartitionList,
+    limit: Duration,
+) -> Option<TopicPartitionList> {
+    let limit = i32::try_from(limit.as_millis()).unwrap_or(i32::MAX);
+    // SAFETY: the client and the list are there during the call, which waits for the answers.
+    let error = unsafe { rd_kafka_offsets_for_times(client.native_ptr(), asked.ptr(), limit) };
+    let is_answered = error == rd_kafka_resp_err_t::RD_KAFKA_RESP_ERR_NO_ERROR;
+    (is_answered && is_whole(&asked)).then_some(asked)
 }
 
 /// Tells the servers what is done. The answer comes to `ConsumerContext::commit_callback`, which

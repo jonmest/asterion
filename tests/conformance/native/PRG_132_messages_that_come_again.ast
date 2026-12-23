@@ -1,0 +1,69 @@
+import std/async
+import std/clock with Duration
+import std/kafka with KafkaError, Message, Messages, Received
+import std/testing with assert_panics
+
+/// The next message of a member, which has to be there.
+fn next(member: kafka.Member) -> Received does Messages, Fail[KafkaError] {
+  Messages.next(member)?.expect("a message")
+}
+
+fn values(messages: Array[Message]) -> Array[String] {
+  messages.map(fn(one) String.from_bytes(one.value.unwrap_or([])).unwrap_or(""))
+}
+
+test "a message that comes again is before every other one of its topic" {
+  let (seen, _) = kafka.in_memory([kafka.text("orders", "tea"), kafka.text("orders", "milk")]) {
+    let member = Messages.join(kafka.group("billing", ["orders"]))?
+    let first = next(member)?
+    // Nothing else of the topic comes while somebody works on it.
+    assert(Messages.next(member)? == None)
+    Messages.again(member, first, Duration.seconds(1))
+    let again = next(member)?
+    assert(again == first)
+    Messages.done(member, again.place)
+    next(member)?.decode_text()?
+  }?
+
+  assert(seen == "milk")
+}
+
+test "a group that begins with the newest messages of a topic leaves out those of this topic only" {
+  let given = [kafka.text("orders", "old"), kafka.text("bills", "old")]
+  let (seen, _) = kafka.in_memory(given) {
+    let first = Messages.join({ kafka.group("billing", ["orders"]) with start: Newest })?
+    // A second program of the group reads one more topic, and that one is new to the group.
+    let second = Messages.join({ kafka.group("billing", ["orders", "bills"]) with start: Newest })?
+    let _ = kafka.send_all([kafka.text("orders", "new"), kafka.text("bills", "newer")])?
+    let both = [next(first)?, next(second)?].map(fn(one) one.place)
+    both.map(fn(place) "${place}")
+  }?
+  assert(seen == ["orders/0/1", "bills/0/1"])
+}
+
+test "a message that no topic takes is refused, and none is kept" {
+  let (sent, kept) = kafka.in_memory([]) {
+    kafka.send_all([
+      kafka.text("orders", "tea"),
+      kafka.text("orders", "x".repeat(2000000)),
+    ])
+  }
+  let text = "a message of 2000000 bytes is too large for the topic `orders`: its setting `max.message.bytes` is smaller (MSG_SIZE_TOO_LARGE)"
+  assert(sent.map_err(fn(error) "${error}").map(fn(places) places.len()) == Err(text))
+  assert(values(kept) == [])
+}
+
+test "a function that never ends is a panic in a test, and no test that never ends" {
+  let text = assert_panics {
+    async.simulate(fn() {
+      kafka.in_memory([kafka.text("orders", "tea")]) {
+        kafka.consume(
+          kafka.group("billing", ["orders"]),
+          fn(_) async.Async.sleep(Duration.days(20000)),
+        )
+      }
+    })
+  }
+
+  assert(text.contains("the message orders/0/0 came again a thousand times"))
+}

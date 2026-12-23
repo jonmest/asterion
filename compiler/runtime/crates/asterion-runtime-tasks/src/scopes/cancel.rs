@@ -29,11 +29,17 @@ pub(crate) fn time_up(world: &mut World, scope: Id) {
     cancel_scope(world, &found);
 }
 
-/// Cancels every task of a scope.
-pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
-    if !scope.begin_cancel() {
+/// Ends the time of `async.timeout` before it is up.
+pub(super) fn end_time(world: &mut World, scope: Id) {
+    let Some(found) = registry::scope(scope) else {
         return;
-    }
+    };
+    stop_timer(world, &found);
+    time_up(world, scope);
+}
+
+/// Takes the timer of an `async.timeout` away, if it was set.
+fn stop_timer(world: &mut World, scope: &Scope) {
     let timer = match &mut scope.details().timeout {
         Timeout::Running(key) => key.take(),
         Timeout::None | Timeout::Waiting(_) | Timeout::Up => None,
@@ -41,6 +47,14 @@ pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
     if let Some(key) = timer {
         scheduler::remove_timer(world, scope.origin.scheduler, key);
     }
+}
+
+/// Cancels every task of a scope.
+pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
+    if !scope.begin_cancel() {
+        return;
+    }
+    stop_timer(world, scope);
     for task in scope.tasks() {
         cancel_task(world, task);
     }

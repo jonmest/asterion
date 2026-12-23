@@ -11,7 +11,6 @@ use super::lines::Partition;
 use super::shared::Shared;
 use super::watcher::{Consumer, Watcher};
 use crate::messages::Received;
-use crate::problems::Problem;
 
 /// The messages of a partition that wait.
 pub(super) struct Queue {
@@ -37,7 +36,7 @@ impl Queue {
         messages.set_nonempty_callback(move || {
             flag.store(true, Ordering::Release);
             if let Some(shared) = shared.upgrade() {
-                shared.came.notify_waiters();
+                shared.came.notify_one();
             }
         });
         Some(Queue {
@@ -48,7 +47,13 @@ impl Queue {
         })
     }
 
-    /// The next message, without waiting. `shared` hears of one that cannot be read.
+    /// Whether there can be messages.
+    pub(super) fn has_some(&self) -> bool {
+        self.can_have_some.load(Ordering::Acquire) && !self.is_broken.load(Ordering::Acquire)
+    }
+
+    /// The next message, without waiting. `shared` hears of one that cannot be read. Only one task at a
+    /// time looks for one.
     pub(super) fn next(&self, shared: &Shared) -> Option<Received> {
         // Cleared first: a message that comes from now on sets it again.
         while !self.is_broken.load(Ordering::Acquire)
@@ -61,13 +66,16 @@ impl Queue {
                     Some(message) => return Some(message),
                     None => Some(RDKafkaErrorCode::BadMessage),
                 },
-                // `Watcher::error` heard of the error just now.
-                Err(error) => error.rdkafka_error_code().filter(|code| is_damage(*code)),
+                Err(error) => {
+                    // `Watcher::error` heard the reason just now.
+                    shared.fail_if_lasting(&self.partition.topic, &error);
+                    error.rdkafka_error_code().filter(|code| is_damage(*code))
+                }
             };
             if let Some(code) = damage {
                 self.is_broken.store(true, Ordering::Release);
                 let reason = shared.take_reason();
-                shared.fail(Problem::of_damage(&self.partition, code, &reason));
+                shared.fail_for_damage(&self.partition, code, &reason);
             }
         }
         None

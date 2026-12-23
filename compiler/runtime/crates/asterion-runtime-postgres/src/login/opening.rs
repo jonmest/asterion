@@ -1,12 +1,12 @@
 //! Opens a connection to the first server of an address that will do.
 
-use std::env;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_database::Problem;
+use asterion_runtime_io::machine::name;
 use bytes::BytesMut;
 use postgres_protocol::message::frontend;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -225,7 +225,7 @@ impl Opening<'_> {
     /// Says who wants which database.
     fn greet(&self, connection: &mut Connection) -> Result<(), Unopened> {
         let target = self.target;
-        let application = target.application.clone().unwrap_or_else(own_name);
+        let application = target.application.clone().unwrap_or_else(name::of_program);
         let mut given = vec![
             ("user", target.user.as_str()),
             ("database", target.name.as_str()),
@@ -403,14 +403,6 @@ fn other_than(wanted: Wanted) -> &'static str {
         Wanted::Primary => "a standby",
         Wanted::Standby | Wanted::PreferStandby => "not a standby",
     }
-}
-
-/// The name of this program, which the server shows beside its connections.
-fn own_name() -> String {
-    let path = env::current_exe().ok();
-    let name = path.as_ref().and_then(|path| path.file_name());
-    name.map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
 
 /// The problem of a connection that could not be encrypted. A certificate that is not taken is the

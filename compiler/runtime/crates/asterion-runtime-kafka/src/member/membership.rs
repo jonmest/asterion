@@ -1,17 +1,20 @@
 //! What the program has of a member: joining, the next message, what is done, and leaving.
 
+use std::collections::BTreeSet;
 use std::pin::pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::reactor;
 use asterion_runtime_values::text;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 use tokio::time;
 
 use super::notes::Done;
-use super::shared::{Shared, lock};
-use crate::client::Client;
+use super::shared::{Phase, Shared, Taken, lock};
+use crate::blocking;
+use crate::client::{Client, topics};
 use crate::messages::{Place, Received};
 use crate::problems::Problem;
 use crate::settings::Group;
@@ -23,7 +26,10 @@ const LEAVE: Duration = Duration::from_secs(15);
 pub(crate) struct Member {
     shared: Arc<Shared>,
     /// Hears when the thread of the member has ended.
-    left: Mutex<Option<oneshot::Receiver<()>>>,
+    left: watch::Receiver<bool>,
+    /// When nobody waits for that any longer. A program that stops can ask for the end of a membership
+    /// before `consume` does.
+    until: OnceLock<Instant>,
 }
 
 /// A message on its way to the program. If it does not get there, because its task was cancelled,
@@ -62,20 +68,36 @@ impl Drop for Given {
 impl Member {
     /// Joins a group. The first messages come when the group has shared out its partitions.
     pub(crate) async fn join(client: &Client, group: Group) -> Result<Member, Problem> {
-        let shared = Arc::new(Shared::new(&group));
+        let asker = client.sender().await;
+        let limit = client.settings.limit;
+        // A topic can be named twice.
+        let names: BTreeSet<String> = group.topics.iter().cloned().collect();
+        let partitions = blocking::run({
+            let asker = Arc::clone(&asker);
+            move || {
+                let mut all = Vec::new();
+                for topic in &names {
+                    all.extend(topics::partitions(&asker, topic, limit)?);
+                }
+                Ok(all)
+            }
+        });
+        let partitions = partitions.await?;
+        let shared = Arc::new(Shared::new(group, client, asker));
         let (joined, has_joined) = oneshot::channel();
-        let (left, has_left) = oneshot::channel();
+        let (left, has_left) = watch::channel(false);
         // It ends the membership if this function is not waited for any longer.
         let member = Member {
             shared: Arc::clone(&shared),
-            left: Mutex::new(Some(has_left)),
+            left: has_left,
+            until: OnceLock::new(),
         };
         let settings = client.settings.clone();
         let thread = thread::Builder::new().name("kafka-member".to_owned());
         let started = thread.spawn(move || {
-            shared.live(&settings, &group, joined);
+            shared.live(&settings, &partitions, joined);
             // Nobody waits if the program ended.
-            left.send(()).ok();
+            left.send(true).ok();
         });
         let refused =
             |reason: String| Problem::refused(format!("no thread for a member: {reason}"));
@@ -85,50 +107,95 @@ impl Member {
         Ok(member)
     }
 
-    /// Waits for a message of a partition of which none is being handled.
-    pub(crate) async fn next(&self) -> Result<Given, Problem> {
+    /// Waits for a message of a partition of which none is in work, for a task, or 0 outside of every
+    /// task.
+    pub(crate) async fn next(&self, task: u64) -> Result<Given, Problem> {
         loop {
             let mut came = pin!(self.shared.came.notified());
             came.as_mut().enable();
-            // First, so that the messages of other partitions cannot hide it.
-            let problem = lock(&self.shared.problem).clone();
-            if let Some(problem) = problem {
-                return Err(problem);
+            match self.shared.take(task)? {
+                Taken::Message(message) => {
+                    return Ok(Given {
+                        shared: Arc::clone(&self.shared),
+                        message: Some(message),
+                    });
+                }
+                Taken::Nothing(None) => came.await,
+                Taken::Nothing(Some(then)) => {
+                    // The first poll can be on a thread that knows no timers.
+                    let waited = {
+                        let _timers = reactor::tokio().enter();
+                        time::timeout_at(then.into(), came)
+                    };
+                    drop(waited.await);
+                }
             }
-            if let Some(message) = self.shared.take() {
-                return Ok(Given {
-                    shared: Arc::clone(&self.shared),
-                    message: Some(message),
-                });
-            }
-            came.await;
         }
     }
 
-    /// Notes that a message is done.
-    pub(crate) fn done(&self, place: &Place) {
+    /// Notes that a message is done. `task` is the one that says so, or 0.
+    pub(crate) fn done(&self, place: &Place, task: u64) {
+        let partition = place.partition();
+        self.shared.end_work(&partition, task, |state| {
+            // Noted under the lock, so that a partition cannot go between the end and the note.
+            if state.lines.end(&partition, place.offset) {
+                let done = Done {
+                    partition: partition.clone(),
+                    next: place.offset + 1,
+                };
+                state.notes.add(done, Instant::now());
+            }
+        });
+    }
+
+    /// Ends the work of `task` on a message that is not done. It comes again after `wait`, and before
+    /// every other one of its partition. If the partition goes to another member, or the program stops,
+    /// it comes again there, or after the next start.
+    pub(crate) fn again(&self, message: Received, wait: Duration, task: u64) {
+        let now = Instant::now();
+        let from = now.checked_add(wait).unwrap_or(now);
+        let (partition, offset) = (message.place.partition(), message.place.offset);
+        self.shared.end_work(&partition, task, |state| {
+            state.lines.again(&partition, offset, message, from);
+        });
+    }
+
+    /// What is wrong with the member now, in words.
+    pub(crate) fn problems(&self) -> Vec<String> {
+        self.shared.problems()
+    }
+
+    /// Begins no message any more. The program stops.
+    pub(crate) fn finish(&self) {
         let mut state = lock(&self.shared.state);
-        let is_ours = state.lines.end(&place.partition(), place.offset);
-        // Noted under the lock, so that a partition cannot go between the end and the note.
-        if is_ours {
-            let done = Done {
-                partition: place.partition(),
-                next: place.offset + 1,
-            };
-            state.notes.add(done, Instant::now());
+        state.phase = state.phase.max(Phase::Finishes);
+    }
+
+    /// How many messages are in work.
+    pub(crate) fn count_in_work(&self) -> usize {
+        lock(&self.shared.state).lines.in_work().count()
+    }
+
+    /// Waits until no message is in work, after `finish`, and then ends the membership.
+    pub(crate) async fn finished(&self) {
+        loop {
+            let mut came = pin!(self.shared.came.notified());
+            came.as_mut().enable();
+            if self.count_in_work() == 0 {
+                break;
+            }
+            came.await;
         }
-        drop(state);
-        self.shared.came.notify_waiters();
+        self.leave().await;
     }
 
     /// Ends the membership: tells the servers what is done, and gives the partitions to the other
     /// members at once.
     pub(crate) async fn leave(&self) {
         self.shared.end();
-        let left = lock(&self.left).take();
-        if let Some(left) = left {
-            drop(time::timeout(LEAVE, left).await);
-        }
+        let until = *self.until.get_or_init(|| Instant::now() + LEAVE);
+        let mut left = self.left.clone();
+        drop(time::timeout_at(until.into(), left.wait_for(|left| *left)).await);
     }
 }
 
