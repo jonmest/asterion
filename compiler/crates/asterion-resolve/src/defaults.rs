@@ -46,6 +46,8 @@ pub enum DefaultValue {
     },
     /// `caller`: the place of the call, as text.
     Caller,
+    /// Something else, which was reported. Calls can leave it out all the same.
+    Error(ErrorReported),
 }
 
 /// A value behind a name, or a text with a tag.
@@ -59,49 +61,36 @@ struct Named {
 const CALLER: &str = "caller";
 
 impl Lowering<'_> {
-    /// The default value after `=` in a parameter of a function of `parent`, if it can be one.
-    pub(crate) fn default_value(
-        &mut self,
-        value: &ast::Expr,
-        parent: &Parent,
-    ) -> Option<ParameterDefault> {
+    /// The default value after `=` in a parameter of a function of `parent`.
+    pub(crate) fn default_value(&mut self, value: &ast::Expr, parent: &Parent) -> ParameterDefault {
         let node = self.node(value.syntax().clone());
-        let refused = match parent {
-            Parent::File | Parent::ExternBlock(_) => None,
-            Parent::Trait(..) | Parent::Impl(..) | Parent::Derived(_) => Some(
-                "a function of a trait or an implementation has no default values, because every \
-                 implementation would have to give the same ones",
-            ),
-        };
-        if let Some(message) = refused {
-            self.error(SpecRule::EXP_08, node, message);
-            return None;
-        }
-        if let Some(found) = self.default_of(value) {
-            let name = matches!(found, DefaultValue::Variant(_)).then_some(node);
-            return Some(ParameterDefault {
-                value: found,
-                node,
-                name,
-            });
-        }
-        match self.named_default(value) {
-            Ok(Some(Named { value, name })) => {
-                let name = Some(self.node(name));
-                return Some(ParameterDefault { value, node, name });
+        let in_file = matches!(parent, Parent::File | Parent::ExternBlock(_));
+        let (value, name) = if !in_file {
+            let message = "a function of a trait or an implementation has no default values, because \
+                           every implementation would have to give the same ones";
+            let error = self.error(SpecRule::EXP_08, node, message);
+            (DefaultValue::Error(error), None)
+        } else if let Some(value) = self.default_of(value) {
+            let is_variant = matches!(value, DefaultValue::Variant(_));
+            (value, is_variant.then_some(node))
+        } else {
+            match self.named_default(value) {
+                Ok(Some(Named { value, name })) => (value, Some(self.node(name))),
+                Ok(None) => (DefaultValue::Error(self.report_default(node)), None),
+                Err(error) => (DefaultValue::Error(error), None),
             }
-            Ok(None) => {}
-            // The name was reported.
-            Err(_) => return None,
-        }
+        };
+        ParameterDefault { value, node, name }
+    }
+
+    fn report_default(&mut self, node: NodeId) -> ErrorReported {
         let message = "a default value is a literal such as `0`, a text with a tag such as \
                        `date\"2027-01-31\"`, a variant without fields such as `None`, `[]`, `caller`, or \
                        the name of a top-level `let`";
         let report = Report::new(SpecRule::EXP_65, self.place(node), message);
         let advice = "give any other value a name of its own, as in `let usual: Limits = ...`, and write \
                       that name here";
-        self.diagnostics.error(report.note(advice));
-        None
+        self.diagnostics.error(report.note(advice))
     }
 
     fn default_of(&mut self, value: &ast::Expr) -> Option<DefaultValue> {
@@ -179,13 +168,9 @@ impl Lowering<'_> {
             return Ok(None);
         };
         if let Some(module) = &module
-            && !matches!(self.find(module), Some(Definition::Module(_)))
+            && !matches!(self.definition(None, module)?, Definition::Module(_))
         {
-            return if is_parameter(module) {
-                Err(self.other_parameter(module))
-            } else {
-                Ok(None)
-            };
+            return Ok(None);
         }
         let Definition::Const(item) = self.definition(module.as_ref(), &name)? else {
             return Ok(None);

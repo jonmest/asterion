@@ -254,6 +254,7 @@ impl Lowering<'_, '_> {
                 }
             }
             DefaultValue::Constant(item) => Expr::Value(item),
+            DefaultValue::Error(error) => return Err(error),
             DefaultValue::Tagged { tag, text } => self.tagged(default, tag, text, node)?,
             DefaultValue::Caller => {
                 let anchor = Anchor {

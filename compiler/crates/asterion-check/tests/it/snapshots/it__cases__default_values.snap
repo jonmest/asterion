@@ -94,6 +94,8 @@ fn b() -> i32 { in_memory(["a"]) }
 fn c() -> i32 { in_memory(["a"], ["b"]) { 1 } }
 fn d() -> i32 { needed("a") }
 fn e() -> i32 { needed(1, 2, 3) }
+fn wrong(n: i32 = 1 + 1, m: i32) -> i32 { n + m }
+fn f() -> i32 { wrong(1) }
 => main:1 error[EXP-65] `items`: `items` is a parameter, and a default value cannot use another one
 => main:3 error[MOD-12] `hidden`: this declaration is for everyone, but `hidden` is not
 => main:3 error[EXP-65] `name`: `name` is a parameter, and a default value cannot use another one
@@ -101,3 +103,4 @@ fn e() -> i32 { needed(1, 2, 3) }
 => main:7 error[EXP-08] `["b"]`: `in_memory` needs 1 argument, but gets 3 (the block after the call is its last argument) (a parameter with a default value is given by its name, as in `failing: ...`)
 => main:8 error[TYP-15] `"a"`: `b` of `needed` should be `i32`, but is `String`
 => main:9 error[EXP-08] `3`: `needed` needs 1 argument, but gets 3
+=> main:10 error[EXP-65] `1 + 1`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)

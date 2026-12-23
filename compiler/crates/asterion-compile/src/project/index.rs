@@ -267,7 +267,8 @@ impl Builder<'_> {
             DefaultValue::Literal(_)
             | DefaultValue::Negative(_)
             | DefaultValue::Empty
-            | DefaultValue::Caller => None,
+            | DefaultValue::Caller
+            | DefaultValue::Error(_) => None,
         };
         Some(spot(range(declared, default.name?)?, None, None, referred))
     }

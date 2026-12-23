@@ -52,6 +52,9 @@ impl Checker<'_, '_> {
     /// Reports a default value that is not a value of the type of its parameter.
     pub(crate) fn check_default(&mut self, default: ParameterDefault, ty: TyId) {
         let ty = self.unifier.resolve(ty);
+        if let DefaultValue::Error(_) = default.value {
+            return;
+        }
         if let DefaultValue::Constant(_) | DefaultValue::Tagged { .. } = default.value {
             self.check_named_default(default, ty);
             return;
@@ -88,7 +91,8 @@ impl Checker<'_, '_> {
                 | DefaultValue::Negative(_)
                 | DefaultValue::Empty
                 | DefaultValue::Constant(_)
-                | DefaultValue::Tagged { .. } => {
+                | DefaultValue::Tagged { .. }
+                | DefaultValue::Error(_) => {
                     format!("this default value is not a value of `{ty}`")
                 }
             };
@@ -187,7 +191,8 @@ fn fits_primitive(value: DefaultValue, primitive: Primitive) -> bool {
         DefaultValue::Variant(_)
         | DefaultValue::Empty
         | DefaultValue::Constant(_)
-        | DefaultValue::Tagged { .. } => false,
+        | DefaultValue::Tagged { .. }
+        | DefaultValue::Error(_) => false,
         DefaultValue::Literal(literal) => fits_literal(literal, primitive),
         DefaultValue::Negative(literal) => {
             (is_signed || primitive.is_float()) && fits_literal(literal, primitive)

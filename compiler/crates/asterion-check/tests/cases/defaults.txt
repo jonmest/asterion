@@ -58,3 +58,5 @@ fn b() -> i32 { in_memory(["a"]) }
 fn c() -> i32 { in_memory(["a"], ["b"]) { 1 } }
 fn d() -> i32 { needed("a") }
 fn e() -> i32 { needed(1, 2, 3) }
+fn wrong(n: i32 = 1 + 1, m: i32) -> i32 { n + m }
+fn f() -> i32 { wrong(1) }

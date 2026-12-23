@@ -299,6 +299,7 @@ impl Writer<'_, '_> {
             DefaultValue::Constant(item) => name(item.name),
             DefaultValue::Tagged { tag, text } => format!("{}{:?}", name(tag.name), name(text)),
             DefaultValue::Caller => "caller".to_owned(),
+            DefaultValue::Error(_) => return String::new(),
         };
         format!(" = {text}")
     }
