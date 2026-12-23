@@ -4,8 +4,8 @@
 use std::mem;
 
 use asterion_resolve::{
-    EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, Target,
-    TypeDefinition, TypeId, TypeRef,
+    EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, Takes, Target,
+    TypeDefinition, TypeId, TypeRef, Variant,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
 
@@ -19,6 +19,14 @@ pub(crate) fn with_outside(project: &Project<'_>, name: Symbol, outside: Symbol)
         written
     } else {
         format!("{written} as \"{}\"", project.text(outside))
+    }
+}
+
+/// A variant as it is `written`, with `as _` if it takes all other names (TYP-80).
+pub(crate) fn with_other_names(variant: &Variant, written: String) -> String {
+    match variant.takes {
+        Ok(Takes::AllOthers) => format!("{written} as _"),
+        Ok(Takes::OneName) | Err(_) => written,
     }
 }
 

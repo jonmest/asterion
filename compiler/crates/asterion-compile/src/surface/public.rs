@@ -355,14 +355,15 @@ impl Writer<'_, '_> {
             TypeDefinition::Sum(variants) => {
                 let variants = variants.iter().map(|variant| {
                     let name = named(variant.name, variant.outside);
-                    match &variant.payload {
+                    let written = match &variant.payload {
                         Payload::Nothing => name,
                         Payload::Positional(types) => format!("{name}({})", self.types(types)),
                         Payload::Labeled(fields) => {
                             let fields = fields.iter().map(field);
                             format!("{name} {{ {} }}", fields.collect::<Vec<_>>().join(", "))
                         }
-                    }
+                    };
+                    shapes::with_other_names(variant, written)
                 });
                 variants.collect::<Vec<_>>().join(" | ")
             }

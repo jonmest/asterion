@@ -7648,8 +7648,9 @@ pub type Shape =
   /// A record, with the names of its fields.
   | Fields(fn() -> Array[(String, Shape)])
 
-  /// A sum type, with the names of its variants and the fields of each.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
+  /// other name too, as with `Other as _`.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
 
   /// Nothing more is known than that it is JSON.
   | AnyValue

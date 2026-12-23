@@ -1,8 +1,8 @@
 //! Whether one side of an API reads what the other side writes, when the two were built from
 //! different states of it (PRG-26).
 
-use crate::surface::describe;
 use crate::surface::wire::{Answer, Api, Field, Payload, Shape, Ty, Variant};
+use crate::surface::{describe, numbers};
 
 /// How deep types are followed, which ends a type that contains itself with new arguments.
 const DEPTH: usize = 64;
@@ -230,6 +230,12 @@ impl<'api> Reading<'api> {
                 },
             ) => true,
             (read @ Form::Library { .. }, written) => self.library(place, read, written, writer),
+            // It takes every name (TYP-80), so every text.
+            (Form::Own { shape, .. }, Form::Library { name: other, .. })
+                if other == "String" && shape.reads_every_text() =>
+            {
+                true
+            }
             (Form::Own { name, shape }, Form::Own { shape: other, .. }) => {
                 self.shapes(&name, shape, other)
             }
@@ -264,7 +270,7 @@ impl<'api> Reading<'api> {
                 }
                 true
             }
-            (_, _, Form::Library { name: other, .. }) if is_wider_number(&name, &other) => true,
+            (_, _, Form::Library { name: other, .. }) if numbers::is_wider(&name, &other) => true,
             // The JSON of a variant is its name if none holds anything (TYP-26).
             ("String", [], Form::Own { shape, .. }) if shape.has_only_names() => true,
             // `Option[T]` reads the JSON of `T` if that is never `null`.
@@ -325,11 +331,24 @@ impl<'api> Reading<'api> {
         }
     }
 
-    /// The reader knows each variant that the writer can send.
+    /// The reader knows each variant that the writer can send, or takes all other names.
     fn variants(&mut self, name: &str, read: &[Variant], written: &[Variant]) {
         let (reader_name, writer_name) = (self.reader_name, self.writer_name);
+        let takes_others = read.iter().any(|it| it.payload == Payload::OtherNames);
         for variant in written {
-            let Some(known) = read.iter().find(|other| other.name == variant.name) else {
+            let is_known = |other: &&Variant| other.name == variant.name;
+            let Some(known) = read.iter().find(is_known) else {
+                if takes_others {
+                    continue;
+                }
+                if variant.payload == Payload::OtherNames {
+                    self.found.push(format!(
+                        "{writer_name} can send every name as a variant of `{name}`, and \
+                         {reader_name} knows only some: {}",
+                        self.outcome
+                    ));
+                    continue;
+                }
                 self.found.push(format!(
                     "{writer_name} can send the variant `{}` of `{name}`, which {reader_name} \
                      does not know: {}",
@@ -340,7 +359,7 @@ impl<'api> Reading<'api> {
             let owner = Owner::Variant(name, &variant.name);
             let is_read = match (&known.payload, &variant.payload) {
                 // Fields that are not declared are ignored (TYP-39).
-                (Payload::Nothing, _) => true,
+                (Payload::Nothing | Payload::OtherNames, _) => true,
                 (Payload::Labeled(read), Payload::Labeled(written)) => {
                     self.fields(&owner, read, written);
                     true
@@ -444,6 +463,7 @@ fn substitute_shape(shape: &Shape, arguments: &[Ty]) -> Shape {
                 name: variant.name.clone(),
                 payload: match &variant.payload {
                     Payload::Nothing => Payload::Nothing,
+                    Payload::OtherNames => Payload::OtherNames,
                     Payload::Labeled(fields) => {
                         Payload::Labeled(substitute_fields(fields, arguments))
                     }
@@ -462,31 +482,5 @@ fn substitute_shape(shape: &Shape, arguments: &[Ty]) -> Shape {
             Shape::Checked(checked)
         }
         Shape::ByHand(hash) => Shape::ByHand(hash.clone()),
-    }
-}
-
-/// The whole numbers whose JSON is a number, with their smallest and largest values (TYP-26).
-fn range(name: &str) -> Option<(i64, i64)> {
-    Some(match name {
-        "i8" => (-128, 127),
-        "i16" => (-32_768, 32_767),
-        "i32" => (-2_147_483_648, 2_147_483_647),
-        "u8" => (0, 255),
-        "u16" => (0, 65_535),
-        "u32" => (0, 4_294_967_295),
-        _ => return None,
-    })
-}
-
-/// Whether the number type `reader` reads every value that `writer` writes. `i64` and `u64` are
-/// text in JSON, and read a number up to 2^53 - 1 as well (TYP-26).
-fn is_wider_number(reader: &str, writer: &str) -> bool {
-    let written = range(writer);
-    match (reader, range(reader), written) {
-        (_, Some((low, high)), Some((from, to))) => low <= from && to <= high,
-        ("i64" | "f64", _, Some(_)) => true,
-        ("u64", _, Some((from, _))) => from >= 0,
-        ("f64", _, None) => writer == "f32",
-        _ => false,
     }
 }

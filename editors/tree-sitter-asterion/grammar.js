@@ -215,7 +215,11 @@ module.exports = grammar({
             $.record_fields,
           ),
         ),
+        optional(field('others', $.other_names)),
       ),
+
+    // The variant takes every name that the others do not have: `Other(String) as _`.
+    other_names: (_) => seq('as', '_'),
 
     deriving_clause: ($) =>
       seq('deriving', '(', commaSep($.deriving_item), ')'),

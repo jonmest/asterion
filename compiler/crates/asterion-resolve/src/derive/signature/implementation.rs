@@ -138,6 +138,8 @@ impl Lowering<'_> {
                 .to_owned()
         } else if let Some(problem) = form::not_one_value(&declaration.syntax, written) {
             problem.to_owned()
+        } else if let Some(problem) = form::not_with_other_names(&declaration.syntax, written) {
+            return Err(self.refused(derivation, problem.rule, node, problem.message));
         } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
             "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
              `args.value`, which can check the value"
@@ -157,12 +159,23 @@ impl Lowering<'_> {
             self.checking_function(declaration, derivation, node)?;
             return Ok(of);
         };
-        let error = self.error(SpecRule::TYP_24, node, problem);
+        Err(self.refused(derivation, SpecRule::TYP_24, node, problem))
+    }
+
+    /// Reports why a trait cannot be derived, once: for a function in the implementation, the
+    /// implementation reports it.
+    fn refused(
+        &mut self,
+        derivation: &Derivation,
+        rule: SpecRule,
+        node: NodeId,
+        problem: String,
+    ) -> ErrorReported {
+        let error = self.error(rule, node, problem);
         if derivation.implementation.is_some() {
-            // The implementation reports it.
             self.diagnostics = Diagnostics::default();
         }
-        Err(error)
+        error
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
@@ -239,12 +252,7 @@ impl Lowering<'_> {
                 }
             }
         };
-        let error = self.error(SpecRule::MOD_21, node, problem);
-        if derivation.implementation.is_some() {
-            // The implementation reports it.
-            self.diagnostics = Diagnostics::default();
-        }
-        Err(error)
+        Err(self.refused(derivation, SpecRule::MOD_21, node, problem))
     }
 
     /// The type that an `opaque` type wraps.

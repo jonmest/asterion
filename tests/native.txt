@@ -426,3 +426,5 @@ types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast
 types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
+types/TYP_80_a_variant_for_everything_else.ast
+types/TYP_81_writing_an_unknown_name.ast

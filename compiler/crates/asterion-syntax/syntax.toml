@@ -94,10 +94,11 @@ SelfParam = {}
 Param = { mutable = "MutKw", name = "LowerIdent", annotation = "Type", default = "Expr" }
 
 TypeDecl = { visibility = "Visibility", opaque = "OpaqueKw", name = "UpperIdent", generics = "GenericParams", outside = "OutsideName", variants = "Variant*", fields = "FieldList", alias = "Type", deriving = "DerivingClause" }
-Variant = { name = "UpperIdent", outside = "OutsideName", payload = "TupleType", fields = "FieldList" }
+Variant = { name = "UpperIdent", outside = "OutsideName", payload = "TupleType", fields = "FieldList", other_names = "OtherNames" }
 FieldList = { fields = "Field*" }
 Field = { name = "LowerIdent", outside = "OutsideName", annotation = "Type" }
 OutsideName = { text = "StringLit" }
+OtherNames = {}
 DerivingClause = { traits = "DerivedTrait*" }
 DerivedTrait = { name = "TypeName", function = "LowerIdent" }
 Trait = { visibility = "Visibility", name = "UpperIdent", bounds = "Bound*", members = "MemberList" }

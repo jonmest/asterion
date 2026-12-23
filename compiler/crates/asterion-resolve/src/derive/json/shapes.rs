@@ -3,12 +3,12 @@
 use asterion_span::{Arena, ItemId, Symbol};
 
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{ClosureParameter, Expr, ExprId, Located};
+use crate::code::tree::{ClosureParameter, Expr, ExprId, Literal, Located};
 use crate::derive::code::Writer;
 use crate::derive::signature::{self, JSON};
 use crate::lowering::Lowering;
 use crate::modules::names::Constructor;
-use crate::signature::{Payload, TypeDefinition};
+use crate::signature::{Payload, Takes, TypeDefinition};
 use crate::types::{TypeId, TypeRef};
 
 /// What the code of `shape` uses of `std/json`.
@@ -45,8 +45,11 @@ impl Writer<'_> {
                 self.shape_with("Fields", parts, &json)
             }
             TypeDefinition::Sum(variants) => {
+                let (others, named): (Vec<_>, Vec<_>) = variants
+                    .iter()
+                    .partition(|variant| variant.takes == Ok(Takes::AllOthers));
                 let mut choices = Vec::new();
-                for variant in variants {
+                for variant in named {
                     let parts = match &variant.payload {
                         Payload::Nothing => self.array(Vec::new()),
                         Payload::Labeled(fields) => {
@@ -62,7 +65,10 @@ impl Writer<'_> {
                     choices.push(self.entry(&self.symbols.text(variant.outside), parts));
                 }
                 let choices = self.array(choices);
-                self.shape_with("Variants", choices, &json)
+                let choices = self.function_of(Vec::new(), choices);
+                let takes_others = self.literal(Literal::Bool(!others.is_empty()));
+                let constructor = self.shape_named("Variants", &json);
+                self.apply(constructor, &[choices, takes_others], self.node)
             }
         })
     }

@@ -10,6 +10,7 @@ use crate::code::tree::{
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature::{self, DYNAMO, Derivable};
 use crate::modules::names::{Constructor, Names};
+use crate::signature::Takes;
 
 /// What the code uses of `std/json`, or of `std/dynamo`.
 pub(crate) struct Json {
@@ -209,15 +210,13 @@ impl Writer<'_> {
     fn decoded_variants(&mut self, all: &[Parts], of: LocalId, json: &Json) -> ExprId {
         let whole = self.local(self.symbols.intern("whole"));
         let mut arms = Vec::new();
-        for parts in all {
+        let named = all.iter().filter(|parts| parts.takes == Takes::OneName);
+        for parts in named {
             let name = Literal::String(parts.outside);
             let pattern = self.pattern(Pattern::Literal(Sign::Plus, name));
             arms.push((pattern, self.decoded_variant(parts, whole, json)));
         }
-        let other = self.local(self.symbols.intern("other"));
-        let pattern = self.pattern(Pattern::Variable(other, None));
-        let values = [self.read(of), self.read(other)];
-        arms.push((pattern, self.call_function(json.unknown_variant, &values)));
+        arms.push(self.unnamed(all, json.unknown_variant, Some(of)));
         let object = self.read(whole);
         let name = self.call_function(json.decode_variant, &[object]);
         let value = self.choose(name, arms);
