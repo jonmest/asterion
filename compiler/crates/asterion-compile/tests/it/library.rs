@@ -409,8 +409,6 @@ fn everything_that_the_compiler_knows_of_the_library_is_there() {
         assert!(whole.has_module(module), "there is no module `{module}`");
     }
     let mut known = library::all_names().to_vec();
-    let derived = library::DERIVED.iter().chain(library::FUNCTIONS_OF);
-    known.extend(derived.filter(|known| library::all_names().contains(known)));
     for written in library::WRITTEN {
         let module = written.module;
         known.extend(written.names.iter().map(|name| Known { module, name }));
