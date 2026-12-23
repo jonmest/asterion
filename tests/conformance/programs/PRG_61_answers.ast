@@ -1,6 +1,7 @@
 // Answers of every kind, and cookies with safe settings.
 
 import std/clock with Duration
+import std/html
 import std/http with Cookie, Response
 import std/testing with assert_panics
 
@@ -40,7 +41,7 @@ test "nothing can be put into a cookie from outside" {
 }
 
 test "answers have the kind of their content" {
-  assert(http.html(200, "<p>").header("content-type") == Some("text/html; charset=utf-8"))
+  assert(http.html(200, html"<p>").header("content-type") == Some("text/html; charset=utf-8"))
   assert(http.bytes(200, "image/png", [1]).header("content-type") == Some("image/png"))
   assert(http.empty(204).headers == [])
 }

@@ -1,6 +1,6 @@
 //! `catch_panic` (MOD-30): runs a function and gives back the message of a panic in it.
 //!
-//! While a call of `catch_panic` is active for the code that runs (`active`), a panic does not end
+//! While a call of `catch_panic` is active for the code that runs (`now`), a panic does not end
 //! the process. The function of the runtime library that panics gives back the message instead,
 //! and the compiled code leaves every function on the way with the stop signal `PANICKED` and the
 //! message, letting go of what each one owns and running no deferred code and no clause (MODE-26,
@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fiber_stack::FiberStack;
+use asterion_runtime_fibers::fibers::Caught;
 use asterion_runtime_fibers::{fibers, stack};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
@@ -76,14 +77,18 @@ pub fn thrown_away() -> u64 {
     THROWN_AWAY.load(Ordering::Relaxed)
 }
 
-/// Whether a panic of the code that runs now is caught: a call of `catch_panic` around it runs, or
-/// it is a task of a scope that was opened inside of one (MOD-30, EFF-35). Then a panic gives back
-/// its message and the code unwinds; otherwise it ends the process at once.
+/// What a panic of the code that runs now ends: a call of `catch_panic` around it, also when it is
+/// a task of a scope that was opened inside of one (MOD-30, EFF-35), or the request of a web server
+/// that it answers (PRG-100). Then a panic gives back its message and the code unwinds; otherwise it
+/// ends the process at once.
 #[must_use]
-pub fn active() -> bool {
-    let running =
+pub fn now() -> Caught {
+    let in_test =
         CATCHES.with_borrow(|catches| catches.iter().any(|catch| fibers::is_running(catch.owner)));
-    running || fibers::inherits_catch()
+    if in_test {
+        return Caught::Test;
+    }
+    fibers::caught()
 }
 
 /// The type of the code of a closure that takes no arguments, with its handlers.

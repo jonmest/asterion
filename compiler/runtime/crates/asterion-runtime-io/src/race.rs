@@ -22,6 +22,11 @@ pub async fn unless<T>(work: impl Future<Output = T>, stop: impl Future<Output =
     .await
 }
 
+/// Ends with the first of two.
+pub async fn either(first: impl Future<Output = ()>, second: impl Future<Output = ()>) {
+    unless(first, second).await;
+}
+
 /// Ends the work of others: a connection that is closed, or a listener that is stopped.
 pub struct Stopper(watch::Sender<bool>);
 

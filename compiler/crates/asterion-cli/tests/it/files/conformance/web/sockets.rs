@@ -1,7 +1,7 @@
 //! Web sockets for real (PRG-63): between two tasks of a program,
 //! over plain TCP and TLS, and with the client of Node.
 
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.
@@ -63,7 +63,7 @@ fn told(address: String) -> String does HttpParts, Async, Random {
       "${seen.join(" ")} ${large}"
     })
   }
-  match try socket.connect(address, socket.settings(), talk, []) {
+  match try socket.connect(address, body: talk) {
     Ok(text) => text
     Err(error) => "${error}".replace(address, "")
   }
@@ -81,7 +81,7 @@ fn main() -> Unit
     scope.start { http.serve(address, routes()) }
     Async.sleep(Duration.millis(300))
     let asleep = fn(_) Async.sleep(Duration.millis(500))
-    let quiet = try socket.connect("ws://${address}/quiet", socket.settings(), asleep, [])
+    let quiet = try socket.connect("ws://${address}/quiet", body: asleep)
     let lines = [
       "plain: ${told("ws://${address}/echo")}",
       "tls: ${told("wss://localhost:${other.split(":")[1]}/echo")}",

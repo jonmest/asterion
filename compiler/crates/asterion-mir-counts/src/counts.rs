@@ -56,9 +56,9 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-use crate::panics;
+use crate::panics::{self, Deferred};
 use asterion_mir::Value;
-use asterion_mir::ends::{self, Ends};
+use asterion_mir::ends::{self, Ends, Panics};
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement};
 
@@ -66,10 +66,12 @@ use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement};
 #[must_use]
 pub fn add_counts(mut program: Program) -> Program {
     let ends = Ends::of(&program);
-    let catches = ends::catches(&program);
+    let panics = ends::panics(&program);
     for function in &mut program.functions {
-        if catches {
-            panics::add_exits(function);
+        match panics {
+            Panics::EndProgram => {}
+            Panics::EndCatch => panics::add_exits(function, Deferred::LeftOut),
+            Panics::EndRequest => panics::add_exits(function, Deferred::Runs),
         }
         add_to_function(function, &ends);
     }

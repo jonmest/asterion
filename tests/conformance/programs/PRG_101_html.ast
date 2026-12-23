@@ -1,0 +1,136 @@
+// `std/html`: what stands in a `${}` of `html"..."` cannot change what is around it.
+
+import std/date with Date
+import std/decimal with Decimal
+import std/html with Html, Part, ToHtml
+import std/testing with assert_panics
+
+type Price = { cents: i64 }
+
+impl ToHtml for Price {
+  fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() }
+}
+
+fn link(address: String) -> String {
+  "${html"<a href=\"${address}\">x</a>"}"
+}
+
+/// Whether a link to the address leads there.
+fn leads(address: String) -> Bool {
+  !link(address).contains("about:invalid")
+}
+
+test "a value in the text of an element is only text" {
+  let who = "<script>alert(1)</script>"
+  assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
+  assert("${html"${"a & b"} ${'<'} ${"&lt;"}"}" == "a &amp; b &lt; &amp;lt;")
+}
+
+test "a value cannot leave its attribute" {
+  let name = "x\" onclick=\"alert(1)"
+  assert("${html"<input value=\"${name}\">"}" == "<input value=\"x&quot; onclick=&quot;alert(1)\">")
+  assert("${html"<input value='${"it's"}'>"}" == "<input value='it&#39;s'>")
+}
+
+test "HTML in HTML stays as it is, also from an array and an option" {
+  let rows = ["tea", "<b>"].map(fn(name) html"<li>${name}</li>")
+  let more: Option[Html] = None
+  assert("${html"<ul>${rows}${more}</ul>"}" == "<ul><li>tea</li><li>&lt;b&gt;</li></ul>")
+  assert("${html"<p>${html.trusted("<hr>")}</p>"}" == "<p><hr></p>")
+  assert(
+    "${html"<i title=\"${html"a \"b\" &amp;"}\"></i>"}"
+      == "<i title=\"a &quot;b&quot; &amp;\"></i>",
+  )
+}
+
+test "numbers, dates, and types of the program can stand in it" {
+  let day = (try Date.of(2026, 12, 22)).expect("a day")
+  let sum = (try Decimal.parse("1.25")).expect("a number")
+  assert("${html"${7} ${true} ${sum} ${day}"}" == "7 true 1.25 2026-12-22")
+  assert("${html"<p>${Price { cents: 5 }}</p>"}" == "<p><b>5 ct</b></p>")
+}
+
+test "an address cannot be code" {
+  assert(link("/a?b=1&c=2") == "<a href=\"/a?b=1&amp;c=2\">x</a>")
+  for address in [
+    "https://a.b/c:d",
+    "HTTP://a",
+    "mailto:a@b.c",
+    "tel:1",
+    "a/b:c",
+    "?q=a:b",
+    "#a:b",
+    "",
+  ] {
+    assert(leads(address))
+  }
+
+  for address in [
+    "javascript:alert(1)",
+    " JavaScript:alert(1)",
+    "java\nscript:alert(1)",
+    "data:text/html,x",
+    "vbscript:x",
+  ] {
+    assert(!leads(address))
+  }
+
+  // What the template itself begins is no matter of the value.
+  assert("${html"<a href=\"/users/${"a:b"}\">x</a>"}" == "<a href=\"/users/a:b\">x</a>")
+  assert("${html"<img src=\"data:image/png;base64,${"AA=="}\">"}".contains("base64,AA=="))
+}
+
+test "an address of several values cannot be code either" {
+  let (first, second) = ("java", "script:alert(1)")
+  assert(!"${html"<a href=\"${first}${second}\">x</a>"}".contains("javascript:"))
+  assert(!"${html"<a href=\"${""}${"javascript:x"}\">x</a>"}".contains("javascript:"))
+  assert(!"${html"<a href=\"java${second}\">x</a>"}".contains("javascript:"))
+  let piece = html"${"javascript:x"}"
+  assert(!"${html"<a href=\"${piece}\">x</a>"}".contains("javascript:"))
+}
+
+test "a value where it would be a part of the language is a panic" {
+  let x = "x"
+  let where = fn(body: fn() -> Html) assert_panics { body() }
+  assert(where(fn() html"<${x}>").contains("the name of a tag"))
+  assert(where(fn() html"<p ${x}>").contains("the tag `p`"))
+  assert(where(fn() html"<p class=${x}>").contains("the attribute `class`, which has no quotes"))
+  assert(where(fn() html"<P Class = a${x}>").contains("the attribute `class`, which has no quotes"))
+
+  assert(
+    where(fn() html"<p onclick=\"go('${x}')\">")
+      .contains("the attribute `onclick`, whose value is code"),
+  )
+
+  assert(
+    where(fn() html"<a href=\"javascript:go('${x}')\">")
+      .contains("the attribute `href`, whose value is code"),
+  )
+
+  assert(where(fn() html"<iframe srcdoc=\"${x}\">").contains("`srcdoc`"))
+  assert(where(fn() html"<script>let a = '${x}'</script>").contains("the element `script`"))
+  assert(where(fn() html"<STYLE>p { color: ${x} }</STYLE>").contains("the element `style`"))
+  assert(where(fn() html"<!-- ${x} -->").contains("a comment"))
+  assert(where(fn() html"<p").contains("ends in the name of a tag"))
+  assert(where(fn() html"<script>").contains("ends in the element `script`"))
+}
+
+test "a value can stand after a comment, a script, and an odd tag" {
+  let x = "<"
+  assert("${html"<!-- a > b --><i>${x}</i>"}".ends_with("<i>&lt;</i>"))
+  assert("${html"<script>if (a < b) { \"</p>\" }</script>${x}"}".ends_with("</script>&lt;"))
+  assert("${html"<input disabled value=\"${x}\"/>${x}"}" == "<input disabled value=\"&lt;\"/>&lt;")
+  assert("${html"<a\n  title = \"${x}\"\n>${x}</a>"}" == "<a\n  title = \"&lt;\"\n>&lt;</a>")
+  assert("${html"1 < 2 ${x}"}" == "1 < 2 &lt;")
+  assert("${html"<!doctype html>\n<p a='>' b>${x}"}" == "<!doctype html>\n<p a='>' b>&lt;")
+}
+
+test "a template can have many lines" {
+  let title = "a & b"
+  let page = html"""
+    <!doctype html>
+    <title>${title}</title>
+    <h1 class="big">${title}</h1>
+    """
+  assert("${page}" == "<!doctype html>\n<title>a &amp; b</title>\n<h1 class=\"big\">a &amp; b</h1>")
+}

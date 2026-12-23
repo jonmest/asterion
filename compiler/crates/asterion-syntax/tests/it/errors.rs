@@ -223,6 +223,34 @@ fn declarations_after_a_mistake_are_still_found() {
     );
 }
 
+// [TYP-67]
+#[test]
+fn a_name_for_the_outside_has_one_place_and_quotes() {
+    let late = "a name for the outside comes directly after the name in the code, as in";
+    for (code, shown) in [
+        (
+            "type A = { user_id: u32 as \"userId\" }",
+            format!("1:25 TYP-67 {late} `user_id as \"userId\": u32`\n"),
+        ),
+        (
+            "type A = | Paid(i32) as \"paid\"",
+            format!("1:22 TYP-67 {late} `Paid as \"paid\" (i32)`\n"),
+        ),
+        (
+            "type A = { b: u32 } as \"camelCase\" deriving (Codec)",
+            format!("1:21 TYP-67 {late} `type User as \"camelCase\" = ...`\n"),
+        ),
+        (
+            "type A = { user_id as userId: u32 }",
+            "1:23 TYP-67 a name for the outside is a text in quotes, as in `user_id as \
+             \"userId\": u32`\n"
+                .to_owned(),
+        ),
+    ] {
+        assert_eq!(errors(Entry::File, code), shown, "{code}");
+    }
+}
+
 // [GRM-12]
 #[test]
 fn a_closure_as_an_operand_needs_parentheses() {

@@ -17,7 +17,8 @@ pub type Part =
   | Single(Value)
   | Piece(Query)
 
-/// Types whose values can stand in a `${}` of `sql`.
+/// Types whose values can stand in a `${}` of `sql`. `deriving (ToPart)` writes it for an opaque type
+/// around another, and for a sum type whose variants all hold nothing, which is text.
 pub trait ToPart {
   /// The part that `self` stands for.
   fn to_part(self) -> Part

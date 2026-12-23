@@ -27,7 +27,9 @@ The work is split into rounds so that an edit repeats as little as possible (PAT
    Type-independent shorthand is written out here: pipelines become calls, grouping parentheses
    disappear, labeled arguments get their values, and patterns get a canonical tree.
 4. **Write derived declarations.** `derive/` creates the implementations and declarations that
-   `deriving` asks for, such as `Eq`, `Ord`, `Debug`, and remote effect support.
+   `deriving` asks for, such as `Eq`, `Ord`, `Debug`, and remote effect support. What it writes for
+   other programs uses the names for the outside, which `types/outside.rs` finds for each field and
+   variant (TYP-67).
 
 Resolved code contains IDs, not source positions. `SourceMap` records where each declaration and
 node came from, and only diagnostics need it (PAT-01). Whitespace and comments do not take node

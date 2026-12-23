@@ -66,6 +66,11 @@ type Event = { type: String, local: i32 }
 //             ^ variable.member
 //                           ^ variable.member
 
+type User as "camelCase" = { user_id as "id": u32 }
+//        ^ keyword
+//           ^ string
+//                                   ^ keyword
+
 fn changed(type: i32, items: local Items) -> Unit does Log {
 //         ^ variable.parameter
 //                           ^ keyword.modifier

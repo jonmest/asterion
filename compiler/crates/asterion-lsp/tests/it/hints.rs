@@ -616,7 +616,7 @@ fn a_division_by_a_value_from_a_request_is_a_warning_without_a_hint() {
     );
     assert_eq!(
         warning["message"],
-        "a request can stop the program here\n`checked_div` gives `None` instead"
+        "a request can cause a panic here\n`checked_div` gives `None` instead"
     );
     let label = &warning["relatedInformation"][0];
     assert_eq!(

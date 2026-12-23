@@ -307,6 +307,8 @@ pub enum SyntaxKind {
     /// A node.
     OrPat,
     /// A node.
+    OutsideName,
+    /// A node.
     Param,
     /// A node.
     ParamList,
@@ -539,6 +541,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::ModeType, "code"),
     (SyntaxKind::NameExpr, "code"),
     (SyntaxKind::OrPat, "code"),
+    (SyntaxKind::OutsideName, "code"),
     (SyntaxKind::Param, "code"),
     (SyntaxKind::ParamList, "code"),
     (SyntaxKind::ParenExpr, "code"),

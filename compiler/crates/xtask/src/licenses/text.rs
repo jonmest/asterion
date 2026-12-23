@@ -55,8 +55,29 @@ const LIBRARIES: [Library; 4] = [
     },
 ];
 
-/// The license of the C library that static programs contain. Rust brings version 1.2.5 of it.
-const MUSL: &str = include_str!("musl.txt");
+/// C code in the start programs that no package brings along.
+struct Copied {
+    name: &'static str,
+    license: &'static str,
+    text: &'static str,
+}
+
+/// The C library that static programs contain, of which Rust brings version 1.2.5, and ML-KEM, whose
+/// files are in this repository (decision 0067).
+const COPIED: [Copied; 2] = [
+    Copied {
+        name: "mlkem-native 2.1.0",
+        license: "Apache-2.0 OR ISC OR MIT",
+        text: include_str!(
+            "../../../../runtime/crates/asterion-runtime-mlkem/mlkem-native/LICENSE"
+        ),
+    },
+    Copied {
+        name: "musl 1.2.5",
+        license: "MIT",
+        text: include_str!("musl.txt"),
+    },
+];
 
 const START: &str = "\
 Asterion contains the packages of other authors below, each under the licenses beside it. The same
@@ -86,9 +107,16 @@ pub(crate) fn write(repository: &Repository, out: &mut impl Write) -> Result<()>
             writeln!(out, "{name} in {}: {license}", package.name)?;
         }
     }
-    writeln!(out, "musl 1.2.5: MIT")?;
     let mut texts = texts(&packages)?;
-    texts.insert(MUSL.trim().to_owned(), vec!["musl 1.2.5".to_owned()]);
+    for Copied {
+        name,
+        license,
+        text,
+    } in COPIED
+    {
+        writeln!(out, "{name}: {license}")?;
+        texts.insert(text.trim().to_owned(), vec![name.to_owned()]);
+    }
     let mut texts: Vec<_> = texts.into_iter().map(|(text, of)| (of, text)).collect();
     texts.sort();
     for (of, text) in texts {
@@ -176,6 +204,7 @@ mod tests {
             "\nclap 4.",
             "\nring 0.17",
             "\nmusl 1.2.5: MIT\n",
+            "\nmlkem-native 2.1.0: Apache-2.0 OR ISC OR MIT\n",
             "Rich Felker, et al.",
             "\nOpenSSL in openssl-src: Apache-2.0\n",
             "\nlibrdkafka in rdkafka-sys: ",

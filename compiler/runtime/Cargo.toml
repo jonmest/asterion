@@ -80,6 +80,7 @@ asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-inspect = { path = "crates/asterion-runtime-inspect" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io", default-features = false }
 asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka" }
+asterion-runtime-mlkem = { path = "crates/asterion-runtime-mlkem" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres" }
@@ -101,6 +102,7 @@ brotli = { version = "=9.1.6", default-features = false, features = ["std"] }
 brotli-decompressor = { version = "=6.4.2", default-features = false, features = ["std"] }
 crc32fast = "=1.5.6"
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
+cc = "=1.15.0"
 argon2 = { version = "=0.6.0", default-features = false, features = ["zeroize"] }
 rdkafka = { version = "=0.40.0", default-features = false, features = ["libz-static", "ssl-vendored", "zstd"] }
 ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }

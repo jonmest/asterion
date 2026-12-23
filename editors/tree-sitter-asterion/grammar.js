@@ -177,6 +177,7 @@ module.exports = grammar({
         'type',
         field('name', $.type_identifier),
         optional(field('type_parameters', $.type_parameters)),
+        optional(field('outside', $.outside_name)),
         '=',
         field('body', choice($.record_fields, $.sum_variants, $._type)),
         optional($.deriving_clause),
@@ -185,7 +186,15 @@ module.exports = grammar({
     record_fields: ($) => seq('{', commaSep($.record_field), '}'),
 
     record_field: ($) =>
-      seq(field('name', $.identifier), ':', field('type', $._type)),
+      seq(
+        field('name', $.identifier),
+        optional(field('outside', $.outside_name)),
+        ':',
+        field('type', $._type),
+      ),
+
+    // The name for other programs: `user_id as "userId": u32`.
+    outside_name: ($) => seq('as', field('text', $.string_literal)),
 
     // The first `|` may be left out when another variant follows on the line.
     sum_variants: ($) =>
@@ -197,6 +206,7 @@ module.exports = grammar({
     variant: ($) =>
       seq(
         field('name', $.type_identifier),
+        optional(field('outside', $.outside_name)),
         optional(
           choice(
             seq('(', commaSep($._type), ')'),

@@ -72,11 +72,11 @@ fn impl Debug for Ordering.debug(#0 self: Ordering) match #0 {
   Equal{} => join("Equal")
   Greater{} => join("Greater")
 }
-fn impl Debug for Ordering.debug_parts(#0 self: Ordering) match #0 {
-  Less{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Less" })) }
-  Equal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Equal" })) }
-  Greater{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Greater" })) }
-}
+fn impl Debug for Ordering.debug_parts(#0 self: Ordering) DebugParts.Text { _0: match #0 {
+  Less{} => "Less"
+  Equal{} => "Equal"
+  Greater{} => "Greater"
+} }
 fn Debug.debug_parts[Self: Debug](#0 self: Self) DebugParts.Text { _0: debug[Self] by {#0}(#0) }
 fn panic(#0 message: String) panic!(#0)
 fn panic_at(#0 place: String, #1 message: String) match usize.equal(byte_length(#0), 0usize) {
@@ -4606,9 +4606,9 @@ fn impl Eq for Closed.eq(#0 self: Closed, #1 other: Closed) match #0 {
 fn impl Debug for Closed.debug(#0 self: Closed) match #0 {
   Closed{} => join("Closed")
 }
-fn impl Debug for Closed.debug_parts(#0 self: Closed) match #0 {
-  Closed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Closed" })) }
-}
+fn impl Debug for Closed.debug_parts(#0 self: Closed) DebugParts.Text { _0: match #0 {
+  Closed{} => "Closed"
+} }
 fn impl Display for Closed.display(#0 self: Closed) "the channel is closed"
 fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async_scope(#0)
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
@@ -5149,15 +5149,15 @@ fn impl Debug for Weekday.debug(#0 self: Weekday) match #0 {
   Saturday{} => join("Saturday")
   Sunday{} => join("Sunday")
 }
-fn impl Debug for Weekday.debug_parts(#0 self: Weekday) match #0 {
-  Monday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Monday" })) }
-  Tuesday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Tuesday" })) }
-  Wednesday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Wednesday" })) }
-  Thursday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Thursday" })) }
-  Friday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Friday" })) }
-  Saturday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Saturday" })) }
-  Sunday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sunday" })) }
-}
+fn impl Debug for Weekday.debug_parts(#0 self: Weekday) DebugParts.Text { _0: match #0 {
+  Monday{} => "Monday"
+  Tuesday{} => "Tuesday"
+  Wednesday{} => "Wednesday"
+  Thursday{} => "Thursday"
+  Friday{} => "Friday"
+  Saturday{} => "Saturday"
+  Sunday{} => "Sunday"
+} }
 fn impl Display for Weekday.display(#0 self: Weekday) impl Debug for Weekday.debug(#0)
 fn impl Eq for TimeError.eq(#0 self: TimeError, #1 other: TimeError) match String.equal(#0.text, #1.text) {
   true => impl Eq for TimeProblem.eq(#0.problem, #1.problem)
@@ -5179,10 +5179,10 @@ fn impl Debug for TimeProblem.debug(#0 self: TimeProblem) match #0 {
   NotATime{} => join("NotATime")
   OutOfRange{} => join("OutOfRange")
 }
-fn impl Debug for TimeProblem.debug_parts(#0 self: TimeProblem) match #0 {
-  NotATime{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotATime" })) }
-  OutOfRange{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "OutOfRange" })) }
-}
+fn impl Debug for TimeProblem.debug_parts(#0 self: TimeProblem) DebugParts.Text { _0: match #0 {
+  NotATime{} => "NotATime"
+  OutOfRange{} => "OutOfRange"
+} }
 fn impl Display for TimeError.display(#0 self: TimeError) match #0.problem {
   NotATime{} => join("`", #0.text, "` is not a time such as `2026-12-18T19:31:52.004Z`")
   OutOfRange{} => join("a part of `", #0.text, "` is out of range")
@@ -5665,13 +5665,13 @@ fn impl Debug for Format.debug(#0 self: Format) match #0 {
   Zstd{} => join("Zstd")
   Brotli{} => join("Brotli")
 }
-fn impl Debug for Format.debug_parts(#0 self: Format) match #0 {
-  Gzip{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Gzip" })) }
-  Zlib{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Zlib" })) }
-  Deflate{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Deflate" })) }
-  Zstd{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Zstd" })) }
-  Brotli{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Brotli" })) }
-}
+fn impl Debug for Format.debug_parts(#0 self: Format) DebugParts.Text { _0: match #0 {
+  Gzip{} => "Gzip"
+  Zlib{} => "Zlib"
+  Deflate{} => "Deflate"
+  Zstd{} => "Zstd"
+  Brotli{} => "Brotli"
+} }
 fn impl Eq for Level.eq(#0 self: Level, #1 other: Level) match #0 {
   Fast{} => match #1 {
     Fast{} => true
@@ -5691,11 +5691,11 @@ fn impl Debug for Level.debug(#0 self: Level) match #0 {
   Usual{} => join("Usual")
   Small{} => join("Small")
 }
-fn impl Debug for Level.debug_parts(#0 self: Level) match #0 {
-  Fast{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Fast" })) }
-  Usual{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Usual" })) }
-  Small{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Small" })) }
-}
+fn impl Debug for Level.debug_parts(#0 self: Level) DebugParts.Text { _0: match #0 {
+  Fast{} => "Fast"
+  Usual{} => "Usual"
+  Small{} => "Small"
+} }
 fn impl Eq for CompressError.eq(#0 self: CompressError, #1 other: CompressError) match #0 {
   Broken{format: #2 left_format: Format, reason: #3 left_reason: String} => match #1 {
     Broken{format: #4 right_format: Format, reason: #5 right_reason: String} => match impl Eq for Format.eq(#2, #4) {
@@ -7202,24 +7202,24 @@ fn impl Debug for Code.debug(#0 self: Code) match #0 {
   DataLoss{} => join("DataLoss")
   Unauthenticated{} => join("Unauthenticated")
 }
-fn impl Debug for Code.debug_parts(#0 self: Code) match #0 {
-  Cancelled{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Cancelled" })) }
-  Unknown{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unknown" })) }
-  InvalidArgument{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InvalidArgument" })) }
-  DeadlineExceeded{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "DeadlineExceeded" })) }
-  NotFound{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotFound" })) }
-  AlreadyExists{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AlreadyExists" })) }
-  PermissionDenied{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "PermissionDenied" })) }
-  ResourceExhausted{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ResourceExhausted" })) }
-  FailedPrecondition{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "FailedPrecondition" })) }
-  Aborted{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Aborted" })) }
-  OutOfRange{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "OutOfRange" })) }
-  Unimplemented{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unimplemented" })) }
-  Internal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Internal" })) }
-  Unavailable{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unavailable" })) }
-  DataLoss{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "DataLoss" })) }
-  Unauthenticated{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unauthenticated" })) }
-}
+fn impl Debug for Code.debug_parts(#0 self: Code) DebugParts.Text { _0: match #0 {
+  Cancelled{} => "Cancelled"
+  Unknown{} => "Unknown"
+  InvalidArgument{} => "InvalidArgument"
+  DeadlineExceeded{} => "DeadlineExceeded"
+  NotFound{} => "NotFound"
+  AlreadyExists{} => "AlreadyExists"
+  PermissionDenied{} => "PermissionDenied"
+  ResourceExhausted{} => "ResourceExhausted"
+  FailedPrecondition{} => "FailedPrecondition"
+  Aborted{} => "Aborted"
+  OutOfRange{} => "OutOfRange"
+  Unimplemented{} => "Unimplemented"
+  Internal{} => "Internal"
+  Unavailable{} => "Unavailable"
+  DataLoss{} => "DataLoss"
+  Unauthenticated{} => "Unauthenticated"
+} }
 fn impl Display for Code.display(#0 self: Code) array_element(names, unwrap_or[usize](position[Code, ()](codes, fn(#1 known: Code) impl Eq for Code.eq(#1, #0)), 1usize))
 fn names() Array[String].of("CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED")
 fn codes() Array[Code].of(Code.Cancelled { }, Code.Unknown { }, Code.InvalidArgument { }, Code.DeadlineExceeded { }, Code.NotFound { }, Code.AlreadyExists { }, Code.PermissionDenied { }, Code.ResourceExhausted { }, Code.FailedPrecondition { }, Code.Aborted { }, Code.OutOfRange { }, Code.Unimplemented { }, Code.Internal { }, Code.Unavailable { }, Code.DataLoss { }, Code.Unauthenticated { })
@@ -9586,6 +9586,7 @@ fn field(#0 row: Row, #1 name: String) {
     None{} => Option[String].None { }
   }
 }
+fn unknown_variant[T](#0 name: String) does Fail[String] perform Fail[String].raise(join("there is no variant `", #0, "`"))
 fn read_with[T, X: Display](#0 text: String, #1 parse: fn(String) -> T does Fail[X]) does Fail[String] match try #2 handler: Fail[X] #1(#0) with #2 {
   Ok{_0: #3 value: T} => #3
   Err{_0: #4 problem: X} => perform Fail[String].raise(join(display[X] by {#0}(#4)))
@@ -9991,7 +9992,41 @@ fn key_to_text(#0 key: Key) {
   let wrapped(#1 bytes: Array[u8]) = #0
   base64_url(#1)
 }
-fn key_from_text(#0 text: String) and_then[Array[u8], Key, ()](from_base64_url(trim(#0)), fn(#1 bytes: Array[u8]) key_from_bytes(#1))
+fn impl Eq for KeyError.eq(#0 self: KeyError, #1 other: KeyError) match #0 {
+  NotBase64{} => match #1 {
+    NotBase64{} => true
+    _ => false
+  }
+  WrongLength{_0: #2 left_0: usize} => match #1 {
+    WrongLength{_0: #3 right_0: usize} => usize.equal(#2, #3)
+    _ => false
+  }
+}
+fn impl Debug for KeyError.debug(#0 self: KeyError) match #0 {
+  NotBase64{} => join("NotBase64")
+  WrongLength{_0: #1 part_0: usize} => join("WrongLength(", impl Debug for usize.debug(#1), ")")
+}
+fn impl Debug for KeyError.debug_parts(#0 self: KeyError) match #0 {
+  NotBase64{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotBase64" })) }
+  WrongLength{_0: #1 part_0: usize} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WrongLength" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for usize.debug_parts(#1)) })) }
+}
+fn impl Display for KeyError.display(#0 self: KeyError) match #0 {
+  NotBase64{} => "this is not base64: a key is 32 bytes in base64"
+  WrongLength{_0: 1usize} => "this is 1 byte, and a key has 32"
+  WrongLength{_0: #1 count: usize} => join("this is ", usize.text(#1), " bytes, and a key has 32")
+}
+fn key_from_text(#0 text: String) does Fail[KeyError] Key(crypto_hide(key_bytes(#0)))
+fn key_bytes(#0 text: String) does Fail[KeyError] {
+  let #1 text: String = replace(replace(trim(#0), "-", "+"), "_", "/")
+  let #2 bytes: Array[u8] = or_fail[Array[u8], KeyError](from_base64(#1), KeyError.NotBase64 { })
+  match usize.not_equal(len[u8](#2), 32usize) {
+    true => perform Fail[KeyError].raise(KeyError.WrongLength { _0: len[u8](#2) })
+    false => ()
+  }
+  #2
+}
+fn impl Decode for Key.decode(#0 json: Json) does Fail[DecodeError] checked[String, Key, KeyError] by {impl Display for KeyError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[KeyError] key_from_text(#1))
+fn impl Decode for Key.shape() Shape.FormedText { }
 fn key_to_bytes(#0 key: Key) {
   let wrapped(#1 bytes: Array[u8]) = #0
   crypto_hide(#1)
@@ -10038,13 +10073,13 @@ fn signing_key(#0 secret: Array[u8]) {
   map[Array[u8], SigningKey, ()](crypto_public_key("ed25519", #1), fn(#2 public: Array[u8]) SigningKey { secret: #1, public: #2 })
 }
 fn signing_key_to_text(#0 key: SigningKey) base64_url(#0.secret)
-fn signing_key_from_text(#0 text: String) and_then[Array[u8], SigningKey, ()](from_base64_url(trim(#0)), fn(#1 secret: Array[u8]) signing_key(#1))
+fn signing_key_from_text(#0 text: String) does Fail[KeyError] or_fail[SigningKey, KeyError](signing_key(key_bytes(#0)), KeyError.WrongLength { _0: 32usize })
 fn verifying_key(#0 key: SigningKey) VerifyingKey(take[u8](#0.public, 32usize))
 fn verifying_key_to_text(#0 key: VerifyingKey) {
   let wrapped(#1 bytes: Array[u8]) = #0
   base64_url(#1)
 }
-fn verifying_key_from_text(#0 text: String) map[Array[u8], VerifyingKey, ()](filter[Array[u8], ()](from_base64_url(trim(#0)), fn(#1 bytes: Array[u8]) usize.equal(len[u8](#1), 32usize)), fn(#2 bytes: Array[u8]) VerifyingKey(#2))
+fn verifying_key_from_text(#0 text: String) does Fail[KeyError] VerifyingKey(key_bytes(#0))
 fn sign(#0 key: SigningKey, #1 bytes: Array[u8]) match crypto_sign("ed25519", #0.secret, #0.public, #1) {
   Some{_0: #2 signature: Array[u8]} => #2
   None{} => panic("a key that was checked does not sign")
@@ -10081,11 +10116,11 @@ fn impl Debug for Algorithm.debug(#0 self: Algorithm) match #0 {
   Aes256Gcm{} => join("Aes256Gcm")
   ChaCha20Poly1305{} => join("ChaCha20Poly1305")
 }
-fn impl Debug for Algorithm.debug_parts(#0 self: Algorithm) match #0 {
-  Aes128Gcm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Aes128Gcm" })) }
-  Aes256Gcm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Aes256Gcm" })) }
-  ChaCha20Poly1305{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ChaCha20Poly1305" })) }
-}
+fn impl Debug for Algorithm.debug_parts(#0 self: Algorithm) DebugParts.Text { _0: match #0 {
+  Aes128Gcm{} => "Aes128Gcm"
+  Aes256Gcm{} => "Aes256Gcm"
+  ChaCha20Poly1305{} => "ChaCha20Poly1305"
+} }
 fn name(#0 algorithm: Algorithm) match #0 {
   Aes128Gcm{} => "aes-128-gcm"
   Aes256Gcm{} => "aes-256-gcm"
@@ -10147,12 +10182,12 @@ fn impl Debug for Hash.debug(#0 self: Hash) match #0 {
   Sha512{} => join("Sha512")
   Sha1{} => join("Sha1")
 }
-fn impl Debug for Hash.debug_parts(#0 self: Hash) match #0 {
-  Sha256{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha256" })) }
-  Sha384{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha384" })) }
-  Sha512{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha512" })) }
-  Sha1{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha1" })) }
-}
+fn impl Debug for Hash.debug_parts(#0 self: Hash) DebugParts.Text { _0: match #0 {
+  Sha256{} => "Sha256"
+  Sha384{} => "Sha384"
+  Sha512{} => "Sha512"
+  Sha1{} => "Sha1"
+} }
 fn name(#0 hash: Hash) match #0 {
   Sha256{} => "sha256"
   Sha384{} => "sha384"
@@ -10204,13 +10239,13 @@ fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
   P384{} => join("P384")
   Rsa{} => join("Rsa")
 }
-fn impl Debug for Kind.debug_parts(#0 self: Kind) match #0 {
-  Ed25519{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Ed25519" })) }
-  X25519{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "X25519" })) }
-  P256{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "P256" })) }
-  P384{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "P384" })) }
-  Rsa{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Rsa" })) }
-}
+fn impl Debug for Kind.debug_parts(#0 self: Kind) DebugParts.Text { _0: match #0 {
+  Ed25519{} => "Ed25519"
+  X25519{} => "X25519"
+  P256{} => "P256"
+  P384{} => "P384"
+  Rsa{} => "Rsa"
+} }
 fn name(#0 kind: Kind) match #0 {
   Ed25519{} => "ed25519"
   X25519{} => "x25519"
@@ -10596,10 +10631,10 @@ fn impl Debug for Form.debug(#0 self: Form) match #0 {
   Fixed{} => join("Fixed")
   Der{} => join("Der")
 }
-fn impl Debug for Form.debug_parts(#0 self: Form) match #0 {
-  Fixed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Fixed" })) }
-  Der{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Der" })) }
-}
+fn impl Debug for Form.debug_parts(#0 self: Form) DebugParts.Text { _0: match #0 {
+  Fixed{} => "Fixed"
+  Der{} => "Der"
+} }
 fn name(#0 kind: Kind, #1 scheme: Scheme) {
   let #4 padded: fn(String, Hash) -> Option[String] = fn(#2 padding: String, #3 hash: Hash) match match impl Eq for Kind.eq(#0, Kind.Rsa { }) {
     true => not(impl Eq for Hash.eq(#3, Hash.Sha1 { }))
@@ -11236,13 +11271,13 @@ fn impl Debug for Constraint.debug(#0 self: Constraint) match #0 {
   NotNull{} => join("NotNull")
   Exclusion{} => join("Exclusion")
 }
-fn impl Debug for Constraint.debug_parts(#0 self: Constraint) match #0 {
-  Unique{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unique" })) }
-  ForeignKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ForeignKey" })) }
-  Check{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Check" })) }
-  NotNull{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotNull" })) }
-  Exclusion{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Exclusion" })) }
-}
+fn impl Debug for Constraint.debug_parts(#0 self: Constraint) DebugParts.Text { _0: match #0 {
+  Unique{} => "Unique"
+  ForeignKey{} => "ForeignKey"
+  Check{} => "Check"
+  NotNull{} => "NotNull"
+  Exclusion{} => "Exclusion"
+} }
 fn impl Eq for DatabaseError.eq(#0 self: DatabaseError, #1 other: DatabaseError) match #0 {
   NotConnected{_0: #2 left_0: String} => match #1 {
     NotConnected{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -11375,13 +11410,13 @@ fn impl Debug for Isolation.debug(#0 self: Isolation) match #0 {
   ReadOnly{} => join("ReadOnly")
   Migrating{} => join("Migrating")
 }
-fn impl Debug for Isolation.debug_parts(#0 self: Isolation) match #0 {
-  AsSet{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AsSet" })) }
-  RepeatableRead{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "RepeatableRead" })) }
-  Serializable{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Serializable" })) }
-  ReadOnly{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ReadOnly" })) }
-  Migrating{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Migrating" })) }
-}
+fn impl Debug for Isolation.debug_parts(#0 self: Isolation) DebugParts.Text { _0: match #0 {
+  AsSet{} => "AsSet"
+  RepeatableRead{} => "RepeatableRead"
+  Serializable{} => "Serializable"
+  ReadOnly{} => "ReadOnly"
+  Migrating{} => "Migrating"
+} }
 fn transaction_of(#0 number: i64) Transaction { number: #0, held: Held { number: 0i32 } }
 fn number(#0 transaction: Transaction) #0.number
 fn answered[T, E](#0 answer: fn(Query) -> Rows does (E, Fail[DatabaseError]), #1 body: fn() -> T does (E, Database)) does E handle #1() with #5 {
@@ -11657,6 +11692,7 @@ fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) doe
   Ok{_0: #3 checked: T} => #3
   Err{_0: #4 problem: X} => perform Fail[String].raise(join(display[X] by {#0}(#4)))
 }
+fn unknown_variant[T](#0 name: String) does Fail[String] perform Fail[String].raise(join("there is no variant `", #0, "`"))
 fn is_loose(#0 cell: Cell) contains[String] by {impl Eq for String}(Array[String].of("INTEGER", "REAL", "TEXT", "BLOB", "ANY"), #0.kind)
 fn elements(#0 text: String) does Fail[String] match try #1 handler: Fail[DecodeError] parse(#0) with #1 {
   Ok{_0: List{_0: #2 items: Array[Json]}} => map[Json, Value, ()](#2, element)
@@ -12092,12 +12128,26 @@ fn decode_field[T: FromAttribute](#0 item: Attribute, #1 name: String) does Fail
   (Object{_0: _}, None{}) => unwrap_or_else[T, Fail[DecodeError]](missing[T] by {#0}(), fn() does Fail[DecodeError] failed[T](join("the attribute `", #1, "` is missing")))
   (#3 other: Attribute, None{}) => unfit[T]("a map", #3)
 }
+fn decode_choice(#0 item: Attribute) does Fail[DecodeError] match (#0, field(#0, "type")) {
+  ((Text{_0: #1 name: String}, _) | (Object{_0: _}, Some{_0: Text{_0: #1 name: String}})) => #1
+  (#2 other: Attribute, _) => unfit[String]("a string", #2)
+}
+fn as_object(#0 item: Attribute) match #0 {
+  Text{_0: _} => Attribute.Object { _0: Array[(String, Attribute)].of(("type", #0)) }
+  #1 other: Attribute => #1
+}
 fn decode_variant(#0 item: Attribute) does Fail[DecodeError] decode_field[String] by {impl FromAttribute for String}(#0, "type")
 fn decode_value[T: FromAttribute](#0 item: Attribute, #1 position: usize, #2 count: usize) does Fail[DecodeError] match field(#0, "values") {
   Some{_0: List{_0: #3 values: Array[Attribute]}} if usize.equal(len[Attribute](#3), #2) => inside[T]("values", fn() does Fail[DecodeError] inside_element[T](#1, fn() does Fail[DecodeError] from_attribute[T] by {#0}(array_element(#3, #1))))
   _ => failed[T](join("the attribute `values` is not a list with ", usize.text(#2), " values"))
 }
-fn unknown_variant[T](#0 name: String) does Fail[DecodeError] unknown_variant[T](#0)
+fn unknown_variant[T](#0 item: Attribute, #1 name: String) does Fail[DecodeError] {
+  let #2 problem: String = join("there is no variant `", #1, "`")
+  match #0 {
+    Object{_0: _} => inside[T]("type", fn() does Fail[DecodeError] failed[T](#2))
+    _ => failed[T](#2)
+  }
+}
 fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) does Fail[DecodeError] checked[A, T, X] by {#0}(#0, #1)
 fn impl ToAttribute for Expression.to_attribute(#0 self: Expression) panic("an expression of DynamoDB cannot be kept as a value")
 fn impl ToAttribute for Expression.to_expression(#0 self: Expression) #0
@@ -12340,11 +12390,11 @@ fn impl Debug for KeyType.debug(#0 self: KeyType) match #0 {
   NumberKey{} => join("NumberKey")
   BinaryKey{} => join("BinaryKey")
 }
-fn impl Debug for KeyType.debug_parts(#0 self: KeyType) match #0 {
-  TextKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "TextKey" })) }
-  NumberKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NumberKey" })) }
-  BinaryKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "BinaryKey" })) }
-}
+fn impl Debug for KeyType.debug_parts(#0 self: KeyType) DebugParts.Text { _0: match #0 {
+  TextKey{} => "TextKey"
+  NumberKey{} => "NumberKey"
+  BinaryKey{} => "BinaryKey"
+} }
 fn impl Eq for KeyShape.eq(#0 self: KeyShape, #1 other: KeyShape) match impl Eq for (A,B).eq[String, KeyType] by {impl Eq for String, impl Eq for KeyType}(#0.partition, #1.partition) {
   true => impl Eq for Option[T].eq[(String, KeyType)] by {impl Eq for (A,B)[String, KeyType] by {impl Eq for String, impl Eq for KeyType}}(#0.sort, #1.sort)
   false => false
@@ -13354,12 +13404,12 @@ fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
   Link{} => join("Link")
   Special{} => join("Special")
 }
-fn impl Debug for Kind.debug_parts(#0 self: Kind) match #0 {
-  PlainFile{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "PlainFile" })) }
-  Folder{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Folder" })) }
-  Link{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Link" })) }
-  Special{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Special" })) }
-}
+fn impl Debug for Kind.debug_parts(#0 self: Kind) DebugParts.Text { _0: match #0 {
+  PlainFile{} => "PlainFile"
+  Folder{} => "Folder"
+  Link{} => "Link"
+  Special{} => "Special"
+} }
 fn opened[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
   let #5 file: File = match perform Files.open(#0, #1) {
     Ok{_0: #3 value: File} => #3
@@ -14497,6 +14547,397 @@ fn octal(#0 number: u32) match u32.less(#0, 8u32) {
   true => join(u32.text(#0))
   false => join(octal(u32.divide(#0, 8u32)), u32.text(u32.remainder(#0, 8u32)))
 }
+fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(#0.text, #1.text)
+fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(#0.text), " }")
+fn impl Debug for Html.debug_parts(#0 self: Html) DebugParts.Object { _0: Array[(String, DebugParts)].of(("text", impl Debug for String.debug_parts(#0.text))) }
+fn impl Display for Html.display(#0 self: Html) #0.text
+fn impl ToHtml for Html.to_html(#0 self: Html) Part.Piece { _0: #0.text }
+fn impl ToHtml for String.to_html(#0 self: String) Part.Text { _0: escaped(#0) }
+fn impl ToHtml for Char.to_html(#0 self: Char) Part.Text { _0: escaped(join(Char.text(#0))) }
+fn impl ToHtml for Bool.to_html(#0 self: Bool) Part.Text { _0: join(Bool.text(#0)) }
+fn impl ToHtml for i8.to_html(#0 self: i8) Part.Text { _0: join(i8.text(#0)) }
+fn impl ToHtml for i16.to_html(#0 self: i16) Part.Text { _0: join(i16.text(#0)) }
+fn impl ToHtml for i32.to_html(#0 self: i32) Part.Text { _0: join(i32.text(#0)) }
+fn impl ToHtml for i64.to_html(#0 self: i64) Part.Text { _0: join(i64.text(#0)) }
+fn impl ToHtml for u8.to_html(#0 self: u8) Part.Text { _0: join(u8.text(#0)) }
+fn impl ToHtml for u16.to_html(#0 self: u16) Part.Text { _0: join(u16.text(#0)) }
+fn impl ToHtml for u32.to_html(#0 self: u32) Part.Text { _0: join(u32.text(#0)) }
+fn impl ToHtml for u64.to_html(#0 self: u64) Part.Text { _0: join(u64.text(#0)) }
+fn impl ToHtml for usize.to_html(#0 self: usize) Part.Text { _0: join(usize.text(#0)) }
+fn impl ToHtml for f32.to_html(#0 self: f32) Part.Text { _0: join(f32.text(#0)) }
+fn impl ToHtml for f64.to_html(#0 self: f64) Part.Text { _0: join(f64.text(#0)) }
+fn impl ToHtml for Decimal.to_html(#0 self: Decimal) Part.Text { _0: join(impl Display for Decimal.display(#0)) }
+fn impl ToHtml for Duration.to_html(#0 self: Duration) Part.Text { _0: join(impl Display for Duration.display(#0)) }
+fn impl ToHtml for Time.to_html(#0 self: Time) Part.Text { _0: join(impl Display for Time.display(#0)) }
+fn impl ToHtml for Date.to_html(#0 self: Date) Part.Text { _0: join(impl Display for Date.display(#0)) }
+fn impl ToHtml for TimeOfDay.to_html(#0 self: TimeOfDay) Part.Text { _0: join(impl Display for TimeOfDay.display(#0)) }
+fn impl ToHtml for DateTime.to_html(#0 self: DateTime) Part.Text { _0: join(impl Display for DateTime.display(#0)) }
+fn impl ToHtml for Uuid.to_html(#0 self: Uuid) Part.Text { _0: join(impl Display for Uuid.display(#0)) }
+fn impl ToHtml for Option[T].to_html[T: ToHtml](#0 self: Option[T]) match #0 {
+  Some{_0: #1 value: T} => to_html[T] by {#0}(#1)
+  None{} => Part.Text { _0: "" }
+}
+fn impl ToHtml for Array[T].to_html[T: ToHtml](#0 self: Array[T]) Part.Piece { _0: join(map[T, String, ()](#0, fn(#1 item: T) text_of(to_html[T] by {#0}(#1))), "") }
+fn text_of(#0 part: Part) match #0 {
+  (Text{_0: #1 text: String} | Piece{_0: #1 text: String}) => #1
+}
+fn escaped(#0 text: String) replace(replace(replace(replace(replace(#0, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")
+fn trusted(#0 text: String) Html { text: #0 }
+fn embed[T: ToHtml](#0 value: T) to_html[T] by {#0}(#0)
+fn html(#0 fragments: Array[String], #1 values: Array[Part]) {
+  let mut #2 written: Array[String] = Array[String].of()
+  let mut #3 at: At = start()
+  {
+    let #4 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
+      Some{_0: ((#7 index: usize, #8 fragment: String), #6 next: usize)} => {
+        #5 = #6
+        {
+          #3 = after(#3, #8)
+          #2 = array_push_owned(#2, #8)
+          match get[Part](#1, #7) {
+            Some{_0: #9 value: Part} => {
+              let #10 text: String = placed(#3, #9)
+              #2 = array_push_owned(#2, #10)
+              #3 = {
+                let #11 record: At = #3
+                At { so_far: join(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, is_named: #11.is_named }
+              }
+              ()
+            }
+            _ => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match not(impl Eq for Place.eq(#3.place, Place.Content { })) {
+    true => panic(join("the text of `html\"...\"` ends in ", name_of(#3)))
+    false => ()
+  }
+  Html { text: join(array_share(#2), "") }
+}
+fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
+  Content{} => match #1 {
+    Content{} => true
+    _ => false
+  }
+  Name{} => match #1 {
+    Name{} => true
+    _ => false
+  }
+  Tag{} => match #1 {
+    Tag{} => true
+    _ => false
+  }
+  Before{} => match #1 {
+    Before{} => true
+    _ => false
+  }
+  Bare{} => match #1 {
+    Bare{} => true
+    _ => false
+  }
+  Quoted{_0: #2 left_0: u8} => match #1 {
+    Quoted{_0: #3 right_0: u8} => u8.equal(#2, #3)
+    _ => false
+  }
+  Comment{} => match #1 {
+    Comment{} => true
+    _ => false
+  }
+  Code{} => match #1 {
+    Code{} => true
+    _ => false
+  }
+}
+fn start() At { place: Place.Content { }, tag: "", attribute: "", is_named: false, so_far: "" }
+fn after(#0 at: At, #1 text: String) {
+  let #2 bytes: Array[u8] = to_bytes(#1)
+  let mut #3 at: At = #0
+  let mut #4 index: usize = 0usize
+  loop0 match usize.less(#4, len[u8](#2)) {
+    true => {
+      let #5 from: usize = #4
+      let #6 byte: u8 = array_element(#2, #4)
+      #4 = usize.add(#4, 1usize)
+      match #3.place {
+        Content{} => {
+          #4 = usize.add(until(#2, #5, fn(#7 byte: u8) u8.equal(#7, 60u8)), 1usize)
+          match follows(#2, #4, "!--") {
+            true => {
+              #4 = usize.add(#4, 3usize)
+              #3 = {
+                let #8 record: At = #3
+                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, is_named: #8.is_named, so_far: #8.so_far }
+              }
+              ()
+            }
+            false => match match usize.less_or_equal(#4, len[u8](#2)) {
+              true => begins_tag(get[u8](#2, #4))
+              false => false
+            } {
+              true => {
+                #3 = {
+                  let #9 record: At = #3
+                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, is_named: #9.is_named, so_far: #9.so_far }
+                }
+                ()
+              }
+              false => ()
+            }
+          }
+        }
+        Comment{} if match u8.equal(#6, 45u8) {
+          true => follows(#2, #4, "->")
+          false => false
+        } => {
+          #4 = usize.add(#4, 2usize)
+          #3 = {
+            let #10 record: At = #3
+            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, is_named: #10.is_named, so_far: #10.so_far }
+          }
+          ()
+        }
+        Code{} if match u8.equal(#6, 60u8) {
+          true => follows(#2, #4, join("/", #3.tag))
+          false => false
+        } => {
+          #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
+          #3 = {
+            let #11 record: At = #3
+            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", is_named: #11.is_named, so_far: #11.so_far }
+          }
+          ()
+        }
+        (Comment{} | Code{}) => ()
+        Quoted{_0: #12 quote: u8} if u8.equal(#6, #12) => #3 = {
+          let #13 record: At = #3
+          At { place: Place.Tag { }, attribute: "", tag: #13.tag, is_named: #13.is_named, so_far: #13.so_far }
+        }
+        Quoted{_0: #14 quote: u8} => {
+          #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
+          #3 = {
+            let #16 record: At = #3
+            At { so_far: join(#3.so_far, small(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute, is_named: #16.is_named }
+          }
+          ()
+        }
+        _ if u8.equal(#6, 62u8) => #3 = opened(#3)
+        Name{} if match is_space(#6) {
+          true => true
+          false => match u8.equal(#6, 47u8) {
+            true => String.not_equal(#3.tag, "")
+            false => false
+          }
+        } => {
+          #3 = {
+            let #17 record: At = #3
+            At { place: Place.Tag { }, attribute: "", tag: #17.tag, is_named: #17.is_named, so_far: #17.so_far }
+          }
+          ()
+        }
+        Name{} => {
+          #4 = until(#2, #4, ends_name)
+          #3 = {
+            let #18 record: At = #3
+            At { tag: join(#3.tag, small(#2, #5, #4)), place: #18.place, attribute: #18.attribute, is_named: #18.is_named, so_far: #18.so_far }
+          }
+          ()
+        }
+        Tag{} if u8.equal(#6, 61u8) => #3 = {
+          let #19 record: At = #3
+          At { place: Place.Before { }, tag: #19.tag, attribute: #19.attribute, is_named: #19.is_named, so_far: #19.so_far }
+        }
+        Tag{} if match is_space(#6) {
+          true => true
+          false => u8.equal(#6, 47u8)
+        } => #3 = At { is_named: true, place: #3.place, tag: #3.tag, attribute: #3.attribute, so_far: #3.so_far }
+        Tag{} => {
+          #4 = until(#2, #4, ends_name)
+          let #20 before: String = match #3.is_named {
+            true => ""
+            false => #3.attribute
+          }
+          let #21 attribute: String = join(#20, small(#2, #5, #4))
+          #3 = At { attribute: #21, is_named: false, place: #3.place, tag: #3.tag, so_far: #3.so_far }
+          ()
+        }
+        Before{} if match u8.equal(#6, 34u8) {
+          true => true
+          false => u8.equal(#6, 39u8)
+        } => #3 = {
+          let #22 record: At = #3
+          At { place: Place.Quoted { _0: #6 }, so_far: "", tag: #22.tag, attribute: #22.attribute, is_named: #22.is_named }
+        }
+        Before{} => match not(is_space(#6)) {
+          true => {
+            #3 = {
+              let #23 record: At = #3
+              At { place: Place.Bare { }, tag: #23.tag, attribute: #23.attribute, is_named: #23.is_named, so_far: #23.so_far }
+            }
+            ()
+          }
+          false => ()
+        }
+        Bare{} => match is_space(#6) {
+          true => {
+            #3 = {
+              let #24 record: At = #3
+              At { place: Place.Tag { }, attribute: "", tag: #24.tag, is_named: #24.is_named, so_far: #24.so_far }
+            }
+            ()
+          }
+          false => ()
+        }
+      }
+    }
+    false => break loop0
+  }
+  #3
+}
+fn begins_tag(#0 next: Option[u8]) match #0 {
+  Some{_0: #1 byte: u8} => match match is_letter(#1) {
+    true => true
+    false => u8.equal(#1, 47u8)
+  } {
+    true => true
+    false => u8.equal(#1, 33u8)
+  }
+  None{} => true
+}
+fn until(#0 bytes: Array[u8], #1 from: usize, #2 ends: fn(u8) -> Bool) {
+  let mut #3 index: usize = #1
+  loop0 match match usize.less(#3, len[u8](#0)) {
+    true => not(#2(array_element(#0, #3)))
+    false => false
+  } {
+    true => {
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn ends_name(#0 byte: u8) match match match is_space(#0) {
+  true => true
+  false => u8.equal(#0, 47u8)
+} {
+  true => true
+  false => u8.equal(#0, 61u8)
+} {
+  true => true
+  false => u8.equal(#0, 62u8)
+}
+fn small(#0 bytes: Array[u8], #1 from: usize, #2 to: usize) to_lower(unwrap_or[String](from_bytes(slice[u8](#0, #1, #2)), ""))
+fn opened(#0 at: At) {
+  let #1 has_code: Bool = match String.equal(#0.tag, "script") {
+    true => true
+    false => String.equal(#0.tag, "style")
+  }
+  At { place: match #1 {
+    true => Place.Code { }
+    false => Place.Content { }
+  }, tag: #0.tag, attribute: #0.attribute, is_named: #0.is_named, so_far: #0.so_far }
+}
+fn follows(#0 bytes: Array[u8], #1 index: usize, #2 text: String) {
+  let #3 end: usize = usize.add(#1, byte_len(#2))
+  match usize.less_or_equal(#3, len[u8](#0)) {
+    true => String.equal(small(#0, #1, #3), #2)
+    false => false
+  }
+}
+fn is_letter(#0 byte: u8) match match u8.greater_or_equal(#0, 65u8) {
+  true => u8.less_or_equal(#0, 90u8)
+  false => false
+} {
+  true => true
+  false => match u8.greater_or_equal(#0, 97u8) {
+    true => u8.less_or_equal(#0, 122u8)
+    false => false
+  }
+}
+fn is_space(#0 byte: u8) match u8.equal(#0, 32u8) {
+  true => true
+  false => match u8.greater_or_equal(#0, 9u8) {
+    true => u8.less_or_equal(#0, 13u8)
+    false => false
+  }
+}
+fn placed(#0 at: At, #1 value: Part) match #0.place {
+  Quoted{_0: #2 quote: u8} => {
+    let #3 is_code: Bool = match match starts_with(#0.attribute, "on") {
+      true => true
+      false => String.equal(#0.attribute, "srcdoc")
+    } {
+      true => true
+      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.so_far), Option[String].Some { _0: "javascript" })
+    }
+    match #3 {
+      true => return panic(join("a value of `html\"...\"` stands in the attribute `", #0.attribute, "`, whose value is code: put it into another one, such as `data-value`, and read that in the script"))
+      false => ()
+    }
+    let #4 text: String = text_of(#1)
+    let #5 makes_scheme: Bool = match match is_address(#0.attribute) {
+      true => is_none[String](scheme(#0.so_far))
+      false => false
+    } {
+      true => not(is_harmless(join(#0.so_far, #4)))
+      false => false
+    }
+    match #5 {
+      true => return "about:invalid"
+      false => ()
+    }
+    match u8.equal(#2, 34u8) {
+      true => replace(#4, "\"", "&quot;")
+      false => replace(#4, "'", "&#39;")
+    }
+  }
+  _ => {
+    match impl Eq for Place.eq(#0.place, Place.Content { }) {
+      true => return text_of(#1)
+      false => ()
+    }
+    return panic(join("a value of `html\"...\"` stands in ", name_of(#0), ": it can stand in the text of an element, and in an attribute between quotes"))
+  }
+}
+fn name_of(#0 at: At) match #0.place {
+  Content{} => "the text of an element"
+  Name{} => "the name of a tag"
+  Tag{} => join("the tag `", #0.tag, "`")
+  (Before{} | Bare{}) => join("the attribute `", #0.attribute, "`, which has no quotes")
+  Quoted{_0: _} => join("the attribute `", #0.attribute, "`")
+  Comment{} => "a comment"
+  Code{} => join("the element `", #0.tag, "`")
+}
+fn is_address(#0 attribute: String) contains[String] by {impl Eq for String}(Array[String].of("href", "src", "action", "formaction", "poster", "data", "xlink:href"), #0)
+fn is_harmless(#0 address: String) match scheme(#0) {
+  Some{_0: #1 scheme: String} => contains[String] by {impl Eq for String}(Array[String].of("http", "https", "mailto", "tel"), #1)
+  None{} => true
+}
+fn scheme(#0 address: String) {
+  let #2 seen: Array[Char] = filter[Char, ()](chars(#0), fn(#1 character: Char) Char.greater(#1, ' '))
+  let #4 before: Array[Char] = take_while[Char, ()](#2, fn(#3 character: Char) Char.not_equal(#3, ':'))
+  let #6 is_part: fn(Char) -> Bool = fn(#5 character: Char) match match Char.equal(#5, '/') {
+    true => true
+    false => Char.equal(#5, '?')
+  } {
+    true => true
+    false => Char.equal(#5, '#')
+  }
+  match match usize.equal(len[Char](#4), len[Char](#2)) {
+    true => true
+    false => any[Char, ()](#4, #6)
+  } {
+    true => return Option[String].None { }
+    false => ()
+  }
+  Option[String].Some { _0: to_lower(from_chars(#4)) }
+}
 fn writer(#0 number: i32) Writer { number: #0, held: Held { number: #0 } }
 fn writer_number(#0 writer: Writer) #0.number
 fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2, held: Held { number: #0 } }
@@ -14549,15 +14990,15 @@ fn impl Debug for Method.debug(#0 self: Method) match #0 {
   Delete{} => join("Delete")
   Options{} => join("Options")
 }
-fn impl Debug for Method.debug_parts(#0 self: Method) match #0 {
-  Get{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Get" })) }
-  Head{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Head" })) }
-  Post{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Post" })) }
-  Put{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Put" })) }
-  Patch{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Patch" })) }
-  Delete{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Delete" })) }
-  Options{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Options" })) }
-}
+fn impl Debug for Method.debug_parts(#0 self: Method) DebugParts.Text { _0: match #0 {
+  Get{} => "Get"
+  Head{} => "Head"
+  Post{} => "Post"
+  Put{} => "Put"
+  Patch{} => "Patch"
+  Delete{} => "Delete"
+  Options{} => "Options"
+} }
 fn impl Display for Method.display(#0 self: Method) match #0 {
   Get{} => "GET"
   Head{} => "HEAD"
@@ -15123,11 +15564,11 @@ fn impl Debug for SameSite.debug(#0 self: SameSite) match #0 {
   Lax{} => join("Lax")
   Anywhere{} => join("Anywhere")
 }
-fn impl Debug for SameSite.debug_parts(#0 self: SameSite) match #0 {
-  Strict{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Strict" })) }
-  Lax{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Lax" })) }
-  Anywhere{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Anywhere" })) }
-}
+fn impl Debug for SameSite.debug_parts(#0 self: SameSite) DebugParts.Text { _0: match #0 {
+  Strict{} => "Strict"
+  Lax{} => "Lax"
+  Anywhere{} => "Anywhere"
+} }
 fn new_cookie(#0 name: String, #1 value: String) Cookie { name: #0, value: #1, path: "/", domain: Option[String].None { }, lives: Option[Duration].None { }, same_site: SameSite.Lax { }, is_secure: true, is_http_only: true }
 fn with_cookie(#0 response: Response, #1 cookie: Cookie) add_header[Response] by {impl HasHeaders for Response}(#0, "set-cookie", cookie_text(#1))
 fn without_cookie(#0 response: Response, #1 name: String) with_cookie(#0, {
@@ -15216,7 +15657,7 @@ fn decode_of[T: Decode](#0 url: String, #1 response: Response) does Fail[HttpErr
 }
 fn bytes(#0 status: u16, #1 kind: String, #2 content: Array[u8]) Response { status: #0, headers: Array[Header].of(Header { name: "content-type", value: #1 }), body: #2 }
 fn response(#0 status: u16, #1 text: String) bytes(#0, "text/plain; charset=utf-8", to_bytes(#1))
-fn html(#0 status: u16, #1 text: String) bytes(#0, "text/html; charset=utf-8", to_bytes(#1))
+fn html(#0 status: u16, #1 page: Html) bytes(#0, "text/html; charset=utf-8", to_bytes(join(impl Display for Html.display(#1))))
 fn json[T: Encode](#0 status: u16, #1 value: T) bytes(#0, "application/json", to_bytes(encode_text[T] by {#0}(#1, 0usize)))
 fn empty(#0 status: u16) Response { status: #0, headers: Array[Header].of(), body: Array[u8].of() }
 fn redirect(#0 status: u16, #1 location: String) with_header[Response] by {impl HasHeaders for Response}(empty(#0), "location", #1)
@@ -16097,10 +16538,10 @@ fn impl Debug for InspectError.debug(#0 self: InspectError) match #0 {
   Busy{} => join("Busy")
   NoTimer{} => join("NoTimer")
 }
-fn impl Debug for InspectError.debug_parts(#0 self: InspectError) match #0 {
-  Busy{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Busy" })) }
-  NoTimer{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoTimer" })) }
-}
+fn impl Debug for InspectError.debug_parts(#0 self: InspectError) DebugParts.Text { _0: match #0 {
+  Busy{} => "Busy"
+  NoTimer{} => "NoTimer"
+} }
 fn impl Display for InspectError.display(#0 self: InspectError) match #0 {
   Busy{} => "another profile of the processor is being made"
   NoTimer{} => "the system gives no timer for a profile of the processor"
@@ -16763,7 +17204,7 @@ fn read_one[T: Decode](#0 text: String) does Fail[DecodeError] {
           Ok{_0: #7 value: T} => return #7
           Err{_0: #8 error: DecodeError} => match match impl Eq for Option[T].eq[DecodeError] by {impl Eq for DecodeError}(#1, Option[DecodeError].None { }) {
             true => true
-            false => knows_best(#8)
+            false => #8.by_check
           } {
             true => {
               #1 = Option[DecodeError].Some { _0: #8 }
@@ -16781,10 +17222,6 @@ fn read_one[T: Decode](#0 text: String) does Fail[DecodeError] {
     None{} => expected[T]("a value", Json.Null { })
   }
 }
-fn knows_best(#0 error: DecodeError) match #0.by_check {
-  true => true
-  false => impl Eq for Option[T].eq[String] by {impl Eq for String}(last[String](#0.at), Option[String].Some { _0: "type" })
-}
 fn write[T: Encode](#0 value: T) match encode[T] by {#0}(#0) {
   Object{_0: #1 fields: Array[(String, Json)]} => flat_map[(String, Json), (String, String), ()](#1, fn(#2 field: (String, Json)) {
     let (#3 name: String, #4 json: Json) = #2
@@ -16798,8 +17235,7 @@ fn write[T: Encode](#0 value: T) match encode[T] by {#0}(#0) {
 }
 fn text_of(#0 json: Json) match #0 {
   Text{_0: #1 text: String} => #1
-  Object{_0: [("type", Text{_0: #2 name: String})]} => #2
-  #3 other: Json => to_text(#3, 0usize)
+  #2 other: Json => to_text(#2, 0usize)
 }
 fn grouped(#0 pairs: Array[(String, String)]) {
   let mut #1 words: Map[String, List[String]] = new[String, List[String]]()
@@ -16846,21 +17282,22 @@ fn ways(#0 words: Array[String]) {
     }
     false => ()
   }
-  let #6 several: Array[Json] = push[Json](array_share(#5), Json.List { _0: map[String, Json, ()](#0, variant) })
-  let #7 first: String = unwrap_or[String](first[String](#0), "")
-  let mut #8 one: Array[Json] = Array[Json].of(Json.Text { _0: #7 })
-  #8 = array_concat_owned(#8, filter_map[Option[Json], Json, ()](Array[Option[Json]].of(number(#7), mark(#7)), fn(#9 json: Option[Json]) #9))
-  #8 = array_push_owned(#8, match is_empty(#7) {
-    true => Json.Null { }
-    false => variant(#7)
-  })
-  let #10 all: Array[Json] = match usize.equal(len[String](#0), 1usize) {
-    true => concat[Json](array_share(#8), #6)
-    false => concat[Json](#6, array_share(#8))
+  let #6 first: String = unwrap_or[String](first[String](#0), "")
+  let mut #7 one: Array[Json] = Array[Json].of(Json.Text { _0: #6 })
+  #7 = array_concat_owned(#7, filter_map[Option[Json], Json, ()](Array[Option[Json]].of(number(#6), mark(#6)), fn(#8 json: Option[Json]) #8))
+  match is_empty(#6) {
+    true => {
+      #7 = array_push_owned(#7, Json.Null { })
+      ()
+    }
+    false => ()
   }
-  to_list[Json](#10)
+  let #9 all: Array[Json] = match usize.equal(len[String](#0), 1usize) {
+    true => concat[Json](array_share(#7), array_share(#5))
+    false => concat[Json](array_share(#5), array_share(#7))
+  }
+  to_list[Json](#9)
 }
-fn variant(#0 word: String) Json.Object { _0: Array[(String, Json)].of(("type", Json.Text { _0: #0 })) }
 fn number(#0 word: String) {
   let #1 starts: String = unwrap_or[String](strip_prefix(#0, "-"), #0)
   match not(unwrap_or[Bool](map[Char, Bool, ()](first[Char](chars(#1)), fn(#2 first: Char) is_digit(#2)), false)) {
@@ -16902,34 +17339,30 @@ fn read_fields[T: Decode](#0 given: Array[Field]) does Fail[DecodeError] {
 }
 fn after(#0 fields: Array[Field], #1 wrong: Array[DecodeError]) {
   let mut #2 has_changed: Bool = false
-  let mut #10 changed: Array[Field] = map[Field, Field, ()](#0, fn(#3 field: Field) {
+  let mut #9 changed: Array[Field] = map[Field, Field, ()](#0, fn(#3 field: Field) {
     let #5 mistake: Option[DecodeError] = find[DecodeError, ()](#1, fn(#4 error: DecodeError) impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#4.at), Option[String].Some { _0: #3.name }))
     match (#5, #3.left) {
       (Some{_0: #6 error: DecodeError}, Link{_0: _, _1: Link{_0: #7 second: Json, _1: #8 rest: List[Json]}}) if not(#6.by_check) => {
         #2 = true
-        let #9 problem: Option[DecodeError] = match knows_best(#6) {
-          true => Option[DecodeError].Some { _0: #6 }
-          false => or[DecodeError](#3.problem, Option[DecodeError].Some { _0: #6 })
-        }
-        Field { left: List[Json].of(#7).before(#8), problem: #9, name: #3.name, words: #3.words }
+        Field { left: List[Json].of(#7).before(#8), problem: or[DecodeError](#3.problem, Option[DecodeError].Some { _0: #6 }), name: #3.name, words: #3.words }
       }
       _ => #3
     }
   })
   {
-    let #11 items: Array[DecodeError] = #1
-    let mut #12 state: usize = impl Iter for Array[T].start[DecodeError](#11)
-    loop0 match impl Iter for Array[T].next[DecodeError](#11, #12) {
-      Some{_0: (#14 error: DecodeError, #13 next: usize)} => {
-        #12 = #13
-        match first[String](#14.at) {
-          Some{_0: #15 name: String} => match match usize.equal(len[String](#14.at), 1usize) {
-            true => not(any[Field, ()](#0, fn(#16 field: Field) String.equal(#16.name, #15)))
+    let #10 items: Array[DecodeError] = #1
+    let mut #11 state: usize = impl Iter for Array[T].start[DecodeError](#10)
+    loop0 match impl Iter for Array[T].next[DecodeError](#10, #11) {
+      Some{_0: (#13 error: DecodeError, #12 next: usize)} => {
+        #11 = #12
+        match first[String](#13.at) {
+          Some{_0: #14 name: String} => match match usize.equal(len[String](#13.at), 1usize) {
+            true => not(any[Field, ()](#0, fn(#15 field: Field) String.equal(#15.name, #14)))
             false => false
           } {
             true => {
               #2 = true
-              #10 = array_push_owned(#10, Field { name: #15, words: Array[String].of(), left: List[Json].of(Json.Boolean { _0: false }, Json.List { _0: Array[Json].of() }), problem: Option[DecodeError].Some { _0: #14 } })
+              #9 = array_push_owned(#9, Field { name: #14, words: Array[String].of(), left: List[Json].of(Json.Boolean { _0: false }, Json.List { _0: Array[Json].of() }), problem: Option[DecodeError].Some { _0: #13 } })
               ()
             }
             false => ()
@@ -16941,13 +17374,13 @@ fn after(#0 fields: Array[Field], #1 wrong: Array[DecodeError]) {
     }
   }
   match #2 {
-    true => Option[Array[Field]].Some { _0: array_share(#10) }
+    true => Option[Array[Field]].Some { _0: array_share(#9) }
     false => Option[Array[Field]].None { }
   }
 }
 fn told(#0 fields: Array[Field], #1 wrong: Array[DecodeError]) {
   let #5 mistakes: Array[DecodeError] = map[DecodeError, DecodeError, ()](#1, fn(#2 error: DecodeError) match find[Field, ()](#0, fn(#3 field: Field) impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#2.at), Option[String].Some { _0: #3.name })) {
-    Some{_0: #4 field: Field} if not(knows_best(#2)) => worded(unwrap_or[DecodeError](#4.problem, #2), #4.words)
+    Some{_0: #4 field: Field} if not(#2.by_check) => worded(unwrap_or[DecodeError](#4.problem, #2), #4.words)
     _ => DecodeError { others: Array[DecodeError].of(), place: #2.place, at: #2.at, problem: #2.problem, by_check: #2.by_check }
   })
   match first[DecodeError](#5) {
@@ -16955,24 +17388,15 @@ fn told(#0 fields: Array[Field], #1 wrong: Array[DecodeError]) {
     None{} => panic("a failure without a mistake")
   }
 }
-fn worded(#0 error: DecodeError, #1 words: Array[String]) {
-  match match impl Eq for Option[T].eq[String] by {impl Eq for String}(last[String](#0.at), Option[String].Some { _0: "type" }) {
-    true => starts_with(#0.problem, "there is no variant")
-    false => false
-  } {
-    true => return DecodeError { at: take[String](#0.at, usize.subtract(len[String](#0.at), 1usize)), place: "", others: Array[DecodeError].of(), problem: #0.problem, by_check: #0.by_check }
-    false => ()
-  }
-  match (strip_suffix(#0.problem, "found a string"), #1) {
-    (Some{_0: #2 start: String}, [#3 word: String]) => {
-      let #4 shown: String = match is_empty(#3) {
-        true => "nothing"
-        false => join("`", take(#3, 40usize), "`")
-      }
-      DecodeError { problem: join(#2, "found ", #4), others: Array[DecodeError].of(), place: #0.place, at: #0.at, by_check: #0.by_check }
+fn worded(#0 error: DecodeError, #1 words: Array[String]) match (strip_suffix(#0.problem, "found a string"), #1) {
+  (Some{_0: #2 start: String}, [#3 word: String]) => {
+    let #4 shown: String = match is_empty(#3) {
+      true => "nothing"
+      false => join("`", take(#3, 40usize), "`")
     }
-    _ => DecodeError { others: Array[DecodeError].of(), place: #0.place, at: #0.at, problem: #0.problem, by_check: #0.by_check }
+    DecodeError { problem: join(#2, "found ", #4), others: Array[DecodeError].of(), place: #0.place, at: #0.at, by_check: #0.by_check }
   }
+  _ => DecodeError { others: Array[DecodeError].of(), place: #0.place, at: #0.at, problem: #0.problem, by_check: #0.by_check }
 }
 fn impl Eq for Part.eq(#0 self: Part, #1 other: Part) match String.equal(#0.name, #1.name) {
   true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.file, #1.file) {
@@ -17601,7 +18025,7 @@ fn impl Display for SocketError.display(#0 self: SocketError) match #0 {
 fn of_the_rules() "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 fn accepted(#0 key: String) base64(of(Hash.Sha1 { }, to_bytes(join(#0, of_the_rules()))))
 fn says(#0 request: Request, #1 name: String, #2 word: String) any[String, ()](split(unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, #1), ""), ","), fn(#3 one: String) String.equal(to_lower(trim(#3)), #2))
-fn accept[E](#0 request: Request, #1 settings: Settings, #2 body: fn(Socket) -> Unit does (HttpParts, E, Async, Fail[SocketError])) does (Fail[Refusal], HttpParts, E, Async) {
+fn accept[E](#0 request: Request, #1 settings: Settings, #2 body: fn(Socket) -> Unit does (HttpParts, Async, E, Fail[SocketError])) does (Fail[Refusal], HttpParts, Async, E) {
   let #3 key: String = unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, "sec-websocket-key"), "")
   let #5 is_key: Bool = unwrap_or[Bool](map[Array[u8], Bool, ()](from_base64(#3), fn(#4 bytes: Array[u8]) usize.equal(len[u8](#4), 16usize)), false)
   let #6 asks: Bool = match says(#0, "upgrade", "websocket") {
@@ -17626,14 +18050,15 @@ fn accept[E](#0 request: Request, #1 settings: Settings, #2 body: fn(Socket) -> 
     false => ()
   }
   let #8 headers: Array[Header] = Array[Header].of(Header { name: "upgrade", value: "websocket" }, Header { name: "connection", value: "upgrade" }, Header { name: "sec-websocket-accept", value: accepted(#3) })
-  let #14 gone_on: Result[Response, HttpError] = try #9 handler: Fail[HttpError] go_on[(E, Async)](#8, fn(#10 input: Stream, #11 output: Writer) does (HttpParts, Fail[HttpError], E, Async) {
+  let #14 gone_on: Result[Response, HttpError] = try #9 handler: Fail[HttpError] go_on[(Async, E)](#8, fn(#10 input: Stream, #11 output: Writer) does (HttpParts, Fail[HttpError], Async, E) {
     let #12 socket: Socket = Socket { input: #10, output: #11, settings: #1, secret: Option[Array[u8]].None { } }
-    try #13 handler: Fail[SocketError] used[Unit, (E, Async)](#12, fn() does (HttpParts, E, Async, Fail[SocketError]) #2(#12)) with #13
+    try #13 handler: Fail[SocketError] used[Unit, E](#12, fn() does (HttpParts, Async, E, Fail[SocketError]) #2(#12)) with #13
     ()
   }) with #9
   unwrap_or[Response, HttpError](#14, empty(101u16))
 }
-fn connect[T, E](#0 address: String, #1 settings: Settings, #2 body: fn(Socket) -> T does (Fail[SocketError], HttpParts, Async, E), #3 headers: Array[Header]) does (Fail[SocketError], Random, HttpParts, Async, E) {
+fn connect[T, E](#0 address: String, #1 headers: Array[Header], #2 body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E)) does (HttpParts, Async, Fail[SocketError], E, Random) connect_with[T, E](#0, settings(), #1, #2)
+fn connect_with[T, E](#0 address: String, #1 settings: Settings, #2 headers: Array[Header], #3 body: fn(Socket) -> T does (Fail[SocketError], HttpParts, Async, E)) does (Fail[SocketError], Random, HttpParts, Async, E) {
   let #6 url: String = match split_once(#0, "://") {
     Some{_0: ("wss", #4 rest: String)} => join("https://", #4)
     Some{_0: ("ws", #5 rest: String)} => join("http://", #5)
@@ -17643,7 +18068,7 @@ fn connect[T, E](#0 address: String, #1 settings: Settings, #2 body: fn(Socket) 
   let #8 asked: Array[Header] = Array[Header].of(Header { name: "upgrade", value: "websocket" }, Header { name: "connection", value: "upgrade" }, Header { name: "sec-websocket-key", value: #7 }, Header { name: "sec-websocket-version", value: "13" })
   let #10 request: Request = {
     let #9 record: Request = request(Method.Get { }, #6)
-    Request { headers: concat[Header](#8, #3), method: #9.method, url: #9.url, body: #9.body, follows_redirects: #9.follows_redirects, parts: #9.parts }
+    Request { headers: concat[Header](#8, #2), method: #9.method, url: #9.url, body: #9.body, follows_redirects: #9.follows_redirects, parts: #9.parts }
   }
   let #17 output: Writer = match map_err[Writer, HttpError, SocketError, ()](try #11 handler: Fail[HttpError] match perform HttpParts.send(#10) {
     Ok{_0: #12 value: Writer} => #12
@@ -17672,25 +18097,38 @@ fn connect[T, E](#0 address: String, #1 settings: Settings, #2 body: fn(Socket) 
     false => ()
   }
   let #27 socket: Socket = Socket { input: #25, output: #17, settings: #1, secret: Option[Array[u8]].Some { _0: perform Random.bytes(16usize) } }
-  used[T, (Async, E)](#27, fn() does (Fail[SocketError], HttpParts, Async, E) #2(#27))
+  used[T, E](#27, fn() does (Fail[SocketError], HttpParts, Async, E) #3(#27))
 }
-fn used[T, E](#0 socket: Socket, #1 body: fn() -> T does (E, HttpParts, Fail[SocketError])) does (E, HttpParts, Fail[SocketError]) {
-  let #3 ended: Result[T, SocketError] = try #2 handler: Fail[SocketError] #1() with #2
-  let #4 code: u16 = match #3 {
+fn used[T, E](#0 socket: Socket, #1 body: fn() -> T does (Async, HttpParts, E, Fail[SocketError])) does (Async, HttpParts, E, Fail[SocketError]) {
+  let mut #2 has_ended: Bool = false
+  defer match not(#2) {
+    true => {
+      timeout[Unit, HttpParts](seconds(1i64), fn() does (Async, HttpParts) say_goodbye(#0, 1001u16))
+      ()
+    }
+    false => ()
+  }
+  let #4 ended: Result[T, SocketError] = try #3 handler: Fail[SocketError] #1() with #3
+  #2 = true
+  let #5 code: u16 = match #4 {
     Ok{_0: _} => 1000u16
     Err{_0: Broke{_0: _}} => 1001u16
     Err{_0: Wrong{_0: _}} => 1002u16
     Err{_0: TooLarge{}} => 1009u16
   }
-  try #5 handler: Fail[SocketError] write(#0, 8u8, Array[u8].of(low_byte(to_usize(u16.divide(#4, 256u16))), low_byte(to_usize(#4)))) with #5
-  try #6 handler: Fail[HttpError] match perform HttpParts.end(#0.output) {
-    Ok{_0: #7 value: Unit} => #7
-    Err{_0: #8 error: HttpError} => perform Fail[HttpError].raise(#8) with #6
+  say_goodbye(#0, #5)
+  match #4 {
+    Ok{_0: #6 value: T} => #6
+    Err{_0: #7 error: SocketError} => perform Fail[SocketError].raise(#7)
   }
-  match #3 {
-    Ok{_0: #9 value: T} => #9
-    Err{_0: #10 error: SocketError} => perform Fail[SocketError].raise(#10)
+}
+fn say_goodbye(#0 socket: Socket, #1 code: u16) does HttpParts {
+  try #2 handler: Fail[SocketError] write(#0, 8u8, Array[u8].of(low_byte(to_usize(u16.divide(#1, 256u16))), low_byte(to_usize(#1)))) with #2
+  try #3 handler: Fail[HttpError] match perform HttpParts.end(#0.output) {
+    Ok{_0: #4 value: Unit} => #4
+    Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5) with #3
   }
+  ()
 }
 fn send(#0 socket: Socket, #1 message: Message) does (HttpParts, Fail[SocketError]) match #1 {
   Text{_0: #2 text: String} => write(#0, 1u8, to_bytes(#2))
@@ -18016,13 +18454,13 @@ fn impl Debug for UrlError.debug(#0 self: UrlError) match #0 {
   HasPassword{} => join("HasPassword")
   BadCharacter{} => join("BadCharacter")
 }
-fn impl Debug for UrlError.debug_parts(#0 self: UrlError) match #0 {
-  NoScheme{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoScheme" })) }
-  NoHost{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoHost" })) }
-  BadPort{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "BadPort" })) }
-  HasPassword{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "HasPassword" })) }
-  BadCharacter{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "BadCharacter" })) }
-}
+fn impl Debug for UrlError.debug_parts(#0 self: UrlError) DebugParts.Text { _0: match #0 {
+  NoScheme{} => "NoScheme"
+  NoHost{} => "NoHost"
+  BadPort{} => "BadPort"
+  HasPassword{} => "HasPassword"
+  BadCharacter{} => "BadCharacter"
+} }
 fn impl Display for UrlError.display(#0 self: UrlError) match #0 {
   NoScheme{} => "a URL starts with `https://` or `http://`"
   NoHost{} => "the URL names no server"
@@ -18232,12 +18670,12 @@ fn impl Debug for Level.debug(#0 self: Level) match #0 {
   Warning{} => join("Warning")
   Error{} => join("Error")
 }
-fn impl Debug for Level.debug_parts(#0 self: Level) match #0 {
-  Debug{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Debug" })) }
-  Info{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Info" })) }
-  Warning{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Warning" })) }
-  Error{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Error" })) }
-}
+fn impl Debug for Level.debug_parts(#0 self: Level) DebugParts.Text { _0: match #0 {
+  Debug{} => "Debug"
+  Info{} => "Info"
+  Warning{} => "Warning"
+  Error{} => "Error"
+} }
 fn impl Display for Level.display(#0 self: Level) match #0 {
   Debug{} => "debug"
   Info{} => "info"
@@ -18272,11 +18710,11 @@ fn impl Debug for Shape.debug(#0 self: Shape) match #0 {
   JsonLines{} => join("JsonLines")
   ByTerminal{} => join("ByTerminal")
 }
-fn impl Debug for Shape.debug_parts(#0 self: Shape) match #0 {
-  Readable{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Readable" })) }
-  JsonLines{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "JsonLines" })) }
-  ByTerminal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ByTerminal" })) }
-}
+fn impl Debug for Shape.debug_parts(#0 self: Shape) DebugParts.Text { _0: match #0 {
+  Readable{} => "Readable"
+  JsonLines{} => "JsonLines"
+  ByTerminal{} => "ByTerminal"
+} }
 fn field[T: Debug](#0 name: String, #1 value: T) Field { name: #0, value: fn() json_of(debug_parts[T] by {#0}(#1)) }
 fn json_of(#0 parts: DebugParts) match #0 {
   Null{} => Json.Null { }
@@ -18997,11 +19435,13 @@ fn impl Encode for Condition.encode(#0 self: Condition) match #0 {
   IfAbsent{} => Json.Object { _0: Array[(String, Json)].of(("type", Json.Text { _0: "IfAbsent" })) }
   IfVersion{_0: #1 part_0: String} => Json.Object { _0: Array[(String, Json)].of(("type", Json.Text { _0: "IfVersion" }), ("values", Json.List { _0: Array[Json].of(impl Encode for String.encode(#1)) })) }
 }
-fn impl Decode for Condition.decode(#0 json: Json) does Fail[DecodeError] match decode_variant(#0) {
-  "Always" => Condition.Always { }
-  "IfAbsent" => Condition.IfAbsent { }
-  "IfVersion" => Condition.IfVersion { _0: decode_value[String] by {impl Decode for String}(#0, 0usize, 1usize) }
-  #1 other: String => unknown_variant[Condition](#1)
+fn impl Decode for Condition.decode(#0 json: Json) does Fail[DecodeError] match as_object(#0) {
+  #1 whole: Json => match decode_variant(#1) {
+    "Always" => Condition.Always { }
+    "IfAbsent" => Condition.IfAbsent { }
+    "IfVersion" => Condition.IfVersion { _0: decode_value[String] by {impl Decode for String}(#1, 0usize, 1usize) }
+    #2 other: String => unknown_variant[Condition](#0, #2)
+  }
 }
 fn impl Decode for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.AnyValue { })))) }
 fn impl Eq for Upload.eq(#0 self: Upload, #1 other: Upload) match String.equal(#0.key, #1.key) {
@@ -19073,29 +19513,31 @@ fn impl Encode for Purpose.encode(#0 self: Purpose) match #0 {
   UploadWhole{key: #3 part_key: String, about: #4 part_about: About, only: #5 part_only: Condition, size: #6 part_size: Option[u64]} => Json.Object { _0: Array[(String, Json)].of(("type", Json.Text { _0: "UploadWhole" }), ("key", impl Encode for String.encode(#3)), ("about", impl Encode for About.encode(#4)), ("only", impl Encode for Condition.encode(#5)), ("size", impl Encode for Option[T].encode[u64] by {impl Encode for u64}(#6))) }
   UploadPart{upload: #7 part_upload: Upload, number: #8 part_number: usize, size: #9 part_size: Option[u64]} => Json.Object { _0: Array[(String, Json)].of(("type", Json.Text { _0: "UploadPart" }), ("upload", impl Encode for Upload.encode(#7)), ("number", impl Encode for usize.encode(#8)), ("size", impl Encode for Option[T].encode[u64] by {impl Encode for u64}(#9))) }
 }
-fn impl Decode for Purpose.decode(#0 json: Json) does Fail[DecodeError] match decode_variant(#0) {
-  "Download" => match try_field[String] by {impl Decode for String}(#0, "key") {
-    #1 key: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "save_as") {
-      #2 save_as: Result[Option[String], DecodeError] => Purpose.Download { key: without[String](Array[Option[DecodeError]].of(mistake[String](#1), mistake[Option[String]](#2)), #1), save_as: without[Option[String]](Array[Option[DecodeError]].of(), #2) }
+fn impl Decode for Purpose.decode(#0 json: Json) does Fail[DecodeError] match as_object(#0) {
+  #1 whole: Json => match decode_variant(#1) {
+    "Download" => match try_field[String] by {impl Decode for String}(#1, "key") {
+      #2 key: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#1, "save_as") {
+        #3 save_as: Result[Option[String], DecodeError] => Purpose.Download { key: without[String](Array[Option[DecodeError]].of(mistake[String](#2), mistake[Option[String]](#3)), #2), save_as: without[Option[String]](Array[Option[DecodeError]].of(), #3) }
+      }
     }
-  }
-  "UploadWhole" => match try_field[String] by {impl Decode for String}(#0, "key") {
-    #3 key: Result[String, DecodeError] => match try_field[About] by {impl Decode for About}(#0, "about") {
-      #4 about: Result[About, DecodeError] => match try_field[Condition] by {impl Decode for Condition}(#0, "only") {
-        #5 only: Result[Condition, DecodeError] => match try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#0, "size") {
-          #6 size: Result[Option[u64], DecodeError] => Purpose.UploadWhole { key: without[String](Array[Option[DecodeError]].of(mistake[String](#3), mistake[About](#4), mistake[Condition](#5), mistake[Option[u64]](#6)), #3), about: without[About](Array[Option[DecodeError]].of(), #4), only: without[Condition](Array[Option[DecodeError]].of(), #5), size: without[Option[u64]](Array[Option[DecodeError]].of(), #6) }
+    "UploadWhole" => match try_field[String] by {impl Decode for String}(#1, "key") {
+      #4 key: Result[String, DecodeError] => match try_field[About] by {impl Decode for About}(#1, "about") {
+        #5 about: Result[About, DecodeError] => match try_field[Condition] by {impl Decode for Condition}(#1, "only") {
+          #6 only: Result[Condition, DecodeError] => match try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#1, "size") {
+            #7 size: Result[Option[u64], DecodeError] => Purpose.UploadWhole { key: without[String](Array[Option[DecodeError]].of(mistake[String](#4), mistake[About](#5), mistake[Condition](#6), mistake[Option[u64]](#7)), #4), about: without[About](Array[Option[DecodeError]].of(), #5), only: without[Condition](Array[Option[DecodeError]].of(), #6), size: without[Option[u64]](Array[Option[DecodeError]].of(), #7) }
+          }
         }
       }
     }
-  }
-  "UploadPart" => match try_field[Upload] by {impl Decode for Upload}(#0, "upload") {
-    #7 upload: Result[Upload, DecodeError] => match try_field[usize] by {impl Decode for usize}(#0, "number") {
-      #8 number: Result[usize, DecodeError] => match try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#0, "size") {
-        #9 size: Result[Option[u64], DecodeError] => Purpose.UploadPart { upload: without[Upload](Array[Option[DecodeError]].of(mistake[Upload](#7), mistake[usize](#8), mistake[Option[u64]](#9)), #7), number: without[usize](Array[Option[DecodeError]].of(), #8), size: without[Option[u64]](Array[Option[DecodeError]].of(), #9) }
+    "UploadPart" => match try_field[Upload] by {impl Decode for Upload}(#1, "upload") {
+      #8 upload: Result[Upload, DecodeError] => match try_field[usize] by {impl Decode for usize}(#1, "number") {
+        #9 number: Result[usize, DecodeError] => match try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#1, "size") {
+          #10 size: Result[Option[u64], DecodeError] => Purpose.UploadPart { upload: without[Upload](Array[Option[DecodeError]].of(mistake[Upload](#8), mistake[usize](#9), mistake[Option[u64]](#10)), #8), number: without[usize](Array[Option[DecodeError]].of(), #9), size: without[Option[u64]](Array[Option[DecodeError]].of(), #10) }
+        }
       }
     }
+    #11 other: String => unknown_variant[Purpose](#0, #11)
   }
-  #10 other: String => unknown_variant[Purpose](#10)
 }
 fn impl Decode for Purpose.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Download", Array[(String, Shape)].of(("key", shape_of[String] by {impl Decode for String}(fn(#0 value: String) ())), ("save_as", shape_of[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(fn(#1 value: Option[String]) ())))), ("UploadWhole", Array[(String, Shape)].of(("key", shape_of[String] by {impl Decode for String}(fn(#2 value: String) ())), ("about", shape_of[About] by {impl Decode for About}(fn(#3 value: About) ())), ("only", shape_of[Condition] by {impl Decode for Condition}(fn(#4 value: Condition) ())), ("size", shape_of[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(fn(#5 value: Option[u64]) ())))), ("UploadPart", Array[(String, Shape)].of(("upload", shape_of[Upload] by {impl Decode for Upload}(fn(#6 value: Upload) ())), ("number", shape_of[usize] by {impl Decode for usize}(fn(#7 value: usize) ())), ("size", shape_of[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(fn(#8 value: Option[u64]) ()))))) }
 fn impl Eq for Link.eq(#0 self: Link, #1 other: Link) match impl Eq for Method.eq(#0.method, #1.method) {
@@ -22661,10 +23103,10 @@ fn impl Debug for Start.debug(#0 self: Start) match #0 {
   Oldest{} => join("Oldest")
   Newest{} => join("Newest")
 }
-fn impl Debug for Start.debug_parts(#0 self: Start) match #0 {
-  Oldest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Oldest" })) }
-  Newest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Newest" })) }
-}
+fn impl Debug for Start.debug_parts(#0 self: Start) DebugParts.Text { _0: match #0 {
+  Oldest{} => "Oldest"
+  Newest{} => "Newest"
+} }
 fn group(#0 stream: String, #1 name: String, #2 member: String) Group { stream: #0, name: #1, member: #2, start: Start.Oldest { }, at_once: 10usize, again: seconds(60i64) }
 fn consume[E](#0 group: Group, #1 handle_entry: fn(Entry) -> Unit does E) does (Redis, Fail[RedisError], E) {
   let #2 start: String = match #0.start {
@@ -23044,11 +23486,11 @@ fn impl Debug for Destination.debug(#0 self: Destination) match #0 {
   Shown{} => join("Shown")
   Dropped{} => join("Dropped")
 }
-fn impl Debug for Destination.debug_parts(#0 self: Destination) match #0 {
-  Kept{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Kept" })) }
-  Shown{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Shown" })) }
-  Dropped{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Dropped" })) }
-}
+fn impl Debug for Destination.debug_parts(#0 self: Destination) DebugParts.Text { _0: match #0 {
+  Kept{} => "Kept"
+  Shown{} => "Shown"
+  Dropped{} => "Dropped"
+} }
 fn impl Eq for Exit.eq(#0 self: Exit, #1 other: Exit) match #0 {
   Code{_0: #2 left_0: i32} => match #1 {
     Code{_0: #3 right_0: i32} => i32.equal(#2, #3)
@@ -23090,10 +23532,10 @@ fn impl Debug for Source.debug(#0 self: Source) match #0 {
   Output{} => join("Output")
   Errors{} => join("Errors")
 }
-fn impl Debug for Source.debug_parts(#0 self: Source) match #0 {
-  Output{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Output" })) }
-  Errors{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Errors" })) }
-}
+fn impl Debug for Source.debug_parts(#0 self: Source) DebugParts.Text { _0: match #0 {
+  Output{} => "Output"
+  Errors{} => "Errors"
+} }
 fn process(#0 number: i32) Process { number: #0, held: Held { number: #0 } }
 fn number(#0 process: Process) #0.number
 fn impl Eq for ProcessError.eq(#0 self: ProcessError, #1 other: ProcessError) match String.equal(#0.program, #1.program) {
@@ -24046,7 +24488,8 @@ fn parts(#0 json: Json) {
         _ => break loop0
       }
     }
-    (Null{} | Boolean{_0: _} | Number{_0: _} | Text{_0: _} | List{_0: _}) => ()
+    Text{_0: #10 variant: String} => #1 = snake(#10)
+    (Null{} | Boolean{_0: _} | Number{_0: _} | List{_0: _}) => ()
   }
   (#1, array_share(#2))
 }
@@ -24432,7 +24875,7 @@ fn send_within[C: Encode + Call](#0 api: Api, #1 address: String, #2 limit: Dura
     }
   }
 }
-fn exchange[C: Encode + Call, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Result[T, X] does R) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {
+fn exchange[C: Encode + Call, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Result[T, X] does R) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]), #2 ask: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {
   let #5 caught: fn() -> Result[T, X] does R = fn() does R try #4 handler: Fail[X] #2() with #4
   let #9 found: Result[Result[Result[T, X], CallProblem], Sent[C]] = try #6 handler: Fail[Sent[C]] try #7 handler: Fail[CallProblem] #1(fn(#8 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #8 }), #5) with #7, #6
   let #11 call: C = match #9 {
@@ -24462,7 +24905,7 @@ fn flat[T, X, C](#0 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]]
   Ok{_0: Err{_0: #3 problem: CallProblem}} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #3 } }
   Err{_0: _} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: CallProblem.Unreadable { _0: "the body of `exchange` made a second call" } } }
 }
-fn listen[C: Encode + Call, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Stream[T] does R) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> Stream[T] does R, #3 message: fn(Heard[T]) -> Msg) {
+fn listen[C: Encode + Call, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Stream[T] does R) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]), #2 ask: fn() -> Stream[T] does R, #3 message: fn(Heard[T]) -> Msg) {
   let #7 found: Result[Result[Stream[T], CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #5, #4
   let #9 call: C = match #7 {
     Err{_0: #8 sent: Sent[C]} => #8.call
@@ -25151,10 +25594,10 @@ fn impl Debug for SpanKind.debug(#0 self: SpanKind) match #0 {
   Internal{} => join("Internal")
   Server{} => join("Server")
 }
-fn impl Debug for SpanKind.debug_parts(#0 self: SpanKind) match #0 {
-  Internal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Internal" })) }
-  Server{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Server" })) }
-}
+fn impl Debug for SpanKind.debug_parts(#0 self: SpanKind) DebugParts.Text { _0: match #0 {
+  Internal{} => "Internal"
+  Server{} => "Server"
+} }
 fn impl Eq for Span.eq(#0 self: Span, #1 other: Span) match match String.equal(#0.name, #1.name) {
   true => match impl Eq for SpanKind.eq(#0.kind, #1.kind) {
     true => impl Eq for Place.eq(#0.place, #1.place)
@@ -25595,10 +26038,10 @@ fn impl Debug for Start.debug(#0 self: Start) match #0 {
   Oldest{} => join("Oldest")
   Newest{} => join("Newest")
 }
-fn impl Debug for Start.debug_parts(#0 self: Start) match #0 {
-  Oldest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Oldest" })) }
-  Newest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Newest" })) }
-}
+fn impl Debug for Start.debug_parts(#0 self: Start) DebugParts.Text { _0: match #0 {
+  Oldest{} => "Oldest"
+  Newest{} => "Newest"
+} }
 fn impl Eq for Group.eq(#0 self: Group, #1 other: Group) match match String.equal(#0.name, #1.name) {
   true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.topics, #1.topics)
   false => false
@@ -26411,10 +26854,10 @@ fn impl Debug for ParseError.debug(#0 self: ParseError) match #0 {
   NotANumber{} => join("NotANumber")
   OutOfRange{} => join("OutOfRange")
 }
-fn impl Debug for ParseError.debug_parts(#0 self: ParseError) match #0 {
-  NotANumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotANumber" })) }
-  OutOfRange{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "OutOfRange" })) }
-}
+fn impl Debug for ParseError.debug_parts(#0 self: ParseError) DebugParts.Text { _0: match #0 {
+  NotANumber{} => "NotANumber"
+  OutOfRange{} => "OutOfRange"
+} }
 fn impl Display for ParseError.display(#0 self: ParseError) match #0 {
   NotANumber{} => "this is not a number"
   OutOfRange{} => "this number is too small or too large"
@@ -27291,6 +27734,10 @@ fn Encode.is_text[Self: Encode]() false
 fn Encode.can_be_null[Self: Encode]() false
 fn Decode.shape[Self: Decode]() Shape.AnyValue { }
 fn shape_of[T: Decode](#0 _type: fn(T) -> Unit) shape[T] by {#0}()
+fn is_a_name(#0 shape: Shape) match #0 {
+  Variants{_0: #1 variants: fn() -> Array[(String, Array[(String, Shape)])]} => all[(String, Array[(String, Shape)]), ()](#1(), fn(#2 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#2.1))
+  _ => false
+}
 fn is_any_text(#0 shape: Shape) match #0 {
   AnyText{} => true
   _ => false
@@ -27332,7 +27779,6 @@ fn place_of_field(#0 place: String, #1 name: String) {
     false => join(#0, ".", #2)
   }
 }
-fn variant_without_values(#0 name: String) Json.Object { _0: Array[(String, Json)].of(("type", Json.Text { _0: #0 })) }
 fn inside_element[T](#0 position: usize, #1 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] within[T](join("[", usize.text(#0), "]"), join(usize.text(#0)), #1)
 fn within[T](#0 part: String, #1 step: String, #2 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] match try #3 handler: Fail[DecodeError] #2() with #3 {
   Ok{_0: #4 value: T} => #4
@@ -27412,6 +27858,14 @@ fn without[T](#0 found: Array[Option[DecodeError]], #1 read: Result[T, DecodeErr
     Err{_0: #5 error: DecodeError} => perform Fail[DecodeError].raise(#5)
   }
 }
+fn decode_choice(#0 json: Json) does Fail[DecodeError] match (#0, field(#0, "type")) {
+  ((Text{_0: #1 name: String}, _) | (Object{_0: _}, Some{_0: Text{_0: #1 name: String}})) => #1
+  (#2 other: Json, _) => expected[String]("a string", #2)
+}
+fn as_object(#0 json: Json) match #0 {
+  Text{_0: _} => Json.Object { _0: Array[(String, Json)].of(("type", #0)) }
+  #1 other: Json => #1
+}
 fn decode_variant(#0 json: Json) does Fail[DecodeError] decode_field[String] by {impl Decode for String}(#0, "type")
 fn decode_value[T: Decode](#0 json: Json, #1 position: usize, #2 count: usize) does Fail[DecodeError] match field(#0, "values") {
   Some{_0: List{_0: #3 values: Array[Json]}} if usize.equal(len[Json](#3), #2) => inside[T]("values", fn() does Fail[DecodeError] inside_element[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(array_element(#3, #1))))
@@ -27422,7 +27876,13 @@ fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) doe
   Ok{_0: #3 checked: T} => #3
   Err{_0: #4 error: X} => perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: join(display[X] by {#0}(#4)), by_check: true, others: Array[DecodeError].of() })
 }
-fn unknown_variant[T](#0 name: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "type", at: Array[String].of("type"), problem: join("there is no variant `", #0, "`"), by_check: false, others: Array[DecodeError].of() })
+fn unknown_variant[T](#0 json: Json, #1 name: String) does Fail[DecodeError] {
+  let #2 problem: String = join("there is no variant `", #1, "`")
+  match #0 {
+    Object{_0: _} => inside[T]("type", fn() does Fail[DecodeError] failed[T](#2))
+    _ => failed[T](#2)
+  }
+}
 fn whole(#0 json: Json) does Fail[DecodeError] match #0 {
   Number{_0: #1 number: f64} if f64.equal(#1, trunc(#1)) => #1
   #2 other: Json => expected[f64]("a whole number", #2)
@@ -27677,7 +28137,7 @@ fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) do
   let mut #1 map: Map[K, V] = new[K, V]()
   let (#2 can_be_names: Bool, #3 can_be_pairs: Bool) = match shape[K] by {#0}() {
     AnyText{} => (true, false)
-    AnyValue{} => (true, true)
+    (AnyValue{} | Variants{_0: _}) => (true, true)
     _ => (false, true)
   }
   match #0 {
@@ -27717,9 +28177,15 @@ fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) do
   }
   #1
 }
-fn impl Decode for Map[K,V].shape[K: Decode + Ord, V: Decode]() match shape[K] by {#0}() {
-  AnyText{} => Shape.Entries { _0: fn() shape[V] by {#2}() }
-  _ => Shape.AnyValue { }
+fn impl Decode for Map[K,V].shape[K: Decode + Ord, V: Decode]() {
+  let #0 key: Shape = shape[K] by {#0}()
+  match match is_any_text(#0) {
+    true => true
+    false => is_a_name(#0)
+  } {
+    true => Shape.Entries { _0: fn() shape[V] by {#2}() }
+    false => Shape.AnyValue { }
+  }
 }
 fn impl Encode for (A,B).encode[A: Encode, B: Encode](#0 self: (A, B)) {
   let (#1 first: A, #2 second: B) = #0
@@ -30182,27 +30648,27 @@ fn impl Debug for DatePart.debug(#0 self: DatePart) match #0 {
   Millis{} => join("Millis")
   Offset{} => join("Offset")
 }
-fn impl Debug for DatePart.debug_parts(#0 self: DatePart) match #0 {
-  Year{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Year" })) }
-  Month{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Month" })) }
-  MonthNumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "MonthNumber" })) }
-  MonthName{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "MonthName" })) }
-  MonthShort{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "MonthShort" })) }
-  Day{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Day" })) }
-  DayNumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "DayNumber" })) }
-  WeekdayName{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WeekdayName" })) }
-  WeekdayShort{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WeekdayShort" })) }
-  Week{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Week" })) }
-  WeekYear{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WeekYear" })) }
-  Hour{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Hour" })) }
-  HourNumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "HourNumber" })) }
-  Hour12{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Hour12" })) }
-  AmPm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AmPm" })) }
-  Minute{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Minute" })) }
-  Second{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Second" })) }
-  Millis{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Millis" })) }
-  Offset{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Offset" })) }
-}
+fn impl Debug for DatePart.debug_parts(#0 self: DatePart) DebugParts.Text { _0: match #0 {
+  Year{} => "Year"
+  Month{} => "Month"
+  MonthNumber{} => "MonthNumber"
+  MonthName{} => "MonthName"
+  MonthShort{} => "MonthShort"
+  Day{} => "Day"
+  DayNumber{} => "DayNumber"
+  WeekdayName{} => "WeekdayName"
+  WeekdayShort{} => "WeekdayShort"
+  Week{} => "Week"
+  WeekYear{} => "WeekYear"
+  Hour{} => "Hour"
+  HourNumber{} => "HourNumber"
+  Hour12{} => "Hour12"
+  AmPm{} => "AmPm"
+  Minute{} => "Minute"
+  Second{} => "Second"
+  Millis{} => "Millis"
+  Offset{} => "Offset"
+} }
 fn impl Eq for Pattern.eq(#0 self: Pattern, #1 other: Pattern) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.fragments, #1.fragments) {
   true => impl Eq for Array[T].eq[DatePart] by {impl Eq for DatePart}(#0.parts, #1.parts)
   false => false
@@ -30713,11 +31179,11 @@ fn impl Debug for PersonSource.debug(#0 self: PersonSource) match #0 {
   FromUserInfo{} => join("FromUserInfo")
   FromGitHub{} => join("FromGitHub")
 }
-fn impl Debug for PersonSource.debug_parts(#0 self: PersonSource) match #0 {
-  InToken{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InToken" })) }
-  FromUserInfo{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "FromUserInfo" })) }
-  FromGitHub{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "FromGitHub" })) }
-}
+fn impl Debug for PersonSource.debug_parts(#0 self: PersonSource) DebugParts.Text { _0: match #0 {
+  InToken{} => "InToken"
+  FromUserInfo{} => "FromUserInfo"
+  FromGitHub{} => "FromGitHub"
+} }
 fn impl Eq for Renewing.eq(#0 self: Renewing, #1 other: Renewing) match #0 {
   Always{} => match #1 {
     Always{} => true
@@ -30756,10 +31222,10 @@ fn impl Debug for SecretPlace.debug(#0 self: SecretPlace) match #0 {
   InHeader{} => join("InHeader")
   InForm{} => join("InForm")
 }
-fn impl Debug for SecretPlace.debug_parts(#0 self: SecretPlace) match #0 {
-  InHeader{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InHeader" })) }
-  InForm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InForm" })) }
-}
+fn impl Debug for SecretPlace.debug_parts(#0 self: SecretPlace) DebugParts.Text { _0: match #0 {
+  InHeader{} => "InHeader"
+  InForm{} => "InForm"
+} }
 fn impl Eq for Addresses.eq(#0 self: Addresses, #1 other: Addresses) match match match String.equal(#0.issuer, #1.issuer) {
   true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.start, #1.start)
   false => false
@@ -33592,10 +34058,10 @@ fn impl Debug for Full.debug(#0 self: Full) match #0 {
   Wait{} => join("Wait")
   Refuse{} => join("Refuse")
 }
-fn impl Debug for Full.debug_parts(#0 self: Full) match #0 {
-  Wait{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Wait" })) }
-  Refuse{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Refuse" })) }
-}
+fn impl Debug for Full.debug_parts(#0 self: Full) DebugParts.Text { _0: match #0 {
+  Wait{} => "Wait"
+  Refuse{} => "Refuse"
+} }
 fn impl Eq for Busy.eq(#0 self: Busy, #1 other: Busy) impl Eq for Option[T].eq[Duration] by {impl Eq for Duration}(#0.wait, #1.wait)
 fn impl Debug for Busy.debug(#0 self: Busy) join("Busy { wait: ", impl Debug for Option[T].debug[Duration] by {impl Debug for Duration}(#0.wait), " }")
 fn impl Debug for Busy.debug_parts(#0 self: Busy) DebugParts.Object { _0: Array[(String, DebugParts)].of(("wait", impl Debug for Option[T].debug_parts[Duration] by {impl Debug for Duration}(#0.wait))) }
@@ -33864,9 +34330,10 @@ fn variable(#0 prefix: String, #1 at: Array[String]) {
     true => ""
     false => "_"
   }
-  join(#0, #2, to_upper(join(#1, "_")))
+  join(#0, #2, to_upper(replace(words(#1), "-", "_")))
 }
-fn flag(#0 at: Array[String]) join("--", replace(join(#0, "-"), "_", "-"))
+fn flag(#0 at: Array[String]) join("--", words(#0))
+fn words(#0 at: Array[String]) join(map[String, String, ()](#0, dashed), "-")
 fn is_flag(#0 shape: Shape) match #0 {
   Flag{} => true
   Nullable{_0: #1 inside: fn() -> Shape} => is_flag(#1())
@@ -33920,14 +34387,14 @@ fn value_of(#0 text: String, #1 shape: Shape) match #1 {
     _ => Result[Json, String].Err { _0: "expected `true` or `false`" }
   }
   Numeric{} => map_err[Json, ParseError, String, ()](map[f64, Json, ParseError, ()](try #3 handler: Fail[ParseError] parse(#0) with #3, fn(#4 number: f64) Json.Number { _0: #4 }), fn(#5 value: ParseError) "expected a number")
-  Variants{_0: #6 variants: fn() -> Array[(String, Array[(String, Shape)])]} if all[(String, Array[(String, Shape)]), ()](#6(), fn(#7 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#7.1)) => {
-    let #9 names: Array[String] = map[(String, Array[(String, Shape)]), String, ()](#6(), fn(#8 variant: (String, Array[(String, Shape)])) #8.0)
-    match find[String, ()](#9, fn(#10 name: String) String.equal(dashed(#10), dashed(#0))) {
-      Some{_0: #11 name: String} => Result[Json, String].Ok { _0: variant_without_values(#11) }
-      None{} => Result[Json, String].Err { _0: join("expected ", listed(map[String, String, ()](#9, dashed))) }
+  Variants{_0: #6 variants: fn() -> Array[(String, Array[(String, Shape)])]} if is_a_name(#1) => {
+    let #8 names: Array[String] = map[(String, Array[(String, Shape)]), String, ()](#6(), fn(#7 variant: (String, Array[(String, Shape)])) #7.0)
+    match find[String, ()](#8, fn(#9 name: String) String.equal(dashed(#9), dashed(#0))) {
+      Some{_0: #10 name: String} => Result[Json, String].Ok { _0: Json.Text { _0: #10 } }
+      None{} => Result[Json, String].Err { _0: join("expected ", listed(map[String, String, ()](#8, dashed))) }
     }
   }
-  _ => map_err[Json, DecodeError, String, ()](try #12 handler: Fail[DecodeError] parse(#0) with #12, fn(#13 error: DecodeError) join("this is not YAML, at ", #13.place))
+  _ => map_err[Json, DecodeError, String, ()](try #11 handler: Fail[DecodeError] parse(#0) with #11, fn(#12 error: DecodeError) join("this is not YAML, at ", #12.place))
 }
 fn unknown_names(#0 value: Json, #1 shape: Shape, #2 place: String) match (#1, #0) {
   (Nullable{_0: #3 inside: fn() -> Shape}, _) => unknown_names(#0, #3(), #2)
@@ -39507,13 +39974,13 @@ fn impl Debug for Use.debug(#0 self: Use) match #0 {
   Pressed{} => join("Pressed")
   Followed{} => join("Followed")
 }
-fn impl Debug for Use.debug_parts(#0 self: Use) match #0 {
-  Typed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Typed" })) }
-  Ticked{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Ticked" })) }
-  Chosen{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Chosen" })) }
-  Pressed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Pressed" })) }
-  Followed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Followed" })) }
-}
+fn impl Debug for Use.debug_parts(#0 self: Use) DebugParts.Text { _0: match #0 {
+  Typed{} => "Typed"
+  Ticked{} => "Ticked"
+  Chosen{} => "Chosen"
+  Pressed{} => "Pressed"
+  Followed{} => "Followed"
+} }
 fn all[Event](#0 page: Html[Event]) below[Event](#0, Array[Html[Event]].of(), Array[usize].of())
 fn below[Event](#0 node: Html[Event], #1 around: Array[Html[Event]], #2 path: Array[usize]) match #0 {
   Element{name: _, attributes: _, children: #3 children: Array[Html[Event]]} => {
@@ -39833,11 +40300,11 @@ fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
   Plain{} => join("Plain")
   Danger{} => join("Danger")
 }
-fn impl Debug for Kind.debug_parts(#0 self: Kind) match #0 {
-  Main{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Main" })) }
-  Plain{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Plain" })) }
-  Danger{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Danger" })) }
-}
+fn impl Debug for Kind.debug_parts(#0 self: Kind) DebugParts.Text { _0: match #0 {
+  Main{} => "Main"
+  Plain{} => "Plain"
+  Danger{} => "Danger"
+} }
 fn impl Eq for Part.eq(#0 self: Part, #1 other: Part) match #0 {
   Screen{_0: #2 left_0: String} => match #1 {
     Screen{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -39914,11 +40381,11 @@ fn impl Debug for Ready.debug(#0 self: Ready) match #0 {
   Busy{} => join("Busy")
   Off{} => join("Off")
 }
-fn impl Debug for Ready.debug_parts(#0 self: Ready) match #0 {
-  Ready{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Ready" })) }
-  Busy{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Busy" })) }
-  Off{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Off" })) }
-}
+fn impl Debug for Ready.debug_parts(#0 self: Ready) DebugParts.Text { _0: match #0 {
+  Ready{} => "Ready"
+  Busy{} => "Busy"
+  Off{} => "Off"
+} }
 fn part[Event, E](#0 part: Part, #1 body: fn() -> Unit does (Intent[Event], E)) does (Intent[Event], E) {
   perform Intent[Event].begin(#0)
   #1()
@@ -40122,10 +40589,10 @@ fn impl Debug for Overlap.debug(#0 self: Overlap) match #0 {
   Beside{} => join("Beside")
   Once{} => join("Once")
 }
-fn impl Debug for Overlap.debug_parts(#0 self: Overlap) match #0 {
-  Beside{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Beside" })) }
-  Once{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Once" })) }
-}
+fn impl Debug for Overlap.debug_parts(#0 self: Overlap) DebugParts.Text { _0: match #0 {
+  Beside{} => "Beside"
+  Once{} => "Once"
+} }
 fn in_address(#0 name: String) join("?", #0)
 fn in_storage(#0 name: String) join("stored:", #0)
 fn is_from_outside(#0 place: String) not(starts_with(#0, "/"))
@@ -43461,6 +43928,20 @@ impl Debug for Key {
   debug = impl Debug for Key.debug
   debug_parts = Debug.debug_parts[Key] by {own}
 }
+impl Eq for KeyError {
+  eq = impl Eq for KeyError.eq
+}
+impl Debug for KeyError {
+  debug = impl Debug for KeyError.debug
+  debug_parts = impl Debug for KeyError.debug_parts
+}
+impl Display for KeyError {
+  display = impl Display for KeyError.display
+}
+impl Decode for Key {
+  decode = impl Decode for Key.decode
+  shape = impl Decode for Key.shape
+}
 impl Debug for SigningKey {
   debug = impl Debug for SigningKey.debug
   debug_parts = Debug.debug_parts[SigningKey] by {own}
@@ -44189,6 +44670,91 @@ impl Eq for Kind {
 impl Debug for Kind {
   debug = impl Debug for Kind.debug
   debug_parts = impl Debug for Kind.debug_parts
+}
+impl Eq for Html {
+  eq = impl Eq for Html.eq
+}
+impl Debug for Html {
+  debug = impl Debug for Html.debug
+  debug_parts = impl Debug for Html.debug_parts
+}
+impl Display for Html {
+  display = impl Display for Html.display
+}
+impl ToHtml for Html {
+  to_html = impl ToHtml for Html.to_html
+}
+impl ToHtml for String {
+  to_html = impl ToHtml for String.to_html
+}
+impl ToHtml for Char {
+  to_html = impl ToHtml for Char.to_html
+}
+impl ToHtml for Bool {
+  to_html = impl ToHtml for Bool.to_html
+}
+impl ToHtml for i8 {
+  to_html = impl ToHtml for i8.to_html
+}
+impl ToHtml for i16 {
+  to_html = impl ToHtml for i16.to_html
+}
+impl ToHtml for i32 {
+  to_html = impl ToHtml for i32.to_html
+}
+impl ToHtml for i64 {
+  to_html = impl ToHtml for i64.to_html
+}
+impl ToHtml for u8 {
+  to_html = impl ToHtml for u8.to_html
+}
+impl ToHtml for u16 {
+  to_html = impl ToHtml for u16.to_html
+}
+impl ToHtml for u32 {
+  to_html = impl ToHtml for u32.to_html
+}
+impl ToHtml for u64 {
+  to_html = impl ToHtml for u64.to_html
+}
+impl ToHtml for usize {
+  to_html = impl ToHtml for usize.to_html
+}
+impl ToHtml for f32 {
+  to_html = impl ToHtml for f32.to_html
+}
+impl ToHtml for f64 {
+  to_html = impl ToHtml for f64.to_html
+}
+impl ToHtml for Decimal {
+  to_html = impl ToHtml for Decimal.to_html
+}
+impl ToHtml for Duration {
+  to_html = impl ToHtml for Duration.to_html
+}
+impl ToHtml for Time {
+  to_html = impl ToHtml for Time.to_html
+}
+impl ToHtml for Date {
+  to_html = impl ToHtml for Date.to_html
+}
+impl ToHtml for TimeOfDay {
+  to_html = impl ToHtml for TimeOfDay.to_html
+}
+impl ToHtml for DateTime {
+  to_html = impl ToHtml for DateTime.to_html
+}
+impl ToHtml for Uuid {
+  to_html = impl ToHtml for Uuid.to_html
+}
+impl ToHtml for Option[T][T: ToHtml] {
+  to_html = impl ToHtml for Option[T].to_html[T] by {#0}
+}
+impl ToHtml for Array[T][T: ToHtml] {
+  to_html = impl ToHtml for Array[T].to_html[T] by {#0}
+}
+impl Eq for Place {
+  eq = impl Eq for Place.eq
 }
 impl Eq for Method {
   eq = impl Eq for Method.eq

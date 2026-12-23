@@ -1,5 +1,6 @@
 /// The settings of the service, from defaults, `orders.toml`, `ORDERS_` variables, and arguments.
 
+import std/crypto with Key
 import std/env with Env
 import std/files with Files
 import std/secret with Secret
@@ -10,7 +11,7 @@ pub type Config = {
   database_url: Secret[String],
   redis_url: Secret[String],
   /// The secret of the service, 32 bytes in base64.
-  session_key: Secret[String],
+  session_key: Key,
   /// Whether browsers send the cookie of a session only over `https`.
   is_secure: Bool,
   address: String,
