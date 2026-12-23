@@ -28,6 +28,7 @@ From the bottom up. Each part uses only those above it in this list, except that
   `memory.rs` remembers them for the pool.
 - **`pool/`.** `places.rs` gives connections out and takes them back, `taken.rs` does a `Work` within
   its limit and stops it on the server, and `care.rs` closes and replaces those that nobody uses.
+- **`listening.rs`.** Notifications.
 
 ## What callers rely on
 
@@ -36,7 +37,7 @@ From the bottom up. Each part uses only those above it in this list, except that
   words of the server passes them through `Case` or `problems::without_values`.
 - A work that is dropped in the middle, because its task was cancelled, never leaves a connection
   that somebody else gets.
-- `Database::open_rows` and `copy_rows` have no operation of the language
+- `Database::open_rows`, `copy_rows`, and `Listening` have no operation of the language
   yet. Only the tests use them.
 
 ## Tests

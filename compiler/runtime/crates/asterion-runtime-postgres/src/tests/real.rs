@@ -3,6 +3,7 @@
 //! database through a pooler that shares connections between transactions.
 
 mod database;
+mod listening;
 mod logins;
 mod network;
 mod rows;

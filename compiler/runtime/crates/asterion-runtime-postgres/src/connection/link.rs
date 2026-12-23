@@ -265,6 +265,23 @@ impl Connection {
         }
     }
 
+    /// Waits until another program has sent something. It can be stopped and called again.
+    pub(crate) async fn wait_for_notified(&mut self) -> Result<(), Trouble> {
+        loop {
+            if self.take()?.is_some() {
+                return Err(self.foreign());
+            }
+            if !self.notified.texts.is_empty() {
+                return Ok(());
+            }
+            match self.stream.read_buf(&mut self.input).await {
+                Ok(0) => return Err(self.gone(CUT)),
+                Ok(_) => {}
+                Err(error) => return Err(self.gone(&error.to_string())),
+            }
+        }
+    }
+
     /// The next message that has come and that the work has to know. Notes the others.
     pub(super) fn take(&mut self) -> Result<Option<Incoming>, Trouble> {
         loop {
