@@ -13,7 +13,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use crate::build::foreign::{self, Wanted};
 use crate::changes::api;
 use crate::packages::lock::Mode;
-use crate::packages::{manifest, workspace};
+use crate::packages::search::nearest::Place;
+use crate::packages::workspace;
 use crate::program::{self, Compiled, Files, Request, Session, Target, Trust};
 use crate::tools::watch;
 use crate::{command_line, disk, text};
@@ -61,25 +62,21 @@ struct Found {
 
 /// Checks the program, the workspace, or the file that the arguments name.
 pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let path = command_line::program_path(arguments);
+    let Place { path, file } = command_line::place(arguments)?;
     let err = &mut text::errors();
-    let package = package_around(path);
     let mut found = Found {
         form: if arguments.get_flag("json") {
             Form::Json
         } else {
             Form::Text
         },
-        only: package
-            .is_some()
-            .then(|| disk::full_path(path))
-            .transpose()?,
+        only: file.map(|file| disk::full_path(&file)).transpose()?,
         files: BTreeSet::new(),
         errors: 0,
         warnings: 0,
         has_other: false,
     };
-    let programs = match workspace::programs(package.as_deref().unwrap_or(path)) {
+    let programs = match workspace::programs(&path) {
         Ok(programs) => programs,
         Err(error) => {
             writeln!(err, "{error}")?;
@@ -204,28 +201,4 @@ impl Found {
         };
         format!("{problems} in {files}")
     }
-}
-
-/// The folder of the package that the file at `path` is a module of. Such a file is checked as a
-/// part of it, as it can import the others.
-pub(crate) fn package_around(path: &Path) -> Option<PathBuf> {
-    if !disk::is_file(path) {
-        return None;
-    }
-    let full = disk::full_path(path).ok()?;
-    // As it was written, if that is enough, for messages with short paths.
-    [path, &full].into_iter().find_map(|path| {
-        let folder = path
-            .ancestors()
-            .skip(1)
-            .find(|folder| disk::is_file(&folder.join(manifest::FILE)))?;
-        let inside = path.strip_prefix(folder).ok()?;
-        let is_module = inside.starts_with("src") || inside.starts_with("tests");
-        let folder = if folder.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            folder
-        };
-        is_module.then(|| folder.to_owned())
-    })
 }

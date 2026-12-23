@@ -12,6 +12,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crate::build;
 use crate::build::target;
 use crate::changes::{commands, proto};
+use crate::packages::search::nearest::Place;
 use crate::test;
 use crate::text;
 use crate::tools::mistyped::Mistyped;
@@ -255,10 +256,21 @@ fn version(number: &str, built_from: &str) -> String {
     format!("{number} ({built_from})")
 }
 
-/// The folder or file that the arguments name.
-pub(crate) fn program_path(arguments: &ArgMatches) -> &Path {
+/// What the arguments name: a package or a program, and which of its files (PKG-32).
+pub(crate) fn place(arguments: &ArgMatches) -> io::Result<Place> {
     let path = arguments.get_one::<PathBuf>(PATH);
-    path.map_or(Path::new("."), PathBuf::as_path)
+    let path = path.map_or(Path::new("."), PathBuf::as_path);
+    Place::around(path).map_err(io::Error::other)
+}
+
+/// The package or the program that the arguments name, as a folder or a single file.
+pub(crate) fn package_path(arguments: &ArgMatches) -> io::Result<PathBuf> {
+    place(arguments).map(|place| place.path)
+}
+
+/// The same for a command that starts the program.
+pub(crate) fn program_path(arguments: &ArgMatches) -> io::Result<PathBuf> {
+    place(arguments)?.program().map_err(io::Error::other)
 }
 
 #[cfg(test)]

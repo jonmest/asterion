@@ -1493,7 +1493,7 @@ There is a reason for the difference. A closure that is only called can change a
 **A value that must not be kept is `local`.** A library gives one to a block when the value ends with the block, such as the scope of `async.scope`. You can use it there, and pass it to parameters that are `local` too. Returning or storing it is an error. The functions of the library that only read a value, such as `len` and `contains`, take it as `local`. Numbers, `Bool`, and `Char` are copied, so the word says nothing for them.
 
 ## 11. Packages
-A package is a folder with `asterion.toml` and modules in `src/`. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
+A package is a folder with `asterion.toml` and modules in `src/`. Every command finds it from each folder inside of it. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
 
 ```text
 import orders/price                // a module of this package, used as `price.total(...)`

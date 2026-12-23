@@ -3,6 +3,7 @@
 
 mod choices;
 mod find;
+pub(crate) mod nearest;
 mod problem;
 
 pub(crate) use choices::{Choices, Keep, Newer, Raised};

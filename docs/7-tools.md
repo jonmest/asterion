@@ -3,7 +3,7 @@
 What `asterion` does while you write a program, besides running it. `ast` is a short name for it, and `ast --help` lists all commands. The exact rules are in [`design/spec/12-tools.md`](../design/spec/12-tools.md).
 
 ## See the Mistakes
-`ast check` shows the errors and warnings of a program and its tests, and builds nothing. It takes a folder, a workspace, or one file:
+`ast check` shows the errors and warnings of a program and its tests, and builds nothing. It takes a folder, a workspace, or one file, and without any of them it is about the package that you are in, as every command:
 
 <!-- in: compiler/crates/asterion-cli/tests/it/library/documents/mistake -->
 ```text
@@ -55,7 +55,7 @@ ok cart: a total
 waiting for a change, until Ctrl-C
 ```
 
-Only the tests run whose code, or code that they call, is different, and those that did not pass.
+Only the tests run whose code, or code that they call, is different, and those that did not pass. `ast test src/cart.ast` runs the tests of one file, and `--only total` those with this text in their module or name.
 
 ## Read the Documentation
 `ast doc` knows the standard library, the package in the current folder, and what it uses:

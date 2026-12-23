@@ -403,6 +403,19 @@ pub(crate) fn files_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
+/// The folders directly in `folder`, in a fixed order, without hidden ones and links. None if it
+/// cannot be read.
+pub(crate) fn folders_in(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let is_shown = |entry: &fs::DirEntry| {
+        let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+        !is_hidden && entry.file_type().is_ok_and(|kind| kind.is_dir())
+    };
+    let mut found: Vec<_> = entries.filter(is_shown).map(|entry| entry.path()).collect();
+    found.sort();
+    found
+}
+
 /// When a file was changed last, and its size: what tells a watcher that it changed.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stamp {

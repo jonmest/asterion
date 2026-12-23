@@ -39,7 +39,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 
 ## How a build or run is driven
 
-1. **Find packages.** `packages/` reads `asterion.toml`, workspaces, dependency paths,
+1. **Find packages.** `packages/search/nearest.rs` finds the package around the folder or the file
+   that a command gets (PKG-32). `packages/` reads `asterion.toml`, workspaces, dependency paths,
    `asterion.lock`, and fetched Git checkouts. `search/find.rs` finds the full package graph, and
    `search/choices.rs` chooses one version of each package that is asked for by version.
 2. **Compile to Core.** `program.rs` collects `Source` values and calls

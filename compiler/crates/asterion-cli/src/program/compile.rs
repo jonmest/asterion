@@ -102,9 +102,11 @@ pub(crate) fn compile_tests(
 
 /// Where the package to compile is.
 pub(crate) enum Target<'disk> {
-    /// The program with this text, as the `main` of the package in the folder where the command
-    /// runs, if there is one.
-    Input(&'disk str),
+    /// The program with this text, as the `main` of the package in `folder`, if there is one.
+    Input {
+        text: &'disk str,
+        folder: &'disk Path,
+    },
     /// A program or package in this folder of the user.
     Program(&'disk Path),
     /// A package from Git in `folder`, which is inside `checkout`, with the lock folder `lock`.
@@ -119,9 +121,8 @@ impl Target<'_> {
     /// The folder that holds the files of the package.
     fn folder(&self) -> &Path {
         match self {
-            Self::Input(_) => Path::new("."),
             Self::Program(path) => path,
-            Self::Fetched { folder, .. } => folder,
+            Self::Input { folder, .. } | Self::Fetched { folder, .. } => folder,
         }
     }
 }
@@ -277,8 +278,10 @@ pub(crate) fn compile_silently(
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = files_of(request.files, &packages);
         let own = match target {
-            Target::Input(text) if packages.is_empty() => input::own(&package.folder, text, err)?,
-            Target::Input(_) | Target::Program(_) | Target::Fetched { .. } => {
+            Target::Input { text, .. } if packages.is_empty() => {
+                input::own(&package.folder, text, err)?
+            }
+            Target::Input { .. } | Target::Program(_) | Target::Fetched { .. } => {
                 let sources = sources::sources(&package.folder, files, err)?;
                 sources.map(|sources| Own {
                     excerpts: match files {
@@ -329,8 +332,9 @@ pub(crate) fn compile_silently(
 
 /// Reports that the package in `folder` has no code.
 fn no_files(folder: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    let new = text::no_package(folder);
     let folder = sources::root(folder).display().to_string();
-    writeln!(err, "{folder}: there are no `.ast` files here").map(|()| None)
+    writeln!(err, "{folder}: there are no `.ast` files here{new}").map(|()| None)
 }
 
 /// The names of the packages that only the tests of the program can reach (PKG-18).
@@ -391,7 +395,7 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
         return Ok(None);
     }
     let packages = match target {
-        Target::Input(_) => packages::search::find(target.folder()),
+        Target::Input { .. } => packages::search::find(target.folder()),
         Target::Program(path) => packages::search::find(path),
         Target::Fetched {
             folder,
@@ -409,7 +413,7 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
     // The packages of a workspace have to agree before one of them is built, or the first one
     // that is built would decide what `asterion.lock` says.
     let disagreement = match target {
-        Target::Input(_) => update::sharing_problem(target.folder()),
+        Target::Input { .. } => update::sharing_problem(target.folder()),
         Target::Program(path) => update::sharing_problem(path),
         Target::Fetched { .. } => None,
     };

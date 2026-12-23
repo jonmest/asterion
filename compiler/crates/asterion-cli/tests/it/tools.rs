@@ -7,4 +7,5 @@ mod dev;
 mod doc;
 mod lines;
 mod mistyped;
+mod places;
 mod watch;

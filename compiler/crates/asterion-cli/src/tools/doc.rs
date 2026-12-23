@@ -10,6 +10,7 @@ use asterion_spec::SpecRule;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::disk::{self, Use};
+use crate::packages::search::nearest;
 use crate::packages::{search, workspace};
 use crate::program::{self, Files};
 
@@ -47,7 +48,7 @@ struct Source {
     text: String,
 }
 
-/// Runs `asterion doc` for the package in the folder where it is started.
+/// Runs `asterion doc` for the package that it is started in.
 pub(crate) fn run(
     arguments: &ArgMatches,
     out: &mut impl Write,
@@ -59,7 +60,8 @@ pub(crate) fn run(
         show_rule(rule, out)?;
         return Ok(ExitCode::SUCCESS);
     }
-    let mut sources = sources_here(Path::new("."), err)?;
+    let folder = nearest::here();
+    let mut sources = sources_here(&folder, err)?;
     let title = sources.first().map(|source| source.package.clone());
     let mut library: Vec<_> = asterion_compile::library().collect();
     // `prelude` comes before `std/...`.
@@ -77,7 +79,7 @@ pub(crate) fn run(
     let modules = asterion_doc::read(&sources.collect::<Vec<_>>());
     if arguments.get_flag("html") {
         let title = title.unwrap_or_else(|| "The standard library".to_owned());
-        return write_website(&title, &modules, err);
+        return write_website(&folder.join("dist"), &title, &modules, err);
     }
     if name.is_empty() {
         write!(out, "{}", terminal::modules(&modules))?;
@@ -170,8 +172,12 @@ fn sources_here(folder: &Path, err: &mut impl Write) -> io::Result<Vec<Source>> 
 }
 
 /// Writes the website into `dist/doc`, in place of an earlier one.
-fn write_website(title: &str, modules: &[Module], err: &mut impl Write) -> io::Result<ExitCode> {
-    let dist = Path::new("dist");
+fn write_website(
+    dist: &Path,
+    title: &str,
+    modules: &[Module],
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
     disk::create_folder(dist)?;
     // The folder can come from a stranger, so nothing goes through a link there.
     disk::remove_folder(&disk::inside(dist, FOLDER)?)?;
@@ -179,7 +185,12 @@ fn write_website(title: &str, modules: &[Module], err: &mut impl Write) -> io::R
         let name = format!("{FOLDER}/{}", page.path);
         disk::write_inside(dist, &name, page.content.as_bytes(), Use::Reading)?;
     }
-    writeln!(err, "wrote dist/{FOLDER}/index.html")?;
+    let index = dist.join(FOLDER).join("index.html");
+    writeln!(
+        err,
+        "wrote {}",
+        index.strip_prefix(".").unwrap_or(&index).display()
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 
