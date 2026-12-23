@@ -45,6 +45,14 @@ pub(crate) fn read_input(err: &mut impl Write) -> io::Result<Option<String>> {
     }
 }
 
+/// An error about the file at `path` as text, for a message that is written later.
+pub(crate) fn shown(path: &Path, text: &str, report: impl FnOnce(FileId) -> Report) -> String {
+    let mut shown = Vec::new();
+    // Writing into the memory does not fail.
+    show(path, text, &mut shown, |file| vec![report(file)]).ok();
+    String::from_utf8_lossy(&shown).trim_end().to_owned()
+}
+
 /// Shows errors about the file at `path`.
 pub(crate) fn show(
     path: &Path,

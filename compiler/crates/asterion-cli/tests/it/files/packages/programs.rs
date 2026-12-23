@@ -99,11 +99,9 @@ fn a_dependency_has_to_be_a_package_with_that_name() {
         "packages_missing",
         &[("shop/asterion.toml", &manifest("shop", &["money"])), main],
     );
-    assert_eq!(
-        missing,
-        "shop/asterion.toml: the dependency `money` is not a package: there is no \
-         `asterion.toml` in shop/../money\n"
-    );
+    let expected = "error[PKG-01]: the dependency `money` is not a package: there is no \
+                    `asterion.toml` in shop/../money\n --> shop/asterion.toml:";
+    assert!(missing.starts_with(expected), "{missing}");
     let unnamed = helpers::problem(
         "packages_unnamed",
         &[
@@ -121,11 +119,9 @@ fn a_dependency_has_to_be_a_package_with_that_name() {
             ("money/asterion.toml", &manifest("coins", &[])),
         ],
     );
-    assert_eq!(
-        renamed,
-        "shop/asterion.toml: the dependency `money` is the package `coins`. A dependency has \
-         the name of its package\n"
-    );
+    let expected = "error[PKG-01]: the dependency `money` is the package `coins`. A dependency \
+                    has the name of its package\n --> shop/asterion.toml:";
+    assert!(renamed.starts_with(expected), "{renamed}");
 }
 
 // [PKG-01]
@@ -182,43 +178,30 @@ fn packages_cannot_depend_on_each_other_in_a_circle() {
 #[test]
 fn a_mistake_in_the_file_of_a_package_is_reported() {
     let main = ("shop/src/main.ast", "fn main() -> Unit {}\n");
-    let later = helpers::problem(
-        "packages_later",
-        &[
-            (
-                "shop/asterion.toml",
-                "[package]\nname = \"shop\"\nasterion = \"1.0\"\n",
-            ),
-            main,
-        ],
-    );
-    assert_eq!(
-        later,
-        "shop/asterion.toml: `asterion` is not supported yet\n"
-    );
-    let version = helpers::problem(
-        "packages_version",
-        &[
-            (
-                "shop/asterion.toml",
-                "[package]\nname = \"shop\"\n[dependencies]\njson = \"1.8\"\n",
-            ),
-            main,
-        ],
-    );
-    assert_eq!(
-        version,
-        "shop/asterion.toml: a version needs the repository that has it: write `json = { git = \
-         \"...\", version = \"...\" }`\n"
-    );
-    let syntax = helpers::problem(
-        "packages_syntax",
-        &[("shop/asterion.toml", "[package\nname = 1\n"), main],
-    );
-    assert!(
-        syntax.starts_with("shop/asterion.toml: TOML parse error at line 1"),
-        "{syntax}"
-    );
+    let problem = |name: &str, manifest: &str| {
+        helpers::problem(name, &[("shop/asterion.toml", manifest), main])
+    };
+    let key = "[package]\nname = \"shop\"\n\n[dev-dependencies]\nmoney = { path = \"../money\" }\n";
+    let expected = "error[PKG-01]: `dev-dependencies` is not a key of `asterion.toml`
+ --> shop/asterion.toml:4:2
+  |
+4 | [dev-dependencies]
+  |  ^^^^^^^^^^^^^^^^
+  |
+  = note: did you mean `dev_dependencies`?
+  = see: asterion doc PKG-01
+";
+    assert_eq!(problem("packages_key", key), expected);
+
+    let version = "[package]\nname = \"shop\"\n[dependencies]\njson = \"1.8\"\n";
+    let version = problem("packages_version", version);
+    let expected = "error[PKG-13]: a version needs the repository that has it: write `json = { git \
+                    = \"...\", version = \"...\" }`\n --> shop/asterion.toml:4:1\n";
+    assert!(version.starts_with(expected), "{version}");
+    let syntax = problem("packages_syntax", "[package\nname = 1\n");
+    let expected = "error[PKG-01]: this is not TOML: unclosed table, expected `]`\n --> \
+                    shop/asterion.toml:1:9\n";
+    assert!(syntax.starts_with(expected), "{syntax}");
 }
 
 // [MOD-03], [PKG-18]

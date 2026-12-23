@@ -102,7 +102,7 @@ fn a_package_says_where_its_proto_files_are() {
     manifest("folders = [\"gone\"]");
     assert!(run(&[]).1.contains("there is no `gone`"));
     manifest("folder = \"own\"");
-    assert!(run(&[]).1.contains("`proto.folder` is not a key"));
+    assert!(run(&[]).1.contains("`folder` is not a key of `[proto]`"));
 
     // A module that a person wrote stays.
     manifest("");

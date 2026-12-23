@@ -6,11 +6,13 @@
   [package]
   name = "shop"
   version = "1.4.0"
+  description = "Orders and their prices"
+  license = "MIT"
 
   [dependencies]
   shop_api = { path = "../shop_api" }
   ```
-  A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error.
+  A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error. `description` and `license` are texts for people, which nothing checks.
 
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
 - **[PKG-32]** **Which package a command is about:** A command works on the package or the workspace whose `asterion.toml` is in the directory that it is given, or in the nearest directory above it. Without a path, that is the current directory. So a command does the same everywhere inside of a package, and `dist` is always next to its `asterion.toml`.

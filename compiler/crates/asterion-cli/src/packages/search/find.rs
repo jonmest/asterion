@@ -11,7 +11,7 @@ use crate::packages::git;
 use crate::packages::lock::{self, Fetched};
 use crate::packages::manifest::{self, Commit, Manifest, Source};
 use crate::packages::search::choices::{Asker, Choices, Keep};
-use crate::packages::search::problem::PackageError;
+use crate::packages::search::problem::{self, PackageError};
 use crate::packages::search::targets::{self, Targets};
 use crate::packages::version::Version;
 use crate::packages::workspace;
@@ -231,11 +231,7 @@ impl<'choices> Search<'choices> {
         fetched_from: Option<&Path>,
     ) -> Result<usize, PackageError> {
         let Origin { shown, fetched } = self.origin(from, around, wanted, fetched_from)?;
-        let missing = || PackageError::NoPackage {
-            from: from.to_owned(),
-            name: wanted.name.clone(),
-            folder: shown.clone(),
-        };
+        let missing = || problem::no_package(from, &wanted.name, &shown);
         let folder = disk::full_path(&shown).map_err(|_| missing())?;
         let origin = match &fetched {
             Some(fetched) => Some(fetched.checkout.as_path()),
@@ -260,11 +256,7 @@ impl<'choices> Search<'choices> {
         let found = package.and_then(|package| package.name.clone());
         match found {
             Some(found) if found == wanted.name => Ok(index),
-            Some(found) => Err(PackageError::WrongName {
-                from: from.to_owned(),
-                name: wanted.name.clone(),
-                found,
-            }),
+            Some(found) => Err(problem::wrong_name(from, &wanted.name, &found)),
             None => Err(missing()),
         }
     }
@@ -476,11 +468,10 @@ fn read(file: &Path) -> Result<Option<Manifest>, PackageError> {
     };
     let text = String::from_utf8(bytes)
         .map_err(|error| failed(io::Error::new(ErrorKind::InvalidData, error)))?;
-    let manifest = manifest::parse(&text).map_err(|error| PackageError::Manifest {
-        path: file.to_owned(),
-        error,
-    })?;
-    Ok(Some(manifest))
+    let manifest = manifest::parse(&text);
+    let manifest =
+        manifest.map_err(|error| PackageError::Mistake(error.mistake().shown(file, &text)));
+    manifest.map(Some)
 }
 
 /// The package error for a path dependency of a package from Git that cannot be used.

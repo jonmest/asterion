@@ -83,6 +83,7 @@ and the native runner start external programs.
 | `src/build/debug/` | `debug`: finding the debugger, starting it, and the scripts in Python that show values, calls, and tasks |
 | `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
 | `src/build/image/` | The container image of `build --image` |
+| `src/packages/manifest/` | Reading `asterion.toml`, and messages with the line of what is wrong in it (`mistake.rs`) |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
 | `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update`, and modules from `.proto` files for `proto` |
 | `src/audit.rs` | Foreign-code reachability and trust checks |
