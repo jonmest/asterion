@@ -1,0 +1,61 @@
+//! What the library has for signed tokens, for the harness of the suites.
+
+import std/clock with Time
+import std/crypto with from_base64_url
+import std/crypto/digest with Hash
+import std/crypto/key_set
+import std/crypto/token with CheckingKey
+import std/json with Json
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let set = values.read(cases.text(fields, 0))
+    let keys = key_set.read(set, None).concat(shared(set))
+
+    let rules = { token.rules("") with
+      audience: None,
+      times: false,
+      needs_end: false,
+    }
+
+    let checked = clock.at(Time.from_unix_millis(0)) {
+      try token.check(cases.text(fields, 1), keys, rules)
+    }
+
+    match checked {
+      // The suite signs texts that are no claims. Whoever is told so knows that they are genuine.
+      Ok(_) | Err(Unreadable) => Ok("genuine")
+      Err(problem) => Err("${problem}")
+    }
+  })
+}
+
+/// The keys of the set that both sides have, which a program reads itself.
+fn shared(set: Json) -> Array[CheckingKey] {
+  let keys = set.field("keys").and_then(json.as_list).unwrap_or([])
+  keys.filter_map(fn(key) {
+    let text = fn(name: String) key.field(name).and_then(json.as_text)
+    if text("kty") != Some("oct") || text("use").unwrap_or("sig") != "sig" {
+      return None
+    }
+
+    let hash = match text("alg") {
+      Some("HS256") => Hash.Sha256
+      Some("HS384") => Hash.Sha384
+      Some("HS512") => Hash.Sha512
+      _ => return None
+    }
+
+    let secret = text("k").and_then(fn(text) from_base64_url(text))
+    let made = secret.and_then(fn(secret) token.shared_key(secret, hash:))
+    let checking = made.map(fn(key) token.checking(key, "").of_any_issuer())
+
+    match (checking, text("kid")) {
+      (Some(key), Some(id)) => Some(key.checking_named(id))
+      (key, _) => key
+    }
+  })
+}

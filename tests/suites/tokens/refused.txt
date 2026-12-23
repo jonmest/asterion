@@ -1,0 +1,7 @@
+# What the library refuses on purpose. A `*` stands for any text.
+json_web_signature 346 rfc7520 Figure20 -- the key says that it is for PS256, and the token is of PS384
+json_web_signature 350 rfc7520WithKeyOps Figure20 -- the same
+json_web_signature 347 rfc7520 Figure27 -- a key of P-521, which is not one of the kinds that the library has
+json_web_signature 351 rfc7520WithKeyOps Figure27 -- the same
+json_web_signature 372 base64 InvalidCharacterInsertedInHeader -- a question mark in the base64: RFC 7515 has no letters to leave out
+json_web_signature 373 base64 InvalidCharacterInsertedInPayload -- the same

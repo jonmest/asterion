@@ -41,6 +41,8 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `zip/go` | Go 1.24.5, `src/archive/zip/testdata`, BSD-3-Clause | The zip files |
 | `zip/made` | Info-ZIP 3.0, 7-Zip, `jar`, and `zipfile` of Python | Made by `zip/make.py`, with names that lead out of the folder, and files that are broken |
 | `http/requests.json` | RFC 9112 and RFC 9110 | Our own list of raw requests, with those that smuggle a second one. The known collections are under the GPL or are programs |
+| `crypto/wycheproof`, `tokens/wycheproof` | github.com/C2SP/wycheproof, Apache-2.0 | One file for each algorithm that the library has, and those for JSON Web Signatures and keys |
+| `crypto/argon2` | github.com/P-H-C/phc-winner-argon2, CC0 or Apache-2.0 | `src/test.c`, whose calls for Argon2id the harness reads |
 
 h2spec 2.6.0 (github.com/summerwind/h2spec, MIT) is a program and not a list of cases, so it is not in the repository: `just h2spec` loads it, checks its digest, and runs it. Its three cases that depend on who is faster are named in `web/http2.rs`.
 
