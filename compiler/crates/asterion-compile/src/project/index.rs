@@ -6,7 +6,7 @@ use asterion_resolve::{
     Body, EffectRef, Expr, ExprId, LocalId, Pattern, PatternId, Signature, SignatureKind, TypeRef,
 };
 use asterion_span::{
-    Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap,
+    Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap, UnorderedSet,
 };
 use asterion_syntax::ast::{AstNode, Item};
 
@@ -89,16 +89,18 @@ pub(crate) struct Declared<'program> {
     pub(crate) checked: Option<&'program Checked>,
 }
 
-/// Makes the index of the files outside of the standard library.
+/// Makes the index of the files that the project is about.
 pub(crate) fn build<'program>(
     project: &'program Project<'program>,
     known: Known<'program>,
-    own: &[Resolved<'program>],
+    declarations: &[Resolved<'program>],
     checked: &FindChecked<'program>,
 ) -> Index {
     let mut index = Index::default();
     let modules = project.modules();
-    for file in &project.others {
+    let mut wanted = UnorderedSet::default();
+    for file in project.indexed() {
+        wanted.insert(file.id);
         index.outlines.insert(file.id, outline::of(&file.syntax));
         let imports = imports(project, &modules, file);
         index.entries.insert(file.id, imports);
@@ -107,7 +109,9 @@ pub(crate) fn build<'program>(
         project,
         found: UnorderedMap::default(),
     };
-    for declaration in own {
+    let declarations = declarations.iter();
+    let wanted = declarations.filter(|declaration| wanted.contains(&declaration.item.file));
+    for declaration in wanted {
         // What `deriving (Remote)` wrote has no places of its own in the file (PRG-20).
         let item = project.item(declaration.item);
         if item.is_some_and(|item| item.written_for.is_some()) {

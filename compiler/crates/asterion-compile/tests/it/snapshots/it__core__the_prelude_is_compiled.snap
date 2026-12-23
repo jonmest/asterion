@@ -9992,7 +9992,41 @@ fn key_to_text(#0 key: Key) {
   let wrapped(#1 bytes: Array[u8]) = #0
   base64_url(#1)
 }
-fn key_from_text(#0 text: String) and_then[Array[u8], Key, ()](from_base64_url(trim(#0)), fn(#1 bytes: Array[u8]) key_from_bytes(#1))
+fn impl Eq for KeyError.eq(#0 self: KeyError, #1 other: KeyError) match #0 {
+  NotBase64{} => match #1 {
+    NotBase64{} => true
+    _ => false
+  }
+  WrongLength{_0: #2 left_0: usize} => match #1 {
+    WrongLength{_0: #3 right_0: usize} => usize.equal(#2, #3)
+    _ => false
+  }
+}
+fn impl Debug for KeyError.debug(#0 self: KeyError) match #0 {
+  NotBase64{} => join("NotBase64")
+  WrongLength{_0: #1 part_0: usize} => join("WrongLength(", impl Debug for usize.debug(#1), ")")
+}
+fn impl Debug for KeyError.debug_parts(#0 self: KeyError) match #0 {
+  NotBase64{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotBase64" })) }
+  WrongLength{_0: #1 part_0: usize} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WrongLength" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for usize.debug_parts(#1)) })) }
+}
+fn impl Display for KeyError.display(#0 self: KeyError) match #0 {
+  NotBase64{} => "this is not base64: a key is 32 bytes in base64"
+  WrongLength{_0: 1usize} => "this is 1 byte, and a key has 32"
+  WrongLength{_0: #1 count: usize} => join("this is ", usize.text(#1), " bytes, and a key has 32")
+}
+fn key_from_text(#0 text: String) does Fail[KeyError] Key(crypto_hide(key_bytes(#0)))
+fn key_bytes(#0 text: String) does Fail[KeyError] {
+  let #1 text: String = replace(replace(trim(#0), "-", "+"), "_", "/")
+  let #2 bytes: Array[u8] = or_fail[Array[u8], KeyError](from_base64(#1), KeyError.NotBase64 { })
+  match usize.not_equal(len[u8](#2), 32usize) {
+    true => perform Fail[KeyError].raise(KeyError.WrongLength { _0: len[u8](#2) })
+    false => ()
+  }
+  #2
+}
+fn impl Decode for Key.decode(#0 json: Json) does Fail[DecodeError] checked[String, Key, KeyError] by {impl Display for KeyError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[KeyError] key_from_text(#1))
+fn impl Decode for Key.shape() Shape.FormedText { }
 fn key_to_bytes(#0 key: Key) {
   let wrapped(#1 bytes: Array[u8]) = #0
   crypto_hide(#1)
@@ -10039,13 +10073,13 @@ fn signing_key(#0 secret: Array[u8]) {
   map[Array[u8], SigningKey, ()](crypto_public_key("ed25519", #1), fn(#2 public: Array[u8]) SigningKey { secret: #1, public: #2 })
 }
 fn signing_key_to_text(#0 key: SigningKey) base64_url(#0.secret)
-fn signing_key_from_text(#0 text: String) and_then[Array[u8], SigningKey, ()](from_base64_url(trim(#0)), fn(#1 secret: Array[u8]) signing_key(#1))
+fn signing_key_from_text(#0 text: String) does Fail[KeyError] or_fail[SigningKey, KeyError](signing_key(key_bytes(#0)), KeyError.WrongLength { _0: 32usize })
 fn verifying_key(#0 key: SigningKey) VerifyingKey(take[u8](#0.public, 32usize))
 fn verifying_key_to_text(#0 key: VerifyingKey) {
   let wrapped(#1 bytes: Array[u8]) = #0
   base64_url(#1)
 }
-fn verifying_key_from_text(#0 text: String) map[Array[u8], VerifyingKey, ()](filter[Array[u8], ()](from_base64_url(trim(#0)), fn(#1 bytes: Array[u8]) usize.equal(len[u8](#1), 32usize)), fn(#2 bytes: Array[u8]) VerifyingKey(#2))
+fn verifying_key_from_text(#0 text: String) does Fail[KeyError] VerifyingKey(key_bytes(#0))
 fn sign(#0 key: SigningKey, #1 bytes: Array[u8]) match crypto_sign("ed25519", #0.secret, #0.public, #1) {
   Some{_0: #2 signature: Array[u8]} => #2
   None{} => panic("a key that was checked does not sign")
@@ -14513,6 +14547,397 @@ fn octal(#0 number: u32) match u32.less(#0, 8u32) {
   true => join(u32.text(#0))
   false => join(octal(u32.divide(#0, 8u32)), u32.text(u32.remainder(#0, 8u32)))
 }
+fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(#0.text, #1.text)
+fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(#0.text), " }")
+fn impl Debug for Html.debug_parts(#0 self: Html) DebugParts.Object { _0: Array[(String, DebugParts)].of(("text", impl Debug for String.debug_parts(#0.text))) }
+fn impl Display for Html.display(#0 self: Html) #0.text
+fn impl ToHtml for Html.to_html(#0 self: Html) Part.Piece { _0: #0.text }
+fn impl ToHtml for String.to_html(#0 self: String) Part.Text { _0: escaped(#0) }
+fn impl ToHtml for Char.to_html(#0 self: Char) Part.Text { _0: escaped(join(Char.text(#0))) }
+fn impl ToHtml for Bool.to_html(#0 self: Bool) Part.Text { _0: join(Bool.text(#0)) }
+fn impl ToHtml for i8.to_html(#0 self: i8) Part.Text { _0: join(i8.text(#0)) }
+fn impl ToHtml for i16.to_html(#0 self: i16) Part.Text { _0: join(i16.text(#0)) }
+fn impl ToHtml for i32.to_html(#0 self: i32) Part.Text { _0: join(i32.text(#0)) }
+fn impl ToHtml for i64.to_html(#0 self: i64) Part.Text { _0: join(i64.text(#0)) }
+fn impl ToHtml for u8.to_html(#0 self: u8) Part.Text { _0: join(u8.text(#0)) }
+fn impl ToHtml for u16.to_html(#0 self: u16) Part.Text { _0: join(u16.text(#0)) }
+fn impl ToHtml for u32.to_html(#0 self: u32) Part.Text { _0: join(u32.text(#0)) }
+fn impl ToHtml for u64.to_html(#0 self: u64) Part.Text { _0: join(u64.text(#0)) }
+fn impl ToHtml for usize.to_html(#0 self: usize) Part.Text { _0: join(usize.text(#0)) }
+fn impl ToHtml for f32.to_html(#0 self: f32) Part.Text { _0: join(f32.text(#0)) }
+fn impl ToHtml for f64.to_html(#0 self: f64) Part.Text { _0: join(f64.text(#0)) }
+fn impl ToHtml for Decimal.to_html(#0 self: Decimal) Part.Text { _0: join(impl Display for Decimal.display(#0)) }
+fn impl ToHtml for Duration.to_html(#0 self: Duration) Part.Text { _0: join(impl Display for Duration.display(#0)) }
+fn impl ToHtml for Time.to_html(#0 self: Time) Part.Text { _0: join(impl Display for Time.display(#0)) }
+fn impl ToHtml for Date.to_html(#0 self: Date) Part.Text { _0: join(impl Display for Date.display(#0)) }
+fn impl ToHtml for TimeOfDay.to_html(#0 self: TimeOfDay) Part.Text { _0: join(impl Display for TimeOfDay.display(#0)) }
+fn impl ToHtml for DateTime.to_html(#0 self: DateTime) Part.Text { _0: join(impl Display for DateTime.display(#0)) }
+fn impl ToHtml for Uuid.to_html(#0 self: Uuid) Part.Text { _0: join(impl Display for Uuid.display(#0)) }
+fn impl ToHtml for Option[T].to_html[T: ToHtml](#0 self: Option[T]) match #0 {
+  Some{_0: #1 value: T} => to_html[T] by {#0}(#1)
+  None{} => Part.Text { _0: "" }
+}
+fn impl ToHtml for Array[T].to_html[T: ToHtml](#0 self: Array[T]) Part.Piece { _0: join(map[T, String, ()](#0, fn(#1 item: T) text_of(to_html[T] by {#0}(#1))), "") }
+fn text_of(#0 part: Part) match #0 {
+  (Text{_0: #1 text: String} | Piece{_0: #1 text: String}) => #1
+}
+fn escaped(#0 text: String) replace(replace(replace(replace(replace(#0, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")
+fn trusted(#0 text: String) Html { text: #0 }
+fn embed[T: ToHtml](#0 value: T) to_html[T] by {#0}(#0)
+fn html(#0 fragments: Array[String], #1 values: Array[Part]) {
+  let mut #2 written: Array[String] = Array[String].of()
+  let mut #3 at: At = start()
+  {
+    let #4 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
+      Some{_0: ((#7 index: usize, #8 fragment: String), #6 next: usize)} => {
+        #5 = #6
+        {
+          #3 = after(#3, #8)
+          #2 = array_push_owned(#2, #8)
+          match get[Part](#1, #7) {
+            Some{_0: #9 value: Part} => {
+              let #10 text: String = placed(#3, #9)
+              #2 = array_push_owned(#2, #10)
+              #3 = {
+                let #11 record: At = #3
+                At { so_far: join(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, is_named: #11.is_named }
+              }
+              ()
+            }
+            _ => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match not(impl Eq for Place.eq(#3.place, Place.Content { })) {
+    true => panic(join("the text of `html\"...\"` ends in ", name_of(#3)))
+    false => ()
+  }
+  Html { text: join(array_share(#2), "") }
+}
+fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
+  Content{} => match #1 {
+    Content{} => true
+    _ => false
+  }
+  Name{} => match #1 {
+    Name{} => true
+    _ => false
+  }
+  Tag{} => match #1 {
+    Tag{} => true
+    _ => false
+  }
+  Before{} => match #1 {
+    Before{} => true
+    _ => false
+  }
+  Bare{} => match #1 {
+    Bare{} => true
+    _ => false
+  }
+  Quoted{_0: #2 left_0: u8} => match #1 {
+    Quoted{_0: #3 right_0: u8} => u8.equal(#2, #3)
+    _ => false
+  }
+  Comment{} => match #1 {
+    Comment{} => true
+    _ => false
+  }
+  Code{} => match #1 {
+    Code{} => true
+    _ => false
+  }
+}
+fn start() At { place: Place.Content { }, tag: "", attribute: "", is_named: false, so_far: "" }
+fn after(#0 at: At, #1 text: String) {
+  let #2 bytes: Array[u8] = to_bytes(#1)
+  let mut #3 at: At = #0
+  let mut #4 index: usize = 0usize
+  loop0 match usize.less(#4, len[u8](#2)) {
+    true => {
+      let #5 from: usize = #4
+      let #6 byte: u8 = array_element(#2, #4)
+      #4 = usize.add(#4, 1usize)
+      match #3.place {
+        Content{} => {
+          #4 = usize.add(until(#2, #5, fn(#7 byte: u8) u8.equal(#7, 60u8)), 1usize)
+          match follows(#2, #4, "!--") {
+            true => {
+              #4 = usize.add(#4, 3usize)
+              #3 = {
+                let #8 record: At = #3
+                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, is_named: #8.is_named, so_far: #8.so_far }
+              }
+              ()
+            }
+            false => match match usize.less_or_equal(#4, len[u8](#2)) {
+              true => begins_tag(get[u8](#2, #4))
+              false => false
+            } {
+              true => {
+                #3 = {
+                  let #9 record: At = #3
+                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, is_named: #9.is_named, so_far: #9.so_far }
+                }
+                ()
+              }
+              false => ()
+            }
+          }
+        }
+        Comment{} if match u8.equal(#6, 45u8) {
+          true => follows(#2, #4, "->")
+          false => false
+        } => {
+          #4 = usize.add(#4, 2usize)
+          #3 = {
+            let #10 record: At = #3
+            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, is_named: #10.is_named, so_far: #10.so_far }
+          }
+          ()
+        }
+        Code{} if match u8.equal(#6, 60u8) {
+          true => follows(#2, #4, join("/", #3.tag))
+          false => false
+        } => {
+          #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
+          #3 = {
+            let #11 record: At = #3
+            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", is_named: #11.is_named, so_far: #11.so_far }
+          }
+          ()
+        }
+        (Comment{} | Code{}) => ()
+        Quoted{_0: #12 quote: u8} if u8.equal(#6, #12) => #3 = {
+          let #13 record: At = #3
+          At { place: Place.Tag { }, attribute: "", tag: #13.tag, is_named: #13.is_named, so_far: #13.so_far }
+        }
+        Quoted{_0: #14 quote: u8} => {
+          #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
+          #3 = {
+            let #16 record: At = #3
+            At { so_far: join(#3.so_far, small(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute, is_named: #16.is_named }
+          }
+          ()
+        }
+        _ if u8.equal(#6, 62u8) => #3 = opened(#3)
+        Name{} if match is_space(#6) {
+          true => true
+          false => match u8.equal(#6, 47u8) {
+            true => String.not_equal(#3.tag, "")
+            false => false
+          }
+        } => {
+          #3 = {
+            let #17 record: At = #3
+            At { place: Place.Tag { }, attribute: "", tag: #17.tag, is_named: #17.is_named, so_far: #17.so_far }
+          }
+          ()
+        }
+        Name{} => {
+          #4 = until(#2, #4, ends_name)
+          #3 = {
+            let #18 record: At = #3
+            At { tag: join(#3.tag, small(#2, #5, #4)), place: #18.place, attribute: #18.attribute, is_named: #18.is_named, so_far: #18.so_far }
+          }
+          ()
+        }
+        Tag{} if u8.equal(#6, 61u8) => #3 = {
+          let #19 record: At = #3
+          At { place: Place.Before { }, tag: #19.tag, attribute: #19.attribute, is_named: #19.is_named, so_far: #19.so_far }
+        }
+        Tag{} if match is_space(#6) {
+          true => true
+          false => u8.equal(#6, 47u8)
+        } => #3 = At { is_named: true, place: #3.place, tag: #3.tag, attribute: #3.attribute, so_far: #3.so_far }
+        Tag{} => {
+          #4 = until(#2, #4, ends_name)
+          let #20 before: String = match #3.is_named {
+            true => ""
+            false => #3.attribute
+          }
+          let #21 attribute: String = join(#20, small(#2, #5, #4))
+          #3 = At { attribute: #21, is_named: false, place: #3.place, tag: #3.tag, so_far: #3.so_far }
+          ()
+        }
+        Before{} if match u8.equal(#6, 34u8) {
+          true => true
+          false => u8.equal(#6, 39u8)
+        } => #3 = {
+          let #22 record: At = #3
+          At { place: Place.Quoted { _0: #6 }, so_far: "", tag: #22.tag, attribute: #22.attribute, is_named: #22.is_named }
+        }
+        Before{} => match not(is_space(#6)) {
+          true => {
+            #3 = {
+              let #23 record: At = #3
+              At { place: Place.Bare { }, tag: #23.tag, attribute: #23.attribute, is_named: #23.is_named, so_far: #23.so_far }
+            }
+            ()
+          }
+          false => ()
+        }
+        Bare{} => match is_space(#6) {
+          true => {
+            #3 = {
+              let #24 record: At = #3
+              At { place: Place.Tag { }, attribute: "", tag: #24.tag, is_named: #24.is_named, so_far: #24.so_far }
+            }
+            ()
+          }
+          false => ()
+        }
+      }
+    }
+    false => break loop0
+  }
+  #3
+}
+fn begins_tag(#0 next: Option[u8]) match #0 {
+  Some{_0: #1 byte: u8} => match match is_letter(#1) {
+    true => true
+    false => u8.equal(#1, 47u8)
+  } {
+    true => true
+    false => u8.equal(#1, 33u8)
+  }
+  None{} => true
+}
+fn until(#0 bytes: Array[u8], #1 from: usize, #2 ends: fn(u8) -> Bool) {
+  let mut #3 index: usize = #1
+  loop0 match match usize.less(#3, len[u8](#0)) {
+    true => not(#2(array_element(#0, #3)))
+    false => false
+  } {
+    true => {
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn ends_name(#0 byte: u8) match match match is_space(#0) {
+  true => true
+  false => u8.equal(#0, 47u8)
+} {
+  true => true
+  false => u8.equal(#0, 61u8)
+} {
+  true => true
+  false => u8.equal(#0, 62u8)
+}
+fn small(#0 bytes: Array[u8], #1 from: usize, #2 to: usize) to_lower(unwrap_or[String](from_bytes(slice[u8](#0, #1, #2)), ""))
+fn opened(#0 at: At) {
+  let #1 has_code: Bool = match String.equal(#0.tag, "script") {
+    true => true
+    false => String.equal(#0.tag, "style")
+  }
+  At { place: match #1 {
+    true => Place.Code { }
+    false => Place.Content { }
+  }, tag: #0.tag, attribute: #0.attribute, is_named: #0.is_named, so_far: #0.so_far }
+}
+fn follows(#0 bytes: Array[u8], #1 index: usize, #2 text: String) {
+  let #3 end: usize = usize.add(#1, byte_len(#2))
+  match usize.less_or_equal(#3, len[u8](#0)) {
+    true => String.equal(small(#0, #1, #3), #2)
+    false => false
+  }
+}
+fn is_letter(#0 byte: u8) match match u8.greater_or_equal(#0, 65u8) {
+  true => u8.less_or_equal(#0, 90u8)
+  false => false
+} {
+  true => true
+  false => match u8.greater_or_equal(#0, 97u8) {
+    true => u8.less_or_equal(#0, 122u8)
+    false => false
+  }
+}
+fn is_space(#0 byte: u8) match u8.equal(#0, 32u8) {
+  true => true
+  false => match u8.greater_or_equal(#0, 9u8) {
+    true => u8.less_or_equal(#0, 13u8)
+    false => false
+  }
+}
+fn placed(#0 at: At, #1 value: Part) match #0.place {
+  Quoted{_0: #2 quote: u8} => {
+    let #3 is_code: Bool = match match starts_with(#0.attribute, "on") {
+      true => true
+      false => String.equal(#0.attribute, "srcdoc")
+    } {
+      true => true
+      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.so_far), Option[String].Some { _0: "javascript" })
+    }
+    match #3 {
+      true => return panic(join("a value of `html\"...\"` stands in the attribute `", #0.attribute, "`, whose value is code: put it into another one, such as `data-value`, and read that in the script"))
+      false => ()
+    }
+    let #4 text: String = text_of(#1)
+    let #5 makes_scheme: Bool = match match is_address(#0.attribute) {
+      true => is_none[String](scheme(#0.so_far))
+      false => false
+    } {
+      true => not(is_harmless(join(#0.so_far, #4)))
+      false => false
+    }
+    match #5 {
+      true => return "about:invalid"
+      false => ()
+    }
+    match u8.equal(#2, 34u8) {
+      true => replace(#4, "\"", "&quot;")
+      false => replace(#4, "'", "&#39;")
+    }
+  }
+  _ => {
+    match impl Eq for Place.eq(#0.place, Place.Content { }) {
+      true => return text_of(#1)
+      false => ()
+    }
+    return panic(join("a value of `html\"...\"` stands in ", name_of(#0), ": it can stand in the text of an element, and in an attribute between quotes"))
+  }
+}
+fn name_of(#0 at: At) match #0.place {
+  Content{} => "the text of an element"
+  Name{} => "the name of a tag"
+  Tag{} => join("the tag `", #0.tag, "`")
+  (Before{} | Bare{}) => join("the attribute `", #0.attribute, "`, which has no quotes")
+  Quoted{_0: _} => join("the attribute `", #0.attribute, "`")
+  Comment{} => "a comment"
+  Code{} => join("the element `", #0.tag, "`")
+}
+fn is_address(#0 attribute: String) contains[String] by {impl Eq for String}(Array[String].of("href", "src", "action", "formaction", "poster", "data", "xlink:href"), #0)
+fn is_harmless(#0 address: String) match scheme(#0) {
+  Some{_0: #1 scheme: String} => contains[String] by {impl Eq for String}(Array[String].of("http", "https", "mailto", "tel"), #1)
+  None{} => true
+}
+fn scheme(#0 address: String) {
+  let #2 seen: Array[Char] = filter[Char, ()](chars(#0), fn(#1 character: Char) Char.greater(#1, ' '))
+  let #4 before: Array[Char] = take_while[Char, ()](#2, fn(#3 character: Char) Char.not_equal(#3, ':'))
+  let #6 is_part: fn(Char) -> Bool = fn(#5 character: Char) match match Char.equal(#5, '/') {
+    true => true
+    false => Char.equal(#5, '?')
+  } {
+    true => true
+    false => Char.equal(#5, '#')
+  }
+  match match usize.equal(len[Char](#4), len[Char](#2)) {
+    true => true
+    false => any[Char, ()](#4, #6)
+  } {
+    true => return Option[String].None { }
+    false => ()
+  }
+  Option[String].Some { _0: to_lower(from_chars(#4)) }
+}
 fn writer(#0 number: i32) Writer { number: #0, held: Held { number: #0 } }
 fn writer_number(#0 writer: Writer) #0.number
 fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2, held: Held { number: #0 } }
@@ -15232,7 +15657,7 @@ fn decode_of[T: Decode](#0 url: String, #1 response: Response) does Fail[HttpErr
 }
 fn bytes(#0 status: u16, #1 kind: String, #2 content: Array[u8]) Response { status: #0, headers: Array[Header].of(Header { name: "content-type", value: #1 }), body: #2 }
 fn response(#0 status: u16, #1 text: String) bytes(#0, "text/plain; charset=utf-8", to_bytes(#1))
-fn html(#0 status: u16, #1 text: String) bytes(#0, "text/html; charset=utf-8", to_bytes(#1))
+fn html(#0 status: u16, #1 page: Html) bytes(#0, "text/html; charset=utf-8", to_bytes(join(impl Display for Html.display(#1))))
 fn json[T: Encode](#0 status: u16, #1 value: T) bytes(#0, "application/json", to_bytes(encode_text[T] by {#0}(#1, 0usize)))
 fn empty(#0 status: u16) Response { status: #0, headers: Array[Header].of(), body: Array[u8].of() }
 fn redirect(#0 status: u16, #1 location: String) with_header[Response] by {impl HasHeaders for Response}(empty(#0), "location", #1)
@@ -17600,7 +18025,7 @@ fn impl Display for SocketError.display(#0 self: SocketError) match #0 {
 fn of_the_rules() "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 fn accepted(#0 key: String) base64(of(Hash.Sha1 { }, to_bytes(join(#0, of_the_rules()))))
 fn says(#0 request: Request, #1 name: String, #2 word: String) any[String, ()](split(unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, #1), ""), ","), fn(#3 one: String) String.equal(to_lower(trim(#3)), #2))
-fn accept[E](#0 request: Request, #1 settings: Settings, #2 body: fn(Socket) -> Unit does (HttpParts, E, Async, Fail[SocketError])) does (Fail[Refusal], HttpParts, E, Async) {
+fn accept[E](#0 request: Request, #1 settings: Settings, #2 body: fn(Socket) -> Unit does (HttpParts, Async, E, Fail[SocketError])) does (Fail[Refusal], HttpParts, Async, E) {
   let #3 key: String = unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, "sec-websocket-key"), "")
   let #5 is_key: Bool = unwrap_or[Bool](map[Array[u8], Bool, ()](from_base64(#3), fn(#4 bytes: Array[u8]) usize.equal(len[u8](#4), 16usize)), false)
   let #6 asks: Bool = match says(#0, "upgrade", "websocket") {
@@ -17625,14 +18050,15 @@ fn accept[E](#0 request: Request, #1 settings: Settings, #2 body: fn(Socket) -> 
     false => ()
   }
   let #8 headers: Array[Header] = Array[Header].of(Header { name: "upgrade", value: "websocket" }, Header { name: "connection", value: "upgrade" }, Header { name: "sec-websocket-accept", value: accepted(#3) })
-  let #14 gone_on: Result[Response, HttpError] = try #9 handler: Fail[HttpError] go_on[(E, Async)](#8, fn(#10 input: Stream, #11 output: Writer) does (HttpParts, Fail[HttpError], E, Async) {
+  let #14 gone_on: Result[Response, HttpError] = try #9 handler: Fail[HttpError] go_on[(Async, E)](#8, fn(#10 input: Stream, #11 output: Writer) does (HttpParts, Fail[HttpError], Async, E) {
     let #12 socket: Socket = Socket { input: #10, output: #11, settings: #1, secret: Option[Array[u8]].None { } }
-    try #13 handler: Fail[SocketError] used[Unit, (E, Async)](#12, fn() does (HttpParts, E, Async, Fail[SocketError]) #2(#12)) with #13
+    try #13 handler: Fail[SocketError] used[Unit, E](#12, fn() does (HttpParts, Async, E, Fail[SocketError]) #2(#12)) with #13
     ()
   }) with #9
   unwrap_or[Response, HttpError](#14, empty(101u16))
 }
-fn connect[T, E](#0 address: String, #1 settings: Settings, #2 body: fn(Socket) -> T does (Fail[SocketError], HttpParts, Async, E), #3 headers: Array[Header]) does (Fail[SocketError], Random, HttpParts, Async, E) {
+fn connect[T, E](#0 address: String, #1 headers: Array[Header], #2 body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E)) does (HttpParts, Async, Fail[SocketError], E, Random) connect_with[T, E](#0, settings(), #1, #2)
+fn connect_with[T, E](#0 address: String, #1 settings: Settings, #2 headers: Array[Header], #3 body: fn(Socket) -> T does (Fail[SocketError], HttpParts, Async, E)) does (Fail[SocketError], Random, HttpParts, Async, E) {
   let #6 url: String = match split_once(#0, "://") {
     Some{_0: ("wss", #4 rest: String)} => join("https://", #4)
     Some{_0: ("ws", #5 rest: String)} => join("http://", #5)
@@ -17642,7 +18068,7 @@ fn connect[T, E](#0 address: String, #1 settings: Settings, #2 body: fn(Socket) 
   let #8 asked: Array[Header] = Array[Header].of(Header { name: "upgrade", value: "websocket" }, Header { name: "connection", value: "upgrade" }, Header { name: "sec-websocket-key", value: #7 }, Header { name: "sec-websocket-version", value: "13" })
   let #10 request: Request = {
     let #9 record: Request = request(Method.Get { }, #6)
-    Request { headers: concat[Header](#8, #3), method: #9.method, url: #9.url, body: #9.body, follows_redirects: #9.follows_redirects, parts: #9.parts }
+    Request { headers: concat[Header](#8, #2), method: #9.method, url: #9.url, body: #9.body, follows_redirects: #9.follows_redirects, parts: #9.parts }
   }
   let #17 output: Writer = match map_err[Writer, HttpError, SocketError, ()](try #11 handler: Fail[HttpError] match perform HttpParts.send(#10) {
     Ok{_0: #12 value: Writer} => #12
@@ -17671,25 +18097,38 @@ fn connect[T, E](#0 address: String, #1 settings: Settings, #2 body: fn(Socket) 
     false => ()
   }
   let #27 socket: Socket = Socket { input: #25, output: #17, settings: #1, secret: Option[Array[u8]].Some { _0: perform Random.bytes(16usize) } }
-  used[T, (Async, E)](#27, fn() does (Fail[SocketError], HttpParts, Async, E) #2(#27))
+  used[T, E](#27, fn() does (Fail[SocketError], HttpParts, Async, E) #3(#27))
 }
-fn used[T, E](#0 socket: Socket, #1 body: fn() -> T does (E, HttpParts, Fail[SocketError])) does (E, HttpParts, Fail[SocketError]) {
-  let #3 ended: Result[T, SocketError] = try #2 handler: Fail[SocketError] #1() with #2
-  let #4 code: u16 = match #3 {
+fn used[T, E](#0 socket: Socket, #1 body: fn() -> T does (Async, HttpParts, E, Fail[SocketError])) does (Async, HttpParts, E, Fail[SocketError]) {
+  let mut #2 has_ended: Bool = false
+  defer match not(#2) {
+    true => {
+      timeout[Unit, HttpParts](seconds(1i64), fn() does (Async, HttpParts) say_goodbye(#0, 1001u16))
+      ()
+    }
+    false => ()
+  }
+  let #4 ended: Result[T, SocketError] = try #3 handler: Fail[SocketError] #1() with #3
+  #2 = true
+  let #5 code: u16 = match #4 {
     Ok{_0: _} => 1000u16
     Err{_0: Broke{_0: _}} => 1001u16
     Err{_0: Wrong{_0: _}} => 1002u16
     Err{_0: TooLarge{}} => 1009u16
   }
-  try #5 handler: Fail[SocketError] write(#0, 8u8, Array[u8].of(low_byte(to_usize(u16.divide(#4, 256u16))), low_byte(to_usize(#4)))) with #5
-  try #6 handler: Fail[HttpError] match perform HttpParts.end(#0.output) {
-    Ok{_0: #7 value: Unit} => #7
-    Err{_0: #8 error: HttpError} => perform Fail[HttpError].raise(#8) with #6
+  say_goodbye(#0, #5)
+  match #4 {
+    Ok{_0: #6 value: T} => #6
+    Err{_0: #7 error: SocketError} => perform Fail[SocketError].raise(#7)
   }
-  match #3 {
-    Ok{_0: #9 value: T} => #9
-    Err{_0: #10 error: SocketError} => perform Fail[SocketError].raise(#10)
+}
+fn say_goodbye(#0 socket: Socket, #1 code: u16) does HttpParts {
+  try #2 handler: Fail[SocketError] write(#0, 8u8, Array[u8].of(low_byte(to_usize(u16.divide(#1, 256u16))), low_byte(to_usize(#1)))) with #2
+  try #3 handler: Fail[HttpError] match perform HttpParts.end(#0.output) {
+    Ok{_0: #4 value: Unit} => #4
+    Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5) with #3
   }
+  ()
 }
 fn send(#0 socket: Socket, #1 message: Message) does (HttpParts, Fail[SocketError]) match #1 {
   Text{_0: #2 text: String} => write(#0, 1u8, to_bytes(#2))
@@ -24436,7 +24875,7 @@ fn send_within[C: Encode + Call](#0 api: Api, #1 address: String, #2 limit: Dura
     }
   }
 }
-fn exchange[C: Encode + Call, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Result[T, X] does R) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {
+fn exchange[C: Encode + Call, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Result[T, X] does R) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]), #2 ask: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {
   let #5 caught: fn() -> Result[T, X] does R = fn() does R try #4 handler: Fail[X] #2() with #4
   let #9 found: Result[Result[Result[T, X], CallProblem], Sent[C]] = try #6 handler: Fail[Sent[C]] try #7 handler: Fail[CallProblem] #1(fn(#8 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #8 }), #5) with #7, #6
   let #11 call: C = match #9 {
@@ -24466,7 +24905,7 @@ fn flat[T, X, C](#0 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]]
   Ok{_0: Err{_0: #3 problem: CallProblem}} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #3 } }
   Err{_0: _} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: CallProblem.Unreadable { _0: "the body of `exchange` made a second call" } } }
 }
-fn listen[C: Encode + Call, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Stream[T] does R) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> Stream[T] does R, #3 message: fn(Heard[T]) -> Msg) {
+fn listen[C: Encode + Call, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Stream[T] does R) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]), #2 ask: fn() -> Stream[T] does R, #3 message: fn(Heard[T]) -> Msg) {
   let #7 found: Result[Result[Stream[T], CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #5, #4
   let #9 call: C = match #7 {
     Err{_0: #8 sent: Sent[C]} => #8.call
@@ -43489,6 +43928,20 @@ impl Debug for Key {
   debug = impl Debug for Key.debug
   debug_parts = Debug.debug_parts[Key] by {own}
 }
+impl Eq for KeyError {
+  eq = impl Eq for KeyError.eq
+}
+impl Debug for KeyError {
+  debug = impl Debug for KeyError.debug
+  debug_parts = impl Debug for KeyError.debug_parts
+}
+impl Display for KeyError {
+  display = impl Display for KeyError.display
+}
+impl Decode for Key {
+  decode = impl Decode for Key.decode
+  shape = impl Decode for Key.shape
+}
 impl Debug for SigningKey {
   debug = impl Debug for SigningKey.debug
   debug_parts = Debug.debug_parts[SigningKey] by {own}
@@ -44217,6 +44670,91 @@ impl Eq for Kind {
 impl Debug for Kind {
   debug = impl Debug for Kind.debug
   debug_parts = impl Debug for Kind.debug_parts
+}
+impl Eq for Html {
+  eq = impl Eq for Html.eq
+}
+impl Debug for Html {
+  debug = impl Debug for Html.debug
+  debug_parts = impl Debug for Html.debug_parts
+}
+impl Display for Html {
+  display = impl Display for Html.display
+}
+impl ToHtml for Html {
+  to_html = impl ToHtml for Html.to_html
+}
+impl ToHtml for String {
+  to_html = impl ToHtml for String.to_html
+}
+impl ToHtml for Char {
+  to_html = impl ToHtml for Char.to_html
+}
+impl ToHtml for Bool {
+  to_html = impl ToHtml for Bool.to_html
+}
+impl ToHtml for i8 {
+  to_html = impl ToHtml for i8.to_html
+}
+impl ToHtml for i16 {
+  to_html = impl ToHtml for i16.to_html
+}
+impl ToHtml for i32 {
+  to_html = impl ToHtml for i32.to_html
+}
+impl ToHtml for i64 {
+  to_html = impl ToHtml for i64.to_html
+}
+impl ToHtml for u8 {
+  to_html = impl ToHtml for u8.to_html
+}
+impl ToHtml for u16 {
+  to_html = impl ToHtml for u16.to_html
+}
+impl ToHtml for u32 {
+  to_html = impl ToHtml for u32.to_html
+}
+impl ToHtml for u64 {
+  to_html = impl ToHtml for u64.to_html
+}
+impl ToHtml for usize {
+  to_html = impl ToHtml for usize.to_html
+}
+impl ToHtml for f32 {
+  to_html = impl ToHtml for f32.to_html
+}
+impl ToHtml for f64 {
+  to_html = impl ToHtml for f64.to_html
+}
+impl ToHtml for Decimal {
+  to_html = impl ToHtml for Decimal.to_html
+}
+impl ToHtml for Duration {
+  to_html = impl ToHtml for Duration.to_html
+}
+impl ToHtml for Time {
+  to_html = impl ToHtml for Time.to_html
+}
+impl ToHtml for Date {
+  to_html = impl ToHtml for Date.to_html
+}
+impl ToHtml for TimeOfDay {
+  to_html = impl ToHtml for TimeOfDay.to_html
+}
+impl ToHtml for DateTime {
+  to_html = impl ToHtml for DateTime.to_html
+}
+impl ToHtml for Uuid {
+  to_html = impl ToHtml for Uuid.to_html
+}
+impl ToHtml for Option[T][T: ToHtml] {
+  to_html = impl ToHtml for Option[T].to_html[T] by {#0}
+}
+impl ToHtml for Array[T][T: ToHtml] {
+  to_html = impl ToHtml for Array[T].to_html[T] by {#0}
+}
+impl Eq for Place {
+  eq = impl Eq for Place.eq
 }
 impl Eq for Method {
   eq = impl Eq for Method.eq

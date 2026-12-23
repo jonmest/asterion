@@ -13,7 +13,8 @@ use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
 use super::arrived::Peer;
-use super::gone::Gone;
+use super::ending::finishing;
+use super::ending::gone::Gone;
 use crate::io::upgraded;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
@@ -55,7 +56,7 @@ impl Waiting {
 }
 
 /// The status that says that the connection goes on in another protocol.
-const GOES_ON: u64 = 101;
+pub(crate) const GOES_ON: u64 = 101;
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
 /// threads that answer requests at once seldom wait for each other.
@@ -101,14 +102,13 @@ pub(crate) fn forget(number: u64) {
     drop(forgotten);
 }
 
-/// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
-fn take(asked: u64) -> Waiting {
+/// The message of the panic for a second answer to a request.
+const ANSWERED: &str = "the request was already answered";
+
+/// Takes the request of an `Asked` out of those that wait, if it was not answered.
+fn take(asked: u64) -> Option<Waiting> {
     let number = objects::field(asked, 0);
-    let taken = part(number).remove(&number);
-    match taken {
-        Some(waiting) => waiting,
-        None => failure::panic("the request was already answered"),
-    }
+    part(number).remove(&number)
 }
 
 /// A response of hyper, if its status and headers can be sent.
@@ -148,7 +148,9 @@ fn unsendable(from: &str) -> Pair {
 /// failure.
 #[must_use]
 pub fn answer(asked: u64, response: u64) -> Pair {
-    let waiting = take(asked);
+    let Some(waiting) = take(asked) else {
+        return failure::raised(ANSWERED);
+    };
     let Some(made) = whole_response(response) else {
         return unsendable(&waiting.peer.from);
     };
@@ -164,15 +166,21 @@ pub fn answer(asked: u64, response: u64) -> Pair {
 /// the connection itself.
 #[must_use]
 pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
-    let mut waiting = take(asked);
+    let Some(mut waiting) = take(asked) else {
+        return failure::raised(ANSWERED);
+    };
     if status == GOES_ON {
         let number = objects::field(asked, 0);
+        finishing::begins(number, &waiting.gone);
         return match waiting.upgrade.take() {
             Some(upgrade) => go_on(number, waiting, upgrade, headers),
             None => unsendable(&waiting.peer.from),
         };
     }
     let headers = shapes::header_list(headers);
+    if finishing::is_endless(status, &headers) {
+        finishing::begins(objects::field(asked, 0), &waiting.gone);
+    }
     let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);

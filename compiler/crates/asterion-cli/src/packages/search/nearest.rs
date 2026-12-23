@@ -3,6 +3,7 @@
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::fs::DirEntry;
 use std::iter;
 use std::path::{Component, Path, PathBuf};
 
@@ -146,8 +147,21 @@ fn packages_below(folder: &Path) -> Vec<PathBuf> {
             continue;
         }
         // The last one is looked at first.
-        folders.extend(disk::folders_in(&next).into_iter().rev());
+        folders.extend(folders_in(&next).into_iter().rev());
     }
+    found
+}
+
+/// The folders directly in `folder`, in a fixed order, without hidden ones and links. None if it
+/// cannot be read.
+fn folders_in(folder: &Path) -> Vec<PathBuf> {
+    let entries = disk::entries(folder).unwrap_or_default();
+    let folders = entries.iter().filter(|entry| {
+        let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+        !is_hidden && entry.file_type().is_ok_and(|kind| kind.is_dir())
+    });
+    let mut found: Vec<_> = folders.map(DirEntry::path).collect();
+    found.sort();
     found
 }
 

@@ -213,7 +213,7 @@ fn definition_leads_into_the_files_of_the_standard_library() {
         memory::at(2, "textDocument/definition", "src/main.ast", 0, 12),
         memory::at(3, "textDocument/definition", "src/main.ast", 3, 8),
         memory::at(4, "textDocument/hover", "src/main.ast", 3, 8),
-        // A file of the library that the editor opens is shown, but not analyzed.
+        // Whatever the editor has for a file of the library, its problems are not shown.
         memory::notification(
             "textDocument/didOpen",
             &json!({ "textDocument": { "uri": format!("file://{in_library}"), "languageId": "asterion", "version": 1, "text": "fn broken(" } }),
@@ -250,7 +250,8 @@ fn definition_leads_into_the_files_of_the_standard_library() {
         hover.as_str().unwrap().contains("pub fn first[T]"),
         "{hover}"
     );
-    assert_eq!(memory::answer(&answers, 5)["result"], Value::Null);
+    let hover = memory::answer(&answers, 5)["result"].to_string();
+    assert!(hover.contains("fn broken("), "{hover}");
     let published = memory::published(&answers);
     assert!(
         published.iter().all(|(uri, _)| !uri.contains("/stdlib/")),

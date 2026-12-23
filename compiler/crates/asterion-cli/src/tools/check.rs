@@ -6,6 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use asterion_compile::{Compilation, Indexed, Library};
 use asterion_diag::Severity;
 use asterion_render::Sources;
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -15,7 +16,7 @@ use crate::changes::api;
 use crate::packages::lock::Mode;
 use crate::packages::search::nearest::Place;
 use crate::packages::workspace;
-use crate::program::{self, Compiled, Files, Request, Session, Target, Trust};
+use crate::program::{self, Files, Request, Session, Target, Trust, library};
 use crate::tools::watch;
 use crate::{command_line, disk, text};
 
@@ -51,7 +52,7 @@ enum Form {
 /// What was found so far.
 struct Found {
     form: Form,
-    /// The file that was asked about, if it is only one of its package.
+    /// The file that was asked about, if it is only one of its package, or the folder of a library.
     only: Option<PathBuf>,
     files: BTreeSet<String>,
     errors: usize,
@@ -64,18 +65,24 @@ struct Found {
 pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let Place { path, file } = command_line::place(arguments)?;
     let err = &mut text::errors();
+    let library = library_around(&path);
+    let only = file.or_else(|| library.is_some().then(|| path.clone()));
     let mut found = Found {
         form: if arguments.get_flag("json") {
             Form::Json
         } else {
             Form::Text
         },
-        only: file.map(|file| disk::full_path(&file)).transpose()?,
+        only: only.map(|only| disk::full_path(&only)).transpose()?,
         files: BTreeSet::new(),
         errors: 0,
         warnings: 0,
         has_other: false,
     };
+    if let Some(folder) = library {
+        found.look_at_library(&folder, err)?;
+        return found.end(arguments, err);
+    }
     let programs = match workspace::programs(&path) {
         Ok(programs) => programs,
         Err(error) => {
@@ -88,15 +95,7 @@ pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
     for program in &programs {
         found.look_at(program, &session, err)?;
     }
-    if !found.files.is_empty() {
-        writeln!(err, "{}", found.summary())?;
-    }
-    let is_denied = arguments.get_flag("deny-warnings") && found.warnings > 0;
-    Ok(if found.errors > 0 || found.has_other || is_denied {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    })
+    found.end(arguments, err)
 }
 
 impl Found {
@@ -116,7 +115,7 @@ impl Found {
             return Ok(());
         };
         self.files.extend(compiled.files.iter().cloned());
-        self.write(&compiled, library, err)?;
+        self.write(&compiled.compilation, library, err)?;
         let Some(program) = &compiled.compilation.program else {
             return Ok(());
         };
@@ -131,14 +130,47 @@ impl Found {
         api::warn(path, &compiled.compilation.apis, err)
     }
 
+    /// Checks the standard library in `folder`, as it is there and not as this program brings it.
+    fn look_at_library(&mut self, folder: &Path, err: &mut impl Write) -> io::Result<()> {
+        let Some(sources) = library::sources(folder, err)? else {
+            self.has_other = true;
+            return Ok(());
+        };
+        let nothing = BTreeSet::new();
+        let compilation = Library::of(sources.clone()).analyze(sources, Indexed::These(&nothing));
+        let compilation = compilation.unwrap_or_default();
+        self.write(&compilation, &Session::new(), err)?;
+        // The files that were asked about: one, those in a folder, or all of them.
+        let only = self.only.take();
+        for (_, file) in compilation.files.iter() {
+            let path = disk::full_path(Path::new(file.path()))?;
+            if only.as_ref().is_none_or(|only| path.starts_with(only)) {
+                self.files.insert(file.path().to_owned());
+            }
+        }
+        Ok(())
+    }
+
+    /// Counts what was found, and says whether that is a failure.
+    fn end(&self, arguments: &ArgMatches, err: &mut impl Write) -> io::Result<ExitCode> {
+        if !self.files.is_empty() {
+            writeln!(err, "{}", self.summary())?;
+        }
+        let is_denied = arguments.get_flag("deny-warnings") && self.warnings > 0;
+        Ok(if self.errors > 0 || self.has_other || is_denied {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        })
+    }
+
     /// Writes the errors and warnings that were not written before.
     fn write(
         &mut self,
-        compiled: &Compiled,
+        compilation: &Compilation,
         session: &Session,
         err: &mut impl Write,
     ) -> io::Result<()> {
-        let compilation = &compiled.compilation;
         let sources = Sources {
             files: &compilation.files,
             find_node: &|node| compilation.find(node),
@@ -148,7 +180,7 @@ impl Found {
             let report = diagnostic.report();
             if let Some(span) = sources.span(report.location()) {
                 let path = disk::full_path(Path::new(sources.files[span.file].path()))?;
-                let is_asked_about = self.only.as_ref().is_none_or(|only| *only == path);
+                let is_asked_about = self.only.as_ref().is_none_or(|only| path.starts_with(only));
                 if !is_asked_about {
                     continue;
                 }
@@ -201,4 +233,9 @@ impl Found {
         };
         format!("{problems} in {files}")
     }
+}
+
+/// The folder of the standard library that `path` belongs to, or that is the `src` in it.
+pub(crate) fn library_around(path: &Path) -> Option<PathBuf> {
+    library::around(path).or_else(|| library::around(&program::root(path)))
 }

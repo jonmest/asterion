@@ -23,7 +23,7 @@ struct Hole {
     why: &'static str,
 }
 
-const HOLES: [Hole; 6] = [
+const HOLES: [Hole; 7] = [
     Hole {
         ty: "Duration",
         lacks: &["FromColumn", "ToPart"],
@@ -33,6 +33,11 @@ const HOLES: [Hole; 6] = [
         ty: "Json",
         lacks: &["Arguments", "FromField"],
         why: "it is not one value but many, and a text could be JSON or a text in it",
+    },
+    Hole {
+        ty: "Key",
+        lacks: &["Encode", "Arguments", "FromField", "FromColumn", "ToPart"],
+        why: "a service reads its secret from its settings, and `key_to_text` writes one on purpose",
     },
     Hole {
         ty: "Query",

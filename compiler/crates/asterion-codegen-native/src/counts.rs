@@ -37,19 +37,19 @@ impl Translator<'_, '_> {
             .ins()
             .icmp_imm(IntCC::SignedGreaterThan, count, 0);
         self.builder.ins().brif(positive, plain, &[], other, &[]);
-        self.builder.switch_to_block(plain);
+        self.enter(plain);
         let more = self.builder.ins().iadd_imm(count, 1);
         self.builder
             .ins()
             .store(function::trusted(), more, object, COUNT);
         self.builder.ins().jump(after, &[]);
-        self.builder.switch_to_block(other);
+        self.enter(other);
         let negative = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(negative, shared, &[], after, &[]);
-        self.builder.switch_to_block(shared);
+        self.enter(shared);
         self.runtime(RuntimeFunction::RetainShared, &[object])?;
         self.builder.ins().jump(after, &[]);
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
     }
 
@@ -95,10 +95,10 @@ impl Translator<'_, '_> {
         let shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(shared, share, &[], after, &[]);
         self.builder.set_cold_block(share);
-        self.builder.switch_to_block(share);
+        self.enter(share);
         self.runtime(RuntimeFunction::Share, &[new])?;
         self.builder.ins().jump(after, &[]);
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
     }
 
@@ -121,19 +121,19 @@ impl Translator<'_, '_> {
             .ins()
             .icmp_imm(IntCC::SignedGreaterThan, count, 1);
         self.builder.ins().brif(many, plain, &[], other, &[]);
-        self.builder.switch_to_block(plain);
+        self.enter(plain);
         let fewer = self.builder.ins().iadd_imm(count, -1);
         self.builder
             .ins()
             .store(function::trusted(), fewer, object, COUNT);
         self.builder.ins().jump(after, &[]);
-        self.builder.switch_to_block(other);
+        self.enter(other);
         self.builder.ins().brif(count, release, &[], after, &[]);
         self.builder.set_cold_block(release);
-        self.builder.switch_to_block(release);
+        self.enter(release);
         self.runtime(RuntimeFunction::Release, &[object])?;
         self.builder.ins().jump(after, &[]);
-        self.builder.switch_to_block(after);
+        self.enter(after);
         Ok(())
     }
 
@@ -153,10 +153,10 @@ impl Translator<'_, '_> {
                 let is_object = self.is_object(local)?;
                 let (call, after) = (self.builder.create_block(), self.builder.create_block());
                 self.builder.ins().brif(is_object, call, &[], after, &[]);
-                self.builder.switch_to_block(call);
+                self.enter(call);
                 self.runtime(function, &[object])?;
                 self.builder.ins().jump(after, &[]);
-                self.builder.switch_to_block(after);
+                self.enter(after);
             }
         }
         Ok(())
@@ -174,7 +174,7 @@ impl Translator<'_, '_> {
                 let is_object = self.is_object(local)?;
                 let (change, after) = (self.builder.create_block(), self.builder.create_block());
                 self.builder.ins().brif(is_object, change, &[], after, &[]);
-                self.builder.switch_to_block(change);
+                self.enter(change);
                 Ok(Some(after))
             }
         }

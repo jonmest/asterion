@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::files::conformance::{same, tls};
 
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async

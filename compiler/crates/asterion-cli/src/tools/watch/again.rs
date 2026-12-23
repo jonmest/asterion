@@ -12,6 +12,7 @@ use std::thread;
 use clap::{Arg, ArgAction, ArgMatches};
 
 use crate::packages::workspace;
+use crate::tools::check;
 use crate::tools::watch::passed::Passed;
 use crate::tools::watch::{self, Directly, Kept, Watched};
 use crate::{command_line, disk, text};
@@ -54,7 +55,11 @@ impl Watching {
             return Ok(None);
         }
         let path = command_line::package_path(arguments)?;
-        Ok(Some(Self { what, path }))
+        let library = check::library_around(&path).filter(|_| what == What::Problems);
+        Ok(Some(Self {
+            what,
+            path: library.unwrap_or(path),
+        }))
     }
 
     /// Does the command again and again without `--watch`: now, and after each change of its

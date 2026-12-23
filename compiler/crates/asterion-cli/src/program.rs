@@ -2,6 +2,7 @@
 
 mod compile;
 mod input;
+pub(crate) mod library;
 mod session;
 mod sources;
 

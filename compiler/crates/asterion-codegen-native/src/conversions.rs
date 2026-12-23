@@ -210,11 +210,11 @@ impl Translator<'_, '_> {
         let (bad, good) = (self.builder.create_block(), self.builder.create_block());
         self.builder.ins().brif(too_wide, bad, &[], good, &[]);
         self.builder.set_cold_block(bad);
-        self.builder.switch_to_block(bad);
+        self.enter(bad);
         let code = self.builder.ins().iconst(I64, number.code().cast_signed());
         let message = self.runtime(RuntimeFunction::ShiftTooWide, &[count, code])?;
         self.panicked(message);
-        self.builder.switch_to_block(good);
+        self.enter(good);
         Ok(())
     }
 

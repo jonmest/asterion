@@ -112,6 +112,9 @@ macro_rules! with_runtime_functions {
             /// leaves, or none if `signal` is 0. Gives back the stop signal of the task if it was
             /// cancelled while the code ran, and then lets go of `value` if it is an object.
             fn ast_defer_leave(value, signal) -> Pair = DeferLeave;
+            /// Another stop goes on in place of the one with `value` and `signal`, whose `value` is
+            /// let go of if it is an object.
+            fn ast_stop_replaced(value, signal) -> Nothing = StopReplaced;
             /// Runs the closure `body` with `handlers` and gives back `Some(message)` if a panic
             /// ended it, or `None` if it came to its end, or its stop signal. `objects` is 1 if
             /// the result of the closure is an object (MOD-30).
@@ -278,8 +281,9 @@ macro_rules! with_runtime_functions {
             /// Takes an array out of its place in `object`, right before it changes (`places.rs`).
             fn ast_empty_place(object, path, position) -> Nothing = EmptyPlace;
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
-            /// `Greater` is at position `greater`. Equal elements keep their order.
-            fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
+            /// `Greater` is at position `greater`. Equal elements keep their order. If the closure
+            /// panics inside `catch_panic` or a request, the panic goes on.
+            fn ast_array_sort_by(array, compare, greater) -> Pair = ArraySortBy;
             /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
             /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
             fn ast_read_line() -> Pair = ReadLine;
@@ -365,8 +369,11 @@ macro_rules! with_runtime_functions {
             /// `http_call_handler(asked, handler)` with the handlers of the call: notes the
             /// request of the task, calls the closure with it, and gives back `Some` with the
             /// response, `None` if it was answered in parts, or the stop signal of the closure. An
-            /// `Err` of the closure is an answer with the status 500.
+            /// `Err` of the closure is an answer with the status 500, and so is a panic (PRG-100).
             fn ast_http_call_handler(asked, handler, handlers) -> Pair = HttpCallHandler;
+            /// The clause of an operation stopped with this signal. If that is a panic, and the
+            /// clause is of a `handle` outside of the request that runs, the program ends.
+            fn ast_http_clause_stopped(clause, signal) -> Nothing = HttpClauseStopped;
             /// The request of the task, or of a task that started it, as an `Option`.
             fn ast_http_asked() -> Word = HttpAsked;
             /// The same as `ast_http_asked`, once: the request is then answered in parts.

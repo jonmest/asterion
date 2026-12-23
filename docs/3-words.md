@@ -55,7 +55,7 @@ Every technical word we use, sorted by where you meet it.
 | **Clause** | The part of a handler that answers one operation |
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. `try` catches the failure |
-| **Panic** | The program ends because of a bug |
+| **Panic** | The program ends because of a bug, or, if a request to its server ran into it, that request |
 | **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
@@ -290,7 +290,7 @@ Every technical word we use, sorted by where you meet it.
 | **Upward call** | A call from a lower crate into a higher one, through a function pointer that the higher one installs at the start, so that the lower crate does not depend on it |
 | **`unsafe`** | Rust code that the Rust compiler cannot prove safe, such as reading memory at an address. The runtime library needs it; the compiler forbids it |
 | **`extern "C"`** | A Rust function that is called the way C calls functions, so that machine code from Cranelift can call it |
-| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure or a panic inside `catch_panic` |
+| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure, or a panic inside `catch_panic` or a request |
 | **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
 | **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
 | **Standard output**, **standard input** | Where a program prints text, and where it reads text that comes from outside. A panic writes standard output out before it ends the program |

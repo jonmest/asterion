@@ -7,6 +7,7 @@ mod failures;
 mod handle;
 mod handlers;
 mod keys;
+mod panics;
 
 pub(crate) use deferred::Target;
 pub(crate) use exits::{Exit, passed_on};

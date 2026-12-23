@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::files::conformance::tls;
 
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
 const SERVER: &str = r#"import std/async with Async

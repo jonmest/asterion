@@ -16,6 +16,7 @@ use std::mem;
 
 use super::control::Jump;
 
+use super::exits::Exits;
 use crate::debug::{Watch, Watched};
 use crate::facts;
 use crate::image::locations;
@@ -68,6 +69,8 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) panic_block: Option<Block>,
     /// The blocks of panics that no `Stopped` took yet, which end in a trap if none does.
     pub(super) unchecked: Vec<Block>,
+    /// The ways out that several checks share.
+    pub(super) exits: Exits,
     /// Whether the code being translated is rarely run: the code after a stop signal, and a
     /// block that ends in a panic or leaves the function. There each change of a count is one
     /// call of the runtime library, not the code of the fast case inline.
@@ -130,6 +133,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             last_call: None,
             panic_block: None,
             unchecked: Vec::new(),
+            exits: Exits::default(),
             cold: false,
             safety: facts::analyze(function),
             current: None,
@@ -142,7 +146,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     pub(crate) fn translate(mut self) -> Made<Option<Watched>> {
         let entry = self.builder.create_block();
         self.builder.append_block_params_for_function_params(entry);
-        self.builder.switch_to_block(entry);
+        self.enter(entry);
         let parameters = self.builder.block_params(entry).to_vec();
         let zero = self.builder.ins().iconst(I64, 0);
         for variable in self.variables.clone() {
@@ -160,9 +164,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             self.builder.ins().trap(UNREACHABLE);
         }
         for unchecked in mem::take(&mut self.unchecked) {
-            self.builder.switch_to_block(unchecked);
+            self.enter(unchecked);
             self.builder.ins().trap(UNREACHABLE);
         }
+        self.write_exits()?;
         self.builder.seal_all_blocks();
         self.builder.finalize();
         Ok(self.watch.map(Watch::finish))
@@ -212,7 +217,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     /// Continues in a new block that nothing jumps to, after code that ended its block.
     fn after_end(&mut self) {
         let next = self.builder.create_block();
-        self.builder.switch_to_block(next);
+        self.enter(next);
     }
 
     pub(super) fn block(&mut self, MirBlock(statements): &MirBlock) -> Made<()> {
@@ -251,7 +256,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         if values::rare_from(&code.0) == Some(0) {
             self.builder.set_cold_block(start);
         }
-        self.builder.switch_to_block(start);
+        self.enter(start);
         self.block(code)
     }
 
@@ -370,6 +375,14 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             block
         };
         self.builder.ins().jump(target, &[message.into()]);
+    }
+
+    /// Goes on in a block that every jump to it is written for already. Cranelift then knows at once
+    /// where the values of the variables come from, and need not look again for each block at the
+    /// end, which takes long in a function with many blocks.
+    pub(crate) fn enter(&mut self, block: Block) {
+        self.builder.switch_to_block(block);
+        self.builder.seal_block(block);
     }
 
     pub(super) fn new_block(&mut self) -> Block {

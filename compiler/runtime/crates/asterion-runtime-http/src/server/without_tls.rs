@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tokio::net::TcpStream;
 
 use super::arrived::Arrival;
+use super::ending::finishing::Finishing;
 use crate::problems::HttpProblem;
 use crate::shapes::Tls;
 
@@ -20,6 +21,12 @@ pub(crate) fn keys(_: &Tls) -> Result<Keys, HttpProblem> {
 }
 
 /// Never called, as there are no keys.
-pub(crate) fn serve(keys: &Arc<Keys>, _: TcpStream, _: Arc<str>, _: Arc<Arrival>) -> Ready<()> {
+pub(crate) fn serve(
+    keys: &Arc<Keys>,
+    _: TcpStream,
+    _: Arc<str>,
+    _: Arc<Arrival>,
+    _: Arc<Finishing>,
+) -> Ready<()> {
     match **keys {}
 }

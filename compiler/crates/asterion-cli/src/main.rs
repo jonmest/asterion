@@ -237,7 +237,7 @@ fn lsp() -> io::Result<ExitCode> {
     let library = Library::for_few();
     let input = io::stdin().lock();
     let output = &mut io::stdout().lock();
-    match asterion_lsp::serve(input, output, &mut editor::Disk, &library)? {
+    match asterion_lsp::serve(input, output, &mut editor::Disk::default(), &library)? {
         Ending::Asked => Ok(ExitCode::SUCCESS),
         Ending::Abrupt => Ok(ExitCode::FAILURE),
     }

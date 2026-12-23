@@ -15,7 +15,7 @@ use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::failure;
+use asterion_runtime_panics::{caught, failure};
 
 use super::super::cells::{Cell, NewTask, Origin, Thread};
 use super::super::scheduler::{self, Place, Timer, TimerKey};
@@ -24,7 +24,7 @@ use super::super::{Id, Native, Running, World, answer, cancelled, channels, nati
 use super::super::{hand_fiber_to, hand_over, publishers, registry, suspend, with};
 use super::ending::{Ending, reply};
 use super::panicked;
-use super::task::{self, Cancel, Closure, Code, Reason, State, caught_now};
+use super::task::{self, Cancel, Closure, Code, Reason, State};
 
 /// How many parts the tasks of a scope are in.
 const PARTS: u64 = 8;
@@ -39,7 +39,7 @@ pub(crate) struct Scope {
     pub(crate) handlers: u64,
     pub(crate) body: Id,
     pub(super) results: Results,
-    /// Whether it was opened inside of `catch_panic`, which its tasks then run inside of.
+    /// What a panic ends where it was opened, and so in its tasks.
     pub(crate) caught: Caught,
     /// The numbers of its tasks that have not ended, in parts.
     tasks: [Mutex<BTreeSet<Id>>; 8],
@@ -145,7 +145,7 @@ impl Scope {
             handlers: opening.handlers,
             body,
             results: opening.results,
-            caught: caught_now(),
+            caught: caught::now(),
             tasks: [const { Mutex::new(BTreeSet::new()) }; 8],
             left: AtomicU64::new(0),
             cancelling: AtomicBool::new(false),
@@ -397,7 +397,7 @@ fn add(running: &Running, opening: &Opening, new: NewScope) -> (Arc<Scope>, Arc<
         on_fiber_of,
     } = new;
     let (_, body) = ids;
-    let caught = caught_now();
+    let caught = caught::now();
     let opened = Scope::new(ids, running, opening, timeout, on_fiber_of);
     registry::add_scope(&opened);
     let new = NewTask {

@@ -5,6 +5,7 @@
 use std::mem;
 
 use asterion_abi::{FIELDS, Kind, LENGTH, SHAPE, Shape};
+use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
 
 use crate::values;
@@ -239,17 +240,27 @@ pub fn take_owned(array: u64, count: u64) -> u64 {
 }
 
 /// A copy of an array, ordered by a closure that compares two elements. Equal elements keep their
-/// order.
+/// order. Gives back the stop signal of the closure instead, if it panics inside `catch_panic` or a
+/// request.
 #[must_use]
-pub fn sort_by(array: u64, compare: u64, greater: u64) -> u64 {
+pub fn sort_by(array: u64, compare: u64, greater: u64) -> Pair {
     let code = memory::read(compare, FIELDS);
     let call = closure_code(code);
     // As `entries::keeping` does, which would read the note again for each pair of elements.
     let own = entries::noted();
+    let mut stopped = None;
     let mut is_greater = |left: u64, right: u64| {
+        if stopped.is_some() {
+            return false;
+        }
         // A closure without effects gets zero for its handlers.
-        let order = call(compare, 0, left, right);
+        let ended = call(compare, 0, left, right);
         entries::note(own);
+        if ended.status != 0 {
+            stopped = Some(ended);
+            return false;
+        }
+        let order = ended.value;
         let tag = Shape::tag_of(memory::read(order, SHAPE));
         if objects::count(order) != 0 {
             objects::release(order);
@@ -269,7 +280,14 @@ pub fn sort_by(array: u64, compare: u64, greater: u64) -> u64 {
         let words = values::field_words_mut(result, count);
         sort_words(words, &mut scratch, &mut is_greater);
     }
-    result
+    if let Some(stopped) = stopped {
+        objects::release(result);
+        return stopped;
+    }
+    Pair {
+        value: result,
+        status: 0,
+    }
 }
 
 /// Sorts `words` from the smallest to the largest, in stable order, using `scratch` as the other
@@ -342,14 +360,14 @@ fn merge_pass(
 }
 
 /// The function of a closure without effects, with the closure, its handlers, and two arguments.
-type Compare = extern "C" fn(u64, u64, u64, u64) -> u64;
+type Compare = extern "C" fn(u64, u64, u64, u64) -> Pair;
 
 /// The function at the address of the code of a closure.
 fn closure_code(code: u64) -> Compare {
     let pointer = memory::pointer::<u8>(code).cast_const();
     // SAFETY: compiled code put the address of a function into the closure, which takes the closure,
-    // its handlers, and the two elements, and gives back one word, in the C calling convention
-    // (`SystemV`): the type of the parameter of `array_sort_by` has no effects.
+    // its handlers, and the two elements, and gives back a value and a stop signal, in the C calling
+    // convention (`SystemV`).
     unsafe { mem::transmute::<*const u8, Compare>(pointer) }
 }
 

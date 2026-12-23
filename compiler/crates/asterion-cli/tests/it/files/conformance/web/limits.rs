@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// A server that has two connections open at once.
 const TWO: &str = r#"import std/async with Async

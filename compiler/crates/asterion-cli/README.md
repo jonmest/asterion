@@ -35,7 +35,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   surfaces and APIs, keep `api.lock`, make the Git tag
   of a new version, and move packages from Git to newer versions.
 - **`lsp`** starts the language server on the standard streams, giving it the disk-backed
-  `Host` from `packages/editor.rs`.
+  `Host` from `packages/editor/host.rs`. `packages/editor/copies.rs` writes the copy of the standard
+  library that the editor shows, and removes those of other versions that nobody uses.
 
 ## How a build or run is driven
 

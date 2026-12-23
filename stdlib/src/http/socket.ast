@@ -140,11 +140,33 @@ pub fn accept[E](
 /// Connects to the server at `address`, which starts with `wss://` or `ws://`, and runs `body` with
 /// the socket. It closes the socket when `body` returns. `headers` are more of them for the request, such
 /// as `authorization`. A server that does not take it is `Broke`, with the answer in `Unexpected`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with HttpParts
+/// import std/http/socket with SocketError
+/// import std/random with Random
+///
+/// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
+///   with chat = socket.connect("wss://chat.example.com/")
+///   chat.send(Text("hello"))
+///   chat.next()
+/// }
+/// ```
 pub fn connect[T, E](
   address: String,
-  settings: Settings,
+  headers: Array[Header] = [],
   body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
-  headers: Array[Header],
+) -> T does HttpParts, Async, Random, Fail[SocketError], E {
+  connect_with(address, settings(), headers:, body:)
+}
+
+/// `connect` with other settings than `settings()`.
+pub fn connect_with[T, E](
+  address: String,
+  settings: Settings,
+  headers: Array[Header] = [],
+  body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
 ) -> T does HttpParts, Async, Random, Fail[SocketError], E {
   let url = match address.split_once("://") {
     Some(("wss", rest)) => "https://${rest}"
@@ -178,12 +200,20 @@ pub fn connect[T, E](
   used(socket, fn() body(socket))
 }
 
-/// Runs `body`, and tells the other side how it ended.
+/// Runs `body`, and tells the other side how it ended. If `body` is stopped, as when the program ends,
+/// the other side hears that this one goes away.
 fn used[T, E](
   socket: Socket,
-  body: fn() -> T does (HttpParts, Fail[SocketError], E),
-) -> T does HttpParts, Fail[SocketError], E {
+  body: fn() -> T does (HttpParts, Async, Fail[SocketError], E),
+) -> T does HttpParts, Async, Fail[SocketError], E {
+  let mut has_ended = false
+  defer if !has_ended {
+    let _ = async.timeout(Duration.seconds(1), fn() say_goodbye(socket, 1001))
+  }
+
   let ended: Result[T, SocketError] = try body()
+  has_ended = true
+
   let code: u16 = match ended {
     Ok(_) => 1000
     Err(Broke(_)) => 1001
@@ -191,10 +221,14 @@ fn used[T, E](
     Err(TooLarge { .. }) => 1009
   }
 
-  // The connection may be gone already, or closed by the other side.
+  say_goodbye(socket, code)
+  ended?
+}
+
+/// Closes the socket with a reason. The connection may be gone already, or closed by the other side.
+fn say_goodbye(socket: Socket, code: u16) -> Unit does HttpParts {
   let _ = try write(socket, 8, [low_byte((code / 256).to_usize()), low_byte(code.to_usize())])
   let _ = try HttpParts.end(socket.output)
-  ended?
 }
 
 /// Sends a message, and returns when the connection can take more.

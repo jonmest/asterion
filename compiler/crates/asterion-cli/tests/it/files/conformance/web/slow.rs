@@ -5,7 +5,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use super::limits::{answer, ask, connect};
-use super::serving::{by_node, serving};
+use super::serving::programs::{by_node, serving};
 
 /// How long an answer may take that nothing holds up.
 const SOON: Duration = Duration::from_secs(4);

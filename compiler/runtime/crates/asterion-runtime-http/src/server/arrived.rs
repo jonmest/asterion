@@ -12,7 +12,7 @@ use hyper::upgrade::{self, OnUpgrade};
 use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
-use super::gone::{Gone, Watch};
+use super::ending::gone::{Gone, Watch};
 use crate::io::upgraded::Running;
 use crate::outgoing::{Broken, Outgoing};
 use crate::shapes;
