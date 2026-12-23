@@ -8,8 +8,9 @@ use asterion_compile::{Package, PackedError, Source};
 /// Reads the packages of a program from the disk.
 pub trait Host {
     /// The packages of the program that the file at `path` belongs to, with its test files: its
-    /// own package first, and then those that it needs (PKG-01). The paths of the sources are
-    /// written as [`Host::real_path`] writes them.
+    /// own package first, and then those that it needs (PKG-01). A file of the standard library
+    /// gives the modules that are in its folder, with their whole paths, such as `std/list`. The
+    /// paths of the sources are written as [`Host::real_path`] writes them.
     ///
     /// # Errors
     /// If the packages cannot be found or read, with the message that `asterion build` would show.
@@ -43,6 +44,12 @@ pub trait Host {
         false
     }
 
+    /// The same for a longer moment, before the server does what can take a second. Somebody who
+    /// types would wait for it.
+    fn is_busy(&mut self) -> bool {
+        self.has_input()
+    }
+
     /// A file in each package of the same workspace that may use the package of `path`.
     fn workspace_files(&mut self, _path: &Path) -> Vec<PathBuf> {
         Vec::new()
@@ -57,14 +64,29 @@ pub fn library_file(folder: &Path, module: &str) -> PathBuf {
     folder.join(format!("{name}.ast"))
 }
 
+/// What the files that were read are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Role {
+    /// A program, with the packages that it needs.
+    #[default]
+    Program,
+    /// The standard library, as somebody changes it. Its modules are the only package.
+    Library,
+    /// A copy of the standard library that is only there to be read. Its problems are not shown.
+    LibraryCopy,
+}
+
 /// The packages of a program.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Loaded {
     /// The folder of the package that the file belongs to, or the file itself if it belongs to no
-    /// package. Files with the same folder are analyzed together.
+    /// package. For the standard library, the folder with its prelude. Files with the same folder
+    /// are analyzed together.
     pub root: PathBuf,
     /// The packages, that of the file first.
     pub packages: Vec<Package>,
+    /// What they are.
+    pub role: Role,
 }
 
 /// Why the packages of a file cannot be read.

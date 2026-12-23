@@ -3,7 +3,7 @@
 use asterion_resolve::PackageId;
 use asterion_span::FileId;
 use asterion_syntax::SyntaxNode;
-use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::ast::{self, AstNode, SourceFile};
 
 use crate::compilation::Compilation;
 
@@ -25,14 +25,21 @@ impl Compilation {
         let own = files.filter(|file| file.package == PackageId::PROGRAM);
         for file in own {
             seen.push_str(&file.module);
-            for item in file.syntax.items() {
-                if !matches!(item, ast::Item::Test(_)) {
-                    add_declaration(item.syntax(), &mut seen);
-                }
-            }
+            seen.push_str(&declarations(&file.syntax));
         }
         seen
     }
+}
+
+/// The declarations of a file without the code in them.
+pub(crate) fn declarations(file: &SourceFile) -> String {
+    let mut seen = String::new();
+    for item in file.items() {
+        if !matches!(item, ast::Item::Test(_)) {
+            add_declaration(item.syntax(), &mut seen);
+        }
+    }
+    seen
 }
 
 fn add_declaration(item: &SyntaxNode, seen: &mut String) {

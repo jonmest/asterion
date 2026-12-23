@@ -53,7 +53,8 @@ impl Watching {
             _ => return None,
         };
         let path = command_line::program_path(arguments);
-        let package = (what == What::Problems).then(|| check::package_around(path));
+        let package = (what == What::Problems)
+            .then(|| check::library_around(path).or_else(|| check::package_around(path)));
         arguments.get_flag("watch").then(|| Self {
             what,
             path: package.flatten().unwrap_or_else(|| path.to_owned()),
