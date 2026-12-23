@@ -173,5 +173,5 @@ test "a setting can be a level" {
   assert(read("debug") == Ok(Debug) && read("Info") == Ok(Info) && read("error") == Ok(Error))
   assert(read("warning") == Ok(Warning) && read("WARN") == Ok(Warning))
   assert(read("loud") == Err("level: this is no level: there are debug, info, warning, and error"))
-  assert(LogLevel.parse("") == None)
+  assert(attempt { LogLevel.parse("")? }.is_err())
 }

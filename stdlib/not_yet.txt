@@ -28,7 +28,6 @@ std/clock: it begins without an example
 std/clock: it has more than one type of failure: DurationError, TimeError
 std/clock: it is in none of the folders of the library
 std/clock: the file has more than 500 lines
-std/compress.Level: another module has a type of this name
 std/compress/zip.Entry: another module has a type of this name
 std/compress/zip: it begins without an example
 std/compress/zip: it is in none of the folders of the library
@@ -45,35 +44,8 @@ std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
 std/core/stream: another module ends with the same word
-std/crypto.Key: another module has a type of this name
-std/crypto.SigningKey: another module has a type of this name
-std/crypto/aead.Key: another module has a type of this name
-std/crypto/aead: it begins without an example
-std/crypto/agreement: it begins without an example
-std/crypto/digest.add: a parameter hides the module
-std/crypto/digest.finish: a parameter hides the module
-std/crypto/digest.is_same: a parameter hides the module
-std/crypto/digest: it begins without an example
 std/crypto/encoding: it begins without an example
-std/crypto/key_set: it begins without an example
-std/crypto/keys.Kind: another module has a type of this name
 std/crypto/keys: another module ends with the same word
-std/crypto/keys: it begins without an example
-std/crypto/password.Method: another module has a type of this name
-std/crypto/password.hash: a parameter hides the module
-std/crypto/password.hash_with: a parameter hides the module
-std/crypto/password.key: a parameter hides the module
-std/crypto/password.matches: a parameter hides the module
-std/crypto/password: it begins without an example
-std/crypto/signature.Form: another module has a type of this name
-std/crypto/signature.verify: a parameter hides the module
-std/crypto/signature: it begins without an example
-std/crypto/token.SigningKey: another module has a type of this name
-std/crypto/token.check: a parameter hides the module
-std/crypto/token.read_without_checking: a parameter hides the module
-std/crypto/token: it begins without an example
-std/crypto/token: the file has more than 500 lines
-std/crypto: it begins without an example
 std/csv.Options: a setting is a parameter with a default value
 std/csv.Options: another module has a type of this name
 std/csv.Row: another module has a type of this name
@@ -252,7 +224,6 @@ std/http.HttpParts.answer: a function has the name of this operation
 std/http.HttpParts.send: a function has the name of this operation
 std/http.HttpParts.write: a function has the name of this operation
 std/http.HttpServer.answer: a function has the name of this operation
-std/http.Method: another module has a type of this name
 std/http.Request: another module has a type of this name
 std/http.Route: another module has a type of this name
 std/http.Server: another module has a type of this name
@@ -297,8 +268,6 @@ std/i64: it begins without an example
 std/i64: it is in none of the folders of the library
 std/i8: it begins without an example
 std/i8: it is in none of the folders of the library
-std/inspect: it begins without an example
-std/inspect: it is in none of the folders of the library
 std/json.Shape: another module has a type of this name
 std/json.as_bool: a parameter hides the module
 std/json.as_list: a parameter hides the module
@@ -327,20 +296,9 @@ std/kafka: it is in none of the folders of the library
 std/list: it begins without an example
 std/list: it is in none of the folders of the library
 std/list: the file has more than 500 lines
-std/log.Entry: another module has a type of this name
-std/log.Field: another module has a type of this name
-std/log.Level: another module has a type of this name
-std/log.Log: another module has a type of this name
-std/log.Shape: another module has a type of this name
-std/log.with_fields: what runs a block has no `with_` in its name
-std/log: it begins without an example
-std/log: it is in none of the folders of the library
 std/map: it begins without an example
 std/map: it is in none of the folders of the library
 std/map: the file has more than 500 lines
-std/metrics.Change: another module has a type of this name
-std/metrics: it begins without an example
-std/metrics: it is in none of the folders of the library
 std/net.Listener: another module has a type of this name
 std/net: it begins without an example
 std/number: it begins without an example
@@ -414,7 +372,6 @@ std/page/compact: it is in none of the folders of the library
 std/page/components.Action: another module has a type of this name
 std/page/components.Call: another module has a type of this name
 std/page/components.Cell: another module has a type of this name
-std/page/components.Form: another module has a type of this name
 std/page/components.Run: another module has a type of this name
 std/page/components: it is in none of the folders of the library
 std/page/data.Load: another module has a type of this name
@@ -462,7 +419,6 @@ std/page/routes.Route: another module has a type of this name
 std/page/routes: it is in none of the folders of the library
 std/page/screen: it begins without an example
 std/page/screen: it is in none of the folders of the library
-std/page/session.Change: another module has a type of this name
 std/page/session.Session: another module has a type of this name
 std/page/session.Watch: another module has a type of this name
 std/page/session: another module ends with the same word
@@ -638,9 +594,6 @@ std/time_of_day: it is in none of the folders of the library
 std/toml: it begins without an example
 std/toml: it is in none of the folders of the library
 std/toml: the file has more than 500 lines
-std/trace.Place: another module has a type of this name
-std/trace: it begins without an example
-std/trace: it is in none of the folders of the library
 std/u16: it begins without an example
 std/u16: it is in none of the folders of the library
 std/u32: it begins without an example

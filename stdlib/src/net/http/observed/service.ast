@@ -126,8 +126,9 @@ pub(pkg) fn traced[E](
   body: fn() -> Response does (Trace, Log, E),
 ) -> Response does Trace, Log, E {
   let state = http.header(request, "tracestate").unwrap_or("")
-  let parent =
-    http.header(request, "traceparent").and_then(fn(text) SpanContext.parse(text, state:))
+  let parent = http.header(request, "traceparent").and_then(
+    fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
+  )
 
   let fields = [
     Field.new("http.request.method", "${request.method}"),

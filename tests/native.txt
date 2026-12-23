@@ -277,6 +277,10 @@ programs/PRG_33_text_from_outside.ast
 programs/PRG_33_values_in_a_log.ast
 programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast
+programs/PRG_172_logs_that_come_too_often.ast
+programs/PRG_173_labels_from_outside.ast
+programs/PRG_174_observed_requests.ast
+programs/PRG_175_sending_traces.ast
 programs/PRG_36_bytes_as_text.ast
 programs/PRG_67_yaml.ast
 programs/PRG_67_yaml_files.ast

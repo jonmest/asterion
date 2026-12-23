@@ -16,4 +16,4 @@
 
 pub import std/crypto/digest with Hash, digest, digest_stream, hmac, is_same
 
-pub import std/crypto/key with Key, KeyError, OpenError
+pub import std/crypto/key with Key, KeyError

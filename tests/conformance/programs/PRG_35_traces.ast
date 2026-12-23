@@ -62,7 +62,13 @@ test "code can ask where it is, and nobody has to keep the spans" {
 
 /// A handler that keeps no trace, as one that sends only a part of them.
 fn dropped[T, E](body: fn() -> T does (Trace, E)) -> T does E {
-  let context = SpanContext.parse("00-${"a".repeat(32)}-${"b".repeat(16)}-00").expect("a place")
+  let context = SpanContext {
+    trace: "a".repeat(32),
+    span: "b".repeat(16),
+    is_kept: false,
+    state: "",
+  }
+
   handle body() {
     Trace.current() => resume(None)
     Trace.begin(parent) => {
@@ -84,7 +90,7 @@ let span_id: String = "00f067aa0ba902b7"
 
 test "a place is read and written as W3C Trace Context has it" {
   let text = "00-${trace_id}-${span_id}-01"
-  let context = SpanContext.parse(text, state: "congo=t61rcWkgMzE").expect("a place")
+  let context = SpanContext.parse(text, state: "congo=t61rcWkgMzE")?
 
   let expected = SpanContext {
     trace: trace_id,
@@ -94,14 +100,14 @@ test "a place is read and written as W3C Trace Context has it" {
   }
   assert(context == expected && context.to_text() == text)
 
-  let kept = fn(flags: String) SpanContext.parse("00-${trace_id}-${span_id}-${flags}")
-  let is_kept = fn(flags: String) kept(flags).map(fn(context) context.is_kept)
-  assert(is_kept("00") == Some(false) && is_kept("02") == Some(false))
-  assert(is_kept("03") == Some(true) && is_kept("ff") == Some(true))
+  let is_kept = fn(flags: String) {
+    SpanContext.parse("00-${trace_id}-${span_id}-${flags}")?.is_kept
+  }
+  assert(!is_kept("00")? && !is_kept("02")? && is_kept("03")? && is_kept("ff")?)
 
   // A later version may have more.
-  assert(SpanContext.parse("01-${trace_id}-${span_id}-01-what").is_some())
-  assert(SpanContext.parse(" ${text} ").is_some())
+  assert(SpanContext.parse("01-${trace_id}-${span_id}-01-what")?.is_kept)
+  assert(SpanContext.parse(" ${text} ")?.is_kept)
 }
 
 test "another form is no place" {
@@ -118,6 +124,6 @@ test "another form is no place" {
     "00-${trace_id}-${span_id}-1",
     "00-${trace_id}-${span_id}-0g",
   ] {
-    assert(SpanContext.parse(text) == None)
+    assert(attempt { SpanContext.parse(text)? }.is_err())
   }
 }

@@ -5,7 +5,7 @@
 /// import std/observe/log with Field, Log
 ///
 /// fn place(item: String, count: i32) -> Unit does Log {
-///   log.info("order placed", fields: [[Field.new("item", item), Field.new("count", count)])
+///   log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
 /// }
 ///
 /// fn main() {
@@ -46,20 +46,20 @@ impl Display for LogLevel {
   }
 }
 
-/// The level with this name, in small or capital letters, or `None`. `warn` is one too.
+/// The level with this name, in small or capital letters. `warn` is one too.
 /// also: from_string
-pub fn parse(name: local String) -> Option[LogLevel] {
+pub fn parse(name: local String) -> LogLevel does Fail[String] {
   let name = name.to_lower()
-  if name == "warn" { return Some(Warning) }
-  [LogLevel.Debug, Info, Warning, Error].find(fn(level) "${level}" == name)
+  if name == "warn" { return Warning }
+  [LogLevel.Debug, Info, Warning, Error]
+    .find(fn(level) "${level}" == name)
+    .ok_or("this is no level: there are debug, info, warning, and error")?
 }
 
 /// Its name, so that a setting can be a level.
 impl Decode for LogLevel {
   fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(name) {
-      parse(name).ok_or("this is no level: there are debug, info, warning, and error")?
-    })?
+    json.checked(String.decode(value)?, fn(name) parse(name)?)?
   }
 
   fn shape() -> Shape { String.shape() }

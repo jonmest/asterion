@@ -528,7 +528,7 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 **A large file** is sealed as it passes, with one part of it in memory:
 
 ```ml
-import std/crypto with Key, OpenError
+import std/crypto with Key, KeyError
 import std/files with FileError, Files
 import std/random with Random
 
@@ -539,7 +539,7 @@ fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
   Files.keep(file)?
 }
 
-fn restore(key: Key) -> Unit does Files, Fail[FileError], Fail[OpenError] {
+fn restore(key: Key) -> Unit does Files, Fail[FileError], Fail[KeyError] {
   let file = Files.open("orders.db", Replace)?
   defer Files.close(file)
   for part in key.open_stream(Files.parts("orders.sealed"))? { Files.write(file, part)? }

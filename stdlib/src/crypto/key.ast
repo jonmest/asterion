@@ -24,7 +24,8 @@ impl Debug for Key {
   fn debug(self) -> String { "Key(hidden)" }
 }
 
-/// Why something is not a key. It has nothing of the text, which may be almost all of the key.
+/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
+/// all of the key.
 pub(pkg) type KeyError =
   /// It does not have the form of a key, for this reason.
   | NotAKey(String)
@@ -34,6 +35,10 @@ pub(pkg) type KeyError =
 
   /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
   | TooShort { bytes: usize, least: usize }
+
+  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
+  /// Which of these it is cannot be known.
+  | WrongKey
   deriving (Eq, Debug)
 
 impl Display for KeyError {
@@ -45,20 +50,8 @@ impl Display for KeyError {
       TooShort { bytes, least } => {
         "this is ${counted(bytes)}, and a secret for this needs at least ${least}"
       }
+      WrongKey => "another key sealed this, or it was changed or cut off"
     }
-  }
-}
-
-/// Why sealed bytes do not open.
-pub(pkg) type OpenError =
-  /// Another key or another `bound` sealed them, or they were changed or cut off. Which of these it
-  /// is cannot be known.
-  | NotGenuine
-  deriving (Eq, Debug)
-
-impl Display for OpenError {
-  fn display(self) -> String {
-    "another key sealed this, or it was changed or cut off"
   }
 }
 
@@ -183,6 +176,6 @@ pub fn open_stream[E](
   key: Key,
   sealed: Stream[Array[u8], E],
   bound: String = "",
-) -> Stream[Array[u8], (Fail[OpenError], E)] {
-  sealing.opened_stream([key.secret].concat(key.older), sealed, bound).map_err(fn(_) NotGenuine)
+) -> Stream[Array[u8], (Fail[KeyError], E)] {
+  sealing.opened_stream([key.secret].concat(key.older), sealed, bound).map_err(fn(_) WrongKey)
 }

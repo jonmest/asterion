@@ -1,7 +1,7 @@
 //! Sealing a stream: nobody can change, move, add, or leave out a part of it.
 
 import std/core/stream with Stream
-import std/crypto with Key, OpenError
+import std/crypto with Key, KeyError
 import std/crypto/encoding with from_hex
 import std/random with Random
 
@@ -46,7 +46,7 @@ fn sealed(bytes: Array[u8], bound: String = "") -> Array[u8] {
   counted { all(key(1).seal_stream(Stream.from_items([bytes]), bound:)) }
 }
 
-fn opened(sealed: Array[u8], bound: String = "") -> Result[Array[u8], OpenError] {
+fn opened(sealed: Array[u8], bound: String = "") -> Result[Array[u8], KeyError] {
   all(key(1).open_stream(Stream.from_items([sealed]), bound:))
 }
 
@@ -94,25 +94,25 @@ test "a stream is that of Tink" {
   let made = from_hex("2851b7619ef3bc9e832aaf8625975b9ff7f88bac486cecd420f155c1b88dfe67060e2a7bafd1a09b7dd1baf60af95bdf8c706cfe57ddb3dde1996e74b1ef7ec7")
     .expect("hexadecimal digits")
   assert(opened(made, bound: "backup 7") == Ok("a letter".to_bytes()))
-  assert(opened(made, bound: "backup 8") == Err(NotGenuine))
+  assert(opened(made, bound: "backup 8") == Err(WrongKey))
 }
 
 test "another key, another bound text, and every change are found" {
   let made = sealed("a letter".to_bytes(), bound: "backup 7")
   assert(opened(made, bound: "backup 7") == Ok("a letter".to_bytes()))
-  assert(opened(made) == Err(NotGenuine))
+  assert(opened(made) == Err(WrongKey))
 
-  let other: Result[Array[u8], OpenError] =
+  let other: Result[Array[u8], KeyError] =
     all(key(2).open_stream(Stream.from_items([made]), bound: "backup 7"))
-  assert(other == Err(NotGenuine))
+  assert(other == Err(WrongKey))
 
   for position in 0..made.len() {
     let changed = made.set(position, made[position].wrapping_add(1))
-    assert(opened(changed, bound: "backup 7") == Err(NotGenuine))
-    assert(opened(made.take(position), bound: "backup 7") == Err(NotGenuine))
+    assert(opened(changed, bound: "backup 7") == Err(WrongKey))
+    assert(opened(made.take(position), bound: "backup 7") == Err(WrongKey))
   }
 
-  assert(opened(made.push(0), bound: "backup 7") == Err(NotGenuine))
+  assert(opened(made.push(0), bound: "backup 7") == Err(WrongKey))
 }
 
 test "a segment that is missing, twice, or in another place is found" {
@@ -130,7 +130,7 @@ test "a segment that is missing, twice, or in another place is found" {
     [two, three],
     [],
   ] {
-    assert(opened(wrong.flatten()) == Err(NotGenuine))
+    assert(opened(wrong.flatten()) == Err(WrongKey))
   }
 }
 

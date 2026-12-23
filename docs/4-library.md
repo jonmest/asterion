@@ -2160,7 +2160,7 @@ fn open_stream[E](
   key: Key,
   sealed: Stream[Array[u8], E],
   bound: String = "",
-) -> Stream[Array[u8], (Fail[OpenError], E)]
+) -> Stream[Array[u8], (Fail[KeyError], E)]
 ```
 
 ### More
@@ -2182,7 +2182,8 @@ pub type Hash =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Why something is not a key. It has nothing of the text, which may be almost all of the key.
+/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
+/// all of the key.
 pub type KeyError =
   /// It does not have the form of a key, for this reason.
   | NotAKey(String)
@@ -2192,14 +2193,10 @@ pub type KeyError =
 
   /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
   | TooShort { bytes: usize, least: usize }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
 
-/// Why sealed bytes do not open.
-pub type OpenError =
-  /// Another key or another `bound` sealed them, or they were changed or cut off. Which of these it
-  /// is cannot be known.
-  | NotGenuine
+  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
+  /// Which of these it is cannot be known.
+  | WrongKey
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
@@ -9852,7 +9849,7 @@ them as text, and a program as JSON.
 import std/observe/log with Field, Log
 
 fn place(item: String, count: i32) -> Unit does Log {
-  log.info("order placed", fields: [[Field.new("item", item), Field.new("count", count)])
+  log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
 }
 
 fn main() {
@@ -9911,10 +9908,10 @@ pub type LogStyle =
 ```
 
 ```ml
-/// The level with this name, in small or capital letters, or `None`. `warn` is one too.
+/// The level with this name, in small or capital letters. `warn` is one too.
 ///
 /// Also known as `from_string`.
-fn parse(name: local String) -> Option[LogLevel]
+fn parse(name: local String) -> LogLevel does Fail[String]
 
 /// A field with a name and a value, which can be a whole record. What the `Debug` of the value hides,
 /// such as a `Secret`, is hidden in the log too. Nothing looks at the value unless the entry is written.
@@ -10213,11 +10210,11 @@ fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 /// Also known as `traceparent`, `inject`.
 fn to_text(context: SpanContext) -> String
 
-/// The place in the text of the header `traceparent`, with that of `tracestate`. `None` if it does not
-/// have the form of W3C Trace Context, whose later versions may have more parts.
+/// The place in the text of the header `traceparent`, with that of `tracestate`. It
+/// has the form of W3C Trace Context, whose later versions may have more parts.
 ///
 /// Also known as `extract`, `from_text`.
-fn parse(text: String, state: String = "") -> Option[SpanContext]
+fn parse(text: String, state: String = "") -> SpanContext does Fail[String]
 ```
 
 ## `std/option`
