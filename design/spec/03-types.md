@@ -124,6 +124,10 @@ These rules hold in every build and on every target.
   - Only arrays: `Array.repeat(item, count)` for an array with `item` as each of its `count` elements, `push(item)` for an array with one more element at the end, `set(position, item)` for an array with one element replaced, which panics if the position is not in the array, and `slice(from, to)` for the elements from `from` up to, but not including, `to`. `slice` panics if `from` is larger than `to`, or `to` larger than the length. `checked_set` and `checked_slice` take the same arguments and give `None` where `set` and `slice` panic, and `Some` of the array otherwise.
   - `fold(start, combine)` combines all elements into one value, and `sum()` with `T: Add` adds them all, or gives `None` if there are no elements. `checked_sum()` with `T: CheckedAdd` does the same for whole numbers, and gives `None` if an addition does not fit.
 - **[TYP-66]** **Working with ranges:** The numbers of `a..b` and `a..=b` (`[EXP-19]`) go up by one. `reverse()` gives the same numbers from the last one to the first, and `step_by(count)` gives the first number and every `count`th one after it. Both give a `Range` again, so a loop over the result makes no array: `(0..10).step_by(4)` is 0, 4, 8, and `(0..10).reverse().step_by(4)` is 9, 5, 1. `step_by` panics if `count` is 0.
+- **[TYP-100]** **Ranges of days:** `a..b` and `a..=b` also take two values of `Date` of `std/time` (`[PRG-58]`), and are the days between them, without and with the last one. Everything that a range has works with them: a `for` goes through the days, `reverse()` and `step_by(7)` give other ones, `contains` asks for one, and `to_array()` makes a list.
+  ```ml
+  for day in date"2027-02-22"..=date"2027-03-07" { print_line("${day} ${day.weekday()}") }
+  ```
   - `contains(number)` says whether a number is one of the range. The functions of `Iter` (`[TYP-72]`) do what they do for an array, so `map(change)` and `filter(condition)` give an `Array`, as `to_array()` does.
   - `T: Step` stands for the types of whole numbers in a function that takes any range.
 - **[TYP-61]** **Working with maps and sets:** The elements of a `Map` and of a `Set` are in the order of their keys, in every function and when they are iterated. If two keys are equal by `Ord`, the one that was there first stays, and for a set that is the element of the set that the function is called on.
@@ -142,10 +146,10 @@ These rules hold in every build and on every target.
   | `f32`, `f64` | number, or one of the strings `"NaN"`, `"Infinity"`, `"-Infinity"` |
   | `Bool`, `String`, `Char` | boolean, string, string |
   | `Decimal` | string, such as `"12.5"` |
-  | `Time` | string, such as `"2026-12-18T19:31:52.004Z"` (`[PRG-14]`) |
-  | `Duration` | string, such as `"1h 30m"`: the text that `Display` gives, or every unit that is not zero if that text leaves something out |
+  | `Time` | string, such as `"2026-12-18T19:31:52.004000Z"` (`[PRG-14]`) |
+  | `Duration` | string, such as `"1h 30m"`, and also read from `"PT1H30M"` (`[PRG-136]`) |
   | `Uuid`, `Url` | string |
-  | `Date`, `TimeOfDay`, `DateTime`, `Zone` | string, such as `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"`, `"Europe/Stockholm"` (`[PRG-58]`) |
+  | `Date`, `TimeOfDay`, `LocalDateTime`, `Zone` | string, such as `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"`, `"Europe/Stockholm"` (`[PRG-58]`, `[PRG-137]`) |
   | `Unit` | `null` |
   | Record | object with the field names |
   | Value of a sum type whose variants all hold nothing | string with the name of the variant, such as `"Open"` |

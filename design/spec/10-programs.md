@@ -51,7 +51,7 @@
   | `Console` | Standard input and output |
   | `StandardError` | The output for errors and logs (`[PRG-33]`) |
   | `Inspect` | Looking into the running program (`[PRG-55]`) |
-  | `Clock` | Current time |
+  | `Clock` | The present time, a clock for measuring, and the time zone |
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
   | `Files` | Files and folders (`[PRG-13]`, `[PRG-53]`) |
@@ -135,7 +135,6 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
-  - `zone` returns the time zone of the machine (`[PRG-58]`), so that a command shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. Without the variable, or if it is empty, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has.
 - **[PRG-52]** **Options of a command:** `std/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
   ```ml
   import std/args
@@ -173,7 +172,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `parse_with[T: Arguments]` | `fn(Program, Array[String], Array[(String, String)]) -> Result[T, Stop]`, with environment variables |
   | `value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
 
-  - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `DateTime`, `Zone`, `Uuid`, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. The fields of a record inside the record are options of the same command.
+  - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. The fields of a record inside the record are options of the same command.
   - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to.
   - **Writing them:** A value comes after a space or `=`, as in `--port 80` and `--port=80`, and after a letter also directly, as in `-p80`. Letters of options without a value can stand together, as in `-lw`. After `--`, nothing is an option. A value that begins with `-` and is not a number needs the `=`. A field with `positional` takes its values in the order of the fields: each one that has to be given gets one, and an `Array` gets what the others leave.
   - **Sources:** What the arguments say comes first, then the variable, then the default. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
@@ -473,94 +472,117 @@ Each effect is in the module of the standard library with its name, such as `std
     | `NotText` | The output is not UTF-8 |
     | `Other(String)` | Another problem, with the message of the system |
   - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, and says how it ended, or why it does not run. A started program has written all of its output at once, and what is written to it goes nowhere.
-- **[PRG-14]** **`Clock`:**
+- **[PRG-14]** **Time:** `std/time` has everything about time in one import:
   ```ml
-  pub effect Clock {
-    fn now() -> Time
-    fn elapsed_nanos() -> i64
-  }
+  import std/time with Clock, Date, TimeOfDay, Zone, duration, pattern
 
-  pub opaque type Time = i64
+  let today = Clock.today(stockholm)
+  let due = today.plus_months(1).last_of_month().at(TimeOfDay.new(9, 0)?).to_time(stockholm)
+  let day = today.format(pattern"${Day}.${Month}.${Year}")
   ```
-  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time. `elapsed_nanos` is for measuring: it counts nanoseconds from a moment that stays the same while the program runs, and never goes back. Only the difference of two calls means something.
 
-  ```ml
-  pub type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
-  pub type TimeError = { text: String, problem: TimeProblem }
-  pub type TimeProblem = NotATime | OutOfRange
-  ```
+  | Type | What it is |
+  |---|---|
+  | `Time` | A moment, the same everywhere on earth |
+  | `Duration` | A length of time, never negative (`[PRG-136]`) |
+  | `Date`, `TimeOfDay`, `LocalDateTime` | A day in a calendar, what a clock shows, and both together, without a zone (`[PRG-58]`) |
+  | `Zone` | What the clocks of a region show at each moment (`[PRG-137]`) |
+  | `Pattern` | How the text of one of them looks (`[PRG-59]`) |
+  | `TimeError` | Why a text or numbers are none of them |
+
+  `Time`, `Duration`, and `TimeOfDay` count microseconds in an `i64`, so they are exact to the millionth of a second, and a `Time` can be 292,277 years before or after 1970. All of the types are compared, and their `Display`, `Debug`, and JSON is their text. A value goes to another type by a function of the type that one has: `time.to_local(zone)`, `date.at(time)`, `shown.to_time(zone)`.
 
   | Function | Type |
   |---|---|
-  | `parse` | `fn(String) -> Time does Fail[TimeError]` |
-  | `clock.at` | `fn(Time, fn() -> T does (Clock, E)) -> T does E`: runs the body while the clock stands still, for a test |
-  | `start_of` | `fn(i32, i32, i32) -> Option[Time]`, from a year, a month, and a day |
-  | `year`, `month`, `day`, `hour`, `minute`, `second` | `fn(Time) -> i32` |
-  | `weekday` | `fn(Time) -> Weekday` |
+  | `Clock.now` | `fn() -> Time does Clock`: the moment of the call |
+  | `time` | A tag (`[EXP-29]`): `time"2027-01-31T08:30:00Z"` is a `Time`. The compiler checks the text, which has a year of four digits, seconds, up to six digits after them, `Z` or an offset, and no values in it, so it cannot fail. The import of `std/time` brings it, because it has the name of the module |
+  | `Time.parse` | `fn(String) -> Time does Fail[TimeError]` |
+  | `Time.parse_as`, `format` | `fn(String, Pattern, Zone, at_change: AtChange = Usual) -> Time does Fail[TimeError]`, and `fn(Time, Pattern, Zone) -> String` |
   | `plus`, `minus` | `fn(Time, Duration) -> Time` |
-  | `checked_plus`, `checked_minus` | `fn(Time, Duration) -> Option[Time]` |
-  | `checked_add`, `checked_sub` | `fn(Duration, Duration) -> Option[Duration]` |
-  | `times` | `fn(Duration, i64) -> Duration` |
-  | `since` | `fn(Time, Time) -> Duration` |
-  | `millis`, `seconds`, `minutes`, `hours`, `days` | `fn(i64) -> Duration` |
-  | `to_millis`, `to_seconds` | `fn(Duration) -> i64`, the second without the rest of the last second |
-  | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, and `millis` |
-  | `Duration.parse`, of `std/duration` | `fn(String) -> Duration does Fail[DurationError]` |
-  | `duration`, of `std/duration` | A tag (`[EXP-29]`): `duration"1h 30m"` is a `Duration`. The compiler checks the text, which is one that `Duration.parse` reads and has no values in it, so it cannot fail |
+  | `since` | `fn(Time, Time) -> Duration`, the later one first, and 0 if the second one is later |
+  | `to_local` | `fn(Time, Zone) -> LocalDateTime` |
+  | `to_unix_seconds`, `to_unix_millis`, `to_unix_micros` | `fn(Time) -> i64`, from the start of 1970 in UTC, rounded down |
+  | `Time.from_unix_seconds`, `from_unix_millis`, `from_unix_micros` | `fn(i64) -> Time` |
 
-  - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
-  - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
-  - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
-  - `plus(time, duration)` is the moment that is `duration` later, `minus(time, duration)` the one that is `duration` earlier, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). Two durations have `+` and `-`, and `pause.times(2)` is twice as long as `pause`.
-  - A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`): one that does not fit an `i64`, and a `Duration` below zero, as `Duration.days(-1)` or a longer one taken from a shorter one would be. So a mistake in the direction of time does not go unseen. `checked_plus`, `checked_minus`, `checked_add`, `checked_sub`, and `Duration.checked_seconds` give `None` instead.
-  - The `Display` text of a `Duration` is `0ms` for zero; below one second, it is the milliseconds with `ms` (`250ms`, `999ms`); from one second to below one minute, it is whole seconds with a decimal point and the milliseconds when they are not zero, with trailing zeros left out (`1.5s`, `2s`, `59.999s`); otherwise it is the largest unit of days, hours, and minutes and the next smaller unit when that is not zero, without milliseconds (`1m 30s`, `2h 5m`, `3d 4h`); and its `Debug` text is the same text.
-  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours. `parts(duration)` gives the length in units, each as large as it can be. `Duration.parse` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
-  - `start_of(year, month, day)` is the start of that day in UTC, or `None` if there is no such day or a `Time` cannot hold it.
-  - Everything in this rule is in UTC. `[PRG-58]` has dates and time zones.
-- **[PRG-58]** **Dates and time zones:** `std/date` has dates and times of day, which have no time zone, and `std/zone` goes between them and moments:
+  - The clock of the system can be set, so a later call of `now` can return an earlier time. How long something takes is measured with `Clock.elapsed` (`[PRG-135]`).
+  - The text of a `Time` is RFC 3339 in UTC with six digits after the seconds, such as `2026-12-18T19:31:52.004000Z`. There are always six, so such texts have the order of the moments, as the keys of a table need it. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000000Z`.
+  - `Time.parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the microseconds are dropped, and the second 60 of a leap second is the first second of the next minute.
+  - **Failures:** `TimeError` has the `text`, the `form` that was asked for with an example, and the `problem`: `NotRead` for a text in another form, and `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, for parts that do not fit each other, such as a wrong day of the week, and for what is too far away. All functions of `std/time` that fail do it with this type.
+  - A `Time` has no year and no hour, because these depend on the zone: `time.to_local(zone).date.year()`.
+  - `plus` and `minus` are functions and not operators, because both operands of an operator have the same type (`[TYP-23]`). A result that is out of range is a panic, as for `i64` (`[TYP-43]`). `try_plus`, `try_minus`, `Time.try_from_unix_seconds`, and `Time.try_from_unix_millis` give `None` instead, and are for numbers from outside.
+- **[PRG-135]** **The clocks of the machine:** The effect `Clock` has three operations, on every target:
   ```ml
-  let stockholm = zone.named("Europe/Stockholm")
-  let today = stockholm.at(Clock.now()).date
-  let due = today.plus_months(1)
-  let reminder = stockholm.time(DateTime { date: due, time: TimeOfDay.of(9, 0, 0) })
+  pub effect Clock {
+    fn now() -> Time
+    fn elapsed() -> Duration
+    fn zone() -> Zone does Fail[TimeError]
+  }
   ```
+  - **Measuring:** `elapsed` is the time since the program started, or since the first call. It never goes back, whatever somebody does to the clock of the system, and it goes on while the machine sleeps: a program on a laptop that was closed does not believe that it still has a lock. So `Clock.elapsed() - start` is how long something took. The library measures everything in this way: limits, waiting, locks, caches, and the length of a request.
+  - **`zone`** returns the time zone of the machine, so that a program shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. Without the variable, or if it is empty, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has. In a page, it is the zone of the browser.
+  - **In a page,** `now` and `elapsed` are as exact as the browser allows, which is between 5 microseconds and 1 millisecond.
+  - `Clock.today(zone)` is the date of today there. Nothing else in `std/time` asks for the present time: a program gets it from `Clock` and passes it on.
+  - **Tests:** `with time.clock_at(moment)` lets the clock stand still at a moment, with UTC as the zone of the machine, or the one of `zone:`. `with async.simulate_at(moment)` is for code that waits: there, the clock goes on with everything that sleeps (`[EFF-24]`).
+- **[PRG-136]** **Lengths of time:** A `Duration` is made with a unit, or read:
 
-  | Function of `std/date` | Type |
+  | Function | Type |
+  |---|---|
+  | `duration` | A tag (`[EXP-29]`): `duration"1h 30m"` is a `Duration`. The compiler checks the text, which has the units below and no values in it, so it cannot fail. It can be a default value (`[EXP-65]`) |
+  | `Duration.micros`, `millis`, `seconds`, `minutes`, `hours`, `days` | `fn(i64) -> Duration` |
+  | `Duration.parse` | `fn(String) -> Duration does Fail[TimeError]` |
+  | `Duration.zero` | `fn() -> Duration` |
+  | `to_micros`, `to_millis`, `to_seconds`, `to_seconds_f64` | `fn(Duration)` to an `i64` without the rest of the last one, or to an `f64` |
+  | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, `millis`, and `micros`, each as large as it can be |
+  | `+`, `-`, `times` | The last one is `fn(Duration, i64) -> Duration` |
+  | `try_add`, `try_sub`, `try_times` | The same with an `Option` |
+  | `round` | `fn(Duration, Duration) -> Duration`, the nearest multiple of the second one |
+  | `to_iso` | `fn(Duration) -> String` |
+
+  - **Never negative:** A negative number, a longer length taken from a shorter one, and a result that does not fit are a panic, so a mistake in the direction of time does not go unseen. `try_sub`, `try_add`, and `try_times` give `None` instead: `duration"1s".try_times(count)` is right for a number that somebody sent.
+  - **Units:** A minute has 60 seconds, an hour 60 minutes, and a day 24 hours. A day of a calendar can be shorter or longer, and a month has no fixed length: `date.plus_days` and `date.plus_months` count those.
+  - **Text:** The text of a `Duration` has every unit that is not zero, so nothing is left out: `1h 30m 5s`, `1.5s`, `250ms`, `7us`, and `0s`. Seconds have up to six digits after a point, and milliseconds, which only a length below one second has, up to three. `round` makes it short for people.
+  - **Reading:** `Duration.parse` reads whole numbers with the units `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space between them. Seconds and milliseconds can have a point as above. It also reads the form of ISO 8601 with weeks, days, hours, minutes, and seconds, such as `PT1H30M` or `P2W`, but not with years and months. Other text, also a number without a unit, fails. `to_iso` writes hours, minutes, and seconds, as in `PT25H30M`, because a day there can be one of a calendar.
+- **[PRG-58]** **Dates and times of day:** They have no time zone. A `Date` is a birthday or the day of an invoice, a `TimeOfDay` is what a clock shows, to the microsecond, and `LocalDateTime = { date, time }` is both, as a calendar on the wall shows them:
+
+  | Function | Type |
   |---|---|
   | `date` | A tag (`[EXP-29]`): `date"2027-01-31"` is a `Date`. The compiler checks the text, which has a year of four digits and no values in it, so it cannot fail |
-  | `of`, `parse` | `fn(i32, i32, i32) -> Date` from a year, a month, and a day, and `fn(String) -> Date`, `does Fail[DateError]` |
-  | `year`, `month`, `day`, `weekday`, `week` | `fn(Date)` to an `i32`, a `Weekday`, or a `Week`, which has `year` and `number` |
-  | `plus_days`, `plus_months`, `plus_years` | `fn(Date, i64) -> Date`, and the other two with an `i32` |
-  | `days_since` | `fn(Date, Date) -> i64`, the later one first |
-  | `TimeOfDay.of`, `TimeOfDay.parse` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, and `fn(String) -> TimeOfDay`, `does Fail[DateError]`. They are in `std/time_of_day` |
-  | `midnight` | `fn() -> TimeOfDay` |
-  | `hour`, `minute`, `second`, `millis` | `fn(TimeOfDay) -> i32` |
-  | `since_midnight`, `after_midnight` | `fn(TimeOfDay) -> Duration`, and `fn(Duration) -> Option[TimeOfDay]` |
-  | `DateTime.parse`, of `std/date_time` | `fn(String) -> DateTime does Fail[DateError]` |
-  | `in_utc`, `as_utc` | `fn(Time) -> DateTime` and back |
+  | `Date.new`, `Date.from_week`, `Date.parse`, `Date.parse_as` | `fn(i32, i32, i32) -> Date` from a year, a month, and a day, `fn(Week, day: Weekday = Monday) -> Date`, `fn(String) -> Date`, and `fn(String, Pattern) -> Date`, `does Fail[TimeError]` |
+  | `year`, `quarter`, `month`, `day`, `weekday`, `week` | `fn(Date)` to an `i32`, a `Weekday`, or a `Week`, which has `year` and `number` |
+  | `plus_days`, `plus_months`, `plus_years` | `fn(Date, i64) -> Date`, and the other two with an `i32`. Negative numbers go back |
+  | `first_of_week`, `first_of_month`, `last_of_month`, `first_of_quarter` | `fn(Date) -> Date` |
+  | `on_or_after`, `on_or_before` | `fn(Date, Weekday) -> Date`, the nearest date with this day of the week |
+  | `days_since`, `years_since` | `fn(Date, Date) -> i64`, and an `i32`, the later one first |
+  | `at`, `start_of_day` | `fn(Date, TimeOfDay) -> LocalDateTime`, and `fn(Date, Zone) -> Time` |
+  | `TimeOfDay.new`, `TimeOfDay.parse` | `fn(i32, i32, second: i32 = 0) -> TimeOfDay` from an hour and a minute, and `fn(String) -> TimeOfDay`, `does Fail[TimeError]` |
+  | `TimeOfDay.midnight` | `fn() -> TimeOfDay` |
+  | `hour`, `minute`, `second`, `micros` | `fn(TimeOfDay) -> i32` |
+  | `to_duration`, `TimeOfDay.from_duration` | `fn(TimeOfDay) -> Duration` from midnight, and `fn(Duration) -> Option[TimeOfDay]` |
+  | `LocalDateTime.parse`, `LocalDateTime.parse_as` | `fn(String) -> LocalDateTime`, and `fn(String, Pattern) -> LocalDateTime`, `does Fail[TimeError]` |
+  | `format` | `fn(Date, Pattern) -> String`, and the same for a `LocalDateTime` |
 
-  | Function of `std/zone` | Type |
-  |---|---|
-  | `named`, `utc` | `fn(String) -> Zone does Fail[ZoneError]`, and `fn() -> Zone` |
-  | `offset` | `fn(Zone, Time) -> i64`, the seconds that the zone is ahead of UTC |
-  | `at` | `fn(Zone, Time) -> DateTime`, what its calendars and clocks show at a moment |
-  | `time`, `times` | `fn(Zone, DateTime) -> Time`, and `Array[Time]`, the moments at which they show it |
-  | `start_of_day` | `fn(Zone, Date) -> Time` |
+  - **Text:** `2026-12-22`, `09:30:00`, and `2026-12-22T09:30:00`, with `.250` or `.250125` after it if there is a part of a second. A year outside of 0 to 9999 is written as for `Time`. `TimeOfDay.parse` and `LocalDateTime.parse` also read a time without seconds, as forms in a page send it. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. The dates are those of the moments that a `Time` can be, up to the year 294247.
+  - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is out of range is a panic.
+  - **Ages:** `years_since` counts birthdays, so who was born on the 29th of February is one year older on the 1st of March of a year without it.
+  - **Days of the week:** `month.first_of_month().on_or_after(Monday)` is the first Monday of a month, and `month.last_of_month().on_or_before(Friday)` the last Friday. `Weekday` starts with `Monday`, as ISO 8601 does.
+  - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday, so the 1st of January can be in the last week of the year before. The `Display` text of a `Week` is `2026-W52`. `Date.from_week` fails if the year has no such week.
+- **[PRG-137]** **Time zones:** `Zone.parse(name)` is a zone of the database of the IANA, with a name as the database writes it, such as `Europe/Stockholm`; another name fails with `NotRead`. `Zone.utc()` is UTC, and `Zone.all()` are the zones that there are, for a list to choose from. `zone.offset_seconds(time)` is how far its clocks are ahead of UTC at a moment. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a page it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because a country can still change its clocks.
+  - **An hour that is missing or there twice:** `shown.to_times(zone)` gives every moment at which the clocks show something, the earliest first: almost always one, none in the hour that they jump over in spring, and two in the hour that they show twice in autumn. `shown.to_time(zone)` is always a moment. The parameter `at_change` says which, so that it can be seen in the code:
 
-  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `TimeOfDay.parse` and `DateTime.parse` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
-  - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is not a `Date` is a panic; its years go to about 292 million.
-  - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday. The `Display` text of a `Week` is `2026-W52`.
-  - **Zones** are those of the database of the IANA, with the names as it writes them; another name fails with `ZoneError`. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a browser it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because the offset can still change.
-  - **An hour that is missing or there twice:** `times` gives every moment at which the clocks show something, the earliest first: almost always one, none in the hour that they jump over in spring, and two in the hour that they show twice in autumn. So a program can say itself what happens. `time` has a default: the first of two, and for none, the time as much later as the clocks jump, so that 02:30 becomes 03:30.
-  - `start_of_day` is midnight, the first one if there are two, or the end of the jump if the clocks jump over midnight. The next day starts at `start_of_day(date.plus_days(1))`, which can be 23 or 25 hours later.
-  - Nothing here asks for the present time. A program gets it from `Clock` and passes it on, so that a test can choose it.
-- **[PRG-59]** **Patterns for dates and times:** `std/format` has the tag `pattern` (`[EXP-29]`), which makes a pattern out of text and parts. The parts are the variants of the type `DatePart`, so a part that does not exist is a compile-time error:
+    | `at_change:` | Shown twice | Jumped over: 02:30 |
+    |---|---|---|
+    | `Usual`, if it is left out | The first time | As much later as the clocks jump: 03:30 |
+    | `Earlier` | The first time | As much earlier: 01:30 |
+    | `Later` | The second time | As much later: 03:30 |
+
+  - `date.start_of_day(zone)` is midnight, the first one if there are two, or the end of the jump if the clocks jump over midnight. The day ends at `date.plus_days(1).start_of_day(zone)`, which can be 23 or 25 hours later.
+- **[PRG-59]** **Patterns for dates and times:** The tag `pattern` (`[EXP-29]`) of `std/time` makes a `Pattern` out of text and parts. The parts are the variants of the type `DatePart`, so a part that does not exist is a compile-time error:
   ```ml
-  import std/format with pattern
+  import std/time with Clock, Date, pattern
 
   let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}"
-  long.format(Clock.now(), stockholm)                         // Tuesday, 22 December 2026
-  pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")?  // 2026-12-22
+  Clock.now().format(long, stockholm)                             // Tuesday, 22 December 2026
+  Date.parse_as("22.12.2026", pattern"${Day}.${Month}.${Year}")?  // 2026-12-22
   ```
 
   | Part | Text |
@@ -569,23 +591,17 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Month`, `MonthNumber`, `MonthName`, `MonthShort` | `07`, `7`, `July`, `Jul` |
   | `Day`, `DayNumber` | `05`, `5` |
   | `WeekdayName`, `WeekdayShort` | `Sunday`, `Sun` |
-  | `Week`, `WeekYear` | `27`, `2026`, of ISO 8601 |
+  | `WeekOfYear`, `WeekYear` | `27`, `2026`, of ISO 8601 |
   | `Hour`, `HourNumber`, `Hour12`, `AmPm` | `09`, `9`, `9` from 1 to 12, `AM` or `PM` |
-  | `Minute`, `Second`, `Millis` | `04`, `09`, `012` |
+  | `Minute`, `Second`, `Millis`, `Micros` | `04`, `09`, `012`, `012345` |
   | `Offset` | `+01:00`, or `Z` for none |
 
-  | Function | Type |
-  |---|---|
-  | `format`, `parse` | `fn(Pattern, Time, Zone) -> String`, and `fn(Pattern, String, Zone) -> Time does Fail[DateError]` |
-  | `format_date`, `parse_date` | The same for a `Date`, without a zone |
-  | `format_date_time`, `parse_date_time` | The same for a `DateTime`, without a zone |
-  | `rfc3339`, `http` | `fn() -> Pattern` |
-
-  - The names are English in every place of the world. Other languages are up to the program.
+  - The names are English in every place of the world, and the library has no others. Dates in numbers have a pattern for each country, such as `pattern"${Month}/${Day}/${Year}"`. For names in another language, a program has an array of its own.
   - Reading needs a year, a month, and a day in the pattern, and `AmPm` next to `Hour12`; parts of the time of day that are not in it are 0. The whole text has to have the form of the pattern, with the same letters, and otherwise reading fails with `NotRead`. A number that is out of range, or that does not fit the others, as a wrong weekday, fails with `OutOfRange`.
-  - `parse` takes the offset from the text if the pattern has `Offset`. Otherwise the text is about the clocks of the zone, as for `zone.time`.
-  - A pattern that cannot do what it is used for is a mistake in the program and a panic: writing a date with a part of the time of day, writing a `DateTime` with `Offset`, or reading without one of the parts above.
-  - `format.rfc3339()` is `2026-12-22T09:30:00+01:00`; `Time.parse` reads it too, and every other form of RFC 3339. `format.http()` is the form of HTTP, `Tue, 22 Dec 2026 08:30:00 GMT`, and is used with `zone.utc()`. The two older forms that HTTP once had are not read.
+  - `Time.parse_as` takes the offset from the text if the pattern has `Offset`. Otherwise the text is about the clocks of the zone, as for `to_time`, and `at_change` is the same as there.
+  - A pattern that cannot do what it is used for is a mistake in the program and a panic: writing a date with a part of the time of day, writing a `LocalDateTime` with `Offset`, or reading without one of the parts above.
+  - `Pattern.rfc3339()` is `2026-12-22T09:30:00+01:00`, with the offset of the zone. `Time.parse` reads it, and every other form of RFC 3339.
+- **[PRG-138]** **Dates of HTTP:** `time.to_http_date()` is the form that the headers of HTTP have, `Tue, 22 Dec 2026 08:30:00 GMT`, and `Time.parse_http_date(text)` reads it. It also reads the two older ones that RFC 9110 asks every reader to take: `Tuesday, 22-Dec-26 08:30:00 GMT` and `Tue Dec 22 08:30:00 2026`. A year of two digits is the one of this century, the last, or the next in which the date has this day of the week, so the answer does not depend on the present time. Another day of the week fails with `OutOfRange`.
 - **[PRG-15]** **`Random`:**
   ```ml
   pub effect Random {
@@ -1343,11 +1359,11 @@ Each effect is in the module of the standard library with its name, such as `std
     | `i16`, `i32`, `i64` | `int2`, `int4`, `int8`; reading takes a smaller type too |
     | `i8`, `u8`, `u16`, `u32`, `u64`, `usize` | Any of them, if the number fits |
     | `f32`, `f64` | `float4`, `float8`; `f64` reads both |
-    | `Char`, and `Zone` of `std/zone` with its name | a type of text |
+    | `Char`, and `Zone` of `std/time` with its name | a type of text |
     | A sum type whose variants all hold nothing, with `deriving (ToPart, FromColumn)` | a type of text or an enum, with the name of the variant |
     | `Bool`, `String`, `Decimal`, `Uuid` of `std/uuid`, `Json` | `bool`, a type of text or an enum, `numeric`, `uuid`, `json` or `jsonb` |
-    | `Time` | `timestamptz`; reading leaves out what is smaller than a millisecond |
-    | `Date`, `TimeOfDay`, `DateTime` of `std/date` | `date`, `time`, `timestamp`; reading leaves out what is smaller than a millisecond |
+    | `Time` | `timestamptz` |
+    | `Date`, `TimeOfDay`, `LocalDateTime` of `std/time` | `date`, `time`, `timestamp` |
     | `Array[u8]` | `bytea` |
     | `Option[T]`, `Array[T]` | `T` or null, and an array of one dimension |
 
@@ -1361,7 +1377,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-125]** **What goes to Postgres and comes back:** The client of `std/postgres` (`[PRG-28]`) works the same with the server itself and with a pooler such as PgBouncer that shares connections between programs.
   - **No statement has a name on the server**, so no program can get the answer to a statement of another one. When a text comes for the first time, the client asks for the types of its values and columns before it sends the values, all in one transaction of the server. It remembers the types of the values, for 256 texts of a pool, but never depends on it: a value that does not fit what is remembered is a failure only after the server was asked again. So a table or a type that somebody changes between two statements, also in a transaction, is no failure. A column can come with a type that was not there before as `Unread` once.
   - **Types that the database made**, such as an enum or a type with a rule, are asked from the server once. A type that Asterion has none for is read as a `String`, in the form that Postgres writes: `interval`, `inet`, ranges, and composite types, and arrays with more than one dimension.
-  - **Times** go to the server and come from it with microseconds. A `Time` has milliseconds, so what the program sees is rounded down.
+  - **Times** go to the server and come from it with the microseconds that both have, so `where changed_at = ${note.changed_at}` finds the row that `note` came from.
   - **An answer** may take 256 MiB of memory, with 32 bytes for each value beside its text. A larger one fails with `Rejected` and the code `54000`, the server stops the statement, and the program goes on.
   - **What a server sends** can be anything. A message that is none of the protocol, or that ends in the middle, is a lost connection, and never a panic or half an answer. No memory is taken for a message before its bytes are there.
 - **[PRG-126]** **Whether something was kept:** The kind of a failure of `std/postgres` says what became of the statement or the transaction, so that a program knows whether it can try again.
@@ -1576,7 +1592,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
   - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
   - **Secrets:** `Secret[T]` of `std/secret` hides a value: `Secret.new(value)` makes one, and `secret.reveal()` gives the value. Its `Debug` is `***`, so a record that holds one can be logged, and the log has `"password":"***"`. It has no `Encode` and no `Display`, so a program that puts one into a text, or into JSON for a file or another program, does not compile: `***` in place of the password would lose it. It has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
-  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed_nanos` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
+  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `Clock.elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
 - **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
   ```ml
   let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
@@ -1756,7 +1772,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
 
 ## 9. Text in Other Forms
-- **[PRG-50]** **CSV:** `std/csv` reads and writes comma-separated values in the form of RFC 4180, on every target. A quoted field keeps its separator, its doubled quotes, and its line ends, both `\n` and `\r\n`; a byte order mark at the start is left out; and `Options.separator` selects another separator. `parse` reads text, `parser`, `feed`, and `finish` read text in parts. `read` and `read_records` of `std/csv/table` read a file in parts. With `Options.header` true the first row gives the names of the columns, and `row.field(name)` finds a value by name; without it the names are empty and rows have only values. A record that is not `opaque` derives `FromCsv`, whose `column` reads each field by its name through `FromField`, which `String`, `Char`, all numbers with `Decimal`, `Bool`, `Time`, `Duration`, `Date`, `TimeOfDay`, `DateTime`, `Zone`, `Uuid`, and `Option` implement, and which a sum type whose variants all hold nothing derives, to be read from the name of a variant. A row with more fields than the header is a failure, because a separator without quotes would move the values after it to other columns. A failure names the line and the column: the name for a value, and the position in the line for a syntax error. `write` writes rows with quotes where they are needed, also `""` for a row of one empty field, because an empty line is no row, and with `Options.guard_formulas` true it puts `'` before a field that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return, so that a spreadsheet does not run it as a formula.
+- **[PRG-50]** **CSV:** `std/csv` reads and writes comma-separated values in the form of RFC 4180, on every target. A quoted field keeps its separator, its doubled quotes, and its line ends, both `\n` and `\r\n`; a byte order mark at the start is left out; and `Options.separator` selects another separator. `parse` reads text, `parser`, `feed`, and `finish` read text in parts. `read` and `read_records` of `std/csv/table` read a file in parts. With `Options.header` true the first row gives the names of the columns, and `row.field(name)` finds a value by name; without it the names are empty and rows have only values. A record that is not `opaque` derives `FromCsv`, whose `column` reads each field by its name through `FromField`, which `String`, `Char`, all numbers with `Decimal`, `Bool`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, and `Option` implement, and which a sum type whose variants all hold nothing derives, to be read from the name of a variant. A row with more fields than the header is a failure, because a separator without quotes would move the values after it to other columns. A failure names the line and the column: the name for a value, and the position in the line for a syntax error. `write` writes rows with quotes where they are needed, also `""` for a row of one empty field, because an empty line is no row, and with `Options.guard_formulas` true it puts `'` before a field that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return, so that a spreadsheet does not run it as a formula.
 - **[PRG-51]** **Regular expressions:** `std/regex` searches and changes text with patterns in the syntax of the Rust crate `regex`. On the native target every pattern of the crate works, in time that grows at most in proportion to the pattern and the text, and `std/regex` adds no expression that can take longer. On JavaScript only patterns that mean the same there work: a pattern that starts with `^` and ends with `$`, with characters, classes such as `[0-9]`, `.`, groups, and one of `*`, `+`, and `?` at most, without `\`, `|`, or `{}`; another pattern fails when it is made and says that only the native target has it. `regex"..."` is a tag (`[EXP-29]`) that makes a pattern from its text; when the pattern is written there with no values, the compiler checks it and reports an error where it is written. Another pattern, including one with values, is checked when it is made, and `compile` checks one from a value. A text in a `${}` stands for itself: each character that means something in a pattern gets a `\`, so a text from outside cannot change the pattern. A `Pattern` in a `${}` stays one, as a group. `find_all`, `replace`, and `split` take time in proportion to the text and the matches. `find`, `find_all`, and `captures` give character positions counted as `String.take` and `String.skip` count, and `captures` gives the named groups as well. `replace` calls a function with each match and uses the text that it gives back, `split` gives the pieces around the matches, and `is_match` says whether there is one.
 - **[PRG-68]** **Object storage:** `std/objects` has the application effect `Objects`, which code that keeps files under a key performs, and three modules below it have a handler named `keep` for it: `std/objects/server` for a server that speaks the protocol of S3, `std/objects/folder` for development, and `std/objects/memory` for tests:
   ```ml
@@ -1862,7 +1878,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `connect_with[T, E]` | The same with `Options`: `path`, `readers`, `wait`, and `limit` |
   | `in_memory[T, E]` | `fn(fn() -> T does (Database, E)) -> T does E`, with a new database that is gone afterwards |
 
-  - **Values:** SQLite has five types. A `Bool` is stored as `integer` with 0 or 1, whole numbers as `integer`, `f32` and `f64` as `real`, `Array[u8]` as `blob`, and everything else as `text`: a `Decimal` as its digits, a `Time` in UTC as `2026-12-24 09:30:00.250`, which is how the functions of SQLite write it and which sorts by time, a `Date`, `TimeOfDay`, and `DateTime` in the same form, a `Uuid`, `Json`, and an `Array[T]` as an array of JSON, so that `id in (select value from json_each(${ids}))` finds each of some. Reading takes them back, also the text of `current_timestamp`, and a whole number for `f64`. Whole numbers are read if they fit. SQLite sorts and adds the text of a `Decimal` as text and as `real`, so amounts that it calculates with are whole numbers of the smallest unit. A number that is not one (`NaN`), a `Time` outside of the years 0 to 9999, and bytes in an array fail with `BadValue`.
+  - **Values:** SQLite has five types. A `Bool` is stored as `integer` with 0 or 1, whole numbers as `integer`, `f32` and `f64` as `real`, `Array[u8]` as `blob`, and everything else as `text`: a `Decimal` as its digits, a `Time` in UTC as `2026-12-24 09:30:00`, with `.250` or `.250125` after it if there is a part of a second, which is how `current_timestamp` writes it and which sorts by time, a `Date`, `TimeOfDay`, and `LocalDateTime` in the same form, a `Uuid`, `Json`, and an `Array[T]` as an array of JSON, so that `id in (select value from json_each(${ids}))` finds each of some. Reading takes them back, also the text of `current_timestamp`, and a whole number for `f64`. Whole numbers are read if they fit. SQLite sorts and adds the text of a `Decimal` as text and as `real`, so amounts that it calculates with are whole numbers of the smallest unit. A number that is not one (`NaN`), a `Time` outside of the years 0 to 9999, and bytes in an array fail with `BadValue`.
   - **Strict tables:** The columns of a new table take only values of their type. A `create table` that does not end with `strict` runs as if it did, so its types are `integer`, `real`, `text`, `blob`, and `any`, which takes everything. Text in double quotes is only ever a name.
   - **Transactions** are those of `[PRG-28]`, with the same rules after a statement that failed. One transaction that can change something runs at a time. Those of a program take turns in the order in which they came, and for other programs that have the file open it waits. One that is `ReadOnly` waits for nobody. While a transaction is `Migrating`, references between tables are not checked and nothing is deleted through them, so that a table can be made anew under its old name; at its end, a reference that leads nowhere fails with `Violated`.
   - **Connections:** One connection writes and at most `readers` (4) read at the same time, each on a thread for work that blocks, so other tasks run. A query outside of a transaction goes to one that reads. A statement waits for a connection, and for other programs, for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, stops soon after, and its changes are taken back.
@@ -1901,7 +1917,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, `Random` when they need chance, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
   ```ml
   import std/async with Async
-  import std/clock with Clock, Duration
+  import std/time with Clock, Duration
   import std/resilience
 
   fn load() -> Array[Order] does Http, Async, Clock, Random, Log, Fail[HttpError] {
@@ -1928,7 +1944,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, and `limit` 30 s. The wait after try `n` is `min(largest, first * grow^(n-1))`, and `chance` of it comes from `Random`: it is between `(1 - chance) * wait` and `wait`, so that many programs that lost the same service do not come back at the same moment. A test handles `Random`. `After(d)` waits at least `d`, and as much longer as chance says. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported. `for_http` gives `Again` for a request without an answer (`Refused`, `TimedOut`, `Closed`, `NoAnswer`) and for the status 429, 502, 503, and 504, which is a failure once `decode` read the answer, with `After` if the answer has a `retry-after`, and `Stop` for everything else. The server can have done what a request without an answer asked for, so one that must not be done twice needs something by which the server knows it again.
   - **A breaker:** `breaker` keeps state for `key` in `Shared`. `breaker_policy()` gives `failures` 5 and `open_for` 30 s. A failure that `counts` accepts counts; when `failures` in a row do, the breaker opens until `open_for` has passed. Calls under an open breaker wait with `Async.sleep` for that time instead of running `body`. After that time exactly one call tries `body`; the others wait until it has answered, then ask again: they run if it succeeded, and an open breaker makes them wait again if it failed. A call that returns a value closes the breaker. A failure that `counts` refuses, another failure, and a call that is cancelled leave the state as it was, and the next call can try. `Opened`, `Closed`, and `Waited` are reported.
   - **At most and rate:** `at_most` lets at most `limit` calls under `key` run at once, and `rate` lets at most `policy.limit` calls under `key` start in any `policy.span`. A call that cannot run at once either waits when `when_full` is `Wait`, or returns `Err(Busy { wait })` at once when it is `Refuse`; `rate` knows the wait, `at_most` gives `None`. `at_most` serves waiting calls in the order in which they came, wakes them as soon as a place is free instead of asking again after a fixed wait, and lets a cancelled waiter leave the queue. `rate` waits with `Async.sleep` until the next place is free. A successful call returns `Ok` with the value of `body`. A limit of 0 or a span of 0 is a panic. `Waited` and `Refused` are reported. `at_most` and `rate` need `with resilience.shared` around the code that uses them; `retry` does not.
-  - **Time limit:** a limit on one call is `async.timeout` (`[EFF-46]`). All of these work under `async.simulate`: time is taken from `Clock`, which a test handles with a fake clock, and nothing waits for real time. They measure with `elapsed_nanos`, because `now` can be set back. Only the date in a `retry-after` is compared with `now`.
+  - **Time limit:** a limit on one call is `async.timeout` (`[EFF-46]`). All of these work under `async.simulate`: time is taken from `Clock`, which a test handles with a fake clock, and nothing waits for real time. They measure with `Clock.elapsed`, because `now` can be set back. Only the date in a `retry-after` is compared with `now`.
 - **[PRG-65]** **Values in memory:** `std/cache` keeps values of a type by key, each with an end, up to `most` values, and shares one computation between callers that ask for the same key at the same time.
   ```ml
   with cache.in_memory(100, Duration.seconds(60))
@@ -2100,7 +2116,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   - **Messages in the program:** Each implements the trait `Message` of `std/proto`. `Order.empty()` is a message without anything in it, and `with` fills it, so that code still compiles when the message gets a field. `proto.encode(message)` gives its bytes, and `proto.decode(bytes)` the message, or fails with `ProtoError`. Fields that the program does not know are kept in the field `unknown` and written again.
   - **Limits:** A message can have at most a million fields, and messages can be at most 100 deep inside of each other. Bytes that go beyond, or that are no message, are a failure and never a panic.
-  - **Known messages:** `std/proto/known` has the messages of `google/protobuf` that files import: `Timestamp`, `Duration`, `Any`, `Struct`, `Value`, `ListValue`, `FieldMask`, `Empty`, and those around plain values, such as `StringValue`. `known.timestamp(time)` and `time(timestamp)` go between a `Timestamp` and a `Time`, `known.duration` and `span` between a `Duration` and that of `std/clock`, and `known.any(message)` and `unpacked(any)` put a message into an `Any` and take it out.
+  - **Known messages:** `std/proto/known` has the messages of `google/protobuf` that files import: `Timestamp`, `Duration`, `Any`, `Struct`, `Value`, `ListValue`, `FieldMask`, `Empty`, and those around plain values, such as `StringValue`. `known.timestamp(time)` and `time(timestamp)` go between a `Timestamp` and a `Time`, `known.duration` and `span` between a `Duration` and that of `std/time`, where `span` gives `None` for a length below zero, and `known.any(message)` and `unpacked(any)` put a message into an `Any` and take it out.
   - **JSON:** `to_json(message)`, `to_text(message)`, `from_json(json)`, and `from_text(text)` of `std/proto/json` are the JSON form of `proto3`, with those of the known messages. It is another form than that of `[TYP-26]`, because programs in other languages read it. A field that a message does not have is a failure with its place. The bytes of an `Any` whose type the files of the message do not have stay in base64.
   - `std/proto` works on both targets.
 - **[PRG-75]** **gRPC:** `asterion proto` (`[PRG-74]`) makes an effect from each `service` of a `.proto` file. The caller performs it, a server handles it, and `std/grpc` carries each operation from one to the other, so that programs in all languages can be on the other side:

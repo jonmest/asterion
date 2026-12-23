@@ -157,10 +157,10 @@
 
 ## 6. Waiting
 - **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
-- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`. It is never negative: a negative number is a panic, and so are milliseconds that do not fit an `i64`, while `Duration.checked_seconds(n)` gives `None` for both (`[PRG-14]`). Durations are compared, and calculated with `+`, `-`, and `times`.
+- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/time`, such as `duration"250ms"` or `Duration.seconds(n)` (`[PRG-136]`).
   ```ml
   import std/async with Async
-  import std/clock with Duration
+  import std/time with Duration
 
   fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {
     match action() {
@@ -242,7 +242,7 @@
   fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
   fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
   ```
-  - `async.simulate_at` also gives `body` the time of day: `Clock.now()` is `start` when it begins, and the time that everything has slept later. `Clock.elapsed_nanos()` counts the same time from 0. So a test of code that waits and looks at the clock sees one time.
+  - `async.simulate_at` also gives `body` the time of day: `Clock.now()` is `start` when it begins, and the time that everything has slept later. `Clock.elapsed()` counts the same time from 0, and `Clock.zone()` is UTC. So a test of code that waits and looks at the clock sees one time.
 - **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
   ```ml
   fn lock() -> Lock does Async
