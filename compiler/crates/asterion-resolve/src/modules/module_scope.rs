@@ -315,13 +315,17 @@ impl<'program> Builder<'program> {
                 .into_iter()
                 .fold(report, |report, moved| moved.on(report));
         }
+        let paths = elsewhere::importable_paths(self.program, self.file);
+        let inside = format!("{path}/");
+        if let Some(first) = paths.iter().find(|other| other.starts_with(&inside)) {
+            return report.note(format!(
+                "`{path}` is a folder with modules, such as `{first}`"
+            ));
+        }
         if let Some(advice) = imports::right_module(self.program, self.file, import, place) {
             return advice.on(report);
         }
-        let report = {
-            let paths = elsewhere::importable_paths(self.program, self.file);
-            suggest::did_you_mean(report, path, paths.into_iter())
-        };
+        let report = suggest::did_you_mean(report, path, paths.into_iter());
         if modules.starts_an_import(self.file, first) {
             return report;
         }
@@ -405,7 +409,8 @@ impl<'program> Builder<'program> {
         if let Some(called) = other_names::called_in(file, &text, program, self.file) {
             return called.on(report);
         }
-        let advice = missing.function_of_a_trait(file);
+        let advice = missing.function_of_a_part(file);
+        let advice = advice.or_else(|| missing.function_of_a_trait(file));
         if let Some(advice) = advice.or_else(|| missing.advice()) {
             return advice.on(report);
         }

@@ -5,8 +5,8 @@ use asterion_resolve::{Modules, SignatureKind, Visibility};
 use asterion_span::ItemId;
 use asterion_spec::SpecRule;
 
-use crate::files::Origin;
 use crate::project::{Project, Resolved};
+use crate::warnings::unreached;
 
 /// Warns about the declarations with `pub` in the parts of an index that others cannot import, and that
 /// are no functions of a type or an effect which the index passes on.
@@ -27,7 +27,7 @@ pub(crate) fn warnings(
         let is_open = item.visibility == Visibility::Public && item.has_own_name();
         if !is_open
             || item.written_for.is_some()
-            || project.file(id.file).origin == Origin::Example
+            || !unreached::is_looked_at(project, project.file(id.file))
             || is_found(project, modules, declaration)
         {
             continue;

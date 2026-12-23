@@ -59,6 +59,7 @@
   Another package writes `import calendar with Day`, and then `Day.parse(text)` and `day.next()`. So two types of one index can both have a function `parse`, and nobody has to know which file has it.
   - For `import calendar/day with Day`, the message SHALL show `import calendar with Day`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
   - If code calls such a function as one of the index, as in `calendar.next(day)`, the message SHALL say that it is called on a value or on the type.
+  - A declaration of a part that is `pub`, but that no other package can reach, because it is no function of a type or effect of this part that the index passes on, SHALL have a warning.
   - A module in the folder of an index that is no part of it, as `net/route` next to `net/lib`, is imported by its own path.
   - The documentation (`[CMD-06]`) shows these functions on the page of the index, with their type.
 
@@ -99,7 +100,7 @@
 
   The prelude declares little itself: it is an index (`[MOD-33]`) that nobody imports, and passes on names of modules of the library. An import of one of its parts is an error that says that no import is needed.
 - **[MOD-41]** **Modules of types:** The functions of a type of the standard library are in the module that declares it, or in a module of their own, whose name is that of the type in small letters, with `_` between words, such as `std/time_of_day` for `TimeOfDay`. It is in the folder of the module that declares the type, in the folder that this module itself is, in `std/core`, or directly in `std`; the first one of these that has a function for the type decides. So `items.map(f)` works without an import (`[EXP-39]`). Types that are built into the language have such a module as well, such as `std/i32`, `std/string`, and `std/array`.
-- **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
+- **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import, without the names that this module does not have, and say which these are. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
   ```text
   error[MOD-08]: there is no module `std/clock`
     `Clock` and `Duration` are in `std/time` now: write `import std/time with Clock, Duration`

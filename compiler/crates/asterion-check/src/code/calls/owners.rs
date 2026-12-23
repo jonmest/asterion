@@ -133,10 +133,14 @@ impl Checker<'_, '_> {
                 self.item_text(other)
             ));
         }
-        self.report(report.note(match result {
-            Some(result) => format!("for `{result}`, write `{result}.{name}(...)`"),
-            None => format!("write `{}(...)`", self.item_text(function)),
-        }))
+        let modules = self.context.program().modules;
+        let is_ours = modules.package_of(function.file) == modules.package_of(self.item.file);
+        self.report(match result {
+            Some(result) => report.note(format!("for `{result}`, write `{result}.{name}(...)`")),
+            // [MOD-40]
+            None if !is_ours && modules.index_of(function.file).is_some() => report,
+            None => report.note(format!("write `{}(...)`", self.item_text(function))),
+        })
     }
 
     /// A function of the same module about the type `ty` whose name says that it does the same,

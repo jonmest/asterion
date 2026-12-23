@@ -208,17 +208,12 @@ impl Project<'_> {
 
     /// The steps after checking each declaration.
     fn finish(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
-        let Whole { known, .. } = *whole;
-        checking::check_together(known, whole.declarations, whole.checked, found);
+        let (known, own, checked) = (whole.known, whole.own, whole.checked);
+        checking::check_together(known, whole.declarations, checked, found);
         if !checking::has_errors(found) {
-            found.push(outside::warnings(
-                self,
-                known.program,
-                whole.own,
-                whole.checked,
-            ));
-            found.push(unreached::warnings(self, whole.own, whole.checked));
-            found.push(parts::warnings(self, whole.modules, whole.own));
+            found.push(outside::warnings(self, known.program, own, checked));
+            found.push(unreached::warnings(self, own, checked));
+            found.push(parts::warnings(self, whole.modules, own));
         }
         let context = known.context(whole.declarations.last()?);
         let main = start::check(&context, whole.checked, found);

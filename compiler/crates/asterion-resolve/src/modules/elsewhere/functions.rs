@@ -15,6 +15,13 @@ fn makes_a_value(name: &str) -> bool {
     ["new", "parse", "from"].contains(&name) || name.starts_with("from_")
 }
 
+/// The trait of a function.
+struct OfTrait {
+    of: String,
+    /// Whether the function is called on a value.
+    takes_self: bool,
+}
+
 impl Missing<'_> {
     /// Says how to perform the operation with this name of an effect of the module `file`, which was
     /// called like a function of the module.
@@ -53,29 +60,44 @@ impl Missing<'_> {
     pub(crate) fn function_of_a_trait(&self, file: FileId) -> Option<Advice> {
         let modules = self.program.modules;
         let mut types = library::FUNCTIONS_OF.iter();
-        types.find(|known| modules.find_in_library(known.module) == Some(file))?;
+        let known = types.find(|known| modules.find_in_library(known.module) == Some(file))?;
+        let is_hidden = known.module.rsplit('/').next() == Some(known.name);
+        if is_hidden && self.imported.is_none() {
+            // `i32.max(a, b)` is right without the import.
+            let OfTrait { of, .. } = self.trait_with_it()?;
+            let (name, ty) = (self.program.text(self.name), known.name);
+            return Some(Advice::Note(format!(
+                "`{name}` is a function of the trait `{of}`, and `import {}` makes `{ty}` the module: \
+                 leave the import out, and `{ty}.{name}(...)` is right",
+                known.module
+            )));
+        }
         self.as_a_function_of_a_trait().map(Advice::Note)
     }
 
     fn as_a_function_of_a_trait(&self) -> Option<String> {
-        let (of, name) = (self.trait_with_it()?, self.program.text(self.name));
+        let OfTrait { of, takes_self } = self.trait_with_it()?;
+        let name = self.program.text(self.name);
+        // [TYP-37]
+        let before = if takes_self { "value" } else { "Type" };
         Some(format!(
-            "`{name}` is a function of the trait `{of}`: write `value.{name}(...)`"
+            "`{name}` is a function of the trait `{of}`: write `{before}.{name}(...)`"
         ))
     }
 
     /// The trait that every module knows and that has a function with this name.
-    fn trait_with_it(&self) -> Option<String> {
+    fn trait_with_it(&self) -> Option<OfTrait> {
         let program = self.program;
         let name = program.text(self.name);
         let given = program.all_given(program.modules.prelude()?).into_iter();
         let mut traits = given.filter(|given| given.item.kind == ItemKind::Trait);
-        let found = traits.find(|given| {
-            let function = format!("{}.{name}", program.text(given.item.id.name));
+        traits.find_map(|given| {
+            let of = program.text(given.item.id.name);
             let tree = (program.trees)(given.item.id.file);
-            tree.named(program.symbols.intern(&function)).is_some()
-        })?;
-        Some(program.text(found.item.id.name))
+            let function = tree.named(program.symbols.intern(&format!("{of}.{name}")))?;
+            let takes_self = function.kind == ItemKind::TraitFunction { takes_self: true };
+            Some(OfTrait { of, takes_self })
+        })
     }
 
     /// What to write for a function in the module of a type that every module knows, such as `sum`
@@ -110,7 +132,7 @@ impl Missing<'_> {
                 suggest::either(&calls)
             ));
         }
-        let of = self.trait_with_it();
+        let of = self.trait_with_it().filter(|found| found.takes_self);
         if let ([ty], false, None) = (&types[..], is_of_numbers, &of) {
             return Some(format!(
                 "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` with \
@@ -121,7 +143,9 @@ impl Missing<'_> {
             (true, _) => "a number".to_owned(),
             (false, true) => format!("a value of {}, or on a number", suggest::either(&types)),
             (false, false) => {
-                let or = of.map_or(String::new(), |of| format!(", or of a type with `{of}`"));
+                let or = of.map_or(String::new(), |found| {
+                    format!(", or of a type with `{}`", found.of)
+                });
                 format!("a value of {}{or}", suggest::either(&types))
             }
         };

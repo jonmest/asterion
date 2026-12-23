@@ -216,7 +216,8 @@ impl Modules {
     }
 
     /// The index that the module in `file` is a part of, if it is one (MOD-40).
-    pub(crate) fn index_of(&self, file: FileId) -> Option<FileId> {
+    #[must_use]
+    pub fn index_of(&self, file: FileId) -> Option<FileId> {
         self.passed_on.parts.get(&file).copied()
     }
 
@@ -326,6 +327,9 @@ impl<'program> Program<'program> {
     /// The same for a module of the library that the program does not reach, found by the text of
     /// the others.
     fn index_of_left_out(&self, file: FileId) -> Option<FileId> {
+        if (self.mentions)(file, "\npub import ") {
+            return None;
+        }
         let import = format!("\npub import {} ", self.modules.path_of_left_out(file)?);
         let mut others = self.modules.left_out();
         others.find(|other| (self.mentions)(*other, &import))

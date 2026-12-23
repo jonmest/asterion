@@ -189,28 +189,33 @@ fn part_of_index(
     };
     let is_there = |name: &ImportedName| program.given(index, name.name).is_some();
     let (names, others): (Vec<_>, Vec<_>) = import.names.iter().copied().partition(is_there);
-    let line = Import {
-        names,
-        ..import.clone()
-    };
-    let line = line.written(&index_path, program.symbols);
     let mut report = report(format!(
         "`{path}` is a part of `{index_path}`, and only its own package can import it"
     ));
-    report = report.hint(Hint {
-        message: format!("write `{line}`"),
-        edits: vec![Edit::Replace {
-            location: place,
-            replacement: line,
-        }],
-    });
-    let is_function = |name: &ImportedName| {
+    // Functions of types alone need no import.
+    if !names.is_empty() || others.is_empty() {
+        let line = Import {
+            names,
+            ..import.clone()
+        };
+        let line = line.written(&index_path, program.symbols);
+        report = report.hint(Hint {
+            message: format!("write `{line}`"),
+            edits: vec![Edit::Replace {
+                location: place,
+                replacement: line,
+            }],
+        });
+    }
+    for name in others {
         let item = (program.trees)(file).named(name.name);
-        item.is_some_and(|item| matches!(item.kind, ItemKind::Function))
-    };
-    for name in others.into_iter().filter(is_function) {
+        let is_function = item.is_some_and(|item| item.kind == ItemKind::Function);
         let name = program.text(name.name);
-        report = report.note(by_the_dot(&name));
+        report = report.note(if is_function {
+            by_the_dot(&name)
+        } else {
+            format!("`{index_path}` has no `{name}` for other packages")
+        });
     }
     report
 }

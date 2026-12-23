@@ -55,18 +55,22 @@ pub(crate) fn warnings(
     diagnostics
 }
 
+/// Whether warnings about the declarations of a file are for whoever compiles it. A function in an
+/// example can be there only to be compiled (CMD-05).
+pub(crate) fn is_looked_at(project: &Project<'_>, file: &File) -> bool {
+    let looked_at = match project.looked_at {
+        LookedAt::Program => PackageId::PROGRAM,
+        LookedAt::Library(_) => PackageId::LIBRARY,
+    };
+    file.package == looked_at && file.origin != Origin::Example
+}
+
 /// Whether a declaration is a function that only code of its module can use, so that a warning
 /// about it is possible.
 fn is_for_its_module(project: &Project<'_>, found: &Item) -> bool {
     let file = project.file(found.id.file);
     let name = project.text(found.id.name);
-    // A function in an example can be there only to be compiled (CMD-05).
-    let looked_at = match project.looked_at {
-        LookedAt::Program => PackageId::PROGRAM,
-        LookedAt::Library(_) => PackageId::LIBRARY,
-    };
-    file.package == looked_at
-        && file.origin != Origin::Example
+    is_looked_at(project, file)
         && found.kind == ItemKind::Function
         && found.visibility == Visibility::Private
         && found.written_for.is_none()

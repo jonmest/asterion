@@ -135,6 +135,64 @@ fn a_function_of_a_type_is_not_one_of_the_index() {
     );
 }
 
+// [MOD-40]
+#[test]
+fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
+    let by_the_dot = "`next` needs no import: it is called on a value, as in `value.next(...)`, \
+                      or on its type, as in `Type.next(...)`";
+    let part = "is a part of `std/sky/calendar`, and only its own package can import it";
+    assert_eq!(
+        said("import std/sky/calendar/day with next\n"),
+        [format!("`std/sky/calendar/day` {part}\n  {by_the_dot}")]
+    );
+    assert_eq!(
+        said("import std/sky/calendar/week with FirstDay, Moon\n"),
+        [format!(
+            "`std/sky/calendar/week` {part}\n  `std/sky/calendar` has no `Moon` for other \
+             packages\n  write `import std/sky/calendar with FirstDay`"
+        )]
+    );
+    // `Iter` has a function `next` as well, which is not meant.
+    assert_eq!(
+        said("import std/sky/calendar with next\n"),
+        [format!(
+            "`std/sky/calendar` does not declare `next`\n  {by_the_dot}"
+        )]
+    );
+}
+
+// [TYP-37], [TYP-70]
+#[test]
+fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
+    assert_eq!(
+        said("import std/i32 with one, pow\n"),
+        [
+            "`std/i32` does not declare `one`\n  `one` is a function of the trait `Integer`: write `Type.one(...)`",
+            "`std/i32` does not declare `pow`\n  `pow` is a function of the trait `Integer`: write `value.pow(...)`",
+        ]
+    );
+    // The import hides the type, whose name stands before the dot.
+    assert_eq!(
+        said("import std/i32\n\nfn f() -> i32 { i32.largest() }\n"),
+        [
+            "`i32` does not declare `largest`\n  `largest` is a function of the trait `Integer`, and `import std/i32` makes `i32` the module: leave the import out, and `i32.largest(...)` is right"
+        ]
+    );
+}
+
+// [MOD-42]
+#[test]
+fn a_module_in_another_folder_is_named_without_what_it_does_not_have() {
+    let found = said("import std/calendar with Day, Moon\nimport std/sky\n");
+    assert_eq!(
+        found,
+        [
+            "there is no module `std/calendar`\n  the module is `std/sky/calendar`, which has no `Moon`: write `import std/sky/calendar with Day`",
+            "there is no module `std/sky`\n  `std/sky` is a folder with modules, such as `std/sky/calendar`",
+        ]
+    );
+}
+
 // [MOD-42]
 #[test]
 fn a_wrong_folder_is_answered_with_the_right_one() {
