@@ -1,0 +1,48 @@
+/// The failure of a `FromColumn`, for `std/database/driver`.
+
+import std/database/cell with ColumnCell, is_loose, wrong
+import std/database/error with DatabaseError
+
+/// Fails because the value of a cell is not `what`, which is a type or words such as `an array`, for a
+/// `FromColumn` by hand.
+///
+/// ```ml
+/// import std/database with ColumnCell, DatabaseError, FromColumn
+/// import std/database/driver
+///
+/// type Point = { x: f64, y: f64 }
+///
+/// /// From a `point` of Postgres, which comes as text such as `(1.5,2)`.
+/// impl FromColumn for Point {
+///   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+///     let Text(text) = cell.value() else { driver.expected("Point", cell) }
+///     let parts = text.replace("(", "").replace(")", "").split(",")
+///     match parts.map(fn(part) f64.parse(part).ok()) {
+///       [Some(x), Some(y)] => Point { x, y }
+///       _ => driver.expected("Point", cell)
+///     }
+///   }
+/// }
+/// ```
+pub(pkg) fn expected(
+  what: local String,
+  found: local ColumnCell,
+) -> Never does Fail[DatabaseError] {
+  let shown = if what.contains(" ") { what } else { "`${what}`" }
+  let kind = found.kind()
+
+  wrong(found, match found.value() {
+    Null => "it is null, and ${shown} cannot be; an `Option` can"
+    Text(text) if !found.is_loose() && !is_text(kind) =>
+      "${shown} cannot be `${text}`; a condition in the query can leave such rows out"
+    Unread => "the type of the column was changed a moment ago; ask again"
+    Bool(_) | Integer(_) | Float(_) | Bytes(_) | List(_) | JsonText(_) | Decimal(_) | Text(_) =>
+      "${shown} cannot be read from `${kind}`"
+    _ => "${shown} cannot be read from `${kind}`, but a cast in the query can make it another type, as in `::text`"
+  })
+}
+
+/// Whether a type of Postgres holds any text, so that a value has no other form.
+fn is_text(kind: local String) -> Bool {
+  !["timestamptz", "timestamp", "date", "time", "interval"].contains(kind)
+}

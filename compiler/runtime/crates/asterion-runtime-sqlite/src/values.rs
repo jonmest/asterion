@@ -33,17 +33,16 @@ impl Display for Unfit {
     }
 }
 
-/// A value for the place `position` of a statement, counted from 0.
-pub(crate) fn parameter(position: usize, value: &Value) -> Result<Stored, Problem> {
-    stored(value)
-        .map_err(|problem| Problem::BadValue(format!("the value ${} {problem}", position + 1)))
+/// A value for a place of a statement, which `what` names if the value cannot stand there.
+pub(crate) fn parameter(what: impl FnOnce() -> String, value: &Value) -> Result<Stored, Problem> {
+    stored(value).map_err(|problem| Problem::BadValue(format!("{} {problem}", what())))
 }
 
 fn stored(value: &Value) -> Result<Stored, Unfit> {
     Ok(match value {
         Value::Null => Stored::Null,
         Value::Flag(value) => Stored::Integer(i64::from(*value)),
-        Value::Whole(number) => Stored::Integer(*number),
+        Value::Whole(number) | Value::Length(number) => Stored::Integer(*number),
         Value::Float(number) if number.is_nan() => return Err(Unfit::NoNumber),
         Value::Float(number) => Stored::Real(*number),
         Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
@@ -87,7 +86,7 @@ fn array(items: &[Value]) -> Result<String, Unfit> {
         written.push(match item {
             Value::Null => "null".to_owned(),
             Value::Flag(value) => value.to_string(),
-            Value::Whole(number) => number.to_string(),
+            Value::Whole(number) | Value::Length(number) => number.to_string(),
             Value::Float(number) if !number.is_finite() => {
                 return Err(Unfit::Endless);
             }
@@ -154,7 +153,8 @@ pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
             | Value::Shown { .. }
             | Value::Id(_)
             | Value::Document(_)
-            | Value::Items(_) => continue,
+            | Value::Items(_)
+            | Value::Length(_) => continue,
         };
         match found {
             Some(other) if other != kind => return "ANY",
@@ -172,7 +172,7 @@ mod tests {
     use super::{kind, parameter};
 
     fn text(value: &Value) -> Option<String> {
-        match parameter(0, value).ok()? {
+        match parameter(String::new, value).ok()? {
             Stored::Text(text) => Some(text),
             Stored::Null | Stored::Integer(_) | Stored::Real(_) | Stored::Blob(_) => None,
         }
@@ -203,7 +203,7 @@ mod tests {
         let written = text(&Value::Items(items));
         assert_eq!(written.as_deref(), Some(r#"[null,7,5e-1,"a\"\\\u000a"]"#));
         assert_eq!(text(&Value::Items(vec![Value::Bytes(vec![1])])), None);
-        assert!(parameter(0, &Value::Float(f64::NAN)).is_err());
+        assert!(parameter(String::new, &Value::Float(f64::NAN)).is_err());
     }
 
     // [PRG-70]

@@ -1,0 +1,48 @@
+/// What a program has begun and not ended: its transactions and the streams that it reads.
+///
+/// The handlers of `std/database/observed` keep it behind an effect of its own. If their clauses used a
+/// variable that changes, or a closure, which could share one, they would take turns (`[EFF-33]`), and
+/// all tasks of a program would wait for the statement of one. What the clauses call are functions.
+
+import std/map with Map
+
+pub(pkg) type Key =
+  | OfTransaction(i64)
+  | OfStream(i64)
+  deriving (Eq, Ord)
+
+/// What is known of each, as a `T`.
+pub(pkg) effect Begun[T] {
+  fn keep(key: Key, value: T) -> Unit
+  fn change(key: Key, change: fn(T) -> T) -> Unit
+  fn look(key: Key) -> Option[T]
+
+  /// Forgets it, and gives what was known.
+  fn end(key: Key) -> Option[T]
+}
+
+/// Runs `body`, which has begun nothing yet.
+pub(pkg) fn remembered[T, R, E](body: fn() -> R does (Begun[T], E)) -> R does E {
+  let mut all: Map[Key, T] = Map.new()
+  handle body() {
+    Begun[T].keep(key, value) => {
+      all = all.insert(key, value)
+      resume(())
+    }
+
+    Begun[T].change(key, change) => {
+      if let Some(value) = all.get(key) {
+        all = all.insert(key, change(value))
+      }
+      resume(())
+    }
+
+    Begun[T].look(key) => resume(all.get(key))
+
+    Begun[T].end(key) => {
+      let value = all.get(key)
+      all = all.remove(key)
+      resume(value)
+    }
+  }
+}

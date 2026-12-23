@@ -1,0 +1,47 @@
+/// Databases that speak SQL: queries whose values never become a part of the SQL, rows as records,
+/// transactions, and migrations. `std/database/postgres` and `std/database/sqlite` connect to one.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, Migration, sql
+/// import std/database/sqlite
+///
+/// type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)
+///
+/// fn keep(text: String) -> Note does Database, Fail[DatabaseError] {
+///   Database.query_one(sql"insert into notes (text) values (${text}) returning id, text")?
+/// }
+///
+/// test "a note gets a number" {
+///   with sqlite.in_memory
+///   let sql = "create table notes (id integer primary key, text text not null)"
+///   Database.migrate([Migration { name: "1-notes", sql }])?
+///   assert(keep("'; drop table notes; --")? == Note { id: 1, text: "'; drop table notes; --" })
+///   assert(Database.query_one(sql"select count(*) from notes") == Ok(1))
+/// }
+/// ```
+///
+/// | To | Write |
+/// |---|---|
+/// | Read rows, one row, or perhaps one | `Database.query`, `Database.query_one`, `Database.query_optional` |
+/// | Read more rows than fit into memory | `Database.query_stream` |
+/// | Change something, and hear how much | `Database.execute`, `Database.execute_count` |
+/// | Add many rows | `Database.insert_all`, or `Query.rows` with `on conflict` |
+/// | Put a query together | `Query.join`, `Query.list`, `Query.identifier` |
+/// | Keep several changes or none | `database.transaction` |
+/// | See what is slow, and why | `observed.logged` of `std/database/observed` |
+
+pub import std/database/ask with Database, Isolation
+
+pub import std/database/cell with ColumnCell
+
+pub import std/database/column with FromColumn
+
+pub import std/database/error with Constraint, DatabaseError
+
+pub import std/database/migration with Migration
+
+pub import std/database/query with Query, SqlPart, ToRow, ToSql, embed, sql
+
+pub import std/database/row with FromRow, Row
+
+pub import std/database/transaction with transaction

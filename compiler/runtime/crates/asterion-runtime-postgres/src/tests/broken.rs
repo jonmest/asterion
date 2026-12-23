@@ -233,7 +233,7 @@ fn a_connection_that_is_lost_before_the_commit_kept_nothing() {
         let server = leaves_after(count);
         let pool = server.pool(1, 1000, 1000).unwrap();
         reactor::tokio().block_on(async {
-            let transaction = pool.begin(Isolation::AsSet).await?;
+            let transaction = pool.begin(Isolation::Standard).await?;
             transaction.commit().await
         })
     };

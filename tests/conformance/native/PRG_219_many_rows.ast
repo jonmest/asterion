@@ -1,0 +1,88 @@
+import std/database with Database, DatabaseError, sql
+import std/database/driver
+import std/database/sqlite
+
+type Line = { item: String, quantity as "count": i64 } deriving (Eq, Debug, FromRow, ToRow)
+
+fn table() -> Unit does Database, Fail[DatabaseError] {
+  Database.execute(sql"create table lines (id integer primary key, item text not null unique, count integer not null check (count > 0), added text not null default 'today')")?
+}
+
+fn lines(count: i64) -> Array[Line] {
+  (1..=count).map(fn(number) Line { item: "item ${number}", quantity: number })
+}
+
+test "any number of rows is added, and the table fills in the other columns" {
+  with sqlite.in_memory
+  table()?
+  Database.insert_all("lines", lines(50000))?
+  let (count, sum): (i64, i64) = Database.query_one(sql"select count(*), sum(count) from lines")?
+  assert(count == 50000 && sum == 1250025000)
+  let last: (i64, String) =
+    Database.query_one(sql"select id, added from lines where item = 'item 7'")?
+  assert(last == (7, "today"))
+}
+
+test "a rule that one row breaks is told with its number, and no row stays" {
+  with sqlite.in_memory
+  table()?
+
+  let bad = lines(1000).set(499, Line { item: "nothing", quantity: 0 })
+  match Database.insert_all("lines", bad) {
+    Err(Violated { constraint: Check, message, .. }) =>
+      assert(message.ends_with(", in row 500 of 1000"))
+    other => panic(other.debug())
+  }
+
+  let twice = lines(3).push(Line { item: "item 1", quantity: 1 })
+  match Database.insert_all("lines", twice) {
+    Err(Violated { constraint: Unique, name, message, .. }) =>
+      assert(name == "lines_item_key" && message.ends_with(", in row 4 of 4"))
+    other => panic(other.debug())
+  }
+
+  assert(Database.query_one(sql"select count(*) from lines") == Ok(0_i64))
+}
+
+type Number = { count: f64 } deriving (ToRow)
+
+test "a value that the database cannot keep names its column and its row" {
+  with sqlite.in_memory
+  Database.execute(sql"create table numbers (count real)")?
+  let added = Database.insert_all("numbers", [Number { count: 1.0 }, Number { count: 0.0 / 0.0 }])
+  assert(added == Err(BadValue("the value for `count` in row 2 is not a number")))
+}
+
+test "no rows do nothing, also for a table that is not there" {
+  with sqlite.in_memory
+  let none: Array[Line] = []
+  assert(Database.insert_all("nowhere", none) == Ok(()))
+  assert(Database.insert_all("nowhere", lines(1)).is_err())
+  Database.execute(sql"create table \"odd \"\"name\"\"\" (item text, count integer)")?
+  Database.insert_all("main.odd \"name\"", lines(2))?
+  assert(Database.query_one(sql"select count(*) from \"odd \"\"name\"\"\"") == Ok(2_i64))
+}
+
+test "rows of a transaction go with it" {
+  with sqlite.in_memory
+  table()?
+  let failed: Result[Unit, DatabaseError] = database.transaction {
+    Database.insert_all("lines", lines(10))?
+    Fail.raise(DatabaseError.NoRow)
+  }
+  assert(failed == Err(NoRow))
+  assert(Database.query_one(sql"select count(*) from lines") == Ok(0_i64))
+}
+
+test "a function that answers gets them as an insert" {
+  let added = driver.answered(
+    fn(query) {
+      let text = "insert into \"shop\".\"lines\" (\"item\", \"count\") values ($1, $2), ($3, $4)"
+      assert(query.text() == text && query.values().len() == 4)
+      driver.changed(2)
+    },
+  ) {
+    Database.insert_all("shop.lines", lines(2))
+  }
+  assert(added == Ok(()))
+}

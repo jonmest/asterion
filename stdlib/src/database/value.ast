@@ -1,0 +1,74 @@
+/// The values of a database, for `std/database/driver`.
+
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+import std/uuid with Uuid
+
+/// A value as it goes to a database and comes back. What stands here first is its type in Postgres,
+/// and then the one in SQLite, which has only five.
+///
+/// ```ml
+/// import std/database/driver with ColumnValue
+///
+/// /// What a value in a list of values looks like.
+/// fn shown(value: ColumnValue) -> String {
+///   match value {
+///     Null => "nothing"
+///     Text(text) => text
+///     Integer(number) => "${number}"
+///     other => other.debug()
+///   }
+/// }
+///
+/// assert(shown(Text("tea")) == "tea" && shown(Bool(true)) == "Bool(true)")
+/// ```
+pub(pkg) type ColumnValue =
+  | Null
+
+  /// `bool`, or `integer` with 0 and 1.
+  | Bool(Bool)
+
+  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
+  | Integer(i64)
+
+  /// `float4` or `float8`, or `real`.
+  | Float(f64)
+
+  /// The digits of a `numeric`, or `text`.
+  | Decimal(String)
+
+  /// Text, the name in an enum, or the form in which Postgres writes a value of any other type, such
+  /// as `inet` or `infinity`.
+  | Text(String)
+
+  /// `bytea`, or `blob`.
+  | Bytes(Array[u8])
+
+  /// An array, or `text` with an array of JSON.
+  | List(Array[ColumnValue])
+
+  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
+  | Timestamp(Time)
+
+  /// `date`, or `text` such as `2026-12-24`.
+  | Date(Date)
+
+  /// `time`, or `text` such as `09:30:00.250`.
+  | TimeOfDay(TimeOfDay)
+
+  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
+  | LocalDateTime(LocalDateTime)
+
+  /// `uuid`, or `text`.
+  | Uuid(Uuid)
+
+  /// The text of a `json` or `jsonb`, or `text`.
+  | JsonText(String)
+
+  /// `interval`, or `integer` with its microseconds. Reading an `interval` gives `Text`, because one with
+  /// months has no fixed length.
+  | Duration(Duration)
+
+  /// A value whose form nobody knew, because somebody changed the type of the column a moment ago. The
+  /// next statement reads it.
+  | Unread
+  deriving (Eq, Debug)

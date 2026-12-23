@@ -5,8 +5,12 @@ mod grpc;
 mod kafka;
 
 pub(crate) use databases::{
-    ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,
-    ast_database_run, ast_postgres_open, ast_sqlite_memory, ast_sqlite_open, pools,
+    ast_database_apply, ast_database_begin, ast_database_close, ast_database_close_rows,
+    ast_database_commit, ast_database_copy_rows, ast_database_finish, ast_database_next_rows,
+    ast_database_open_rows, ast_database_run_query, ast_postgres_create_test_database,
+    ast_postgres_next_notification, ast_postgres_open, ast_postgres_open_test_database,
+    ast_postgres_remove_test_database, ast_postgres_start_listening, ast_postgres_stop_listening,
+    ast_sqlite_memory, ast_sqlite_open, pools,
 };
 pub(crate) use grpc::{
     ast_grpc_done, ast_grpc_end, ast_grpc_head, ast_grpc_left, ast_grpc_listen, ast_grpc_next,

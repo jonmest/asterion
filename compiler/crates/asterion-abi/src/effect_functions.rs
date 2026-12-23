@@ -154,22 +154,44 @@ macro_rules! with_effect_functions {
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
             // The clients of databases (PRG-28, PRG-70).
-            /// `Postgres.open(options)` (PRG-28).
-            fn ast_postgres_open(options) -> Pair = PostgresOpen;
-            /// `Sqlite.open(options)` (PRG-70).
-            fn ast_sqlite_open(options) -> Pair = SqliteOpen;
-            /// `run(pool, within, query)` of both databases.
-            fn ast_database_run(pool, within, query) -> Pair = DatabaseRun;
-            /// `begin(pool, within, isolation)` of both.
-            fn ast_database_begin(pool, within, isolation) -> Pair = DatabaseBegin;
-            /// `commit(transaction)` of both.
-            fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
-            /// `finish(transaction)` of both.
-            fn ast_database_finish(transaction) -> Pair = DatabaseFinish;
-            /// `close(pool)` of both.
-            fn ast_database_close(pool) -> Pair = DatabaseClose;
+            /// `Postgres.open(url, connections, wait, within)` (PRG-224).
+            fn ast_postgres_open(url, connections, wait, within) -> Pair = PostgresOpen;
+            /// `Postgres.create_test_database(migrations)`.
+            fn ast_postgres_create_test_database(migrations) -> Pair = PostgresCreateTestDatabase;
+            /// `Postgres.open_test_database(name)`.
+            fn ast_postgres_open_test_database(name) -> Pair = PostgresOpenTestDatabase;
+            /// `Postgres.remove_test_database(name)`.
+            fn ast_postgres_remove_test_database(name) -> Pair = PostgresRemoveTestDatabase;
+            /// `Postgres.start_listening(url, channel)`.
+            fn ast_postgres_start_listening(url, channel) -> Pair = PostgresStartListening;
+            /// `Postgres.next_notification(listening)`.
+            fn ast_postgres_next_notification(listening) -> Pair = PostgresNextNotification;
+            /// `Postgres.stop_listening(listening)`.
+            fn ast_postgres_stop_listening(listening) -> Pair = PostgresStopListening;
+            /// `Sqlite.open(path, readers, wait, within)` (PRG-70).
+            fn ast_sqlite_open(path, readers, wait, within) -> Pair = SqliteOpen;
             /// A new database of `SQLite` in memory, without an operation of the program.
             fn ast_sqlite_memory() -> Word = SqliteMemory;
+            /// `run_query(pool, within, query)` of both databases.
+            fn ast_database_run_query(pool, within, query) -> Pair = DatabaseRunQuery;
+            /// `open_rows(pool, within, query)` of both databases.
+            fn ast_database_open_rows(pool, within, query) -> Pair = DatabaseOpenRows;
+            /// `next_rows(rows)` of both databases.
+            fn ast_database_next_rows(rows) -> Pair = DatabaseNextRows;
+            /// `close_rows(rows)` of both databases.
+            fn ast_database_close_rows(rows) -> Pair = DatabaseCloseRows;
+            /// `copy_rows(pool, within, table, columns, rows)` of both databases.
+            fn ast_database_copy_rows(pool, within, table, columns, rows) -> Pair = DatabaseCopyRows;
+            /// `apply(pool, migrations, within)` of both databases.
+            fn ast_database_apply(pool, migrations, within) -> Pair = DatabaseApply;
+            /// `begin(pool, within, isolation, read_only)` of both databases.
+            fn ast_database_begin(pool, within, isolation, read_only) -> Pair = DatabaseBegin;
+            /// `commit(transaction)` of both databases.
+            fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
+            /// `finish(transaction)` of both databases.
+            fn ast_database_finish(transaction) -> Pair = DatabaseFinish;
+            /// `close(pool)` of both databases.
+            fn ast_database_close(pool) -> Pair = DatabaseClose;
             // Calls of gRPC (PRG-75).
             /// `Grpc.listen(address, settings)`.
             fn ast_grpc_listen(address, settings) -> Pair = GrpcListen;

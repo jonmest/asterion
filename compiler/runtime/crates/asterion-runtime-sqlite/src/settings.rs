@@ -1,13 +1,9 @@
-//! `Options` of `std/sqlite`: which file, and how much of it to use.
+//! Which file, and how much of it to use.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use asterion_runtime_objects::objects;
-use asterion_runtime_values::text;
-
-/// The longest time that `SQLite` can wait for another program: it counts milliseconds in an `i32`.
-const LONGEST: Duration = Duration::from_secs(1_000_000);
+use crate::problems::LONGEST;
 
 /// Which file, and how much of it to use.
 #[derive(Debug, Clone)]
@@ -23,16 +19,13 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    /// The settings of an `Options` of the program.
-    pub(crate) fn from_object(options: u64) -> Settings {
-        let micros = |field: u32| Duration::from_micros(objects::field(options, field));
+    /// The settings of `Sqlite.open`.
+    pub(crate) fn new(path: String, readers: u64, wait: Duration, limit: Duration) -> Settings {
         Settings {
-            path: Some(PathBuf::from(text::string(objects::field(options, 0)))),
-            readers: usize::try_from(objects::field(options, 1))
-                .unwrap_or(usize::MAX)
-                .clamp(1, 1000),
-            wait: micros(2).min(LONGEST),
-            limit: micros(3),
+            path: Some(PathBuf::from(path)),
+            readers: usize::try_from(readers).unwrap_or(usize::MAX).clamp(1, 100),
+            wait: wait.min(LONGEST),
+            limit,
         }
     }
 
@@ -41,7 +34,7 @@ impl Settings {
         Settings {
             path: None,
             readers: 0,
-            wait: Duration::from_secs(10),
+            wait: Duration::from_secs(5),
             limit: Duration::from_secs(30),
         }
     }

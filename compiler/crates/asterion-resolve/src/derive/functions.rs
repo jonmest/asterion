@@ -3,7 +3,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::paths::{
-    ARGS, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, ENCODING, PROPERTY,
+    ARGS, DATABASE, DATABASE_CELL, DATABASE_QUERY, DATABASE_ROW, DEBUG, DYNAMO, ENCODING, PROPERTY,
 };
 
 use super::signature::{self, Derivable};
@@ -42,15 +42,11 @@ impl Lowering<'_> {
                 effects = self.failing_as(ENCODING, "DecodeError", place);
                 (self.library_type(ENCODING, "Value", place), target)
             }
-            Derivable::FromRow => {
+            Derivable::FromRow | Derivable::FromColumn => {
                 effects = self.failing_as(DATABASE, "DatabaseError", place);
-                (self.library_type(DATABASE, "Row", place), target)
+                (self.of_database(of, place), target)
             }
-            Derivable::FromColumn => {
-                effects = self.failing_with(text, node);
-                (self.library_type(DATABASE_TYPES, "Cell", place), target)
-            }
-            Derivable::ToPart => (target, self.library_type(DATABASE, "Part", place)),
+            Derivable::ToRow | Derivable::ToSql => (target, self.of_database(of, place)),
             Derivable::Shaped => (target, self.library_type(ENCODING, "Shape", place)),
             Derivable::Arguments => (target, self.reader(place)),
             Derivable::Arbitrary => {
@@ -76,6 +72,20 @@ impl Lowering<'_> {
             effects,
             finds_effects: false,
         }
+    }
+
+    /// The type of `std/database` that a trait reads from or writes.
+    fn of_database(&mut self, of: Derivable, place: Place) -> TypeId {
+        let (module, name) = if of == Derivable::FromRow {
+            (DATABASE_ROW, "Row")
+        } else if of == Derivable::FromColumn {
+            (DATABASE_CELL, "ColumnCell")
+        } else if of == Derivable::ToRow {
+            (DATABASE_QUERY, "WrittenRow")
+        } else {
+            (DATABASE_QUERY, "SqlPart")
+        };
+        self.library_type(module, name, place)
     }
 
     /// The signature of `debug_parts` of `Debug`.

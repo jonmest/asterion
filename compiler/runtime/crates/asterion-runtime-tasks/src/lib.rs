@@ -37,7 +37,7 @@ pub use exports::{
     ast_async_close, ast_async_elapsed, ast_async_lock, ast_async_locked, ast_async_locked_now,
     ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
-    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait,
+    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_with_system,
 };
 pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;

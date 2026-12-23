@@ -75,7 +75,11 @@
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
     | `std/database` | `native` |
-    | `std/database/types` | `native` |
+    | `std/database/driver` | `native` |
+    | `std/database/observed` | `native` |
+    | `std/database/postgres` | `native` |
+    | `std/database/retry` | `native` |
+    | `std/database/sqlite` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |
@@ -84,7 +88,6 @@
     | `std/oauth/sign_in` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |
-    | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/redis` | `native` |
     | `std/redis/hashes` | `native` |
@@ -101,7 +104,6 @@
     | `std/redis/wire` | `native` |
     | `std/session` | `native` |
     | `std/settings` | `native` |
-    | `std/sqlite` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 

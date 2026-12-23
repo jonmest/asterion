@@ -2,19 +2,25 @@
 //! `std/database`, the failures, transactions with others inside of them, and the operations of the
 //! system effects, which find what is open by its number.
 
+mod migrations;
+mod opened;
 mod operations;
 mod problems;
 mod sessions;
+mod statements;
 mod times;
 mod usage;
 mod values;
 
+pub use migrations::{Applied, Migration};
+pub use opened::Opened;
 pub use operations::{
-    Database, Rows, Transaction, Wait, Waiting, begin, close, commit, finish, keep, open, run,
-    unused, usage,
+    Database, Rows, Transaction, Wait, Waiting, apply, begin, close, close_rows, commit, copy_rows,
+    finish, keep, migrations, next_rows, open, open_rows, run_query, unused, usage,
 };
 pub use problems::{Constraint, Problem, UNSUPPORTED};
 pub use sessions::{Isolation, Line, Reader, Session};
-pub use times::{DAY, Day, hours_text};
+pub use statements::Statement;
+pub use times::{DAY, Day, hours_text, length_text};
 pub use usage::{Usage, Waiters, Waits};
-pub use values::{Added, Answer, Column, Migration, Statement, Value, elements, tag};
+pub use values::{Added, Answer, Column, MOST_BYTES, Value, elements, tag};
