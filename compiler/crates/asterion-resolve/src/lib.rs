@@ -49,8 +49,8 @@ pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
 pub use operations::{Operation, Sent};
 pub use signature::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,
-    Implementation, Parameter, Payload, Signature, SignatureKind, Trait, TypeDefinition, Variant,
-    signature,
+    Implementation, Parameter, Payload, Signature, SignatureKind, Takes, Trait, TypeDefinition,
+    Variant, signature,
 };
 pub use source_map::{Author, Declaration, Member, SourceMap, declarations};
 pub use types::{

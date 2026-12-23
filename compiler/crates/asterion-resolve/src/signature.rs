@@ -202,10 +202,21 @@ pub struct Variant {
     pub name: Symbol,
     /// Its name for the outside, which is the same if the code says no other (TYP-67).
     pub outside: Symbol,
+    /// Which names it is read from, or the proof that a mistake in that was reported.
+    pub takes: Result<Takes, ErrorReported>,
     /// What it contains.
     pub payload: Payload,
     /// Its place.
     pub node: NodeId,
+}
+
+/// The names outside of the program that a variant is read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Takes {
+    /// Its own.
+    OneName,
+    /// Every name that the others do not have: `Other as _` (TYP-80).
+    AllOthers,
 }
 
 /// What a variant contains.
@@ -390,17 +401,7 @@ impl Lowering<'_> {
         let style = Style::of(item);
         let variants: Vec<_> = item.variants().collect();
         let definition = if !variants.is_empty() {
-            let names = variants.iter().filter_map(ast::Variant::name);
-            self.check_unique("variants", names);
-            let outside = variants.iter().filter_map(|variant| {
-                let name = variant.name()?;
-                let outside = outside::name(style, &name, variant.outside().as_ref());
-                Some(Named { name, outside })
-            });
-            self.check_outside("variants", &outside.collect::<Vec<_>>());
-            let variants = variants.iter();
-            let variants = variants.filter_map(|variant| self.variant(variant, style));
-            TypeDefinition::Sum(variants.collect())
+            TypeDefinition::Sum(self.variants(&variants, style))
         } else if let Some(fields) = item.fields() {
             TypeDefinition::Record(self.fields(&fields, style))
         } else {
@@ -435,25 +436,7 @@ impl Lowering<'_> {
         self.optional_type(alias.as_ref(), NodeId::ROOT)
     }
 
-    fn variant(&mut self, variant: &ast::Variant, style: Option<Style>) -> Option<Variant> {
-        let payload = if let Some(fields) = variant.fields() {
-            Payload::Labeled(self.fields(&fields, style))
-        } else if let Some(payload) = variant.payload() {
-            Payload::Positional(payload.elements().map(|ty| self.ty(&ty)).collect())
-        } else {
-            Payload::Nothing
-        };
-        let name = variant.name()?;
-        let outside = outside::name(style, &name, variant.outside().as_ref());
-        Some(Variant {
-            name: self.symbol(&name),
-            outside: self.names.program.symbols.intern(&outside),
-            payload,
-            node: self.node(name),
-        })
-    }
-
-    fn fields(&mut self, list: &ast::FieldList, style: Option<Style>) -> Vec<Field> {
+    pub(crate) fn fields(&mut self, list: &ast::FieldList, style: Option<Style>) -> Vec<Field> {
         self.check_unique("fields", list.fields().filter_map(|field| field.name()));
         let mut fields = Vec::new();
         let mut named = Vec::new();

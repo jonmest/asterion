@@ -18100,7 +18100,7 @@ fn impl Decode for Condition.decode(#0 json: Json) does Fail[DecodeError] match 
     #2 other: String => unknown_variant(#0, #2)
   }
 }
-fn impl Decode for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.AnyValue { })))) }
+fn impl Decode for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.AnyValue { })))), _1: false }
 fn impl Eq for Upload.eq(#0 self: Upload, #1 other: Upload) match String.equal(#0.key, #1.key) {
   true => String.equal(#0.id, #1.id)
   false => false
@@ -18196,7 +18196,7 @@ fn impl Decode for Purpose.decode(#0 json: Json) does Fail[DecodeError] match as
     #11 other: String => unknown_variant(#0, #11)
   }
 }
-fn impl Decode for Purpose.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Download", Array[(String, Shape)].of(("key", shape_of[String] by {impl Decode for String}(fn(#0 value: String) ())), ("save_as", shape_of[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(fn(#1 value: Option[String]) ())))), ("UploadWhole", Array[(String, Shape)].of(("key", shape_of[String] by {impl Decode for String}(fn(#2 value: String) ())), ("about", shape_of[About] by {impl Decode for About}(fn(#3 value: About) ())), ("only", shape_of[Condition] by {impl Decode for Condition}(fn(#4 value: Condition) ())), ("size", shape_of[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(fn(#5 value: Option[u64]) ())))), ("UploadPart", Array[(String, Shape)].of(("upload", shape_of[Upload] by {impl Decode for Upload}(fn(#6 value: Upload) ())), ("number", shape_of[usize] by {impl Decode for usize}(fn(#7 value: usize) ())), ("size", shape_of[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(fn(#8 value: Option[u64]) ()))))) }
+fn impl Decode for Purpose.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Download", Array[(String, Shape)].of(("key", shape_of[String] by {impl Decode for String}(fn(#0 value: String) ())), ("save_as", shape_of[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(fn(#1 value: Option[String]) ())))), ("UploadWhole", Array[(String, Shape)].of(("key", shape_of[String] by {impl Decode for String}(fn(#2 value: String) ())), ("about", shape_of[About] by {impl Decode for About}(fn(#3 value: About) ())), ("only", shape_of[Condition] by {impl Decode for Condition}(fn(#4 value: Condition) ())), ("size", shape_of[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(fn(#5 value: Option[u64]) ())))), ("UploadPart", Array[(String, Shape)].of(("upload", shape_of[Upload] by {impl Decode for Upload}(fn(#6 value: Upload) ())), ("number", shape_of[usize] by {impl Decode for usize}(fn(#7 value: usize) ())), ("size", shape_of[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(fn(#8 value: Option[u64]) ()))))), _1: false }
 fn impl Eq for Link.eq(#0 self: Link, #1 other: Link) match impl Eq for Method.eq(#0.method, #1.method) {
   true => match String.equal(#0.url, #1.url) {
     true => impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers)
@@ -26469,7 +26469,7 @@ fn Encode.can_be_null[Self: Encode]() false
 fn Decode.shape[Self: Decode]() Shape.AnyValue { }
 fn shape_of[T: Decode](#0 _type: fn(T) -> Unit) shape[T] by {#0}()
 fn is_a_name(#0 shape: Shape) match #0 {
-  Variants{_0: #1 variants: fn() -> Array[(String, Array[(String, Shape)])]} => all[(String, Array[(String, Shape)]), ()](#1(), fn(#2 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#2.1))
+  Variants{_0: #1 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: _} => all[(String, Array[(String, Shape)]), ()](#1(), fn(#2 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#2.1))
   _ => false
 }
 fn is_any_text(#0 shape: Shape) match #0 {
@@ -26871,7 +26871,7 @@ fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) do
   let mut #1 map: Map[K, V] = new[K, V]()
   let (#2 can_be_names: Bool, #3 can_be_pairs: Bool) = match shape[K] by {#0}() {
     AnyText{} => (true, false)
-    (AnyValue{} | Variants{_0: _}) => (true, true)
+    (AnyValue{} | Variants{_0: _, _1: _}) => (true, true)
     _ => (false, true)
   }
   match #0 {
@@ -33173,14 +33173,15 @@ fn value_of(#0 text: String, #1 shape: Shape) match #1 {
     _ => Result[Json, String].Err { _0: "expected `true` or `false`" }
   }
   Numeric{} => ok_or[Json, ParseError, String](map[f64, Json, ParseError, ()](try #3 handler: Fail[ParseError] parse(#0) with #3, fn(#4 number: f64) Json.Number { _0: #4 }), "expected a number")
-  Variants{_0: #5 variants: fn() -> Array[(String, Array[(String, Shape)])]} if is_a_name(#1) => {
-    let #7 names: Array[String] = map[(String, Array[(String, Shape)]), String, ()](#5(), fn(#6 variant: (String, Array[(String, Shape)])) #6.0)
-    match find[String, ()](#7, fn(#8 name: String) String.equal(dashed(#8), dashed(#0))) {
-      Some{_0: #9 name: String} => Result[Json, String].Ok { _0: Json.Text { _0: #9 } }
-      None{} => Result[Json, String].Err { _0: join("expected ", listed(map[String, String, ()](#7, dashed))) }
+  Variants{_0: #5 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: #6 takes_others: Bool} if is_a_name(#1) => {
+    let #8 names: Array[String] = map[(String, Array[(String, Shape)]), String, ()](#5(), fn(#7 variant: (String, Array[(String, Shape)])) #7.0)
+    match find[String, ()](#8, fn(#9 name: String) String.equal(dashed(#9), dashed(#0))) {
+      Some{_0: #10 name: String} => Result[Json, String].Ok { _0: Json.Text { _0: #10 } }
+      None{} if #6 => Result[Json, String].Ok { _0: Json.Text { _0: #0 } }
+      None{} => Result[Json, String].Err { _0: join("expected ", listed(map[String, String, ()](#8, dashed))) }
     }
   }
-  _ => map_err[Json, DecodeError, String, ()](try #10 handler: Fail[DecodeError] parse(#0) with #10, fn(#11 error: DecodeError) join("this is not YAML, at ", #11.place))
+  _ => map_err[Json, DecodeError, String, ()](try #11 handler: Fail[DecodeError] parse(#0) with #11, fn(#12 error: DecodeError) join("this is not YAML, at ", #12.place))
 }
 fn unknown_names(#0 value: Json, #1 shape: Shape, #2 place: String) match (#1, #0) {
   (Nullable{_0: #3 inside: fn() -> Shape}, _) => unknown_names(#0, #3(), #2)
@@ -33190,7 +33191,7 @@ fn unknown_names(#0 value: Json, #1 shape: Shape, #2 place: String) match (#1, #
   })
   (Entries{_0: #9 inside: fn() -> Shape}, Object{_0: #10 fields: Array[(String, Json)]}) => flat_map[(String, Json), (String, String), ()](#10, fn(#11 field: (String, Json)) unknown_names(#11.1, #9(), place_of_field(#2, #11.0)))
   (Fields{_0: #12 fields: fn() -> Array[(String, Shape)]}, Object{_0: #13 found: Array[(String, Json)]}) => unknown_fields(#13, #12(), #2)
-  (Variants{_0: #14 variants: fn() -> Array[(String, Array[(String, Shape)])]}, Object{_0: #15 found: Array[(String, Json)]}) => {
+  (Variants{_0: #14 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: _}, Object{_0: #15 found: Array[(String, Json)]}) => {
     let #17 chosen: Option[(String, Array[(String, Shape)])] = find[(String, Array[(String, Shape)]), ()](#14(), fn(#16 variant: (String, Array[(String, Shape)])) impl Eq for Option[T].eq[Json] by {impl Eq for Json}(field(#0, "type"), Option[Json].Some { _0: Json.Text { _0: #16.0 } }))
     match #17 {
       Some{_0: (_, #18 fields: Array[(String, Shape)])} => unknown_fields(#15, push[(String, Shape)](#18, ("type", Shape.AnyText { })), #2)
