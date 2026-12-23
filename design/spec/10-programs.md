@@ -1993,7 +1993,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `form(run)` runs `run` when a person presses the button of `submit` or Enter in a field for one line. A form never loads the page again, unless it is an element with the attribute `action`. A form whose `submit` is `disabled` is not sent.
   - A field always shows the value that it is given. If the code of a change does not take the change over, it is gone once that code has ended. What a person typed, ticked, or chose before the script of a first page runs is kept.
-  - A button whose code runs has `aria-disabled` and `aria-busy`, and keeps the focus. One with `disabled: true` has `disabled`.
+  - A button whose code runs has `aria-disabled` and `aria-busy`, and keeps the focus. That is so for the button at this place in the code, also when its label changes meanwhile, as from `Save` to `Saving...`. One with `disabled: true` has `disabled`.
   - `on_key(name)` hears a key while the focus is in the element around it or nowhere. Keys have the names of browsers, with `Control+`, `Alt+`, `Shift+`, and `Meta+` before them in this order. Another name is a panic. Of several elements, the innermost one hears a key or a click. A letter that is typed into a field is only text.
   - `on_leave` runs when the focus goes from the inside of the element around it to something outside. `focus(label)` gives it to the field or button with that label which is nearest to what has it, once the page shows one.
 - **[PRG-92]** **State outside of the page:** `query(name, first)` is a state in the address, as `?name=value`, and `stored(name, first)` one that the browser keeps for the next visit and shares with its other tabs. Both are read and changed as other states.

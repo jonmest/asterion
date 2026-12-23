@@ -41,6 +41,9 @@ pub type Session = {
   /// The keys of the events whose code runs.
   running: Array[String],
 
+  /// The key of each button of the last draw, by where it is written.
+  keys: Map[String, String],
+
   /// How the loads of the last draw apply the changes of their streams.
   follows: Array[Watch],
 
@@ -106,6 +109,7 @@ pub fn start(address: String) -> Session {
     places: [],
     named: map.new(),
     running: [],
+    keys: map.new(),
     follows: [],
     wanted: map.new(),
     log: [],
@@ -367,6 +371,8 @@ pub type Drawing = {
   places: Array[String],
   /// The first values of the states with a name of their own that the draw read, by place.
   named: Map[String, Json],
+  /// The keys of the buttons, by where they are written.
+  keys: Map[String, String],
 }
 
 /// Runs `body`, the components of the page, as one draw of `session`, with the page as the part
@@ -381,6 +387,7 @@ pub fn drawn[E](
   let mut places: Array[String] = []
   let mut wanted: Array[Wanted] = []
   let mut named: Map[String, Json] = map.new()
+  let mut keys: Map[String, String] = map.new()
   let top = fn() -> String { path.last().unwrap_or(root) }
 
   handle body() {
@@ -418,6 +425,14 @@ pub fn drawn[E](
 
     Parts.here() => resume(top())
 
+    Parts.key(at, label) => {
+      let place = numbered("${top()}@${at}", keys, 0)
+      let before = session.keys.get(place).filter(fn(key) session.running.contains(key))
+      let key = before.unwrap_or(components.inside(top(), label))
+      keys = keys.insert(place, key)
+      resume(key)
+    }
+
     Parts.want(load) => {
       wanted = wanted.push(load)
       resume(())
@@ -429,7 +444,18 @@ pub fn drawn[E](
     State.updates(stream) => resume(session.streams.get(stream).unwrap_or(Listening))
   }
 
-  Drawing { wanted, places, named }
+  Drawing { wanted, places, named, keys }
+}
+
+/// `place` with a number that it does not have in `keys` yet, because a function with a button can be
+/// called several times in one part.
+fn numbered(place: String, keys: local Map[String, String], from: usize) -> String {
+  let found = "${place}#${from}"
+  if keys.get(found).is_none() {
+    found
+  } else {
+    numbered(place, keys, from + 1)
+  }
 }
 
 /// `session` after `drawing`: the states and loads that the draw did not make are forgotten, and
@@ -447,6 +473,7 @@ pub fn redrawn(session: Session, drawing: Drawing) -> Session {
   { remaining with
     places: drawing.places,
     named: drawing.named,
+    keys: drawing.keys,
     follows,
     wanted,
   }

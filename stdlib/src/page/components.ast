@@ -224,15 +224,17 @@ pub fn start(run: kept fn() -> Unit does Action) -> Unit does Changes {
 }
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
-/// service, a second press does nothing, and the button keeps the focus. With `disabled`, it cannot
-/// be pressed.
+/// service, a second press does nothing, and the button keeps the focus. That is so for the button
+/// that is written at this place (`at`, which the compiler fills in), also if its label changes
+/// meanwhile, as from `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 pub fn button(
   label: String,
   kind: Kind = Main,
   disabled: Bool = false,
+  at: String = caller,
   run: kept fn() -> Unit does Action,
 ) -> Unit does View {
-  let key = key_of(label)
+  let key = Parts.key(at, label)
   intent.action(
     label,
     kind,

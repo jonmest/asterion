@@ -419,12 +419,14 @@ fn focus(label: String) -> Unit does Changes
 fn start(run: kept fn() -> Unit does Action) -> Unit does Changes
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
-/// service, a second press does nothing, and the button keeps the focus. With `disabled`, it cannot
-/// be pressed.
+/// service, a second press does nothing, and the button keeps the focus. That is so for the button
+/// that is written at this place (`at`, which the compiler fills in), also if its label changes
+/// meanwhile, as from `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 fn button(
   label: String,
   kind: Kind = Main,
   disabled: Bool = false,
+  at: String = caller,
   run: kept fn() -> Unit does Action,
 ) -> Unit does View
 
@@ -1171,6 +1173,11 @@ pub effect Parts {
   /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
 
+  /// The key of the code of the button `label` that is written at `at`, which is the label in the part
+  /// that is drawn. While code that was started here runs, it is the key of that code, also if the
+  /// label is another one now, as after `Save` became `Saving...`.
+  fn key(at: String, label: String) -> String
+
   /// Asks for a load. The runner starts it when the request or the round of the place changed.
   fn want(wanted: Wanted) -> Unit
 
@@ -1491,6 +1498,9 @@ pub type Session = {
   /// The keys of the events whose code runs.
   running: Array[String],
 
+  /// The key of each button of the last draw, by where it is written.
+  keys: Map[String, String],
+
   /// How the loads of the last draw apply the changes of their streams.
   follows: Array[Watch],
 
@@ -1552,6 +1562,8 @@ pub type Drawing = {
   places: Array[String],
   /// The first values of the states with a name of their own that the draw read, by place.
   named: Map[String, Json],
+  /// The keys of the buttons, by where they are written.
+  keys: Map[String, String],
 }
 
 /// A load that is to be done: what the components want, with the request and round it answers.

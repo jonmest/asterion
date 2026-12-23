@@ -60,6 +60,11 @@ pub effect Parts {
   /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
 
+  /// The key of the code of the button `label` that is written at `at`, which is the label in the part
+  /// that is drawn. While code that was started here runs, it is the key of that code, also if the
+  /// label is another one now, as after `Save` became `Saving...`.
+  fn key(at: String, label: String) -> String
+
   /// Asks for a load. The runner starts it when the request or the round of the place changed.
   fn want(wanted: Wanted) -> Unit
 
