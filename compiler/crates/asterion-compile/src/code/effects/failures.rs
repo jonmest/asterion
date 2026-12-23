@@ -145,6 +145,14 @@ impl Lowering<'_, '_> {
         checked.caught.get(&call).is_none() && row.effects.iter().any(is_failure)
     }
 
+    /// Whether a `?` gives the `Result` of its call, with one of several failures, and passes only
+    /// the others on.
+    // [EFF-50]
+    fn is_kept_by_question(&self, question: ExprId, call: ExprId) -> bool {
+        let types = &self.code.checked.expressions;
+        self.code.checked.caught.get(&call).is_some() && types.get(&question) == types.get(&call)
+    }
+
     /// `load(id)?` is only the call, whose failure goes on by itself. `result?` becomes a `match`,
     /// whose arm for `Err` fails.
     // [EFF-18]
@@ -153,6 +161,9 @@ impl Lowering<'_, '_> {
             return self.content(value);
         }
         let result = self.expr(value)?;
+        if self.is_kept_by_question(id, value) {
+            return Ok(self.expressions[result].clone());
+        }
         let Some(Ty::Named(_, parts)) = self.code.ty(value) else {
             // The code never gets to the question mark.
             return Ok(self.expressions[result].clone());

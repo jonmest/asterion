@@ -11,7 +11,7 @@ use crate::checker::Checker;
 use crate::code::calls::{Call, Callable};
 use crate::code::effects::operations::Destination;
 use crate::code::effects::scopes::{Need, Performed};
-use crate::found::{OpenCall, TypeAt};
+use crate::found::{OpenCall, Several, TypeAt};
 use crate::types::mismatch::Want;
 use crate::types::rows::{Waiting, When};
 use crate::types::ty::{Row, Ty, TyId};
@@ -101,6 +101,10 @@ impl Checker<'_, '_> {
             Way::PassedOn if named.is_none() && gives_result => {
                 call.want.filter(|_| !is_closed && parts.is_some())
             }
+            Way::PassedOn if self.found.marked.contains(&call.id) => {
+                let want = call.want;
+                want.and_then(|want| self.given_for_question(call, callable, want))
+            }
             Way::Kept | Way::PassedOn | Way::Stops | Way::With => call.want,
         };
         let error = parts.map(|(_, error)| error);
@@ -189,7 +193,7 @@ impl Checker<'_, '_> {
             }
             (Way::Kept, &[first, second, ..]) => {
                 caught.extend(&failures);
-                self.report_two_failures(call.id, first, second)
+                self.report_two_failures(call.id, callable.result, [first, second])
             }
             (Way::Stops, _) => {
                 self.found.passing.insert(call.id);
@@ -200,10 +204,8 @@ impl Checker<'_, '_> {
             }
             (Way::PassedOn, _) => {
                 self.found.passing.insert(call.id);
-                let is_marked = self.found.marked.contains(&call.id);
-                if is_marked && self.needs_result(callable.result, expected.want) {
-                    caught.extend(&failures);
-                    self.report_question_too_much(call.id)
+                if self.found.marked.contains(&call.id) {
+                    self.give_after_question(call, callable.result, &failures, &mut caught)
                 } else {
                     callable.result
                 }
@@ -225,6 +227,32 @@ impl Checker<'_, '_> {
         }
         self.perform_except(call.id, callable, caught);
         ty
+    }
+
+    /// The type of what a call with a `?` gives. Adds the failures that do not go on to `caught`.
+    // [EFF-18], [EFF-50]
+    fn give_after_question(
+        &mut self,
+        call: &Call<'_>,
+        given: TyId,
+        failures: &[TyId],
+        caught: &mut Vec<TyId>,
+    ) -> TyId {
+        if let &[first, _, ..] = failures {
+            let several = Several { given, first };
+            self.found.several.insert(call.id, several);
+        }
+        match self.kept_of_several(call, given, failures) {
+            Ok(Some(kept)) => {
+                caught.push(kept.effect);
+                self.keep_failure(call.id, kept.effect, kept.ok)
+            }
+            Ok(None) => given,
+            Err(error) => {
+                caught.extend(failures);
+                error
+            }
+        }
     }
 
     /// The `Result` that a call gives, whose function can fail with `effect` and gives an `ok`.
@@ -267,17 +295,6 @@ impl Checker<'_, '_> {
             }
         }
         found
-    }
-
-    /// Whether `want` needs the `Result` of a call that gives a `given`, and not the value in it.
-    fn needs_result(&mut self, given: TyId, want: Option<Want>) -> bool {
-        let Some((ok, _)) = want.and_then(|want| self.result_parts(want)) else {
-            return false;
-        };
-        let is_known = !self.is_undecided(given) && !self.unifier.is(given, Primitive::Never);
-        is_known
-            && !self.is_result(given)
-            && self.unifier.compare(given, ok.ty) != Comparison::Different
     }
 
     /// Decides which failure is which parameter of a function that was called, as the `X` of

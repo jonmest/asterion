@@ -70,6 +70,7 @@ effects/EFF_47_one_task_at_a_time.ast
 effects/EFF_48_leaving_at_once.ast
 effects/EFF_48_publishers.ast
 effects/EFF_49_attempt.ast
+effects/EFF_50_one_of_several_failures.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast

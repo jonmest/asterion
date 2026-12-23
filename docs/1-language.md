@@ -398,6 +398,27 @@ let sum = attempt { i32.parse("4")? + i32.parse("many")? }
 sum.is_err()   // true
 ```
 
+A function can fail in several ways, and `?` passes all of them on. To look at one, say which one you want, and `?` passes on only the others:
+
+```ml
+type OrderError = NoLines | NotEnough deriving (Eq, Debug)
+
+fn place(lines: i32) -> i32 does Fail[OrderError], Fail[String] {
+  if lines == 0 { Fail.raise(NoLines) }
+  if lines > 100 { Fail.raise("the database is gone") }
+  lines * 10
+}
+
+fn answer_to(lines: i32) -> String does Fail[String] {
+  let placed: Result[i32, OrderError] = place(lines)?
+  placed.map(fn(price) "it costs ${price}").unwrap_or("we cannot do that")
+}
+
+answer_to(2)   // Ok("it costs 20")
+answer_to(0)   // Ok("we cannot do that")
+answer_to(500)   // Err("the database is gone")
+```
+
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
 ```ml

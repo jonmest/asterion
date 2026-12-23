@@ -179,6 +179,9 @@ impl Checker<'_, '_> {
         let call = source
             .call
             .filter(|call| self.found.marked.contains(call))?;
+        if self.found.several.get(&call).is_some() {
+            return None;
+        }
         let known = self.unifier.effects(declared).known;
         let errors: Vec<_> = known
             .iter()
@@ -285,12 +288,19 @@ impl Checker<'_, '_> {
             .iter()
             .filter(|place| self.error_of(place.effect).is_some());
         let can_be_caught = failing.all(|place| place.source.name.is_some());
+        let failing = places
+            .iter()
+            .find(|place| self.error_of(place.effect).is_some());
+        let look = failing.map_or_else(
+            || LOOK_AT_RESULT.to_owned(),
+            |place| self.how_to_look(&place.source, place.effect),
+        );
         if !can_be_caught || failures.clone().count() == 0 {
             write
         } else if failures.count() == missing.len() {
-            format!("{write} to pass it on, or {LOOK_AT_RESULT}")
+            format!("{write} to pass it on, or {look}")
         } else {
-            format!("{write}; for a failure, you can also {LOOK_AT_RESULT}")
+            format!("{write}; for a failure, you can also {look}")
         }
     }
 
@@ -307,14 +317,14 @@ impl Checker<'_, '_> {
         let is_raise = source.name.is_none() && source.call.is_some();
         let handle = if self.error_of(effect).is_some() {
             if is_raise {
-                GIVE_RESULT
+                GIVE_RESULT.to_owned()
             } else {
-                LOOK_AT_RESULT
+                self.how_to_look(&source, effect)
             }
         } else {
-            "handle the effect with `handle`"
+            "handle the effect with `handle`".to_owned()
         };
-        let (rule, but, advice) = self.not_allowed(effect, need.limit, handle);
+        let (rule, but, advice) = self.not_allowed(effect, need.limit, &handle);
         let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
         let report = self.passed_on(report.note(advice), &source, need.performed.node);
         let report = self.with_tag_advice(report, source.node);

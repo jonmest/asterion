@@ -73,6 +73,15 @@ pub(crate) struct OpenCall {
     pub(crate) is_passed_on: bool,
 }
 
+/// A call that can fail in several ways.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Several {
+    /// What its function gives.
+    pub(crate) given: TyId,
+    /// The first of its failures.
+    pub(crate) first: TyId,
+}
+
 /// Several types that belong to an expression.
 pub(crate) struct TypesAt {
     pub(crate) id: ExprId,
@@ -117,7 +126,9 @@ pub(crate) struct Found {
     pub(crate) passing: UnorderedSet<ExprId>,
     /// The calls that give a `Result`, because their functions can fail (EFF-19).
     pub(crate) kept: UnorderedSet<ExprId>,
-    /// Those of them, and other `Result`s, about which it was reported that the value in the `Result` is needed.
+    /// The calls with a `?` that can fail in several ways (EFF-50).
+    pub(crate) several: UnorderedMap<ExprId, Several>,
+    /// Those with a `Result`, and other `Result`s, about which it was reported that the value in the `Result` is needed.
     pub(crate) forgotten: UnorderedSet<ExprId>,
     /// The calls whose functions could still get more effects from the code after them.
     pub(crate) open_calls: Vec<OpenCall>,

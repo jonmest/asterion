@@ -14013,9 +14013,9 @@ fn reading[T, E](#0 request: Request, #1 body: fn(fn() -> Array[u8] does (HttpPa
     }
   })
 }
-fn each_part[E](#0 request: Request, #1 limits: Limits, #2 each: fn(Part, fn() -> Array[u8] does (Fail[FormError], HttpParts, Fail[HttpError], E)) -> Unit does (Fail[FormError], HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E, Fail[Refusal]) {
+fn each_part[E](#0 request: Request, #1 limits: Limits, #2 each: fn(Part, fn() -> Array[u8] does (HttpParts, Fail[HttpError], Fail[FormError], E)) -> Unit does (HttpParts, Fail[HttpError], Fail[FormError], E)) does (HttpParts, Fail[HttpError], E, Fail[Refusal]) {
   let #3 kind: String = unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#0, "content-type"), "")
-  let #6 read: Result[Unit, FormError] = try #4 handler: Fail[FormError] reading[Unit, (Fail[FormError], E)](#0, fn(#5 next: fn() -> Array[u8] does (HttpParts, Fail[HttpError])) does (Fail[FormError], HttpParts, Fail[HttpError], E) read[(HttpParts, Fail[HttpError], E)](#3, #1, #2, #5)) with #4
+  let #6 read: Result[Unit, FormError] = try #4 handler: Fail[FormError] reading[Unit, (Fail[FormError], E)](#0, fn(#5 next: fn() -> Array[u8] does (HttpParts, Fail[HttpError])) does (HttpParts, Fail[HttpError], Fail[FormError], E) read[(HttpParts, Fail[HttpError], E)](#3, #1, #2, #5)) with #4
   match map_err[Unit, FormError, Refusal, ()](#6, form_refusal) {
     Ok{_0: #7 value: Unit} => #7
     Err{_0: #8 error: Refusal} => perform Fail[Refusal].raise(#8)
@@ -18694,7 +18694,7 @@ fn keep[T, E](#0 path: String, #1 links: Option[Links], #2 body: fn() -> T does 
       cancel(#59 upload: Upload) => resume(try #60 handler: Fail[ObjectError] failing[Unit](#59.key, fn() does (Async, Files, Clock, Fail[ObjectError], Fail[FileError]) remove_parts(parts_of(#0, checked_id(#59)))) with #60)
   }
 }
-fn failing[T](#0 key: String, #1 body: fn() -> T does (Fail[FileError], Files, Async, Clock, Fail[ObjectError])) does (Files, Async, Clock, Fail[ObjectError]) {
+fn failing[T](#0 key: String, #1 body: fn() -> T does (Files, Async, Clock, Fail[FileError], Fail[ObjectError])) does (Files, Async, Clock, Fail[ObjectError]) {
   let #3 done: Result[T, FileError] = try #2 handler: Fail[FileError] #1() with #2
   match #3 {
     Ok{_0: #4 value: T} => #4

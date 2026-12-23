@@ -1,0 +1,130 @@
+// A `?` after a call that can fail in several ways passes on all failures, except the one whose
+// `Result` is needed there.
+
+type OrderError =
+  | NoLines
+  | NotEnough
+  deriving (Debug, Eq)
+
+type StoreError = { text: String } deriving (Debug, Eq)
+
+effect Journal {
+  fn write(line: String) -> Unit
+}
+
+fn place(lines: i32) -> i64 does Fail[OrderError], Fail[StoreError] {
+  if lines == 0 { Fail.raise(NoLines) }
+  if lines < 0 { Fail.raise(StoreError { text: "gone" }) }
+  lines.to_i64()
+}
+
+/// Writes how `body` began and ended, as a transaction does.
+fn undone[T, E](body: fn() -> T does E) -> T does Journal, E {
+  let mut is_kept = false
+  Journal.write("begin")
+  defer Journal.write(if is_kept { "keep" } else { "undo" })
+  let value = body()
+  is_kept = true
+  value
+}
+
+fn at_a_let(lines: i32) -> String does Fail[StoreError] {
+  let placed: Result[i64, OrderError] = place(lines)?
+  placed.debug()
+}
+
+fn as_a_result(lines: i32) -> Result[i64, OrderError] does Fail[StoreError] {
+  place(lines)?
+}
+
+fn shown(placed: Result[i64, OrderError]) -> String { placed.debug() }
+
+fn as_an_argument(lines: i32) -> String does Fail[StoreError] {
+  shown(place(lines)?)
+}
+
+fn after_a_block(lines: i32) -> String does Journal, Fail[StoreError] {
+  let placed: Result[i64, OrderError] = undone {
+    let id = place(lines)?
+    id + 1
+  }?
+  placed.debug()
+}
+
+fn both(lines: i32) -> i64 does Fail[OrderError], Fail[StoreError] {
+  place(lines)? + 1
+}
+
+test "the failure of the type that is written is kept, and the other one goes on" {
+  for look in [at_a_let, as_an_argument] {
+    assert(look(2) == Ok("Ok(2)"))
+    assert(look(0) == Ok("Err(NoLines)"))
+    assert(look(-1) == Err(StoreError { text: "gone" }))
+  }
+  assert(as_a_result(2) == Ok(Ok(2)))
+  assert(as_a_result(0) == Ok(Err(NoLines)))
+  assert(as_a_result(-1) == Err(StoreError { text: "gone" }))
+}
+
+test "without a type, all of them go on" {
+  let summed: Result[Result[i64, OrderError], StoreError] = attempt { attempt { both(0)? }? }
+  assert(summed == Ok(Err(NoLines)))
+}
+
+test "the call before the ? ends with the failure" {
+  let mut lines: Array[String] = []
+  let found = handle [2, 0, -1].map(fn(count) after_a_block(count)) {
+    Journal.write(line) => {
+      lines = lines.push(line)
+      resume(())
+    }
+  }
+  assert(lines == ["begin", "keep", "begin", "undo", "begin", "undo"])
+  assert(found == [Ok("Ok(3)"), Ok("Err(NoLines)"), Err(StoreError { text: "gone" })])
+}
+
+type Reading = Result[i32, String]
+
+fn read(count: i32) -> Reading does Fail[OrderError], Fail[StoreError] {
+  if place(count)? > 5 { Err("too much") } else { Ok(count) }
+}
+
+fn read_again(count: i32) -> Reading does Fail[OrderError], Fail[StoreError] {
+  read(count)?
+}
+
+fn read_or_seven(count: i32) -> Reading does Fail[StoreError] {
+  let found: Result[Reading, OrderError] = read(count)?
+  found.unwrap_or(Ok(7))
+}
+
+test "a function that gives a Result itself" {
+  assert(read_or_seven(0) == Ok(Ok(7)))
+  assert(read_or_seven(9) == Ok(Err("too much")))
+
+  let own: Result[Result[Reading, OrderError], StoreError] = attempt {
+    attempt { read_again(0)? }?
+  }
+  assert(own == Ok(Err(NoLines)))
+}
+
+effect Accounts {
+  fn sign_up(name: String) -> Unit does Fail[OrderError]
+}
+
+fn sign_up(name: String) -> Unit does Fail[OrderError], Fail[StoreError] {
+  if name == "" { Fail.raise(NotEnough) }
+  if name == "!" { Fail.raise(StoreError { text: name }) }
+}
+
+fn signed_up(name: String) -> Result[Unit, OrderError] does Fail[StoreError] {
+  handle Accounts.sign_up(name) {
+    Accounts.sign_up(name) => resume(sign_up(name)?)
+  }
+}
+
+test "resume needs the Result of the operation" {
+  assert(signed_up("Ada") == Ok(Ok(())))
+  assert(signed_up("") == Ok(Err(NotEnough)))
+  assert(signed_up("!") == Err(StoreError { text: "!" }))
+}
