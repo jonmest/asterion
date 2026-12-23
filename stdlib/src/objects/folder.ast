@@ -70,18 +70,22 @@ pub fn keep[T, E](
     }
 
     Objects.link(purpose, lasting) => resume(match links {
-      Some(links) => Ok(links.make(purpose, lasting))
+      Some(links) =>
+        (try objects.checked_purpose(purpose)).map(fn(purpose) links.make(purpose, lasting))
       None => Err(Invalid("this storage has no links, because `folder.keep` was given no `links`"))
     })
 
     Objects.begin(key, about) => {
       count += 1
+
       let id = "${Clock.now().unix_millis()}-${count}"
       resume(
         try failing(key, fn() {
+          let upload = Upload { key: objects.checked(key), id }
+          let about = json.encode_text(objects.checked_about(about))
           Files.create_folder(parts_of(path, id))
-          files.save_text("${parts_of(path, id)}/about", json.encode_text(about))
-          Upload { key, id }
+          files.save_text("${parts_of(path, id)}/about", about)
+          upload
         }),
       )
     }
@@ -184,6 +188,7 @@ fn parts_of(path: String, id: String) -> String {
 
 /// The id of an object in parts, which only has digits and `-`, so that it leads nowhere else.
 fn checked_id(upload: Upload) -> String does Fail[ObjectError] {
+  let _ = objects.checked(upload.key)
   if !upload.id.chars().all(fn(character) character.is_digit() || character == '-') {
     Fail.raise(unknown(upload))
   }
@@ -210,6 +215,7 @@ fn in_parts[T](
 
 /// Fails if the condition for writing an object does not hold.
 fn check(path: String, key: String, only: Condition) -> Unit does Disk, Fail[ObjectError] {
+  let _ = objects.checked(key)
   if only == Always { return }
 
   let version = match try info(path, key) {
@@ -240,6 +246,8 @@ fn write(
   about: About,
   sha256: Option[String],
 ) -> Unit does Disk, Fail[ObjectError] {
+  let key = objects.checked(key)
+  let about = objects.checked_about(about)
   let version = sha256.unwrap_or("${Clock.now().unix_millis()}-${bytes.len()}").take(32)
   failing(key, fn() {
     let file = file_of(path, key)
@@ -272,7 +280,7 @@ fn note_about(
 }
 
 fn info(path: String, key: String) -> Info does Disk, Fail[ObjectError] {
-  failing(key, fn() info_of(path, key))
+  failing(key, fn() info_of(path, objects.checked(key)))
 }
 
 /// What is known about an object. If somebody else changed its file, only its kind and the like are
@@ -336,7 +344,7 @@ fn read(
 }
 
 fn delete(path: String, key: String) -> Unit does Disk, Fail[ObjectError] {
-  match try failing(key, fn() Files.remove(file_of(path, key))) {
+  match try failing(key, fn() Files.remove(file_of(path, objects.checked(key)))) {
     Ok(_) => { let _ = try Files.remove(note_of(path, key)) }
     Err(NotFound(_)) => return
     Err(error) => Fail.raise(error)

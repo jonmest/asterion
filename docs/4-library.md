@@ -8792,7 +8792,8 @@ pub type ObjectError =
 // Traits: Eq, Display, Debug
 
 /// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
-/// functions of this module, which perform them.
+/// functions of this module, which perform them. The operations refuse the same keys and metadata
+/// with `Invalid`.
 pub effect Objects {
   fn put(
     key: String,
@@ -8839,6 +8840,18 @@ fn about(kind: String) -> About
 
 /// The `disposition` with which a browser saves an object as a file with this name.
 fn save_as(name: String) -> String
+
+/// The key, if it can be used with every storage: 1 to 1024 bytes without control characters, and no
+/// `/` at the beginning, two of them together, or `.` or `..` between them. Each handler of `Objects`
+/// asks this for each key, because the operations can be performed without the functions here, and
+/// the address of an empty key is that of the whole bucket.
+fn checked(key: String) -> String does Fail[ObjectError]
+
+/// The same for what is said about an object: the names of the metadata, and how much of it there is.
+fn checked_about(about: About) -> About does Fail[ObjectError]
+
+/// The same for what a link is for.
+fn checked_purpose(purpose: Purpose) -> Purpose does Fail[ObjectError]
 
 /// Writes an object, in place of the one that is there.
 fn put(

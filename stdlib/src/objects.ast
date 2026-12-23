@@ -143,7 +143,8 @@ impl Display for ObjectError {
 }
 
 /// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
-/// functions of this module, which perform them.
+/// functions of this module, which perform them. The operations refuse the same keys and metadata
+/// with `Invalid`.
 pub effect Objects {
   fn put(
     key: String,
@@ -198,9 +199,11 @@ pub fn save_as(name: String) -> String {
   "attachment; filename=\"${plain}\"; filename*=UTF-8''${http.encode_segment(name)}"
 }
 
-/// Whether a key can be used with every storage: 1 to 1024 bytes without control characters, and no
-/// `/` at the beginning, two of them together, or `.` or `..` between them.
-fn checked(key: String) -> String does Fail[ObjectError] {
+/// The key, if it can be used with every storage: 1 to 1024 bytes without control characters, and no
+/// `/` at the beginning, two of them together, or `.` or `..` between them. Each handler of `Objects`
+/// asks this for each key, because the operations can be performed without the functions here, and
+/// the address of an empty key is that of the whole bucket.
+pub fn checked(key: String) -> String does Fail[ObjectError] {
   let segments = key.strip_suffix("/").unwrap_or(key).split("/")
   let is_fine = key.byte_len() <= 1024
     && key.chars().all(fn(character) character.code() >= 32 && character.code() != 127)
@@ -211,8 +214,8 @@ fn checked(key: String) -> String does Fail[ObjectError] {
   key
 }
 
-/// Checks the names of the metadata and how much of it there is.
-fn checked_about(about: About) -> About does Fail[ObjectError] {
+/// The same for what is said about an object: the names of the metadata, and how much of it there is.
+pub fn checked_about(about: About) -> About does Fail[ObjectError] {
   let mut size: usize = 0
   for (name, value) in about.metadata {
     let is_name = name.chars().all(fn(character) {
@@ -232,6 +235,19 @@ fn checked_about(about: About) -> About does Fail[ObjectError] {
   }
 
   about
+}
+
+/// The same for what a link is for.
+pub fn checked_purpose(purpose: Purpose) -> Purpose does Fail[ObjectError] {
+  match purpose {
+    Download { key, .. } => { let _ = checked(key) }
+    UploadWhole { key, about, .. } => {
+      let _ = checked(key)
+      let _ = checked_about(about)
+    }
+    UploadPart { upload, .. } => { let _ = checked(upload.key) }
+  }
+  purpose
 }
 
 /// Writes an object, in place of the one that is there.
