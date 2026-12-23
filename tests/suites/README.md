@@ -36,6 +36,10 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `regex/regex-1.13.2` | crates.io/crates/regex, MIT or Apache-2.0 | `testdata` without `regex-lite.toml`. The harness leaves out cases with a setting that the library does not have, with several patterns at once, and with bytes that are no text |
 | `unicode/ucd` | unicode.org, Unicode 17.0, Unicode-3.0 | `SpecialCasing.txt`, and the lines of `UnicodeData.txt` with another form, and of `DerivedCoreProperties.txt` with `Alphabetic`. The library promises nothing about what looks like one character |
 | `decimal/python.txt` | `decimal` of Python | 4,000 results, made by `decimal/make.py`. The tests of the General Decimal Arithmetic have no licence that allows a copy; Python passes them |
+| `compress/brotli`, `zstd` | github.com/google/brotli, MIT, and github.com/facebook/zstd, BSD-3-Clause | The files of `tests/testdata` below 12 kB, and `golden-decompression` with its errors, without one of 128 kB |
+| `compress/made` | gzip 1.12, pigz 2.8, zstd 1.5.7, brotli 1.2.1, and zlib | Made by `compress/make.py`. The harness also takes parts away and changes bits |
+| `zip/go` | Go 1.24.5, `src/archive/zip/testdata`, BSD-3-Clause | The zip files |
+| `zip/made` | Info-ZIP 3.0, 7-Zip, `jar`, and `zipfile` of Python | Made by `zip/make.py`, with names that lead out of the folder, and files that are broken |
 
 To take a new version, copy the same files, write `SHA256SUMS` again with the new address and version in its first lines, and run the tests.
 

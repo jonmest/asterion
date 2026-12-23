@@ -1,0 +1,5 @@
+# What the library refuses on purpose. A `*` stands for any text.
+*-22-unchecked.zst unpack -- a window above 8 MiB, which is as much as RFC 8878 asks of every reader: a few bytes could ask for much memory
+*-22-unchecked.zst unpack in parts -- the same
+*-long27-5.zst unpack -- the same
+*-long27-5.zst unpack in parts -- the same

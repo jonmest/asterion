@@ -23,9 +23,11 @@ pub(crate) enum Right {
     Either,
     /// It has to give this text.
     Text(String),
+    /// It has to be refused, or to give this text.
+    RefusedOr(String),
     /// It has to give this value, written as `shared/values.ast` does.
     Json(Value),
-    /// The function says what is wrong with the text.
+    /// The function says what is wrong with the text. A refusal is wrong as well.
     Checked(Check),
 }
 
@@ -58,7 +60,10 @@ impl Case {
             Answer::Crashed(message) => return Some(format!("crashes: {}", short(message))),
             Answer::Hung => return Some(HANGS.to_owned()),
             Answer::Refused(message) => {
-                let is_right = matches!(self.right, Right::Refused | Right::Either);
+                let is_right = matches!(
+                    self.right,
+                    Right::Refused | Right::RefusedOr(_) | Right::Either
+                );
                 return (!is_right).then(|| format!("is refused: {}", short(message)));
             }
             Answer::Ok(text) => text,
@@ -66,7 +71,7 @@ impl Case {
         match &self.right {
             Right::Refused => Some(format!("is taken, as {}", shown(text))),
             Right::Taken | Right::Either => None,
-            Right::Text(right) => different(text, right),
+            Right::Text(right) | Right::RefusedOr(right) => different(text, right),
             Right::Json(right) => match serde_json::from_str(text) {
                 Ok(given) => difference(&given, right, ""),
                 Err(problem) => Some(format!("gives {}: {problem}", short(text))),

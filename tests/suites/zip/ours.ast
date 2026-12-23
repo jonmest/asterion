@@ -1,0 +1,41 @@
+//! What the library has for zip files, for the harness of the suites.
+
+import std/compress/zip with ZipError
+import std/json with Json
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let answer = match cases.text(fields, 0) {
+      "read" => try content(fields[1])
+      "write" => try content(zip.pack(files(values.read(cases.text(fields, 1)))))
+      other => panic("there is no ${other}")
+    }
+    answer.map(values.written).map_err(fn(problem) "${problem}")
+  })
+}
+
+/// Every file with its bytes as a text, or null if they cannot be read.
+fn content(bytes: Array[u8]) -> Json does Fail[ZipError] {
+  let archive = zip.open(bytes)
+  Object(archive.entries().map(fn(entry) {
+    let read = (try archive.read(entry.name)).ok()
+    (
+      entry.name,
+      read.map(fn(bytes) Json.Text(shown(bytes))).unwrap_or(Null),
+    )
+  }))
+}
+
+fn shown(bytes: Array[u8]) -> String {
+  String.from_bytes(bytes).unwrap_or("bytes ${cases.hex(bytes)}")
+}
+
+fn files(json: Json) -> Array[(String, Array[u8])] {
+  match json {
+    Object(fields) => fields.map(fn(field) (field.0, field.1.as_text().unwrap_or("").to_bytes()))
+    _ => []
+  }
+}
