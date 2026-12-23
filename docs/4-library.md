@@ -851,8 +851,8 @@ fn sign_url(
 ```
 
 ## `std/cache`
-Values in memory by key: each has an end, a limit on how many are kept, the least used go
-first, and many callers that ask for one key at the same time share one computation.
+Values in memory by key: each has an end, a limit on how many are kept, those that nobody used for
+the longest time go first, and many callers that ask for one key at the same time share one computation.
 
 ```ml
 /// The answer of a cache to an ask.
@@ -871,7 +871,7 @@ pub effect Cache[V] {
   fn finish(key: String, value: V, now: Time) -> Unit
   /// Says that the computation of `key` did not finish, so another caller may try.
   fn fail(key: String) -> Unit
-  /// Removes `key` from the cache.
+  /// Removes `key` from the cache, also if its value is still being computed.
   fn forget(key: String) -> Unit
   /// Removes all values from the cache.
   fn forget_all() -> Unit
@@ -895,7 +895,8 @@ fn forget_all[V]() -> Unit does Cache[V]
 
 /// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
 /// one computation for all callers that ask for the same key at the same time. If `compute` fails
-/// or is stopped, nothing is kept and a waiting caller tries again.
+/// or is stopped, nothing is kept and a waiting caller tries again. A value that was being computed
+/// when `forget` removed its key is given to its caller, and not kept.
 fn get_or_compute[V, E](
   key: String,
   compute: fn() -> V does (Async, E),

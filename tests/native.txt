@@ -265,6 +265,7 @@ programs/PRG_67_toml_cases.ast
 programs/PRG_67_toml_written_and_read.ast
 programs/PRG_67_yaml_by_hand.ast
 programs/PRG_65_cache.ast
+programs/PRG_65_full_and_forgetting.ast
 programs/PRG_63_steps_that_lead_up.ast
 programs/PRG_64_resilience.ast
 programs/PRG_64_a_clock_that_is_set_back.ast
