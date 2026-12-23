@@ -1,7 +1,7 @@
 2 migrations
 BadMigration { name: "create links", problem: "was applied, but is not at the same place in the list" }
 1
-[0, 0.05, 12345.678, 10000, -0.00001234]
+[decimal"0", decimal"0.05", decimal"12345.678", decimal"10000", decimal"-0.00001234"]
 []
 Rejected { code: "22008", message: "date/time field value out of range: \"...\"" }
 1
