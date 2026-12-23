@@ -26,6 +26,14 @@
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
 - **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both. When two rows are compared, and one of them has an effect several times with type arguments that are not known, as in `Fail[A], Fail[B]`, the effects of the other row decide which is which. If they fit in several ways, it is a compile-time error where the two rows meet, as in [EFF-03]. A variable for more effects is one of these ways: `Fail[String], Fail[i32]` fits `Fail[X], E` with either failure as `Fail[X]` and the other one in `E`, so that is an error as well, and a single `Fail[String]` is `Fail[X]`. An implementation for a type with such a row is valid, and the compiler SHALL warn that a type which has the effects with different type arguments cannot use it.
+- **[EFF-51]** **Several failures that are treated alike:** A function that takes a function which can fail in several ways lists as many as it takes, each with a type parameter. If nothing in its signature tells these type parameters apart, it does not matter which failure is which, and `[EFF-07]` asks nobody to say it. This is so if they are used only for a `Fail`, in the same rows, and have the same bounds:
+  ```ml
+  fn on[X: Display, Y: Display, E](answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], E)) -> Route[E]
+  ```
+  So `on(add)` is fine for an `add` with `does Database, Storage, Fail[Refusal], Fail[StorageError], Fail[DatabaseError]`.
+  - Each failure of the function that is passed takes the next one of these type parameters that is left, in an order that the compiler chooses, and one that is left over is `Never` (`[EFF-09]`). A failure that the signature names itself, as `Refusal` here, is always that one.
+  - More failures than the signature has room for are a compile-time error, also if there is a variable for more effects, because it matters which one goes on with them.
+  - Type parameters that are used anywhere else, as in the type of the result, or that have other bounds, are told apart, so `[EFF-07]` holds for them.
 
 ## 3. Effect Polymorphism
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `Eff1, Eff2, E`, meaning the named effects plus whatever effects `E` stands for. `E` is declared among the type parameters, which tells it apart from an effect:
@@ -108,12 +116,29 @@
   - A function whose result type is written as `Never`, such as `Fail.raise` or `http.refuse`, gives no `Result`. It stops the code, and its failure goes on as with a `?`.
   - A `Fail` that only a type parameter of the function around it hides is not seen (`[EFF-30]`): in `fn twice[T, E](f: fn() -> T does E) -> T does E`, the call `f()` gives a `T`.
   - A function can fail and give a `Result` as well. The call of a function `fn read() -> Result[A, X] does Fail[Y]` gives a `Result[Result[A, X], Y]`, and each `?` takes one away, the outer one first.
-  - **Two kinds of failure:** If the effects of a call name several kinds of `Fail`, no `Result` can hold them, so the call SHALL have a `?` after it, which passes on all of them. To look at one of them, catch that one with `attempt` (`[EFF-49]`).
+  - **Two kinds of failure:** If the effects of a call name several kinds of `Fail`, no `Result` can hold them, so the call SHALL have a `?` after it, which passes on all of them, or all but one (`[EFF-50]`).
   - **Known at the call:** Whether a call can fail SHALL be known where it is written. It is for a declared function, for an operation, and for a value whose function type is written. For a closure that a `let` names, the code of the closure says it, and if the types of its parameters are not written, the first call has to decide them. Code after the call never changes what the call gives: if it adds a `Fail` to the effects of the function, that is a compile-time error at the call, which asks to write the type of the function where it is made.
 - **[EFF-18]** **`?`** passes a failure on. After a call that can fail, `f(x)?` gives the value of the function, and its failure goes to the code around, as if it was raised there. No `Result` is made for this. After any other `Result[T, X]`, `?` gives the value in `Ok`, or calls `Fail.raise(error)` for an `Err`. After anything else it is a compile-time error.
   - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To put another one in its place, write `parse(text).ok_or(NotAnAmount)?`, and to make one from it, `load(id).map_err(Broke)?`.
   - A handler for a failure catches what its code passes on: `handle load(id)? { Fail.raise(error) => ... }`.
   - `option.ok_or(error)?` does the same for an `Option`.
+- **[EFF-50]** **Looking at one of several failures:** If a call can fail in several ways, and a `Result` with the error of one of them is needed in its place, the `?` passes only the others on, and the call gives that `Result`:
+  ```ml
+  // fn place(order: NewOrder) -> i64 does Database, Fail[OrderError], Fail[DatabaseError]
+  let id = place(order)?                                   // both go on
+  let placed: Result[i64, OrderError] = place(order)?      // a `DatabaseError` goes on
+  let answer = placed.map_err(refused)?
+  ```
+  - The type that is needed is one that is written: at a `let`, for a parameter, or as the result of a function. So `resume(sign_up(name)?)` in a clause for an operation with `Fail[AccountProblem]` keeps an `AccountProblem`. Where nothing says it, all of them go on, and a `match` or a `let` that asks for `Ok` and `Err` without a type is a compile-time error that says what to write.
+  - It is the call before the `?` that ends with the failure, with everything in it. So in `let saved: Result[i64, OrderError] = database.transaction { place(order)? }?`, the transaction is undone, as for every failure that leaves its block.
+  - If the function gives a `Result` itself that fits, that one is meant, and all failures go on (`[EFF-19]`). If a call can fail in only one way, a `?` in the place of its `Result` is a compile-time error, because it would pass nothing on.
+- **[EFF-52]** **A `Result` in a `Result` that nobody sees:** If a function gives a `Result` itself, and its call can also fail, the call gives a `Result` in a `Result` (`[EFF-19]`), and the outer one is `Ok` even if the inner one is an `Err`. Mostly a `?` in a block is missing:
+  ```ml
+  let sent = within(limit) { send(mail) }       // warning: `Ok` also if `send` failed
+  let sent = within(limit) { send(mail)? }      // one `Result`
+  assert(sent.is_ok())
+  ```
+  The compiler SHALL warn about such a call where the code around it does not show that there are two: as the value of a `let` without a type, before the dot of a call without arguments, for a parameter that takes a `Result` with any value, and in a `match` or `if let` that leaves the value in `Ok` out. A type that is written, a pattern for the inner one, and a comparison with `==` show it.
 - **[EFF-49]** **`attempt`** in the prelude gives one `Result` for several calls:
   ```ml
   fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
@@ -126,7 +151,7 @@
   }
   ```
   - The first failure ends the block. One that the block raises in another way, as with `Fail.raise(error)`, is caught as well.
-  - If the block passes on several kinds of `Fail`, the type that is expected decides which one is caught. The others are effects of the call of `attempt`, which therefore needs a `?`: `let page: Result[Page, NotFound] = attempt { load(id)? }?`.
+  - If the block passes on several kinds of `Fail`, the type that is expected decides which one is caught. The others are effects of the call of `attempt`, which therefore needs a `?`. A single call needs no `attempt` for this (`[EFF-50]`).
   - The block is one after a call (`[EXP-50]`), so `return`, `break`, `continue`, and `resume` cannot leave it. For those, handle the failure: `handle { ... } { Fail.raise(error) => ... }`.
 
 ## 6. Waiting
@@ -159,7 +184,7 @@
   fn map[A, B, E](items: Array[A], change: kept fn(A) -> B does (Async, E), at_once: usize) -> Array[B] does (Async, E)
   fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
   ```
-  - `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. `start` is `spawn` for a task whose result nobody needs.
+  - `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. A task that gives nothing needs no `wait` and no `let _ =` (`[EXP-63]`). `start` is an older name for that.
   - `cancel` stops a task (`[EFF-36]`).
   - `map` gives `change` of each item, in the order of the items, with at most `at_once` of them running at the same time: `async.map(addresses, fn(address) http.get(address), at_once: 8)`. `at_once` of 0 is a panic.
   - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Both have a scope of their own, so a failure cancels the rest and goes on (`[EFF-35]`), and a body that gives a `Result` keeps its failure from the others.
