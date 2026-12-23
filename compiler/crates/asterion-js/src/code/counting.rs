@@ -8,9 +8,9 @@
 
 use std::fmt::Write as _;
 
-use asterion_core::{Integer, PatternId, Walked};
+use asterion_core::{Integer, PatternId};
 
-use crate::code::iterations::ForLoop;
+use crate::code::iterations::{ForLoop, Kind};
 use crate::code::statements::{self, Code, Target};
 
 /// The names of a counting loop over a range.
@@ -40,10 +40,9 @@ impl Code<'_> {
     pub(crate) fn emit_known_loop(&self, found: &ForLoop, depth: usize) -> String {
         let mut text = self.step(found.kept, depth);
         let loop_code = match found.kind {
-            Walked::Range(integer) => self.counting_range(found, integer, depth),
-            Walked::Array => self.counting_array(found, depth),
-            Walked::List => self.counting_list(found, depth),
-            Walked::Map | Walked::Set => String::new(),
+            Kind::Range(integer) => self.counting_range(found, integer, depth),
+            Kind::Array => self.counting_array(found, depth),
+            Kind::List => self.counting_list(found, depth),
         };
         text.push_str(&loop_code);
         text

@@ -7,11 +7,22 @@
 //! path.
 
 use asterion_core::{
-    Arm, Expr, ExprId, LoopId, Pattern, PatternId, Step, Used, VariableId, Walked,
+    Arm, Expr, ExprId, Integer, LoopId, Pattern, PatternId, Step, Used, VariableId, Walked,
 };
 
 use crate::code::children;
 use crate::code::statements::Code;
+
+/// What a loop goes through that is written without the calls of `Iter`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// A range of whole numbers of this type.
+    Range(Integer),
+    /// An array.
+    Array,
+    /// A list.
+    List,
+}
 
 /// The parts of a `for` loop in Core.
 #[derive(Debug, Clone, Copy)]
@@ -27,7 +38,7 @@ pub(crate) struct ForLoop {
     /// What `break` and `continue` refer to.
     pub(crate) id: LoopId,
     /// What it goes through.
-    pub(crate) kind: Walked,
+    pub(crate) kind: Kind,
 }
 
 impl Code<'_> {
@@ -51,10 +62,12 @@ impl Code<'_> {
             return None;
         };
         let next = self.call_on(*asked, &[*items, *state])?;
-        let kind = self.shared.known.walked(start, next)?;
-        if matches!(kind, Walked::Map | Walked::Set) {
-            return None;
-        }
+        let kind = match self.shared.known.walked(start, next)? {
+            Walked::Range(integer) => Kind::Range(integer),
+            Walked::Array => Kind::Array,
+            Walked::List => Kind::List,
+            Walked::Map | Walked::Set => return None,
+        };
         let [found, others] = &**arms else {
             return None;
         };
