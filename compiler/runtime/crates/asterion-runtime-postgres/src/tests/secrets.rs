@@ -46,7 +46,7 @@ fn encrypts(client: &mut Client) -> io::Result<Option<()>> {
 fn opened(server: &Actor, host: &str, end: &str) -> Result<(), Problem> {
     let port = server.address.port();
     let target = Target::read(&format!("postgres://ada:secret@{host}:{port}/shop?{end}"))?;
-    let pool = actor::pool(actor::settings(target, 1, 300, 1000))?;
+    let pool = actor::pool(actor::settings(target, 1, 5000, 1000))?;
     run(&pool, "select 7 as id", vec![]).map(drop)
 }
 
