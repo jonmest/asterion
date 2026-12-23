@@ -1,6 +1,7 @@
 /// Databases that speak SQL as an effect: queries whose values are always parameters, rows as
 /// records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
+import std/async with CanRetry
 import std/clock with Time
 import std/database/types with Cell, FromColumn, Value
 import std/date with Date, DateTime, TimeOfDay
@@ -263,6 +264,40 @@ pub type DatabaseError =
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
   deriving (Eq, Debug)
+
+/// Another try helps only where nothing was kept: without a connection, and after a `Conflict`. After
+/// `ConnectionLost` and `TimedOut`, nobody knows whether the change was kept, so doing it again could
+/// do it twice.
+impl CanRetry for DatabaseError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) | Conflict(_) => true
+      _ => false
+    }
+  }
+
+  /// Everything that is not wrong with the values: also a table that is not there yet, a password that
+  /// was changed, and a disk that is full.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NotConnected(_) | ConnectionLost(_) | TimedOut(_) | Conflict(_) => true
+      Rejected { code, .. } => !is_about_values(code)
+      Violated { .. } | BadValue(_) | BadColumn { .. } | NoRow | ManyRows(_) | BadMigration {
+        ..
+      } => false
+    }
+  }
+}
+
+/// Whether the database refused a statement for what its values are: they do not fit a type, break a
+/// rule, are too large, or a trigger refused them. Postgres has classes of codes, SQLite has names.
+fn is_about_values(code: String) -> Bool {
+  ["22", "23", "44", "54", "P0"].any(fn(class) code.byte_len() == 5 && code.starts_with(class)) || [
+    "SQLITE_TOOBIG",
+    "SQLITE_MISMATCH",
+    "SQLITE_CONSTRAINT",
+  ].any(fn(name) code.starts_with(name))
+}
 
 impl Display for DatabaseError {
   fn display(self) -> String {

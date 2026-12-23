@@ -1,7 +1,9 @@
 /// How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
 
+import std/async with CanRetry
+import std/clock with Duration
 import std/crypto/encoding
-import std/grpc/details
+import std/grpc/details with RetryInfo
 import std/http with Header
 import std/proto with Message, ProtoError
 import std/proto/known with Any
@@ -150,9 +152,32 @@ pub fn detail[T: Message](status: Status) -> Option[T] {
   })
 }
 
-/// Whether the same call can work a moment later, as `resilience.retry` asks.
-pub fn is_transient(status: Status) -> Bool {
-  status.code == Unavailable || status.code == ResourceExhausted || status.code == Aborted
+/// Another try helps where the server says so: it did not take the call, has no room now, or another
+/// call came in between. After `DeadlineExceeded` and `Unknown`, nobody knows whether it did something.
+impl CanRetry for Status {
+  fn can_retry(self) -> Bool {
+    [Code.Unavailable, ResourceExhausted, Aborted].contains(self.code)
+  }
+
+  /// Also a login that does not work, and a method that the server gets with its next version.
+  fn is_temporary(self) -> Bool {
+    let others: Array[Code] = [
+      Unknown,
+      DeadlineExceeded,
+      Internal,
+      Unimplemented,
+      PermissionDenied,
+      Unauthenticated,
+      Cancelled,
+    ]
+    self.can_retry() || others.contains(self.code)
+  }
+
+  /// The `RetryInfo` among the details.
+  fn retry_after(self) -> Option[Duration] {
+    let info: Option[RetryInfo] = self.detail()
+    info.and_then(fn(info) info.retry_delay).map(known.span)
+  }
 }
 
 /// The name of the header with the details.

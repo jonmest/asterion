@@ -1,7 +1,7 @@
 /// A lock that programs on several machines share, with an end, so that a program that crashed does
 /// not keep it.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/clock with Clock, Duration, Time
 import std/redis with Redis, RedisError, script
 

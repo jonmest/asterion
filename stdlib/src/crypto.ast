@@ -2,6 +2,7 @@
 /// bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
 /// for formats that others have set.
 
+import std/async with CanRetry
 import std/crypto/digest
 import std/crypto/encoding
 import std/json as values with Decode, DecodeError, Json, Shape
@@ -79,6 +80,8 @@ pub type KeyError =
   /// The text stands for another number of bytes than 32.
   | WrongLength(usize)
   deriving (Eq, Debug)
+
+impl CanRetry for KeyError {}
 
 impl Display for KeyError {
   fn display(self) -> String {

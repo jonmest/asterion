@@ -1,5 +1,6 @@
 /// Other programs: running them, reading what they write, and stopping them.
 
+import std/async with CanRetry
 import std/clock with Duration
 
 /// A program to run, with its arguments and what it gets. `command` makes one, and `with` changes
@@ -128,6 +129,9 @@ impl Display for Exit {
 }
 
 /// The text names the program, and never its arguments or variables, which may be secret.
+/// Only who wrote the program that ran knows whether it can run twice.
+impl CanRetry for ProcessError {}
+
 impl Display for ProcessError {
   fn display(self) -> String {
     let program = self.program

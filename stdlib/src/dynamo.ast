@@ -1,7 +1,7 @@
 /// DynamoDB as an effect: items as records, conditions whose names and values never become a part
 /// of their text, answers page by page, and transactions.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/aws with AwsError, AwsKeys, Source
 import std/clock with Clock, Duration, Time
 import std/crypto
@@ -792,6 +792,24 @@ pub type DynamoError =
   /// in the item, such as `lines[2].price`.
   | BadAttribute { place: String, problem: String }
   deriving (Eq, Debug)
+
+/// Another try helps where DynamoDB did nothing. After `NoAnswer`, nobody knows whether it did.
+impl CanRetry for DynamoError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Throttled(_) | Conflict(_) => true
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work, and a table that is not there yet.
+  fn is_temporary(self) -> Bool {
+    match self {
+      Throttled(_) | Conflict(_) | NoAnswer(_) | NoTable(_) | NotAllowed(_) | NotSetUp(_) => true
+      ConditionFailed { .. } | Rejected { .. } | BadAttribute { .. } => false
+    }
+  }
+}
 
 impl Display for DynamoError {
   fn display(self) -> String {

@@ -45,6 +45,19 @@ pub type AwsError =
   | NoKeys(String)
   deriving (Eq, Debug)
 
+/// Asking for keys changes nothing, and they can be there a moment later.
+impl CanRetry for AwsError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoKeys(_) => true
+      NotSet(_) => false
+    }
+  }
+
+  /// Also a variable that is missing: the work is not wrong.
+  fn is_temporary(self) -> Bool { true }
+}
+
 impl Display for AwsError {
   fn display(self) -> String {
     match self {

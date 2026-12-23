@@ -1,6 +1,7 @@
 /// JSON values, how they are read from text and written as text, and how values of other types
 /// become JSON and back.
 
+import std/async with CanRetry
 import std/clock with Duration, Time
 import std/debug with DebugParts
 import std/decimal with Decimal
@@ -77,6 +78,9 @@ pub type DecodeError = {
   /// The other mistakes in the same value, in their order. Text that is not JSON has only one.
   others: Array[DecodeError],
 } deriving (Eq, Debug)
+
+/// The same text is wrong at every try.
+impl CanRetry for DecodeError {}
 
 impl Display for DecodeError {
   fn display(self) -> String {

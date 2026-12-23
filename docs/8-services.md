@@ -52,7 +52,90 @@ fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
 }
 ```
 
-`url.path(["books", title])` of `std/http/url` puts a text from outside into an address, and fails with `BadUrl` for one that would lead elsewhere: an empty one, `.`, and `..`. `resilience.retry` of `std/resilience` tries again, with `resilience.for_http` to decide when.
+`url.path(["books", title])` of `std/http/url` puts a text from outside into an address, and fails with `BadUrl` for one that would lead elsewhere: an empty one, `.`, and `..`.
+
+## Trying Again
+A service that is asked over a network does not always answer. `async.retry` runs a block again if that helps:
+
+<!-- with
+import std/http with Http, HttpError
+import std/http/client
+import std/async with Async
+type Book = { id: u32, title: String } deriving (Codec)
+-->
+```ml
+fn book(id: u32) -> Book does Http, Async, Fail[HttpError] {
+  let shop = client.at("https://shop.example.com/api")
+  async.retry(tries: 3) { shop.get("/books/${id}")? }?
+}
+```
+
+The failure says whether it helps. A server that did not take the request, as with the status 503, is asked again, and so is one that did not answer. After a `post` without an answer nobody knows whether the server did it, so it is not sent a second time, unless the request has the header `idempotency-key`, by which the server knows it again. A 404 stays a 404. The pauses begin with a tenth of a second, double, and differ by chance, so that a thousand programs do not come back at the same moment. If the server says with `retry-after` how long it wants to be left alone, that is done.
+
+It is the same for a database: a transaction that got in the way of another one is done again, and one whose end nobody knows is not. If doing it twice does no more than doing it once, because a key in the table takes care of that, say so:
+
+<!-- with
+import std/async with Async
+import std/database with Database, DatabaseError, sql
+-->
+```ml
+fn pay(key: String, amount: i64) -> Unit does Database, Async, Fail[DatabaseError] {
+  async.retry(repeatable: true) {
+    let _ = database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
+  }?
+}
+```
+
+A failure of your own needs one line, which says that another try does not help, `impl CanRetry for OrderError {}`, or a function `can_retry` that says when it does.
+
+### Not Too Often
+`Rate` of `std/async/rate` counts for each key, such as a name or an address. `take` fails with `TooMany`, which says how long it takes until the next one:
+
+<!-- with
+import std/async with Async
+import std/clock with Clock
+import std/http with Refusal, Request, Response
+-->
+```ml
+import std/async/rate with Rate
+
+fn sign_in(request: Request, logins: Rate) -> Response does Async, Clock, Fail[Refusal] {
+  let name: String = request.part("name")?
+  logins.take(name).map_err(fn(problem) http.refusal(429, "${problem}"))?
+  http.empty(204)
+}
+```
+
+The program makes `logins` once where it starts, with `Rate.new(most: 5, each: Duration.minutes(15))`. `logins.wait(name)` waits for its turn instead, as for a service that takes ten requests in a second. For a limit on how many run at the same time, use a lock with places: `Lock.new(at_once: 5)`.
+
+### Not the Same Again
+`Cache` of `std/async/cache` keeps values in memory, here a thousand books for a minute. If a hundred requests ask for the same book at the same time, the shop is asked once:
+
+<!-- with
+import std/async with Async
+import std/clock with Clock, Duration
+import std/http with Http, HttpError
+import std/http/client with Client
+type Book = { id: u32, title: String } deriving (Codec)
+-->
+```ml
+import std/async/cache with Cache
+
+fn book(books: Cache[u32, Book, HttpError], shop: Client, id: u32) -> Book does Http, Async, Clock, Fail[HttpError] {
+  books.get(id) { shop.get("/books/${id}")? }?
+}
+
+fn main() {
+  let books: Cache[u32, Book, HttpError] = Cache.new(most: 1000, lives: Duration.minutes(1))
+  let shop = client.at("https://shop.example.com/api")
+  match book(books, shop, 7) {
+    Ok(book) => print_line(book.title)
+    Err(error) => print_line("${error}")
+  }
+}
+```
+
+The type of the cache names what can go wrong. A failure is not kept, so the next one who asks tries again. After a change, `books.remove(7)` takes the old value away, also if somebody loads it at that moment.
 
 ## Answering Requests
 A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:

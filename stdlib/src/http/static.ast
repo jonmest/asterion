@@ -136,7 +136,12 @@ fn copy_file(
   count: u64,
   out: local Writer,
 ) -> Unit does Files, HttpParts, Fail[HttpError] {
-  let failed = fn(path: String, reason: String) HttpError { url: path, problem: NoAnswer(reason) }
+  let failed = fn(path: String, reason: String) HttpError {
+    url: path,
+    problem: NoAnswer(reason),
+    repeatable: false,
+  }
+
   let mut left = count
 
   while left > 0 {

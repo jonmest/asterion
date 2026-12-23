@@ -1,5 +1,6 @@
 /// URLs as values: read, put together, and written with everything escaped that has to be.
 
+import std/async with CanRetry
 import std/http with HttpError
 import std/http/fields
 import std/json with Decode, DecodeError, Encode, Json, Shape
@@ -43,6 +44,8 @@ pub type UrlError =
   /// It has a space, or a character that changes a line.
   | BadCharacter
   deriving (Eq, Debug)
+
+impl CanRetry for UrlError {}
 
 impl Display for UrlError {
   fn display(self) -> String {
@@ -90,7 +93,7 @@ impl Decode for Url {
 pub fn path(steps: Array[String]) -> String does Fail[HttpError] {
   let path = written(steps)
   if steps.any(fn(step) step.is_empty() || is_dots(step)) {
-    Fail.raise(HttpError { url: path, problem: BadUrl })
+    Fail.raise(HttpError { url: path, problem: BadUrl, repeatable: false })
   }
   path
 }

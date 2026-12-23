@@ -84,7 +84,7 @@ fn listen_settings(address: u64, settings: &Settings) -> Pair {
     let keys = match settings.tls.as_ref().map(secure::keys).transpose() {
         Ok(keys) => keys.map(Arc::new),
         Err(problem) => {
-            return results::answer(Waited::Done(()), |()| problem.failure(&address));
+            return results::answer(Waited::Done(()), |()| problem.failure_at(&address));
         }
     };
     let setup = Setup {
@@ -104,7 +104,9 @@ struct Setup {
 /// Listens at `address`.
 fn listen_with(address: &str, setup: Setup) -> Pair {
     let Some(parsed) = addresses::parse(address) else {
-        return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(address));
+        return results::answer(Waited::Done(()), |()| {
+            HttpProblem::BadUrl.failure_at(address)
+        });
     };
     let target = address.to_owned();
     let waited = reactor::wait(Work::Request, async move {
@@ -113,7 +115,7 @@ fn listen_with(address: &str, setup: Setup) -> Pair {
     });
     results::answer(waited, |bound| match bound {
         Ok(listener) => results::ok_object(listening(listener, address, setup)),
-        Err(problem) => problem.failure(address),
+        Err(problem) => problem.failure_at(address),
     })
 }
 
@@ -259,7 +261,7 @@ pub fn next(server: u64) -> Pair {
     });
     results::answer(waited, |arrived| match arrived {
         Some(arrived) => results::ok_object(asked(arrived)),
-        None => HttpProblem::NoAnswer(STOPPED.to_owned()).failure(&address),
+        None => HttpProblem::NoAnswer(STOPPED.to_owned()).failure_at(&address),
     })
 }
 

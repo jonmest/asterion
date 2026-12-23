@@ -1,7 +1,7 @@
 /// Kafka as an effect: messages that are kept before the program goes on, and groups of programs
 /// that share out messages, each of which is done only when the function for it returned.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/clock with Duration, Time
 import std/json as json_mod with Decode, DecodeError, Encode
 
@@ -57,6 +57,27 @@ pub type KafkaError =
   /// The value of a message is not what the program reads it as.
   | Unreadable { place: Place, problem: String }
   deriving (Eq, Debug)
+
+/// Another try helps without a connection. After `TimedOut` too, although the messages may have been
+/// kept: a message can always come twice, so whoever reads it has to expect that.
+impl CanRetry for KafkaError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) | TimedOut(_) => true
+      NoTopic(_) | Rejected { .. } | Unreadable { .. } => false
+    }
+  }
+
+  /// Also a topic that is not there yet, and a missing right. What the client refuses has no code, and
+  /// is wrong with the message.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NotConnected(_) | TimedOut(_) | NoTopic(_) => true
+      Rejected { code, .. } => !["", "MESSAGE_TOO_LARGE", "INVALID_RECORD"].contains(code)
+      Unreadable { .. } => false
+    }
+  }
+}
 
 impl Display for KafkaError {
   fn display(self) -> String {

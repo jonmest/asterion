@@ -2,7 +2,7 @@
 /// The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
 /// memory for tests.
 
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel
 import std/clock with Clock, Duration, Time
 import std/http with decode_segment
 import std/json with Decode, Encode
@@ -27,6 +27,35 @@ pub type RedisError =
   /// A value or a reply cannot be read as the type that was asked for.
   | Unreadable(String)
   deriving (Eq, Debug)
+
+/// Another try helps if the commands did not run: without a connection, or on a server that starts,
+/// changes its role, or is busy with a script. After `ConnectionLost` and `TimedOut`, nobody knows.
+impl CanRetry for RedisError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) => true
+      Rejected { code, .. } => [
+        "LOADING",
+        "BUSY",
+        "TRYAGAIN",
+        "CLUSTERDOWN",
+        "MASTERDOWN",
+        "READONLY",
+      ].contains(code)
+      ConnectionLost(_) | TimedOut(_) | Unreadable(_) => false
+    }
+  }
+
+  /// Also a login that does not work, and a server without memory or disk.
+  fn is_temporary(self) -> Bool {
+    match self {
+      ConnectionLost(_) | TimedOut(_) => true
+      Rejected { code, .. } =>
+        ["OOM", "MISCONF", "NOAUTH", "WRONGPASS", "NOPERM"].contains(code) || self.can_retry()
+      NotConnected(_) | Unreadable(_) => self.can_retry()
+    }
+  }
+}
 
 impl Display for RedisError {
   fn display(self) -> String {

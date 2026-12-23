@@ -1,0 +1,176 @@
+// What the failures of the library say about trying again. Those of a request are in `programs`.
+
+import std/async with CanRetry
+import std/async/rate with TooMany
+import std/aws with AwsError
+import std/clock with Duration
+import std/database with DatabaseError
+import std/dynamo with DynamoError
+import std/files with FileError, FileProblem
+import std/grpc/details with RetryInfo
+import std/grpc/status with Code
+import std/http with Header, HttpError, HttpProblem, Response
+import std/json with DecodeError
+import std/kafka with KafkaError
+import std/net with NetError, NetProblem
+import std/oauth with OAuthError
+import std/objects with ObjectError
+import std/proto with Message
+import std/proto/known
+import std/redis with RedisError
+import std/redis/locks with LockError
+import std/remote with CallProblem
+
+/// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
+/// `"no"`.
+fn says[X: CanRetry](failures: Array[X]) -> Array[String] {
+  failures.map(fn(failure) match (failure.can_retry(), failure.is_temporary()) {
+    (true, true) => "again"
+    (false, true) => "later"
+    (false, false) => "no"
+    (true, false) => "a mistake"
+  })
+}
+
+fn rejected(code: String) -> DatabaseError {
+  Rejected { code, message: "no" }
+}
+
+test "a database" {
+  let failures: Array[DatabaseError] = [
+    NotConnected("no"),
+    Conflict("no"),
+    ConnectionLost("no"),
+    TimedOut("no"),
+    NoRow,
+    BadValue("no"),
+  ]
+  assert(says(failures) == ["again", "again", "later", "later", "no", "no"])
+
+  // No such table, no right, no disk, and a password that was changed.
+  let others = ["42P01", "42501", "53100", "28P01", "SQLITE_FULL"].map(rejected)
+  assert(says(others) == ["later", "later", "later", "later", "later"])
+
+  // Not a number, too large, and a trigger that refused it.
+  let values = ["22P02", "54000", "P0001", "SQLITE_TOOBIG"].map(rejected)
+  assert(says(values) == ["no", "no", "no", "no"])
+}
+
+test "Redis, and a lock in it" {
+  let rejected = fn(code: String) -> RedisError { Rejected { code, message: "no" } }
+  let failures: Array[RedisError] = [
+    NotConnected("no"),
+    rejected("LOADING"),
+    ConnectionLost("no"),
+    TimedOut("no"),
+    rejected("OOM"),
+    rejected("WRONGTYPE"),
+    Unreadable("no"),
+  ]
+  assert(says(failures) == ["again", "again", "later", "later", "later", "no", "no"])
+
+  let locks: Array[LockError] = [NotFree("no"), Lost("no")]
+  assert(says(locks) == ["again", "later"])
+}
+
+test "Kafka" {
+  let rejected = fn(code: String) -> KafkaError { Rejected { code, message: "no" } }
+  let failures: Array[KafkaError] = [
+    NotConnected("no"),
+    TimedOut("no"),
+    NoTopic("orders"),
+    rejected("TOPIC_AUTHORIZATION_FAILED"),
+    rejected("MESSAGE_TOO_LARGE"),
+  ]
+  assert(says(failures) == ["again", "again", "later", "later", "no"])
+}
+
+test "gRPC, and how long its server wants to be left alone" {
+  let codes: Array[Code] = [
+    Unavailable,
+    ResourceExhausted,
+    Aborted,
+    DeadlineExceeded,
+    Internal,
+    Unauthenticated,
+    NotFound,
+    InvalidArgument,
+    AlreadyExists,
+  ]
+
+  let failures = codes.map(fn(code) code.status("no"))
+  assert(says(failures) == [
+    "again",
+    "again",
+    "again",
+    "later",
+    "later",
+    "later",
+    "no",
+    "no",
+    "no",
+  ])
+
+  let busy = Code.Unavailable.status("no")
+  assert(busy.retry_after() == None)
+
+  let delay = Some(known.duration(Duration.millis(1500)))
+  assert(
+    busy.with_detail({ RetryInfo.empty() with retry_delay: delay }).retry_after()
+      == Some(Duration.millis(1500)),
+  )
+}
+
+test "storage" {
+  let objects: Array[ObjectError] = [NoAnswer("no"), NotAllowed("no"), NotFound("a"), Changed("a")]
+  assert(says(objects) == ["again", "later", "no", "no"])
+
+  let tables: Array[DynamoError] = [
+    Throttled("no"),
+    Conflict("no"),
+    NoAnswer("no"),
+    NoTable("orders"),
+    ConditionFailed { write: 0 },
+  ]
+  assert(says(tables) == ["again", "again", "later", "later", "no"])
+
+  let aws: Array[AwsError] = [NoKeys("no"), NotSet("AWS_REGION")]
+  assert(says(aws) == ["again", "later"])
+}
+
+test "connections, calls, and logins" {
+  let problems: Array[NetProblem] = [Refused, InUse, Closed, Other("no"), BadAddress]
+  let connections = problems.map(fn(problem) NetError { address: "localhost:80", problem })
+  assert(says(connections) == ["again", "again", "later", "later", "no"])
+
+  let calls: Array[CallProblem] = [
+    Refused { status: 503, message: "no" },
+    Unreachable("no"),
+    Denied("no"),
+    Refused { status: 500, message: "no" },
+    Refused { status: 400, message: "no" },
+    Unreadable("no"),
+  ]
+  assert(says(calls) == ["again", "later", "later", "later", "no", "no"])
+
+  let headers = [Header { name: "retry-after", value: "7" }]
+  let problem: HttpProblem = Unexpected(Response { status: 503, headers, body: [] })
+  let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
+  let logins: Array[OAuthError] = [NoAnswer(busy), Cancelled, TooLate]
+  assert(says(logins) == ["again", "no", "no"])
+  assert(logins[0].retry_after() == Some(Duration.seconds(7)))
+}
+
+test "files" {
+  let problems: Array[FileProblem] = [NoSpace, NotAllowed, Other("no"), NotFound, Exists]
+  let failures = problems.map(fn(problem) FileError { path: "a.txt", tried: "write", problem })
+  assert(says(failures) == ["later", "later", "later", "no", "no"])
+}
+
+test "what is wrong stays wrong" {
+  let number: Result[i32, DecodeError] = json.decode_text("x")
+  assert(says(number.err().to_array()) == ["no"])
+  assert(says(i32.parse("x").err().to_array()) == ["no"])
+  assert(says(["no"]) == ["no"])
+  assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
+}

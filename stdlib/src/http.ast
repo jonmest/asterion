@@ -2,8 +2,8 @@
 /// `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
 /// a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
 
-import std/async with Async
-import std/clock with Duration
+import std/async with Async, CanRetry
+import std/clock with Duration, Time
 import std/debug with DebugParts
 import std/html as markup with Html
 import std/http/fields
@@ -178,7 +178,21 @@ pub type Request = {
 pub type Response = { status: u16, headers: Array[Header], body: Array[u8] } deriving (Eq, Debug)
 
 /// Why an HTTP request or reading its answer failed.
-pub type HttpError = { url: String, problem: HttpProblem } deriving (Eq, Debug)
+pub type HttpError = {
+  url: String,
+  problem: HttpProblem,
+
+  /// Whether sending the request again does no more than sending it once: it is not a `Post` or
+  /// `Patch`, or it has the header `idempotency-key`, by which the server knows it again.
+  repeatable: Bool,
+} deriving (Eq, Debug)
+
+/// The failure of a request.
+pub(pkg) fn failed(request: Request, problem: HttpProblem) -> HttpError {
+  let has_key = header(request, "idempotency-key") != None
+  let changes_once = request.method != Post && request.method != Patch
+  HttpError { url: request.url, problem, repeatable: has_key || changes_once }
+}
 
 /// What went wrong with an HTTP request or answer.
 pub type HttpProblem =
@@ -263,6 +277,64 @@ impl Display for HttpError {
       Unreadable(error) => "the answer of `${url}` does not fit: ${error}"
     }
   }
+}
+
+/// Whether another try helps. Without an answer, nobody knows whether the server did what was asked,
+/// so only a request that is `repeatable` is sent again; one that the server did not take always is.
+impl CanRetry for HttpError {
+  fn can_retry(self) -> Bool {
+    match self.problem {
+      Refused(_) | NameNotFound(_) | InUse => true
+      TimedOut(_) | Closed(_) | NoAnswer(_) => self.repeatable
+      Unexpected(response) => match response.status {
+        408 | 425 | 429 | 503 => true
+        502 | 504 => self.repeatable
+        _ => false
+      }
+      BadUrl | NotText | NotAllowed | Unreadable(_) => false
+    }
+  }
+
+  /// Also a login that does not work: somebody repairs it, and the request is right.
+  fn is_temporary(self) -> Bool {
+    match self.problem {
+      Refused(_) | NameNotFound(_) | InUse | TimedOut(_) | Closed(_) | NoAnswer(_) => true
+      Unexpected(response) =>
+        response.status >= 500 || [401, 403, 408, 425, 429].contains(response.status)
+      BadUrl | NotText | NotAllowed | Unreadable(_) => false
+    }
+  }
+
+  /// The header `retry-after` of the answer, as seconds or as a date.
+  fn retry_after(self) -> Option[Duration] {
+    match self.problem {
+      Unexpected(response) => asked_pause(response)
+      _ => None
+    }
+  }
+}
+
+/// How long an answer asks to be left alone. A date counts from the `date` of the answer, because
+/// the clock of the server can be another one than ours.
+fn asked_pause(response: Response) -> Option[Duration] {
+  let text = response.header("retry-after").unwrap_or("").trim()
+  match i64.parse(text) {
+    Ok(seconds) if seconds < 0 => None
+    Ok(seconds) => Some(Duration.checked_seconds(seconds).unwrap_or(Duration.days(36500)))
+    Err(OutOfRange) => Some(Duration.days(36500))
+    Err(_) => {
+      let now = response.header("date").and_then(date_of)
+      date_of(text).zip(now).map(fn(dates) dates.0.since(dates.1))
+    }
+  }
+}
+
+/// Reads a date in the form of HTTP, such as `Wed, 21 Oct 2026 07:28:00 GMT`.
+pub(pkg) fn date_of(text: String) -> Option[Time] {
+  let [_, day, month, year, time, "GMT"] = text.split(" ") else { return None }
+  let months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+  let number = months.position(fn(name) name == month).unwrap_or(12) + 1
+  Time.parse("${year}-${"${number}".pad_start(2, '0')}-${day.pad_start(2, '0')}T${time}Z").ok()
 }
 
 /// Requests to web servers. Its operations wait, so other tasks can run meanwhile.
@@ -505,7 +577,7 @@ fn read_whole(
   while part.len() > 0 {
     if part.len() > left {
       let problem = NoAnswer("no answer came, because its body has more than ${most} bytes")
-      Fail.raise(HttpError { url, problem })
+      Fail.raise(HttpError { url, problem, repeatable: false })
     }
     left -= part.len()
     parts = [part, ..parts]
@@ -757,7 +829,11 @@ fn collected[E](
     HttpParts.write(out, bytes) => if writer_number(out) != 0 {
       resume(HttpParts.write(out, bytes))
     } else if bytes.len() > left {
-      resume(Err(HttpError { url: "", problem: Closed("the client went away") }))
+      resume(Err(HttpError {
+        url: "",
+        problem: Closed("the client went away"),
+        repeatable: false,
+      }))
     } else {
       left -= bytes.len()
       parts = [bytes, ..parts]
@@ -768,14 +844,15 @@ fn collected[E](
     HttpParts.answer(asked, status, headers) => resume(HttpParts.answer(asked, status, headers))
 
     // Not passed on, so that a program that only answers needs no client.
-    HttpParts.send(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
+    HttpParts.send(request) =>
+      resume(Err(HttpError { url: request.url, problem: NotAllowed, repeatable: false }))
     HttpParts.end(out) => resume(HttpParts.end(out))
-    HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed }))
+    HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed, repeatable: false }))
     HttpParts.stop(out) => resume(HttpParts.stop(out))
   }
 
   match written {
-    Err(HttpError { url: "", problem: Closed(_) }) | Ok(_) => ()
+    Err(HttpError { url: "", problem: Closed(_), .. }) | Ok(_) => ()
     Err(error) => Fail.raise(error)
   }
 
@@ -939,27 +1016,31 @@ fn is_token(text: String) -> Bool {
 pub fn text(response: local Response) -> String does Fail[HttpError] {
   match String.from_bytes(response.body) {
     Some(text) => text
-    None => Fail.raise(HttpError { url: "", problem: NotText })
+    None => Fail.raise(HttpError { url: "", problem: NotText, repeatable: false })
   }
 }
 
 /// The value of the body of `response` in JSON. A status that is not from 200 to 299 fails with
-/// `Unexpected`, which has the whole answer, and another body with `Unreadable`.
+/// `Unexpected`, which has the whole answer, and another body with `Unreadable`. A response does not know
+/// its request, so `can_retry` of the failure holds only if the server says that it did nothing.
 pub fn decode[T: Decode](response: Response) -> T does Fail[HttpError] {
-  decode_of("", response)?
+  decoded(response, fn(problem) HttpError { url: "", problem, repeatable: false })?
 }
 
-/// `decode` for the answer of `url`, which its failures name.
-pub fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[HttpError] {
-  if !response.is_ok() {
-    Fail.raise(HttpError { url, problem: Unexpected(response) })
-  }
-  let Some(text) = String.from_bytes(response.body) else {
-    return Fail.raise(HttpError { url, problem: NotText })
-  }
+/// `decode` for the answer to `request`, which its failures know.
+pub(pkg) fn decode_of[T: Decode](request: Request, response: Response) -> T does Fail[HttpError] {
+  decoded(response, fn(problem) request.failed(problem))?
+}
+
+fn decoded[T: Decode](
+  response: Response,
+  failure: fn(HttpProblem) -> HttpError,
+) -> T does Fail[HttpError] {
+  if !response.is_ok() { Fail.raise(failure(Unexpected(response))) }
+  let Some(text) = String.from_bytes(response.body) else { return Fail.raise(failure(NotText)) }
   match values.decode_text(text) {
     Ok(value) => value
-    Err(error) => Fail.raise(HttpError { url, problem: Unreadable(error) })
+    Err(error) => Fail.raise(failure(Unreadable(error)))
   }
 }
 
@@ -1041,6 +1122,9 @@ pub type Refusal = {
   mistakes: Array[DecodeError],
   headers: Array[Header],
 } deriving (Eq, Debug)
+
+/// The answer is no, and it stays so.
+impl CanRetry for Refusal {}
 
 impl Display for Refusal {
   fn display(self) -> String {
@@ -1706,7 +1790,7 @@ fn whole_body(
 /// Runs `body` where no server is, as in a test: what it would send in parts, `response_stream` gives
 /// whole, and sending or listening fails with `NotAllowed`.
 pub fn without_server[T, E](body: fn() -> T does (HttpParts, E)) -> T does E {
-  let no = HttpError { url: "", problem: NotAllowed }
+  let no = HttpError { url: "", problem: NotAllowed, repeatable: false }
   handle body() {
     HttpParts.read(_, _) => resume(Ok([]))
     HttpParts.answer(_, _, _) => resume(Err(no))
@@ -1787,7 +1871,8 @@ pub fn answered[T, X, E](
 
     HttpParts.stop(out) => resume(forget(writer_number(out)))
     HttpParts.read(from, wanted) => resume(Ok(take(from.number(), wanted)))
-    HttpParts.answer(_, _, _) => resume(Err(HttpError { url: "", problem: NotAllowed }))
+    HttpParts.answer(_, _, _) =>
+      resume(Err(HttpError { url: "", problem: NotAllowed, repeatable: false }))
   }
 }
 

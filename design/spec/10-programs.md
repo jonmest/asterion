@@ -642,7 +642,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
   pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
 
-  pub type HttpError = { url: String, problem: HttpProblem }
+  pub type HttpError = { url: String, problem: HttpProblem, repeatable: Bool }
   pub type HttpProblem =
     | BadUrl | Refused(String) | NameNotFound(String) | TimedOut(String) | Closed(String)
     | NoAnswer(String) | NotText | InUse | NotAllowed
@@ -1929,6 +1929,28 @@ Each effect is in the module of the standard library with its name, such as `std
   - With `repeatable: true`, the program says that doing `body` twice does no more than doing it once, because the other side knows it again by a key. Then `is_temporary` decides in place of `can_retry`.
   - `body` can fail in up to three ways (`[EFF-51]`), each with a `CanRetry`.
   - A task that is cancelled during a pause ends at once. A limit for all tries together is an `async.timeout` around it (`[EFF-46]`), and one for each try an `async.timeout` inside.
+- **[PRG-152]** **Which failures of the library can be tried again:** Everything else is `false`. What a login or a right refuses is temporary, because the work is not wrong.
+
+  | Failure | `can_retry` | Why | Also `is_temporary` |
+  |---|---|---|---|
+  | `HttpError` | `Refused`, `NameNotFound`, `InUse`, and the status 408, 425, 429, 503 | The server did not get the request, or did not take it | 401, 403, and every status from 500 on |
+  | | `TimedOut`, `Closed`, `NoAnswer`, 502, 504, if the request is `repeatable` | Nobody knows whether it was done, but twice is the same as once | the same, if it is not |
+  | `DatabaseError` | `NotConnected`, `Conflict` | Nothing was kept | `ConnectionLost`, `TimedOut`: nobody knows; `Rejected`, unless it is about the values |
+  | `RedisError` | `NotConnected`, and what a server says that starts, changes its role, or runs a script | No command ran | `ConnectionLost`, `TimedOut`, a login, no memory, no disk |
+  | `LockError` of `std/redis/locks` | `NotFree` | Nothing ran | `Lost` |
+  | `KafkaError` | `NotConnected`, `TimedOut` | A message can always come twice, so who reads it has to expect that | `NoTopic`, and `Rejected`, unless the message is too large or not valid |
+  | `Status` of `std/grpc` | `Unavailable`, `ResourceExhausted`, `Aborted` | The server says so. `retry_after` is the `RetryInfo` in its details | `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
+  | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
+  | `AwsError` | `NoKeys` | Asking changes nothing | `NotSet` |
+  | `DynamoError` | `Throttled`, `Conflict` | Nothing was done | `NoAnswer`, `NoTable`, and a login |
+  | `NetError` | `Refused`, `InUse` | There was no connection yet | all others but `BadAddress` |
+  | `CallProblem` | `Refused` with 408, 425, 429, or 503 | The service did not take the call | `Unreachable`, `Denied`, and a status from 500 on |
+  | `OAuthError` | `NoAnswer`, as its `HttpError` | | `NoAnswer`, as its `HttpError` |
+  | `FileError` | nothing | A moment later the disk is as full, and a part can be written already | `NoSpace`, `NotAllowed`, `Other` |
+  | `TooMany` of `std/async/rate` | always | Nothing was done, and `retry_after` is known | |
+
+  - `HttpError.repeatable` says whether sending the request again does no more than sending it once: its method is not `Post` or `Patch` (RFC 9110), or it has the header `idempotency-key`. `response.decode()` does not know the request, so its failures are not `repeatable`.
+  - The `retry_after` of an `HttpError` is the header `retry-after` of the answer, as whole seconds or as a date. A date counts from the header `date` of the same answer, so it does not matter whether the clocks of the two machines agree. Without that header, or if it cannot be read, it is `None`.
 - **[PRG-153]** **So many in a time:** `Rate` of `std/async/rate` limits how often something may happen for each key, such as the name in a sign-in or the address of a caller:
   ```ml
   fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
@@ -2153,7 +2175,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - **Two functions for each service:** `orders_at(target, body)` is a handler function (`[PRG-09]`) that sends each operation to a server. `orders_service(code)` is the service for `grpc.serve`, where `code` is the handler function that does the work. It is around each call, and can perform the effect `Caller`, whose operations give the `headers`, the `address`, and the `name` in the certificate of the caller, and send headers before and after the answer. A test needs neither: it runs the code of the caller under the handler of the service, with `grpc.called_with(headers)` for `Caller`.
   - **Streams:** `Stream[T]` is messages one after the other. `next()` waits for the next one and gives `None` at the end, `each`, `all`, and `close` use the rest or end it. `grpc.stream(scope, fn(out) ...)` makes one of what the function sends with `out.send(message)`, as a task of the scope, `stream_of(scope, items)` makes one of an array, and `from_channel(channel)` one of a channel. Who sends waits until the other side has room, and stops with `Cancelled` when the other side wants no more.
-  - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages such as `BadRequest` of `std/grpc/details`. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it. `is_transient(status)` says whether another try can work.
+  - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages such as `BadRequest` of `std/grpc/details`. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it. `status.can_retry()` says whether another try is safe and can help (`[PRG-152]`).
   - **Time:** A call whose answer is one message fails with `DeadlineExceeded` after the `limit` of its target, which is 30 seconds. `async.timeout` and `grpc.within(limit)` set another limit for what is inside of them, and the server hears how much time is left. There, the code of the call is under an `async.timeout` of that length, so calls that it makes itself have no more time either.
   - **Cancelling:** When the task of a call is cancelled, or its stream is closed, the server hears it, and the code there is cancelled. When a server stops, its calls end.
   - **Targets:** `grpc.target(url)` is a record to change with `with`: `headers` for every call, `limit`, `keys` for a server that asks for a certificate, `most`, and `compresses`. The URL starts with `https://` for TLS or `http://` without it. Connections are kept and shared by the calls to a server. `grpc.with_headers(headers)` around `orders_at` adds headers to the calls inside.

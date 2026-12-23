@@ -3597,7 +3597,12 @@ const $ = (() => {
   // read in parts. An open stream has a number, like a file.
   const openStreams = new Map();
   let lastStream = 0;
-  const httpError = (url, problem) => ({ tag: "Err", _0: { url, problem } });
+  const httpError = ({ url, repeatable }, problem) => ({ tag: "Err", _0: { url, problem, repeatable } });
+  // Whether sending a request again does no more than sending it once: its method says so, or it has a
+  // key by which the server knows it again.
+  const isRepeatable = ({ method, headers }) =>
+    !["Post", "Patch"].includes(method.tag) ||
+    headers.some((header) => header.name.toLowerCase() === "idempotency-key");
   const systemMessage = (error) => {
     const cause = error?.cause;
     if (typeof cause?.message === "string" && cause.message !== "") return cause.message;
@@ -3736,10 +3741,11 @@ const $ = (() => {
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
+    const about = { url, repeatable: isRepeatable(request) };
     const target = httpUrl(url);
-    if (target === null) return httpError(url, { tag: "BadUrl" });
+    if (target === null) return httpError(about, { tag: "BadUrl" });
     if (typeof globalThis.fetch !== "function") {
-      return httpError(url, {
+      return httpError(about, {
         tag: "NoAnswer",
         _0: "no answer came, because there is no fetch on this platform",
       });
@@ -3751,7 +3757,7 @@ const $ = (() => {
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
     if (!canSend(headers)) {
-      return httpError(url, {
+      return httpError(about, {
         tag: "NoAnswer",
         _0: "no answer came (the request is not valid)",
       });
@@ -3769,16 +3775,16 @@ const $ = (() => {
     try {
       response = yield new PromiseWait(fetchOn(target, options), () => controller.abort());
     } catch (error) {
-      return httpError(url, httpProblem(error));
+      return httpError(about, httpProblem(error));
     }
-    return answerStream(response, controller, url);
+    return answerStream(response, controller, about);
   });
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
-  const answerStream = (response, controller, url) => {
+  const answerStream = (response, controller, about) => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
       const message = "no answer came, because it points to another address";
-      return httpError(url, { tag: "NoAnswer", _0: message });
+      return httpError(about, { tag: "NoAnswer", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
@@ -3794,7 +3800,7 @@ const $ = (() => {
       reader: body === null ? null : body.getReader(),
       status: response.status,
       headers,
-      url,
+      about,
       buffered: new Uint8Array(0),
       ended: body === null,
     };
@@ -3817,7 +3823,7 @@ const $ = (() => {
         step = yield new PromiseWait(state.reader.read(), () => state.controller.abort());
       } catch (error) {
         state.ended = true;
-        return httpError(state.url, httpProblem(error));
+        return httpError(state.about, httpProblem(error));
       }
       if (step.done) {
         state.ended = true;
