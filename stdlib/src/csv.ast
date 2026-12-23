@@ -22,7 +22,8 @@ pub fn options() -> Options {
 }
 
 /// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
-/// its name; for a mistake in the text, it is the position in the line counted from one.
+/// its name; for a field without a column, its number; and for a mistake in the text, the position in
+/// the line. Both are counted from one.
 pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 
 impl Display for CsvError {
@@ -302,6 +303,24 @@ pub fn parser(options: Options) -> Parser {
   }
 }
 
+/// A row, unless it has more fields than the header has names: nothing would say what they are, and
+/// often a separator that should be in quotes has moved all values after it.
+fn row_of(
+  line: usize,
+  names: Array[String],
+  header: Bool,
+  values: Array[String],
+) -> Row does Fail[CsvError] {
+  if header && values.len() > names.len() {
+    Fail.raise(CsvError {
+      line,
+      column: "${names.len() + 1}",
+      problem: "the row has ${values.len()} fields, and the header has ${names.len()}",
+    })
+  }
+  Row { line, names, values }
+}
+
 /// A row that has just ended. Header rows become the names and do not enter `rows`.
 fn ended_row(
   line: usize,
@@ -309,11 +328,11 @@ fn ended_row(
   header_read: Bool,
   header: Bool,
   values: Array[String],
-) -> (Bool, Array[String], Option[Row]) {
+) -> (Bool, Array[String], Option[Row]) does Fail[CsvError] {
   if header && !header_read {
     (true, values, None)
   } else {
-    (header_read, names, Some(Row { line, names, values }))
+    (header_read, names, Some(row_of(line, names, header, values)))
   }
 }
 
@@ -509,7 +528,7 @@ pub fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError] {
     if parser.options.header && !parser.header_read {
       ()
     } else {
-      rows = rows.push(Row { line: parser.row_line, names, values })
+      rows = rows.push(row_of(parser.row_line, names, parser.options.header, values))
     }
   }
 
@@ -575,6 +594,8 @@ fn written_field(text: String, options: Options) -> String {
 
 /// One row as CSV text, without a line end.
 pub fn write_row(values: Array[String], options: Options) -> String {
+  // An empty line would be no row for a reader.
+  if values == [""] { return "\"\"" }
   values
     .map(fn(value) written_field(value, options))
     .join("${options.separator}")

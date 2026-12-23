@@ -1,0 +1,27 @@
+//! No row and no field of CSV is lost without a word.
+
+import std/csv with CsvError, FromCsv
+
+type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, FromCsv)
+
+fn plain() -> csv.Options { { csv.options() with header: false } }
+
+test "a row with one empty field is read back" {
+  let rows = [["a"], [""], ["b"], ["", ""], [""]]
+  let text = csv.write(rows, plain())
+  assert(text == "a\r\n\"\"\r\nb\r\n,\r\n\"\"\r\n")
+  assert(csv.parse(text, plain()).map(fn(row) row.values()) == rows)
+}
+
+test "a row with more fields than the header is a mistake" {
+  for text in ["name,cents\ntea,120\ncake,1,50\n", "name,cents\ntea,120\ncake,1,50"] {
+    let read: Result[Array[Price], CsvError] = try csv.parse_records(text, csv.options())
+    assert(read == Err(CsvError {
+      line: 3,
+      column: "3",
+      problem: "the row has 3 fields, and the header has 2",
+    }))
+  }
+  // Without a header, rows can have any length.
+  assert(csv.parse("a\nb,c\n", plain()).len() == 2)
+}

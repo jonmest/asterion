@@ -384,6 +384,7 @@ types/TYP_66_ranges.ast
 types/messages.ast
 programs/PRG_50_csv.ast
 programs/PRG_50_types_of_fields.ast
+programs/PRG_50_no_row_is_lost.ast
 programs/PRG_61_answers.ast
 programs/PRG_74_messages.ast
 programs/PRG_23_time_limit_of_a_page.ast

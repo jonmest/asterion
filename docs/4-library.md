@@ -2110,7 +2110,8 @@ pub type Options = {
 // Traits: Eq, Debug
 
 /// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
-/// its name; for a mistake in the text, it is the position in the line counted from one.
+/// its name; for a field without a column, its number; and for a mistake in the text, the position in
+/// the line. Both are counted from one.
 pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
