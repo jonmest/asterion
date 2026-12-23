@@ -104,7 +104,6 @@ fn with_variables[T, E](
 ) -> T does E {
   handle body() {
     Env.args() => resume([])
-    // RENAME: a variable has the name of the module `std/time`
     Env.var(name) => resume(
       variables
         .find(fn(variable) variable.0 == name)

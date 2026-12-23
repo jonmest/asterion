@@ -114,8 +114,7 @@ test "a value of each type comes back as it was" {
 
   let now: Time = with_notes { database.value(sql"select current_timestamp")? }
 
-  // RENAME: std/clock.year: `time.to_local(zone).date.year()`
-  assert(now.year() >= 2026)
+  assert(now > Time.from_unix_seconds(1767225600))
 }
 
 test "days and times of day are text, and are read from what SQLite calculates" {
@@ -124,7 +123,7 @@ test "days and times of day are text, and are read from what SQLite calculates" 
     let hour = TimeOfDay.new(9, 30)?
     let both = LocalDateTime { date: day, time: hour }
     let written: String = database.value(sql"select ${day} || '|' || ${hour} || '|' || ${both}")?
-    assert(written == "2024-02-29|09:30:00.000|2024-02-29 09:30:00.000")
+    assert(written == "2024-02-29|09:30:00|2024-02-29 09:30:00")
 
     let next: Date = database.value(sql"select date(${day}, '+1 day')")?
     assert(next == time.Date.new(2024, 3, 1)?)

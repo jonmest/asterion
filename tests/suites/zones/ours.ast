@@ -22,11 +22,8 @@ fn answer(operation: String, name: String, numbers: Array[i64]) -> String does F
   } else {
     // The seconds from 1970 to what the clocks show, as if they showed UTC.
     numbers.map(fn(shown) {
-      // RENAME: a variable has the name of the module `std/time`
-      // RENAME: std/date.in_utc: `time.to_local(Zone.utc())`
-      // RENAME: std/zone.times: `shown.to_times(zone)`
-      let times = zone.to_times(time.to_local(moment(shown)))
-      times.map(fn(time) "${time.to_unix_millis() / 1000}").join(",")
+      let times = moment(shown).to_local(Zone.utc()).to_times(zone)
+      times.map(fn(time) "${time.to_unix_seconds()}").join(",")
     })
   }
 
@@ -34,5 +31,5 @@ fn answer(operation: String, name: String, numbers: Array[i64]) -> String does F
 }
 
 fn moment(second: i64) -> Time {
-  Time.from_unix_millis(second * 1000)
+  Time.from_unix_seconds(second)
 }

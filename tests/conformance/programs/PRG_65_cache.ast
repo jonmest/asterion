@@ -24,15 +24,15 @@ test "a cache keeps a value until its end" {
       (first, second, third)
     })
   } {
-    Clock.now() => {
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed() => {
       looks = looks + 1
-      resume(Time.from_unix_millis(looks * 6000))
+      resume(Duration.seconds(looks * 6))
     }
-    Clock.elapsed() => resume(Duration.zero())
     Clock.zone() => resume(Ok(Zone.utc()))
   }
 
-  // The first ask starts at 0 ms and keeps the value until 16 s, so 12 s is a hit and 18 s is not.
+  // The first ask starts at 6 s and keeps the value until 16 s, so 12 s is a hit and 18 s is not.
   check(values == (1, 1, 777), values.debug())
 }
 

@@ -37,7 +37,7 @@ fn world[T](body: fn() -> T does World) -> T {
       body()?
     }) {
       Clock.now() => resume(now)
-      Clock.elapsed() => resume(Duration.zero())
+      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
       Clock.zone() => resume(Ok(Zone.utc()))
 
       Later.pass(time) => {

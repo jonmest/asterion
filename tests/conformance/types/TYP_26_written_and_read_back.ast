@@ -7,7 +7,7 @@ import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
 import std/property with forall
 import std/set with Set
-import std/time as dates with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
 
 /// Fails unless the value comes back, wherever it stands.
@@ -65,11 +65,10 @@ test "times and dates" {
   forall(fn(time: Time) comes_back(time))
   forall(fn(length: Duration) comes_back(length))
   assert(json.encode_text(Duration.minutes(90)) == "\"1h 30m\"")
-  assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 1ms\"")
+  assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 0.001s\"")
 
   forall(fn(date: Date) {
-    // RENAME: std/date.in_utc: `time.to_local(Zone.utc())`
-    let time: TimeOfDay = dates.to_local(Time.from_unix_millis(37_815_250)).time
+    let time: TimeOfDay = Time.from_unix_millis(37_815_250).to_local(Zone.utc()).time
     comes_back(date)
     comes_back(time)
     comes_back(LocalDateTime { date, time })
@@ -79,7 +78,7 @@ test "times and dates" {
 }
 
 fn try_zone(name: String) -> Zone {
-  dates.Zone.parse(name).expect("a zone")
+  Zone.parse(name).expect("a zone")
 }
 
 test "a URL" {

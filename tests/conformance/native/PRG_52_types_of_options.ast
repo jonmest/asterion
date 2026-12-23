@@ -36,7 +36,7 @@ test "each type is read from its text" {
 test "what does not fit is told with its option" {
   assert(
     read(usual().concat(["--wait=soon", "--mark=a"]))
-      == "`--wait` cannot be `soon`: `soon` is not a length of time such as `1h30m` or `1.5s`",
+      == "`--wait` cannot be `soon`: `soon` is not a length of time such as `1h 30m` or `1.5s`",
   )
   assert(
     read(usual().concat(["--wait=1s", "--mark=ab"]))

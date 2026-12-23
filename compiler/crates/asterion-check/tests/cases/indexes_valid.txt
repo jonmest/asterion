@@ -1,7 +1,7 @@
 //! file: std/shapes/shape
 pub(pkg) type Shape = { side: i32 }
 pub(pkg) opaque type Hidden = i32
-pub(pkg) fn square(side: i32) -> Shape { Shape { side: side } }
+pub(pkg) fn square(side: i32) -> Shape { Shape { side } }
 pub(pkg) fn hide(value: i32) -> Hidden { Hidden(value) }
 fn doubled(shape: Shape) -> i32 { shape.side * 2 }
 pub(pkg) fn twice(shape: Shape) -> i32 { shape.doubled() }

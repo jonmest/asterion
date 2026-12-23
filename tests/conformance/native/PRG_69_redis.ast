@@ -232,6 +232,33 @@ test "a value in memory ends with the time of the simulation" {
   assert(seen == (Some("Ada"), Some(Duration.seconds(1)), None))
 }
 
+test "an end that no time can have is a failure and no panic" {
+  let far = i64.largest()
+  let (answers, left) = in_memory {
+    redis.set("session", "Ada")?
+
+    let answers = [
+      cmd"set session a ex ${far}",
+      cmd"set session a exat ${far}",
+      cmd"set session a pxat ${far}",
+      cmd"expire session ${far}",
+      cmd"expire session ${i64.smallest()}",
+      cmd"pexpireat session ${far}",
+    ]
+    .map(fn(command) {
+      let answer: Result[i64, RedisError] = redis.ask(command)
+      answer.map_err(fn(error) "${error}".contains("invalid expire time"))
+    })
+
+    // An end before now takes the key away.
+    let _: i64 = redis.ask(cmd"expire session ${-5}")?
+    let left: Option[String] = redis.get("session")?
+    (answers, left)
+  }
+
+  assert(answers.all(fn(answer) answer == Err(true)) && left == None)
+}
+
 test "who waits for work in memory gets it when it comes, or nothing after the time" {
   let seen = in_memory {
     let got = async.scope(fn(scope) {

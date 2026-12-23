@@ -4,7 +4,7 @@ import std/async with Async
 import std/http with Response
 import std/metrics with Counter, Gauge, Histogram, Metrics
 import std/testing with assert_panics
-import std/time with Clock, Duration, Time
+import std/time with Clock, Duration, Time, Zone
 
 let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item", "paid"])
 let stock: Gauge = metrics.gauge("stock", "Items that are left:\nall \\ shelves.", [])
@@ -88,8 +88,9 @@ fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed() => {
       looks = looks + 1
-      resume(looks * 250000000)
+      resume(Duration.millis(looks * 250))
     }
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 }
 

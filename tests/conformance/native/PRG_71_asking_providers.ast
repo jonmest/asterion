@@ -58,6 +58,11 @@ fn routes() -> Array[Route[All]] {
     route.post("/tokens", fn(request) {
       World.note("tokens ${String.from_bytes(request.body).unwrap_or("")}")
       Async.sleep(Duration.millis(100))
+
+      if World.key_name().starts_with("slow") {
+        World.pass(Duration.seconds(1))
+      }
+
       if World.is_away() { return http.empty(500) }
 
       let fields = [
@@ -97,7 +102,7 @@ fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])
       body()?
     }) {
       Clock.now() => resume(now)
-      Clock.elapsed() => resume(Duration.zero())
+      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
       Clock.zone() => resume(Ok(Zone.utc()))
 
       World.pass(time) => {
@@ -233,6 +238,17 @@ test "requests to the service have a token, and no others" {
     assert(got("https://api.test/orders") == "200 Bearer b 60")
     World.set_key("c")
     assert(got("https://api.test/orders") == "401 Bearer b 60")
+  }
+}
+
+test "a token that a service does not take is asked for again, also if the answer took a while" {
+  world {
+    World.set_key("slow-a")
+    with access.to(orders())
+    assert(got("https://api.test/orders") == "200 Bearer slow-a 1")
+    World.pass(Duration.seconds(60))
+    World.set_key("slow-b")
+    assert(got("https://api.test/orders") == "200 Bearer slow-b 62")
   }
 }
 

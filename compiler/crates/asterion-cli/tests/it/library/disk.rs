@@ -247,10 +247,9 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 #[test]
 fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
     let main = "import std/console with StandardError
-import std/env with Env
 import std/time with Clock, TimeError
 
-fn main() -> Unit does Console, StandardError, Env, Fail[TimeError] {
+fn main() -> Unit does Console, StandardError, Clock, Fail[TimeError] {
   StandardError.print(\"\\r40%\")
   StandardError.print(\"\\r80%\")
   StandardError.print_line(\"\")
@@ -266,6 +265,8 @@ fn main() -> Unit does Console, StandardError, Env, Fail[TimeError] {
     let here = run(":Asia/Tokyo");
     assert_eq!(here.errors, "\r40%\r80%\n");
     assert_eq!(here.output, "Asia/Tokyo false\n");
+    // As for every other program of the system.
+    assert_eq!(run("").output, "UTC false\n");
     let unknown = run("CET-1CEST");
     assert_eq!(unknown.code, Some(1));
     let expected = "error: `CET-1CEST` is not a time zone such as `Europe/Stockholm`\n";

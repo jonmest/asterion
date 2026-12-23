@@ -9,31 +9,16 @@ fn main() {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
       "moment" => match Time.parse(text) {
-        Ok(time) => Ok("${time.to_unix_millis()}")
+        Ok(time) => Ok("${time.to_unix_micros()}")
         Err(problem) => Err("${problem}")
       }
 
-      "moment written" => Ok("${Time.from_unix_millis(number(text))}")
+      "moment written" => Ok("${Time.from_unix_micros(number(text))}")
 
-      // RENAME: a variable has the name of the module `std/time`
-      // RENAME: std/format.http: `time.to_http_date()`, and `Time.parse_http_date(text)` reads all three forms
-      // RENAME: std/format.parse: `Time.parse_as(text, pattern, zone)`
-      "http" => or_text(
-        attempt {
-          Time.to_http_date()
-            .parse_as(text, time.Zone.utc())?
-            .to_unix_millis()
-            .display()
-        },
-      )
-
-      // RENAME: a variable has the name of the module `std/time`
-      // RENAME: std/format.format: `pattern.format(time, zone)` is `time.format(pattern, zone)`
-      // RENAME: std/format.http: `time.to_http_date()`, and `Time.parse_http_date(text)` reads all three forms
-      "http written" =>
-        Ok(Time.to_http_date().format(Time.from_unix_millis(number(text)), time.Zone.utc()))
+      "http" => or_text(attempt { Time.parse_http_date(text)?.to_unix_micros().display() })
+      "http written" => Ok(Time.from_unix_micros(number(text)).to_http_date())
       "time of day" =>
-        or_text(attempt { TimeOfDay.parse(text)?.to_duration().to_millis().display() })
+        or_text(attempt { TimeOfDay.parse(text)?.to_duration().to_micros().display() })
       "date" => or_text(attempt { about(Date.parse(text)?)? })
 
       "months" => {

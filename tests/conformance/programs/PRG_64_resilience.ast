@@ -114,7 +114,7 @@ test "retry stops on a failure that the program does not name and after most tri
 }
 
 test "retry limits all tries together and respects retry-after" {
-  let mut looks = 0
+  let mut looks: i64 = 0
   let mut tried = 0
 
   let spent: Result[i32, String] = handle {
@@ -134,8 +134,9 @@ test "retry limits all tries together and respects retry-after" {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed() => {
       looks = looks + 1
-      resume(looks * 10000000000)
+      resume(Duration.seconds(looks * 10))
     }
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume(zeros(count))
   }
   check(spent == Err("busy") && tried == 1, "${tried}")
@@ -223,8 +224,11 @@ test "chance comes from `Random`, so two programs do not wait equally long" {
   let millis = fn(numbers: Array[i64]) numbers.map(Duration.millis)
   assert(waits(0.0, 0, Again) == millis([100, 200, 400, 800]))
   assert(waits(0.5, 0, Again) == millis([50, 100, 200, 400]))
-  assert(waits(0.5, 128, Again) == millis([75, 150, 300, 601]))
-  assert(waits(0.5, 128, After(Duration.seconds(1))) == millis([1025, 1050, 1100, 1201]))
+  assert(waits(0.5, 128, Again) == [75098, 150196, 300392, 600784].map(Duration.micros))
+  assert(
+    waits(0.5, 128, After(Duration.seconds(1)))
+      == [1025098, 1050196, 1100392, 1200784].map(Duration.micros),
+  )
 }
 
 test "a request is tried again if it can work a moment later" {

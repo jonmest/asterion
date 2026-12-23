@@ -128,7 +128,6 @@ Each effect is in the module of the standard library with its name, such as `std
   pub effect Env {
     fn args() -> Array[String]
     fn var(name: String) -> String does Fail[EnvError]
-    fn zone() -> Zone does Fail[ZoneError]
   }
 
   pub type EnvError = | Missing(String)

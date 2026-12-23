@@ -25,22 +25,26 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 }
 "#;
 
-const TIMED: &str = r#"import std/time with Clock
+const TIMED: &str = r#"import std/time with Clock, Duration
 import std/console with Console
 
 fn main() -> Unit does Clock, Console {
   let now = Clock.now().to_unix_millis()
   // Between the years 2020 and 2100.
   Console.print_line("${now > 1577836800000 && now < 4102444800000}")
-  // Looking at it takes less than a millisecond, and more than nothing.
+  // Looking at it takes less than a second, and the clock counts smaller steps than milliseconds.
   let start = Clock.elapsed()
   while Clock.elapsed() == start { () }
   let took = Clock.elapsed() - start
-  Console.print_line("${took > 0 && took < 1000000000 && took % 1000000 != 0}")
+  let mut is_exact = false
+  while Clock.elapsed() - start < Duration.millis(100) && !is_exact {
+    is_exact = Clock.elapsed().to_micros() % 1000 != 0 && Clock.now().to_unix_micros() % 1000 != 0
+  }
+  Console.print_line("${took > Duration.zero() && took < Duration.seconds(1) && is_exact}")
 }
 "#;
 
-// [PRG-14]
+// [PRG-14], [PRG-135]
 #[test]
 fn a_program_reads_the_clock() {
     let folder = folder::empty("system_clock");

@@ -23,7 +23,7 @@ fn set_back[T](body: fn() -> T does (Async, Clock, Random)) -> T {
   }
 }
 
-fn millis() -> i64 does Clock { Clock.elapsed() / 1000000 }
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 /// How long a call with a full limit of 3 each second has to wait, for calls at these times.
 fn waits(times: Array[i64]) -> Array[Option[i64]] {

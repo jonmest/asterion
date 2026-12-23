@@ -133,7 +133,11 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
       resume(Time.from_unix_millis(1766000000000 + looks))
     }
 
-    Clock.elapsed() => resume(Duration.zero())
+    Clock.elapsed() => {
+      looks = looks + 1
+      resume(Duration.millis(looks))
+    }
+
     Clock.zone() => resume(Ok(Zone.utc()))
 
     Random.bytes(count) => {

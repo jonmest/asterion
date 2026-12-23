@@ -17,11 +17,10 @@ fn checked(
   rules: Rules,
   seconds: i64,
 ) -> Result[Claims, TokenError] {
-  time.clock_at(time(seconds), fn() token.check(text, [key], rules))
+  time.clock_at(at(seconds), fn() token.check(text, [key], rules))
 }
 
-// RENAME: an import has the name `time` as well
-fn time(seconds: i64) -> Time {
+fn at(seconds: i64) -> Time {
   Time.from_unix_millis(seconds * 1000)
 }
 
@@ -125,11 +124,11 @@ test "a token comes back as it was made, with every kind of key" {
       made = made.push(token.signing_key(key))
     }
 
-    let claims = { token.claims("ada", time(2000)) with
+    let claims = { token.claims("ada", at(2000)) with
       issuer: Some("board"),
       audience: ["web", "api"],
-      not_before: Some(time(1000)),
-      issued: Some(time(999)),
+      not_before: Some(at(1000)),
+      issued: Some(at(999)),
       id: Some("t1"),
       more: [("role", Json.Text("admin")), ("age", Json.Number(36.0))],
     }
@@ -150,16 +149,16 @@ test "a genuine token says why it is refused" {
   let make = fn(claims: Claims) counted { token.sign(claims, secret()) }
   let key = token.checking(secret(), "board")
 
-  let claims = { token.claims("ada", time(2000)) with
+  let claims = { token.claims("ada", at(2000)) with
     issuer: Some("board"),
     audience: ["api"],
-    not_before: Some(time(1000)),
+    not_before: Some(at(1000)),
   }
 
   let refused = fn(claims: Claims, seconds: i64) checked(make(claims), key, board(), seconds).err()
   assert(refused(claims, 1000) == None && refused(claims, 1999) == None)
-  assert(refused(claims, 2000) == Some(Expired(time(2000))))
-  assert(refused(claims, 999) == Some(NotYetValid(time(1000))))
+  assert(refused(claims, 2000) == Some(Expired(at(2000))))
+  assert(refused(claims, 999) == Some(NotYetValid(at(1000))))
   assert(refused({ claims with expires: None }, 1500) == Some(NoEnd))
   assert(refused({ claims with audience: ["web"] }, 1500) == Some(WrongAudience))
   assert(refused({ claims with audience: [] }, 1500) == Some(WrongAudience))
@@ -172,7 +171,7 @@ test "a genuine token says why it is refused" {
 }
 
 test "the program can ask for less" {
-  let claims = { token.claims("ada", time(2000)) with not_before: Some(time(1000)) }
+  let claims = { token.claims("ada", at(2000)) with not_before: Some(at(1000)) }
   let text = counted { token.sign(claims, secret()) }
   let own = token.checking(secret(), "board")
   let key = token.of_any_issuer(own)
@@ -185,7 +184,7 @@ test "the program can ask for less" {
     checked(text, key, late, 2029) == Ok(claims) && checked(text, key, late, 970) == Ok(claims),
   )
 
-  assert(checked(text, key, late, 2030) == Err(Expired(time(2000))))
+  assert(checked(text, key, late, 2030) == Err(Expired(at(2000))))
 
   let always = { any with times: false }
   assert(checked(text, key, always, 9999) == Ok(claims))
@@ -277,10 +276,10 @@ test "a key speaks only for its own issuer" {
   let keys = [token.checking(secret(), "board"), token.checking(other, "other")]
 
   let found = fn(issuer: String, key: SigningKey) counted {
-    let claims = token.claims("ada", time(2000))
+    let claims = token.claims("ada", at(2000))
     let text = token.sign({ claims with issuer: Some(issuer), audience: ["api"] }, key)
     let found: Result[Claims, TokenError] =
-      time.clock_at(time(1500), fn() token.check(text, keys, board()))
+      time.clock_at(at(1500), fn() token.check(text, keys, board()))
     found.err()
   }
 
@@ -290,7 +289,7 @@ test "a key speaks only for its own issuer" {
 }
 
 test "a token for one use is not taken for another" {
-  let claims = { token.claims("ada", time(2000)) with
+  let claims = { token.claims("ada", at(2000)) with
     issuer: Some("board"),
     audience: ["api"],
   }
@@ -309,7 +308,7 @@ test "a token for one use is not taken for another" {
 }
 
 test "a claim that is there twice is written once" {
-  let claims = { token.claims("ada", time(2000)) with
+  let claims = { token.claims("ada", at(2000)) with
     issuer: Some("board"),
     audience: ["api"],
     more: [
@@ -350,7 +349,7 @@ test "claims that do not have their form" {
 test "the name of a key says which one to check with" {
   let first = token.named(secret(), "a")
   let text = counted {
-    let claims = token.claims("ada", time(2000))
+    let claims = token.claims("ada", at(2000))
     token.sign({ claims with issuer: Some("board"), audience: ["api"] }, first)
   }
 
@@ -368,7 +367,7 @@ test "the name of a key says which one to check with" {
     token.checking(first, "board"),
   ]
 
-  let found = time.clock_at(time(1500), fn() token.check(text, several, board()))
+  let found = time.clock_at(at(1500), fn() token.check(text, several, board()))
   assert(found.is_ok())
 }
 

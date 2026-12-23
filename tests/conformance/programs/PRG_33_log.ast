@@ -7,7 +7,7 @@ import std/http with Response
 import std/json
 import std/log with Entry, Log, Shape
 import std/secret with Secret
-import std/time with Clock, Duration, Time
+import std/time with Clock, Duration, Time, Zone
 
 type Order = { item: String, count: i32 } deriving (Debug)
 
@@ -19,7 +19,7 @@ fn lines[E](
 ) -> Array[String] does E {
   let mut written: Array[String] = []
   let mut seconds: i64 = 0
-  let mut nanos: i64 = 0
+  let mut elapsed = Duration.zero()
 
   handle body() {
     StandardError.print_line(line) => {
@@ -37,9 +37,11 @@ fn lines[E](
     }
 
     Clock.elapsed() => {
-      nanos = nanos + 1500900
-      resume(nanos)
+      elapsed = elapsed + Duration.micros(1500)
+      resume(elapsed)
     }
+
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
   written

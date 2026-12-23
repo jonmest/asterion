@@ -24,7 +24,7 @@ test "a time is its text" {
 
 test "a time that cannot be read" {
   let wrong: Result[Time, String] = back("\"yesterday\"")
-  assert(wrong == Err("`yesterday` is not a time such as `2026-12-18T19:31:52.004000Z`"))
+  assert(wrong == Err("`yesterday` is not a time such as `2027-01-31T08:30:00Z`"))
   let number: Result[Time, String] = back("1797622312004")
   assert(number == Err("expected a string with a time, found a number"))
   let inside: Result[Visit, String] = back("{\"at\":\"2026-02-30T00:00:00Z\",\"count\":1}")
