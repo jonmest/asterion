@@ -1,0 +1,32 @@
+// Deferred code with a loop in it runs at each way out of its block, also with a `break` in the loop.
+
+effect Log { fn put(n: i32) -> Unit }
+
+fn f(n: i32) -> i32 does Log {
+  let x = {
+    defer {
+      let mut state = 0
+      for i in [1, 2, 3] {
+        if i == n { break }
+        state += i
+      }
+      Log.put(state)
+    }
+    if n > 3 { return 1 }
+    n * 2
+  }
+
+  x + 1
+}
+
+test "a loop in deferred code runs however the block ends" {
+  let mut all: Array[i32] = []
+  let results = handle [f(2), f(5)] {
+    Log.put(n) => {
+      all = all.push(n)
+      resume(())
+    }
+  }
+  assert(results == [5, 1])
+  assert(all == [1, 6])
+}

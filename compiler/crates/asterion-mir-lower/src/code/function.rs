@@ -275,12 +275,20 @@ impl<'context, 'core> Lowering<'context, 'core> {
         LabelId(self.labels)
     }
 
-    /// The label of a Core loop, which is new the first time.
+    /// Runs `lower` for code that is lowered more than once: its loops have new labels each time.
+    pub(crate) fn with_own_loops<T>(&mut self, lower: impl FnOnce(&mut Self) -> T) -> T {
+        let around = self.loops.clone();
+        let result = lower(self);
+        self.loops = around;
+        result
+    }
+
     /// Whether a loop of this function has a label: whether it is in this function.
     pub(crate) fn has_loop(&self, id: LoopId) -> bool {
         self.loops.get(&id.0).is_some()
     }
 
+    /// The label of a Core loop, which is new the first time.
     pub(crate) fn loop_label(&mut self, id: LoopId) -> LabelId {
         if let Some(label) = self.loops.get(&id.0) {
             return *label;
