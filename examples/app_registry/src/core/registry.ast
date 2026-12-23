@@ -11,6 +11,9 @@ pub type Event =
   | SwitchMoved(OrgId, Switched)
   deriving (Eq, Debug)
 
+/// Every app and every organization has a log of its own.
+pub type Log = OfApp(AppId) | OfOrg(OrgId) deriving (Eq, Ord, Debug)
+
 /// Whether an organization can use an app, and if not, why.
 pub type Access =
   | Active
@@ -20,6 +23,14 @@ pub type Access =
   deriving (Eq, Debug)
 
 pub opaque type Registry = { apps: Map[AppId, App], orgs: Map[OrgId, Org] } deriving (Eq, Debug)
+
+/// The log that an event belongs to.
+pub fn log(event: local Event) -> Log {
+  match event {
+    AppChanged(id, _) => OfApp(id)
+    SwitchMoved(id, _) => OfOrg(id)
+  }
+}
 
 pub fn new() -> Registry {
   Registry { apps: Map.new(), orgs: Map.new() }

@@ -1,0 +1,43 @@
+/// Where the logs are kept, as the rest of the program sees it. What keeps them is chosen in `main`.
+
+import core/names with AppId, OrgId
+import core/registry with Access, Event, Log
+
+pub effect Logs {
+  /// Adds each event to its log. If this fails, nothing is added, and the same events can be added
+  /// again: a log has each of them once.
+  fn add(events: Array[Event]) -> Unit does Fail[Unavailable]
+
+  /// All events of a log, in no order.
+  fn read(log: Log) -> Array[Event] does Fail[Unavailable]
+}
+
+/// The logs cannot be reached at the moment.
+pub type Unavailable = { reason: String } deriving (Eq, Debug)
+
+/// Whether an organization can use an app. Two logs are enough to know that.
+pub fn access(org_id: OrgId, app_id: AppId) -> Access does Logs, Fail[Unavailable] {
+  let events = Logs.read(OfOrg(org_id))?.concat(Logs.read(OfApp(app_id))?)
+  events.fold(registry.new(), registry.apply).access(org_id, app_id)
+}
+
+/// Runs `body` with logs that are gone afterwards.
+pub fn in_memory[T, E](body: fn() -> T does (Logs, E)) -> T does E {
+  let mut logs: Map[Log, Array[Event]] = Map.new()
+
+  handle body() {
+    Logs.add(events) => {
+      for event in events {
+        let log = event.log()
+        let before = logs.get(log).unwrap_or([])
+        if !before.contains(event) {
+          logs = logs.insert(log, before.push(event))
+        }
+      }
+
+      resume(Ok(()))
+    }
+
+    Logs.read(log) => resume(Ok(logs.get(log).unwrap_or([])))
+  }
+}
