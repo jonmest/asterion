@@ -10926,7 +10926,7 @@ What a test needs of `Console`: what a function wrote, and what it reads.
 ```ml
 import std/system/console
 
-fn greet() {
+fn greet() -> Unit does Console {
   let name = Console.ask("Who are you?").unwrap_or("nobody")
   print_line("Hello, ${name}!")
 }
@@ -12373,7 +12373,7 @@ import std/system/tar with TarError
 
 fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail[TarError] {
   with file = files.write(to)?
-  with packed = compress.writer(Gzip, file.writer())?
+  with packed = compress.writer(Gzip, file.writer())
   with archive = tar.create(packed)?
   archive.add_folder("backup", folder, leave_out: ["*.tmp"])?
 }

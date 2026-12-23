@@ -214,7 +214,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let starts_with = |program: &Path, name: &str| {
         folder::read(program).starts_with(&folder::read(&start.with_file_name(name)))
     };
-    let in_memory = "import std/core/console\n\nfn main() -> Unit does Console {\n  \
+    let in_memory = "fn main() -> Unit does Console {\n  \
                      let (_, sent) = kafka.in_memory([]) {\n    \
                      kafka.send(kafka.text(\"orders\", \"tea\"))\n  }\n  \
                      Console.print_line(\"${sent.len()}\")\n}\n";

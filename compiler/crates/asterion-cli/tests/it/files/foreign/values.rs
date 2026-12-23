@@ -2,8 +2,7 @@
 
 use crate::files::foreign::page;
 
-const RESULTS: &str = r#"import std/core/console
-import std/foreign with IO
+const RESULTS: &str = r#"import std/foreign with IO
 
 type Point = { x: i32, inside: Inside[String] }
 
@@ -149,9 +148,7 @@ fn a_wrong_result_of_javascript_is_a_panic_last_third() {
     check_wrong_results(2);
 }
 
-const CALLED: &str = r#"import std/core/console
-
-type Event = { key: String, count: i32 }
+const CALLED: &str = r#"type Event = { key: String, count: i32 }
 
 extern "js" from "./page.js" {
   fn each[T](first: T, change: fn(T, Event) -> T, show: fn(T) -> String) -> String does ()
@@ -182,9 +179,7 @@ fn what_javascript_passes_to_a_function_is_checked() {
     );
 }
 
-const KEPT: &str = r#"import std/core/console
-
-type Boxed[T] = { value: T }
+const KEPT: &str = r#"type Boxed[T] = { value: T }
 
 opaque type Secret = { __proto__: i32, tag: String }
 
@@ -227,9 +222,7 @@ fn javascript_cannot_change_a_value_later() {
 // [MOD-16]
 #[test]
 fn an_opaque_type_around_one_type_is_that_type_when_the_program_runs() {
-    let main = r#"import std/core/console
-
-opaque type Email = String
+    let main = r#"opaque type Email = String
 
 opaque type Id = i32
 

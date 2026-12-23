@@ -43,9 +43,7 @@ fn run_browser(folder: &Path, before: &str, after: &str) -> Output {
     Command::new("node").arg(&file).output().unwrap()
 }
 
-const DEEP_SYNC: &str = r#"import std/core/console
-
-fn deep_defer(n: i32) -> i32 does Console {
+const DEEP_SYNC: &str = r#"fn deep_defer(n: i32) -> i32 does Console {
   defer {
     if n == 100000000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
   }
@@ -212,8 +210,7 @@ fn main() -> Unit does Async, Console, IO {
 }
 "#;
 
-const THROW_SYNC: &str = r#"import std/core/console
-import std/foreign with IO
+const THROW_SYNC: &str = r#"import std/foreign with IO
 
 extern "js" from "./native.js" {
   fn throw_js() -> Unit does IO

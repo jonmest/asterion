@@ -86,8 +86,8 @@ fn begun() -> Route[Held] {
 fn closed() -> Route[Held] {
   route.get("/closed/:by", fn(request) {
     let file = files.open("/dev/null", Read)?
-    if divided(request)? < 100 { file.close(file) }
-    file.close(file)
+    if divided(request)? < 100 { file.close() }
+    file.close()
     http.empty(204)
   })
 }
@@ -186,8 +186,7 @@ fn main() {
 "#;
 
 /// Routes that go through a stream whose end is written to the standard error.
-const STREAMING: &str = r#"import std/core/console
-import std/core/stream with Stream
+const STREAMING: &str = r#"import std/core/stream with Stream
 import std/http with HttpServer, Refusal, Request
 import std/http/route
 
@@ -218,8 +217,7 @@ fn main() {
 "#;
 
 /// A server that ends when a request is as bad as its path says.
-const ENDING: &str = r#"import std/core/console
-import std/http with HttpServer
+const ENDING: &str = r#"import std/http with HttpServer
 import std/http/route
 
 effect Stock {

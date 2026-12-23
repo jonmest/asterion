@@ -8,8 +8,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const SHAPES: &str = r#"import std/core/console
-import std/foreign with IO
+const SHAPES: &str = r#"import std/foreign with IO
 
 type Shape = | Dot | Circle(f64) | Box { width: f64, height: f64 }
 
@@ -262,9 +261,7 @@ fn a_result_of_javascript_with_the_wrong_shape_is_a_panic() {
     }
 }
 
-const FUNCTIONS: &str = r#"import std/core/console
-
-type Handlers = { on_pair: fn((i32, String)) -> Unit }
+const FUNCTIONS: &str = r#"type Handlers = { on_pair: fn((i32, String)) -> Unit }
 
 extern "js" from "./page.js" {
   fn adder() -> fn(i32) -> i32 does () does ()

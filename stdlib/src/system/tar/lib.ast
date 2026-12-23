@@ -11,7 +11,7 @@
 ///
 /// fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail[TarError] {
 ///   with file = files.write(to)?
-///   with packed = compress.writer(Gzip, file.writer())?
+///   with packed = compress.writer(Gzip, file.writer())
 ///   with archive = tar.create(packed)?
 ///   archive.add_folder("backup", folder, leave_out: ["*.tmp"])?
 /// }

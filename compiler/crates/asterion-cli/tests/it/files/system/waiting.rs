@@ -174,9 +174,7 @@ fn waiting_handler_for_application_effect_runs_with_real_runtime() {
 // [EFF-26]
 #[test]
 fn plain_handler_for_application_effect_stays_ordinary_javascript() {
-    let source = r#"import std/core/console
-
-effect Db { fn load(id: i32) -> String }
+    let source = r#"effect Db { fn load(id: i32) -> String }
 
 fn find(id: i32) -> String does Db { Db.load(id) }
 

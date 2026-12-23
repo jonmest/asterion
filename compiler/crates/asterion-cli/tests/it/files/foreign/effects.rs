@@ -105,8 +105,7 @@ fn callbacks_use_the_real_handlers_also_after_main_ended() {
     assert_eq!(node.status.code(), Some(0));
 }
 
-const FAILING: &str = r#"import std/core/console
-import std/foreign with IO
+const FAILING: &str = r#"import std/foreign with IO
 
 extern "js" from "./page.js" {
   fn now(run: kept fn(String) -> Unit does (Console, Fail[String])) -> Unit does IO, Console, Fail[String]
@@ -167,8 +166,7 @@ fn a_failure_in_a_later_call_ends_the_program_as_at_the_end_of_main() {
     assert_eq!(node.status.code(), Some(1));
 }
 
-const ENDED: &str = r#"import std/core/console
-import std/foreign with IO
+const ENDED: &str = r#"import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
 

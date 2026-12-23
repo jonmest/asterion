@@ -22,14 +22,16 @@ pub(pkg) fn script(name: String, shell: String) -> Option[String] {
 
 let for_bash: String = """
 FUNCTION() {
-  local IFS=$'\n' found word=$${COMP_WORDS[COMP_CWORD]#=}
+  local found one word=$${COMP_WORDS[COMP_CWORD]#=}
+  COMPREPLY=()
   found=$(ASTERION_COMPLETE=bash "$1" "$${COMP_WORDS[@]:1:COMP_CWORD}" 2> /dev/null) || return
   if [[ $found == files ]]; then
-    compopt -o default
-    COMPREPLY=()
-  else
-    COMPREPLY=($(compgen -W "$found" -- "$word"))
+    compopt -o default 2> /dev/null
+    return
   fi
+  while IFS= read -r one; do
+    [[ -n $one && $one == "$word"* ]] && COMPREPLY+=("$one")
+  done <<< "$found"
 }
 complete -F FUNCTION PROGRAM
 """

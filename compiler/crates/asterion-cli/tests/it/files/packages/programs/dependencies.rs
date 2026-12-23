@@ -234,7 +234,7 @@ fn a_package_for_another_asterion_is_refused_before_anything_else() {
 #[test]
 fn test_files_and_dependencies_for_tests_are_only_for_tests() {
     let toml = "[package]\nname = \"shop\"\n\n[dev_dependencies]\nfake_clock = { path = \"../fake_clock\" }\n";
-    let main = "import std/core/console\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
+    let main = "pub(pkg) fn inside() -> i32 { 1 }\n\n\
                 fn main() -> Unit does Console { Console.print_line(\"runs\") }\n";
     let beside = "import main\nimport fake_clock\n\n\
                   test \"beside the code\" { assert(main.inside() + fake_clock.now() == 8) }\n";

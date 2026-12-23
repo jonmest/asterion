@@ -335,7 +335,7 @@ fn a_program_cannot_take_random_values_from_a_seed() {
     let key = "fn key() -> Array[u8] { random.seeded(7) { Random.bytes(32) } }";
     assert_eq!(
         problems("main", key),
-        ["shop/main.ast:5 error[PRG-160] `seeded` can only be used in a test"]
+        ["shop/main.ast:3 error[PRG-160] `seeded` can only be used in a test"]
     );
     assert_eq!(problems("keys_test", key), [""; 0]);
     let test = "test \"a roll\" { assert(random.seeded(7) { Random.between(1, 6) } <= 6) }";

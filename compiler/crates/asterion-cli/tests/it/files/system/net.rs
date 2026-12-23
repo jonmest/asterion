@@ -183,8 +183,7 @@ fn a_client_connects_writes_text_and_reads_a_line() {
         assert_eq!(line, "hello\n");
         stream.write_all(b"world\r\n").unwrap();
     });
-    let source = r#"import std/core/console
-import std/net with Net, NetError
+    let source = r#"import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
   let connection = Net.connect("__ADDRESS__")?
@@ -261,8 +260,7 @@ fn five_megabytes_are_sent_and_counted() {
         stream.write_all(b"counted\n").unwrap();
         (total, sum)
     });
-    let source = r#"import std/core/console
-import std/net with Net, NetError
+    let source = r#"import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
   let connection = Net.connect("__ADDRESS__")?
@@ -289,8 +287,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 // [PRG-17]
 #[test]
 fn in_use_and_bad_addresses_fail_as_the_rule_says() {
-    let source = r#"import std/core/console
-import std/net with Net, NetError
+    let source = r#"import std/net with Net, NetError
 
 fn describe[T](result: Result[T, NetError]) -> String {
   match result {
@@ -378,8 +375,7 @@ fn connected(address: String) -> Connection does Net, Async {
 #[test]
 fn a_refused_connection_fails_with_refused() {
     let address = unused_address();
-    let source = r#"import std/core/console
-import std/net with Net
+    let source = r#"import std/net with Net
 
 fn main() -> Unit does Console, Net {
   let result = Net.connect("__ADDRESS__")
@@ -409,8 +405,7 @@ fn writing_after_the_other_side_went_away_fails_with_closed() {
         sleep(Time::from_millis(30));
         drop(stream);
     });
-    let source = r#"import std/core/console
-import std/net with Net, NetError
+    let source = r#"import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
   let connection = Net.connect("__ADDRESS__")?
@@ -468,8 +463,7 @@ fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
 // [PRG-17], [PRG-05]
 #[test]
 fn a_program_ending_with_an_open_listener_stops_at_once() {
-    let source = r#"import std/core/console
-import std/net with Net, NetError
+    let source = r#"import std/net with Net, NetError
 
 fn main() -> Unit does Console, Net, Fail[NetError] {
   let listener = Net.listen("127.0.0.1:0")?

@@ -243,24 +243,24 @@ fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
     folder::link("../secret.txt", &folder.join("src/link.txt"));
     for (code, problem) in [
         (
-            "packed.text(name)",
+            "embed.text(name)",
             "the path of a packed file is written out",
         ),
         (
-            "packed.text(\"${name}.txt\")",
+            "embed.text(\"${name}.txt\")",
             "the path of a packed file is written out",
         ),
         (
-            "packed.text(\"../secret.txt\")",
+            "embed.text(\"../secret.txt\")",
             "`../secret.txt` is not a path inside",
         ),
         (
-            "packed.text(\"link.txt\")",
+            "embed.text(\"link.txt\")",
             "`link.txt` is a link that leads out of the folder",
         ),
-        ("packed.text(\"logo.bin\")", "`logo.bin` is not UTF-8 text"),
+        ("embed.text(\"logo.bin\")", "`logo.bin` is not UTF-8 text"),
         (
-            "[name].map(packed.text).join(\"\")",
+            "[name].map(embed.text).join(\"\")",
             "can only be called with the path of a file",
         ),
     ] {

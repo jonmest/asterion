@@ -345,8 +345,7 @@ fn get_and_post_send_headers_and_a_body_both_ways() {
             response(200, format!("{} {client} {sent}", request.method))
         }
     });
-    let source = r#"import std/core/console
-import std/http with Http, HttpError
+    let source = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let base = "__BASE__"
@@ -393,8 +392,7 @@ fn a_large_body_is_read_in_parts_of_64_kb() {
     let expected_sum: usize = body.iter().map(|byte| usize::from(*byte)).sum();
     let server_body = body.clone();
     let server = Server::start(move |_| response(200, server_body.clone()));
-    let source = r#"import std/core/console
-import std/http with Http, HttpError
+    let source = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let (bytes, sum) = http.opened(http.request(Get, "__BASE__/large"), fn(stream) {
@@ -443,8 +441,7 @@ fn redirects_are_followed() {
             response(200, "final")
         }
     });
-    let source = r#"import std/core/console
-import std/http with Http, HttpError
+    let source = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let response = http.get("__BASE__/redirect")?
@@ -597,8 +594,7 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
 #[test]
 fn refused_connections_bad_urls_and_missing_fetch_fail_as_the_rule_says() {
     let address = unused_address();
-    let source = r#"import std/core/console
-import std/http with Http, HttpProblem
+    let source = r#"import std/http with Http, HttpProblem
 
 fn describe(url: String) -> String does Http {
   match http.get(url) {
@@ -625,8 +621,7 @@ fn main() -> Unit does Console, Http {
         "Refused true true\nBadUrl true\nBadUrl true\n"
     );
 
-    let no_fetch = r#"import std/core/console
-import std/http with Http, HttpProblem
+    let no_fetch = r#"import std/http with Http, HttpProblem
 
 fn main() -> Unit does Console, Http {
   match http.get("http://127.0.0.1:1/") {
@@ -668,8 +663,7 @@ fn close_stops_the_transfer_and_an_open_stream_does_not_hold_the_program() {
         first: b"abcd".to_vec(),
         closed: Arc::clone(&server_closed),
     });
-    let closed_source = r#"import std/core/console
-import std/http with Http, HttpError
+    let closed_source = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let stream = Http.open(http.request(Get, "__BASE__/open"))?
@@ -697,8 +691,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
         first: b"abcd".to_vec(),
         closed: Arc::clone(&server_open_closed),
     });
-    let open_source = r#"import std/core/console
-import std/http with Http, HttpError
+    let open_source = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let stream = Http.open(http.request(Get, "__BASE__/open"))?
@@ -718,8 +711,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 // [PRG-16], [EFF-26]
 #[test]
 fn http_stays_ordinary_under_its_own_plain_handler() {
-    let plain = r#"import std/core/console
-import std/http with Header, Http, HttpError
+    let plain = r#"import std/http with Header, Http, HttpError
 
 fn answer[T, E](body: fn() -> T does (Http, E)) -> T does E {
   handle body() {
@@ -805,9 +797,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 // [PRG-16]
 #[test]
 fn a_program_without_http_keeps_its_handlers_table() {
-    let source = r#"import std/core/console
-
-fn main() -> Unit does Console {
+    let source = r#"fn main() -> Unit does Console {
   Console.print_line("plain")
 }
 "#;
@@ -897,8 +887,7 @@ fn main() -> Unit does Async, Console, Http, IO {
 #[test]
 fn http_works_without_process_in_a_browser() {
     let server = Server::start(|_| response(200, "hello"));
-    let source = r#"import std/core/console
-import std/http with Http, HttpError
+    let source = r#"import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
   let response = http.get("__BASE__/")?

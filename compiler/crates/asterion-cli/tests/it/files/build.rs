@@ -267,8 +267,7 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     built(&folder);
     let dist = folder.join("dist");
     fs::write(dist.join("notes.txt"), "mine").unwrap();
-    let main = "import std/core/console\n\n\
-                fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(!dist.join("foreign/ui/parts/draw.js").exists());
@@ -288,8 +287,7 @@ fn a_build_keeps_a_file_of_an_earlier_build_that_was_changed_since() {
     built(&folder);
     let draw = folder.join("dist/foreign/ui/parts/draw.js");
     fs::write(&draw, "mine").unwrap();
-    let main = "import std/core/console\n\n\
-                fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(fs::read_to_string(&draw).unwrap(), "mine");
@@ -367,18 +365,14 @@ struct Program {
 const PROGRAMS: [Program; 5] = [
     Program {
         name: "hello",
-        source: "import std/core/console
-
-fn main() -> Unit does Console { Console.print_line(\"hello\") }
+        source: "fn main() -> Unit does Console { Console.print_line(\"hello\") }
 ",
         parts: &["core", "console", "end"],
         printed: "hello\n",
     },
     Program {
         name: "arrays",
-        source: "import std/core/console
-
-fn main() -> Unit does Console {
+        source: "fn main() -> Unit does Console {
   let mut items = [3, 1, 2]
   items = items.push(4)
   let mut total = 0
@@ -443,8 +437,7 @@ fn main() -> Unit does Async, Console {
     },
     Program {
         name: "http",
-        source: "import std/core/console
-import std/http with Http
+        source: "import std/http with Http
 
 fn main() -> Unit does Console, Http {
   match http.get(\"not a url\") {

@@ -261,8 +261,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-18]
 #[test]
 fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
-    let source = r#"import std/core/console
-import std/http with HttpProblem, HttpServer
+    let source = r#"import std/http with HttpProblem, HttpServer
 
 fn main() -> Unit does Console, HttpServer {
   let result = HttpServer.listen("not an address")

@@ -4,34 +4,33 @@
 use super::same;
 
 /// Opens, reads, writes, lists, and removes files, and fails in the ways of `FileProblem`.
-const FILES: &str = r#"import std/system/files
-import std/system/files with FileError, Files
+const FILES: &str = r#"import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/sub")?
   Files.write_text("data/a.txt", "one\r\ntwo\nthree")?
-  let file = files.open("data/a.txt", Read)?
-  defer file.close(file)
-  print_line(file.read_line(file)?.debug())
-  print_line(file.read(file, 2)?.debug())
-  print_line(file.read_line(file)?.debug())
-  print_line(file.read_line(file)?.debug())
-  print_line(file.read_line(file)?.debug())
+  let file = Files.open("data/a.txt", Read)?
+  defer file.close()
+  print_line(file.read_line()?.debug())
+  print_line(file.read(2)?.debug())
+  print_line(file.read_line()?.debug())
+  print_line(file.read_line()?.debug())
+  print_line(file.read_line()?.debug())
   print_line(Files.list("data")?.debug())
   let info = Files.info("data/a.txt")?
-  print_line("${info.size} ${info.kind == Folder} ${files.number(file)}")
-  print_line(files.open("data/missing", Read).map(fn(f) files.number(f)).debug())
-  print_line(files.open("data", Read).map(fn(f) files.number(f)).debug())
-  print_line(files.open("data/a.txt", CreateNew).map(fn(f) files.number(f)).debug())
+  print_line("${info.size} ${info.kind == Folder}")
+  print_line(Files.open("data/missing", Read).map(fn(_) "open").debug())
+  print_line(Files.open("data", Read).map(fn(_) "open").debug())
+  print_line(Files.open("data/a.txt", CreateNew).map(fn(_) "open").debug())
   print_line(Files.remove("data/sub").debug())
   print_line(Files.remove("data/sub").debug())
   print_line(Files.list("data/a.txt").debug())
-  let out = files.open("data/b.txt", Append)?
-  file.write(out, [104, 105])?
-  print_line(file.read(out, 1).debug())
-  file.close(out)
+  let out = Files.open("data/b.txt", Append)?
+  out.write([104, 105])?
+  print_line(out.read(1).debug())
+  out.close()
   Files.move("data/b.txt", "data/c.txt")?
-  print_line(files.read_text("data/c.txt")?)
+  print_line(Files.read_text("data/c.txt")?)
 }
 "#;
 

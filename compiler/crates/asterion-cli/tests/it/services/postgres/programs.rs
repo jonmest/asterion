@@ -202,7 +202,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/core/console\nimport std/database with sql\n\n\
+    let answered = "import std/database with sql\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = database.answered(fn(_) database.changed(1)) {\n    \
                     database.execute(sql\"delete from orders\")\n  }\n  \

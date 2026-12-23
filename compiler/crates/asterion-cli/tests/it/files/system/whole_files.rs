@@ -7,8 +7,7 @@ use std::process::Command;
 use crate::files::folder;
 
 /// Saves files, and makes saving fail in three ways. A test adds its imports and its `main`.
-const SAVING: &str = r#"import std/core/console
-import std/system/files with FileError, Files
+const SAVING: &str = r#"import std/system/files with FileError, Files
 
 fn shown(result: Result[Unit, FileError]) -> String {
   match result {

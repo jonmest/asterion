@@ -21,7 +21,7 @@ fn program(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(&folder).unwrap();
-    let source = "import std/core/console\n\nfn main() -> Unit does Console { Console.print_line(\"hello\") }\n";
+    let source = "fn main() -> Unit does Console { Console.print_line(\"hello\") }\n";
     fs::write(folder.join("main.ast"), source).unwrap();
     folder
 }

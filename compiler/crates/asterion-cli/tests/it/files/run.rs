@@ -48,9 +48,7 @@ fn run_main(folder: &str, text: &str) -> Outcome {
 #[test]
 fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
-    let greeting = "import std/core/console
-
-pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
+    let greeting = "pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
 ";
     let main = "import greeting
 
@@ -199,9 +197,7 @@ fn a_build_refuses_what_is_still_being_worked_on() {
 fn own_handlers_come_first() {
     let outcome = run_main(
         "run_own_handler",
-        "import std/core/console with Console
-
-fn work() -> Unit does Console { Console.print_line(\"a\") }
+        "fn work() -> Unit does Console { Console.print_line(\"a\") }
 
 fn main() -> Unit does Console {
   handle work() {
@@ -228,9 +224,7 @@ fn a_failure_ends_the_program() {
         ("Bool", "true", "true"),
     ] {
         let program = format!(
-            "import std/core/console
-
-fn main() -> Unit does Console, Fail[{ty}] {{
+            "fn main() -> Unit does Console, Fail[{ty}] {{
   defer Console.print_line(\"closed\")
   Fail.raise({value})
 }}
@@ -246,9 +240,7 @@ fn main() -> Unit does Console, Fail[{ty}] {{
 // [PRG-03], [PRG-05]
 #[test]
 fn every_failure_with_display_can_end_the_program() {
-    let program = "import std/core/console
-
-type Problem = | NotFound(i32) | Closed
+    let program = "type Problem = | NotFound(i32) | Closed
 type Wrapped[T] = { cause: T }
 
 impl Display for Problem {
@@ -670,7 +662,7 @@ fn left_behind(name: &str, arguments: &[&str], stack: Option<&str>) -> Vec<Strin
 // [PRG-05]
 #[test]
 fn no_run_or_test_leaves_a_file_for_temporary_files() {
-    let ok = "import std/core/console\n\nfn main() -> Unit does Console { \
+    let ok = "fn main() -> Unit does Console { \
               Console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
     let panics = "fn main() -> Unit { panic(\"x\") }\ntest \"a\" { assert(false) }\n";
     let fails = "fn main() -> Unit does Fail[String] { Fail.raise(\"x\") }\n";
@@ -778,7 +770,7 @@ fn a_panic_of_the_runtime_says_where_it_is() {
 #[test]
 fn arguments_that_start_with_a_minus_reach_the_program() {
     let folder = folder::empty("run_arguments");
-    let program = "import std/core/console\nimport std/system/env with Env
+    let program = "import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   for argument in Env.args() { Console.print_line(argument) }
@@ -840,9 +832,7 @@ fn main() -> Unit does Async {
 #[test]
 fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
     let folder = folder::empty("run_exit_code");
-    let program = "import std/core/console
-
-fn main() -> ExitCode does Console {
+    let program = "fn main() -> ExitCode does Console {
   defer Console.print_line(\"closed\")
   print(\"before\")
   exit_code(7)

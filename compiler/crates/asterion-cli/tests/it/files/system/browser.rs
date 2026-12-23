@@ -52,8 +52,7 @@ pub(super) fn run_in_page(name: &str, source: &str, page: &str, entries: usize) 
     String::from_utf8(ran.stdout).unwrap()
 }
 
-const SHOW: &str = r#"import std/core/console
-import std/http with Http
+const SHOW: &str = r#"import std/http with Http
 
 fn show(url: String) -> Unit does Console, Http {
   match http.get(url) {

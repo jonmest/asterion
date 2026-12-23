@@ -274,9 +274,7 @@ fn main() -> Unit does Console, Clock, Fail[TimeError] {
 // [PRG-33], [PRG-11]
 #[test]
 fn text_without_a_line_end_reaches_the_standard_error_of_javascript() {
-    let main = "import std/core/console with Console
-
-fn main() -> Unit does Console {
+    let main = "fn main() -> Unit does Console {
   Console.write_error(\"40%\")
   Console.print_error(\" done\")
   Console.write_error(\"end\")

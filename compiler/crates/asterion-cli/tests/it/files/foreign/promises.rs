@@ -86,9 +86,7 @@ fn program(imports: &str, main: &str) -> String {
 fn other_tasks_run_while_one_waits_for_a_promise() {
     let main = program(
         CLOCK,
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
     scope.start(fn() {
       Console.print_line("waits")
@@ -121,9 +119,7 @@ fn apply(f: fn(i32) -> i32 does (IO, Async), value: i32) -> i32 does IO, Async {
 fn a_rejected_promise_is_an_exception_of_foreign_code() {
     let main = program(
         "",
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   defer Console.print_line("deferred")
   let value = rejected()
   Console.print_line("got ${value}")
@@ -142,9 +138,7 @@ fn main() -> Unit does IO, Async, Console {
 fn the_value_of_a_promise_is_checked() {
     let main = program(
         "",
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   Console.print_line("got ${wrong()}")
 }
 "#,
@@ -162,9 +156,7 @@ fn main() -> Unit does IO, Async, Console {
 fn a_time_limit_ends_a_wait_for_a_promise() {
     let main = program(
         CLOCK,
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   let ended = async.timeout(Duration.millis(10), fn() {
     defer Console.print_line("deferred")
     never()
@@ -187,9 +179,7 @@ fn main() -> Unit does IO, Async, Console {
 fn a_promise_that_is_rejected_after_its_task_was_cancelled_is_dropped() {
     let main = program(
         CLOCK,
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   let ended = async.timeout(Duration.millis(1), fn() reject_later())
   Console.print_line("cancelled ${ended.is_none()}")
   Async.sleep(Duration.millis(50))
@@ -269,9 +259,7 @@ fn main() -> Unit does IO, Async, Console {
 fn a_program_that_ends_while_main_waits_for_a_promise_is_a_panic() {
     let main = program(
         "",
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   Console.print_line("before")
   never()
   Console.print_line("after")
@@ -290,9 +278,7 @@ fn main() -> Unit does IO, Async, Console {
 fn a_program_that_ends_while_a_task_waits_for_a_promise_is_a_panic() {
     let main = program(
         "",
-        r#"import std/core/console
-
-fn main() -> Unit does IO, Async, Console {
+        r#"fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
     scope.start(fn() {
       Console.print_line("task")

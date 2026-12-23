@@ -761,7 +761,7 @@ fn main() {
     archive.add("read me.txt", "Photos of 2026".to_bytes())?
   }
 
-  let archive = zip.open("photos.zip")?
+  let archive = zip.open_file("photos.zip")?
   for entry in archive.entries() { print_line("${entry.name}: ${entry.size} bytes") }
 
   tar.extract(compress.unpack_stream(Gzip, Files.parts("library.tar.gz")), "library")?

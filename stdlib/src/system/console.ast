@@ -3,7 +3,7 @@
 /// ```ml
 /// import std/system/console
 ///
-/// fn greet() {
+/// fn greet() -> Unit does Console {
 ///   let name = Console.ask("Who are you?").unwrap_or("nobody")
 ///   print_line("Hello, ${name}!")
 /// }

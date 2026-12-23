@@ -10,8 +10,7 @@ use super::browser;
 use super::deadline::TARGETS;
 use crate::files::folder;
 
-const STARTED: &str = r#"import std/core/console
-import std/system/env with Env, EnvError
+const STARTED: &str = r#"import std/system/env with Env, EnvError
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
   for argument in Env.args() { Console.print_line(argument) }
@@ -59,8 +58,7 @@ fn a_program_reads_the_clock() {
     }
 }
 
-const DRAWN: &str = r#"import std/core/console
-import std/system/random with Random
+const DRAWN: &str = r#"import std/system/random with Random
 
 fn main() -> Unit does Console, Random {
   let number = random.between(1, 6)
@@ -89,9 +87,7 @@ fn a_program_gets_random_values() {
     }
 }
 
-const ASKED: &str = r#"import std/core/console
-
-fn main() -> Unit does Console {
+const ASKED: &str = r#"fn main() -> Unit does Console {
   Console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
@@ -216,16 +212,16 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
     let cases = [
         (
             "fail",
-            "import std/core/console\n\nfn main() -> Unit does Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
-            "import std/core/console\n\nfn main() -> Unit does Async, Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
+            "fn main() -> Unit does Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
+            "fn main() -> Unit does Async, Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
             1,
             "closed\n",
             "error: disk full\n",
         ),
         (
             "panic",
-            "import std/core/console\n\nfn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
-            "import std/core/console\n\nfn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
             "panic: a bug\n  src/main.ast:LINE in main\n",
@@ -351,9 +347,7 @@ fn async_main_reports_value_panic_and_stack_overflow() {
 // [EFF-20], [EFF-26]
 #[test]
 fn own_effect_named_async_is_not_compiled_as_waiting() {
-    let source = r#"import std/core/console
-
-effect Async { fn tick(n: i32) -> i32 }
+    let source = r#"effect Async { fn tick(n: i32) -> i32 }
 
 fn run(n: i32) -> i32 does Async { Async.tick(n) + 1 }
 
@@ -380,8 +374,7 @@ fn main() -> Unit does Console {
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
 }
 
-const REFUSED_AND_UNKNOWN: &str = r#"import std/core/console
-import std/http with Http, HttpProblem
+const REFUSED_AND_UNKNOWN: &str = r#"import std/http with Http, HttpProblem
 
 fn show(url: String) -> Unit does Console, Http {
   match http.get(url) {

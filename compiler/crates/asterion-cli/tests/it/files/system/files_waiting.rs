@@ -287,9 +287,7 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
 }
 
-const ASKED: &str = r#"import std/core/console
-
-fn main() -> Unit does Console {
+const ASKED: &str = r#"fn main() -> Unit does Console {
   Console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }

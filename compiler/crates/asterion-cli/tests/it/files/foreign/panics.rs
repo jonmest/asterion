@@ -7,8 +7,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const LATER: &str = r#"import std/core/console
-import std/foreign with IO
+const LATER: &str = r#"import std/foreign with IO
 
 extern "js" from "./page.js" {
   fn later(run: kept fn(i32) -> Unit does ()) -> Unit does IO
@@ -45,9 +44,7 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT: &str = r#"import std/core/console
-
-extern "js" from "./page.js" {
+const CAUGHT: &str = r#"extern "js" from "./page.js" {
   fn swallow(run: fn() -> Unit) -> i32 does ()
 }
 
@@ -70,9 +67,7 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT_DEEP: &str = r#"import std/core/console
-
-type Point = { x: i32 }
+const CAUGHT_DEEP: &str = r#"type Point = { x: i32 }
 
 extern "js" from "./page.js" {
   fn swallow(run: fn() -> Unit) -> i32 does ()
@@ -139,9 +134,7 @@ fn nothing_runs_after_the_stack_ran_out() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const PASSED: &str = r#"import std/core/console
-
-extern "js" from "./page.js" {
+const PASSED: &str = r#"extern "js" from "./page.js" {
   fn twice[T](value: T, change: fn(T) -> T) -> T does ()
   fn with_unit(run: fn(Unit) -> Unit) -> Unit does ()
 }

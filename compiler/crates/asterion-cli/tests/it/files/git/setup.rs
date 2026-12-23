@@ -51,7 +51,7 @@ impl World {
         let repository = folder.join("repository");
         fs::create_dir_all(&repository).unwrap();
         git(&repository, &["init", "--quiet"]);
-        let main = "import json\nimport std/core/console\n\n\
+        let main = "import json\n\n\
                     fn main() -> Unit does Console { Console.print_line(\"${json.answer()}\") }\n";
         fs::create_dir_all(folder.join("shop/src")).unwrap();
         fs::write(folder.join("shop/src/main.ast"), main).unwrap();
