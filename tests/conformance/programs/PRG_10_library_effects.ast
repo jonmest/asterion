@@ -1,7 +1,7 @@
 // Library code uses only the effects named in its signature and follows whichever handler is
 // installed around its call.
 
-import std/clock with Clock, Time
+import std/time with Clock, Time
 
 effect Store { fn load(key: String) -> String }
 
@@ -39,7 +39,7 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
 }
 
 fn stopped_clock[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  clock.at(Time.from_unix_millis(millis), body)
+  time.clock_at(Time.from_unix_millis(millis), body)
 }
 
 test "library code using Console works with any handler installed by its caller" {
@@ -54,8 +54,8 @@ test "library code using Console works with any handler installed by its caller"
 test "library code using Clock sees the caller's handler, not the real clock" {
   let a = stopped_clock(0, fn() stamp("start"))
   let b = stopped_clock(1000, fn() stamp("next"))
-  assert(a == "start@1970-01-01T00:00:00.000Z")
-  assert(b == "next@1970-01-01T00:00:01.000Z")
+  assert(a == "start@1970-01-01T00:00:00.000000Z")
+  assert(b == "next@1970-01-01T00:00:01.000000Z")
 }
 
 test "a library function sees the nearest handler installed around its call" {
@@ -74,7 +74,7 @@ test "effects hidden in a row variable pass through a library handler untouched"
       "${from_store},${stamp("t")}"
     })
   }
-  assert(passed_through == "lib:a,t@1970-01-01T00:00:00.000Z")
+  assert(passed_through == "lib:a,t@1970-01-01T00:00:00.000000Z")
 }
 
 fn call_twice[T, E](f: fn() -> T does (Store, E)) -> (T, T) does E {

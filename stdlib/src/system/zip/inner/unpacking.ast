@@ -1,7 +1,7 @@
 /// Putting what is in an archive into a folder, which `std/system/zip` and `std/system/tar` do in the
 /// same way. An archive can come from somebody who wants to write elsewhere.
 
-import std/clock with Time
+import std/time with Time
 import std/core/stream with Stream
 import std/system/files with FileError, Files
 import std/system/paths

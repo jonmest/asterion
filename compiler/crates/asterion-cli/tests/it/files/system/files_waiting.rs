@@ -27,8 +27,8 @@ fn run_in(folder: &Path) -> Output {
 }
 
 const LARGE_READ: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
 import std/system/files with FileError, Files
+import std/time with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
@@ -76,7 +76,7 @@ fn a_task_keeps_printing_while_another_reads_a_large_file() {
 }
 
 const WAITING_INPUT: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("ready")
@@ -160,7 +160,7 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
 }
 
 const END_WITH_INPUT: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(30), fn() Console.read_line())
@@ -344,7 +344,7 @@ fn the_existing_console_program_behaves_the_same_with_both_handlers() {
 }
 
 const BROWSER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   let line = Console.read_line()
@@ -379,8 +379,8 @@ fn there_is_no_console_input_in_a_browser() {
 }
 
 const CANCEL_FILE: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
 import std/system/files with FileError, Files
+import std/time with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   Console.print_line("start")
@@ -413,9 +413,8 @@ fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
     assert_eq!(ran.status.code(), Some(0));
 }
 
-const CANCELLED_INPUT: &str = r#"import std/core/console
-import std/async with Async
-import std/clock with Duration
+const CANCELLED_INPUT: &str = r#"import std/async with Async
+import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")

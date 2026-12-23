@@ -167,7 +167,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
 // [PKG-12]
 #[test]
 fn audit_lists_what_each_dependency_can_do() {
-    let numbers = "import std/core/console\nimport std/clock with Clock\n\n\
+    let numbers = "import std/time with Clock\n\n\
                    pub fn one() -> i32 { 1 }\n\
                    pub fn show() -> Unit does Console, Clock { let _ = Clock.now()\n Console.print_line(\"1\") }\n\
                    fn hidden() -> Unit does Console { Console.print(\"\") }\n";

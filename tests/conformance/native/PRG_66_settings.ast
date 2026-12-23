@@ -1,13 +1,13 @@
 //! Filling a record from default values, files, environment variables, and the command line.
 
 import std/core/decimal with Decimal
-import std/date with Date
 import std/system/env
 import std/system/files with FileError
 import std/system/settings with Settings, SettingsError
 import std/json with Decode, DecodeError, Json
 import std/map with Map
 import std/secret with Secret
+import std/time with Date
 import std/yaml
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)

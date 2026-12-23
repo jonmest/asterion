@@ -6,8 +6,8 @@ use std::process::Command;
 use crate::files::folder;
 
 const WAITING_PASSWORD: &str = r#"import std/async with Async
-import std/clock with Duration
 import std/system/random with Random
+import std/time with Duration
 import std/crypto/password
 
 effect Ready {
@@ -44,16 +44,16 @@ fn hashing_a_password_lets_other_tasks_run() {
 }
 
 const SLOW_MATCH: &str = r#"import std/async with Async
-import std/clock with Clock
 import std/system/random with Random
+import std/time with Clock
 import std/crypto/password
 fn main() -> Unit does Async, Clock, Console, Random {
   let hash = password.hash("correct horse")
-  let a = Clock.now().unix_millis()
+  let a = Clock.now().to_unix_millis()
   assert(!password.matches("correct horse", None))
-  let b = Clock.now().unix_millis()
+  let b = Clock.now().to_unix_millis()
   assert(password.matches("correct horse", Some(hash)))
-  let c = Clock.now().unix_millis()
+  let c = Clock.now().to_unix_millis()
   Console.print_line("${b - a >= 10 && c - b >= 10}")
 }
 "#;
@@ -67,7 +67,7 @@ fn an_unknown_name_takes_as_long_as_a_real_one() {
 }
 
 const CANCELLED: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/crypto/password
 import std/system/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {

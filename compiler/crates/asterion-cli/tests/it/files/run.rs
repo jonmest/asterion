@@ -113,7 +113,7 @@ fn main() -> ExitCode {
 fn a_build_and_an_audit_say_what_main_does() {
     let folder = folder::empty("run_says_effects");
     let main =
-        "import std/clock\n\nfn main() { print_line(clock.Clock.now().unix_millis() > 0) }\n";
+        "import std/time\n\nfn main() { print_line(time.Clock.now().to_unix_millis() > 0) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let path = folder.to_str().unwrap();
     let line = "the program uses Clock, Console\n";
@@ -463,16 +463,16 @@ fn main() -> Unit {}
 
 /// Changes the array `items` 200,000 times in a loop with `CHANGE`, and prints how many
 /// milliseconds that took. Copying the array for each change would take minutes.
-const ARRAY_LOOP: &str = "import std/clock with Clock
+const ARRAY_LOOP: &str = "import std/time with Clock
 
 fn main() -> Unit does Clock, Console {
   let count: usize = 200000
   let mut zeros: List[usize] = []
   for _ in 0..count { zeros = [0, ..zeros] }
   let mut items = START
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   for i in 0..count { CHANGE }
-  let took = Clock.now().unix_millis() - start
+  let took = Clock.now().to_unix_millis() - start
   assert(items.len() == count && items[count - 1] == count - 1)
   Console.print_line(\"${took}\")
 }
@@ -527,7 +527,7 @@ fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
 
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
 /// milliseconds that took. Copying the array for each one would take minutes.
-const RECORD_LOOP: &str = "import std/clock with Clock
+const RECORD_LOOP: &str = "import std/time with Clock
 
 type State = { items: Array[usize], count: usize }
 
@@ -540,14 +540,14 @@ fn main() -> Unit does Clock, Console {
   let mut zeros: List[usize] = []
   for _ in 0..count { zeros = [0, ..zeros] }
   let mut state = State { items: zeros.to_array().take(0), count: 0 }
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   handle { for i in 0..count { Emit.item(i) } } {
     Emit.item(i) => {
       state = { state with items: state.items.push(i), count: state.count + 1 }
       resume(())
     }
   }
-  let took = Clock.now().unix_millis() - start
+  let took = Clock.now().to_unix_millis() - start
   assert(state.items.len() == count && state.items[count - 1] == count - 1 && state.count == count)
   Console.print_line(\"${took}\")
 }
@@ -565,7 +565,7 @@ fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
 /// Builds a tree of 300,000 elements in a stack of open elements in a handler, with an array of
 /// children in each, and prints how many milliseconds that took. Copying the array of the outer
 /// element for each child would take minutes.
-const STACK_LOOP: &str = "import std/clock with Clock
+const STACK_LOOP: &str = "import std/time with Clock
 
 type Open = { name: String, children: Array[usize] }
 
@@ -591,7 +591,7 @@ fn page(count: usize) -> Unit does Page {
 fn main() -> Unit does Clock, Console {
   let count: usize = 200000
   let mut stack: Array[Open] = [Open { name: \"\", children: [] }]
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   handle page(count) {
     Page.open(name) => {
       stack = stack.push(Open { name, children: [] })
@@ -610,7 +610,7 @@ fn main() -> Unit does Clock, Console {
       resume(())
     }
   }
-  let took = Clock.now().unix_millis() - start
+  let took = Clock.now().to_unix_millis() - start
   assert(stack.len() == 1 && stack[0].children == [count + count / 2])
   Console.print_line(\"${took}\")
 }
@@ -806,7 +806,7 @@ pub fn endless(n: i64) -> i64 { 1 + endless(n + 1) }
 ";
     let main = "import orders
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> Unit does Async {
   async.scope(fn(scope) {
@@ -866,7 +866,7 @@ fn main() -> ExitCode does Console {
 fn a_main_that_waits_can_choose_the_exit_code_too() {
     let folder = folder::empty("run_exit_code_waiting");
     let program = "import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> ExitCode does Async, Console {
   defer Console.print_line(\"closed\")

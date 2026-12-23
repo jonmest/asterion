@@ -118,7 +118,7 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
 import std/http/route
 

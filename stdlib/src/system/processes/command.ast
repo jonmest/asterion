@@ -1,6 +1,6 @@
 /// What to run: the type `Command` of `std/system/processes`.
 
-import std/clock with Duration
+import std/time with Duration
 
 /// A program to run, with its arguments and what it gets. `Command.new` makes one.
 /// also: Popen, ProcessBuilder

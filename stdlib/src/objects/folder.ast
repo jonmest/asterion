@@ -3,7 +3,6 @@
 /// that somebody puts there is an object. One program at a time uses a folder.
 
 import std/async with Async
-import std/clock with Clock, Time
 import std/crypto/digest with hex, sha256
 import std/system/files with FileError, Files
 import std/http
@@ -11,6 +10,7 @@ import std/json
 import std/objects with About, Condition, Info, Item, Object, ObjectError, Objects, Part, Upload
 import std/objects/links with Links
 import std/objects/memory
+import std/time with Clock, Time
 
 /// What the folder knows about an object besides its file.
 type Noted = {
@@ -71,7 +71,7 @@ pub fn keep[T, E](
     Objects.begin(key, about) => {
       count += 1
 
-      let id = "${Clock.now().unix_millis()}-${count}"
+      let id = "${Clock.now().to_unix_millis()}-${count}"
       resume(failing(key, fn() {
         let upload = Upload { key: objects.checked(key)?, id }
         let about = json.encode_text(objects.checked_about(about)?)
@@ -233,7 +233,7 @@ fn write(
 ) -> Unit does Disk, Fail[ObjectError] {
   let key = objects.checked(key)?
   let about = objects.checked_about(about)?
-  let version = sha256.unwrap_or("${Clock.now().unix_millis()}-${bytes.len()}").take(32)
+  let version = sha256.unwrap_or("${Clock.now().to_unix_micros()}-${bytes.len()}").take(32)
   failing(key, fn() {
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))?
@@ -286,7 +286,7 @@ fn info_of(path: String, key: String) -> Info does Disk, Fail[FileError], Fail[O
     key,
     size: file.size,
     changed: file.changed,
-    version: "${file.changed.unix_millis()}-${file.size}",
+    version: "${file.changed.to_unix_micros()}-${file.size}",
     about,
     sha256: None,
   }

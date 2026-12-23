@@ -1,6 +1,6 @@
 /// Writing tar files: the type `TarWriter` of `std/system/tar`.
 
-import std/clock with Time
+import std/time with Time
 import std/core/stream with Stream, Writer
 import std/system/files with FileError, Files
 import std/system/paths
@@ -162,13 +162,13 @@ fn write_head[E](
     PlainFile | Special => (48, [])
   }
 
-  let millis = changed.map(fn(time) time.unix_millis()).unwrap_or(0)
-  let has_seconds = millis >= 0 && millis % 1000 == 0 && millis / 1000 <= 8589934591
+  let micros = changed.map(fn(time) time.to_unix_micros()).unwrap_or(0)
+  let has_seconds = micros >= 0 && micros % 1000000 == 0 && micros / 1000000 <= 8589934591
   let records = [
     if written.len() > 100 { record("path", written) } else { [] },
     if target.len() > 100 { record("linkpath", target) } else { [] },
     if size > 8589934591 { record("size", "${size}".to_bytes()) } else { [] },
-    if has_seconds { [] } else { record("mtime", seconds_of(millis).to_bytes()) },
+    if has_seconds { [] } else { record("mtime", seconds_of(micros).to_bytes()) },
   ].flatten()
 
   if !records.is_empty() {
@@ -178,16 +178,16 @@ fn write_head[E](
     fill(archive, count)
   }
 
-  let seconds = (millis.max(0) / 1000).min(8589934591).to_u64()
+  let seconds = (micros.max(0) / 1000000).min(8589934591).to_u64()
   let size = if size > 8589934591 { 0 } else { size }
   write_bytes(archive, block_of(written, sign, target, size, permissions, seconds))
 }
 
-/// Milliseconds as seconds with a point.
-fn seconds_of(millis: i64) -> String {
-  let size = millis.max(0 - millis)
-  let sign = if millis < 0 { "-" } else { "" }
-  "${sign}${size / 1000}.${"${size % 1000}".pad_start(3, '0')}"
+/// Microseconds as seconds with a point.
+fn seconds_of(micros: i64) -> String {
+  let size = micros.max(0 - micros)
+  let sign = if micros < 0 { "-" } else { "" }
+  "${sign}${size / 1000000}.${"${size % 1000000}".pad_start(6, '0')}"
 }
 
 /// A record, which begins with the length of the whole of it.

@@ -2,8 +2,8 @@
 //! print the same.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/system/env with Env
+import std/time with Clock, Duration, Time
 import std/net with Net
 import std/redis with Heard, Redis, RedisError, Topic, cmd
 import std/redis/hashes

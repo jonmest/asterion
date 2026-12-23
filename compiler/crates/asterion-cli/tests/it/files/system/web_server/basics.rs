@@ -402,7 +402,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn twenty_slow_requests_run_at_once_and_end_together() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 

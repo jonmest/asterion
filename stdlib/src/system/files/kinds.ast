@@ -1,7 +1,7 @@
 /// What `std/system/files` works with: what is known about files and folders, and what can go wrong.
 
-import std/clock with Time
 import std/system/paths
+import std/time with Time
 
 /// What a file is opened for.
 pub(pkg) type FileMode =

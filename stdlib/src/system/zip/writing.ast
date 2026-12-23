@@ -1,6 +1,6 @@
 /// Writing zip files: the type `ZipWriter` of `std/system/zip`.
 
-import std/clock with Time
+import std/time with Time, Zone
 import std/compress
 import std/core/stream with Stream, Writer
 import std/map with Map
@@ -311,17 +311,18 @@ fn end_of(count: u64, size: u64, start: u64) -> Array[u8] {
 fn dos_time(changed: Option[Time]) -> Array[u8] {
   let first = as_bytes(33 * 65536, 4)
   let Some(time) = changed else { return first }
-  if time.year() < 1980 || time.year() > 2107 { return first }
+  let { date, time } = time.to_local(Zone.utc())
+  if date.year() < 1980 || date.year() > 2107 { return first }
   let part = fn(value: i32) value.to_i64().to_u64()
   let clock = part(time.hour()) * 2048 + part(time.minute()) * 32 + part(time.second()) / 2
-  let date = (part(time.year()) - 1980) * 512 + part(time.month()) * 32 + part(time.day())
-  as_bytes(date * 65536 + clock, 4)
+  let day = (part(date.year()) - 1980) * 512 + part(date.month()) * 32 + part(date.day())
+  as_bytes(day * 65536 + clock, 4)
 }
 
 /// The date in seconds since 1970, for programs that know this part: that of DOS is even, and has no
 /// time zone.
 fn exact_time(changed: Option[Time]) -> Array[u8] {
-  let seconds = changed.map(fn(time) time.unix_millis().max(0) / 1000)
+  let seconds = changed.map(fn(time) time.to_unix_seconds().max(0))
   match seconds.filter(fn(seconds) seconds <= 2147483647) {
     Some(seconds) => {
       let seconds = seconds.to_u64()

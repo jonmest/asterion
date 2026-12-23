@@ -1,10 +1,10 @@
 /// Does the same with folders, links, locks, and watches on the disk and in memory, and writes what
 /// differs.
 
-import std/clock with Time
 import std/system/console with Written
 import std/system/files with File, FileChange, FileError, FileInfo, Files, LinkRule
 import std/system/paths
+import std/time with Time
 
 fn tell[T: Debug](result: Result[T, FileError]) -> Unit does Console { print_line(result.debug()) }
 

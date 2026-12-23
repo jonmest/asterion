@@ -52,7 +52,7 @@ import std/foreign with IO
 ";
 
 /// The import of `Duration`, for programs that use it.
-const CLOCK: &str = "import std/clock with Duration\n";
+const CLOCK: &str = "import std/time with Duration\n";
 
 /// A promise that `release` resolves, and one that never settles.
 const PAGE: &str = "let release = () => {};

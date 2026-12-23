@@ -29,7 +29,7 @@ pub(super) fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
 fn lines_run_with_the_effects_that_they_have() {
     let folder = folder::empty("lines_run");
     folder::write(&folder.join("name.txt"), "Ada\n");
-    let lines = "import std/system/env with Env\nimport std/system/files\nn\n\
+    let lines = "import std/system/env with Env\nimport std/system/files with Files\n\n\
                  fn twice(text: String) -> String { \"${text}${text}\" }\n\n\
                  // The name.\n\
                  let name = files.read_text(\"name.txt\")?.trim()\n\

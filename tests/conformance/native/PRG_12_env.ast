@@ -1,8 +1,6 @@
 // A test gives the program its own arguments and variables.
 
-import std/clock with Time
 import std/system/env with Env, EnvError
-import std/zone with ZoneError
 
 fn port() -> String does Env, Fail[EnvError] {
   match Env.args() {
@@ -26,14 +24,6 @@ test "a variable is read" {
 test "a variable that is not set is a failure" {
   let found = started([], fn() Env.var("HOME")?)
   assert(found == Err(Missing("HOME")))
-}
-
-fn hour() -> i32 does Env, Fail[ZoneError] {
-  Env.zone()?.at(Time.from_unix_millis(0)).time.hour()
-}
-
-test "times are shown in the zone of the machine, which is UTC in a test" {
-  assert(started([], hour) == Ok(0))
 }
 
 test "all variables, in the order of their names" {

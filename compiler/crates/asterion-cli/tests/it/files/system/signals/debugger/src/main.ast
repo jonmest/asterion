@@ -1,6 +1,6 @@
 import std/async with Async
-import std/clock with Duration
 import std/system/env with Env
+import std/time with Duration
 import std/map with Map
 import std/set with Set
 import orders with Line, Order

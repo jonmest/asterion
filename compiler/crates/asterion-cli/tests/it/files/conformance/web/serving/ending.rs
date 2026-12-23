@@ -11,7 +11,7 @@ use crate::files::conformance::tls;
 
 /// A server whose requests wait for as many milliseconds as the last part of their path says.
 const SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpServer
 import std/http/events
 import std/http/route

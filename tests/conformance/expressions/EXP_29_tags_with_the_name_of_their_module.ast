@@ -1,14 +1,25 @@
 /// A tag that is the name of an imported module is the function of that name in the module.
 
-import std/date
 import std/regex
+import std/time with Date, Time, date
 
 test "the tag of a module needs no name of its own in the import" {
   assert(regex"^[0-9]+$".is_match("42") && !regex"^[0-9]+$".is_match("four"))
-  assert(date"2026-12-24" == date.date(["2026-12-24"], []))
+  assert(date"2026-12-24" == time.date(["2026-12-24"], []))
 }
 
-test "a variable with the name comes first" {
-  let date = fn(text: Array[String], values: Array[i32]) "${text.join("_")} ${values.len()}"
-  assert(date"1${2}3" == "1_3 1")
+test "a variable with a function is a tag, if the file has no other one with the name" {
+  let label = fn(text: Array[String], values: Array[i32]) "${text.join("_")} ${values.len()}"
+  assert(label"1${2}3" == "1_3 1")
+}
+
+fn is_open(date: Date, time: Time) -> Bool {
+  date < date"2027-02-01" && time < time"2027-02-01T00:00:00Z"
+}
+
+test "a variable does not hide a tag" {
+  assert(is_open(date"2027-01-31", time"2027-01-31T23:59:59Z"))
+  assert(!is_open(date"2027-02-01", time"2027-01-31T23:59:59Z"))
+  let regex = "digits"
+  assert(regex"^[0-9]$".is_match("1") && regex == "digits")
 }

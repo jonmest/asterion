@@ -3,12 +3,12 @@
 /// time, which most pages need.
 
 import std/async with Async
-import std/clock with Duration
 import std/crypto
 import std/crypto/digest
 import std/http with
   Header, HttpError, HttpParts, HttpProblem, Refusal, Request, Response, Stream, Writer
 import std/system/random with Random
+import std/time with Duration
 
 extern "intrinsic" {
   fn http_kept(body: local Stream) -> Array[u8] does HttpParts

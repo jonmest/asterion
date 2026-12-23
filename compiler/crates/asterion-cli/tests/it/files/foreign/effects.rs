@@ -57,7 +57,7 @@ fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
     );
 }
 
-const SYSTEM: &str = r#"import std/clock with Clock
+const SYSTEM: &str = r#"import std/time with Clock, Time
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -66,7 +66,7 @@ extern "js" from "./page.js" {
 }
 
 fn show(when: String) -> Unit does Console, Clock {
-  Console.print_line("${when}: the clock runs: ${clock.unix_millis(Clock.now()) > 0}")
+  Console.print_line("${when}: the clock runs: ${Time.to_unix_millis(Clock.now()) > 0}")
 }
 
 fn main() -> Unit does Console, Clock, IO {
@@ -215,7 +215,7 @@ fn a_handler_of_the_program_does_not_answer_a_later_call() {
 }
 
 const WAITING: &str = r#"import std/async with Async
-import std/clock
+import std/time with Duration
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -227,7 +227,7 @@ fn main() -> Unit does Console, IO, Async {
     let line = Console.read_line().unwrap_or("nothing")
     Console.print_line("${when}: ${line}")
   })
-  Async.sleep(clock.millis(50))
+  Async.sleep(Duration.millis(50))
   Console.print_line("main is done")
 }
 "#;

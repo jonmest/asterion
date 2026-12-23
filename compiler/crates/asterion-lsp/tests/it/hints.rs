@@ -698,9 +698,9 @@ fn an_import_that_is_missing_can_be_added() {
         changed.starts_with("/// About this module.\n\nimport std/http with Route\n\n/// About f.")
     );
     let code =
-        "import std/clock\nimport std/json with Json\n\nfn f(a: Route, b: Json) -> Unit {}\n";
+        "import std/cache\nimport std/json with Json\n\nfn f(a: Route, b: Json) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/clock\nimport std/http with Route\nimport std/json with Json\n\n";
+    let start = "import std/cache\nimport std/http with Route\nimport std/json with Json\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
@@ -732,12 +732,12 @@ fn an_import_that_is_wrong_can_be_changed() {
             "import std/json as j\n",
         ),
         (
-            "import std/clock with Route, Time\n",
+            "import std/time with Route, Time\n",
             "Route",
-            "import std/clock with Time\nimport std/http with Route\n",
+            "import std/http with Route\nimport std/time with Time\n",
         ),
         (
-            "import std/clock with Route\n",
+            "import std/time with Route\n",
             "Route",
             "import std/http with Route\n",
         ),
@@ -747,13 +747,13 @@ fn an_import_that_is_wrong_can_be_changed() {
             "import std/compress with Format\n",
         ),
         (
-            "import std/clock with sleep\n",
+            "import std/time with sleep\n",
             "sleep",
             "import std/async with Async\n",
         ),
         ("import std/console with Some\n", "Some", ""),
         (
-            "import std/clock with Json\nimport std/json with parse\n",
+            "import std/time with Json\nimport std/json with parse\n",
             "Json",
             "import std/json with Json, parse\n",
         ),

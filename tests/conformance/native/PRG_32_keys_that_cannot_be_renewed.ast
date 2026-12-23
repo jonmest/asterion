@@ -2,11 +2,11 @@
 
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Keys, Source
-import std/clock with Clock, Duration, Time
 import std/dynamo with DynamoError, key
 import std/system/env
 import std/system/random with Random
 import std/http with Http
+import std/time with Clock, Duration, Time, Zone
 
 fn answer(minute: i64) -> String {
   "{\"AccessKeyId\":\"a\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${Time.from_unix_millis(minute * 60000)}\"}"
@@ -22,7 +22,8 @@ fn asking[T](answers: Array[String], body: fn() -> T does (AwsKeys, Async)) -> (
 
   handle aws.with_keys(source, body) {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
 
     Http.open(_) => {
       asked = asked + 1
@@ -129,7 +130,8 @@ test "a region cannot lead a request to another host" {
         Http.read(_, _) => resume(Ok([]))
         Http.close(_) => resume(())
         Clock.now() => resume(Time.from_unix_millis(0))
-        Clock.elapsed_nanos() => resume(0)
+        Clock.elapsed() => resume(Duration.zero())
+        Clock.zone() => resume(Ok(Zone.utc()))
         Random.bytes(count) => resume("0".repeat(count).to_bytes())
       }
     }

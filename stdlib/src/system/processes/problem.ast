@@ -1,6 +1,6 @@
 /// How a program ended, and why one could not be run: types of `std/system/processes`.
 
-import std/clock with Duration
+import std/time with Duration
 
 /// How a program ended.
 pub(pkg) type Exit =

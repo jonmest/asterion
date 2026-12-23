@@ -245,14 +245,13 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-12], [PRG-33], [PRG-11]
 #[test]
 fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
-    let main = "import std/core/console with Console\nimport std/system/env with Env
-import std/zone with ZoneError
+    let main = "import std/time with Clock, TimeError
 
-fn main() -> Unit does Console, Env, Fail[ZoneError] {
+fn main() -> Unit does Console, Clock, Fail[TimeError] {
   Console.write_error(\"\\r40%\")
   Console.write_error(\"\\r80%\")
   Console.print_error(\"\")
-  print_line(\"${Env.zone()?} ${Console.terminal()}\")
+  print_line(\"${Clock.zone()?} ${Console.terminal(Output).is_some()}\")
 }
 ";
     let folder = commands::package("zone_and_progress", main);
@@ -264,6 +263,8 @@ fn main() -> Unit does Console, Env, Fail[ZoneError] {
     let here = run(":Asia/Tokyo");
     assert_eq!(here.errors, "\r40%\r80%\n");
     assert_eq!(here.output, "Asia/Tokyo false\n");
+    // As for every other program of the system.
+    assert_eq!(run("").output, "UTC false\n");
     let unknown = run("CET-1CEST");
     assert_eq!(unknown.code, Some(1));
     let expected = "error: `CET-1CEST` is not a time zone such as `Europe/Stockholm`\n";

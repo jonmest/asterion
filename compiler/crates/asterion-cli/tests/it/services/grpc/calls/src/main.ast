@@ -2,8 +2,8 @@
 
 import letters with Count, Letter, Post
 import std/async with Async, Channel
-import std/clock with Duration
 import std/system/env with Env
+import std/time with Duration
 import std/grpc with Caller, Grpc, Settings, Status, Target
 import std/grpc/details with RetryInfo
 import std/grpc/health with Health, HealthCheckRequest
@@ -100,7 +100,7 @@ fn calls(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
   let failed: Result[Letter, Status] = Post.echo(letter("no"))
   print_line(shown(failed))
   let retry: Option[RetryInfo] = failed.err().and_then(fn(status) status.detail())
-  print_line("${retry.and_then(fn(retry) retry.retry_delay).map(fn(delay) delay.span())
+  print_line("${retry.and_then(fn(retry) retry.retry_delay).and_then(fn(delay) delay.span())
     == Some(Duration.seconds(7))}")
   print_line(Post.repeat(letter("again"))?.all()?.map(fn(one) one.text).join(", "))
   with scope = async.scope

@@ -13,8 +13,8 @@ use crate::files::system::deadline::DEADLINE;
 /// Routes that divide 100 by the last part of their path while they hold something. The server ends
 /// when `/end` is asked for, so that the check for objects at the end of `main` counts what is left.
 const HOLDING: &str = r#"import std/async with Async, Channel, Lock
-import std/clock with Duration
 import std/system/files with Files
+import std/time with Duration
 import std/database with Database, FromRow, sql
 import std/http with HttpParts, HttpServer, Refusal, Request, Route
 import std/http/route

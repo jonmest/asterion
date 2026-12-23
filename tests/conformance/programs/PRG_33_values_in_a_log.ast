@@ -1,15 +1,14 @@
 //! What a log has for each kind of value: data that can be searched, with `***` for a secret.
 
 import std/system/console
-import std/clock with Clock, Duration, Time
 import std/system/uuid with Uuid
 import std/core/decimal with Decimal
-import std/date with Date
 import std/debug with DebugParts
 import std/http/url with Url
 import std/json with Json
 import std/log with Field, Log, Shape
 import std/secret with Secret
+import std/time with Clock, Date, Duration, Time, Zone
 
 type Account = { name: String, password: Secret[String] } deriving (Debug)
 
@@ -116,7 +115,7 @@ test "a field that is called like the name of a variant does not take its place"
 test "values with a text of their own are that text, and JSON is itself" {
   let id: Uuid = Uuid.parse("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88")?
   assert(logged(id) == "\"0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88\"")
-  assert(logged(Time.from_unix_millis(0)) == "\"1970-01-01T00:00:00.000Z\"")
+  assert(logged(Time.from_unix_millis(0)) == "\"1970-01-01T00:00:00.000000Z\"")
   let day: Date = Date.parse("2026-12-22")?
   assert(logged(day) == "\"2026-12-22\"")
   assert(logged(Duration.millis(5405000)) == "\"1h 30m 5s\"")

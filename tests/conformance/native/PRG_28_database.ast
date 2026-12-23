@@ -1,9 +1,8 @@
-import std/clock with Time
 import std/core/decimal with Decimal
 import std/database with Column, Database, DatabaseError, Migration, Query, Rows, ToPart, sql
 import std/database/types with Cell, FromColumn, Value
 import std/system/uuid
-import std/zone with Zone
+import std/time with Time, Zone
 
 opaque type OrderId = i64 deriving (Eq, Debug, ToPart)
 
@@ -181,7 +180,7 @@ test "an opaque type is a column, and its function checks what is read" {
     booking
   }
 
-  let zone = zone.named("Europe/Stockholm").expect("a zone")
+  let zone = time.Zone.parse("Europe/Stockholm").expect("a zone")
   let booking = Booking { room: Room("Blue"), doors: Doors(None), zone, sign: Some('a') }
   assert(read_booking("Blue") == Ok(booking))
   assert(read_booking("") == Err(BadColumn { column: "room", problem: "a room has a name" }))

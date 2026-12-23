@@ -2,9 +2,9 @@
 /// rate limit. They use `Async`, `Clock` when they need the time, and `Random` when they need chance.
 
 import std/async with Async, Channel
-import std/clock with Clock, Duration, Time
 import std/http with HttpError, Response
 import std/system/random with Random
+import std/time with Clock, Duration, Time
 
 /// How `retry` tries again.
 pub type Retry = {
@@ -77,7 +77,7 @@ pub fn retry[T, X, E](
 ) -> T does (Async, Clock, Random, Fail[X], E) {
   check_retry(settings)
 
-  let start = clock.steady()
+  let start = Clock.elapsed()
   let mut attempt: usize = 1
 
   while true {
@@ -96,15 +96,14 @@ pub fn retry[T, X, E](
             say(report, GaveUp { tries: attempt })
             Fail.raise(problem)
           }
-          Again => Duration.millis(0)
+          Again => Duration.zero()
           After(duration) => duration
         }
 
         let wait = wait_for(settings, attempt, asked)
-        let left =
-          settings.limit.checked_sub(clock.steady().since(start)).unwrap_or(Duration.millis(0))
+        let left = settings.limit.try_sub(Clock.elapsed() - start).unwrap_or(Duration.zero())
 
-        if left == Duration.millis(0) || wait > left {
+        if left == Duration.zero() || wait > left {
           say(report, GaveUp { tries: attempt })
           Fail.raise(problem)
         }
@@ -134,13 +133,13 @@ fn check_retry(settings: Retry) -> Unit {
 /// The wait before the next try: at least what was `asked` for, with the part of it that is left to
 /// chance.
 fn wait_for(settings: Retry, attempt: usize, asked: Duration) -> Duration does Random {
-  let first = settings.first.to_millis().to_f64()
-  let largest = settings.largest.to_millis().to_f64()
+  let first = settings.first.to_micros().to_f64()
+  let largest = settings.largest.to_micros().to_f64()
   let longest = largest.min(first * settings.grow.pow((attempt - 1).to_f64()))
   let open = longest * settings.chance
-  let least = asked.to_millis().to_f64().max(longest - open)
+  let least = asked.to_micros().to_f64().max(longest - open)
   let wait = if open > 0.0 { least + open * random.float() } else { least }
-  Duration.millis(wait.round().try_to_i64().unwrap_or(asked.to_millis()))
+  Duration.micros(wait.round().try_to_i64().unwrap_or(asked.to_micros()))
 }
 
 /// Whether a failed request of `std/http` is tried again, for `decide` of `retry`: after no answer,
@@ -170,54 +169,14 @@ pub fn retry_after(response: Response, now: Time) -> Option[Duration] {
   }
 
   match i64.parse(text) {
-    Ok(seconds) if seconds >= 0 => Some(seconds_wait(seconds))
+    Ok(seconds) if seconds >= 0 => Some(Duration.seconds(1).try_times(seconds).unwrap_or(longest))
     Ok(_) => None
-    Err(_) => match http_date(text) {
-      Some(at) if at > now => Some(at.since(now))
-      Some(_) => Some(Duration.millis(0))
-      None => None
-    }
+    Err(_) => Time.parse_http_date(text).ok().map(fn(at: Time) at.since(now))
   }
 }
 
-fn seconds_wait(seconds: i64) -> Duration {
-  if seconds > 9223372036854775 {
-    Duration.millis(9223372036854775807)
-  } else {
-    Duration.seconds(seconds)
-  }
-}
-
-/// Reads an HTTP date such as `Sun, 06 Nov 1994 08:49:37 GMT`.
-fn http_date(text: local String) -> Option[Time] {
-  let parts = text.split(" ")
-  let [day_of_week, day, month, year, clock, zone] = parts else { return None }
-  if !day_of_week.ends_with(",") || zone != "GMT" { return None }
-  let number = month_number(month)
-  let time = match Time.parse("${year}-${number}-${day}T${clock}Z") {
-    Ok(time) => time
-    Err(_) => return None
-  }
-  Some(time)
-}
-
-fn month_number(name: local String) -> String {
-  match name {
-    "Jan" => "01"
-    "Feb" => "02"
-    "Mar" => "03"
-    "Apr" => "04"
-    "May" => "05"
-    "Jun" => "06"
-    "Jul" => "07"
-    "Aug" => "08"
-    "Sep" => "09"
-    "Oct" => "10"
-    "Nov" => "11"
-    "Dec" => "12"
-    _ => "00"
-  }
-}
+/// Longer than anybody waits.
+let longest: Duration = Duration.micros(i64.largest())
 
 /// How `breaker` stops asking a service that keeps failing.
 pub type Breaker = {
@@ -239,19 +198,19 @@ pub type BreakerEvent =
   | Closed
   deriving (Eq, Debug)
 
-/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are of a clock that never
-/// goes back, `Clock.elapsed_nanos`, and not times of day.
+/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are what `Clock.elapsed()`
+/// gives.
 pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.
-  fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+  fn breaker_ask(key: String, now: Duration, failures: usize, open_for: Duration) -> BreakerDecision
 
   /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
   /// has already answered.
   fn breaker_wait(key: String) -> Option[Channel[Unit]]
 
   /// What happened in a call of the breaker `key`.
-  fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
+  fn breaker_end(key: String, now: Duration, outcome: Outcome) -> BreakerEnd
 
   /// Takes a place under the limit `key` if there is one.
   fn slot_try(key: String, limit: usize) -> Option[i64]
@@ -263,17 +222,17 @@ pub effect Shared {
   fn slot_leave(key: String, ticket: i64) -> Unit
 
   /// Takes a place in the rate `key`, or says when the next place is free.
-  fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
+  fn rate_ask(key: String, limit: usize, span: Duration, now: Duration) -> RateDecision
 }
 
 /// What a call of the breaker did.
 pub type Outcome = Failed | Succeeded | Ignored
 
 /// The answer of the shared state to a breaker.
-pub type BreakerDecision = Allow | Until(Time) | ProbeWait deriving (Eq, Debug)
+pub type BreakerDecision = Allow | Until(Duration) | ProbeWait deriving (Eq, Debug)
 
 /// The answer of the shared state to a rate limit.
-pub type RateDecision = Take | Next(Time) deriving (Eq, Debug)
+pub type RateDecision = Take | Next(Duration) deriving (Eq, Debug)
 
 /// A place under `at_most`, or a place in the line for it.
 pub type SlotTicket =
@@ -285,7 +244,7 @@ pub type BreakerEnd = Nothing | Opened(Duration) | Closed
 
 type BreakerState = {
   failures: usize,
-  until: Option[Time],
+  until: Option[Duration],
   limit: usize,
   open_for: Duration,
   probing: Bool,
@@ -306,14 +265,14 @@ fn wake_all(channels: Array[Channel[Unit]]) -> Unit does Async {
 /// waiting tasks, so it needs `Async`.
 pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
   async.scope(fn(scope) {
-    let mut now = Time.from_unix_millis(0)
+    let mut now = Duration.zero()
     let mut breakers: Map[String, BreakerState] = Map.new()
     let mut breaker_waiters: Map[String, Array[Channel[Unit]]] = Map.new()
     let mut slots: Map[String, usize] = Map.new()
     let mut waiters: Map[String, Array[(i64, Channel[Unit])]] = Map.new()
     let mut owned: Map[i64, String] = Map.new()
     let mut next_ticket: i64 = 1
-    let mut rates: Map[String, List[Time]] = Map.new()
+    let mut rates: Map[String, List[Duration]] = Map.new()
 
     handle body() {
       Shared.breaker_ask(key, at, failures, open_for) => {
@@ -551,11 +510,14 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
   })
 }
 
-fn plus_or_far(time: Time, duration: Duration) -> Time {
-  match time.checked_plus(duration) {
-    Some(at) => at
-    None => Time.from_unix_millis(9223372036854775807)
-  }
+/// The time that is `length` later, or the last one there is.
+fn plus_or_far(at: Duration, length: Duration) -> Duration {
+  at.try_add(length).unwrap_or(longest)
+}
+
+/// How long it is until `at`.
+fn until(at: Duration, now: Duration) -> Duration {
+  at.try_sub(now).unwrap_or(Duration.zero())
 }
 
 /// Runs `body` under the breaker `key`. When the service has failed `failures` times in a row, the
@@ -575,11 +537,11 @@ pub fn breaker[T, X, E](
     panic("a breaker needs at least one failure")
   }
 
-  let mut now = clock.steady()
+  let mut now = Clock.elapsed()
   while true {
     match Shared.breaker_ask(key, now, settings.failures, settings.open_for) {
       Until(at) => {
-        let wait = at.since(now)
+        let wait = until(at, now)
         say(report, Waited { wait })
         Async.sleep(wait)
         now = at
@@ -588,11 +550,11 @@ pub fn breaker[T, X, E](
       ProbeWait => match Shared.breaker_wait(key) {
         Some(channel) => {
           let _ = async.receive(channel)
-          let at = clock.steady()
+          let at = Clock.elapsed()
           if at > now { now = at }
         }
         None => {
-          let at = clock.steady()
+          let at = Clock.elapsed()
           if at > now { now = at }
         }
       }
@@ -606,7 +568,7 @@ pub fn breaker[T, X, E](
         match body() {
           Ok(value) => {
             has_ended = true
-            let ended = clock.steady()
+            let ended = Clock.elapsed()
             match Shared.breaker_end(key, ended, Succeeded) {
               Closed => say(report, Closed)
               Opened(_) | Nothing => ()
@@ -617,7 +579,7 @@ pub fn breaker[T, X, E](
           Err(problem) => {
             has_ended = true
 
-            let ended = clock.steady()
+            let ended = Clock.elapsed()
             if counts(problem) {
               match Shared.breaker_end(key, ended, Failed) {
                 Opened(wait) => say(report, Opened { wait })
@@ -711,17 +673,17 @@ pub fn rate[T, E](
   body: fn() -> T does (Async, Clock, Shared, E),
 ) -> Result[T, Busy] does (Async, Clock, Shared, E) {
   if policy.limit == 0 { panic("a rate needs a limit of at least one") }
-  if policy.span.to_millis() == 0 {
+  if policy.span == Duration.zero() {
     panic("a rate needs a span longer than none")
   }
 
-  let mut now = clock.steady()
+  let mut now = Clock.elapsed()
   while true {
     match Shared.rate_ask(key, policy.limit, policy.span, now) {
       Take => return Ok(body())
 
       Next(at) => {
-        let wait = at.since(now)
+        let wait = until(at, now)
         match when_full {
           Refuse => {
             say(report, Refused { wait: Some(wait) })
@@ -732,7 +694,7 @@ pub fn rate[T, E](
             say(report, Waited { wait: Some(wait) })
             Async.sleep(wait)
             now = at
-            let woken = clock.steady()
+            let woken = Clock.elapsed()
             if woken > now { now = woken }
           }
         }

@@ -1,13 +1,11 @@
 /// The types whose values a command line can have, for `std/system/args`.
 
-import std/clock with Duration, Time
-import std/date with Date, DateTime, TimeOfDay
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/core/decimal with Decimal
 import std/system/args/reader with
   Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
   word_of
 import std/system/uuid with Uuid
-import std/zone with Zone
 
 /// `true` if the option is there.
 impl Arguments for Bool {
@@ -58,10 +56,10 @@ impl Arguments for Date { fn reader() -> Reader[Self] { value(Date.parse) } }
 impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
 
 /// A date with a time, such as `2026-12-22T09:30`.
-impl Arguments for DateTime { fn reader() -> Reader[Self] { value(DateTime.parse) } }
+impl Arguments for LocalDateTime { fn reader() -> Reader[Self] { value(LocalDateTime.parse) } }
 
 /// The name of a zone, such as `Europe/Stockholm`.
-impl Arguments for Zone { fn reader() -> Reader[Self] { value(Zone.named) } }
+impl Arguments for Zone { fn reader() -> Reader[Self] { value(Zone.parse) } }
 
 impl Arguments for Uuid { fn reader() -> Reader[Self] { value(Uuid.parse) } }
 

@@ -6,7 +6,7 @@ use super::serving::programs::{by_node, serving};
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.
 const ECHO: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Route, TlsKeys
 import std/http/route
 import std/http/socket with Socket, SocketError

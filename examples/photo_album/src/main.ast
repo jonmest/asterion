@@ -6,7 +6,6 @@
 /// a server.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/system/env with Env
 import std/system/random with Random
 import std/system/uuid
@@ -19,6 +18,7 @@ import std/objects/folder
 import std/objects/links
 import std/objects/memory
 import std/objects/server
+import std/time with Clock, Duration
 
 /// What a page says about a photo before it sends it.
 type Photo = { kind: String, size: u64 } deriving (Encode, Decode)

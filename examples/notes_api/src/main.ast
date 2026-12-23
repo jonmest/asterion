@@ -16,12 +16,12 @@
 /// query; `POST` with the arguments in the body works for them too.
 
 import std/async with Async, Publisher
-import std/clock with Clock
 import std/system/env with Env
 import std/system/files with Files
 import std/http with Http, HttpParts, Request, Response
 import std/http/route
 import std/remote with Versioned
+import std/time with Clock
 
 import components_page
 
@@ -56,7 +56,7 @@ fn log_request(
   folder: Option[String],
   request: Request,
 ) -> Response does Requests, Store, Changes, Http, HttpParts, Async, Clock, Console, Files {
-  let started = Clock.now().unix_millis()
+  let started = Clock.now().to_unix_millis()
   let served =
     components_page.answer(folder, request, read_file, fn() components_page.for_request(request))
 
@@ -65,7 +65,7 @@ fn log_request(
     None => routes.route(request)
   }
 
-  let elapsed = Clock.now().unix_millis() - started
+  let elapsed = Clock.now().to_unix_millis() - started
   let line =
     "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms"
 

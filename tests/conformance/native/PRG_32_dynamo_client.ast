@@ -2,10 +2,10 @@
 
 import std/async with Async
 import std/aws
-import std/clock with Clock, Duration, Time
 import std/dynamo with Attribute, Dynamo, DynamoError, Options, expr, key
 import std/http with Http, HttpError, HttpProblem
 import std/system/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// What the server does with a request.
 type Reply =
@@ -73,7 +73,8 @@ fn against[T](
       resume(Time.from_unix_millis(time))
     }
 
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume("0".repeat(count).to_bytes())
     return value => (value, asked)
   }

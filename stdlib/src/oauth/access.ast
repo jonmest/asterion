@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/http with Http, HttpError
 /// import std/http/client
 /// import std/oauth with App, OAuth
@@ -17,10 +17,10 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Http, HttpError, Request, Stream
 import std/json
 import std/oauth with Answer, App, OAuth, OAuthError
+import std/time with Clock, Duration, Time
 
 /// What a provider gives for an account.
 pub type Tokens = {
@@ -168,10 +168,10 @@ fn opened(service: Service, request: Request) -> Stream does Http, OAuth, Clock,
 
   let first = asked(service, UntilEnd).map_err(failed)?
   let stream = send(first)?
-  let is_old = Clock.now().since(first.at) > Duration.seconds(10)
+  let is_old = Clock.elapsed() - first.asked_at > Duration.seconds(10)
   if stream.status() != 401 || !is_old { return stream }
   Http.close(stream)
-  send(asked(service, After(first.at)).map_err(failed)?)?
+  send(asked(service, After(first.asked_at)).map_err(failed)?)?
 }
 
 /// The tokens of a person, renewed if they end within half a minute. Tasks that do this at the same
@@ -254,12 +254,12 @@ pub fn on_device[E](
     _ => usual
   }
 
-  let ends = answer.at.plus(Duration.seconds(seconds("expires_in", 600, 3600)))
+  let lasts = Duration.seconds(seconds("expires_in", 600, 3600))
   show(DeviceCode {
     code: oauth.shown(needed("user_code")?),
     address: oauth.shown(needed("verification_uri")?),
     link: text("verification_uri_complete").map(oauth.shown),
-    ends,
+    ends: answer.at.plus(lasts),
   })
 
   let form = [
@@ -269,7 +269,7 @@ pub fn on_device[E](
   ]
 
   let mut wait = seconds("interval", 5, 60)
-  while Clock.now() < ends {
+  while Clock.elapsed() - answer.asked_at < lasts {
     Async.sleep(Duration.seconds(wait))
     match OAuth.send(app, address, form, Not) {
       Ok(answer) => return tokens_of(answer, scopes)?

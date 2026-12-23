@@ -1,11 +1,12 @@
 //! What a log for a person shows of text that a stranger sends.
 
-import std/system/console
 import std/clock with Time
+import std/system/console
 import std/system/uuid with Uuid
 import std/json with DecodeError
 import std/log with Field
 import std/secret with Secret
+import std/time with Clock, Duration, Time, Zone
 
 /// The line that a terminal gets for an entry.
 fn line(message: String, fields: Array[Field]) -> String {
@@ -16,7 +17,7 @@ fn line(message: String, fields: Array[Field]) -> String {
   written.errors.strip_suffix("\n").unwrap_or("no line")
 }
 
-fn start() -> String { "1970-01-01T00:00:00.000Z INFO " }
+fn start() -> String { "1970-01-01T00:00:00.000000Z INFO " }
 
 test "a character that changes the terminal is a code in a value and in a message" {
   let shown = line("a\u{9b}2J", [log.field("path", "/a\u{9b}31m\u{7f}\u{202e}")])

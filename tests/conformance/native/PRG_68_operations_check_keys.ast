@@ -2,12 +2,12 @@
 //! performs them: the address of the empty key is that of the whole bucket.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Http
 import std/objects with ObjectError, Objects, Purpose, Upload, about
 import std/objects/memory
 import std/objects/server
 import std/system/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// The methods and URLs that `body` sends to a server that says yes to everything.
 fn sent(body: fn() -> Unit does (Objects, Async)) -> Array[String] {
@@ -25,7 +25,8 @@ fn sent(body: fn() -> Unit does (Objects, Async)) -> Array[String] {
     Http.read(_, _) => resume(Ok([]))
     Http.close(_) => resume(())
     Clock.now() => resume(Time.from_unix_millis(1369353600000))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume("0".repeat(count).to_bytes())
     return _ => asked
   }

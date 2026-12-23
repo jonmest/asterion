@@ -1,7 +1,7 @@
 /// The effect `Files` of `std/system/files`. A program calls most of its operations by the functions
 /// that check what they get.
 
-import std/clock with Time
+import std/time with Time
 import std/system/files/kinds with
   DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, LinkRule, LockKind, Place
 

@@ -80,7 +80,7 @@ pub(super) fn read(command: u64) -> io::Result<(Vec<Command>, Use)> {
             Vec::new()
         },
         most: field(8),
-        within: some(field(9)).map(Duration::from_millis),
+        within: some(field(9)).map(Duration::from_micros),
     };
     Ok((programs, rest))
 }

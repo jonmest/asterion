@@ -222,13 +222,14 @@ programs/PRG_10_library_effects.ast
 programs/PRG_11_collected.ast
 programs/PRG_11_console.ast
 programs/PRG_11_printing_any_value.ast
-programs/PRG_14_checked_duration_addition.ast
-programs/PRG_14_going_back_in_time.ast
-programs/PRG_14_checked_durations.ast
-programs/PRG_14_clock.ast
-programs/PRG_14_durations_as_text.ast
-programs/PRG_14_durations_from_text.ast
+programs/PRG_14_moments.ast
 programs/PRG_14_time_as_text.ast
+programs/PRG_135_clock.ast
+programs/PRG_136_lengths_of_time.ast
+programs/PRG_137_zones.ast
+programs/PRG_138_dates_of_http.ast
+programs/PRG_58_dates.ast
+programs/PRG_58_times_of_day.ast
 programs/PRG_15_checked_random.ast
 programs/PRG_15_random.ast
 programs/PRG_15_seeded.ast
@@ -292,8 +293,6 @@ programs/PRG_64_resilience.ast
 programs/PRG_64_a_clock_that_is_set_back.ast
 programs/PRG_64_limits_after_a_while.ast
 programs/PRG_42_exit_codes.ast
-programs/PRG_58_dates.ast
-programs/PRG_58_zones.ast
 programs/PRG_59_patterns.ast
 programs/value_source.ast
 same_names/MOD_08_traits_with_one_name.ast
@@ -441,6 +440,7 @@ types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast
 types/TYP_81_writing_an_unknown_name.ast
+types/TYP_100_ranges_of_days.ast
 types/TYP_83_functions_beside_a_trait.ast
 types/TYP_84_closures_at_the_call.ast
 types/TYP_85_numbers_in_generic_code.ast

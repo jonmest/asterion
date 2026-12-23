@@ -2,7 +2,7 @@
 //! names are looked up in the schema `asterion_test`.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time
 import std/core/decimal with Decimal
 import std/system/env with Env, EnvError
 import std/system/uuid with Uuid
@@ -85,7 +85,7 @@ fn values() -> Unit does Database, Console, Fail[DatabaseError] {
     name: "it's \"q\" \\ å",
     missing: None,
     price: Decimal.new(-1234),
-    at: clock.from_unix_millis(-62135596800001),
+    at: Time.from_unix_millis(-62135596800001),
     id: match uuid.parse("0192F3C1-7c4e-7b0a-9d53-0c6a2b1e4f88") {
       Ok(id) => id
       Err(error) => panic("${error}")
@@ -204,7 +204,7 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
   )?
   Console.print_line(cut.debug())
   show(database.affected_rows(sql"select pg_sleep(20)"))
-  assert(Clock.now().unix_millis() - start.unix_millis() < 5000)
+  assert(Clock.now().to_unix_millis() - start.to_unix_millis() < 5000)
   async.scope(fn(scope) {
     for number in 0..30 {
       scope.start(fn() {

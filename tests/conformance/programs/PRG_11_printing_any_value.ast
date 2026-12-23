@@ -2,9 +2,9 @@
 // operations of `Console`, which is in the prelude too. `console.collected` handles them for a test.
 
 import std/async with Async
-import std/clock
 import std/core/decimal with Decimal
 import std/system/console
+import std/time with Duration, Time
 
 fn report(best: i32) -> Unit does Console {
   print_line(best)
@@ -29,7 +29,7 @@ test "a handler catches the functions under async.simulate as well" {
   let text = written(fn() {
     async.simulate(fn() {
       print_line("first")
-      Async.sleep(clock.millis(5))
+      Async.sleep(Duration.millis(5))
       print_line(2)
     })
   })
@@ -55,8 +55,8 @@ fn common() -> Unit does Console {
   print_line(true)
   print_line('a')
   print_line("text")
-  print_line(clock.seconds(90))
-  print_line(clock.from_unix_millis(0))
+  print_line(Duration.seconds(90))
+  print_line(Time.from_unix_millis(0))
   print_line(Decimal.new(15))
 }
 
@@ -74,7 +74,7 @@ test "the common types are written as a person expects" {
     "a",
     "text",
     "1m 30s",
-    "1970-01-01T00:00:00.000Z",
+    "1970-01-01T00:00:00.000000Z",
     "15",
     "",
   ]

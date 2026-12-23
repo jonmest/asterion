@@ -3,11 +3,11 @@
 /// `std/page/screen` and `std/page/visit` handle them.
 
 import std/async with Async
-import std/clock with Clock
 import std/http with HttpError, Request, Response
 import std/json with Json
 import std/system/random with Random
 import std/remote with CallProblem, Heard, Versioned
+import std/time with Clock
 
 /// The code of an event, with the effects that `Action` of `std/page/components` stands for.
 pub type Run = fn() -> Unit does (Changes, State, Async, Clock, Random)

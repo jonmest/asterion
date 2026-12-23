@@ -1,9 +1,9 @@
 //! A length of time stays right when somebody sets the clock of the system back.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/system/random with Random
 import std/resilience
+import std/time with Clock, Duration, Time
 
 /// Runs `body` where the clock of the system is set back by a day at each look, and the one for
 /// measuring goes on.
@@ -15,7 +15,8 @@ fn set_back[T](body: fn() -> T does (Async, Clock, Random)) -> T {
         day += 1
         resume(Time.from_unix_millis(1767225600000 - day * 86400000))
       }
-      Clock.elapsed_nanos() => resume(Clock.elapsed_nanos())
+      Clock.elapsed() => resume(Clock.elapsed())
+      Clock.zone() => resume(Clock.zone())
       Random.bytes(count) => resume("0".repeat(count).to_bytes())
     }
   }

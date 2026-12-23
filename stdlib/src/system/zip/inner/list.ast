@@ -1,6 +1,6 @@
 /// The list of a zip file, which stands at its end: APPNOTE.TXT 4.3.12 to 4.3.16.
 
-import std/clock with Time
+import std/time with Time
 import std/map with Map
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/numbers with length, number
@@ -206,7 +206,7 @@ fn place_of(
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
       let seconds = number(extra, field + 1, 4).to_i64()
       let seconds = if seconds > 2147483647 { seconds - 4294967296 } else { seconds }
-      changed = Some(Time.from_unix_millis(seconds * 1000))
+      changed = Some(Time.from_unix_seconds(seconds))
     }
 
     from += 4 + length(extra, from + 2)

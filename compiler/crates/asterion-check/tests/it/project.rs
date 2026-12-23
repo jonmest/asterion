@@ -22,16 +22,12 @@ mod generated;
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
-/// The modules of the library that the programs of the tests use, beyond those of the folder `core`.
-const MODULES: [&str; 23] = [
+/// The modules of the library that the programs of the tests use, beyond those of the folders `core` and `time`.
+const MODULES: [&str; 19] = [
     "std/array",
     "std/async",
     "std/char",
-    "std/clock",
-    "std/date",
-    "std/date_time",
     "std/debug",
-    "std/duration",
     "std/html",
     "std/http",
     "std/http/fields",
@@ -46,13 +42,14 @@ const MODULES: [&str; 23] = [
     "std/system/random",
     "std/system/uuid",
     "std/testing/compared",
-    "std/time_of_day",
 ];
 
 /// The files of the library that every program of a test gets.
 fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     let files = generated::FILES.iter();
-    files.filter(|(path, _)| path.starts_with("std/core/") || MODULES.contains(path))
+    files.filter(|(path, _)| {
+        path.starts_with("std/core/") || path.starts_with("std/time/") || MODULES.contains(path)
+    })
 }
 
 struct File {

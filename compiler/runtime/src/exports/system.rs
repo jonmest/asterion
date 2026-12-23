@@ -17,11 +17,11 @@ pub(crate) use files::{
     ast_files_write, ast_files_write_at,
 };
 pub(crate) use machine::{
-    ast_clock_elapsed_nanos, ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var,
-    ast_env_vars, ast_env_zone, ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor,
+    ast_clock_elapsed, ast_clock_now, ast_clock_zone, ast_debugger_tasks, ast_env_args, ast_env_var,
+    ast_env_vars, ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor,
     ast_inspect_tasks, ast_print, ast_print_bytes, ast_print_error, ast_print_error_line,
     ast_random_bytes, ast_reached, ast_read_bytes, ast_read_line,
-    ast_read_secret, ast_terminal, ast_test_seed, ast_zone_is_known, ast_zone_offset,
+    ast_read_secret, ast_terminal, ast_test_seed, ast_zone_is_known, ast_zone_names, ast_zone_offset,
 };
 pub(crate) use others::{
     ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls, ast_net_listen,

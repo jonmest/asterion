@@ -17,8 +17,7 @@ of it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-val
   it was taken back, for every database, as Postgres does it. A `Reader` has the rows of a statement
   that come in parts, and takes a turn for each.
 - **`values.rs`, `times.rs`.** `Value`, `Query`, and `Rows` of `std/database` as Rust values and as
-  objects, and moments as dates. Times have microseconds here. The program counts milliseconds, and
-  two functions of `values.rs` are all that knows it.
+  objects, and moments as dates. Times count microseconds, here as in the program.
 - **`problems.rs`.** The variants of `DatabaseError`.
 
 ## What callers rely on

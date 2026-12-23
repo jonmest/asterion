@@ -3,9 +3,9 @@
 
 import std/async
 import std/aws with AwsError, AwsKeys, Keys, Source
-import std/clock with Clock, Duration, Time
 import std/system/env
 import std/http with Http, Method, Request
+import std/time with Clock, Duration, Time, Zone
 
 fn example_keys() -> Keys {
   aws.keys("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")
@@ -169,7 +169,8 @@ fn at_minutes[T, E](minutes: Array[i64], body: fn() -> T does (Clock, E)) -> T d
       position = position + 1
       resume(Time.from_unix_millis(minute * 60000))
     }
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 }
 
@@ -200,7 +201,8 @@ fn from_container(answer: String) -> Result[Keys, AwsError] {
 
   handle aws.with_keys(source, fn() AwsKeys.current()) {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
 
     Http.open(request) => {
       assert(request.url == "http://role" && request.header("authorization") == Some("t"))

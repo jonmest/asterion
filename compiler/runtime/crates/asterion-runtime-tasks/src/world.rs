@@ -48,11 +48,11 @@ pub(super) struct Numbered {
 
 /// What happens once the table is no longer locked.
 pub(super) enum After {
-    /// A timer of `main` is due after this many milliseconds.
+    /// A timer of `main` is due after this many microseconds.
     Timer {
         scheduler: Id,
         key: scheduler::TimerKey,
-        millis: u64,
+        micros: u64,
     },
     /// The first task of a scheduler of `main` ended, or every task waits.
     Done(SyncSender<scheduler::Finish>, scheduler::Finish),

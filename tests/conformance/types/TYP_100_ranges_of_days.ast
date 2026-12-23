@@ -1,0 +1,45 @@
+//! Ranges of days, which work as those of numbers.
+
+import std/time with Date, date
+
+test "a loop goes through the days, also over the end of a month" {
+  let mut seen: Array[String] = []
+  for day in date"2028-02-27"..date"2028-03-02" {
+    if day.weekday() != Monday { seen = seen.push("${day}") }
+  }
+  assert(seen == ["2028-02-27", "2028-02-29", "2028-03-01"])
+
+  let mut sundays = 0
+  for day in date"2027-01-01"..=date"2027-12-31" {
+    if day.weekday() == Sunday { sundays += 1 }
+  }
+  assert(sundays == 52)
+}
+
+test "the functions of ranges" {
+  let days = date"2027-01-01"..=date"2027-01-31"
+  let weeks = days.step_by(7)
+  assert(weeks.map(fn(day) day.day()).to_array() == [1, 8, 15, 22, 29])
+  assert(days.reverse().to_array().first() == Some(date"2027-01-31"))
+  assert(days.contains(date"2027-01-31") && !days.contains(date"2027-02-01"))
+  assert(weeks.contains(date"2027-01-08") && !weeks.contains(date"2027-01-09"))
+  assert(days.filter(fn(day) day.weekday() == Monday).to_array().len() == 4)
+  assert(days.count(fn(day) day.weekday() == Sunday) == 5)
+}
+
+test "a range can be empty, and end at the last day there is" {
+  let day = date"2027-01-31"
+  assert((day..day).to_array() == [] && (day..=day).to_array() == [day])
+  assert((day..=date"2027-01-30").to_array() == [])
+  let last = Date.parse("+294247-01-10")?
+  assert((last.plus_days(-1)..=last).to_array() == [last.plus_days(-1), last])
+}
+
+/// A function that takes any range of days.
+fn workdays(days: Range[Date]) -> usize {
+  days.count(fn(day) day.weekday() != Saturday && day.weekday() != Sunday)
+}
+
+test "a range is a value like others" {
+  assert(workdays(date"2027-02-01"..date"2027-03-01") == 20)
+}

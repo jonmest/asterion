@@ -2,19 +2,20 @@
 //! how far the function came.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/system/env with Env
 import std/kafka
+import std/time with Clock, Duration
 
 fn main() {
   let work = i64.parse(Env.var("WORK")?).unwrap_or(0)
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   let _ = kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
   defer print_line("left")
+
   kafka.consume(kafka.group("billing", ["orders"]), fn(received) {
     print_line("begin ${received.place}")
-    let begun = Clock.elapsed_nanos()
-    defer print_line("over after ${(Clock.elapsed_nanos() - begun) / 1000000000} s")
+    let begun = Clock.elapsed()
+    defer print_line("over after ${(Clock.elapsed() - begun).to_seconds()} s")
     Async.sleep(Duration.millis(work))
     print_line("end ${received.place}")
   })?

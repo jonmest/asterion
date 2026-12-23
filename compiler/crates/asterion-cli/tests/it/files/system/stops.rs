@@ -59,7 +59,7 @@ fn main() -> Unit does Console {
 "#;
 
 const DEEP_WAITING: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn deep_defer(n: i32) -> i32 does Async, Console {
   defer {
@@ -107,7 +107,7 @@ fn stack_overflow_skips_waiting_defer() {
 }
 
 const LATE_PANIC: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/foreign with IO
 
 extern "js" from "./native.js" {
@@ -198,7 +198,7 @@ fn a_foreign_callback_panic_flushes_output_in_a_browser() {
 }
 
 const THROW_WAIT: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/foreign with IO
 
 extern "js" from "./native.js" {

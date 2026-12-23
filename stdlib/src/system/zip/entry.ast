@@ -1,6 +1,6 @@
 /// What is in a zip file, and what can be wrong with one: types of `std/system/zip`.
 
-import std/clock with Time
+import std/time with Time
 
 /// One file in a zip file, or a folder.
 pub(pkg) type ZipEntry = {

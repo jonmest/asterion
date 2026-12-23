@@ -807,7 +807,7 @@ fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
 /// several of them one after another, in whole or in parts, and says which `accept-encoding` the
 /// client sent.
 const CODINGS_SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/net with Connection, Net, NetError
 
 fn body_for(path: String) -> Array[u8] {

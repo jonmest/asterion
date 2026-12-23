@@ -1,7 +1,7 @@
 import std/async with Async
-import std/clock with Clock, Duration
 import std/system/env with Env
 import std/system/processes with Command, Destination, Input, ProcessError, Processes
+import std/time with Clock, Duration
 
 fn sh(
   script: String,

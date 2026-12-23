@@ -104,7 +104,7 @@ fn a_test_with_timers_that_never_end_fails() {
 #[test]
 fn foreign_functions_cannot_take_callbacks_that_wait() {
     let main = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/foreign with IO
 
 type Holder = { run: fn() -> Unit does Async }

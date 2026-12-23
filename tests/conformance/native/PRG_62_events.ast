@@ -1,9 +1,9 @@
 // Events over time: an answer whose parts are events, and a client that reads them one by one.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Http, HttpError, HttpParts, Request, Response, Stream
 import std/http/events with Event, EventError
+import std/time with Duration
 
 fn news(_request: Request) -> Response does HttpParts, Fail[HttpError] {
   events.response(fn(send) {

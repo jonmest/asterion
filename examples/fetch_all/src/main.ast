@@ -4,7 +4,7 @@
 /// the network.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 /// Where pages come from.
 pub effect Pages {

@@ -3,7 +3,6 @@
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
 import std/async with Async, Publisher
-import std/clock with Clock, Duration, from_unix_millis
 import std/system/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/json with DecodeError
@@ -12,6 +11,7 @@ import std/page/render
 import std/page/session
 import std/page/visit
 import std/remote with Answer, CallProblem, Versioned
+import std/time with Clock, Duration, Time, Zone
 
 import components_page
 import forms
@@ -29,11 +29,12 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
   let mut now_ms = start_ms
   handle body() {
     Clock.now() => {
-      let now = from_unix_millis(now_ms)
+      let now = Time.from_unix_millis(now_ms)
       now_ms += 10
       resume(now)
     }
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 }
 

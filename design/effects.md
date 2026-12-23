@@ -80,13 +80,13 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Options and commands as a record, with help | `run`, `parse` of `std/system/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | the `Result` has a variable that may be missing |
 | | All variables | `vars()` | `PRG-12` | done | |
-| | Time zone of the machine | `zone()` | `PRG-12` | done | |
 | | Current folder | `Files.folder(Current)` | `PRG-53` | done | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
-| `Clock` | Current time | `now()`, `elapsed_nanos()` | `PRG-14` | done | |
-| | A time as text in ISO 8601, its date and time in UTC, and adding lengths of time | `parse`, `year` to `second`, `weekday`, `plus`, `since` of `std/clock`, and `Display` and JSON of `Time` | `PRG-14` | done | |
-| | Dates, time zones, and patterns for their text | functions of `std/date`, `std/zone`, and `std/format` | `PRG-58`, `PRG-59` | done | |
-| | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
+| `Clock` | Current time | `now()` | `PRG-14` | done | |
+| | A moment as text of RFC 3339, and adding lengths of time | functions of `Time` in `std/time` | `PRG-14` | done | |
+| | Dates, time zones, and patterns for their text | functions of `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, and `Pattern` in `std/time` | `PRG-58`, `PRG-137`, `PRG-59` | done | |
+| | Measure how long something takes | `elapsed()` | `PRG-135` | done | |
+| | Time zone of the machine or of the browser | `zone()` | `PRG-135` | done | |
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
 | | Numbers, text, and one of several values | functions of `std/system/random` | `PRG-15` | done | |
 | | The same numbers again, from a start value, in a test | `seeded` of `std/system/random` | `PRG-15` | done | |

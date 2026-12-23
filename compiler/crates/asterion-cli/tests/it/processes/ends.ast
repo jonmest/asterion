@@ -1,7 +1,7 @@
 import std/async with Async
-import std/clock with Duration
 import std/system/env with Env
 import std/system/processes with Command, Process, ProcessError, Processes
+import std/time with Duration
 
 type Problem = { text: String }
 

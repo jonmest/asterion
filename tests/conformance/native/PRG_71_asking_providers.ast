@@ -2,7 +2,6 @@
 // provider here is a few routes that the test changes.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/crypto
 import std/crypto/key_set
 import std/crypto/keys with PrivateKey
@@ -15,6 +14,7 @@ import std/oauth/access with Service, Tokens
 import std/oauth/api
 import std/oauth/providers
 import std/system/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// What the test sees and changes: the time, what was asked, and what the provider does.
 effect World {
@@ -58,12 +58,17 @@ fn routes() -> Array[Route[All]] {
     route.post("/tokens", fn(request) {
       World.note("tokens ${String.from_bytes(request.body).unwrap_or("")}")
       Async.sleep(Duration.millis(100))
+
+      if World.key_name().starts_with("slow") {
+        World.pass(Duration.seconds(1))
+      }
+
       if World.is_away() { return http.empty(500) }
 
       let fields = [
         (
           "access_token",
-          Json.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}"),
+          Json.Text("${World.key_name()} ${Clock.now().to_unix_millis() / 1000}"),
         ),
         ("token_type", Json.Text("bearer")),
         ("expires_in", Json.Number(300.0)),
@@ -97,7 +102,8 @@ fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])
       body()?
     }) {
       Clock.now() => resume(now)
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
+      Clock.zone() => resume(Ok(Zone.utc()))
 
       World.pass(time) => {
         now = now.plus(time)
@@ -232,6 +238,17 @@ test "requests to the service have a token, and no others" {
     assert(got("https://api.test/orders") == "200 Bearer b 60")
     World.set_key("c")
     assert(got("https://api.test/orders") == "401 Bearer b 60")
+  }
+}
+
+test "a token that a service does not take is asked for again, also if the answer took a while" {
+  world {
+    World.set_key("slow-a")
+    with access.to(orders())
+    assert(got("https://api.test/orders") == "200 Bearer slow-a 1")
+    World.pass(Duration.seconds(60))
+    World.set_key("slow-b")
+    assert(got("https://api.test/orders") == "200 Bearer slow-b 62")
   }
 }
 

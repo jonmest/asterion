@@ -2,12 +2,12 @@
 //! server.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Header, Http, HttpError, HttpProblem, Request
 import std/objects with ObjectError, Objects, Upload, about
 import std/objects/requests with Options
 import std/objects/server
 import std/system/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// What the server does with a request.
 type Reply =
@@ -79,7 +79,8 @@ fn against[T](
 
     Http.close(_) => resume(())
     Clock.now() => resume(Time.from_unix_millis(1369353600000))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume("0".repeat(count).to_bytes())
     return value => (value, asked)
   }
@@ -246,7 +247,7 @@ test "a list" {
   let xml = """
   <?xml version="1.0" encoding="UTF-8"?>
   <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>photos</Name><Prefix></Prefix>
-  <Contents><Key>a+b%2Bc</Key><LastModified>2026-12-22T10:00:00.000Z</LastModified><ETag>&quot;v&quot;</ETag><Size>7</Size></Contents>
+  <Contents><Key>a+b%2Bc</Key><LastModified>2026-12-22T10:00:00.000000Z</LastModified><ETag>&quot;v&quot;</ETag><Size>7</Size></Contents>
   <CommonPrefixes><Prefix>%C3%A4%2F</Prefix></CommonPrefixes>
   <EncodingType>url</EncodingType><IsTruncated>true</IsTruncated><NextContinuationToken>1/2=</NextContinuationToken></ListBucketResult>
   """

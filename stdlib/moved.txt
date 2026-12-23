@@ -59,3 +59,61 @@ std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
 std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
 std/INT.round_to_f32 -> std/core.to_f32
 std/INT.round_to_f64 -> std/core.to_f64
+std/clock.Clock.elapsed_nanos !> std/time.Clock.elapsed   # gives a Duration
+std/env.Env.zone -> std/time.Clock.zone
+std/clock.TimeProblem.NotATime -> std/time.TimeProblem.NotRead
+std/date.DateError.{NotRead OutOfRange} !> std/time.TimeError.problem   # `Err({ problem: NotRead, .. })`
+std/zone.ZoneError.name -> std/time.TimeError.text
+std/clock.{Time Duration Clock Weekday TimeError TimeProblem from_unix_millis millis seconds minutes hours days DurationParts parts to_millis to_seconds times plus minus since} -> std/time.*
+std/clock.parse -> std/time.Time.parse
+std/clock.at -> std/time.clock_at
+std/clock.unix_millis -> std/time.to_unix_millis
+std/clock.checked_seconds !> std/time.try_times   # `duration"1s".try_times(count)`
+std/clock.DurationError -> std/time.TimeError
+std/clock.checked_add -> std/time.try_add
+std/clock.checked_sub -> std/time.try_sub
+std/clock.checked_plus -> std/time.try_plus
+std/clock.checked_minus -> std/time.try_minus
+std/clock.start_of !> std/time.start_of_day   # `Date.new(y, m, d)?.start_of_day(Zone.utc())`
+std/clock.year !> std/time.year   # `time.to_local(zone).date.year()`
+std/clock.month !> std/time.month   # as `year`
+std/clock.day !> std/time.day   # as `year`
+std/clock.hour !> std/time.hour   # `time.to_local(zone).time.hour()`
+std/clock.minute !> std/time.minute   # as `hour`
+std/clock.second !> std/time.second   # as `hour`
+std/clock.weekday !> std/time.weekday   # as `year`
+std/date.parse -> std/time.Date.parse
+std/date.{Date TimeOfDay Week date year month day weekday week plus_days plus_months plus_years days_since hour minute second} -> std/time.*
+std/date.midnight -> std/time.TimeOfDay.midnight
+std/date.of -> std/time.Date.new
+std/date.after_midnight !> std/time.from_duration   # `TimeOfDay.from_duration(duration)`
+std/date.since_midnight -> std/time.to_duration
+std/date.DateTime -> std/time.LocalDateTime
+std/date.DateError -> std/time.TimeError
+std/date.millis !> std/time.micros   # times 1000
+std/date.in_utc !> std/time.to_local   # `time.to_local(Zone.utc())`
+std/date.as_utc !> std/time.to_time   # `shown.to_time(Zone.utc())`
+std/date_time.parse -> std/time.LocalDateTime.parse
+std/duration.duration -> std/time.duration
+std/duration.parse -> std/time.Duration.parse
+std/format.{DatePart Pattern pattern} -> std/time.*
+std/format.rfc3339 -> std/time.Pattern.rfc3339
+std/format.DatePart.Week -> std/time.DatePart.WeekOfYear
+std/format.http !> std/time.to_http_date   # `time.to_http_date()`, and `Time.parse_http_date(text)` reads all three forms
+std/format.format !> std/time.format   # `pattern.format(time, zone)` is `time.format(pattern, zone)`
+std/format.format_date !> std/time.format   # `date.format(pattern)`
+std/format.format_date_time !> std/time.format   # `shown.format(pattern)`
+std/format.parse !> std/time.Time.parse_as   # `Time.parse_as(text, pattern, zone)`
+std/format.parse_date !> std/time.Date.parse_as   # `Date.parse_as(text, pattern)`
+std/format.parse_date_time !> std/time.LocalDateTime.parse_as   # `LocalDateTime.parse_as(text, pattern)`
+std/time_of_day.of -> std/time.TimeOfDay.new
+std/time_of_day.parse -> std/time.TimeOfDay.parse
+std/zone.Zone -> std/time.Zone
+std/zone.utc -> std/time.Zone.utc
+std/zone.named -> std/time.Zone.parse
+std/zone.ZoneError -> std/time.TimeError
+std/zone.offset -> std/time.offset_seconds
+std/zone.at !> std/time.to_local   # `zone.at(time)` is `time.to_local(zone)`
+std/zone.times !> std/time.to_times   # `shown.to_times(zone)`
+std/zone.time !> std/time.to_time   # `shown.to_time(zone)`
+std/zone.start_of_day !> std/time.start_of_day   # `date.start_of_day(zone)`

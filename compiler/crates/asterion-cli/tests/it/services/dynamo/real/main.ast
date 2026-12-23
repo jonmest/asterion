@@ -2,7 +2,7 @@
 //! table `asterion_test_visits` if there is none, and removes the items that are in it first.
 
 import std/async with Async
-import std/clock with Clock, Time
+import std/time with Clock, Time
 import std/core/decimal with Decimal
 import std/dynamo with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
 import std/system/env with Env

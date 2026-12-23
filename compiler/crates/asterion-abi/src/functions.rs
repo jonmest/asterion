@@ -299,14 +299,16 @@ macro_rules! with_runtime_functions {
             fn ast_env_var(name) -> Word = EnvVar;
             /// All variables of the environment, as an array of pairs (PRG-12).
             fn ast_env_vars() -> Word = EnvVars;
-            /// `Env.zone()` as a `Result` (PRG-12).
-            fn ast_env_zone() -> Word = EnvZone;
-            /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
+            /// The moment of the call in microseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
-            /// The nanoseconds of a clock that never goes back (PRG-14).
-            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
+            /// The microseconds of a clock that never goes back (PRG-135).
+            fn ast_clock_elapsed() -> Word = ClockElapsed;
+            /// `Clock.zone()` as a `Result` (PRG-135).
+            fn ast_clock_zone() -> Word = ClockZone;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The names of the time zones that the database lists, as an array of texts (PRG-137).
+            fn ast_zone_names() -> Word = ZoneNames;
             /// The seed of the inputs that tests make up (MOD-25).
             fn ast_test_seed() -> Word = TestSeed;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds

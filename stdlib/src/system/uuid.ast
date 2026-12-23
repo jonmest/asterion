@@ -2,7 +2,7 @@
 /// names are taken.
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/json
 /// import std/system/random with Random
 /// import std/system/uuid with Uuid
@@ -17,7 +17,7 @@
 /// }
 /// ```
 
-import std/clock with Clock
+import std/time with Clock
 import std/json with Decode, DecodeError, Encode, Json, Shape
 import std/system/random with Random
 
@@ -75,7 +75,7 @@ pub fn new() -> Uuid does Random {
 /// it was made.
 /// also: new_v7, sortable, ulid
 pub fn v7() -> Uuid does Clock, Random {
-  let millis = Clock.now().unix_millis().max(0).to_u64()
+  let millis = Clock.now().to_unix_millis().max(0).to_u64()
   let time = millis.bit_and(281474976710655).shift_left(16)
   marked(time.bit_or(Random.number().bit_and(65535)), Random.number(), 7)
 }

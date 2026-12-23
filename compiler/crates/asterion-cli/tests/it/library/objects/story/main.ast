@@ -2,10 +2,10 @@
 //! `OBJECTS_FOLDER` names, or on the server that the other variables name. All print the same.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/system/env with Env
 import std/system/files with Files
 import std/system/random with Random
+import std/time with Clock, Duration
 import std/http with Http
 import std/objects with ObjectError, Objects, about
 import std/objects/folder

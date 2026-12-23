@@ -417,6 +417,40 @@ fn node(module: &str) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+// [PRG-135]
+#[test]
+fn a_zone_that_the_browser_does_not_know_is_a_failure() {
+    let run = "\nconst Known = Intl.DateTimeFormat;\n\
+               let zone = 'Asia/Tokyo';\n\
+               Intl.DateTimeFormat = function (locale, options) {\n\
+                 if (options !== undefined) return new Known(locale, options);\n\
+                 return { resolvedOptions: () => ({ timeZone: zone }) };\n\
+               };\n\
+               const shown = () => console.log(JSON.stringify($.system.Clock.zone()));\n\
+               shown();\n\
+               zone = 'Etc/Unknown';\n\
+               shown();\n";
+    let expected = "{\"tag\":\"Ok\",\"_0\":\"Asia/Tokyo\"}\n\
+                    {\"tag\":\"Err\",\"_0\":{\"text\":\"Etc/Unknown\",\
+                    \"form\":\"a time zone such as `Europe/Stockholm`\",\
+                    \"problem\":{\"tag\":\"NotRead\"}}}\n";
+    assert_eq!(node(&format!("{}{run}", runtime())), expected);
+}
+
+// [PRG-137]
+#[test]
+fn zones_have_the_names_of_the_database_and_their_offsets_in_far_years() {
+    // January and July of the year 294246.
+    let run = "\nconst names = ['US/Eastern', 'us/eastern', 'US/EASTERN', 'NZ-CHAT', 'EST5EDT', 'etc/utc',\n\
+                 'ETC/UTC', 'Etc/UTC', 'europe/stockholm', 'Asia/Calcutta', 'asia/calcutta', '+01:00'];\n\
+               console.log(names.filter((name) => $.zone_is_known(name)).join(' '));\n\
+               for (const seconds of [9223340500000n, 9223356100000n]) {\n\
+                 console.log(String($.zone_offset('America/New_York', seconds)));\n\
+               }\n";
+    let expected = "US/Eastern NZ-CHAT EST5EDT Etc/UTC Asia/Calcutta\n-18000\n-14400\n";
+    assert_eq!(node(&format!("{}{run}", runtime())), expected);
+}
+
 // [PKG-23]
 #[test]
 fn every_name_of_the_runtime_comes_with_the_parts_for_it() {

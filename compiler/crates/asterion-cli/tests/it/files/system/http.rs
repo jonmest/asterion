@@ -520,13 +520,13 @@ fn timeout_cancels_a_request_and_closes_its_connection() {
             }
         });
         let source = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/http with Http, HttpError
 
 fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   let result = async.timeout(Duration.seconds(3), fn() http.get("__BASE__/never")?)?
-  let elapsed = Clock.now().unix_millis() - start
+  let elapsed = Clock.now().to_unix_millis() - start
   Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#
@@ -563,7 +563,7 @@ fn timeout_cancels_a_slow_read_and_runs_the_deferred_close() {
             }
         });
         let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Http, HttpError
 
 fn main() -> Unit does Async, Console, Http, Fail[HttpError] {

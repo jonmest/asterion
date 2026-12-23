@@ -4,9 +4,9 @@
 /// the old one, after every change. A test handler keeps them in memory.
 
 import std/async with Async
-import std/clock with Clock
 import std/system/files with FileError, Files
 import std/json with DecodeError
+import std/time with Clock
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.
 pub type Note = {
@@ -68,7 +68,7 @@ pub fn memory_notes[T, E](
     Store.find(id) => resume(notes.find(fn(note) note.id == id))
 
     Store.create(title, text) => {
-      let note = make_note(next_id, title, text, Clock.now().unix_millis())
+      let note = make_note(next_id, title, text, Clock.now().to_unix_millis())
       next_id += 1
       notes = notes.push(note)
       resume(note)
@@ -77,7 +77,7 @@ pub fn memory_notes[T, E](
     Store.create_many(items) => {
       let mut created: Array[Note] = []
       for item in items {
-        let note = make_note(next_id, item.title, item.text, Clock.now().unix_millis())
+        let note = make_note(next_id, item.title, item.text, Clock.now().to_unix_millis())
         next_id += 1
         notes = notes.push(note)
         created = created.push(note)
@@ -158,7 +158,7 @@ pub fn file_notes[T, E](
 
     Store.create(title, text) => {
       let outcome: Result[Note, FileError] = async.alone(saving) {
-        let note = make_note(next_id, title, text, Clock.now().unix_millis())
+        let note = make_note(next_id, title, text, Clock.now().to_unix_millis())
         let changed = notes.push(note)
         let _ = save_file(folder, StoredFile { next_id: next_id + 1, notes: changed })?
         next_id += 1
@@ -182,7 +182,7 @@ pub fn file_notes[T, E](
           let mut id = next_id
 
           for item in items {
-            let note = make_note(id, item.title, item.text, Clock.now().unix_millis())
+            let note = make_note(id, item.title, item.text, Clock.now().to_unix_millis())
             id += 1
             changed = changed.push(note)
             created = created.push(note)

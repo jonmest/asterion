@@ -523,7 +523,7 @@ fn audit_counts_the_types_that_inherited_functions_use() {
          //! package: base\n\
          //! file: lib\n\
          import std/files with Files\n\
-         import std/clock with Clock\n\n\
+         import std/time with Clock\n\n\
          pub trait Make {\n\
            type Action\n\
            fn make(self) -> Self.Action\n\
@@ -548,7 +548,7 @@ fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let base = "//! package: base\n\
                 //! file: lib\n\
                 import std/system/files with Files\n\
-                import std/clock with Clock\n\n\
+                import std/time with Clock\n\n\
                 pub trait Run {\n\
                   fn run(self) -> Unit does Files\n\
                   fn later(self) -> Unit does Clock { () }\n\

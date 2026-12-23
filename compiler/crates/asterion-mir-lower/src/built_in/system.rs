@@ -43,13 +43,9 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation(names::ENV, "args", RuntimeFunction::EnvArgs),
     operation(names::ENV, "var", RuntimeFunction::EnvVar),
     operation(names::ENV, "vars", RuntimeFunction::EnvVars),
-    operation(names::ENV, "zone", RuntimeFunction::EnvZone),
     operation(names::CLOCK, "now", RuntimeFunction::ClockNow),
-    operation(
-        names::CLOCK,
-        "elapsed_nanos",
-        RuntimeFunction::ClockElapsedNanos,
-    ),
+    operation(names::CLOCK, "elapsed", RuntimeFunction::ClockElapsed),
+    operation(names::CLOCK, "zone", RuntimeFunction::ClockZone),
     operation(names::RANDOM, "bytes", RuntimeFunction::RandomBytes),
     operation(names::FILES, "open_file", RuntimeFunction::FilesOpen),
     operation(

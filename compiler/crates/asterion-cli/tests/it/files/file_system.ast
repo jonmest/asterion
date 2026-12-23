@@ -46,7 +46,7 @@ fn look() -> Unit does Console, Files, Fail[FileError] {
   let info = Files.info("data/a.txt")?
   let folder = Files.info("data")?
   Console.print_line("${info.size} ${info.kind == Folder} ${folder.kind == Folder}")
-  Console.print_line("${info.changed.unix_millis() > 1577836800000}")
+  Console.print_line("${info.changed.to_unix_millis() > 1577836800000}")
   Console.print_line("${Files.list("data")?.debug()} ${Files.list("data/deep/er")?.debug()}")
   Files.move("data/bytes", "data/a.txt")?
   Files.move("data/deep", "data/Deep")?

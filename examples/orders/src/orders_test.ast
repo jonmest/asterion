@@ -2,10 +2,10 @@
 /// with no calls at all, and once with both services answering requests as they do over HTTP.
 
 import std/async with Async
-import std/clock with Duration
 import std/system/env
 import std/http with Request, Response
 import std/remote with CallProblem
+import std/time with Duration
 
 import main
 import orders_api with Order, OrderProblem, Orders, OrdersCall

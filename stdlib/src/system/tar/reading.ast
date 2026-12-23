@@ -1,6 +1,6 @@
 /// Reading tar files: functions of `std/system/tar`.
 
-import std/clock with Time
+import std/time with Time
 import std/core/stream with Stream
 import std/map with Map
 import std/system/files with FileError, Files
@@ -169,8 +169,8 @@ fn entry_of(
     None => head.size
   }
   let changed = match text("mtime") {
-    Some(time) => millis_of(time).ok_or(TarError.NotTar("the date of `${name}` is no number"))?
-    None => head.seconds.min(253402300799) * 1000
+    Some(time) => micros_of(time).ok_or(TarError.NotTar("the date of `${name}` is no number"))?
+    None => head.seconds.min(253402300799) * 1000000
   }
 
   TarEntry {
@@ -178,18 +178,18 @@ fn entry_of(
     kind,
     permissions: head.permissions,
     size: if kind == PlainFile { size } else { 0 },
-    changed: Time.from_unix_millis(changed),
+    changed: Time.from_unix_micros(changed),
   }
 }
 
-/// Milliseconds of a date such as `1350244992.0239`, in the years that a date can have.
-fn millis_of(text: String) -> Option[i64] {
+/// Microseconds of a date such as `1350244992.0239`, in the years that a date can have.
+fn micros_of(text: String) -> Option[i64] {
   let (whole, part) = text.split_once(".").unwrap_or((text, ""))
   let is_number = part.chars().all(fn(digit) digit.is_digit())
   let Ok(seconds) = i64.parse(whole) else { return None }
   if !is_number || seconds < -62135596800 || seconds > 253402300799 { return None }
-  let millis = i64.parse(part.take(3).pad_end(3, '0')).ok().unwrap_or(0)
-  Some(seconds * 1000 + (if whole.starts_with("-") { 0 - millis } else { millis }))
+  let micros = i64.parse(part.take(6).pad_end(6, '0')).ok().unwrap_or(0)
+  Some(seconds * 1000000 + (if whole.starts_with("-") { 0 - micros } else { micros }))
 }
 
 /// A name without `.` and without `/` at its end: `tar` writes `./a/` for the folder `a`.

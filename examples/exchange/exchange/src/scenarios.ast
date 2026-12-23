@@ -5,7 +5,7 @@
 /// and reports every way it broke them.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 import checks
 import clearing_api with Clearing, ClearingProblem

@@ -2,7 +2,7 @@
 /// store of the program.
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/crypto with Key
 /// import std/http with Request, Response, Route
 /// import std/http/route
@@ -24,11 +24,11 @@
 /// }
 /// ```
 
-import std/clock with Clock, Duration, Time
 import std/crypto with Key, base64_url, from_base64_url
 import std/http with Cookie, Header, Refusal, Request, Response, SameSite
 import std/json with Decode, Encode
 import std/system/random with Random
+import std/time with Clock, Duration, Time
 
 /// How sessions are kept. `settings` makes one, to change with `with`.
 pub type Settings = {
@@ -301,7 +301,7 @@ fn run[T: Encode + Decode, E](
 
   if let Some(inside) = session {
     // Not for each request, so that most answers have no cookie and need no write.
-    let every = Duration.millis(settings.idle.to_millis() / 24)
+    let every = settings.idle.divided_by(24)
     let { started, used, .. } = inside.record
     if now.since(used) >= every {
       let record = { inside.record with used: now, ends: end_of(settings, started, now) }

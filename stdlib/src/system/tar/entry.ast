@@ -1,6 +1,6 @@
 /// What is in a tar file, and what can be wrong with one: types of `std/system/tar`.
 
-import std/clock with Time
+import std/time with Time
 
 /// One file, folder, or link in a tar file.
 pub(pkg) type TarEntry = {
