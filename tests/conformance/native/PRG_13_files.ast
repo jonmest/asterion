@@ -1,65 +1,13 @@
-// A test keeps one file in memory instead of on the disk.
+// Opening, reading, and writing files, with files in memory instead of a disk.
 
-import std/files with FileError, Files
+import std/files with FileError, FileProblem, Files
 
-type Memory = { content: Array[u8], opened: i32, closed: i32 }
-
-fn missing[T](path: String) -> Result[T, FileError] {
-  Err(FileError { path, problem: NotFound })
-}
-
-// Runs code with the file `notes.txt`, and returns what is in it afterwards.
-fn memory_file[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Memory does E {
-  let mut stored = content
-  let mut is_read = false
-  let mut opened = 0
-  let mut closed = 0
-
-  handle code() {
-    Files.open(path, mode) => {
-      if path != "notes.txt" {
-        resume(missing(path))
-      } else {
-        if mode == Write { stored = [] }
-        is_read = false
-        opened = opened + 1
-        resume(Ok(files.file(opened)))
-      }
-    }
-
-    Files.read(_, _) => {
-      let bytes = if is_read { [] } else { stored }
-      is_read = true
-      resume(Ok(bytes))
-    }
-
-    Files.read_line(_) => resume(Ok(None))
-
-    Files.write(_, bytes) => {
-      stored = stored.concat(bytes)
-      resume(Ok(()))
-    }
-
-    Files.seek(_, _) => resume(Ok(()))
-    Files.keep(_) => resume(Ok(()))
-
-    Files.close(file) => {
-      assert(file.number() == opened)
-      closed = closed + 1
-      resume(())
-    }
-
-    Files.info(path) => resume(missing(path))
-    Files.list(path) => resume(missing(path))
-    Files.create_folder(_) => resume(Ok(()))
-    Files.move(from, _) => resume(missing(from))
-    Files.remove(path) => resume(missing(path))
-    return _ => Memory { content: stored, opened, closed }
-  }
+fn missing(path: String) -> FileError {
+  FileError { path, tried: "open", problem: NotFound }
 }
 
 fn copy_twice() -> Unit does Files, Fail[FileError] {
-  let text = files.read_text("notes.txt")
+  let text = Files.read_text("notes.txt")
   files.opened("notes.txt", Write, fn(file) {
     file.write_text(text)
     file.write_text(text)
@@ -67,36 +15,86 @@ fn copy_twice() -> Unit does Files, Fail[FileError] {
 }
 
 test "text is read and written through a handler of the test" {
-  match try memory_file("né".to_bytes(), copy_twice) {
-    Ok(after) => assert(after.content == "néné".to_bytes() && after.closed == 2)
-    Err(_) => assert(false)
-  }
+  with files.in_memory([("notes.txt", "né")])
+  copy_twice()
+  assert(Files.read_bytes("notes.txt") == "néné".to_bytes())
 }
 
 test "a file is closed however the code ends" {
-  let after = memory_file([], fn() {
-    let failed = try files.opened("notes.txt", Append, fn(file) {
-      file.write_text("a")
-      let _ = files.read_text("other.txt")
-      file.write_text("b")
-    })
-    assert(failed == Err(FileError { path: "other.txt", problem: NotFound }))
+  with files.in_memory([("notes.txt", "")])
+  let failed = try files.opened("notes.txt", Append, fn(file) {
+    file.write_text("a")
+    // The lock ends when the file is closed.
+    Files.lock(file, Alone)
+    let _ = Files.read_text("other.txt")
+    file.write_text("b")
   })
-  assert(after.content == [97] && after.opened == 1 && after.closed == 1)
+
+  assert(failed == Err(missing("other.txt")))
+  assert(Files.read_text("notes.txt") == "a")
+  assert(Files.locked_now("notes.txt", fn() 1) == Some(1))
 }
 
 test "bytes that are not UTF-8 are not text" {
-  match try memory_file([255], fn() { let _ = files.read_text("notes.txt") }) {
-    Ok(_) => assert(false)
-    Err(error) => assert(error == FileError { path: "notes.txt", problem: NotText })
-  }
+  with files.in_memory([])
+  Files.save_bytes("notes.txt", [255])
+  let read = try Files.read_text("notes.txt")
+  assert(read == Err(FileError { path: "notes.txt", tried: "read", problem: NotText }))
 }
 
-test "a failure says what is wrong with which path" {
-  let error = fn(problem) FileError { path: "a/b", problem }.display()
-  assert(error(NotFound) == "`a/b` does not exist" && error(IsFolder) == "`a/b` is a folder")
-  assert(error(Exists) == "`a/b` exists already" && error(Other("full")) == "`a/b`: full")
-  assert(error(NotAllowed) == "there is no permission to use `a/b`")
-  assert(error(WrongMode) == "`a/b` was not opened for this")
-  assert(error(NotText) == "`a/b` is not text in UTF-8")
+test "a failure says what was tried, with which path, and why it failed" {
+  let error = fn(problem: FileProblem) FileError { path: "a/b", tried: "open", problem }.display()
+  assert(error(NotFound) == "cannot open `a/b`: it does not exist")
+  assert(error(NoFolder) == "cannot open `a/b`: the folder for it does not exist")
+  assert(error(IsFolder) == "cannot open `a/b`: it is a folder")
+  assert(error(NotFolder) == "cannot open `a/b`: it is not a folder")
+  assert(error(Exists) == "cannot open `a/b`: it exists already")
+  assert(error(NotEmpty) == "cannot open `a/b`: it is not empty")
+  assert(error(NotAllowed) == "cannot open `a/b`: there is no permission")
+  assert(error(WrongMode) == "cannot open `a/b`: it was not opened for this")
+  assert(error(NotText) == "cannot open `a/b`: it is not text in UTF-8")
+  assert(error(NoSpace) == "cannot open `a/b`: the disk is full")
+  assert(error(Other("no")) == "cannot open `a/b`: no")
+}
+
+test "one file is read and written at once" {
+  with files.in_memory([("data", "0123456789")])
+  with file = files.opened("data", ReadWrite)
+
+  assert(Files.read(file, 2) == "01".to_bytes())
+  file.write_text("ab")
+  assert(Files.position(file) == 4)
+  Files.write_at(file, 8, "xyz".to_bytes())
+  assert(Files.read_at(file, 7, 9) == "7xyz".to_bytes())
+  assert(Files.position(file) == 4)
+  assert(Files.file_info(file).size == 11)
+
+  Files.set_size(file, 5)
+  assert(Files.read(file, 9) == "4".to_bytes())
+  Files.set_size(file, 7)
+  Files.sync(file)
+  assert(Files.read_bytes("data") == "01ab4\u{0}\u{0}".to_bytes())
+}
+
+test "a new file for reading and writing is created, and one that is there stays" {
+  with files.in_memory([])
+  files.opened("new", ReadWrite, fn(file) file.write_text("a"))
+  files.opened("new", ReadWrite, fn(file) assert(Files.read(file, 9) == "a".to_bytes()))
+}
+
+test "what a file was not opened for fails" {
+  with files.in_memory([("a", "1")])
+  let tried = fn(result: Result[Unit, FileError]) result.err().map(fn(error) error.display())
+
+  files.opened("a", Read, fn(file) {
+    let changed = tried(try Files.set_size(file, 0))
+    assert(changed == Some("cannot set the size of `a`: it was not opened for this"))
+  })
+
+  files.opened("a", Append, fn(file) {
+    let written = tried(try Files.write_at(file, 0, [1]))
+    assert(written == Some("cannot write at a place in `a`: it was not opened for this"))
+    assert((try Files.read_at(file, 0, 1)).is_err())
+    assert(Files.position(file) == 1)
+  })
 }

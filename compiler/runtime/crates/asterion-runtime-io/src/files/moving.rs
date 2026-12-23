@@ -9,31 +9,44 @@ use std::path::Path;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
 
-use super::permissions;
-use super::problems::{self, Call, Failed, FileProblem};
-use super::replacing;
+use super::paths::Place;
+use super::problems::{self, Failed, FileProblem};
+use super::{names, permissions, replacing};
 use crate::results;
 
 /// `Files.move(from, to)`.
 #[must_use]
 pub fn move_to(from: u64, to: u64) -> Pair {
     let (from, to) = (text::string(from), text::string(to));
-    problems::wait(move || moved(&from, &to), |()| results::ok_number(0))
+    let work = move || {
+        let way = Way {
+            from: Place::of("move", &from)?,
+            to: Place::of(format!("move `{from}` to"), &to)?,
+        };
+        moved(&way)
+    };
+    problems::wait(work, |()| results::ok_number(0))
 }
 
-fn moved(from: &str, to: &str) -> Result<(), Failed> {
-    let step = save_file(from).and_then(|()| fs::rename(from, to));
-    match step {
+/// From where something moves, and to where.
+struct Way {
+    from: Place,
+    to: Place,
+}
+
+fn moved(way: &Way) -> Result<(), Failed> {
+    let (from, to) = (&way.from.path, &way.to.path);
+    match save_file(from).and_then(|()| fs::rename(from, to)) {
         Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => across(from, to),
-        Err(error) => Err(refused(&error, from, to)),
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => across(way),
+        Err(error) => Err(refused(&error, way)),
     }
 }
 
 /// Waits until the content of the file at `path` is on the disk, so that a crash of the machine
 /// leaves no empty file at its new path. A folder, and a file that cannot be read, are left as they
 /// are.
-fn save_file(path: &str) -> io::Result<()> {
+fn save_file(path: &Path) -> io::Result<()> {
     let is_file = fs::symlink_metadata(path).is_ok_and(|found| found.is_file());
     match is_file.then(|| File::open(path)) {
         Some(Ok(file)) => replacing::save_content(&file),
@@ -42,30 +55,26 @@ fn save_file(path: &str) -> io::Result<()> {
 }
 
 /// The failure of a step, with the path that is the reason.
-fn refused(error: &io::Error, from: &str, to: &str) -> Failed {
-    let call = Call {
-        name: "rename",
-        path: Some(from),
-        to: Some(to),
-    };
-    let there = |path: &str| fs::symlink_metadata(path).is_ok();
-    let at = |path: &str, problem| Failed {
-        path: path.to_owned(),
-        problem,
-    };
+fn refused(error: &io::Error, way: &Way) -> Failed {
+    let (from, to) = (&way.from, &way.to);
+    let is_there = |place: &Place| fs::symlink_metadata(&place.path).is_ok();
     match error.raw_os_error() {
-        Some(libc::EISDIR) => at(to, FileProblem::IsFolder),
+        Some(libc::EISDIR) => to.problem(FileProblem::IsFolder),
         // A folder that is not empty, or a file where `from` is a folder.
-        Some(libc::ENOTEMPTY | libc::EEXIST) => at(to, FileProblem::Exists),
-        Some(libc::ENOTDIR) if there(from) && there(to) => at(to, FileProblem::Exists),
-        Some(libc::ENOENT | libc::ENOTDIR) if there(from) => at(to, FileProblem::NotFound),
-        Some(_) | None => at(from, problems::of(error, call)),
+        Some(libc::ENOTEMPTY | libc::EEXIST) => to.problem(FileProblem::Exists),
+        Some(libc::ENOTDIR) if is_there(from) && is_there(to) => to.problem(FileProblem::Exists),
+        Some(libc::ENOENT | libc::ENOTDIR) if is_there(from) => to.not_made(error),
+        Some(libc::EINVAL) => {
+            let message = "it would be inside of itself".to_owned();
+            to.problem(FileProblem::Other(message))
+        }
+        Some(_) | None => from.failed(error),
     }
 }
 
 /// Whether what is at `from` can take the place of what is at `to`, so that nothing large is copied
 /// first.
-fn fits(from: &str, to: &str) -> io::Result<()> {
+fn fits(from: &Path, to: &Path) -> io::Result<()> {
     let is_folder = fs::symlink_metadata(from)?.is_dir();
     let Ok(old) = fs::symlink_metadata(to) else {
         return Ok(());
@@ -80,16 +89,17 @@ fn fits(from: &str, to: &str) -> io::Result<()> {
 }
 
 /// Moves something to another disk. The old one goes only when the whole copy is in its place.
-fn across(from: &str, to: &str) -> Result<(), Failed> {
-    fits(from, to).map_err(|error| refused(&error, from, to))?;
-    let new = replacing::beside(Path::new(to));
-    let whole = copy(Path::new(from), &new, to)
-        .and_then(|()| fs::rename(&new, to).map_err(|error| refused(&error, from, to)));
+fn across(way: &Way) -> Result<(), Failed> {
+    let (from, to) = (&way.from.path, &way.to.path);
+    fits(from, to).map_err(|error| refused(&error, way))?;
+    let new = replacing::beside(to);
+    let whole = copy(from, &new, way)
+        .and_then(|()| fs::rename(&new, to).map_err(|error| refused(&error, way)));
     if let Err(failed) = whole {
         remove(&new).ok();
         return Err(failed);
     }
-    remove(Path::new(from)).map_err(|error| failed(&error, "unlink", Path::new(from)))
+    remove(from).map_err(|error| failed(&error, from))
 }
 
 /// Removes a file, a link, or a folder with everything in it.
@@ -101,22 +111,15 @@ pub(super) fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
-fn failed(error: &io::Error, name: &'static str, path: &Path) -> Failed {
-    let path = path.to_string_lossy().into_owned();
-    let call = Call {
-        name,
-        path: Some(&path),
-        to: None,
-    };
-    let problem = problems::of(error, call);
-    Failed { path, problem }
+fn failed(error: &io::Error, path: &Path) -> Failed {
+    Failed::of("move", &names::text(path.as_os_str()), error)
 }
 
 /// Copies what is at `from` to `new`, where nothing is, with permissions and dates. A failure to
-/// write names `to`, where the copy goes at the end.
-fn copy(from: &Path, new: &Path, to: &str) -> Result<(), Failed> {
-    let reading = |error: io::Error| failed(&error, "read", from);
-    let writing = |error: io::Error| failed(&error, "write", Path::new(to));
+/// write names the path where the copy goes at the end.
+fn copy(from: &Path, new: &Path, way: &Way) -> Result<(), Failed> {
+    let reading = |error: io::Error| failed(&error, from);
+    let writing = |error: io::Error| way.to.failed(&error);
     let old = fs::symlink_metadata(from).map_err(reading)?;
     if old.is_symlink() {
         let target = fs::read_link(from).map_err(reading)?;
@@ -126,17 +129,15 @@ fn copy(from: &Path, new: &Path, to: &str) -> Result<(), Failed> {
         DirBuilder::new().mode(0o700).create(new).map_err(writing)?;
         for entry in fs::read_dir(from).map_err(reading)? {
             let name = entry.map_err(reading)?.file_name();
-            copy(&from.join(&name), &new.join(&name), to)?;
+            copy(&from.join(&name), &new.join(&name), way)?;
         }
         let folder = File::open(new).map_err(writing)?;
         return finish(&folder, &old).map_err(writing);
     }
     if !old.is_file() {
         let message = "only files, folders, and links can be moved to another disk";
-        return Err(Failed {
-            path: from.to_string_lossy().into_owned(),
-            problem: FileProblem::Other(message.to_owned()),
-        });
+        let problem = FileProblem::Other(message.to_owned());
+        return Err(Failed::new("move", &names::text(from.as_os_str()), problem));
     }
     let mut source = File::open(from).map_err(reading)?;
     let mut options = OpenOptions::new();
@@ -161,10 +162,18 @@ fn finish(copy: &File, old: &Metadata) -> io::Result<()> {
 mod tests {
     use std::fs::{self, Permissions};
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::{env, process};
 
-    use super::across;
+    use super::{Place, Way, across};
+
+    fn way(from: &Path, to: &Path) -> Way {
+        let place = |path: &Path| Place::of("move", path.to_str().unwrap()).unwrap();
+        Way {
+            from: place(from),
+            to: place(to),
+        }
+    }
 
     /// An empty folder of this test.
     fn folder(name: &str) -> PathBuf {
@@ -186,7 +195,7 @@ mod tests {
         symlink("inside/run.sh", old.join("link")).unwrap();
         let before = fs::metadata(old.join("inside/run.sh")).unwrap();
         let new = folder.join("new");
-        assert!(across(old.to_str().unwrap(), new.to_str().unwrap()).is_ok());
+        assert!(across(&way(&old, &new)).is_ok());
         let after = fs::metadata(new.join("inside/run.sh")).unwrap();
         assert_eq!(after.mode() & 0o777, 0o755);
         assert_eq!(after.modified().unwrap(), before.modified().unwrap());
@@ -208,7 +217,7 @@ mod tests {
         fs::write(folder.join("a"), "a").unwrap();
         fs::create_dir_all(folder.join("there/inside")).unwrap();
         let (from, to) = (folder.join("a"), folder.join("there"));
-        let failed = across(from.to_str().unwrap(), to.to_str().unwrap()).unwrap_err();
+        let failed = across(&way(&from, &to)).unwrap_err();
         assert_eq!(failed.path, to.to_str().unwrap());
         assert_eq!(fs::read_to_string(&from).unwrap(), "a");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);

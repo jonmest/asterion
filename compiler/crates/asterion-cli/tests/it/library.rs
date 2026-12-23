@@ -5,6 +5,7 @@ mod crypto;
 mod disk;
 mod documents;
 mod examples;
+mod files_and_others;
 mod http;
 mod objects;
 mod regex;

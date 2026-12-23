@@ -20,6 +20,9 @@ pub(super) enum Access {
     Usual,
     /// Only its user.
     Private,
+    /// Those who could before, or else those who can use another file with these permissions, as far
+    /// as the umask lets them.
+    Like(u32),
 }
 
 /// Gives an open file these permissions, unless it has them.
@@ -33,11 +36,13 @@ pub(super) fn set(file: &File, permissions: u32) -> io::Result<()> {
 /// The permissions that the system gives a new file. The call `umask` can only read the umask by
 /// changing it, which other threads would notice, so it comes from `/proc`. If it is not there, a
 /// new file stays private.
-pub(super) fn of_new_file() -> u32 {
+///
+/// `wanted` is what the program asks for.
+pub(super) fn of_new_file(wanted: u32) -> u32 {
     let status = fs::read("/proc/self/status").ok();
     match status.and_then(|status| umask_in(&status)) {
-        Some(umask) => NEW_FILE & !umask,
-        None => PRIVATE,
+        Some(umask) => wanted & !umask,
+        None => wanted & 0o700,
     }
 }
 

@@ -1,0 +1,211 @@
+/// Copies a folder to another one, and the next time only what changed.
+///
+/// Run it with `asterion run examples/backup -- --help`.
+
+import std/args with Program, Stop
+import std/console with StandardError
+import std/env with Env
+import std/files with FileEntry, FileError, Files
+import std/paths
+
+/// Copies a folder to another one, and the next time only what changed.
+type Options = {
+  /// Names that are left out, also as patterns such as `*.tmp`.
+  leave_out: Array[String],
+  /// Removes from the copy what is no longer in the folder.
+  mirror: Bool,
+  /// Only says what would be done.
+  dry_run: Bool,
+  /// The folder to copy.
+  from: String,
+  /// The folder for the copy.
+  to: String,
+} deriving (Arguments, Eq, Debug)
+
+/// What the types do not say about the options.
+fn program() -> Program {
+  args.program("backup")
+    .short("dry_run", 'n')
+    .positional("from")
+    .positional("to")
+}
+
+/// What there is to do for one path below the folder.
+type Step =
+  | Copy(String)
+  | Link(String)
+  | Folder(String)
+  | Remove(String)
+  deriving (Eq, Debug)
+
+/// The steps of a backup, and what could not be read.
+type Plan = { steps: Array[Step], problems: Array[FileError] }
+
+/// The name of the lock in the folder of the copy, which is no part of the copy.
+let lock: String = ".backup-lock"
+
+/// Whether the copy of a file is still right.
+fn is_same(file: String, copy: String) -> Bool does Files, Fail[FileError] {
+  if !Files.exists(copy) { return false }
+  let (old, new) = (Files.info(copy), Files.info(file))
+  old.kind == new.kind && old.size == new.size && old.changed == new.changed
+}
+
+/// Whether the copy of a link leads where the link does.
+fn is_same_link(link: String, copy: String) -> Bool does Files, Fail[FileError] {
+  (try Files.read_link(copy)) == Ok(Files.read_link(link))
+}
+
+/// What there is to do for something in the folder.
+fn step(entry: FileEntry, options: Options) -> Option[Step] does Files, Fail[FileError] {
+  let below = paths.relative(entry.path, options.from).unwrap_or(entry.path)
+  let copy = paths.join(options.to, below)
+  match entry.kind {
+    PlainFile => if is_same(entry.path, copy) { None } else { Some(Copy(below)) }
+    Link => if is_same_link(entry.path, copy) { None } else { Some(Link(below)) }
+    Folder => if Files.exists(copy) { None } else { Some(Folder(below)) }
+    // These have no content.
+    Pipe | Socket | Device => None
+  }
+}
+
+/// What there is to do, without doing it.
+fn plan(options: Options) -> Plan does Files, Fail[FileError] {
+  let mut steps: Array[Step] = []
+  let mut problems: Array[FileError] = []
+
+  for found in Files.walk_results(options.from, leave_out: options.leave_out) {
+    match try { step(found.or_fail(), options) } {
+      Ok(Some(step)) => steps = steps.push(step)
+      Ok(None) => {}
+      Err(problem) => problems = problems.push(problem)
+    }
+  }
+
+  // Nothing is removed if something could not be read: it may only seem to be gone.
+  if options.mirror && problems.is_empty() && Files.exists(options.to) {
+    for entry in Files.walk(options.to, leave_out: options.leave_out.push(lock)) {
+      let below = paths.relative(entry.path, options.to).unwrap_or(entry.path)
+      if (try Files.link_info(paths.join(options.from, below))).is_err() {
+        steps = steps.push(Remove(below))
+      }
+    }
+  }
+
+  Plan { steps, problems }
+}
+
+/// Does one step.
+fn take(step: Step, options: Options) -> Unit does Files, Fail[FileError] {
+  let from = fn(below: String) paths.join(options.from, below)
+  let to = fn(below: String) paths.join(options.to, below)
+
+  match step {
+    Copy(below) => Files.copy(from(below), to(below), keep_dates: true)
+    Folder(below) => Files.create_folder(to(below))
+    Remove(below) => Files.remove_all(to(below))
+
+    Link(below) => {
+      Files.remove_all(to(below))
+      Files.create_link(to(below), to: Files.read_link(from(below)))
+    }
+  }
+}
+
+fn shown(step: Step) -> String {
+  match step {
+    Copy(below) | Link(below) | Folder(below) => "+ ${paths.shown(below)}"
+    Remove(below) => "- ${paths.shown(below)}"
+  }
+}
+
+/// Makes the backup, and says what it did. Gives the number of things that could not be copied.
+fn back_up(options: Options) -> usize does Console, StandardError, Files, Fail[FileError] {
+  let { steps, problems } = plan(options)
+  let mut problems = problems
+
+  for step in steps {
+    print_line(shown(step))
+    if !options.dry_run {
+      if let Err(problem) = try take(step, options) {
+        problems = problems.push(problem)
+      }
+    }
+  }
+
+  for problem in problems {
+    StandardError.print_line("error: ${problem}")
+  }
+
+  problems.len()
+}
+
+fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[FileError] {
+  if options.dry_run {
+    return exit_code(if back_up(options) == 0 { 0 } else { 1 })
+  }
+
+  Files.create_folder(options.to)
+  match Files.locked_now(paths.join(options.to, lock), fn() back_up(options)) {
+    Some(0) => exit_code(0)
+    Some(_) => exit_code(1)
+    None => {
+      StandardError.print_line("error: another backup to `${options.to}` runs")
+      exit_code(2)
+    }
+  }
+}
+
+fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
+  args.run(program(), run)
+}
+
+/// The options that the tests use.
+fn usual() -> Options {
+  Options {
+    leave_out: ["*.tmp"],
+    mirror: true,
+    dry_run: false,
+    from: "docs",
+    to: "copy",
+  }
+}
+
+/// Runs a backup and gives the lines that it wrote.
+fn lines(options: Options) -> Array[String] does Files, Fail[FileError] {
+  let (_, written) = console.collected { run(options) }
+  written.output.lines().concat(written.errors.lines())
+}
+
+test "the options are read" {
+  let read: Result[Options, Stop] =
+    args.parse(program(), ["-n", "--leave-out=*.tmp", "docs", "copy"])
+  assert(read == Ok({ usual() with mirror: false, dry_run: true }))
+}
+
+test "the first time copies everything, and the next time only what changed" {
+  with files.in_memory([("docs/a", "1"), ("docs/in/b", "2"), ("docs/x.tmp", "")])
+  Files.create_link("docs/newest", to: "in/b")
+  assert(lines(usual()) == ["+ a", "+ in", "+ in/b", "+ newest"])
+  assert(Files.read_link("copy/newest") == "in/b")
+  assert(lines(usual()) == [])
+
+  Files.save_text("docs/a", "3")
+  Files.remove("docs/in/b")
+  assert(lines({ usual() with dry_run: true }) == ["+ a", "- in/b"])
+  assert(lines(usual()) == ["+ a", "- in/b"])
+  assert(Files.read_text("copy/a") == "3" && !Files.exists("copy/in/b"))
+}
+
+test "a folder that cannot be read is named, and nothing is removed" {
+  with files.in_memory([("docs/a", "1"), ("docs/closed/b", "2"), ("copy/closed/b", "2")])
+  let done = files.failing("docs/closed", NotAllowed) { lines(usual()) }
+  assert(done.contains("+ a") && Files.exists("copy/closed/b"))
+  assert(done.contains("error: cannot list `docs/closed`: there is no permission"))
+}
+
+test "two backups do not run at once" {
+  with files.in_memory([("docs/a", "1"), ("copy/.backup-lock", "")])
+  with Files.locked("copy/.backup-lock")
+  assert(lines(usual()) == ["error: another backup to `copy` runs"])
+}

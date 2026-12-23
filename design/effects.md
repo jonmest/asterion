@@ -47,8 +47,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Env` | Arguments and environment variables | yes | no | yes | done | |
 | `Clock` | Current time | yes | yes | yes | done | |
 | `Random` | Secure random numbers | yes | yes | yes | done | |
-| `Files` | File system | yes | no | yes | done | |
-| `FileSystem` | Links, permissions, and temporary folders | no | no | yes | done | |
+| `Files` | Files and folders | no | no | yes | done | |
 | `Processes` | Other programs | no | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
@@ -80,7 +79,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
 | | Time zone of the machine | `zone()` | `PRG-12` | done | |
-| | Current folder | | | open | |
+| | Current folder | `Files.folder(Current)` | `PRG-53` | done | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
 | `Clock` | Current time | `now()`, `elapsed_nanos()` | `PRG-14` | done | |
 | | A time as text in ISO 8601, its date and time in UTC, and adding lengths of time | `parse`, `year` to `second`, `weekday`, `plus`, `since` of `std/clock`, and `Display` and JSON of `Time` | `PRG-14` | done | |
@@ -89,17 +88,15 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
 | | Numbers, text, and one of several values | functions of `std/random` | `PRG-15` | done | |
 | | The same numbers again, from a start value, in a test | `seeded` of `std/random` | `PRG-15` | done | |
-| `Files` | Open, read, write, and close a file | `open`, `read`, `read_line`, `write`, `seek`, `close` | `PRG-13` | done | |
-| | Read and write a whole text | `read_text`, `write_text` of `std/files` | `PRG-13` | done | |
-| | Read a whole file, and replace one so that a crash leaves the old or the new file | `keep(file)`, and `read_bytes`, `save`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | |
-| | Who may read a new file: everybody, as with other programs, or only its user | the mode `Private(mode)`, and `private: true` of `save`, `save_text`, `save_bytes`, `append_text` | `PRG-13` | done | |
-| | Size and date of a file | `info(path)` | `PRG-13` | done | |
-| | List, create, move, and delete files and folders | `list`, `create_folder`, `move`, `remove`, and `exists` of `std/files` | `PRG-13` | done | |
-| | Files without a disk, in a test | `in_memory`, `failing` of `std/files` | `PRG-13` | done | `FileSystem` too |
-| | A type for paths | | | open | Paths are text, which `std/path` changes (`PRG-53`) |
-| | Copy a file, and write at the end of one | `copy`, `append_text` of `std/files` | `PRG-53` | done | |
-| | Notice changes to files | | | open | `Async` |
-| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, `remove_all`, and `walk`, `each`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Native programs only |
+| `Files` | Open, read, write, and close a file, also at a place, and wait for the disk | `open`, `read`, `read_line`, `read_at`, `write`, `write_at`, `seek`, `position`, `set_size`, `sync`, `file_info`, `close` | `PRG-13` | done | Machine code only |
+| | Whole files, and files of any size with `for` | `keep`, `copy_file`, and `read_text`, `read_bytes`, `save`, `save_text`, `save_bytes`, `append_text`, `copy`, `lines`, `parts` of `std/files` | `PRG-13`, `EXP-19` | done | |
+| | Who may read a new file: everybody, as with other programs, or only its user | the mode `Private(mode)`, and `private: true` | `PRG-13` | done | |
+| | What is known about a file, and links | `info`, `link_info`, `create_link`, `create_hard_link`, `read_link`, `real_path`, `set_permissions`, `set_owner`, `change_dates`, and `exists`, `is_same`, `set_dates` | `PRG-110` | done | |
+| | Folders | `entries`, `create_folder`, `move`, `remove`, `remove_all`, `copy_tree`, `start_walk`, `next_entry`, `create_temporary_folder`, `folder`, `space`, and `list`, `walk`, `walk_results`, `find`, `copy_folder`, `folder_size`, `inside`, `temporary_folder`, `temporary_file` | `PRG-53` | done | |
+| | Locks | `lock`, `lock_now`, `unlock`, and `locked`, `locked_now` | `PRG-111` | done | |
+| | Notice changes to files | `start_watch`, `next_changes`, and `watch` | `PRG-112` | done | |
+| | Files without a disk, one that fails, and a look at each use | `in_memory`, `failing`, `checked`, `only_reading` of `std/files` | `PRG-13` | done | |
+| | A type for paths | | | open | Paths are text, which `std/paths` changes (`PRG-113`) |
 | `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
@@ -121,7 +118,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Time limits | `timeout` | `EFF-46` | done | |
 | | One task at a time | `lock`, `alone` | `EFF-47` | done | |
 | | Running it in a test | `simulate` | `EFF-24` | done | |
-| | Channels | `channel`, `send`, `try_send`, `receive`, `close` | `EFF-23` | done | `for` cannot read a channel, because `next` of `Iter` cannot wait. Nothing waits on several channels at once |
+| | Channels | `channel`, `send`, `try_send`, `receive`, `close` | `EFF-23` | done | Nothing waits on several channels at once |
 | | Publishers, which hand each value to every subscriber, and drop one that is full | `publisher`, `subscribe`, `publish`, `subscribers` | `EFF-48` | done | |
 | | Replies that cannot be forgotten | `reply` | `EFF-42` | deferred | `once` (`later/once.md`). A question can carry a channel for its answer until then, as `examples/account_actor` does |
 | | A panic when every task waits forever, with what each one waits for | none | `EFF-43` | done | |
@@ -141,7 +138,7 @@ These are ordinary effects. A handler function connects them to a system effect 
 
 ## 6. Open Questions
 1. **Which operations that are "open" above are worth having?** An operation is added when a program needs it.
-2. **Can a function be limited to a part of an effect,** such as only reading files? Today, it needs its own smaller effect, and a handler that uses `Files`.
+2. **Can a function be limited to a part of an effect** in its type? For files, `files.only_reading` does it when the program runs ([0069](decisions/0069-files.md)).
 
 `Console` is one effect for reading and writing (`PRG-11`). A handler needs a clause for every operation (`EFF-39`), so a test that handles `Console` itself has five clauses. `console.collected` does it for most tests.
 

@@ -1,0 +1,50 @@
+// Paths as text.
+
+import std/paths
+
+test "the name, and what it is made of" {
+  assert(paths.stem("a/b.txt") == "b" && paths.stem("a.tar.gz") == "a.tar")
+  assert(paths.stem(".profile") == ".profile" && paths.stem("a/b") == "b" && paths.stem("/") == "")
+  assert(paths.extension("a/b.txt") == Some("txt") && paths.extension(".profile") == None)
+  assert(paths.with_extension("a/b.txt", "md") == "a/b.md")
+  assert(paths.with_extension("b", "md") == "b.md" && paths.with_extension("/b.x", "") == "/b")
+  assert(paths.with_name("a/b.txt", "c") == "a/c" && paths.with_name("b", "c") == "c")
+}
+
+test "the parts of a path" {
+  assert(paths.parts("/a//b/./c/") == ["/", "a", "b", "c"])
+  assert(paths.parts("a/../b") == ["a", "..", "b"] && paths.parts(".").is_empty())
+  assert(paths.is_absolute("/a") && !paths.is_absolute("a"))
+}
+
+test "what paths have in common" {
+  assert(paths.common(["/a/b", "/a/c/d"]) == Some("/a"))
+  assert(paths.common(["/a", "/b"]) == Some("/"))
+  assert(paths.common(["a/b", "a/b"]) == Some("a/b"))
+  assert(paths.common(["a/bc", "a/bd"]) == Some("a"))
+  assert(paths.common(["a", "b"]) == None && paths.common(["/a", "a"]) == None)
+  assert(paths.common([]) == None && paths.common(["."]) == Some("."))
+}
+
+test "in a folder, or not" {
+  assert(paths.is_inside("a/b", "a") && paths.is_inside("a", "a/") && paths.is_inside("/a", "/"))
+  assert(
+    !paths.is_inside("ab", "a") && !paths.is_inside("a/../b", "a") && !paths.is_inside("a", "a/b"),
+  )
+  assert(!paths.is_inside("/a", "a") && paths.is_inside("..a", "."))
+}
+
+test "a path from outside stays in the folder" {
+  assert(paths.inside("in", "a/b") == Some("in/a/b"))
+  assert(paths.inside("in", "a/../b") == Some("in/b") && paths.inside("in", ".") == Some("in"))
+  assert(paths.inside("in", "..a") == Some("in/..a"))
+  for wrong in ["..", "../in/a", "a/../../b", "/a", "/"] {
+    assert(paths.inside("in", wrong) == None)
+  }
+}
+
+test "a name that is not UTF-8 is shown to people" {
+  let odd = "a/r\u{0}e9.txt"
+  assert(paths.shown(odd) == "a/r\\xe9.txt" && paths.shown("a/é") == "a/é")
+  assert(paths.stem(odd) == "r\u{0}e9" && paths.matches(odd, "a/*.txt"))
+}

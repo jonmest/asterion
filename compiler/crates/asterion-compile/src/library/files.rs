@@ -1,7 +1,7 @@
 //! The files of the standard library, which are inside the compiler.
 
 use super::folders::FOLDERS;
-use super::pages::PAGES;
+use super::pages::{FILES, PAGES};
 
 const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
@@ -13,14 +13,6 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/args",
         include_str!("../../../../../stdlib/src/args.ast"),
-    ),
-    (
-        "std/packed",
-        include_str!("../../../../../stdlib/src/packed.ast"),
-    ),
-    (
-        "std/path",
-        include_str!("../../../../../stdlib/src/path.ast"),
     ),
     (
         "std/option",
@@ -167,14 +159,6 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/dynamo.ast"),
     ),
     ("std/env", include_str!("../../../../../stdlib/src/env.ast")),
-    (
-        "std/files",
-        include_str!("../../../../../stdlib/src/files.ast"),
-    ),
-    (
-        "std/files/disk",
-        include_str!("../../../../../stdlib/src/files/disk.ast"),
-    ),
     (
         "std/foreign",
         include_str!("../../../../../stdlib/src/foreign.ast"),
@@ -384,10 +368,6 @@ const LIBRARY: &[(&str, &str)] = &[
     ("std/f32", include_str!("../../../../../stdlib/src/f32.ast")),
     ("std/f64", include_str!("../../../../../stdlib/src/f64.ast")),
     (
-        "std/csv_files",
-        include_str!("../../../../../stdlib/src/csv_files.ast"),
-    ),
-    (
         "std/crypto/encoding",
         include_str!("../../../../../stdlib/src/crypto/encoding.ast"),
     ),
@@ -475,13 +455,27 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/debug",
         include_str!("../../../../../stdlib/src/debug.ast"),
     ),
+    (
+        "std/http/static",
+        include_str!("../../../../../stdlib/src/http/static.ast"),
+    ),
+    (
+        "std/csv/table",
+        include_str!("../../../../../stdlib/src/csv/table.ast"),
+    ),
 ];
+
+/// The files of all lists.
+fn listed() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    let files = LIBRARY.iter().chain(FOLDERS);
+    files.chain(FILES).chain(PAGES)
+}
 
 /// The standard library that the compiler brings: the path and the text of each module, in a
 /// fixed order. The prelude is the first one.
 pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
-    let files = LIBRARY.iter().chain(FOLDERS).chain(PAGES);
-    let modules = files.map(|(path, text)| (path.strip_suffix(OF_FOLDER).unwrap_or(path), *text));
+    let modules =
+        listed().map(|(path, text)| (path.strip_suffix(OF_FOLDER).unwrap_or(path), *text));
     [("prelude", PRELUDE)].into_iter().chain(modules)
 }
 
@@ -489,8 +483,7 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
 /// `std/yaml/lib.ast` for `std/yaml`, which is a folder.
 #[must_use]
 pub fn library_path(module: &str) -> String {
-    let mut files = LIBRARY.iter().chain(FOLDERS).chain(PAGES);
-    let of_folder = files.any(|(path, _)| path.strip_suffix(OF_FOLDER) == Some(module));
+    let of_folder = listed().any(|(path, _)| path.strip_suffix(OF_FOLDER) == Some(module));
     let end = if of_folder { OF_FOLDER } else { "" };
     format!("{module}{end}.ast")
 }

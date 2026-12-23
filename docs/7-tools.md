@@ -262,7 +262,8 @@ vim.filetype.add({ extension = { ast = "asterion" } })
 vim.lsp.config("asterion", {
   cmd = { "asterion", "lsp" },
   filetypes = { "asterion" },
-  root_markers = { "asterion.toml" },
+  -- One server does all packages of a repository.
+  root_markers = { ".git", "asterion.toml" },
 })
 vim.lsp.enable("asterion")
 -- Offers names after each letter. Ctrl-Y chooses one, and writes its import.
@@ -287,7 +288,7 @@ args = ["lsp"]
 name = "asterion"
 scope = "source.asterion"
 file-types = ["ast"]
-roots = ["asterion.toml"]
+roots = [".git", "asterion.toml"]
 comment-token = "//"
 indent = { tab-width = 2, unit = "  " }
 language-servers = ["asterion"]

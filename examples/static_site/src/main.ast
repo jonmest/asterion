@@ -1,0 +1,133 @@
+/// Makes a web site out of a folder with text files, and makes it again when they change.
+///
+/// Run it with `asterion run examples/static_site -- --help`.
+
+import std/args with Program
+import std/console with StandardError
+import std/env with Env
+import std/files with FileError, Files
+import std/paths
+
+/// Makes a web site out of a folder.
+type Options = {
+  /// Makes the site again after each change, until Ctrl-C.
+  watch: Bool,
+  /// The folder with the texts, `layout.html`, and all other files of the site.
+  from: String,
+  /// The folder for the site.
+  to: String,
+} deriving (Arguments, Eq, Debug)
+
+/// What the types do not say about the options.
+fn program() -> Program {
+  args.program("static_site").positional("from").positional("to")
+}
+
+/// Text that is no markup, whatever is in it.
+fn escaped(text: String) -> String {
+  text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/// One part of a text, which has empty lines around it, as HTML.
+fn part(text: String) -> String {
+  if let Some(heading) = text.strip_prefix("# ") {
+    "<h1>${escaped(heading)}</h1>"
+  } else if text.starts_with("- ") {
+    let items =
+      text.lines().map(fn(line) "<li>${escaped(line.strip_prefix("- ").unwrap_or(line))}</li>")
+    "<ul>${items.join("")}</ul>"
+  } else {
+    "<p>${escaped(text)}</p>"
+  }
+}
+
+/// The title of a text, which is its first line, and the text as HTML.
+fn page(text: String) -> (String, String) {
+  let title = text.lines().first().unwrap_or("")
+  let parts = text
+    .split("\n\n")
+    .map(fn(text) text.trim())
+    .filter(fn(text) !text.is_empty())
+  (
+    escaped(title.strip_prefix("# ").unwrap_or(title)),
+    parts.map(part).join("\n"),
+  )
+}
+
+/// Makes the whole site, and gives the number of its pages.
+fn build(options: Options) -> usize does Files, Fail[FileError] {
+  let layout = Files.read_text(paths.join(options.from, "layout.html"))
+  Files.copy_folder(options.from, options.to, leave_out: ["*.md", "layout.html"])
+
+  let texts = Files.find("${options.from}/**/*.md")
+  for file in texts {
+    let (title, content) = page(Files.read_text(file))
+    let below = paths.relative(file, options.from).unwrap_or(file)
+    let place = paths.with_extension(paths.join(options.to, below), "html")
+    Files.save_text(place, layout.replace("TITLE", title).replace("CONTENT", content))
+  }
+  texts.len()
+}
+
+/// Makes the site after each change. A mistake in a file is shown, and does not end it.
+fn follow(options: Options) -> Unit does Console, StandardError, Files, Fail[FileError] {
+  for changes in Files.watch(options.from) {
+    for change in changes {
+      print_line("${change.kind.debug()} ${paths.shown(change.path)}")
+    }
+    match try build(options) {
+      Ok(count) => print_line("${count} pages")
+      Err(problem) => StandardError.print_line("error: ${problem}")
+    }
+  }
+}
+
+fn run(options: Options) -> ExitCode does Console, StandardError, Files, Fail[FileError] {
+  print_line("${build(options)} pages")
+  if options.watch { follow(options) }
+  exit_code(0)
+}
+
+fn main() -> ExitCode does Console, StandardError, Env, Files, Fail[FileError] {
+  args.run(program(), run)
+}
+
+/// Runs code with a small site in memory.
+fn with_site[E](body: fn(Options) -> Unit does (Files, E)) -> Unit does E {
+  with files.in_memory([
+    ("in/layout.html", "<title>TITLE</title>CONTENT"),
+    ("in/index.md", "# Hello\n\nOne < two\n\n- a\n- b\n"),
+    ("in/notes/1.md", "# First\n"),
+    ("in/style.css", "main {}"),
+  ])
+  body(Options { watch: false, from: "in", to: "out" })
+}
+
+test "texts become pages, and other files are copied" {
+  with options = with_site
+  assert(build(options) == 2)
+  let index = Files.read_text("out/index.html")
+  assert(
+    index
+      == "<title>Hello</title><h1>Hello</h1>\n<p>One &lt; two</p>\n<ul><li>a</li><li>b</li></ul>",
+  )
+  assert(Files.list("out") == ["index.html", "notes", "style.css"])
+}
+
+test "a change makes the site again, and a mistake does not end it" {
+  with options = with_site
+
+  // In memory, a watch ends when nothing changed since the last look.
+  let changes = Files.watch("in")
+  Files.save_text("in/notes/2.md", "# Second\n")
+
+  assert(
+    changes.next().map(fn(changes) changes.map(fn(change) change.path)) == Some(["in/notes/2.md"]),
+  )
+
+  assert(build(options) == 3 && Files.exists("out/notes/2.html"))
+  Files.remove("in/layout.html")
+
+  let failed = (try build(options)).map_err(fn(problem) "${problem}")
+  assert(failed == Err("cannot open `in/layout.html`: it does not exist"))
+}

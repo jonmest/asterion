@@ -272,9 +272,10 @@ pub fn read(path: String) -> Stored does Files, Fail[FileError] {
   match try Files.read_text(path) {
     Ok(text) => match try json.decode_text(text) {
       Ok(stored) => stored
-      Err(error) => Fail.raise(FileError { path, problem: Other("not a board: ${error}") })
+      Err(error) =>
+        Fail.raise(FileError { path, tried: "read", problem: Other("not a board: ${error}") })
     }
-    Err({ path: _, problem: NotFound }) => nothing()
+    Err({ problem: NotFound, .. }) => nothing()
     Err(error) => Fail.raise(error)
   }
 }

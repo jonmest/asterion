@@ -4,11 +4,7 @@ import std/files with FileError, Files
 fn problem[T](result: Result[T, FileError]) -> String {
   match result {
     Ok(_) => "fine"
-    Err(error) => match error.problem {
-      Other("it is not a folder") => error.display()
-      Other(_) => "`${error.path}`: another problem"
-      _ => error.display()
-    }
+    Err(error) => error.display()
   }
 }
 
@@ -52,7 +48,7 @@ fn read() -> Unit does Console, Files, Fail[FileError] {
 fn look() -> Unit does Console, Files, Fail[FileError] {
   let info = Files.info("data/a.txt")
   let folder = Files.info("data")
-  Console.print_line("${info.size} ${info.is_folder} ${folder.is_folder}")
+  Console.print_line("${info.size} ${info.kind == Folder} ${folder.kind == Folder}")
   Console.print_line("${info.changed.unix_millis() > 1577836800000}")
   Console.print_line("${Files.list("data").debug()} ${Files.list("data/deep/er").debug()}")
   Files.move("data/bytes", "data/a.txt")

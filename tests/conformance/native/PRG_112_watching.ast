@@ -1,0 +1,36 @@
+// What changes in a folder. In memory, a watch ends when nothing changed since the last look.
+
+import std/files with Files
+
+test "a loop goes through what changed" {
+  with files.in_memory([("in/a", "1"), ("in/sub/b", "1")])
+  let changes = Files.watch("in", leave_out: ["*.tmp"])
+  Files.save_text("in/a", "2")
+  Files.create_folder("in/new")
+  Files.save_text("in/new/c", "3")
+  Files.save_text("in/x.tmp", "")
+  Files.remove_all("in/sub")
+
+  let mut seen: Array[String] = []
+  for some in changes {
+    for change in some {
+      seen = seen.push("${change.kind.debug()} ${change.path}")
+    }
+  }
+
+  assert(seen == [
+    "Changed in/a",
+    "Created in/new",
+    "Created in/new/c",
+    "Removed in/sub",
+    "Removed in/sub/b",
+  ])
+}
+
+test "what came and went is no change" {
+  with files.in_memory([("in/a", "1")])
+  let changes = Files.watch("in")
+  Files.save_text("in/b", "")
+  Files.remove("in/b")
+  assert(changes.next() == None)
+}

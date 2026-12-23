@@ -54,8 +54,7 @@
   | `Clock` | Current time |
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
-  | `Files` | File system |
-  | `FileSystem` | Links, permissions, and temporary folders (`[PRG-53]`) |
+  | `Files` | Files and folders (`[PRG-13]`, `[PRG-53]`) |
   | `Processes` | Other programs (`[PRG-60]`) |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
@@ -181,141 +180,225 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Help:** `--help` and `-h` give the first paragraph of the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable.
   - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first two to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives.
   - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a name that no field has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
-- **[PRG-13]** **`Files`:**
+- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/files`. Everything that needs the disk is called with its name, also the functions that `std/files` has beside its operations, as `Files.read_text(path)` (`[EXP-40]`). `std/paths` changes paths as text (`[PRG-113]`).
   ```ml
   pub effect Files {
-    fn open(path: String, mode: Mode) -> File does Fail[FileError]
+    // An open file.
+    fn open(path: String, mode: FileMode) -> File does Fail[FileError]
     fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
     fn read_line(file: local File) -> Option[String] does Fail[FileError]
+    fn read_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
     fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+    fn write_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
     fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+    fn position(file: local File) -> u64 does Fail[FileError]
+    fn set_size(file: local File, size: u64) -> Unit does Fail[FileError]
+    fn sync(file: local File) -> Unit does Fail[FileError]
+    fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
+    fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
+    fn unlock(file: local File) -> Unit does Fail[FileError]
+    fn file_info(file: local File) -> FileInfo does Fail[FileError]
     fn keep(file: local File) -> Unit does Fail[FileError]
     fn close(file: File) -> Unit
-    fn info(path: String) -> Info does Fail[FileError]
-    fn list(path: String) -> Array[String] does Fail[FileError]
+
+    // Files, folders, and links by their paths.
+    fn info(path: String) -> FileInfo does Fail[FileError]
+    fn link_info(path: String) -> FileInfo does Fail[FileError]
+    fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
     fn create_folder(path: String) -> Unit does Fail[FileError]
+    fn create_link(path: String, to: String) -> Unit does Fail[FileError]
+    fn create_hard_link(path: String, to: String) -> Unit does Fail[FileError]
+    fn read_link(path: String) -> String does Fail[FileError]
+    fn real_path(path: String) -> String does Fail[FileError]
     fn move(from: String, to: String) -> Unit does Fail[FileError]
+    fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
+    fn copy_tree(from: String, to: String, links: LinkRule, leave_out: Array[String]) -> Unit does Fail[FileError]
     fn remove(path: String) -> Unit does Fail[FileError]
+    fn remove_all(path: String) -> Unit does Fail[FileError]
+    fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+    fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
+    fn change_dates(path: String, changed: Option[Time], read: Option[Time]) -> Unit does Fail[FileError]
+
+    // Places, and what goes on for a while.
+    fn create_temporary_folder() -> String does Fail[FileError]
+    fn folder(place: Place) -> String does Fail[FileError]
+    fn space(path: String) -> DiskSpace does Fail[FileError]
+    fn start_walk(folder: String, leave_out: Array[String], depth: Option[usize]) -> Walk does Fail[FileError]
+    fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
+    fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
+    fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
   }
 
   pub opaque type File = { number: i32 }
-  pub type Mode = Read | Write | Append | CreateNew | Replace | Private(Mode)
-  pub type Info = { size: u64, changed: Time, is_folder: Bool, is_file: Bool, is_link: Bool }
-  pub type FileError = { path: String, problem: FileProblem }
-  pub type FileProblem = NotFound | NotAllowed | WrongMode | IsFolder | Exists | NotText | Other(String)
+  pub opaque type Stream[T] = fn() -> Option[T] does (Files, Fail[FileError])
+  pub type FileMode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(FileMode)
+  pub type FileError = { path: String, tried: String, problem: FileProblem }
+  pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | NoSpace | Other(String)
   ```
+
+  The functions below also have the effects `Files` and `Fail[FileError]`, and those of `body`:
 
   | Function | Type |
   |---|---|
-  | `opened[T, E]` | `fn(String, Mode, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
-  | `read_text` | `fn(String) -> String does (Files, Fail[FileError])` |
-  | `write_text` | `fn(local File, String) -> Unit does (Files, Fail[FileError])` |
-  | `read_bytes` | `fn(String) -> Array[u8] does (Files, Fail[FileError])` |
-  | `save_text` | `fn(String, String, private: Bool = false) -> Unit does (Files, Fail[FileError])` |
-  | `save_bytes` | `fn(String, Array[u8], private: Bool = false) -> Unit does (Files, Fail[FileError])` |
-  | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
-  | `exists` | `fn(String) -> Bool does (Files, Fail[FileError])` |
-  | `file` | `fn(i32) -> File` |
-  | `number` | `fn(local File) -> i32` |
-  | `page` | `fn(String, Request) -> Response does (Files, HttpParts, Fail[HttpError])` |
-  | `media_type`, `file_path` | `fn(String) -> String`, `fn(String) -> Option[String]` |
+  | `read_text`, `read_bytes` | `fn(String) -> String`, `fn(String) -> Array[u8]` |
+  | `lines`, `parts` | `fn(String) -> Stream[String]`, `fn(String, size: usize = 65536) -> Stream[Array[u8]]` |
+  | `save_text`, `save_bytes` | `fn(String, String, private: Bool = false) -> Unit`, and the same with `Array[u8]` |
+  | `append_text` | `fn(String, String, private: Bool = false) -> Unit` |
+  | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T` |
+  | `opened[T, E]` | `fn(String, FileMode, fn(local File) -> T does (Files, E)) -> T` |
+  | `write_text` | `fn(local File, String) -> Unit` |
+  | `copy` | `fn(String, String, keep_dates: Bool = false) -> Unit` |
+  | `exists`, `is_same` | `fn(String) -> Bool`, `fn(String, String) -> Bool` |
+  | `next[T]`, `to_array[T]` | `fn(Stream[T]) -> Option[T]`, `fn(Stream[T]) -> Array[T]` |
+  | `file`, `number` | `fn(i32) -> File`, `fn(local File) -> i32`, both without effects |
 
-  - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in.
-  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`.
-  - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `save`, `save_text`, `save_bytes`, and `append_text` (`[PRG-53]`), only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
+  - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in. Links are followed, except where a rule says something else.
+  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
+  - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `save`, `save_text`, `save_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
-    files.save_text("service.key", crypto.key_to_text(key), private: true)
+    Files.save_text("service.key", crypto.key_to_text(key), private: true)
     let log = Files.open("sign-ins.log", Private(Append))
     ```
-    A file that is there already becomes private too. `Replace` puts a private file in its place. `Write` and `Append` go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be saved with `save`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
+    A file that is there already becomes private too. `Replace` puts a private file in its place. The other modes go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be saved with `save`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
-  - **`write`** writes all bytes. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+  - **`write`** writes all bytes. The system has them when it returns, so that others see them, except with `Replace`: nobody sees that file before `keep`, so up to 64 KiB of small pieces are written together. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file, and **`position`** gives it. With `Append`, it is the end.
+  - **`read_at`** and **`write_at`** read and write from a position on, and leave the place of the next `read` and `write`. `write_at` fails with `WrongMode` for `Append`. **`set_size`** cuts the file, or makes it longer with zeros.
+  - **`sync`** waits until the content of the file is on the disk, and the name of a file that was created: what was written before it is there after a power failure.
   - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. A program SHOULD close a file with `defer`, or use `opened`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
     ```ml
     let file = Files.open("orders.csv", Read)
     defer Files.close(file)
     while let Some(line) = Files.read_line(file) { add(line) }
     ```
-  - **`info`** describes a file or folder: `is_folder`, `is_file`, and `is_link` say whether it is a folder, a file, or a link. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`remove`** deletes a file, or a folder that is empty.
+  - **Large files:** `lines` and `parts` open a file and give a `Stream`, which `for` goes through (`[EXP-19]`). Only a part of the file is in memory. The file is closed when nothing uses the stream any more, also after `break`. `next` gives one value, and `to_array` all that are left:
+    ```ml
+    for line in Files.lines("server.log") {
+      if line.contains("ERROR") { print_line(line) }
+    }
+    ```
   - **`keep`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until `keep`, and if the file is closed without it, the path is as before, and nothing is left of the new file. After `keep`, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until `keep`, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, a new file of `Replace` stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
-  - **`move`** gives a file or folder a new path, and replaces a file, or an empty folder by a folder, that has this path. On the same disk that is one step, before which the content of a file is on the disk. On another disk, it copies the file, or the folder with everything in it, with the permissions and the dates, puts the copy at the new path in one step, and then removes the old one. If that fails, the old one is still whole. A link is moved itself, and not what it leads to. A failure names the path that is the reason: `to` if its folder does not exist, or if it is a folder where `from` is a file.
-- `page(folder, request)` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
-  - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `NotAllowed` is an answer of the system: the program has no permission. `WrongMode` is a mistake of the program. `Other` holds the message of the system. `FileError` implements `Display`.
-  - **Names that are not UTF-8**, which old disks and zip files can have, are no text, so no path leads to them. `list` fails for a folder with such a name and says so, instead of giving a name that does not exist.
-  - `exists` says whether there is something at a path. It is `false` for a link that leads to nothing, and it fails if the answer cannot be known, as in a folder that the program may not open.
-  - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
-  - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. A number is in use until the last reference to its file goes, so a file that was closed never stands for another one.
   - **`save`** opens the file at `path` with `Replace`, passes it to a function that writes it, and keeps it when the function ends. If the function or the writing fails, the old file stays as it was. `save_text(path, text)` and `save_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY save to the same path at the same time: the last one that is done stays.
     ```ml
-    Files.save("report.csv", fn(file) {
-      for row in rows { file.write_text("${row.name},${row.count}\n") }
-    })
+    with file = Files.save("report.csv")
+    for row in rows { file.write_text("${row.name},${row.count}\n") }
     ```
-  - **Files in memory:** `in_memory(contents)` handles `Files` and `FileSystem` (`[PRG-53]`) for a test, without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. `failing(path, problem)` goes around code whose operations with this path, and with everything below it, fail with `problem`. All other operations reach the files outside of it, in memory or on the disk:
+  - **`copy`** copies a file and replaces the one at the second path in one step as `save` does, so copying a file to itself changes nothing. If a file was there, its permissions stay, and otherwise the copy has those of the file at `from`, without the umask. So no copy shows a secret to others, and that of a program can be run. With `keep_dates: true`, it also has its dates.
+  - **`move`** gives a file or folder a new path, and replaces a file, or an empty folder by a folder, that has this path. On the same disk that is one step, before which the content of a file is on the disk. On another disk, it copies the file, or the folder with everything in it, with the permissions and the dates, puts the copy at the new path in one step, and then removes the old one. If that fails, the old one is still whole. A link is moved itself, and not what it leads to.
+  - **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`remove`** deletes a file, a link, or a folder that is empty, and fails with `NotEmpty` for another folder.
+  - **`exists`** says whether there is something at a path. It is `false` for a link that leads to nothing, and it fails if the answer cannot be known, as in a folder that the program may not open.
+  - **Errors:** `path` is the path that is the reason, as the program wrote it, and `tried` says in words what was done with it. The `Display` text of a `FileError` has all of it: ``cannot open `none/a.txt`: the folder for it does not exist``, ``cannot move `a.txt` to `b`: it is a folder``. `NoFolder` is for something new whose folder is missing. `NotAllowed` is an answer of the system: the program has no permission. `WrongMode` is a mistake of the program. `Other` says in words what is wrong.
+  - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. A number is in use until the last reference to its file goes, so a file that was closed never stands for another one. Walks and watches have such numbers too.
+  - **For tests:**
+
+    | Function | Type |
+    |---|---|
+    | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, E)) -> T does E` |
+    | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, E)) -> T does (Files, E)` |
+    | `checked[T, E]` | `fn(fn(FileUse) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
+    | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
+
+    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
+  - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `failing(path, problem)` is this for one path and everything below it. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
       with files.in_memory([("notes/a.txt", "old")])
-      let saved = try files.failing("notes/a.txt", Other("the disk is full")) {
+      let saved = try files.failing("notes/a.txt", NoSpace) {
         Files.save_text("notes/a.txt", "new")
       }
       assert(saved.is_err())
       assert(Files.read_text("notes/a.txt") == "old")
     }
     ```
-
-    | Function | Type |
-    |---|---|
-    | `in_memory[T, E]` | `fn(Array[(String, String)], fn() -> T does (Files, FileSystem, E)) -> T does E` |
-    | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, E)` |
-
-    They behave as those on a disk do, with the same failures, except that there are no links, and that permissions are kept but forbid nothing. The umask is `0o022`. There is no clock, so the date of a file is the start of 1970, and each change of a file is one second later than the one before. The folder for temporary files is `/tmp`.
-- The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
-- **[PRG-53]** **Paths and folders:** `std/path` changes paths as text and looks at no disk. `std/files` has functions for whole files and folders. What `Files` cannot do is in the system effect `FileSystem`, which is an effect of its own, so that a handler of `Files` needs no more clauses (`[EFF-39]`):
+- The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks. A task that waits for a lock or for a change can be cancelled.
+- **[PRG-110]** **What is known, and links:**
   ```ml
-  pub effect FileSystem {
-    fn entries(path: String) -> Array[Entry] does Fail[FileError]
-    fn permissions(path: String) -> u32 does Fail[FileError]
-    fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
-    fn create_temporary_folder() -> String does Fail[FileError]
-    fn remove_all(path: String) -> Unit does Fail[FileError]
+  pub type FileInfo = {
+    kind: FileKind, size: u64,
+    changed: Time, read: Time, created: Option[Time],
+    permissions: u32, user: u32, group: u32,
+    links: u64, id: String,
   }
-
-  pub type Entry = { path: String, kind: Kind }
-  pub type Kind = PlainFile | Folder | Link | Special
+  pub type FileKind = PlainFile | Folder | Link | Pipe | Socket | Device
   ```
-
-  | Function of `std/path` | Result |
-  |---|---|
-  | `join(folder, path)` | `path` inside `folder`, or `path` if it starts at the root or `folder` is empty |
-  | `parent(path)` | The path without its last name: `Some("a")` for `a/b`, `None` for `a` and `/` |
-  | `name(path)` | The last name: `b.txt` for `a/b.txt`, and `""` for `/` |
-  | `extension(path)` | What comes after the last `.` of the name: `Some("txt")`. `None` for `a` and `.profile` |
-  | `normalize(path)` | The path without `.`, `//`, and a `/` at the end, and without `..` where a name comes before it. `.` if nothing is left |
-  | `relative(path, folder)` | The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one starts at the root, or if `folder` goes up further than `path` |
+  - **`info`** describes what is at a path, **`link_info`** a link itself, and **`file_info`** an open file, whatever is at its path now. `size` is 0 for everything but a file, and `links` is 1 for a folder. `created` is `None` if the disk does not know it. `is_same(a, b)` says whether two paths have the same `id`, which is so for the same file or folder.
+  - **`permissions`** are the last nine bits as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. `set_permissions` refuses more bits. **`set_dates(path, changed: None, read: None)`** changes when something was changed and read, and keeps a date for `None`. **`set_owner`** takes the numbers of a user and a group.
+  - **`create_link(path, to)`** makes a symbolic link at `path`. `to` is written into it as it is, whether something is there or not, and starts at the folder of the link if it does not start at the root. **`read_link`** gives it back. **`create_hard_link(path, to)`** gives the file at `to` a second path. Both fail with `Exists` if something is at `path`. **`real_path`** gives the path from the root, without links and `..`.
+- **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`:
+  ```ml
+  pub type FileEntry = { path: String, kind: FileKind }
+  pub type LinkRule = Kept | Followed | LeftOut
+  pub type Place = Current | Home | Settings | Data | Caches | Temporary
+  pub type DiskSpace = { free: u64, whole: u64 }
+  ```
 
   | Function of `std/files` | Type |
   |---|---|
-  | `walk` | `fn(String) -> Array[Entry] does (FileSystem, Fail[FileError])` |
-  | `each[E]` | `fn(String, leave_out: Option[Array[String]] = None, fn(Result[Entry, FileError]) -> Unit does (FileSystem, E)) -> Unit does (FileSystem, E)` |
-  | `append_text` | `fn(String, String, private: Bool = false) -> Unit does (Files, Fail[FileError])` |
-  | `copy` | `fn(String, String) -> Unit does (Files, FileSystem, Fail[FileError])` |
-  | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, Fail[FileError], E)` |
+  | `list` | `fn(String) -> Array[String]` |
+  | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry]` |
+  | `walk_results` | The same with `Stream[Result[FileEntry, FileError]]` |
+  | `find` | `fn(String, leave_out: Array[String] = []) -> Array[String]` |
+  | `copy_folder` | `fn(String, String, links: LinkRule = Kept, leave_out: Array[String] = []) -> Unit` |
+  | `folder_size` | `fn(String) -> u64` |
+  | `absolute`, `inside` | `fn(String) -> String`, `fn(String, String) -> Option[String]` |
+  | `temporary_folder[T, E]`, `temporary_file[T, E]` | `fn(fn(String) -> T does (Files, E)) -> T` |
 
-  - `normalize` and `relative` only read the text, so they are wrong about a path with a link before `..`.
-  - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`. A link is a `Link`, whatever it points to. It fails for a folder with a name that is not UTF-8, as `list` does. **`walk`** gives everything below a folder, a folder before what is in it, and does not follow links, so it always ends. It fails if one of the folders cannot be read.
-  - **`each`** calls a function with the same entries in the same order, each one as soon as it is found. A folder that cannot be read is no end: the function gets the entry of the folder, then its error, and then what comes after the folder. Files and folders with a name in `leave_out`, and everything in them, are left out:
+  - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`, and `list` only the names. A link is a `Link`, whatever it leads to.
+  - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. A folder that is removed meanwhile is empty.
     ```ml
-    with found = FileSystem.each(".", leave_out: Some([".git", "node_modules"]))
-    match found {
-      Ok(entry) => print_line(entry.path)
-      Err(error) => StandardError.print_line("${error}")
-    }
+    for entry in Files.walk(".", leave_out: [".git", "*.tmp"]) { print_line(entry.path) }
     ```
-  - **`permissions`** are the last nine bits of a file or folder as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. More bits are refused.
-  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of the file that it replaces. If it replaces none, it is private if not everybody can read the file at `from`, so that no copy shows a secret to others, and otherwise it is as every new file (`[PRG-13]`). It can therefore not be run as a program before `set_permissions` allows it.
-  - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path. It also removes what has a name that is not UTF-8.
-  - **`with_temporary_folder`** makes an empty folder that only the user can open, in the folder of the system for such files, which is `TMPDIR` or `/tmp`. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`with_temporary_file`** does the same with an empty file.
-  - The real `FileSystem` handler waits when that of `Files` does.
+  - **`leave_out`** has patterns for single names (`[PRG-113]`). What fits one is left out with everything in it. `depth: Some(1)` gives only what is directly in the folder.
+  - **`find(pattern)`** gives the paths of the files that fit a pattern (`[PRG-113]`), in the order of `walk`, and none if there are none. A link counts if it leads to a file. It reads only folders in which such a file can be.
+  - **`copy_folder(from, to)`** copies a folder with everything in it, with permissions, dates, and as far as allowed the owner. If `to` is there already, it gets what is missing, and its files are replaced one by one, each in one step. Links are copied as they are, or with `Followed` what they lead to, or left out. A folder is never written through a link that is in its place. Pipes, sockets, and devices are left out, because they have no content. It fails if `to` is in `from`, and at the first problem; what was copied until then stays.
+  - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it leads to, also if one is put in the place of a folder meanwhile, and does nothing if there is nothing at the path. It fails for `/`, which a path can become by mistake.
+  - **`folder_size`** adds the sizes of all files below a folder, one with several paths once.
+  - **`folder(which)`** gives a folder that every system has, which may not exist yet: the one that the program was started in, that of the user (`HOME`), those for settings, for what programs keep, and for what they can make again (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, or `.config`, `.local/share`, `.cache` in the home folder), and the one for temporary files (`TMPDIR`, or `/tmp`). **`space`** gives the room on the disk that has a path, and what of it this user can still fill.
+  - **`absolute(path)`** is the path from the root on, as text. **`inside(folder, path)`** is `path` in `folder` for a path that comes from outside, such as a name in an archive or a request. It is `None` if the path starts at the root, or leads out of the folder with `..` or through a link, as `paths.inside` is for the text alone (`[PRG-113]`). Somebody who can change the folder at the same time can still do so afterwards.
+  - **`temporary_folder`** makes an empty folder that only the user can open, in the folder for temporary files. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`temporary_file`** does the same with an empty file.
+- **[PRG-111]** **Locks on files:** Programs that change a file together agree with a lock on it. `Shared` is for those that read, and any number of them can have it. `Alone` is for one that writes, and nobody else has a lock then. A lock only holds back programs that ask for one.
+  - `lock` waits for it, and `lock_now` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. Two open files of one program hold each other back as those of two programs do.
+  - `locked(path) { body }` runs `body` with the lock `Alone` on the file at `path`, which it creates if needed and leaves there. `locked_now` gives `None` if somebody else has it:
+    ```ml
+    let done = Files.locked_now("backup.lock") { back_up() }
+    if done == None { print_line("another backup runs") }
+    ```
+- **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange]]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
+  ```ml
+  for changes in Files.watch("src", leave_out: ["*.tmp"]) {
+    for change in changes { print_line(change.path) }
+    build()
+  }
+  ```
+  - It begins with the call of `watch`. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
+  - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `save` that are not at their path yet (`.asterion-`).
+  - The stream ends after the folder was removed. A file is watched also when it is removed, until its folder is. If the system lost changes because there were too many, everything is looked at again.
+- **[PRG-113]** **Paths and patterns:** `std/paths` changes paths as text and looks at no disk. It works on every target.
+
+  | Function of `std/paths` | Result |
+  |---|---|
+  | `join(folder, path)` | `path` below `folder`, also if it starts at the root: `/srv/etc` for `/srv` and `/etc` |
+  | `parent(path)` | The path without its last name: `Some("a")` for `a/b`, `None` for `a` and `/` |
+  | `name(path)` | The last name: `b.txt` for `a/b.txt`, and `""` for `/` |
+  | `stem(path)` | The last name without its extension: `b` for `a/b.txt` |
+  | `extension(path)` | What comes after the last `.` of the name: `Some("txt")`. `None` for `a` and `.profile` |
+  | `with_name(path, name)`, `with_extension(path, extension)` | The path with another last name, or another extension: `a/b.md`. The extension `""` takes it away |
+  | `parts(path)` | The names: `["/", "a", "b"]` for `/a/b` |
+  | `is_absolute(path)` | Whether it starts at the root |
+  | `normalize(path)` | The path without `.`, `//`, and a `/` at the end, and without `..` where a name comes before it. `.` if nothing is left |
+  | `relative(path, folder)` | The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one starts at the root, or if `folder` goes up further than `path` |
+  | `common(paths)` | The folder that all paths have in common: `/a` for `/a/b` and `/a/c/d`, or `None` |
+  | `is_inside(path, folder)` | Whether `path` is `folder` or in it |
+  | `inside(folder, path)` | `Some` with `path` in `folder`, or `None` if it starts at the root or leads out with `..` |
+  | `matches(path, pattern)` | Whether the path fits the pattern |
+  | `shown(path)` | The path for people |
+
+  - **Paths from outside:** `join` keeps a `..`, so a name that somebody else sends goes through `paths.inside`, or through `Files.inside`, which also looks where links lead (`[PRG-53]`). Neither gives a path outside of the folder.
+    ```ml
+    let Some(file) = Files.inside("uploads", request.part("name")) else { return http.response(404, "not found") }
+    ```
+  - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
+  - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
+  - **Names that are not UTF-8**, which old disks can have, are paths like all others. Each byte that does not fit is written as the character `U+0000` and two digits: `r\u{0}e9`. No name can have this character, so a path has one text and the text leads back to it, also from a file or from JSON. A path with it that no name gives fails. `shown`, which the `Display` text of a `FileError` uses, writes `r\xe9`.
 - **[PRG-54]** **Files inside the program:** `packed.text(path)` and `packed.bytes(path)` of `std/packed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`. The program carries it and needs no file when it runs:
   ```ml
   import std/packed
@@ -852,7 +935,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Around routes:** `around` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as its text. `around_all` is also around the answers that the server gives on its own. `http.adding_headers(headers, body)` adds headers to the answer of `body`, also to one in parts, whose headers are sent before `body` returns; those that the answer has already stay, except that `vary` and `set-cookie` are added to them.
   - `std/http/around` has what is often put around routes, each to be written with `with`: `cors` for pages of other sites, `within` for a time limit (503), `safe_headers` (`x-content-type-options`, `x-frame-options`, `referrer-policy`), and `same_site`, which refuses with 403 a change that a page of another site asks for. `bearer` reads the token of the header `authorization` or refuses with 401. `log.request`, `metrics.request`, and `trace.request` are used in the same way.
   - **Smaller answers:** `around.packed(request)` packs an answer with the form that the header `accept-encoding` of the request prefers, of `br`, `zstd`, and `gzip` in this order when it likes them the same. It packs text (`text/*`, JSON, XML, scripts, and WebAssembly) from 1 KiB to 4 MiB that is not packed yet and does not have `cache-control: no-transform`, and an answer in parts only if its `content-length` is known, as for `route.files`; what comes over time is not held up. The answer has `vary: accept-encoding`, no ranges, and an `etag` that starts with `W/`. How long a packed answer is can tell a page of another site what secret is in it. So an answer to a request with a cookie, or with an `authorization` other than `Bearer`, is packed only if `sec-fetch-site` is `same-origin` or `none`. It keeps the whole answer in memory to pack it (`[PRG-73]`).
-  - `route.files(path, folder)` answers with the files of a folder, as `files.page` does (`[PRG-13]`). `route.list` gives the method and the path of each route as text.
+  - `route.files(path, folder)` answers with the files of a folder, as `static.page` does. `route.list` gives the method and the path of each route as text.
+  - **The files of a folder:** `page(folder, request)` of `std/http/static` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.link_info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
 - **[PRG-101]** **HTML that a service writes:** `std/html` has the type `Html` and the tag `html"..."` that makes it (`[EXP-29]`). What stands in a `${}` never changes what is around it, as with `sql"..."` (`[PRG-28]`):
   ```ml
   fn hello(who: String, notes: Array[String]) -> Response {
@@ -1588,7 +1672,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
 
 ## 9. Text in Other Forms
-- **[PRG-50]** **CSV:** `std/csv` reads and writes comma-separated values in the form of RFC 4180, on every target. A quoted field keeps its separator, its doubled quotes, and its line ends, both `\n` and `\r\n`; a byte order mark at the start is left out; and `Options.separator` selects another separator. `parse` reads text, `parser`, `feed`, and `finish` read text in parts. `read` and `read_records` of `std/csv_files` read a file in parts with `Files.read`. With `Options.header` true the first row gives the names of the columns, and `row.field(name)` finds a value by name; without it the names are empty and rows have only values. A record that is not `opaque` derives `FromCsv`, whose `column` reads each field by its name through `FromField`, which `String`, `Char`, all numbers with `Decimal`, `Bool`, `Time`, `Duration`, `Date`, `TimeOfDay`, `DateTime`, `Zone`, `Uuid`, and `Option` implement, and which a sum type whose variants all hold nothing derives, to be read from the name of a variant. A failure names the line and the column: the name for a value, and the position in the line for a syntax error. `write` writes rows with quotes where they are needed, and with `Options.guard_formulas` true it puts `'` before a field that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return, so that a spreadsheet does not run it as a formula.
+- **[PRG-50]** **CSV:** `std/csv` reads and writes comma-separated values in the form of RFC 4180, on every target. A quoted field keeps its separator, its doubled quotes, and its line ends, both `\n` and `\r\n`; a byte order mark at the start is left out; and `Options.separator` selects another separator. `parse` reads text, `parser`, `feed`, and `finish` read text in parts. `read` and `read_records` of `std/csv/table` read a file in parts. With `Options.header` true the first row gives the names of the columns, and `row.field(name)` finds a value by name; without it the names are empty and rows have only values. A record that is not `opaque` derives `FromCsv`, whose `column` reads each field by its name through `FromField`, which `String`, `Char`, all numbers with `Decimal`, `Bool`, `Time`, `Duration`, `Date`, `TimeOfDay`, `DateTime`, `Zone`, `Uuid`, and `Option` implement, and which a sum type whose variants all hold nothing derives, to be read from the name of a variant. A failure names the line and the column: the name for a value, and the position in the line for a syntax error. `write` writes rows with quotes where they are needed, and with `Options.guard_formulas` true it puts `'` before a field that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return, so that a spreadsheet does not run it as a formula.
 - **[PRG-51]** **Regular expressions:** `std/regex` searches and changes text with patterns in the syntax of the Rust crate `regex`. On the native target every pattern of the crate works, in time that grows at most in proportion to the pattern and the text, and `std/regex` adds no expression that can take longer. On JavaScript only patterns that mean the same there work: a pattern that starts with `^` and ends with `$`, with characters, classes such as `[0-9]`, `.`, groups, and one of `*`, `+`, and `?` at most, without `\`, `|`, or `{}`; another pattern fails when it is made and says that only the native target has it. `regex"..."` is a tag (`[EXP-29]`) that makes a pattern from its text; when the pattern is written there with no values, the compiler checks it and reports an error where it is written. Another pattern, including one with values, is checked when it is made, and `compile` checks one from a value. `find`, `find_all`, and `captures` give character positions counted as `String.take` and `String.skip` count, and `captures` gives the named groups as well. `replace` calls a function with each match and uses the text that it gives back, `split` gives the pieces around the matches, and `is_match` says whether there is one.
 - **[PRG-68]** **Object storage:** `std/objects` has the application effect `Objects`, which code that keeps files under a key performs, and three modules below it have a handler named `keep` for it: `std/objects/server` for a server that speaks the protocol of S3, `std/objects/folder` for development, and `std/objects/memory` for tests:
   ```ml

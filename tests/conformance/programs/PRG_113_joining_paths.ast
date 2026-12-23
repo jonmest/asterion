@@ -1,0 +1,66 @@
+// Paths are text, so nothing here needs a disk.
+
+import std/paths
+
+test "a path is put into a folder" {
+  assert(paths.join("a", "b/c") == "a/b/c")
+  assert(paths.join("a/", "b") == "a/b")
+  assert(paths.join("/", "b") == "/b")
+  assert(paths.join("", "b") == "b")
+  assert(paths.join("a", "") == "a")
+}
+
+test "no second path leads out of the first one because it starts at the root" {
+  assert(paths.join("/srv/files", "/etc/passwd") == "/srv/files/etc/passwd")
+  assert(paths.join("/srv/files", "//etc") == "/srv/files/etc")
+  assert(paths.join("", "/etc") == "etc" && paths.join("a", "/") == "a")
+  // This stays as it is, and `inside` refuses it.
+  assert(paths.join("/srv", "../etc") == "/srv/../etc" && paths.inside("/srv", "../etc") == None)
+}
+
+test "the folder and the name of a path" {
+  let parts = ["a/b", "a/b/", "/a", "/", "a", "", "a//b", "//a", "../a"].map(fn(text) {
+    (paths.parent(text), paths.name(text))
+  })
+
+  assert(parts == [
+    (Some("a"), "b"),
+    (Some("a"), "b"),
+    (Some("/"), "a"),
+    (None, ""),
+    (None, "a"),
+    (None, ""),
+    (Some("a"), "b"),
+    (Some("/"), "a"),
+    (Some(".."), "a"),
+  ])
+}
+
+test "the extension is what comes after the last dot of the name" {
+  assert(paths.extension("a/b.txt") == Some("txt"))
+  assert(paths.extension("a.tar.gz") == Some("gz"))
+  assert(paths.extension("a.b/c") == None)
+  assert(paths.extension(".profile") == None)
+  assert(paths.extension(".profile.old") == Some("old"))
+  assert(paths.extension("a.") == None)
+  assert(paths.extension("..") == None)
+}
+
+test "a path is written in the shortest way" {
+  assert(paths.normalize("a/./b//c/") == "a/b/c")
+  assert(paths.normalize("a/../b") == "b")
+  assert(paths.normalize("a/..") == ".")
+  assert(paths.normalize("") == ".")
+  assert(paths.normalize("../a/../../b") == "../../b")
+  assert(paths.normalize("/../a/..") == "/")
+}
+
+test "the way from a folder to a path" {
+  assert(paths.relative("a/c", "a/b") == Some("../c"))
+  assert(paths.relative("/a/b/c", "/a") == Some("b/c"))
+  assert(paths.relative("a", "a/.") == Some("."))
+  assert(paths.relative("a", ".") == Some("a"))
+  assert(paths.relative("../a", "..") == Some("a"))
+  assert(paths.relative("a", "../b") == None)
+  assert(paths.relative("/a", "b") == None)
+}

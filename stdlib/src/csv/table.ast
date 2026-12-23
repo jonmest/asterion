@@ -1,0 +1,41 @@
+/// Comma-separated values from a file, which is read in parts.
+
+import std/csv with CsvError, FromCsv, Options, Row
+import std/files with FileError, Files
+
+fn not_text(place: (usize, usize)) -> CsvError {
+  let (line, column) = place
+  CsvError { line, column: "${column}", problem: "the text is not UTF-8" }
+}
+
+/// Reads a file in parts and gives its rows.
+pub fn read(
+  path: String,
+  options: Options,
+) -> Array[Row] does Files, Fail[FileError], Fail[CsvError] {
+  let mut current = csv.parser(options)
+  let mut rows: Array[Row] = []
+  let mut rest: Array[u8] = []
+
+  for part in Files.parts(path) {
+    // Bytes that end in the middle of a character wait for the next part.
+    let error = not_text(csv.place(current))
+    let (text, left) = String.from_part(rest.concat(part)).or_fail(error)
+    let (next, found) = csv.feed(current, text)
+    current = next
+    rows = rows.concat(found)
+    rest = left
+  }
+
+  if !rest.is_empty() { Fail.raise(not_text(csv.place(current))) }
+  rows.concat(csv.finish(current))
+}
+
+/// Reads records of `T` from a file read in parts.
+pub fn read_records[T: FromCsv](
+  path: String,
+  options: Options,
+) -> Array[T] does Files, Fail[FileError], Fail[CsvError] {
+  let rows = read(path, options)
+  rows.map(fn(row) T.from_csv(row))
+}

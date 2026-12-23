@@ -63,7 +63,7 @@ Every technical word we use, sorted by where you meet it.
 | **Task** | Code that runs while other code goes on |
 | **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
-| **Lock** | A value that lets only one task at a time run a piece of code |
+| **Lock** | A value that lets only one task at a time run a piece of code. A lock on a *file* does this for several programs |
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
@@ -121,7 +121,10 @@ Every technical word we use, sorted by where you meet it.
 | **Environment variable** | A name with a text that a program gets from whoever starts it, such as `SHOP_ADDRESS` |
 | **systemd** | The part of most Linux systems that starts services with the machine, and again after they ended |
 | **Proxy** | A server that takes requests and passes them on to another one, often because it speaks TLS for it |
-| **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
+| **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. A *hard link* is a second path of the same file. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
+| **Pattern** (of a path) | Text with signs that stand for others, such as `src/**/*.md`: `*` for any characters of a name, `**` for any folders |
+| **Named pipe**, **socket**, **device** | Things in a folder that are no files: two programs talk through a *named pipe*, a program answers others at a *socket*, and a *device* is a part of the machine, such as a disk |
+| **Watch** (a folder) | To wait for changes in it, as `Files.watch` does |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |

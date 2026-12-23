@@ -95,32 +95,32 @@ fn main() -> ExitCode does Env, Console, StandardError {
 }
 
 /// Works in the folder that it is started in.
-const FOLDERS: &str = "import std/files with FileError, FileSystem, Files
-import std/path
+const FOLDERS: &str = "import std/files with FileError, Files
+import std/paths
 
-fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
-  let all = files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\")
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  let all = Files.walk(\"tree\").to_array().map(fn(entry) \"${entry.path} ${entry.kind.debug()}\")
   print_line(all.join(\"\\n\"))
-  print_line((try FileSystem.entries(\"tree/a.txt\")).debug())
-  print_line((try files.walk(\"missing\")).debug())
+  print_line((try Files.entries(\"tree/a.txt\")).debug())
+  print_line((try Files.walk(\"missing\")).map(fn(_) ()).debug())
 
   files.append_text(\"log\", \"one\\n\")
   files.append_text(\"log\", \"two\\n\")
   files.copy(\"log\", \"copy\")
   files.copy(\"copy\", \"copy\")
   print(files.read_text(\"copy\"))
-  FileSystem.set_permissions(\"copy\", 0o640)
-  assert(FileSystem.permissions(\"copy\") == 0o640)
-  print_line((try FileSystem.set_permissions(\"copy\", 0o1777)).debug())
+  Files.set_permissions(\"copy\", 0o640)
+  assert(Files.info(\"copy\").permissions == 0o640)
+  print_line((try Files.set_permissions(\"copy\", 0o1777)).debug())
 
-  let gone = files.with_temporary_folder(fn(folder) {
-    assert(FileSystem.permissions(folder) == 0o700)
-    Files.create_folder(path.join(folder, \"a/b\"))
-    files.save_text(path.join(folder, \"a/b/c.txt\"), \"c\")
+  let gone = files.temporary_folder(fn(folder) {
+    assert(Files.info(folder).permissions == 0o700)
+    Files.create_folder(paths.join(folder, \"a/b\"))
+    files.save_text(paths.join(folder, \"a/b/c.txt\"), \"c\")
     folder
   })
   print_line((try Files.info(gone)).is_err().debug())
-  let failed: Result[Never, String] = try files.with_temporary_file(fn(file) {
+  let failed: Result[Never, String] = try files.temporary_file(fn(file) {
     assert(files.read_text(file).is_empty())
     Fail.raise(file)
   })
@@ -128,8 +128,8 @@ fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
     Err(file) => print_line((try Files.info(file)).is_err().debug())
   }
 
-  FileSystem.remove_all(\"tree\")
-  FileSystem.remove_all(\"tree\")
+  Files.remove_all(\"tree\")
+  Files.remove_all(\"tree\")
   print_line(Files.list(\".\").debug())
   print_line(files.read_text(\"outside/kept.txt\"))
 }
@@ -162,11 +162,11 @@ tree/sub Folder
 tree/sub/around Link
 tree/sub/b.txt PlainFile
 tree/there Link
-Err(FileError { path: \"tree/a.txt\", problem: Other(\"it is not a folder\") })
-Err(FileError { path: \"missing\", problem: NotFound })
+Err(FileError { path: \"tree/a.txt\", tried: \"list\", problem: NotFolder })
+Err(FileError { path: \"missing\", tried: \"list\", problem: NotFound })
 one
 two
-Err(FileError { path: \"copy\", problem: Other(\"0o1777 is more than the permissions 0o777\") })
+Err(FileError { path: \"copy\", tried: \"change the permissions of\", problem: Other(\"0o1777 is more than 0o777\") })
 true
 true
 [\"copy\", \"log\", \"outside\"]

@@ -1,0 +1,35 @@
+// What is known about files, and links between them.
+
+import std/clock with Time
+import std/files with Files
+
+test "a link and what it leads to" {
+  with files.in_memory([("releases/7/run", "7"), ("releases/8/run", "8")])
+  Files.create_link("current", to: "releases/7")
+  assert(Files.read_text("current/run") == "7" && Files.read_link("current") == "releases/7")
+  assert(Files.info("current").kind == Folder && Files.link_info("current").kind == Link)
+  assert(Files.real_path("current/run") == "/work/releases/7/run")
+
+  // Another link takes the place of the first one in one step.
+  Files.create_link("next", to: "releases/8")
+  Files.move("next", "current")
+  assert(Files.read_text("current/run") == "8")
+}
+
+test "two paths of one file" {
+  with files.in_memory([("a", "1"), ("c", "1")])
+  Files.create_hard_link("b", to: "a")
+  assert(Files.is_same("a", "b") && !Files.is_same("a", "c"))
+  assert(Files.info("a").links == 2 && Files.info("a").id == Files.info("b").id)
+  Files.remove("a")
+  assert(Files.read_text("b") == "1" && Files.info("b").links == 1)
+}
+
+test "dates change one at a time" {
+  with files.in_memory([("a", "1")])
+  let (old, new) = (Files.info("a"), Time.from_unix_millis(1700000000123))
+  Files.set_dates("a", changed: Some(new))
+  assert(Files.info("a").changed == new && Files.info("a").read == old.read)
+  Files.set_dates("a", read: Some(new))
+  assert(Files.info("a").changed == new && Files.info("a").read == new)
+}

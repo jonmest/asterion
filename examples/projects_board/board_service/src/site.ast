@@ -3,8 +3,9 @@
 
 import std/files with Files
 import std/http with HttpError, HttpParts, Request, Response
+import std/http/static as folders
 
 /// The file of the page in `folder` that `request` asks for.
 pub fn answer(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
-  Files.page(folder, request)
+  folders.page(folder, request)
 }

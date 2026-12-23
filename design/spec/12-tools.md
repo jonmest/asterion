@@ -38,8 +38,8 @@ Commands for everyday work. Those that make, build, and publish packages are in 
 - **[CMD-04]** **Trying a few lines:** `asterion run -` runs what the standard input has: a file, or lines that no `main` is around. Lines are imports and other declarations, and then statements, which are the body of a `main` that leaves out its effects (`[PRG-78]`).
   ```text
   $ asterion run - <<'END'
-  import std/files
-  print_line(files.read_text("name.txt").trim())
+  import std/files with Files
+  print_line(Files.read_text("name.txt").trim())
   END
   ```
   - Everything else is as in a file. Nothing is imported that the lines do not import, and the value of the last line is not printed, so lines that work here work in a program as well.

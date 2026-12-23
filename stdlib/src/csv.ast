@@ -1,5 +1,5 @@
 /// Comma-separated values: rows from text, records from rows, and writing with quotes where they are
-/// needed. `std/csv_files` reads them from a file.
+/// needed. `std/csv/table` reads them from a file.
 
 import std/clock with Duration, Time
 import std/date with Date, DateTime, TimeOfDay

@@ -16,28 +16,28 @@ const WRITTEN: [&str; 32] = [
     "[116, 119, 111] []\n",
     "Some(\"\") [10] 5\n",
     "[7, 255, 10, 65] fine\n",
-    "`data/bytes` is not text in UTF-8\n",
-    "Some(\"A\") `data/bytes` is not text in UTF-8\n",
-    "`data/none.txt` does not exist\n",
-    "`none/a.txt` does not exist\n",
-    "`data` is a folder\n",
-    "`data` is a folder\n",
-    "`src/main.ast` exists already\n",
-    "`src/main.ast/x` does not exist\n",
-    "`data/none.txt` does not exist\n",
-    "`src/main.ast`: it is not a folder\n",
-    "`none` does not exist\n",
-    "`src/main.ast` exists already\n",
-    "`none` does not exist\n",
-    "`none` does not exist\n",
-    "`src/main.ast` was not opened for this\n",
-    "`data/w` was not opened for this\n",
-    "`data/w` was not opened for this\n",
+    "cannot read a line of `data/bytes`: it is not text in UTF-8\n",
+    "Some(\"A\") cannot read `data/bytes`: it is not text in UTF-8\n",
+    "cannot open `data/none.txt`: it does not exist\n",
+    "cannot open `none/a.txt`: the folder for it does not exist\n",
+    "cannot open `data`: it is a folder\n",
+    "cannot open `data`: it is a folder\n",
+    "cannot open `src/main.ast`: it exists already\n",
+    "cannot open `src/main.ast/x`: it does not exist\n",
+    "cannot look at `data/none.txt`: it does not exist\n",
+    "cannot list `src/main.ast`: it is not a folder\n",
+    "cannot list `none`: it does not exist\n",
+    "cannot create the folder `src/main.ast`: it exists already\n",
+    "cannot move `none`: it does not exist\n",
+    "cannot remove `none`: it does not exist\n",
+    "cannot write `src/main.ast`: it was not opened for this\n",
+    "cannot read `data/w`: it was not opened for this\n",
+    "cannot read `data/w`: it was not opened for this\n",
     "15 false true\n",
     "true\n",
     "[\"a.txt\", \"bytes\", \"deep\"] []\n",
     "[\"Deep\", \"a.txt\"] 4\n",
-    "`data/Deep`: another problem\n",
+    "cannot remove `data/Deep`: it is not empty\n",
     "[]\n",
 ];
 
@@ -51,7 +51,7 @@ fn a_program_uses_files_and_folders() {
     // Paths start at the folder that the program is started in.
     let output = command.arg("run").current_dir(&folder).output().unwrap();
     assert_eq!(String::from_utf8(output.stdout).unwrap(), WRITTEN.concat());
-    let errors = "panic: the file was closed\n  src/main.ast:96 in main\n";
+    let errors = "panic: the file was closed\n  src/main.ast:92 in main\n";
     assert_eq!(String::from_utf8(output.stderr).unwrap(), errors);
     assert_eq!(output.status.code(), Some(101));
     assert!(!folder.join("data/a.txt").exists());
