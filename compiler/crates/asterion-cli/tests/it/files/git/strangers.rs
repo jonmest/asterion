@@ -173,7 +173,7 @@ fn accepting_an_api_replaces_a_link_and_not_what_it_leads_to() {
     let folder = folder::empty("strangers_api");
     let home = folder.join("home");
     fs::create_dir_all(&home).unwrap();
-    let main = "import std/remote with Api\n\n\
+    let main = "import std/net/remote with Api\n\n\
                 pub effect Shop { fn count() -> i32 } deriving (Remote)\n\n\
                 pub fn api() -> Api { Api { path: \"/api/shop\", version: \"1\" } }\n";
     folder::write(&folder.join("src/lib.ast"), main);

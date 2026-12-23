@@ -133,7 +133,7 @@ These are ordinary effects. A handler function connects them to a system effect 
 | Effect | Purpose | Source | Status | Waits for |
 |---|---|---|---|---|
 | `Fail` | Failures | `EFF-17` | done | |
-| `Caller` | What the service knows about the caller of a call of an API: its headers, and refusing it | `PRG-22` | done | |
+| `Caller` | What the service knows about the caller of a call of an API: its request, asking it to sign in, and refusing it | `PRG-22` | done | |
 | `Log` | Messages about what a program does | `examples/shop_backend` | deferred | A decision on levels and fields |
 
 ## 6. Open Questions

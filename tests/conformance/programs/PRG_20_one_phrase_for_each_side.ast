@@ -1,12 +1,13 @@
 // The short forms that `deriving (Remote)` writes next to `fn api() -> Api`: `Stock.at(address)`
-// for a caller, and `Stock.receive(request, code)` for a service, each the long form with `api()`
-// and the handler of the effect filled in. Both programs run in this process, with `Http`
-// answered by the service.
+// for a caller, `Stock.route(code)` for a server, and `Stock.answered(code)` for a test of both, each
+// the long form with `api()` and the handler of the effect filled in.
 
 import std/async with Async
 import std/clock with Duration
 import std/http with Request, Response
-import std/remote with Api, CallProblem, Caller
+import std/http/route
+import std/net/remote with Api, CallProblem, Caller
+import std/net/remote/calling
 
 type StockProblem = | TooFew { left: i32 } deriving (Eq, Debug, Codec)
 
@@ -29,9 +30,12 @@ fn shelf[T, E](count: i32, body: fn() -> T does (Stock, E)) -> T does E {
   }
 }
 
-/// The service, with `receive` and the handler of the service as a value.
+/// The service, with the handler of the service around each call.
 fn service(request: Request) -> Response {
-  Stock.receive(request, fn(call) shelf(5, call)).unwrap_or(http.response(404, "not found"))
+  calling.answer(api(), request, fn(call) shelf(5) { Stock.serve(call) }).unwrap_or(http.response(
+    404,
+    "not found",
+  ))
 }
 
 /// Code of the caller, which knows only the effect.
@@ -39,29 +43,34 @@ fn work() -> (i32, Result[i32, StockProblem]) does Stock {
   (Stock.left("tea"), Stock.reserve("tea", 9))
 }
 
-test "at sends each operation to the service, whose receive answers it with its code" {
+test "at sends each operation to the service, which answers it with its code" {
   let result: Result[(i32, Result[i32, StockProblem]), CallProblem] = async.simulate {
-    http.answered(service) { Stock.at("http://stock") { work() } }
+    with Stock.answered(fn(call) shelf(5, call))
+    Stock.at("http://stock") { work() }
   }
   assert(result == Ok((5, Err(TooFew { left: 5 }))))
+}
+
+test "route is a route for each operation of the API" {
+  assert(route.list([Stock.route(fn(call) shelf(5, call))]) == ["any /api/stock/*operation"])
 }
 
 test "at is through with send_within, the api of the module, and the waiting time" {
   let long: Result[(i32, Result[i32, StockProblem]), CallProblem] = async.simulate {
     http.answered(service) {
       Stock.through(
-        fn(call) remote.send_within(api(), "http://stock", remote.waiting_time(), call)?,
+        fn(call) calling.send_within(api(), "http://stock", calling.waiting_time(), call)?,
         work,
       )
     }
   }
   assert(long == Ok((5, Err(TooFew { left: 5 }))))
-  assert(remote.waiting_time() == Duration.seconds(30))
+  assert(calling.waiting_time() == Duration.seconds(30))
 }
 
-test "receive gives None for a request that is not a call of the API" {
+test "the service gives None for a request that is not a call of the API" {
   let other = http.request(Get, "/index.html")
-  assert(Stock.receive(other, fn(call) shelf(5, call)).is_none())
+  assert(calling.answer(api(), other, fn(call) shelf(5) { Stock.serve(call) }).is_none())
   assert(service(other).status == 404)
 }
 
@@ -90,7 +99,7 @@ test "at waits at most 30 seconds for an answer" {
 /// The real code of a service that asks who calls (PRG-22).
 fn signed_in[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
   handle body() {
-    Stock.left(_) => match Caller.header("user") {
+    Stock.left(_) => match Caller.request().header("user") {
       Some(_) => resume(1)
       None => Caller.deny("sign in first")
     }
@@ -99,10 +108,14 @@ fn signed_in[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
 }
 
 test "receive takes a handler that asks who calls, for each request" {
-  let request = remote.request(api(), "", StockCall.Left { item: "tea" })
-  let denied = Stock.receive(request, signed_in).map(fn(response) response.status)
+  let request = calling.request(api(), "", StockCall.Left { item: "tea" })
+  let denied = calling.answer(api(), request, fn(call) signed_in { Stock.serve(call) }).map(
+    fn(response) response.status,
+  )
   assert(denied == Some(403))
   let signed = http.with_header(request, "user", "ada")
-  let answered = Stock.receive(signed, signed_in).map(fn(response) response.status)
+  let answered = calling.answer(api(), signed, fn(call) signed_in { Stock.serve(call) }).map(
+    fn(response) response.status,
+  )
   assert(answered == Some(200))
 }

@@ -2,9 +2,10 @@
 //! `SIGTERM`, or `SIGHUP`, or text for the standard output is lost. `main` is stopped as a task that
 //! is cancelled (`tasks::ask`), so its pending `defer` expressions run, and then the program ends by
 //! the same signal, or with exit code 1. Before that, its web servers finish the requests that run
-//! (PRG-18), its servers of gRPC the calls (PRG-75), and its members of groups of Kafka the messages that are in work (PRG-131). A second signal ends the program at once, and so does code that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
-//! (PRG-55): a person asks what every task does, which is written to the standard error, and the
-//! program goes on.
+//! (PRG-18), its servers of gRPC the calls (PRG-237), and its members of groups of Kafka the messages
+//! that are in work (PRG-131). A second signal ends the program at once, and so does code that goes on
+//! calculating. There is no time limit for the `defer` expressions. And `SIGQUIT` (PRG-55): a person
+//! asks what every task does, which is written to the standard error, and the program goes on.
 //!
 //! The signals are blocked on every thread, and one thread of its own waits for them.
 

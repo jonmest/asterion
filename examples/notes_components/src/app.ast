@@ -3,6 +3,7 @@
 /// draft, each row whether it is in edit or asks before a delete. The page loads the list and
 /// keeps it current with the changes that the service tells.
 
+import std/net/remote with Problem, Versioned
 import std/page
 import std/page/components with
   Action, Cell, Handler, Run, View, ask, button, field, focus, form, keyed, link, long_field,
@@ -11,7 +12,6 @@ import std/page/data with Data, Listen, Updates, listen, live
 import std/page/intent
 import std/page/named with Named, state_with
 import std/page/routes with Routes, route, route_with
-import std/remote with Problem, Versioned
 
 import draft with Edit, Form
 import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats

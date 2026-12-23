@@ -2,7 +2,8 @@
 // `deriving (Remote)`.
 
 import std/http with HttpError, Request, Response
-import std/remote with Api, Problem
+import std/net/remote with Api, Problem
+import std/net/remote/calling
 import std/testing
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
@@ -33,15 +34,15 @@ type Msg =
   deriving (Eq, Debug)
 
 fn route(request: Request) -> Response does Notes {
-  match remote.answer(api(), request, Notes.serve) {
+  match calling.answer(api(), request, Notes.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
 }
 
 test "the request is the call that the code makes, and the answer becomes the message" {
-  let (request, answered) = remote.exchange(api(), Notes.through, fn() Notes.count(), Counted)
-  assert(remote.call_of(api(), request) == Some(Count))
+  let (request, answered) = calling.exchange(api(), Notes.through, fn() Notes.count(), Counted)
+  assert(calling.call_of(api(), request) == Some(Count))
   assert(request.url == "/api/notes/count")
   assert(answered(Ok(http.response(200, "4"))) == Counted(Ok(4)))
 
@@ -59,8 +60,8 @@ test "the request is the call that the code makes, and the answer becomes the me
 }
 
 test "the failure of an operation is in the message, apart from the problems on the way" {
-  let (request, answered) = remote.exchange(api(), Notes.through, fn() Notes.add("")?, Added)
-  assert(remote.call_of(api(), request) == Some(Add { title: "" }))
+  let (request, answered) = calling.exchange(api(), Notes.through, fn() Notes.add("")?, Added)
+  assert(calling.call_of(api(), request) == Some(Add { title: "" }))
   let refused = in_memory { route(request) }
   assert(refused.status == 422)
   assert(
@@ -72,9 +73,9 @@ test "the failure of an operation is in the message, apart from the problems on 
 
 test "a body that makes a second call gets a problem, and one without a call panics" {
   let (_, answered) =
-    remote.exchange(api(), Notes.through, fn() Notes.count() + Notes.count(), Counted)
+    calling.exchange(api(), Notes.through, fn() Notes.count() + Notes.count(), Counted)
   let message = answered(Ok(http.response(200, "4")))
   assert(message == Counted(Err(OnTheWay(Unreadable("the body of `exchange` made a second call")))))
-  let panicked = testing.assert_panics { remote.exchange(api(), Notes.through, fn() 1, Counted) }
+  let panicked = testing.assert_panics { calling.exchange(api(), Notes.through, fn() 1, Counted) }
   assert(panicked == "the body of `exchange` makes no call")
 }

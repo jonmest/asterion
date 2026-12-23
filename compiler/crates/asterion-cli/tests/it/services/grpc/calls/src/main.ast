@@ -270,8 +270,37 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       }
     }
 
+    // At most two calls at once, so that a third one is refused.
     Some("serve") => {
-      grpc.serve(address, health.with_health([letters.post_service(carrying)]))?
+      grpc.serve(address, health.with_health([letters.post_service(carrying)]), most: 2)?
+    }
+
+    // Three calls at once that take a while each, on one connection.
+    Some("slow") => {
+      wait_until_there(Target.new(url))
+      with letters.post_at(Target.new(url))
+      let slow = { Letter.empty() with text: "slow", pause_millis: 1500 }
+      print_line("sending")
+      let ends = async.map([1, 2, 3], 3, fn(_) {
+        let answered = Post.echo(slow)
+        answered.map(fn(answer) answer.text).unwrap_or_else(fn(status) {
+          "${status}, again: ${status.can_retry()}"
+        })
+      })
+      print_line(ends.sort().join("\n"))
+    }
+
+    // Calls to a server that does not answer, and then answers again.
+    Some("away") => {
+      let target = Target.new(url, within: Duration.millis(400))
+      wait_until_there(target)
+      with letters.post_at(target)
+      for _ in 0..2 {
+        print_line("ready")
+        let _ = Console.read_line()
+        let ends = [1, 2].map(fn(_) Post.echo(letter("here")).map(fn(answer) answer.text))
+        print_line(ends.map(fn(end) end.unwrap_or_else(fn(status) "${status.code}")).join(" "))
+      }
     }
 
     Some(folder) => {

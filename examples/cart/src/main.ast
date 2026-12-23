@@ -1,10 +1,10 @@
+import std/net/remote with Problem
 import std/page
 import std/page/components with View, ask, button, keyed
 import std/page/named with state_with
 import std/page/routes with Routes, route
 import std/page/screen
 import std/page/visit with Visit
-import std/remote with Problem
 
 import shop with Product
 import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity

@@ -2,6 +2,7 @@
 /// starts from the same session with the answers that the server wrote into it.
 
 import std/http with HttpError, Request, Response
+import std/net/remote
 import std/page
 import std/page/answers
 import std/page/components with Call, View, keyed
@@ -9,7 +10,6 @@ import std/page/data with load_call
 import std/page/render
 import std/page/routes with Routes, route
 import std/page/session
-import std/remote
 
 fn read(result: Result[Response, HttpError]) -> Result[String, remote.Problem[Never]] {
   match result {

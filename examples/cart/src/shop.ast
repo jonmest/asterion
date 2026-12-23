@@ -5,7 +5,7 @@ import std/async with Async
 import std/clock with Duration
 import std/core/decimal with Decimal
 import std/http with Http, Request, Response
-import std/remote
+import std/net/remote/calling
 
 import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
 
@@ -79,7 +79,7 @@ pub fn open_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
 }
 
 fn answer(request: Request) -> Response does OrderApi {
-  remote.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.response(404, "not found"))
 }
 
 test "money is shown with two decimals" {

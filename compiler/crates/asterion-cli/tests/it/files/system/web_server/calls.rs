@@ -1,4 +1,4 @@
-//! Calls of `std/remote` over a real connection: a program that calls itself, and a raw client
+//! Calls of `std/net/remote` over a real connection: a program that calls itself, and a raw client
 //! that sends a call as `curl` would.
 
 use super::basics::{self, Client, Server};
@@ -17,14 +17,14 @@ type NotesCall =
   | Count
   deriving (Eq, Debug, Codec)
 
-impl remote.Call for NotesCall {}
+impl calling.Call for NotesCall {}
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
-    Count => remote.reply(Notes.count())
+    Add { title } => calling.reply_failing(fn() Notes.add(title)?)
+    Count => calling.reply(Notes.count())
   }
 }
 
@@ -42,7 +42,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 }
 
 fn answer(request: Request) -> Response does Notes {
-  match remote.answer(api(), request, serve) {
+  match calling.answer(api(), request, serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
@@ -56,8 +56,8 @@ fn through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.add(title) => resume(remote.outcome(send(Add { title })?)?)
-    Notes.count() => resume(remote.value(send(Count)?)?)
+    Notes.add(title) => resume(calling.outcome(send(Add { title })?)?)
+    Notes.count() => resume(calling.value(send(Count)?)?)
   }
 }
 ";
@@ -65,7 +65,8 @@ fn through[T, E](
 const CALLER: &str = r#"import std/async with Async
 import std/console with Console
 import std/http with Http, HttpError, HttpServer, Request, Response
-import std/remote with Answer, Api, CallProblem
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling with Answer
 
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
   let first = Notes.add("tea")
@@ -74,7 +75,7 @@ fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does No
 }
 
 fn calls(api: Api, address: String) -> String does Http {
-  let result = through(fn(call) remote.send(api, address, call)?, work)
+  let result = through(fn(call) calling.send(api, address, call)?, work)
   result.debug()
 }
 
@@ -103,7 +104,8 @@ const SERVICE: &str = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
-import std/remote with Answer, Api
+import std/net/remote with Api
+import std/net/remote/calling with Answer
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")?

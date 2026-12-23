@@ -26,7 +26,8 @@ import std/env with Env
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
-import std/remote with Versioned
+import std/net/remote with Versioned
+import std/net/remote/calling
 
 import clearing_api with Clearing
 import clearing_client
@@ -51,27 +52,29 @@ fn clearing_url() -> String does Env {
 
 /// Answers one call of `Clearing`, and 404 for any other path.
 pub fn clearing_answer(request: Request) -> Response does Clearing {
-  Clearing.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+  calling.answer(clearing_api.api(), request, Clearing.serve)
+    .unwrap_or(http.response(404, "not found"))
 }
 
 /// Answers one call of `Exchange`, and 404 for any other path.
 pub fn exchange_answer(request: Request) -> Response does Exchange, Http, HttpParts, Async {
-  Exchange.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+  calling.answer_in_parts(api(), request, Exchange.serve)
+    .unwrap_or(http.response(404, "not found"))
 }
 
 fn logged(request: Request, response: Response, which: String) -> Response does Console {
   let operation = match which {
-    "clearing" => match remote.operation_of(clearing_api.api(), request) {
+    "clearing" => match calling.operation_of(clearing_api.api(), request) {
       Some(operation) => " ${operation}"
       None => ""
     }
-    _ => match remote.operation_of(api(), request) {
+    _ => match calling.operation_of(api(), request) {
       Some(operation) => " ${operation}"
       None => ""
     }
   }
 
-  let id = match remote.request_id(request) {
+  let id = match calling.request_id(request) {
     Some(id) => " request ${id}"
     None => ""
   }

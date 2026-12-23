@@ -264,7 +264,7 @@ This is `guests_api/src/lib.ast`. `deriving (Remote(all))` writes the code that 
 ```ml
 /// What the page can ask of the service.
 
-import std/remote with Api
+import std/net/remote with Api
 
 pub effect Guests {
   /// The names in the guest book, the first one first.
@@ -361,7 +361,7 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 import std/env with Env
 import std/http
 import std/http/route
-import std/remote
+import std/net/remote
 
 import guests_api with Guests
 
@@ -412,20 +412,16 @@ A test uses the page as a person does, without a browser. It is `guests_page/src
 ```ml
 /// The page as a person uses it, with a service that is only a handler in this process.
 
-import std/http with Request, Response
+import std/async
 import std/page/visit
-import std/remote
 
 import guests_api with Guests
 import main
 
-fn answer(request: Request) -> Response does Guests {
-  remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))
-}
-
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  handle http.answered(answer, fn() {
+  with async.simulate
+  handle Guests.answered(fn(call) call(), fn() {
     let page = visit.open(main.app(), "/").type_into("Your name", "Bo").press("Enter")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))

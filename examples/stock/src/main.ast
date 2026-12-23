@@ -10,7 +10,7 @@ import std/console with Console
 import std/env with Env
 import std/http with Request, Response
 import std/http/route
-import std/remote
+import std/net/remote/calling
 
 import shelf
 import stock_api with Stock
@@ -26,20 +26,21 @@ fn main() {
   }?
 }
 
-/// Answers a call of `Stock`. The shelf around the server does each operation, so `receive` only
+/// Answers a call of `Stock`. The shelf around the server does each operation, so this only
 /// performs it.
 pub fn answer(request: Request) -> Response does Stock {
-  Stock.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+  calling.answer(stock_api.api(), request, Stock.serve)
+    .unwrap_or(http.response(404, "not found"))
 }
 
 /// Writes a line for `request` into the log, with the operation and the `request-id`, if it has
 /// one, and gives `response`.
 fn logged(request: Request, response: Response) -> Response does Console {
-  let operation = match remote.operation_of(stock_api.api(), request) {
+  let operation = match calling.operation_of(stock_api.api(), request) {
     Some(operation) => " ${operation}"
     None => ""
   }
-  let id = match remote.request_id(request) {
+  let id = match calling.request_id(request) {
     Some(id) => " request ${id}"
     None => ""
   }

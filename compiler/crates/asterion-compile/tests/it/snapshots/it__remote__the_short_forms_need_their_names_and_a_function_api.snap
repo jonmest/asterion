@@ -3,10 +3,11 @@ source: crates/asterion-compile/tests/it/remote.rs
 expression: report(SHORT_FORMS)
 ---
 
-import std/remote with Api
+import std/net/remote with Api
 effect Stock {
   fn at(item: String) -> i32
-  fn receive(item: String) -> i32
+  fn route(item: String) -> i32
+  fn answered(item: String) -> i32
   fn exchange(item: String) -> i32
   fn listen(item: String) -> i32
   fn count() -> i32
@@ -14,22 +15,24 @@ effect Stock {
 fn api() -> Api { Api { path: "/api/stock", version: "1" } }
 => 4:6 error[PRG-20] `Stock.at` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
    at `at`
-=> 5:6 error[PRG-20] `Stock.receive` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
-   at `receive`
-=> 6:6 error[PRG-20] `Stock.exchange` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
+=> 5:6 error[PRG-20] `Stock.route` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
+   at `route`
+=> 6:6 error[PRG-20] `Stock.answered` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
+   at `answered`
+=> 7:6 error[PRG-20] `Stock.exchange` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
    at `exchange`
-=> 7:6 error[PRG-20] `Stock.listen` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
+=> 8:6 error[PRG-20] `Stock.listen` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
    at `listen`
 
 effect Stock { fn count() -> i32 } deriving (Remote)
 fn main() -> Unit {
   let _ = Stock.at
-  let _ = Stock.receive
+  let _ = Stock.route
 }
 => 3:17 error[PRG-20] `deriving (Remote)` writes `Stock.at` only next to a function `api() -> Api`, which says where the service answers; declare it in the module of `Stock`
    at `at`
-=> 4:17 error[PRG-20] `deriving (Remote)` writes `Stock.receive` only next to a function `api() -> Api`, which says where the service answers; declare it in the module of `Stock`
-   at `receive`
+=> 4:17 error[PRG-20] `deriving (Remote)` writes `Stock.route` only next to a function `api() -> Api`, which says where the service answers; declare it in the module of `Stock`
+   at `route`
 
 effect Stock { fn count() -> i32 } deriving (Remote)
 /// Not the `api` of an API: it gives no `Api`.

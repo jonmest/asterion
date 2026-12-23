@@ -6,24 +6,23 @@ import std/aws with AwsError
 import std/clock with Duration
 import std/database with DatabaseError
 import std/dynamo with DynamoError
+import std/encoding/proto
+import std/encoding/proto/well_known with Any
 import std/env with EnvError
 import std/files with FileError, FileProblem
-import std/grpc/details with RetryInfo
-import std/grpc/status with Code
 import std/http with Header, HttpError, HttpProblem, Response
 import std/http/events with EventError
 import std/http/socket with SocketError
 import std/json with DecodeError
 import std/kafka with KafkaError
 import std/net with NetError, NetProblem
+import std/net/grpc with Code, Status
+import std/net/remote with CallProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/process with ProcessError, ProcessProblem
-import std/proto with Message
-import std/proto/known
 import std/redis with RedisError
 import std/redis/locks with LockError
-import std/remote with CallProblem
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.
@@ -114,7 +113,7 @@ test "gRPC, and how long its server wants to be left alone" {
     AlreadyExists,
   ]
 
-  let failures = codes.map(fn(code) code.status("no"))
+  let failures = codes.map(fn(code) Status.new(code, "no"))
   assert(says(failures) == [
     "later",
     "later",
@@ -131,11 +130,17 @@ test "gRPC, and how long its server wants to be left alone" {
   let unsent = failures.map(fn(status) { status with repeatable: true })
   assert(says(unsent).take(4) == ["again", "again", "again", "later"])
 
-  let busy = Code.Unavailable.status("no")
+  let busy = Status.new(Unavailable, "no")
   assert(busy.retry_after() == None)
 
-  let delay = Some(known.duration(Duration.millis(1500)))
-  let asking = busy.with_detail({ RetryInfo.empty() with retry_delay: delay })
+  // The message `google.rpc.RetryInfo`, whose only field is the time.
+  let delay = proto.encode(well_known.from_duration(Duration.millis(1500)))
+  let info = { Any.empty() with
+    type_url: "type.googleapis.com/google.rpc.RetryInfo",
+    value: [10, delay.len().to_u8()].concat(delay),
+  }
+
+  let asking = { busy with details: [info] }
   assert(asking.retry_after() == Some(Duration.millis(1500)))
   assert(says([asking]) == ["again"])
 }

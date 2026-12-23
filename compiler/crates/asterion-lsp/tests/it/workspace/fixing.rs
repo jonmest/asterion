@@ -431,9 +431,12 @@ fn an_import_has_a_short_name_in_the_menu() {
     let world = World::file("pub fn f(a: ^Decimal) -> Unit { let _ = a }\n");
     assert_eq!(titles(&world), ["Import `Decimal` from `std/core/decimal`"]);
     assert_eq!(offered(&world)[0]["isPreferred"], true);
-    let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
+    let module = World::file("pub fn f() -> Unit { let _ = ^calling.answer(1) }\n");
     assert_eq!(
         titles(&module),
-        ["Import `std/json`", "Import `std/encoding/proto/json`"]
+        [
+            "Import `std/net/grpc/calling`",
+            "Import `std/net/remote/calling`"
+        ]
     );
 }

@@ -1,5 +1,6 @@
 import std/http with HttpError, Request, Response
-import std/remote with Api, Problem
+import std/net/remote with Api, Problem
+import std/net/remote/calling
 
 /// What the page can ask of the service, in the package that both use.
 pub effect Notes {
@@ -19,18 +20,18 @@ fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T doe
 
 /// The service answers each call with it.
 fn route(request: Request) -> Response does Notes {
-  remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
 }
 
 /// The page: the request for a call, and what reads its answer.
 type Call[T, X] = (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
 
 fn load(query: String) -> Call[Array[String], Never] {
-  remote.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
+  calling.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
 }
 
 fn save(title: String) -> Call[Unit, String] {
-  remote.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
+  calling.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
 }
 
 test "the page's calls are answered by the service's code in this process" {

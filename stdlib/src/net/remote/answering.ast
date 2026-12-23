@@ -1,6 +1,5 @@
 /// The side that answers: the call in a request, and the response to it.
 
-import std/core/stream with Stream
 import std/http with HasHeaders, Request, Response
 import std/json with Decode, DecodeError, Json
 import std/net/remote/answer as answers with Answer
@@ -173,18 +172,24 @@ pub(pkg) type Reply =
   | Whole(Response)
   | Events(Feed[Json])
 
-/// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve`
-/// with `Caller` handled for this request.
+/// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve` with
+/// `Caller` handled for this request. A call of an operation that gives a feed gets 501 if nobody sends
+/// its values, before `serve` runs.
 pub(pkg) fn respond[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
   origins: Array[String],
   most_bytes: usize,
+  sends_feeds: Bool,
 ) -> Option[Reply] does E {
   let Some(operation) = operation_of(api, request) else { return None }
   Some(match call_or_refusal(api, origins, request, operation, most_bytes) {
     Err(refused) => Whole(finished(api, request, refused))
+    Ok(call) if call.gives_stream() && !sends_feeds => {
+      let refused = problem(501, "the values of a feed are sent by `remote.route`")
+      Whole(finished(api, request, refused))
+    }
     Ok(call) => served(api, request, call, serve)
   })
 }
@@ -270,21 +275,9 @@ pub(pkg) fn answer[C: Decode + Call, E](
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Option[Response] does E {
-  let serve = fn(call: C) -> Answer does (Caller, E) {
-    if call.gives_stream() {
-      Answer.Values(Feed.new(Stream.from_items([])))
-    } else {
-      serve(call)
-    }
-  }
-
-  match respond(api, request, serve, origins, most_bytes) {
+  match respond(api, request, serve, origins, most_bytes, sends_feeds: false) {
     Some(Whole(response)) => Some(response)
-    Some(Events(_)) => Some(finished(
-      api,
-      request,
-      problem(501, "the values of a feed are sent by `remote.route`"),
-    ))
-    None => None
+    // `respond` does not run such a call.
+    Some(Events(_)) | None => None
   }
 }

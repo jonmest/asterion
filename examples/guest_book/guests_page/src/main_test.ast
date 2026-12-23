@@ -1,19 +1,15 @@
 /// The page as a person uses it, with a service that is only a handler in this process.
 
-import std/http with Request, Response
+import std/async
 import std/page/visit
-import std/remote
 
 import guests_api with Guests
 import main
 
-fn answer(request: Request) -> Response does Guests {
-  remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))
-}
-
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  handle http.answered(answer, fn() {
+  with async.simulate
+  handle Guests.answered(fn(call) call(), fn() {
     let page = visit.open(main.app(), "/").type_into("Your name", "Bo").press("Enter")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))

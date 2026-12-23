@@ -1,12 +1,12 @@
 /// The page: a form to sign in, and the projects, which stay current while others change them.
 
+import std/net/remote with CallProblem, Problem, Versioned
 import std/page/components with
   Cell, Run, View, ask, button, field, form, keyed, link, secret_field, state, submit
 import std/page/data with Listen, Updates, listen, live, load
 import std/page/intent
 import std/page/named with state_with
 import std/page/routes with Routes, route
-import std/remote with CallProblem, Problem, Versioned
 
 import board_api with AccountProblem, Board, Change, Project, Stage
 import entry
@@ -125,7 +125,7 @@ fn projects_part(on_signed_out: Run) -> Unit does View {
   match projects.now() {
     Loading => intent.state("Loading the projects...")
 
-    Failed(Denied(_)) => {
+    Failed(SignedOut) => {
       intent.problem("You are signed out.")
       button("Sign in again") { on_signed_out() }
     }

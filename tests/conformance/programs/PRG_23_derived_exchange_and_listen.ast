@@ -3,7 +3,8 @@
 // module and `Notes.through`, so that a page names only the operation and the message.
 
 import std/http with Header, HttpError, Response
-import std/remote with Api, Feed, Heard, Problem
+import std/net/remote with Api, Feed, Problem
+import std/net/remote/calling with Heard
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -23,9 +24,9 @@ type Msg =
 
 test "exchange gives the request and the answer of remote.exchange with the api of the module" {
   let (request, answered) = Notes.exchange(fn() Notes.add("tea")?, Added)
-  let (long, _) = remote.exchange(api(), Notes.through, fn() Notes.add("tea")?, Added)
+  let (long, _) = calling.exchange(api(), Notes.through, fn() Notes.add("tea")?, Added)
   assert(request == long)
-  assert(remote.call_of(api(), request) == Some(Add { title: "tea" }))
+  assert(calling.call_of(api(), request) == Some(Add { title: "tea" }))
   assert(answered(Ok(http.response(200, "3"))) == Added(Ok(3)))
 
   let refused = http.response(422, "{\"reason\":\"taken\"}")
@@ -42,7 +43,7 @@ test "exchange gives the request and the answer of remote.exchange with the api 
 
 test "listen gives the request and the messages of remote.listen with the api of the module" {
   let (request, heard) = Notes.listen(fn() Notes.changes("tea"), Heard)
-  let (long, _) = remote.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
+  let (long, _) = calling.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
   assert(request == long)
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
   assert(heard(Answered(Response { status: 200, headers, body: [] })) == Heard(Opened))

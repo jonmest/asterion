@@ -1,11 +1,11 @@
 //! A button does its work once at a time, also when its label changes while it is at it.
 
 import std/http with HttpError, Response
+import std/net/remote
 import std/page/components with Call, View, button, state
 import std/page/intent
 import std/page/routes with Routes, route
 import std/page/visit
-import std/remote
 import std/testing
 
 fn app(view: kept fn() -> Unit does View) -> Routes {

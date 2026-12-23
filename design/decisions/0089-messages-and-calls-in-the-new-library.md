@@ -25,6 +25,15 @@
 - **After a call without any answer in its time, the next ones go on a new connection.** A machine that is switched off does not say so, and TCP notices it after about a quarter of an hour. All calls to it would have run out of time until then.
 - **A server refuses a call that is too many with `REFUSED_STREAM`** and not with a status. HTTP/2 says that nothing of such a call was done, so every client can make it again.
 
+### APIs that are effects
+- **`std/net/remote` has 9 names, and `std/net/remote/calling` the others.** It had 48 in one module. Most programs need `Api`, `Feed`, `CallProblem`, `Caller`, and what `deriving (Remote)` writes. The rest is for the written code, for pages that keep their requests as values, and for tests.
+- **`Notes.route(serving)` in place of `Notes.receive(request, serving)`.** A server is a list of routes, and `receive` had other effects as soon as an operation gave a feed. `calling.answer` is there for code that has one request.
+- **`Notes.answered(serving)` is new,** so that the test of a page needs one line for its service.
+- **`Caller.request()` in place of `Caller.header(name)`,** which gives everything that `Request` has, such as `cookie`, once.
+- **`Caller.sign_in()` and `SignedOut` with the status 401.** A page wants to show a form for signing in, and could not tell that from a call that this person may not make: both were `Denied` with a text.
+- **An answer has at most 16 MiB.** A request had a limit and an answer had none. `most_bytes` and `origins` are parameters, in place of six functions.
+- **Every caller has the version of the service on its answers, and says its own.** This stays as it was: one that is older gets 409 and `OtherVersion`, and a `curl` without a version is served.
+
 ### What left the library
 `ErrorInfo`, `BadRequest`, and the others of `google/rpc/error_details.proto`, and reflection, are the package `grpc_extras` in `packages/`. They are almost only made code, a package can do them as well, and few services need them. It is built as a stranger would build it, so it says what is missing:
 - `asterion proto` can make modules whose declarations are for the package only (`internal = true`), because an index cannot pass on what is public already.
@@ -36,10 +45,12 @@ A `.proto` file that imports `google/rpc/status.proto` or `error_details.proto` 
 - Whoever writes JSON of a message has a `?` more.
 - `asterion proto` has to be run again for each package with `.proto` files. Handlers of operations with streams change: `resume(stream)` in place of `resume(Ok(stream))`.
 - In a clause, a stream that needs effects has `grpc.messages(scope, ..)` around it, which was `grpc.stream(scope, fn(out) ..)`.
+- A `match` over a `CallProblem` needs a case for `SignedOut`.
 
 ## Speed
 An order with five items is written and read as fast as before. A message with many parts is much faster: writing 8000 items took 20 seconds and takes 40 milliseconds, because each byte copied all bytes before it. Reading a message that comes in many parts was as slow, and somebody else decides about those.
 
 ## Reconsider if
+- The first drawing of a page takes a handler such as `Notes.answered(serving)` for its service. Then `calling.answer_in_parts` is only for servers with one function for all requests.
 - `async.retry` around a call should wait as long as a `RetryInfo` says for more than one service: then `retry_after` could be read from the header `grpc-retry-pushback-ms` as well.
 - Many programs write a message only to change one field. An index of the fields in the bytes would then be faster than reading all of them.

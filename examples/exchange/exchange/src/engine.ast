@@ -15,7 +15,7 @@
 import std/async with Async, Channel, Publisher
 import std/clock with Clock, Duration
 import std/map with Map
-import std/remote with Feed, Versioned
+import std/net/remote with Feed, Versioned
 
 import book
 import clearing_api with Clearing, ClearingProblem

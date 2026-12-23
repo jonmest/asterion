@@ -6,9 +6,9 @@ main.ast:1 error[MOD-08] there is no module `std/web`
   help: `Route` is in `std/http`: write `import std/http with Route`
   help: `Route` is in `std/page/routes`: write `import std/page/routes with Route`
 main.ast:2 error[MOD-08] there is no module `std/http/server`
-  help: `serve` is in `std/grpc`: write `import std/grpc with serve`
   help: `serve` is in `std/http`: write `import std/http with serve`
   help: `serve` is in `std/net`: write `import std/net with serve`
+  help: `serve` is in `std/net/grpc`: write `import std/net/grpc with serve`
 main.ast:3 error[MOD-08] `std/clock` does not declare `Request`
   help: `Request` is in `std/dynamo`: write `import std/dynamo with Request`
   help: `Request` is in `std/http`: write `import std/http with Request`

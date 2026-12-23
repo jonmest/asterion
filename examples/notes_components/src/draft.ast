@@ -1,7 +1,7 @@
 /// The form of a note: what is typed, why it is wrong, and what can happen to it, as named changes
 /// that one pure function applies. The words for problems with the service are here too.
 
-import std/remote with CallProblem, Problem
+import std/net/remote with CallProblem, Problem
 
 import notes_shared with NoteInput
 
@@ -115,6 +115,7 @@ pub fn on_the_way(problem: CallProblem) -> String {
     Unreachable(message) => "The notes service cannot be reached (${message})."
     OtherVersion { caller: _, service: _ } =>
       "The notes service was updated. Load the page again to use it."
+    SignedOut => "Sign in to see the notes."
     Denied(reason) => reason
     Invalid { at: _, reason } => "The notes service refused the note: ${reason}."
     Refused { status: _, message } => "The notes service failed: ${message}."

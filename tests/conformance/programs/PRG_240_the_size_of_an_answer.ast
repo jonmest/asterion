@@ -16,6 +16,7 @@ fn endless[T, E](body: fn() -> T does (Http, E)) -> (T, usize, Bool) does E {
   let mut read: usize = 0
   let mut is_closed = false
   let part: Array[u8] = Array.repeat(65, 65536)
+
   let result = handle body() {
     Http.open(_) => resume(Ok(http.stream(1, 200, [])))
     Http.read(_, most) => {
@@ -27,6 +28,7 @@ fn endless[T, E](body: fn() -> T does (Http, E)) -> (T, usize, Bool) does E {
       resume(())
     }
   }
+
   (result, read, is_closed)
 }
 
@@ -39,6 +41,7 @@ test "an answer without an end is given up" {
     }
     text
   }
+
   let Err(problem) = result else { panic("the answer was read") }
   assert("${problem}".contains("the answer has more than 16777216 bytes"))
   assert(is_closed)

@@ -7,13 +7,13 @@
 /// `apply_orders`, `apply_tape`, and `apply_account`, so a page that stays open needs a new load
 /// only when its stream reopens.
 
+import std/net/remote with Problem, Versioned
 import std/page/components with
   Action, Cell, Run, View, ask, button, choice, field, keyed, state, submit
 import std/page/data with Data, Listen, Updates, listen, live
 import std/page/intent
 import std/page/named with Named, state_with
 import std/page/routes with Routes, route
-import std/remote with Problem, Versioned
 
 import exchange_api with
   AccountView, BookView, Change, Exchange, OrderProblem, OrderStatus, OrderView, Symbol, TradeView,

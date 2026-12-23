@@ -1,7 +1,8 @@
 // `remote.answer` cannot send a stream, and refuses the call of an operation that gives one before
 // the code of the service runs, so that nothing subscribes for a call that gets no stream.
 
-import std/remote with Api, Feed
+import std/net/remote with Api, Feed
+import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -21,14 +22,14 @@ fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 }
 
 fn answered(call: NotesCall) -> Option[(u16, String)] {
-  let request = remote.request(api(), "", call)
-  let response = remote.answer(api(), request, fn(call) serving { Notes.serve(call) })
+  let request = calling.request(api(), "", call)
+  let response = calling.answer(api(), request, fn(call) serving { Notes.serve(call) })
   response.map(fn(response) (response.status, String.from_bytes(response.body).unwrap_or("")))
 }
 
 test "answer refuses a stream with 501 before the service's code runs" {
   match answered(NotesCall.Changes) {
-    Some((501, body)) => assert(body.contains("answer_in_parts"))
+    Some((501, body)) => assert(body.contains("remote.route"))
     other => panic("expected 501, got ${other.debug()}")
   }
 }

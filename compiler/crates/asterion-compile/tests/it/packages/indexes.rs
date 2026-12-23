@@ -332,7 +332,7 @@ fn main() -> Unit { let _ = count }
 //! file: lib
 pub import board/notes with Notes, twice
 //! file: board/notes
-import std/remote with Api
+import std/net/remote with Api
 
 pub(pkg) effect Notes { fn count() -> i32 } deriving (Remote)
 pub(pkg) fn api() -> Api { Api { path: \"/api\", version: \"1\" } }

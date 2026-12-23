@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/core/stream with Stream
-import std/http with Header, Http, HttpError, HttpParts, Response, Route, Step, Writer
+import std/http with Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
 import std/http/events
 import std/json with Decode, Json
 import std/net/remote/answer with Answer
@@ -30,11 +30,26 @@ pub(pkg) fn route[C: Decode + Call, E](
     path: Steps(words.push(Rest("operation"))),
     // `respond` says itself that a body is larger than its limit, so that the caller gets the reason.
     body: Whole { most: 2 * most_bytes },
-    answer: fn(request) match respond(api, request, serve, origins, most_bytes) {
-      Some(Whole(response)) => response
-      Some(Events(feed)) => send_events(api, feed)
-      None => finished(api, request, problem(404, "there is no such call"))
+    answer: fn(request) {
+      let response = answer_in_parts(api, request, serve, origins: origins, most_bytes: most_bytes)
+      response.unwrap_or(finished(api, request, problem(404, "there is no such call")))
     },
+  }
+}
+
+/// `answer` for a server that has one function for all requests: it also sends the values of a feed as
+/// events, as `route` does. `None` for a request that is no call of `api`.
+pub(pkg) fn answer_in_parts[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Option[Response] does Http, HttpParts, Async, E {
+  match respond(api, request, serve, origins, most_bytes, sends_feeds: true) {
+    Some(Whole(response)) => Some(response)
+    Some(Events(feed)) => Some(send_events(api, feed))
+    None => None
   }
 }
 
@@ -90,7 +105,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
     Http.open(request) => {
       count += 1
 
-      let (head, values) = match respond(api, request, serve, [], longest_body) {
+      let (head, values) = match respond(api, request, serve, [], longest_body, sends_feeds: true) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)
 

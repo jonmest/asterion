@@ -4,9 +4,10 @@
 
 import std/http with HttpError
 import std/json
+import std/net/remote with Versioned
+import std/net/remote/calling with Heard
 import std/page/data
 import std/page/visit with Visit
-import std/remote with Heard, Versioned
 
 import app
 import notes_shared with Change, NoteView, NotesCall, Stats

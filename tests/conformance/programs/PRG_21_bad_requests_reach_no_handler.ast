@@ -2,7 +2,8 @@
 // code of the service: [PRG-21], [TYP-39], [TYP-42], [MOD-21]. The handler panics if reached.
 
 import std/http with Request, Response
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 
 type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
 
@@ -33,7 +34,7 @@ effect Shop {
 fn api() -> Api { Api { path: "/api/borders", version: "1" } }
 
 fn route(request: Request) -> Response does Shop {
-  match remote.answer(api(), request, Shop.serve) {
+  match calling.answer(api(), request, Shop.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }

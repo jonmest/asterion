@@ -2,8 +2,8 @@
 /// and what a stream that is driven by hand gives, without a network.
 
 import std/http with Header, Http, HttpError, Request
+import std/net/remote/calling with Event
 import std/page/requests with Wanted
-import std/remote with Event
 
 fn shown(event: Event) -> String {
   match event {

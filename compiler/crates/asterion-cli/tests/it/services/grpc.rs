@@ -1,11 +1,13 @@
 //! Calls of gRPC (PRG-75): a program that is a server and its callers, over the network of this
 //! machine.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::thread;
+use std::time::Duration;
 
 use super::proto;
 use crate::files::folder;
@@ -83,6 +85,70 @@ fn a_server_and_its_callers_make_calls_of_all_kinds() {
     );
 }
 
+/// Runs the program with these arguments, and lets a test read what it prints.
+fn started(program: &Path, arguments: &[&str]) -> Child {
+    let mut command = Command::new(program);
+    command.args(arguments).stdin(Stdio::piped());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.spawn().unwrap()
+}
+
+fn send(signal: &str, program: &Child) {
+    let id = program.id().to_string();
+    let sent = Command::new("kill").args(["-s", signal, &id]).status();
+    assert!(sent.unwrap().success());
+}
+
+// [PRG-237], [PRG-238], [PRG-239]
+#[test]
+fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_many() {
+    let program = built("grpc_stop");
+    let address = free_address();
+    let server = started(&program, &[&address, "serve"]);
+    let mut caller = started(&program, &[&address, "slow"]);
+    let mut lines = BufReader::new(caller.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "sending");
+    // The calls take one and a half seconds, so all of them are there by now, and none has ended.
+    thread::sleep(Duration::from_millis(700));
+    send("TERM", &server);
+    let ends: Vec<String> = lines.map(Result::unwrap).collect();
+    let refused = "the server takes no more calls now (UNAVAILABLE), again: true";
+    assert_eq!(ends, ["slow", "slow", refused]);
+    assert!(caller.wait().unwrap().success());
+
+    let ran = server.wait_with_output().unwrap();
+    let (_, errors) = proto::texts(&ran);
+    assert_eq!(ran.status.signal(), Some(15), "{errors}");
+    assert!(
+        errors.contains("stopping: the calls of 1 connection still run"),
+        "{errors}"
+    );
+}
+
+// [PRG-238]
+#[test]
+fn calls_after_one_without_an_answer_go_on_a_new_connection() {
+    let program = built("grpc_away");
+    let address = free_address();
+    let mut server = started(&program, &[&address, "serve"]);
+    let mut caller = started(&program, &[&address, "away"]);
+    let mut lines = BufReader::new(caller.stdout.take().unwrap()).lines();
+    let mut next = || lines.next().unwrap().unwrap();
+    let mut asks = caller.stdin.take().unwrap();
+    assert_eq!(next(), "ready");
+    // A process that is stopped keeps its connections and answers nothing, as a machine that is gone.
+    send("STOP", &server);
+    asks.write_all(b"\n").unwrap();
+    assert_eq!(next(), "DEADLINE_EXCEEDED DEADLINE_EXCEEDED");
+    send("CONT", &server);
+    assert_eq!(next(), "ready");
+    asks.write_all(b"\n").unwrap();
+    assert_eq!(next(), "here here");
+    assert!(caller.wait().unwrap().success());
+    server.kill().unwrap();
+    server.wait().unwrap();
+}
+
 /// Takes one connection and the call on it, writes `answer`, and closes the connection.
 fn answer_once(listener: &TcpListener, answer: &[u8]) {
     /// The frame `SETTINGS` without settings, with which each side begins.
@@ -158,4 +224,14 @@ fn the_example_has_what_its_proto_file_says() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let (output, _) = proto::asterion(&["proto", "--check"], &examples.join("parcels"));
     assert_eq!(output, "the modules are what the `.proto` files say\n");
+}
+
+// [PRG-74], [PKG-03]
+#[test]
+fn the_package_grpc_extras_passes_its_tests() {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/grpc_extras");
+    let (output, _) = proto::asterion(&["proto", "--check"], &package);
+    assert_eq!(output, "the modules are what the `.proto` files say\n");
+    let (output, errors) = proto::asterion(&["test"], &package);
+    assert!(output.ends_with(" tests passed\n"), "{output}{errors}");
 }

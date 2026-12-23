@@ -5,7 +5,8 @@ import std/async with Async
 import std/clock with Duration
 import std/env with Env
 import std/http with Request, Response
-import std/remote with CallProblem
+import std/net/remote with CallProblem
+import std/net/remote/calling
 import std/zone
 
 import main
@@ -58,7 +59,7 @@ fn both(requests: Array[Request]) -> Array[Response] {
 }
 
 fn place(item: String, count: i32) -> Request {
-  remote.request(orders_api.api(), "", OrdersCall.Place { item, count })
+  calling.request(orders_api.api(), "", OrdersCall.Place { item, count })
 }
 
 test "the order service calls the stock service with requests, and tells the caller what it said" {
@@ -80,7 +81,7 @@ test "when the stock service fails, the caller of the order gets 503 and what we
   // The text of the problem of the order service, whose own call got 502 without a text.
   let message = "the service answered 502"
   let expected = CallProblem.Refused { status: 503, message }
-  assert((remote.read(orders_api.api(), Ok(response))).err() == Some(expected))
+  assert((calling.read(orders_api.api(), Ok(response))).err() == Some(expected))
 }
 
 test "when the stock service does not answer within 30 seconds, the order gets 503" {
@@ -95,7 +96,7 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
     http.answered(slow) { main.answer(place("tea", 1)) }
   }
 
-  let message = match remote.read(orders_api.api(), Ok(response)) {
+  let message = match calling.read(orders_api.api(), Ok(response)) {
     Err(Refused { status: 503, message }) => message
     _ => ""
   }
@@ -110,7 +111,7 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
   let seen = fn(request: Request) -> Response {
     http.response(
       502,
-      "{\"problem\": \"${remote.request_id(request).unwrap_or("none")}\"}",
+      "{\"problem\": \"${calling.request_id(request).unwrap_or("none")}\"}",
     )
   }
 
@@ -121,10 +122,10 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
   }
 
   assert(response.status == 503)
-  assert(remote.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
+  assert(calling.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
   assert(http.header(response, "api-version") == Some(orders_api.api().version))
 
-  let stock_said = match remote.read(orders_api.api(), Ok(response)) {
+  let stock_said = match calling.read(orders_api.api(), Ok(response)) {
     Err(Refused { status: 503, message }) => message
     _ => ""
   }

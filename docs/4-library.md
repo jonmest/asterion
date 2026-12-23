@@ -481,7 +481,7 @@ pub type NumberError =
   /// The type of the number is too small for it.
   | OutOfRange
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Types of numbers: those of `Integer` and of `Float`, and no others.
 ///
@@ -1157,7 +1157,7 @@ fn price(name: String) -> usize does Async {
 
 fn main() {
   let prices = async.map(["tea", "bread", "milk"], at_once: 2, change: price)
-  print_line("${prices.sum().unwrap_or(0)}")
+  print_line("${prices.sum()}")
 }
 ```
 
@@ -8773,13 +8773,13 @@ an API itself, such as a page that keeps its requests as values. Programs use `s
 
 ```ml
 import std/http with Response
-import std/json with Json
 import std/net/remote with Api
 import std/net/remote/calling with Answer
 
 let api = Api { path: "/api/notes", version: "1" }
 let answered = Response { status: 200, headers: [], body: "7".to_bytes() }
-assert(calling.read(api, Ok(answered)) == Ok(Answer.Value(Json.Number(7.0))))
+let answer = calling.read(api, Ok(answered)).ok().unwrap_or(Answer.Value(Null))
+assert(calling.value(answer) == Ok(7))
 ```
 
 ### The side that calls
@@ -8850,6 +8850,16 @@ fn request_id[T: HasHeaders](message: T) -> Option[String]
 /// of the service has. So one service that cannot be reached costs one request, and the service
 /// goes on.
 fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
+
+/// `answer` for a server that has one function for all requests: it also sends the values of a feed as
+/// events, as `route` does. `None` for a request that is no call of `api`.
+fn answer_in_parts[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Option[Response] does Http, HttpParts, Async, E
 ```
 
 ### Answers

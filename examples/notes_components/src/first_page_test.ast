@@ -3,10 +3,10 @@
 /// starts from the same answers, without a call, and draws the same page.
 
 import std/http with Request, Response
+import std/net/remote/calling
 import std/page/answers
 import std/page/render
 import std/page/session
-import std/remote
 
 import app
 import notes_shared with Notes
@@ -14,7 +14,7 @@ import pretend_test with pretend_notes, saved
 
 /// The answer of the pretend service to `request`, in this process.
 fn served(request: Request) -> Option[Response] does Notes {
-  remote.answer(notes_shared.api(), request, Notes.serve)
+  calling.answer(notes_shared.api(), request, Notes.serve)
 }
 
 /// The JSON inside the element `script` that the server writes after the page.

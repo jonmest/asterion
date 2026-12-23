@@ -3,7 +3,8 @@
 // `request-id` that every other answer of the service has.
 
 import std/http with Request
-import std/remote with Api, CallProblem
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling
 
 fn api() -> Api { Api { path: "/api/orders", version: "2" } }
 
@@ -12,11 +13,11 @@ fn incoming() -> Request {
 }
 
 test "the answer 503 has the text of the problem, the version, and the request-id" {
-  let response = remote.unavailable(api(), incoming(), CallProblem.Unreachable("no route"))
+  let response = calling.unavailable(api(), incoming(), CallProblem.Unreachable("no route"))
   assert(response.status == 503)
   assert(http.header(response, "api-version") == Some("2"))
-  assert(remote.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
-  let read = remote.read(api(), Ok(response)).err()
+  assert(calling.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
+  let read = calling.read(api(), Ok(response)).err()
   let message = "the service cannot be reached: no route"
   assert(read == Some(CallProblem.Refused { status: 503, message }))
 }
@@ -26,9 +27,10 @@ test "a refusal without a reason says its status once" {
   assert(refused.display() == "the service answered 502")
   let with_reason = CallProblem.Refused { status: 503, message: "the service answered 502" }
   assert(with_reason.display() == "the service answered 503: the service answered 502")
-  let unavailable = remote.unavailable(api(), incoming(), refused)
+  let unavailable = calling.unavailable(api(), incoming(), refused)
   let message = "the service answered 502"
   assert(
-    remote.read(api(), Ok(unavailable)).err() == Some(CallProblem.Refused { status: 503, message }),
+    calling.read(api(), Ok(unavailable)).err()
+      == Some(CallProblem.Refused { status: 503, message }),
   )
 }

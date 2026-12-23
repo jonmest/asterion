@@ -1,7 +1,8 @@
 // The same program as `PRG_20_an_api_as_an_effect.ast`, with the type of the calls, `through`, and
 // `serve` written by `deriving (Remote)` instead of by hand. It has to behave the same.
 
-import std/remote with Api, CallProblem
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling
 
 /// Why the service did not do what was asked.
 type NoteProblem =
@@ -104,12 +105,12 @@ test "a problem on the way ends the code that made the call, and the failure of 
 fn refuse() -> usize does Fail[NoteProblem] { Fail.raise(NoTitle) }
 
 test "an answer that does not fit the operation is unreadable" {
-  let wrong: Result[usize, CallProblem] = Notes.through(fn(_) remote.reply("many")) {
+  let wrong: Result[usize, CallProblem] = Notes.through(fn(_) calling.reply("many")) {
     Notes.count()
   }
   assert(wrong.is_err())
 
-  let refusal = Notes.through(fn(_) remote.reply_failing(refuse)) {
+  let refusal = Notes.through(fn(_) calling.reply_failing(refuse)) {
     Notes.count()
   }
   assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))

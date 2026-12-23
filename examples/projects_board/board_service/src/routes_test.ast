@@ -4,8 +4,8 @@ import std/async with Async
 import std/clock with Clock, from_unix_millis
 import std/crypto with Key
 import std/http with Http, HttpError, HttpParts, Request, Response
+import std/net/remote with Problem
 import std/random with Random
-import std/remote with Problem
 import std/session
 
 import board_api with Board, Name, Password, Title
@@ -121,7 +121,7 @@ test "the projects are for those who are signed in" {
   board {
     let add = Board.exchange(fn() Board.add(title("Tea")), fn(result) result)
     let denied = called("__Host-session=guess", add)?
-    assert(denied.result == Err(OnTheWay(Denied("Sign in first."))))
+    assert(denied.result == Err(OnTheWay(SignedOut)))
 
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))?
     let ada = called("", Board.exchange(sign_up, fn(result) result))?.cookie
@@ -138,7 +138,7 @@ test "the projects are for those who are signed in" {
     assert(out.cookie == "__Host-session=")
 
     // The old cookie is worth nothing any more.
-    assert(called(ada, start)?.result == Err(OnTheWay(Denied("Sign in first."))))
+    assert(called(ada, start)?.result == Err(OnTheWay(SignedOut)))
   }?
 }
 

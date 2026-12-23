@@ -1203,12 +1203,13 @@ fn save_button(message: Cell[String]) -> Unit does View {
 
 `query("show", All)` is a state that is kept in the address, for a filter that a person can send to somebody, and `stored("name", "")` one that the browser keeps for the next visit.
 
-A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function that reads its answer from `remote.exchange`, and the answer is the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
+A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `calling.answer` gives each request to it. The page gets a request and a function that reads its answer from `calling.exchange`, and the answer is the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
 import std/http with HttpError, Request, Response
-import std/remote with Api, Problem
+import std/net/remote with Api, Problem
+import std/net/remote/calling
 
 /// What the page can ask of the service, in the package that both use.
 pub effect Notes {
@@ -1228,18 +1229,18 @@ fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T doe
 
 /// The service answers each call with it.
 fn route(request: Request) -> Response does Notes {
-  remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
 }
 
 /// The page: the request for a call, and what reads its answer.
 type Call[T, X] = (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
 
 fn load(query: String) -> Call[Array[String], Never] {
-  remote.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
+  calling.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
 }
 
 fn save(title: String) -> Call[Unit, String] {
-  remote.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
+  calling.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
 }
 
 test "the page's calls are answered by the service's code in this process" {
@@ -1251,9 +1252,9 @@ test "the page's calls are answered by the service's code in this process" {
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call has a `?` after the operation, as every call has that passes a failure on. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/net/remote`, so the answer is one `Result`, and the body of the call has a `?` after the operation, as every call has that passes a failure on. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
 
-Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
+Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, which is `calling.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml
@@ -1269,7 +1270,7 @@ let add = fn() {
 }
 ```
 
-The page tells a `Problem` in its own words, as "Load the page again" for `OtherVersion`; `Problem` also implements `Display`, with plain texts such as "the service cannot be reached: ...". `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
+The page tells a `Problem` in its own words, as "Load the page again" for `OtherVersion`; `Problem` also implements `Display`, with plain texts such as "the service cannot be reached: ...". `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `calling.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
 asterion build examples/notes_components
@@ -1337,7 +1338,7 @@ let after = fn(notes, change) listed_after(notes, change, searched)
 let list = live(Notes.exchange, changes(), after) { Notes.list(searched) }
 ```
 
-`Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. The list comes with the version at which the service made it, so `live` keeps a `remote.Live` that drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and the page listens again two seconds later, so it recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
+`Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. The list comes with the version at which the service made it, so `live` keeps a `calling.Live` that drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and the page listens again two seconds later, so it recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
 
 ### The first page comes from the server
 A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service writes, in `examples/notes_api/src/components_page.ast`:
@@ -1349,7 +1350,8 @@ fn answered(
   call: Request,
 ) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  Notes.receive(render.sent_by(page, call), routes.serving)
+  let request = render.sent_by(page, call)
+  calling.answer_in_parts(api(), request, fn(call) routes.serving { Notes.serve(call) })
 }
 
 pub fn for_request(
@@ -1430,7 +1432,7 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 }
 ```
 
-Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `logged` writes a line for it:
+Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, `Orders.route(taking_orders)` is the route of a server that answers `Orders` with `taking_orders`, and `Orders.answered(taking_orders) { ... }` answers the calls of a test in the same process. This service puts something around each call, so it asks `calling.answer` itself, which gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `logged` writes a line for it:
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
@@ -1442,16 +1444,18 @@ fn main() {
 }
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  let answered = Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  let answered = Stock.at(stock_url()) {
+    calling.answer(orders_api.api(), request, fn(call) taking.taking_orders { Orders.serve(call) })
+  }
   match answered {
     Ok(Some(response)) => response
     Ok(None) => http.response(404, "not found")
-    Err(problem) => remote.unavailable(orders_api.api(), request, problem)
+    Err(problem) => calling.unavailable(orders_api.api(), request, problem)
   }
 }
 ```
 
-`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
+`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `calling.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) calling.send_within(stock_api.api(), address, limit, call)) { ... }`.
 
 A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
 

@@ -7,7 +7,7 @@
 
 import std/async with Async, Publisher
 import std/clock with Clock, from_unix_millis
-import std/remote with Versioned
+import std/net/remote with Versioned
 
 import clearing_api with Clearing, ClearingProblem
 import clearing_room

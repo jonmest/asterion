@@ -7,10 +7,11 @@ import std/async with Async, Channel, Publisher
 import std/clock with from_unix_millis
 import std/http with Http
 import std/json with Json
+import std/net/remote with Versioned
+import std/net/remote/calling with Heard
 import std/page/data
 import std/page/render
 import std/page/session with Pending, Session
-import std/remote with Heard, Versioned
 
 import notes_components/app
 import notes_components/draft with Draft
@@ -30,7 +31,7 @@ fn service_in_process[T](
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
   let published = Changes.subscribe()
-  remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) }) { body(published) }
+  remote.answered(api(), fn(call) routes.serving { Notes.serve(call) }) { body(published) }
 }
 
 /// The page after `current` is drawn, and the loads that it wants, which no one has answered.

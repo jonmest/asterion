@@ -1,4 +1,4 @@
-//! How the servers end when the system asks the program to stop (PRG-75): they take no more
+//! How the servers end when the system asks the program to stop (PRG-237): they take no more
 //! connections, their clients hear that they should begin no more calls, and the calls that run have
 //! some time to end.
 

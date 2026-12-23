@@ -3,10 +3,11 @@
 
 import std/http with Http, HttpError, Request, Response
 import std/json
+import std/net/remote with Versioned
+import std/net/remote/calling
 import std/page/html with Html
 import std/page/parts with Event
 import std/page/visit with Visit
-import std/remote with Versioned
 
 import notes_shared with NoteProblem, NoteView, Notes, NotesCall, Stats
 
@@ -62,7 +63,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
 }
 
 pub fn route(request: Request) -> Response does Notes {
-  match remote.answer(notes_shared.api(), request, Notes.serve) {
+  match calling.answer(notes_shared.api(), request, Notes.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
@@ -120,7 +121,7 @@ fn headings(node: Html[Event]) -> Array[String] {
 /// The call of the notes API that `request` makes.
 pub fn call_of(request: Option[Request]) -> NotesCall {
   let Some(request) = request else { panic("no call is waiting") }
-  match remote.call_of(notes_shared.api(), request) {
+  match calling.call_of(notes_shared.api(), request) {
     Some(call) => call
     None => panic("the request is not a call of the API")
   }

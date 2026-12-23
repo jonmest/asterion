@@ -1,12 +1,12 @@
 //! The answer to an earlier request is not shown as that to the one that a page wants now.
 
 import std/http with Http, HttpError, Response
+import std/net/remote
 import std/page/components with Call, View, button, state
 import std/page/data with Data, load_call
 import std/page/intent
 import std/page/routes with Routes, route
 import std/page/visit
-import std/remote
 
 fn app(view: kept fn() -> Unit does View) -> Routes {
   routes.routes([route("/", view)])

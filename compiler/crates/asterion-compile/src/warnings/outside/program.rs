@@ -81,7 +81,7 @@ fn codes<'code>(
 
 /// Notes the functions that `code` gives to a function of the standard library that calls them
 /// with a value from outside, as `route.get("/", answer)`, and those that it gives to the
-/// `receive` of `deriving (Remote)`.
+/// `route` of `deriving (Remote)`.
 fn entries(code: Code<'_>, known: &mut Known<'_>) {
     for (id, expr) in code.body.expressions.iter() {
         let Expr::Call {
@@ -109,18 +109,18 @@ fn entries(code: Code<'_>, known: &mut Known<'_>) {
                 known.requests.insert(handler, source);
             }
         }
-        if let Some(effect) = received(known.program, callee)
-            && let Some(handler) = given(1)
+        if let Some(effect) = routed(known.program, callee)
+            && let Some(handler) = given(0)
         {
             known.handlers.or_default(handler).push(effect);
         }
     }
 }
 
-/// The effect of `item`, if it is the `receive` that `deriving (Remote)` writes for an effect.
-fn received(program: Program<'_>, item: ItemId) -> Option<ItemId> {
+/// The effect of `item`, if it is the `route` that `deriving (Remote)` writes for an effect.
+fn routed(program: Program<'_>, item: ItemId) -> Option<ItemId> {
     let name = program.symbols.text(item.name);
-    let effect = name.strip_suffix(".receive")?;
+    let effect = name.strip_suffix(".route")?;
     let found = (program.trees)(item.file).named(program.symbols.find(effect)?)?;
     matches!(found.kind, ItemKind::Effect(_)).then_some(found.id)
 }

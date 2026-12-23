@@ -26,7 +26,7 @@ fn package(types: &str, operations: &str) -> String {
         ""
     };
     format!(
-        "{map}import std/remote with Api{stream}\n\
+        "{map}import std/net/remote with Api{stream}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
@@ -74,7 +74,7 @@ const SHOW: &str = "fn show() -> Shown";
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
     let text = "import std/json with Decode, DecodeError, Encode, Json\n\
-        import std/remote with Api, Feed\n\
+        import std/net/remote with Api, Feed\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line(i32, i32) | Box { width: i32, height: i32 }\n  \
           deriving (Eq, Debug, Codec)\n\
@@ -120,7 +120,7 @@ fn a_path_and_a_version_that_are_not_two_texts_are_not_read() {
         let import = if api.is_empty() {
             ""
         } else {
-            "import std/remote with Api\n"
+            "import std/net/remote with Api\n"
         };
         let described = apis(&format!("{import}{effect}{api}"));
         let first = described.to_string().lines().next().map(str::to_owned);

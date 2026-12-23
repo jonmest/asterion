@@ -1,6 +1,6 @@
 /// What the page can ask of the service.
 
-import std/remote with Api
+import std/net/remote with Api
 
 pub effect Guests {
   /// The names in the guest book, the first one first.

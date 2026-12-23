@@ -3,7 +3,8 @@
 
 import std/async
 import std/http with Header, Response
-import std/remote with Api, CallProblem, Feed
+import std/net/remote with Api, CallProblem, Feed
+import std/net/remote/calling
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
@@ -30,19 +31,19 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn count_with(response: Response) -> Result[i32, CallProblem] {
   http.answered(fn(_) response) {
-    Notes.through(fn(call) remote.send(api(), "", call)?) { Notes.count() }
+    Notes.through(fn(call) calling.send(api(), "", call)?) { Notes.count() }
   }
 }
 
 fn add_with(response: Response) -> Result[Result[i32, NoteProblem], CallProblem] {
   http.answered(fn(_) response) {
-    Notes.through(fn(call) remote.send(api(), "", call)?) { Notes.add("x") }
+    Notes.through(fn(call) calling.send(api(), "", call)?) { Notes.add("x") }
   }
 }
 
 fn amount_with(response: Response) -> Result[Quantity, CallProblem] {
   http.answered(fn(_) response) {
-    Notes.through(fn(call) remote.send(api(), "", call)?) { Notes.amount() }
+    Notes.through(fn(call) calling.send(api(), "", call)?) { Notes.amount() }
   }
 }
 
@@ -60,7 +61,7 @@ fn stream_response(body: String) -> Response {
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulate(fn() {
-      Notes.through(fn(call) remote.send(api(), "", call)?) {
+      Notes.through(fn(call) calling.send(api(), "", call)?) {
         Notes.changes().values().next()?
       }
     })

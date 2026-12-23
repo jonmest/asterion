@@ -24,9 +24,12 @@ fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
 
 fn answer(cookies: String) -> Response {
   let request = http.request(Post, "/api/notes/mine").with_text("{}")
-  let request = if cookies == "" { request } else { request.with_header("cookie", cookies) }
-  calling
-    .answer(api(), request, fn(call) serving { Notes.serve(call) })
+  let request = if cookies == "" {
+    request
+  } else {
+    request.with_header("cookie", cookies)
+  }
+  calling.answer(api(), request, fn(call) serving { Notes.serve(call) })
     .expect("a call of the API")
 }
 

@@ -76,3 +76,16 @@ std/resilience.at_most !> std/async.Lock   # `Lock.new(at_once: 5)`, and `lock.r
 std/resilience.{Rate rate rate_policy Busy} !> std/async/rate.Rate   # a value: `Rate.new(..)`, `rate.take(key)?`
 std/resilience.{Breaker breaker_policy BreakerEvent breaker} -> -   # design/later/breaker.md
 std/resilience.{Shared shared Full LimitEvent Outcome BreakerDecision RateDecision SlotTicket BreakerEnd} -> -   # inside
+std/remote.Caller.header !> std/net/remote.Caller.request   # `Caller.request().header(name)`
+std/remote.{Api CallProblem Problem Caller Versioned Feed} -> std/net/remote.*
+std/remote.{Answer Call Event Heard Sent reply reply_failing reply_feed value outcome feed Live Load live changed loaded is_current request unavailable call_of request_id operation_of read send waiting_time send_within follow exchange listen answer} -> std/net/remote/calling.*
+std/remote.Feed.{new values} -> std/net/remote.Feed.*
+std/remote.cookie !> std/net/remote.Caller.request   # `Caller.request().cookie(name)`
+std/remote.route -> std/net/remote.route
+std/remote.route_in_parts -> std/net/remote.route
+std/remote.answer_within !> std/net/remote/calling.answer   # `most_bytes:` at the end; a server has `Notes.route(serving, most_bytes: ..)`
+std/remote.answer_from !> std/net/remote/calling.answer   # `origins:` at the end; a server has `Notes.route(serving, origins: ..)`
+std/remote.answer_within_from !> std/net/remote/calling.answer   # `origins:` and `most_bytes:` at the end; a server has `Notes.route(serving, ..)`
+std/remote.answer_in_parts !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
+std/remote.api_service -> std/net/remote.answered

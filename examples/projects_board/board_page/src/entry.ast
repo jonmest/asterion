@@ -1,6 +1,6 @@
 /// The form to sign in: what is typed, why it is wrong, and what can happen to it.
 
-import std/remote with CallProblem, Problem
+import std/net/remote with CallProblem, Problem
 
 import board_api with AccountProblem
 
@@ -63,6 +63,7 @@ pub fn on_the_way(problem: CallProblem) -> String {
   match problem {
     Unreachable(_) => "The service cannot be reached."
     OtherVersion { caller: _, service: _ } => "The service was updated. Load the page again."
+    SignedOut => "Sign in first."
     Denied(reason) => reason
     Invalid { at: _, reason } => "The service refused it: ${reason}."
     Refused { status: _, message } => "The service failed: ${message}."

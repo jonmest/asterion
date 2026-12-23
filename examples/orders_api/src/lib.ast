@@ -2,7 +2,7 @@
 /// service takes what an order needs from the stock service (`examples/stock_api`).
 
 import std/json
-import std/remote with Api
+import std/net/remote with Api
 
 /// An order that was placed.
 pub type Order = { number: i32, item: String, count: i32 } deriving (Eq, Debug, Codec)

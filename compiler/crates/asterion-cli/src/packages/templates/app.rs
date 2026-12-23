@@ -100,11 +100,11 @@ import std/page/visit
 test "Enter adds a task, and a task without a title says why" {
   let mut titles = ["Buy tea"]
   with async.simulate
-  handle Tasks.answered(fn(call) call()) {
+  handle Tasks.answered(fn(call) call(), fn() {
     let page = visit.open(main.app(), "/").type_into("New task", "Drink it").press("Enter")
     assert(page.shows("Buy tea") && page.shows("Drink it"))
     assert(page.click("Add").shows("Write what there is to do."))
-  } {
+  }) {
     Tasks.all() => resume(titles)
     Tasks.add(text) => {
       let checked = PACKAGE_NAME_api.checked(text)

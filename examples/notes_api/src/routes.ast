@@ -1,13 +1,14 @@
 /// The real code behind the effect `Notes` of `notes_shared`, and the route that answers
-/// its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
+/// its calls. Paths, methods, status codes, and JSON are the work of `std/net/remote`.
 
 import std/async with Async, Channel, Publisher
 import std/http with Http, HttpParts, Method, Request, Response
-import std/remote with Feed, Versioned
+import std/net/remote with Feed, Versioned
+import std/net/remote/calling
 
 import forms
 import importer
-import notes_shared with Change, NoteProblem, NoteView, Notes, Stats
+import notes_shared with Change, NoteProblem, NoteView, Notes, Stats, api
 import storage with Note, Store
 
 /// Counts the requests since the server started.
@@ -150,11 +151,11 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
 }
 
 /// Answers one request, counting it as a request served. A call of `Notes` is done by `serving`,
-/// and the changes are sent as they come; for any other path `receive` gives `None`, and the
+/// and the changes are sent as they come; for any other path it gives `None`, and the
 /// service answers the request itself.
 pub fn route(request: Request) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  match Notes.receive(request, serving) {
+  match calling.answer_in_parts(api(), request, fn(call) serving { Notes.serve(call) }) {
     Some(response) => response
     None => match http.path(request) {
       "/import" => importer.answer(request)

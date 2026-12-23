@@ -1,6 +1,7 @@
 //! Servers: listening, the connections of clients, and the calls that come on them.
 
 use std::collections::BTreeMap;
+use std::future;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -127,9 +128,15 @@ pub(crate) fn stop(number: u64) -> Option<Stopping> {
 }
 
 impl Server {
-    /// The next call, or `None` when the server was stopped.
+    /// The next call, or `None` when the server was stopped. When the system asks the program to stop,
+    /// no more calls come, and this waits until the program is stopped as well.
     pub(crate) async fn next(&self) -> Option<Came> {
-        let taking = async { self.queue.lock().await.recv().await };
+        let taking = async {
+            match self.queue.lock().await.recv().await {
+                Some(came) => Some(came),
+                None => future::pending().await,
+            }
+        };
         race::unless(taking, self.stopped.stopped()).await.flatten()
     }
 }

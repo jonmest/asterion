@@ -18,6 +18,8 @@ pub import std/net/remote/asking with read, request, send, send_within, waiting_
 /// The side that answers
 pub import std/net/remote/answering with answer, call_of, operation_of, request_id, unavailable
 
+pub import std/net/remote/serving with answer_in_parts
+
 /// Answers
 pub import std/net/remote/answer with Answer, feed, outcome, reply, reply_failing, reply_feed, value
 

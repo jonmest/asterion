@@ -4,7 +4,8 @@
 import std/async with Async, Channel, Closed
 import std/core/stream with Stream
 import std/http with Http
-import std/remote with Api, CallProblem, Feed
+import std/net/remote with Api, CallProblem, Feed
+import std/net/remote/calling
 
 effect Notes {
   fn changes() -> Feed[String]
@@ -14,7 +15,7 @@ effect Notes {
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 /// Calls a service in this process whose operation gives `feed`.
-fn calling[T, E](
+fn with_service[T, E](
   feed: Feed[String],
   body: fn() -> T does (Notes, Http, Async, E),
 ) -> T does (Async, Fail[CallProblem], E) {
@@ -24,14 +25,14 @@ fn calling[T, E](
       Notes.count() => resume(0)
     }
   }
-  remote.api_service(api(), serve) {
-    Notes.through(fn(call) remote.send(api(), "", call)?) { body() }?
+  remote.answered(api(), serve) {
+    Notes.through(fn(call) calling.send(api(), "", call)?) { body() }?
   }?
 }
 
 test "the values of a feed come once" {
   let left = async.simulate {
-    calling(Feed.new(Stream.from_items(["a", "b", "c"]))) {
+    with_service(Feed.new(Stream.from_items(["a", "b", "c"]))) {
       let changes = Notes.changes()
       let values = changes.values()
       assert(values.next()? == Some("a"))
@@ -50,7 +51,7 @@ test "closing before the first value ends the feed of the service" {
   let sent = async.simulate {
     async.scope(fn(scope) {
       let news: Channel[String] = scope.channel(1)
-      calling(Feed.new(news.stream())) { Notes.changes().values().close()? }?
+      with_service(Feed.new(news.stream())) { Notes.changes().values().close()? }?
       news.send("a")
     })
   }

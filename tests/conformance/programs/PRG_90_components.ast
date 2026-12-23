@@ -6,6 +6,7 @@ import std/async with Async
 import std/clock with Clock, Time
 import std/http with Http, HttpError, Response
 import std/json with Json
+import std/net/remote
 import std/page
 import std/page/components with Call, View, button, keyed, state
 import std/page/data with Data, load_call
@@ -17,7 +18,6 @@ import std/page/routes with Routes, route
 import std/page/session with Session
 import std/page/visit with Visit
 import std/random with Random
-import std/remote
 import std/testing
 
 fn app(view: kept fn() -> Unit does View) -> Routes {

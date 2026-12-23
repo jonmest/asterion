@@ -2,6 +2,7 @@
 /// for text.
 
 import std/http
+import std/net/remote
 import std/page
 import std/page/components with
   Cell, View, button, checkbox, choice, field, focus, form, keyed, long_field, on_click, on_key,
@@ -9,7 +10,6 @@ import std/page/components with
 import std/page/intent
 import std/page/routes with Routes, route
 import std/page/visit with Visit
-import std/remote
 import std/testing
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {

@@ -1,8 +1,9 @@
 /// Tests of the page, used as a person uses it, with a pretend service in this process.
 
 import std/http with Http, Request, Response
+import std/net/remote with Versioned
+import std/net/remote/calling
 import std/page/visit
-import std/remote with Versioned
 
 import app
 import board_api with Board, Project
@@ -45,7 +46,7 @@ fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does
 }
 
 fn route(request: Request) -> Response does Board {
-  remote.answer(board_api.api(), request, Board.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(board_api.api(), request, Board.serve).unwrap_or(http.response(404, "not found"))
 }
 
 test "a person signs in, and sees the projects" {

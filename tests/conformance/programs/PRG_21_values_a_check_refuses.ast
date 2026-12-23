@@ -3,7 +3,8 @@
 // [MOD-21], [TYP-56]. An answer 400 without them is `Refused`, as from an older service.
 
 import std/http with Request, Response
-import std/remote with Api, CallProblem, Problem
+import std/net/remote with Api, CallProblem, Problem
+import std/net/remote/calling
 
 opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))
 
@@ -26,7 +27,7 @@ effect Shop {
 fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 
 fn route(request: Request) -> Response {
-  let answered = handle remote.answer(api(), request, Shop.serve) {
+  let answered = handle calling.answer(api(), request, Shop.serve) {
     Shop.place(order) => resume(order.items.len().to_i32())
   }
   match answered {
@@ -62,7 +63,7 @@ test "a value that a check refuses is answered 400 with its place and reason as 
 
   let at = ["order", "items", "0", "count"]
   assert(
-    remote.read(api(), Ok(response)).err()
+    calling.read(api(), Ok(response)).err()
       == Some(Invalid { at, reason: "the quantity must be 1 to 99" }),
   )
 }
@@ -74,7 +75,7 @@ test "a call of the wrong form is still refused without data" {
       == "{\"problem\":\"order.items[0].count: expected a whole number, found a string\"}",
   )
 
-  assert(remote.read(api(), Ok(response)).err() == Some(Refused {
+  assert(calling.read(api(), Ok(response)).err() == Some(Refused {
     status: 400,
     message: "order.items[0].count: expected a whole number, found a string",
   }))
@@ -84,7 +85,7 @@ test "a call of the wrong form is still refused without data" {
     "{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}",
   )
 
-  assert(remote.read(api(), Ok(older)).err() == Some(Refused {
+  assert(calling.read(api(), Ok(older)).err() == Some(Refused {
     status: 400,
     message: "order.items[0].count: the quantity must be 1 to 99",
   }))
@@ -96,7 +97,7 @@ type Msg = | Placed(Result[i32, Problem[Never]]) deriving (Eq, Debug)
 
 test "a page gets the refused value with its place, apart from the failures of the operation" {
   let (_, placed) =
-    remote.exchange(api(), Shop.through, fn() Shop.place(Order { items: [] }), Placed)
+    calling.exchange(api(), Shop.through, fn() Shop.place(Order { items: [] }), Placed)
   let at = ["order", "items", "0", "count"]
   let reason = "the quantity must be 1 to 99"
   assert(placed(Ok(post(order("0")))) == Placed(Err(OnTheWay(Invalid { at, reason }))))

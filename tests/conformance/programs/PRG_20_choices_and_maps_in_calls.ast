@@ -3,7 +3,8 @@
 
 import std/http with Request, Response
 import std/map with Map
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 import std/set with Set
 
 type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
@@ -25,9 +26,9 @@ fn shop() -> Api { Api { path: "/api/shop", version: "1" } }
 fn lamp() -> Api { Api { path: "/api/lamp", version: "1" } }
 
 fn route(request: Request) -> Response does Shop, Lamp {
-  let answered = match remote.answer(shop(), request, Shop.serve) {
+  let answered = match calling.answer(shop(), request, Shop.serve) {
     Some(response) => Some(response)
-    None => remote.answer(lamp(), request, Lamp.serve)
+    None => calling.answer(lamp(), request, Lamp.serve)
   }
   answered.unwrap_or(http.response(404, "not found"))
 }
@@ -51,22 +52,22 @@ fn answer(request: Request) -> String {
 test "a choice is text in the arguments, the result, and the failure" {
   let limits = Map.from_array([(Color.Red, 2)])
   let call = ShopCall.Count { colors: Set.from_array([Red]), limits }
-  let request = remote.request(shop(), "", call)
+  let request = calling.request(shop(), "", call)
   assert(String.from_bytes(request.body) == Some("{\"colors\":[\"Red\"],\"limits\":{\"Red\":2}}"))
   assert(answer(request) == "200 {\"Red\":2}")
   let call = ShopCall.Count { colors: Set.from_array([Green]), limits }
-  assert(answer(remote.request(shop(), "", call)) == "422 \"Sold\"")
+  assert(answer(calling.request(shop(), "", call)) == "422 \"Sold\"")
 }
 
 test "a choice is text in the query of a call that only reads" {
-  let request = remote.request(shop(), "", ShopCall.Find { color: Green })
+  let request = calling.request(shop(), "", ShopCall.Find { color: Green })
   assert(request.url == "/api/shop/find?color=%22Green%22")
   assert(answer(request) == "200 \"Green\"")
 }
 
 test "an API whose operations have no parameters" {
-  assert(answer(remote.request(lamp(), "", LampCall.Switch)) == "200 null")
-  let request = remote.request(lamp(), "", LampCall.IsOn)
+  assert(answer(calling.request(lamp(), "", LampCall.Switch)) == "200 null")
+  let request = calling.request(lamp(), "", LampCall.IsOn)
   assert(request.url == "/api/lamp/is_on")
   assert(answer(request) == "200 false")
   assert(answer({ request with url: "/api/lamp/is_of" }).starts_with("404"))

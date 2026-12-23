@@ -35,7 +35,7 @@ Every technical word we use, sorted by where you meet it.
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
 | **API** | What one program can ask of another, such as what a page can ask of its service. In Asterion it is an effect |
 | **Call** | One use of an operation of an API by another program, sent as a request |
-| **Long form**, **short form** (of an API) | The long form joins the parts of `std/remote` by hand, as `Stock.through(fn(call) remote.send(api, address, call)) { ... }`. A short form says the same in one phrase, as `Stock.at(address) { ... }`, which `deriving (Remote)` writes next to `api` |
+| **Long form**, **short form** (of an API) | The long form joins the parts of `std/net/remote` by hand, as `Stock.through(fn(call) calling.send(api, address, call)) { ... }`. A short form says the same in one phrase, as `Stock.at(address) { ... }`, which `deriving (Remote)` writes next to `api` |
 | **Read** (an operation that only reads) | An operation that changes nothing, so that sending it again does no harm, as `list`. It is named after `Remote`, and sent with `GET` |
 | **Request ID** | A random text that a page sends with each request in the header `request-id`, which the answer and the log of the service show, so that a problem that a person reports can be found |
 | **Time limit** | How long a caller waits for an answer before it stops, as the 30 seconds of a command of a page |
@@ -179,7 +179,7 @@ Every technical word we use, sorted by where you meet it.
 | **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
 | **CORS** | The headers with which a server lets pages of other sites read its answers |
 | **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
-| **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
+| **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/net/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |

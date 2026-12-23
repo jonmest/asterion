@@ -7,11 +7,12 @@
 
 import std/async with Async
 import std/http with Http, HttpParts, Request, Response
+import std/net/remote/calling
 import std/page/render
 import std/page/routes as pages
 
 import notes_components/app
-import notes_shared with Notes
+import notes_shared with Notes, api
 import page
 import routes with Changes, Requests
 import storage with Store
@@ -39,7 +40,8 @@ fn answered(
   call: Request,
 ) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  Notes.receive(render.sent_by(page, call), routes.serving)
+  let request = render.sent_by(page, call)
+  calling.answer_in_parts(api(), request, fn(call) routes.serving { Notes.serve(call) })
 }
 
 /// The element `<main id="app">` with the first page of the address of `request`, and the answers

@@ -2,7 +2,8 @@
 // of the service runs: [PRG-21].
 
 import std/http with Request, Response
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 
 effect Shop {
   fn small(n: u8) -> Unit
@@ -11,7 +12,7 @@ effect Shop {
 fn api() -> Api { Api { path: "/api/borders", version: "1" } }
 
 fn route(request: Request) -> Response does Shop {
-  match remote.answer(api(), request, Shop.serve) {
+  match calling.answer(api(), request, Shop.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
