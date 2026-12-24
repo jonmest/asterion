@@ -1,5 +1,7 @@
 //! The lossless syntax tree (ARC-05).
 
+use rowan::NodeOrToken;
+
 use crate::SyntaxKind;
 use crate::ast::{AstNode, Item};
 
@@ -26,6 +28,9 @@ pub type SyntaxToken = rowan::SyntaxToken<Asterion>;
 /// A node or a token.
 pub type SyntaxElement = rowan::SyntaxElement<Asterion>;
 
+/// The start or the end of an element, for whoever goes through a tree.
+pub type WalkEvent = rowan::WalkEvent<SyntaxElement>;
+
 /// The direct child tokens of `node`, including trivia.
 pub fn child_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
     node.children_with_tokens()
@@ -36,6 +41,30 @@ pub fn child_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + us
 pub fn descendant_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
     node.descendants_with_tokens()
         .filter_map(SyntaxElement::into_token)
+}
+
+/// How many nodes, and tokens that `is_counted` wants, are inside `node`. This does not make them, so
+/// it takes much less time than going through them.
+#[must_use]
+pub fn count_inside(node: &SyntaxNode, is_counted: impl Fn(SyntaxKind) -> bool) -> usize {
+    let green = node.green();
+    let mut left = vec![green.children()];
+    let mut count = 0;
+    while let Some(children) = left.last_mut() {
+        match children.next() {
+            Some(NodeOrToken::Node(node)) => {
+                count += 1;
+                left.push(node.children());
+            }
+            Some(NodeOrToken::Token(token)) => {
+                count += usize::from(is_counted(SyntaxKind::from_number(token.kind().0)));
+            }
+            None => {
+                left.pop();
+            }
+        }
+    }
+    count
 }
 
 /// Whether the parser found where the code in `node` ends, and no declaration that goes elsewhere.

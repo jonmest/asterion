@@ -15,7 +15,7 @@ const API: &str = "api";
 
 /// The path and the version of the API in `file`, from `fn api() -> Api { Api { ... } }`.
 pub(super) fn place(view: View<'_>, file: FileId) -> Result<Place, Unread> {
-    let declarations = &view.project.file(file).declarations;
+    let declarations = &view.project.file(file).declarations();
     let function = declarations.iter().find_map(|declaration| {
         let ast::Item::Fn(function) = &declaration.syntax else {
             return None;
@@ -94,7 +94,7 @@ pub(super) fn declarations_hash(view: View<'_>, items: &[ItemId]) -> String {
 
 /// The function `name` of the file `file`.
 pub(super) fn function_named(view: View<'_>, file: FileId, name: &str) -> Option<ItemId> {
-    let declarations = view.project.file(file).declarations.iter();
+    let declarations = view.project.file(file).declarations().iter();
     let mut functions = declarations.filter(|declaration| {
         let ast::Item::Fn(function) = &declaration.syntax else {
             return false;
@@ -105,7 +105,7 @@ pub(super) fn function_named(view: View<'_>, file: FileId, name: &str) -> Option
 }
 
 fn declaration(view: View<'_>, item: ItemId) -> Option<&Declaration> {
-    let declarations = view.project.file(item.file).declarations.iter();
+    let declarations = view.project.file(item.file).declarations().iter();
     let mut found = declarations.filter(|declaration| declaration.id == item);
     found.next()
 }

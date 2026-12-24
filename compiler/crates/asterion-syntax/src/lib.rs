@@ -16,6 +16,6 @@ pub use error::{Said, SyntaxError, SyntaxFix};
 pub use kind::{SyntaxKind, is_keyword, is_word};
 pub use parse::{Entry, Parse, parse, parse_as};
 pub use tree::{
-    Asterion, SyntaxElement, SyntaxNode, SyntaxToken, child_tokens, descendant_tokens,
-    documentation, is_whole, other_names,
+    Asterion, SyntaxElement, SyntaxNode, SyntaxToken, WalkEvent, child_tokens, count_inside,
+    descendant_tokens, documentation, is_whole, other_names,
 };

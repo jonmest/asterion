@@ -135,26 +135,37 @@ impl Program {
         search.finish_with_ways()
     }
 
-    /// This program with what it can reach of `library`, which stands before it. All of its own
-    /// code stays, also what nothing uses. The declarations of the library stay as well: they only
-    /// describe.
+    /// What this program can reach of `library`, which stands before it. All of its own code counts,
+    /// also what nothing uses.
+    #[must_use]
+    pub fn reach_of(&self, library: &dyn LibraryCode) -> Reach {
+        let mut search = Search::new(self);
+        search.library = Some(library);
+        search.all_of(self);
+        search.finish_with_ways()
+    }
+
+    /// This program with what it can reach of `library`. The declarations of the library stay as well:
+    /// they only describe.
     #[must_use]
     pub fn after(self, library: &Self) -> Self {
-        let mut search = Search::new(library);
-        search.add(&self);
-        search.all_of(&self);
-        let reach = search.finish_with_ways();
-        let mut whole = library.only_reached(&reach);
-        whole.functions.extend(self.functions);
-        whole.values.extend(self.values);
-        whole.foreign.extend(self.foreign);
-        whole.traits.extend(self.traits);
-        whole.implementations.extend(self.implementations);
-        whole.tests.extend(self.tests);
-        whole.points.extend(self.points);
-        whole.declared.extend(self.declared);
-        whole.main = self.main;
-        whole
+        let reach = self.reach_of(&Made::of(library));
+        library.only_reached(&reach).with(self)
+    }
+
+    /// This program, and then the code of `more`.
+    #[must_use]
+    pub fn with(mut self, more: Self) -> Self {
+        self.functions.extend(more.functions);
+        self.values.extend(more.values);
+        self.foreign.extend(more.foreign);
+        self.traits.extend(more.traits);
+        self.implementations.extend(more.implementations);
+        self.tests.extend(more.tests);
+        self.points.extend(more.points);
+        self.declared.extend(more.declared);
+        self.main = more.main.or(self.main);
+        self
     }
 
     /// A copy of what is in `reach`. Most of a library is not in it, and is never copied. Traits and
@@ -202,6 +213,49 @@ impl Program {
     }
 }
 
+/// The code of a library, of which a program needs only a part. Whoever has it can make each part when
+/// somebody asks for it.
+pub trait LibraryCode {
+    /// The function with this ID, or the one that calculates this value outside of functions.
+    fn function(&self, id: ItemId) -> Option<&Function>;
+
+    /// The implementation with this ID.
+    fn implementation(&self, id: ItemId) -> Option<&Implementation>;
+}
+
+/// A library whose code is all there.
+struct Made<'program> {
+    functions: UnorderedMap<ItemId, &'program Function>,
+    implementations: UnorderedMap<ItemId, &'program Implementation>,
+}
+
+impl<'program> Made<'program> {
+    fn of(program: &'program Program) -> Self {
+        let mut made = Self {
+            functions: UnorderedMap::default(),
+            implementations: UnorderedMap::default(),
+        };
+        for function in &program.functions {
+            made.functions.insert(function.id, function);
+        }
+        for implementation in &program.implementations {
+            made.implementations
+                .insert(implementation.id, implementation);
+        }
+        made
+    }
+}
+
+impl LibraryCode for Made<'_> {
+    fn function(&self, id: ItemId) -> Option<&Function> {
+        self.functions.get(&id).copied()
+    }
+
+    fn implementation(&self, id: ItemId) -> Option<&Implementation> {
+        self.implementations.get(&id).copied()
+    }
+}
+
 /// A function of an implementation that nothing calls so far.
 struct Waiting<'program> {
     implementation: ItemId,
@@ -210,8 +264,9 @@ struct Waiting<'program> {
 
 /// The search for everything that is used.
 pub(crate) struct Search<'program> {
-    functions: UnorderedMap<ItemId, &'program Function>,
-    implementations: UnorderedMap<ItemId, &'program Implementation>,
+    program: Made<'program>,
+    /// The code before that of the program.
+    library: Option<&'program dyn LibraryCode>,
     found: UnorderedSet<ItemId>,
     /// The functions of traits that something calls.
     called: UnorderedSet<ItemId>,
@@ -230,9 +285,9 @@ pub(crate) struct Search<'program> {
 
 impl<'program> Search<'program> {
     pub(crate) fn new(program: &'program Program) -> Self {
-        let mut search = Self {
-            functions: UnorderedMap::default(),
-            implementations: UnorderedMap::default(),
+        Self {
+            program: Made::of(program),
+            library: None,
             found: UnorderedSet::default(),
             called: UnorderedSet::default(),
             waiting: UnorderedMap::default(),
@@ -240,19 +295,6 @@ impl<'program> Search<'program> {
             from: None,
             ways: UnorderedMap::default(),
             roots: UnorderedSet::default(),
-        };
-        search.add(program);
-        search
-    }
-
-    /// Lets the search look into what `program` declares as well.
-    fn add(&mut self, program: &'program Program) {
-        for function in &program.functions {
-            self.functions.insert(function.id, function);
-        }
-        for implementation in &program.implementations {
-            self.implementations
-                .insert(implementation.id, implementation);
         }
     }
 
@@ -296,10 +338,14 @@ impl<'program> Search<'program> {
                 continue;
             }
             self.from = Some(ReachedFrom::Item(item));
-            if let Some(function) = self.functions.get(&item).copied() {
+            let library = self.library;
+            let function = self.program.functions.get(&item).copied();
+            if let Some(function) = function.or_else(|| library?.function(item)) {
                 self.body(&function.body);
             }
-            if let Some(implementation) = self.implementations.get(&item).copied() {
+            let implementation = self.program.implementations.get(&item).copied();
+            let in_library = || library?.implementation(item);
+            if let Some(implementation) = implementation.or_else(in_library) {
                 self.implementation(implementation);
             }
         }

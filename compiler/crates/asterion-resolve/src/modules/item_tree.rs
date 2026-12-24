@@ -16,7 +16,7 @@ use crate::source_map::{Declaration, Numbers, Parent};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemTree {
     /// The item that contains the nodes of the imports.
-    pub(crate) imports_id: ItemId,
+    pub imports_id: ItemId,
     /// The imports, in the order of the text.
     pub imports: Vec<Import>,
     /// The declarations, in the order of the text.
@@ -282,18 +282,28 @@ impl ItemTree {
 
 /// Lists the imports and declarations of a file.
 pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) -> ItemTree {
+    let items = source_map::declarations(source, file, symbols);
+    item_tree_with(source, &items, file, symbols)
+}
+
+/// The same for a file whose declarations are known: `items`.
+pub fn item_tree_with(
+    source: &ast::SourceFile,
+    items: &[Declaration],
+    file: FileId,
+    symbols: &SymbolTable,
+) -> ItemTree {
     let imports = source.imports();
     let imports = imports.flat_map(|import| import.syntax().descendants_with_tokens());
     let numbers = Numbers::new(imports);
     let imports = source
         .imports()
         .map(|import| lower_import(&import, &numbers, symbols));
-    let items = source_map::declarations(source, file, symbols);
     ItemTree {
         imports_id: source_map::imports_id(file, symbols),
         imports: imports.collect(),
         items: items.iter().map(|item| lower_item(item, symbols)).collect(),
-        other_names: other_names::all(&items, symbols),
+        other_names: other_names::all(items, symbols),
     }
 }
 

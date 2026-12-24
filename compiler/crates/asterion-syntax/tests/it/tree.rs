@@ -1,7 +1,7 @@
 //! The typed view of the tree, and where comments go.
 
-use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{AstNode, Expr, Item, SourceFile, Statement};
+use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 const CODE: &str = "\
 /// About the module.
@@ -94,4 +94,21 @@ fn a_closure_parameter_is_a_pattern_with_alternatives() {
         .filter(|node| node.kind() == SyntaxKind::ClosureParam);
     let texts: Vec<String> = parameters.map(|node| node.text().to_string()).collect();
     assert_eq!(texts, ["A(x) | B(x)", "y: i32"]);
+}
+
+// [ARC-05]
+#[test]
+fn the_parts_inside_of_a_node_are_counted_without_reading_them() {
+    let file = file();
+    let is_name = |kind| matches!(kind, SyntaxKind::LowerIdent | SyntaxKind::UpperIdent);
+    for item in file.items() {
+        let inside = item.syntax().descendants_with_tokens().skip(1);
+        let is_counted = |element: &SyntaxElement| match element {
+            SyntaxElement::Node(_) => true,
+            SyntaxElement::Token(token) => is_name(token.kind()),
+        };
+        let count = inside.filter(is_counted).count();
+        assert!(count > 0);
+        assert_eq!(asterion_syntax::count_inside(item.syntax(), is_name), count);
+    }
 }
