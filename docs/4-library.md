@@ -4398,9 +4398,8 @@ fn no_unknown() -> Unknown
 /// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
 /// back, `NaN` in a `Value`, or an `Any` with a message whose type is not known. Its bytes always
 /// can be written.
-pub type EncodeError = {
-  /// The names of the fields and the positions in lists, from the outside in, such as
-  /// `["orders", "3", "placedAt"]`.
+pub type ProtoJsonError = {
+  /// Where the value is, as in a `Mistake`, such as `["orders", "3", "placedAt"]`.
   path: Array[String],
   problem: String,
 } deriving (Eq, Debug)
@@ -4424,7 +4423,7 @@ fn encode_json[T: ProtoMessage](
   message: T,
   indent: usize = 0,
   types: Array[File] = [],
-) -> String does Fail[EncodeError]
+) -> String does Fail[ProtoJsonError]
 
 /// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
 /// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
@@ -4445,7 +4444,7 @@ fn from_value[T: ProtoMessage](
 fn to_value[T: ProtoMessage](
   message: T,
   types: Array[File] = [],
-) -> Value does Fail[EncodeError]
+) -> Value does Fail[ProtoJsonError]
 ```
 
 ## `std/encoding/proto/well_known`

@@ -1,4 +1,4 @@
-/// The type `EncodeError` of `std/encoding/proto`.
+/// The type `ProtoJsonError` of `std/encoding/proto`.
 
 import std/async with CanRetry
 import std/encoding/error with text_of
@@ -6,44 +6,21 @@ import std/encoding/error with text_of
 /// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
 /// back, `NaN` in a `Value`, or an `Any` with a message whose type is not known. Its bytes always
 /// can be written.
-pub(pkg) type EncodeError = {
-  /// The names of the fields and the positions in lists, from the outside in, such as
-  /// `["orders", "3", "placedAt"]`.
+pub(pkg) type ProtoJsonError = {
+  /// Where the value is, as in a `Mistake`, such as `["orders", "3", "placedAt"]`.
   path: Array[String],
   problem: String,
 } deriving (Eq, Debug)
 
-impl Display for EncodeError {
+impl Display for ProtoJsonError {
   fn display(self) -> String {
-    let place = text_of(self.path)
-    if place.is_empty() {
+    if self.path.is_empty() {
       self.problem
     } else {
-      "${place}: ${self.problem}"
+      "${text_of(self.path)}: ${self.problem}"
     }
   }
 }
 
 /// The same message has no JSON at every try.
-impl CanRetry for EncodeError {}
-
-/// Fails at the place of the value that is being written.
-pub(pkg) fn refuse(problem: String) -> Never does Fail[EncodeError] {
-  Fail.raise(EncodeError { path: [], problem })
-}
-
-/// Runs `body`. If it fails, the place of the failure is inside of the field or the element `step`.
-pub(pkg) fn within[T](
-  step: String,
-  body: fn() -> T does Fail[EncodeError],
-) -> T does Fail[EncodeError] {
-  body().map_err(fn(error) { error with path: [step].concat(error.path) })?
-}
-
-/// Runs `body`, as `within` does, for the element at a position of a list.
-pub(pkg) fn within_position[T](
-  position: usize,
-  body: fn() -> T does Fail[EncodeError],
-) -> T does Fail[EncodeError] {
-  body().map_err(fn(error) { error with path: ["${position}"].concat(error.path) })?
-}
+impl CanRetry for ProtoJsonError {}

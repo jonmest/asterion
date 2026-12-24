@@ -248,6 +248,7 @@ test "what is wrong stays wrong" {
   assert(says([async.Closed.Closed]) == ["no"])
   assert(says(Time.parse("x").err().to_array()) == ["no"])
   assert(says(Uuid.parse("x").err().to_array()) == ["no"])
+
   let nobody = { Any.empty() with type_url: "a/Nobody" }
   assert(says(proto.encode_json(nobody).err().to_array()) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])

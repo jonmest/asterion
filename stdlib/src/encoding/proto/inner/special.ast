@@ -6,9 +6,9 @@ import std/encoding/proto/coding/fields as given with Fields
 import std/encoding/proto/coding/kinds with int32, int64, string
 import std/encoding/proto/coding/reading as reading
 import std/encoding/proto/coding/writing with one, repeated
-import std/encoding/proto/error with EncodeError, refuse
+import std/encoding/proto/error with ProtoJsonError
 import std/encoding/proto/inner/plain
-import std/encoding/proto/inner/problems with broken
+import std/encoding/proto/inner/problems with broken, refuse
 import std/encoding/proto/inner/wire with Field
 import std/time with Time
 
@@ -54,7 +54,7 @@ pub(pkg) let most_seconds: i64 = 315576000000
 pub(pkg) fn written(
   name: local String,
   fields: Array[Field],
-) -> Option[Value] does Fail[EncodeError] {
+) -> Option[Value] does Fail[ProtoJsonError] {
   let short = short_name(name)
   if short.is_empty() { return None }
 
@@ -81,7 +81,7 @@ fn nanos_of(fields: Fields) -> i32 {
   reading.read_one(fields, 2, int32).unwrap_or(0)
 }
 
-fn timestamp_text(fields: Fields) -> String does Fail[EncodeError] {
+fn timestamp_text(fields: Fields) -> String does Fail[ProtoJsonError] {
   let seconds = seconds_of(fields)
   let nanos = nanos_of(fields)
   if seconds < first_second || seconds > last_second || nanos < 0 || nanos > 999999999 {
@@ -97,7 +97,7 @@ fn is_length(seconds: i64) -> Bool {
   seconds >= -most_seconds && seconds <= most_seconds
 }
 
-fn duration_text(fields: Fields) -> String does Fail[EncodeError] {
+fn duration_text(fields: Fields) -> String does Fail[ProtoJsonError] {
   let seconds = seconds_of(fields)
   let nanos = nanos_of(fields)
   let is_mixed = seconds < 0 && nanos > 0 || seconds > 0 && nanos < 0
@@ -116,7 +116,7 @@ fn fraction(nanos: i32) -> String {
   ".${digits.strip_suffix("000").unwrap_or(digits)}"
 }
 
-fn mask_text(fields: Fields) -> String does Fail[EncodeError] {
+fn mask_text(fields: Fields) -> String does Fail[ProtoJsonError] {
   let paths = reading.read_repeated(fields, 1, string).unwrap_or([])
   let written = paths.map(fn(path) {
     let written = camel(path)

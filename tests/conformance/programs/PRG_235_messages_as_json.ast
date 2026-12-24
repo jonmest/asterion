@@ -1,6 +1,6 @@
 import std/encoding with Value
 import std/encoding/json
-import std/encoding/proto with EncodeError, ProtoMessage
+import std/encoding/proto with ProtoJsonError, ProtoMessage
 import std/encoding/proto/well_known with
   Any, BytesValue, DoubleValue, Duration, Empty, FieldMask, Int64Value, StringValue, Struct,
   Timestamp, UInt64Value, empty_file
@@ -81,7 +81,7 @@ test "names of fields come back, or are a failure" {
   assert(mask("foo,bar_bar").is_err())
 
   for path in ["foo_3_bar", "fooBar", "foo__bar"] {
-    let written: Result[String, EncodeError] =
+    let written: Result[String, ProtoJsonError] =
       proto.encode_json({ FieldMask.empty() with paths: ["id", path] })
     assert(written.is_err())
   }
@@ -121,7 +121,7 @@ test "the message in an `Any` has to be of a known type" {
   assert(proto.encode_json(any) == Ok(text) && proto.decode_json(text) == Ok(any))
 
   let nothing = Empty.empty().to_any()
-  let refused: Result[String, EncodeError] = proto.encode_json(nothing)
+  let refused: Result[String, ProtoJsonError] = proto.encode_json(nothing)
 
   assert(
     refused.map_err(fn(error) "${error}")

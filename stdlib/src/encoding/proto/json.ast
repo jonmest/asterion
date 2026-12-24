@@ -5,7 +5,7 @@ import std/encoding with DecodeError, Value
 import std/encoding/json
 import std/encoding/proto/coding/fields as given
 import std/encoding/proto/coding/file with File, types_of
-import std/encoding/proto/error with EncodeError
+import std/encoding/proto/error with ProtoJsonError
 import std/encoding/proto/inner/json_read as reading with Reading
 import std/encoding/proto/inner/json_write as writing
 import std/encoding/proto/message with ProtoMessage
@@ -17,7 +17,7 @@ import std/encoding/proto/message with ProtoMessage
 pub(pkg) fn to_value[T: ProtoMessage](
   message: T,
   types: Array[File] = [],
-) -> Value does Fail[EncodeError] {
+) -> Value does Fail[ProtoJsonError] {
   writing.message(
     types_of([T.file()].concat(types)),
     T.full_name(),
@@ -32,7 +32,7 @@ pub(pkg) fn encode_json[T: ProtoMessage](
   message: T,
   indent: usize = 0,
   types: Array[File] = [],
-) -> String does Fail[EncodeError] {
+) -> String does Fail[ProtoJsonError] {
   json.encode(to_value(message, types: types)?, indent: indent)
 }
 

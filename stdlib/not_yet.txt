@@ -76,11 +76,8 @@ std/dynamo.options: a setting is a parameter with a default value
 std/dynamo: it begins without an example
 std/dynamo: it is in none of the folders of the library
 std/dynamo: the file has more than 500 lines
-std/encoding/json: another module ends with the same word
 std/encoding/proto/coding/file.File: another module has a type of this name
-std/encoding/proto/coding/file: it needs `std/crypto/encoding`, whose folder comes later
 std/encoding/proto/coding/kinds.Kind: another module has a type of this name
-std/encoding/proto/inner/plain: it needs `std/crypto/encoding`, whose folder comes later
 std/encoding/proto/inner/wire.Field: another module has a type of this name
 std/encoding/proto/well_known/messages.Duration: another module has a type of this name
 std/encoding/proto/well_known/messages.Value: another module has a type of this name
