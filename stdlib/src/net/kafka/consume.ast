@@ -1,0 +1,94 @@
+/// Handling each message once, as one of several programs.
+
+import std/async with Async, CanRetry
+import std/net/kafka/error with KafkaError
+import std/net/kafka/handling with Ended, Verdict, Work
+import std/net/kafka/operations with Kafka, KafkaStart
+import std/net/kafka/received with Received
+import std/time with Duration, duration
+
+/// Runs `each` with every message that the group gives this member, until it is cancelled or fails.
+/// The messages of one partition come in order, and those of `at_once` partitions at the same time.
+///
+/// A message is done when `each` has ended for it. After a crash, or when partitions move, one comes
+/// twice, so `each` has to be safe to repeat, as with `on conflict do nothing` in a database.
+///
+/// If `each` fails because of something that can go away (`is_temporary`), or takes longer than
+/// `within`, the message is tried again for `retry_for`. A message that is wrong goes to the topic
+/// `set_aside` with the reason in its headers, but at most ten in a row. Without `set_aside`, `consume`
+/// ends with the failure of `each`, and the message comes again after the next start.
+/// also: subscribe, consumer, worker
+///
+/// ```ml
+/// import std/async with Async
+/// import std/database with Database, DatabaseError, sql
+/// import std/encoding with DecodeError
+/// import std/net/kafka with Kafka, KafkaError
+///
+/// type Order = { id: i64, sum: i64 } deriving (Decode)
+///
+/// fn bill_all() -> Unit does Kafka, Async, Database, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError] {
+///   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
+///   let order: Order = received.decode()?
+///   database.execute(
+///     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
+///   )?
+/// }
+/// ```
+pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  group: String,
+  topics: Array[String],
+  start: KafkaStart = Oldest,
+  at_once: usize = 10,
+  within: Duration = duration"1m",
+  retry_for: Duration = duration"15m",
+  set_aside: Option[String] = None,
+  each: kept fn(Received) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E {
+  if at_once == 0 {
+    panic("`at_once` is how many messages are in work together: at least 1")
+  }
+
+  let work = handling.begin(group, topics, start, within, retry_for, set_aside)?
+  defer Kafka.leave(work.member)
+
+  async.scope(fn(scope) {
+    for _ in 0..at_once {
+      scope.spawn {
+        while let Some((received, tries)) = Kafka.next(work.member)? {
+          let ended: Ended[X, Y, Z] = handling.attempt(work.within, fn() each(received)?)
+          // Almost every message goes well at once, and nothing else is asked then.
+          if handling.is_well(ended) && tries == 0 && handling.has_none_aside(work) {
+            let _ = Kafka.done(work.member, received.place, 1, true)
+          } else {
+            follow(work, received, tries, ended)?
+          }
+        }
+      }
+    }
+  })?
+}
+
+/// Does what follows from the end of a try.
+fn follow[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry](
+  work: Work,
+  received: Received,
+  tries: usize,
+  ended: Ended[X, Y, Z],
+) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z] {
+  let messages = [received]
+  let verdict: Verdict = match handling.judge(work, messages, tries, ended) {
+    Finished => {
+      handling.finish(work, messages)
+      Finished
+    }
+    Wrong(reason) => handling.set_aside(work, received, tries + 1, reason, ended)?
+    verdict => verdict
+  }
+
+  match verdict {
+    Finished | Wrong(_) => ()
+    Again(wait) => Kafka.again(work.member, messages, wait)
+    Gone => Kafka.again(work.member, messages, duration"0s")
+  }
+}

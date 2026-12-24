@@ -8,9 +8,10 @@ use crate::library::modules::Module;
 
 /// The words of the library for how long something takes, and those of functions that are about a
 /// length of time themselves.
-const LENGTHS: [&str; 16] = [
+const LENGTHS: [&str; 17] = [
     "within",
     "wait",
+    "retry_for",
     "lives",
     "idle",
     "longest",

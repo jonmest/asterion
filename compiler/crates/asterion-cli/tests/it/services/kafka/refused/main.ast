@@ -1,24 +1,19 @@
 //! Reads 45 messages, each for a tenth of a second, and stops in the middle of the last one.
 
 import std/async with Async
-import std/time with Duration
-import std/env with Env, EnvError
-import std/kafka with Kafka, KafkaError, Messages
+import std/env with Env
+import std/net/kafka
+import std/time with duration
 
-/// The program does not go on with a message.
-type Stopped = | Stopped
-  deriving (Debug)
-
-fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
+fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   let mut orders = []
-  for number in 0..45 { orders = orders.push(kafka.text("orders", "${number}")) }
-  let _ = kafka.send_all(orders)?
-  Console.print_line("sent")
-  let group = kafka.group("billing", ["orders"])
-  let ended: Result[Unit, Stopped] = attempt { kafka.consume(group, fn(received) {
-    Async.sleep(Duration.millis(100))
-    if received.place.offset == 44 { Fail.raise(Stopped) }
-  })? }?
-  Console.print_line(ended.debug())
+  for number in 0..45 {
+    orders = orders.push(kafka.text("orders", "${number}"))
+  }
+  kafka.send_all(orders)?
+  print_line("sent")
+  with received = kafka.consume("billing", ["orders"])?
+  Async.sleep(duration"100ms")
+  if received.place.offset == 44 { Fail.raise("stopped") }
 }

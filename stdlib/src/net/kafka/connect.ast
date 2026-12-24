@@ -1,0 +1,134 @@
+/// Connections to servers.
+
+import std/net/kafka/error with KafkaError
+import std/net/kafka/message with Message
+import std/net/kafka/operations with
+  Followed, Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart
+import std/net/kafka/received with KafkaPlace, Received
+import std/secret with Secret
+import std/time with Duration, duration
+
+/// How a program says who it is.
+pub(pkg) type Login =
+  /// It does not.
+  | Nobody
+
+  /// SASL `PLAIN`, which gives the server the password.
+  | Plain { user: String, password: Secret[String] }
+
+  /// SASL `SCRAM-SHA-256`.
+  | Scram256 { user: String, password: Secret[String] }
+
+  /// SASL `SCRAM-SHA-512`.
+  | Scram512 { user: String, password: Secret[String] }
+
+  /// A certificate with those that signed it, and its key: texts in the format PEM, not the names of
+  /// files.
+  | Certificate { chain: String, key: Secret[String] }
+  deriving (Debug)
+
+/// Connections that are open.
+pub(pkg) opaque type KafkaConnection = { number: i64 }
+
+/// The client of Kafka, which only native programs have. `connect` performs its operations, which
+/// are those of `Kafka` but for the connections themselves.
+pub(pkg) effect KafkaClient {
+  fn open(
+    servers: String,
+    login: Login,
+    certificates: Option[String],
+    within: Duration,
+  ) -> KafkaConnection does Fail[KafkaError]
+
+  fn keep(connection: KafkaConnection, messages: Array[Message]) -> Unit does Fail[KafkaError]
+
+  fn join(
+    connection: KafkaConnection,
+    membership: KafkaMembership,
+  ) -> KafkaMember does Fail[KafkaError]
+
+  fn next(member: KafkaMember) -> Option[(Received, usize)] does Fail[KafkaError]
+
+  fn next_batch(
+    member: KafkaMember,
+    most: usize,
+    wait: Duration,
+  ) -> Option[(Array[Received], usize)] does Fail[KafkaError]
+
+  fn done(member: KafkaMember, place: KafkaPlace) -> Duration
+  fn again(member: KafkaMember, messages: Array[Received], wait: Duration) -> Unit
+  fn age(member: KafkaMember, place: KafkaPlace) -> Option[Duration]
+  fn leave(member: KafkaMember) -> Unit
+
+  fn open_reader(
+    connection: KafkaConnection,
+    topic: String,
+    from: KafkaStart,
+    is_endless: Bool,
+  ) -> KafkaReader does Fail[KafkaError]
+
+  fn next_read(reader: KafkaReader) -> Option[Followed] does Fail[KafkaError]
+  fn close_reader(reader: KafkaReader) -> Unit
+  fn say(connection: KafkaConnection, notice: KafkaNotice) -> Unit
+  fn take_notices(connection: KafkaConnection, is_taken: Bool) -> Unit
+  fn next_notice(connection: KafkaConnection) -> Option[KafkaNotice]
+  fn trouble(connection: KafkaConnection) -> Array[String]
+  fn lag(connection: KafkaConnection) -> Array[(String, String, i32, i64)]
+  fn changes(connection: KafkaConnection) -> Array[(String, i64)]
+  fn close(connection: KafkaConnection) -> Unit
+}
+
+/// Runs `body` with connections to `servers`, such as `one.example.com:9093,two.example.com:9093`,
+/// which name the others, and closes them however `body` ends. Servers that are not there yet are
+/// tried again for `within`, and a wrong password fails at once. `within` is also how long a message
+/// can take until it is kept.
+///
+/// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
+/// stands in front. `certificates` are the roots to trust instead of those of the system, as a text in
+/// the format PEM.
+///
+/// ```ml
+/// import std/env with Env
+/// import std/net/kafka
+/// import std/secret with Secret
+///
+/// fn main() {
+///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
+///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
+///   kafka.send(kafka.text("greetings", "hello"))?
+/// }
+/// ```
+pub(pkg) fn connect[T, E](
+  servers: String,
+  login: Login = Nobody,
+  certificates: Option[String] = None,
+  within: Duration = duration"30s",
+  body: fn() -> T does (Kafka, E),
+) -> T does KafkaClient, Fail[KafkaError], E {
+  let connection = KafkaClient.open(servers, login, certificates, within)?
+  defer KafkaClient.close(connection)
+
+  handle body() {
+    Kafka.keep(messages) => resume(KafkaClient.keep(connection, messages))
+    Kafka.join(membership) => resume(KafkaClient.join(connection, membership))
+    Kafka.next(member) => resume(KafkaClient.next(member))
+    Kafka.next_batch(member, most, wait) => resume(KafkaClient.next_batch(member, most, wait))
+    Kafka.done(member, place, _, _) => resume(KafkaClient.done(member, place))
+    Kafka.again(member, messages, wait) => resume(KafkaClient.again(member, messages, wait))
+    Kafka.age(member, place) => resume(KafkaClient.age(member, place))
+    Kafka.leave(member) => resume(KafkaClient.leave(member))
+
+    Kafka.open_reader(topic, from, is_endless) => {
+      resume(KafkaClient.open_reader(connection, topic, from, is_endless))
+    }
+
+    Kafka.next_read(reader) => resume(KafkaClient.next_read(reader))
+    Kafka.close_reader(reader) => resume(KafkaClient.close_reader(reader))
+    Kafka.say(notice) => resume(KafkaClient.say(connection, notice))
+    Kafka.take_notices(is_taken) => resume(KafkaClient.take_notices(connection, is_taken))
+    Kafka.next_notice() => resume(KafkaClient.next_notice(connection))
+    Kafka.trouble() => resume(KafkaClient.trouble(connection))
+    Kafka.lag() => resume(KafkaClient.lag(connection))
+    Kafka.changes() => resume(KafkaClient.changes(connection))
+  }
+}
