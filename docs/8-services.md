@@ -818,9 +818,9 @@ This program reads them, and writes a bill for each into a database:
 
 ```ml
 import std/database with sql
-import std/system/env with Env
 import std/net/kafka
 import std/postgres
+import std/system/env with Env
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
