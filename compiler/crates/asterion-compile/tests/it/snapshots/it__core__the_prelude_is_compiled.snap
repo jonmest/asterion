@@ -42297,7 +42297,7 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
                 true => {
                   #3 = {
                     let #11 record: At = #3
-                    At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute }
+                    At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, own: #11.own }
                   }
                   ()
                 }
@@ -42351,7 +42351,7 @@ fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
     _ => false
   }
 }
-fn start() At { place: Place.Content { }, tag: "", attribute: "", so_far: "" }
+fn start() At { place: Place.Content { }, tag: "", attribute: "", so_far: "", own: "" }
 fn after(#0 at: At, #1 text: String) {
   match match impl Eq for Place.eq(#0.place, Place.Content { }) {
     true => not(contains(#1, "<"))
@@ -42376,7 +42376,7 @@ fn after(#0 at: At, #1 text: String) {
               #4 = usize.add(#4, 3usize)
               #3 = {
                 let #8 record: At = #3
-                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, so_far: #8.so_far }
+                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, so_far: #8.so_far, own: #8.own }
               }
               ()
             }
@@ -42387,7 +42387,7 @@ fn after(#0 at: At, #1 text: String) {
               true => {
                 #3 = {
                   let #9 record: At = #3
-                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, so_far: #9.so_far }
+                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, so_far: #9.so_far, own: #9.own }
                 }
                 ()
               }
@@ -42402,7 +42402,7 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(#4, 2usize)
           #3 = {
             let #10 record: At = #3
-            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, so_far: #10.so_far }
+            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, so_far: #10.so_far, own: #10.own }
           }
           ()
         }
@@ -42413,20 +42413,21 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
           #3 = {
             let #11 record: At = #3
-            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #11.so_far }
+            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #11.so_far, own: #11.own }
           }
           ()
         }
         (Comment{} | Code{}) => ()
         Quoted{_0: #12 quote: u8} if u8.equal(#6, #12) => #3 = {
           let #13 record: At = #3
-          At { place: Place.Tag { }, attribute: "", tag: #13.tag, so_far: #13.so_far }
+          At { place: Place.Tag { }, attribute: "", tag: #13.tag, so_far: #13.so_far, own: #13.own }
         }
         Quoted{_0: #14 quote: u8} => {
           #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
+          let #16 more: String = part(#2, #5, #4)
           #3 = {
-            let #16 record: At = #3
-            At { so_far: text_append_owned(#3.so_far, part(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute }
+            let #17 record: At = #3
+            At { so_far: text_append_owned(#3.so_far, #16), own: text_append_owned(#3.own, #16), place: #17.place, tag: #17.tag, attribute: #17.attribute }
           }
           ()
         }
@@ -42439,22 +42440,22 @@ fn after(#0 at: At, #1 text: String) {
           }
         } => {
           #3 = {
-            let #17 record: At = #3
-            At { place: Place.Tag { }, attribute: "", tag: #17.tag, so_far: #17.so_far }
+            let #18 record: At = #3
+            At { place: Place.Tag { }, attribute: "", tag: #18.tag, so_far: #18.so_far, own: #18.own }
           }
           ()
         }
         Name{} => {
           #4 = until(#2, #4, ends_name)
           #3 = {
-            let #18 record: At = #3
-            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #18.place, attribute: #18.attribute, so_far: #18.so_far }
+            let #19 record: At = #3
+            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #19.place, attribute: #19.attribute, so_far: #19.so_far, own: #19.own }
           }
           ()
         }
         Tag{} if u8.equal(#6, 61u8) => #3 = {
-          let #19 record: At = #3
-          At { place: Place.Before { }, tag: #19.tag, attribute: #19.attribute, so_far: #19.so_far }
+          let #20 record: At = #3
+          At { place: Place.Before { }, tag: #20.tag, attribute: #20.attribute, so_far: #20.so_far, own: #20.own }
         }
         Tag{} if match is_space(#6) {
           true => true
@@ -42463,23 +42464,26 @@ fn after(#0 at: At, #1 text: String) {
         Tag{} => {
           #4 = until(#2, #4, ends_name)
           #3 = {
-            let #20 record: At = #3
-            At { attribute: part(#2, #5, #4), place: #20.place, tag: #20.tag, so_far: #20.so_far }
+            let #21 record: At = #3
+            At { attribute: part(#2, #5, #4), place: #21.place, tag: #21.tag, so_far: #21.so_far, own: #21.own }
           }
           ()
         }
         Before{} if match u8.equal(#6, 34u8) {
           true => true
           false => u8.equal(#6, 39u8)
-        } => #3 = {
-          let #21 record: At = #3
-          At { place: Place.Quoted { _0: #6 }, so_far: "", tag: #21.tag, attribute: #21.attribute }
+        } => {
+          #3 = {
+            let #22 record: At = #3
+            At { place: Place.Quoted { _0: #6 }, so_far: "", own: "", tag: #22.tag, attribute: #22.attribute }
+          }
+          ()
         }
         Before{} => match not(is_space(#6)) {
           true => {
             #3 = {
-              let #22 record: At = #3
-              At { place: Place.Bare { }, tag: #22.tag, attribute: #22.attribute, so_far: #22.so_far }
+              let #23 record: At = #3
+              At { place: Place.Bare { }, tag: #23.tag, attribute: #23.attribute, so_far: #23.so_far, own: #23.own }
             }
             ()
           }
@@ -42488,8 +42492,8 @@ fn after(#0 at: At, #1 text: String) {
         Bare{} => match is_space(#6) {
           true => {
             #3 = {
-              let #23 record: At = #3
-              At { place: Place.Tag { }, attribute: "", tag: #23.tag, so_far: #23.so_far }
+              let #24 record: At = #3
+              At { place: Place.Tag { }, attribute: "", tag: #24.tag, so_far: #24.so_far, own: #24.own }
             }
             ()
           }
@@ -42544,7 +42548,7 @@ fn opened(#0 at: At) {
   At { place: match #1 {
     true => Place.Code { }
     false => Place.Content { }
-  }, tag: #0.tag, attribute: #0.attribute, so_far: #0.so_far }
+  }, tag: #0.tag, attribute: #0.attribute, so_far: #0.so_far, own: #0.own }
 }
 fn ends_element(#0 bytes: Array[u8], #1 index: usize, #2 tag: String) {
   let #3 after: usize = usize.add(usize.add(#1, byte_len(#2)), 1usize)
@@ -42570,6 +42574,16 @@ fn is_letter(#0 byte: u8) match match u8.greater_or_equal(#0, 65u8) {
     false => false
   }
 }
+fn is_plain(#0 byte: u8) match match is_letter(#0) {
+  true => true
+  false => match u8.greater_or_equal(#0, 48u8) {
+    true => u8.less_or_equal(#0, 57u8)
+    false => false
+  }
+} {
+  true => true
+  false => contains(to_bytes(" #%.,+-_"), #0)
+}
 fn is_space(#0 byte: u8) match u8.equal(#0, 32u8) {
   true => true
   false => match u8.greater_or_equal(#0, 9u8) {
@@ -42592,20 +42606,31 @@ fn placed(#0 at: At, #1 value: HtmlPart) match #0.place {
   Quoted{_0: #2 quote: u8} => {
     match match is_code(#0.attribute) {
       true => true
-      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.so_far), Option[String].Some { _0: "javascript" })
+      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.own), Option[String].Some { _0: "javascript" })
     } {
       true => return panic(join("a value of `html\"...\"` stands in the attribute `", #0.attribute, "`, whose value is code: put it into another one, such as `data-value`, and read that in the script"))
       false => ()
     }
     let #3 text: String = text_of(#1)
-    let #4 makes_scheme: Bool = match match is_address(#0.attribute) {
-      true => is_none[String](scheme(#0.so_far))
+    match match String.equal(#0.attribute, "style") {
+      true => not(impl Iter for Array[T].all[u8, ()](to_bytes(#3), is_plain))
+      false => false
+    } {
+      true => return "invalid"
+      false => ()
+    }
+    let #4 named: Option[String] = scheme(#0.so_far)
+    let #5 is_named: Bool = match is_some[String](#4) {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#4, scheme(#0.own))
+      false => false
+    }
+    match match match is_address(#0.attribute) {
+      true => not(#5)
       false => false
     } {
       true => not(is_harmless(join(#0.so_far, #3)))
       false => false
-    }
-    match #4 {
+    } {
       true => return "about:invalid"
       false => ()
     }

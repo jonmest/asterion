@@ -13995,6 +13995,8 @@ fn embed[T: ToHtml](value: T) -> HtmlPart
 ///
 /// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
 /// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+/// In `style`, a value is a word or a number, such as `red` or `12`. One with other characters, such as
+/// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
