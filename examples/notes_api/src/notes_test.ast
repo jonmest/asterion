@@ -8,7 +8,7 @@ import std/encoding/json
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/remote with Answer, CallProblem, Versioned
-import std/time with Clock, Duration, Time, Zone
+import std/time with Duration, Time
 import std/web/page/visit
 
 import forms
@@ -22,19 +22,6 @@ type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 } deriv
 
 type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
 
-fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  let mut now_ms = start_ms
-  handle body() {
-    Clock.now() => {
-      let now = Time.from_unix_millis(now_ms)
-      now_ms += 10
-      resume(now)
-    }
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(Zone.utc()))
-  }
-}
-
 fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T does (Async, E) {
   let mut next_stream = 0
   let mut streams: Array[FakeStream] = []
@@ -42,7 +29,12 @@ fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
   handle body() {
     Http.open(request) => {
       match table.find(fn(entry) entry.url == request.url) {
-        None => resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
+        None => resume(Err(HttpError {
+          url: request.url,
+          problem: NoAnswer("connection refused"),
+          repeatable: false,
+        }))
+
         Some(entry) => {
           if entry.delay_ms > 0 {
             Async.sleep(Duration.millis(entry.delay_ms))
@@ -93,8 +85,7 @@ fn service_among[T](
   table: Array[FakeRoute],
   body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
 ) -> T {
-  with clock_at(1000)
-  with async.simulate
+  with async.simulate(start: Time.from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope
@@ -414,8 +405,7 @@ fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async,
 }
 
 test "cancelling a save frees the lock for the next one" {
-  with clock_at(1000)
-  with async.simulate
+  with async.simulate(start: Time.from_unix_millis(1000))
   with waiting_files
 
   handle storage.file_notes("notes", fn() {

@@ -5,7 +5,7 @@ use crate::files::conformance::same;
 /// A server in parts that reads a body in parts, answers in parts, fails, and answers with 404,
 /// and the client, which sends whole bodies and bodies in parts, and fails in the ways of `fetch`.
 /// The scope ends with a failure, which cancels the server.
-const WEB: &str = r#"import std/async with Async
+const WEB: &str = r#"import std/async with Async, Scope
 import std/time with Duration
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
@@ -28,7 +28,7 @@ fn answer(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpEr
       http.write_text(out, "two")?
     })?
   } else if path == "/fail" {
-    Fail.raise(HttpError { url: path, problem: BadUrl })
+    Fail.raise(HttpError { url: path, problem: BadUrl, repeatable: false })
   } else {
     let agent = http.header(request, "x-test").unwrap_or("none")
     http.response(404, "no ${path} for ${agent} with ${request.body.len()} bytes")
@@ -50,7 +50,7 @@ fn main() -> Unit does Http, HttpParts, HttpServer, Async, Console, Fail[HttpErr
     let server = HttpServer.listen("127.0.0.1:0")?
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(answer).in_parts()])?)
+    scope.spawn(fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(answer).in_parts()])?)
     let mut first = http.get("${base}/missing")
     while first.is_err() {
       Async.sleep(Duration.millis(10))
@@ -68,7 +68,7 @@ fn main() -> Unit does Http, HttpParts, HttpServer, Async, Console, Fail[HttpErr
     print_line(shown(http.get("http://127.0.0.1:1/")))
     print_line(shown(http.get("/relative")))
     print_line(shown(http.send_stream(http.request(Get, "${base}/x"), fn(_) ())))
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }
@@ -94,7 +94,7 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 
 /// A client that stops waiting for an answer: the task of the request function is cancelled, so
 /// its `defer` runs and it does not go on. The scope ends with a failure, which cancels the server.
-const LEFT: &str = r#"import std/async with Async
+const LEFT: &str = r#"import std/async with Async, Scope
 import std/time with Duration
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/http/route
@@ -114,7 +114,7 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
     let server = HttpServer.listen("127.0.0.1:0")?
     let address = http.address(server)
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(address, [route.all(slow)])?)
+    scope.spawn(fn() http.serve(address, [route.all(slow)])?)
     while http.get("http://${address}/ready").is_err() {
       Async.sleep(Duration.millis(10))
     }
@@ -122,7 +122,7 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
     print_line("the client left: ${answer.is_none()}")
     Async.sleep(Duration.millis(300))
     print_line("the scope ends")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
   })
   print_line(ended.map_err(fn(error) error.url).debug())
 }

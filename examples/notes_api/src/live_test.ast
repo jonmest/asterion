@@ -16,8 +16,7 @@ import storage with Store
 fn live_service[T](
   body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
 ) -> T {
-  with time.clock_at(Time.from_unix_millis(1000))
-  with async.simulate
+  with async.simulate(start: Time.from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope

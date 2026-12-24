@@ -19,7 +19,7 @@ Every technical word we use, sorted by where you meet it.
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
-| **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
+| **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file. `lib.ast` is the module of its folder |
@@ -63,9 +63,13 @@ Every technical word we use, sorted by where you meet it.
 | **Task** | Code that runs while other code goes on |
 | **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
-| **Lock** | A value that lets only one task at a time run a piece of code. A lock on a *file* does this for several programs |
+| **Lock** | A value that lets only one task at a time run a piece of code, or as many as it has places. A lock on a *file* does this for several programs |
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
+| **Simulation** | A run of code that waits, in a test, where the clock jumps to the next moment at which something happens: `async.simulate { ... }` |
+| **Trying again**, **`CanRetry`** | Doing something once more after it failed. A failure with `CanRetry` says whether that is safe and can help |
+| **Repeatable** | Doing it twice does no more than doing it once, such as asking for a page, or a payment with a key by which the other side knows it again |
+| **Rate** | How often something may happen in a time, for each key: five tries to sign in, in a quarter of an hour |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
 | **Stream**, **writer** | Values that come one after the other, such as the lines of a file, where only one is in memory: a `Stream` of `std/core/stream`. A loop goes through it and closes it. A `Writer` is the other way around: it takes bytes in parts |
 | **Publisher**, **subscriber** | A publisher hands each value to every task that asked for it, its subscribers, each through a channel of its own. A subscriber that falls too far behind is dropped |
@@ -184,7 +188,7 @@ Every technical word we use, sorted by where you meet it.
 | **Focus** | The one field or button of a page that gets what people type |
 | **Key** (of a list) | A text that says which item an element of a list shows, so that the page keeps the right element when the list changes |
 | **First page**, **take over** | The page as a server sends it, with the HTML of its view and its data already in it, so that people see it before its script runs. The script then *takes over* the elements that are there instead of making them again, as `std/web/page/server` and `browser.run` do. Elsewhere called server-side rendering and hydration |
-| **Cache** | A copy of an answer that a browser or a server on the way keeps, to give it again without asking. `cache-control: no-store` says to keep none |
+| **Cache** | A copy that is kept to give it again without asking: values in the memory of a program (`std/async/cache`), or an answer that a browser or a server on the way keeps. `cache-control: no-store` says to keep none |
 | **Draft** | What people typed into a form for a record, with the reasons why its fields are refused, as `draft` of `std/web/page` keeps it |
 | **Renderer** | In React, the part that turns components into something: the page, HTML text, or a value for a test |
 | **Immediate mode** | A way to build a user interface in which the program calls one function per element each time it draws, and keeps no tree of its own |

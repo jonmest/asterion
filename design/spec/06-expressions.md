@@ -80,7 +80,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-11]** A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`).
 - **[EXP-50]** **A block after a call:** `f(a, b) { body }` means `f(a, b, fn() { body })`. The block is a closure without parameters (`[EXP-26]`), and it is the last argument. When it is the only argument, the parentheses are left out: `f { body }`.
   ```ml
-  async.alone(lock) {
+  lock.run {
     let count = load()
     save(count + 1)
   }
@@ -89,7 +89,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     h2 { text("New note") }
   }
   ```
-  - Without parentheses, the function SHALL be named by a lower-case name, alone or after `.`: `div`, `html.div`, `Ui.section`, and the method call `lock.alone` (`[EXP-39]`). `Name { ... }` with an upper-case name creates a record. `f() { body }` is a compile-time error, because `f { body }` says the same.
+  - Without parentheses, the function SHALL be named by a lower-case name, alone or after `.`: `div`, `html.div`, `Ui.section`, and the method call `lock.run` (`[EXP-39]`). `Name { ... }` with an upper-case name creates a record. `f() { body }` is a compile-time error, because `f { body }` says the same.
   - The `{` SHALL be on the same line as the end of the call. A `{` at the start of a line begins a new statement (`[GRM-02]`).
   - Between `if`, `while`, `match`, `handle`, or `in` and their `{`, a block never follows a call (`[GRM-13]`): `if ready(x) { a }` runs `a` when `ready(x)` is true.
   - The block is the argument of the last parameter of the function, whatever the arguments before it are, with names or without: `button("Add", disabled: busy) { ... }` gives the block to `run`, the last parameter of `button`, and the other arguments go to the parameters before it as `[EXP-08]` says, so that parameters with a default value between them can be left out. An argument with the name of the last parameter as well as a block is the error that the parameter is given twice. A function whose last parameter does not take a function cannot have a block after a call, as before.
@@ -114,7 +114,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   }
   ```
   - It is only another way to write the nested form, and it means exactly the same, except that a failure of the rest needs no `?` at each call around it: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
-  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.alone`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
+  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.run`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
   - **`?` after a `with`** is about the function that is called, and not about the rest. If the effects that this function declares name a `Fail`, as those of `postgres.connect` do, the call SHALL have a `?`, and otherwise it SHALL NOT. The failures that only the rest passes on, through a type parameter for effects, were marked there with a `?`, and go on without another one. So the call of a `with` never gives a `Result`: `with` is the one place where a failure of a call is not in its value, because the value is that of the block around the `with`. To look at a failure of the whole, put the `with` and the rest into a block of `attempt` (`[EFF-49]`).
   - A `with` SHALL have at least one statement after it in its block. Otherwise it is a compile-time error, because it would pass nothing to the call.
   - The rest follows every rule of a block after a call (`[EXP-50]`), also with parameters: `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the `with`. `?` and `Fail` leave it as from any closure.

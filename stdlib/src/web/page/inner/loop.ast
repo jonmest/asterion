@@ -72,7 +72,7 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
 
     Act { key, overlap, run } => {
       let story = flow.of_event(key, overlap, run)
-      scope.start { told(loop.shared, story) }
+      scope.spawn { told(loop.shared, story) }
     }
 
     Go(address) => keep(loop.shared, session.went(now, address))
@@ -123,7 +123,7 @@ fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
     Some(result) => result
     None => {
       let text = "no answer within ${longest().to_seconds()}s, request ${id}"
-      Err(HttpError { url: request.url, problem: TimedOut(text) })
+      Err(http.failed(request, TimedOut(text)))
     }
   }
 }
@@ -180,7 +180,7 @@ fn heard_again(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does 
     if !next.waiting.contains(stream) {
       let breaks = next.breaks.get(stream).unwrap_or(0)
       let pause = pause_after(breaks)
-      scope.start {
+      scope.spawn {
         Async.sleep(pause)
         Browser.post(happening(ListenAgain(stream)))
       }

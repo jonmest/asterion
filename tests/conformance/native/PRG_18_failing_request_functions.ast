@@ -25,7 +25,11 @@ fn statuses_of[E](
         resume(Ok(http.asked(number, request, "10.0.0.1:1")))
       } else {
         Async.sleep(Duration.millis(1000))
-        resume(Err(HttpError { url: http.address(server), problem: NoAnswer("no more requests") }))
+        resume(Err(HttpError {
+          url: http.address(server),
+          problem: NoAnswer("no more requests"),
+          repeatable: false,
+        }))
       }
     }
 

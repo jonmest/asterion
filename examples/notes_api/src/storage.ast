@@ -3,7 +3,7 @@
 /// The real handler keeps all notes in one JSON file and writes a new file, then renames it over
 /// the old one, after every change. A test handler keeps them in memory.
 
-import std/async with Async
+import std/async with Async, Lock
 import std/encoding with DecodeError
 import std/encoding/json
 import std/files with FileError, Files
@@ -151,14 +151,14 @@ pub fn file_notes[T, E](
   let stored = load_file(path)?
   let mut notes = stored.notes
   let mut next_id = stored.next_id
-  let saving = async.lock()
+  let saving = Lock.new()
 
   handle body() {
     Store.all() => resume(notes)
     Store.find(id) => resume(notes.find(fn(note) note.id == id))
 
     Store.create(title, text) => {
-      let outcome: Result[Note, FileError] = async.alone(saving) {
+      let outcome: Result[Note, FileError] = saving.run {
         let note = make_note(next_id, title, text, Clock.now().to_unix_millis())
         let changed = notes.push(note)
         let _ = save_file(folder, StoredFile { next_id: next_id + 1, notes: changed })?
@@ -177,7 +177,7 @@ pub fn file_notes[T, E](
       if items.is_empty() {
         resume([])
       } else {
-        let outcome: Result[Array[Note], FileError] = async.alone(saving) {
+        let outcome: Result[Array[Note], FileError] = saving.run {
           let mut created: Array[Note] = []
           let mut changed = notes
           let mut id = next_id
@@ -203,7 +203,7 @@ pub fn file_notes[T, E](
     }
 
     Store.update(id, title, text) => {
-      let outcome: Result[Option[Note], FileError] = async.alone(saving) {
+      let outcome: Result[Option[Note], FileError] = saving.run {
         match notes.find(fn(note) note.id == id) {
           None => None
           Some(old) => {
@@ -225,7 +225,7 @@ pub fn file_notes[T, E](
     }
 
     Store.remove(id) => {
-      let outcome: Result[Option[Note], FileError] = async.alone(saving) {
+      let outcome: Result[Option[Note], FileError] = saving.run {
         match notes.find(fn(note) note.id == id) {
           None => None
           Some(old) => {

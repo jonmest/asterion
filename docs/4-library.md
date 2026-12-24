@@ -481,7 +481,7 @@ pub type NumberError =
   /// The type of the number is too small for it.
   | OutOfRange
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Types of numbers: those of `Integer` and of `Float`, and no others.
 ///
@@ -1084,110 +1084,95 @@ fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 fn join(items: local Array[String], separator: local String) -> String
 ```
 
-## `std/async`
-Waiting and running tasks without using the processor.
-
-- `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
-- `Task[T]`, an opaque type. A task whose result has type `T`. Also known as `Promise`, `Future`, `Thread`.
-- `Lock`, an opaque type. A lock that lets only one task at a time run code under it. Also known as `Mutex`.
-- `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope.
-- `Publisher[T]`, an opaque type. Values that go to every task that subscribed, each through a channel of its own, made for a scope.
+## `std/async/cache`
+Values in memory by key, so that a program does not ask for the same thing again and again.
 
 ```ml
-/// Waiting for a timer.
-pub effect Async {
-  /// Waits for at least `duration`.
-  /// also: delay, pause
-  fn sleep(duration: Duration) -> Unit
-}
+import std/async with Async
+import std/async/cache with Cache
+import std/time with duration
 
-/// What `send` raises when the channel is closed.
-pub type Closed = | Closed deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+async.simulate {
+  let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
+  let price = prices.get("tea") {
+    Async.sleep(duration"200ms")
+    12
+  }
+  assert(price == 12)
+}
 ```
 
+- `Cache[K, V, X]`, an opaque type. Values of type `V` by keys of type `K`. `X` is what can go wrong when one is made, and `Never` if nothing can. All who have this value share what is in it. Also known as `LRU`, `Memo`.
+
 ```ml
-/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
+/// A cache for at most `most` values, each for as long as `lives` after it was made. When it is
+/// full, one that nobody used for a long time goes. Panics if `most` is zero.
+fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
+
+/// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
+/// time: the others wait, and get the same value or the same failure. A failure is not kept, so
+/// whoever asks later tries again.
 ///
-/// Also known as `nursery`, `task_group`.
-fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+/// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
+fn get[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  make: fn() -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E
 
-/// Starts `task` in `scope` and gives a `Task` to wait for its result.
+/// `get` for values that know themselves how long they are good, such as a token with an end: one for
+/// which `is_good` says no is made anew. `make` gets the old one, and can give it back if whoever
+/// makes new ones is away. `lives` of the cache counts as well.
+fn get_if[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  is_good: fn(V) -> Bool,
+  make: fn(Option[V]) -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E
+
+/// Removes the value under `key`, because it is not right any more. One that is made at this moment
+/// goes to those who wait for it, and is not kept: it may be from before the change.
 ///
-/// Also known as `launch`, `go`.
-fn spawn[T, E](
-  scope: local Scope[E],
-  task: kept fn() -> T does (Async, E),
-) -> Task[T] does Async
+/// Also known as `forget`, `invalidate`, `delete`, `evict`.
+fn remove[K: Ord, V, X](cache: Cache[K, V, X], key: K) -> Unit does Async
 
-/// Starts `task` in `scope` without returning a value to wait on.
-fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
-
-/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
+/// Removes all values, as `remove` does for one.
 ///
-/// Also known as `await`, `join`.
-fn wait[T](task: Task[T]) -> T does Async
+/// Also known as `flush`, `purge`.
+fn clear[K, V, X](cache: Cache[K, V, X]) -> Unit does Async
+```
 
-/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
-/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
-/// the scope go on.
-///
-/// Also known as `abort`, `kill`.
-fn cancel[T](task: Task[T]) -> Unit does Async
+## `std/async`
+Waiting, tasks that run at the same time, and what they share. `std/async/rate` limits how often
+something happens, and `std/async/cache` keeps values in memory.
 
-/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
-/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
-/// `at_once` is zero.
-///
-/// Also known as `gather`, `parallel_map`.
-fn map[A, B, E](
-  items: Array[A],
-  change: kept fn(A) -> B does (Async, E),
-  at_once: usize,
-) -> Array[B] does (Async, E)
+```ml
+import std/async with Async
+import std/time with duration
 
-/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
-/// the others. If one fails before that, the failure goes on. Panics if there is no body.
-///
-/// Also known as `race`, `select`.
-fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
+fn price(name: String) -> usize does Async {
+  Async.sleep(duration"200ms")
+  name.char_count()
+}
 
-/// Stops the task if it has been cancelled, and lets other tasks take a turn.
-///
-/// Also known as `yield`.
-fn check() -> Unit does Async
+fn main() {
+  let prices = async.map(["tea", "bread", "milk"], at_once: 2, change: price)
+  print_line("${prices.sum()}")
+}
+```
 
-/// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
-/// is up.
-///
-/// Also known as `with_timeout`.
-fn timeout[T, E](
-  limit: Duration,
-  body: fn() -> T does (Async, E),
-) -> Option[T] does (Async, E)
+### Functions of `Channel`
 
-/// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
-fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
-
-/// `simulate` with the time of day, for code that looks at it: `Clock.now()` is `start` at first, and
-/// goes on with everything that sleeps, as `Clock.elapsed()` does from 0. The zone is UTC.
-fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
-
-/// Makes a lock that lets only one task at a time run code under it.
-///
-/// Also known as `mutex`.
-fn lock() -> Lock does Async
-
-/// Waits until no other task runs code under `lock`, runs `body`, and gives its result.
-fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
-
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends.
-fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
-
+```ml
 /// Puts `value` into `channel`, and first waits while the channel is full. Raises `Closed` if the
 /// channel is closed.
 fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
+
+/// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
+/// whether the value went in: `false` if the channel is full or closed.
+///
+/// Also known as `try_send`, `offer`.
+fn send_now[T](channel: Channel[T], value: T) -> Bool does Async
 
 /// Takes the oldest value out of `channel`, and first waits while the channel is empty. Gives
 /// `None` once the channel is closed and empty.
@@ -1199,26 +1184,355 @@ fn receive[T](channel: Channel[T]) -> Option[T] does Async
 fn close[T](channel: Channel[T]) -> Unit does Async
 
 /// The values of `channel`, until it is closed and empty. Closing the stream closes the channel, so
-/// the tasks that send learn that nobody wants more. `for value in channel` goes through it.
+/// the tasks that send learn that nobody wants more.
 fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
 
-/// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
-/// whether the value went in: `false` if the channel is full or closed.
-fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
+/// Sends a question to the task that reads `inbox`, and waits for its answer. `question` gets the
+/// channel for the answer. `None` if the inbox is closed, or if its scope ends before the answer came.
+/// While that scope goes on, the other task has to answer every question: `async.timeout` around `ask`
+/// is for one that may not.
+///
+/// ```ml
+/// import std/async with Channel
+///
+/// type Question = | Double { number: i32, answer: Channel[i32] }
+///
+/// let found = async.simulate {
+///   with tasks = async.scope
+///   let inbox: Channel[Question] = tasks.channel(8)
+///   defer inbox.close()
+///   tasks.spawn {
+///     for Double { number, answer } in inbox { let _ = answer.send_now(number * 2) }
+///   }
+///   inbox.ask(fn(answer) Double { number: 21, answer })
+/// }
+/// assert(found == Some(42))
+/// ```
+///
+/// Also known as `call`, `request`, `actor`.
+fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async
+```
 
-/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
-fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+### Functions of `Lock`
 
+```ml
+/// Makes a lock under which one task at a time runs, or at most `at_once` of them, as
+/// `Lock.new(at_once: 5)` for a service that takes no more. Panics if `at_once` is zero.
+fn new(at_once: usize = 1) -> Lock does Async
+
+/// Waits until `lock` has a place, in the order in which the tasks came, and runs `body` with it.
+/// The place is free again however `body` ends. Panics if this task runs under `lock` already,
+/// because it could wait for itself.
+///
+/// ```ml
+/// import std/async with Async, Lock
+/// import std/files with FileError, Files
+///
+/// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
+///   with saving.run
+///   let notes = Files.read_text("notes.txt")?
+///   Files.save_text("notes.txt", "${notes}${note}\n")?
+/// }
+/// ```
+///
+/// Also known as `with_lock`, `synchronized`, `acquire`.
+fn run[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+
+/// `run` if `lock` has a place at this moment, and otherwise `None` without waiting.
+///
+/// Also known as `try_lock`, `try_acquire`.
+fn run_now[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
+```
+
+### Functions of `Publisher`
+
+```ml
 /// A channel in which up to `capacity` of the values that `publisher` publishes from now on wait.
 /// Closing it ends the subscription.
 fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
 
 /// Puts `value` into the channel of every subscriber, and never waits. A subscriber whose channel
 /// is full is dropped: its channel is closed, so it gets the values in it and then `None`.
+///
+/// Also known as `emit`, `broadcast`.
 fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async
 
 /// The number of subscribers whose channels are open.
 fn subscribers[T](publisher: Publisher[T]) -> usize does Async
+```
+
+### Functions of `Scope`
+
+```ml
+/// Starts `task` in `scope`. A task that gives nothing can stand alone, and `wait` gives the result
+/// of any other.
+///
+/// Also known as `launch`, `go`, `start`.
+fn spawn[T, E](
+  scope: local Scope[E],
+  task: kept fn() -> T does (Async, E),
+) -> Task[T] does Async
+```
+
+### Functions of `Task`
+
+```ml
+/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
+///
+/// Also known as `await`, `join`.
+fn wait[T](task: Task[T]) -> T does Async
+
+/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
+/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
+/// the scope go on.
+///
+/// Also known as `abort`, `kill`.
+fn cancel[T](task: Task[T]) -> Unit does Async
+```
+
+### Functions of `Async`
+
+```ml
+/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
+/// `Async.check()` in a long calculation.
+///
+/// Also known as `yield`.
+fn check() -> Unit does Async
+
+/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
+/// for the same thing do not come back at the same moment. In `async.simulate` it is all of it.
+///
+/// Also known as `jitter`.
+fn sleep_about(duration: Duration) -> Unit does Async
+```
+
+### More
+
+- `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope. `for value in channel { .. }` goes through it and closes it. Also known as `Queue`, `Mailbox`.
+- `Lock`, an opaque type. A lock that lets one task at a time run code under it, or as many as it has places. Also known as `Mutex`, `Semaphore`.
+- `Publisher[T]`, an opaque type. Values that go to every task that subscribed, each through a channel of its own, made for a scope. Also known as `EventEmitter`, `Broadcast`, `Subject`.
+- `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
+- `Task[T]`, an opaque type. A task whose result has type `T`. Also known as `Promise`, `Future`, `Thread`.
+- `epoch: Time`, a value. The start of 1970 in UTC, at which a simulation begins if nobody says another time.
+
+```ml
+/// What `send` raises when the channel is closed.
+pub type Closed = | Closed deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
+/// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
+/// says that trying again does not help.
+///
+/// ```ml
+/// import std/async with CanRetry
+///
+/// type PrinterError = | Busy | NoPaper | Unclear deriving (Eq)
+///
+/// impl CanRetry for PrinterError {
+///   fn can_retry(self) -> Bool { self == Busy }             // nothing was printed
+///   fn is_temporary(self) -> Bool { true }                  // after `Unclear`, there may be a page
+/// }
+/// ```
+pub trait CanRetry {
+  /// Whether trying again is safe and can help: nothing was done, or doing it twice does no more than
+  /// doing it once. It is `false` if nobody knows whether something was done.
+  fn can_retry(self) -> Bool
+
+  /// Whether the same thing can work later, because it failed for a reason that is not in what was
+  /// asked, such as a service that is away. It may have been done already.
+  fn is_temporary(self) -> Bool
+
+  /// How long the other side asks to be left alone.
+  fn retry_after(self) -> Option[Duration]
+}
+
+/// Waiting for a timer.
+pub effect Async {
+  /// Waits for at least `duration`.
+  /// also: delay, pause
+  fn sleep(duration: Duration) -> Unit
+}
+```
+
+```ml
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
+/// when the scope ends. Panics if `capacity` is zero.
+fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+
+/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
+fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+
+/// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
+/// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
+/// fails.
+///
+/// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
+/// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
+/// more than `longest`, the failure goes on at once, as the last one does.
+///
+/// With `repeatable: true` you say that `body` can be done twice, as a payment with a key by which the
+/// other side knows it again. Then `is_temporary` decides, so it is also tried again when nobody
+/// knows whether it was done.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with Http, HttpError
+/// import std/http/client
+///
+/// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
+///   let shop = client.at("https://shop.example.com")
+///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?
+/// }
+/// ```
+///
+/// Also known as `backoff`, `again`, `attempts`.
+fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
+  tries: usize = 5,
+  first: Duration = duration"100ms",
+  longest: Duration = duration"5s",
+  repeatable: Bool = false,
+  body: fn() -> T does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> T does (Async, Fail[X], Fail[Y], Fail[Z], E)
+
+/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended. If
+/// one of them fails, the others are cancelled and the failure goes on.
+///
+/// Also known as `nursery`, `task_group`.
+fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+
+/// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
+/// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
+/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with duration
+///
+/// let answer = async.simulate {
+///   async.timeout(duration"5s") {
+///     Async.sleep(duration"1h")
+///     "late"
+///   }
+/// }
+/// assert(answer == None)
+/// ```
+///
+/// Also known as `with_timeout`, `deadline`, `within`.
+fn timeout[T, E](
+  within: Duration,
+  body: fn() -> T does (Async, E),
+) -> Option[T] does (Async, E)
+
+/// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
+/// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
+/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can
+/// wake one, it panics and says where each of them waits.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with Clock, duration
+///
+/// let slept = async.simulate {
+///   let start = Clock.now()
+///   Async.sleep(duration"24h")
+///   Clock.now().since(start)
+/// }
+/// assert(slept == duration"24h")
+/// ```
+///
+/// Also known as `fake_timers`, `virtual_time`, `run_test`.
+fn simulate[T, E](
+  start: Time = epoch,
+  body: fn() -> T does (Async, Clock, E),
+) -> T does E
+
+/// Runs two things at the same time and gives both results. If one fails, the other one is
+/// cancelled and the failure goes on.
+///
+/// ```ml
+/// import std/async
+///
+/// let (name, price) = async.simulate { async.both(fn() "tea", fn() 3) }
+/// assert(name == "tea" && price == 3)
+/// ```
+///
+/// Also known as `join`, `zip`.
+fn both[A, B, E](
+  one: kept fn() -> A does (Async, E),
+  other: kept fn() -> B does (Async, E),
+) -> (A, B) does (Async, E)
+
+/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
+/// the others. If one fails before that, the failure goes on. Panics if there is no body.
+///
+/// Also known as `race`, `select`, `any`.
+fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
+
+/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
+/// `at_once` is zero.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with duration
+///
+/// let lengths = async.simulate {
+///   with word = async.map(["tea", "bread"], at_once: 8)
+///   Async.sleep(duration"1s")
+///   word.char_count()
+/// }
+/// assert(lengths == [3, 5])
+/// ```
+///
+/// Also known as `gather`, `parallel_map`.
+fn map[A, B, E](
+  items: Array[A],
+  at_once: usize,
+  change: kept fn(A) -> B does (Async, E),
+) -> Array[B] does (Async, E)
+```
+
+## `std/async/rate`
+So many in a time, for each key: tries to sign in for each name, requests for each caller.
+
+```ml
+import std/async
+import std/async/rate with Rate
+import std/time with duration
+
+let tries = async.simulate {
+  let logins = Rate.new(most: 2, each: duration"15m")
+  ["ada", "ada", "bob", "ada"].map(fn(name) logins.take(name).is_ok())
+}
+assert(tries == [true, true, true, false])
+```
+
+- `Rate`, an opaque type. A limit that all who have this value share. It keeps its keys in memory, so each program has its own. Also known as `RateLimiter`, `Throttle`, `TokenBucket`.
+
+```ml
+/// Why something may not happen now. `wait` says how long it takes until it may.
+pub type TooMany = { wait: Duration } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
+///
+/// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
+
+/// Counts one for `key`, or fails without counting if there were `most` already.
+///
+/// Also known as `allow`, `hit`, `consume`, `check`.
+fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany]
+
+/// Counts one for `key`, and first waits until it may. Tasks that wait for the same key get their
+/// turn in the order in which they came.
+///
+/// Also known as `throttle`, `until_ready`.
+fn wait(rate: Rate, key: String) -> Unit does Async, Clock
 ```
 
 ## `std/aws`
@@ -1249,7 +1563,7 @@ pub type AwsError =
   /// The address in the container or the virtual machine gave no keys.
   | NoKeys(String)
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The keys that requests are signed with now.
 pub effect AwsKeys {
@@ -1313,59 +1627,6 @@ fn sign_url(
   time: Time,
   length: local Duration,
 ) -> String
-```
-
-## `std/cache`
-Values in memory by key: each has an end, a limit on how many are kept, those that nobody used for
-the longest time go first, and many callers that ask for one key at the same time share one computation.
-
-```ml
-/// The answer of a cache to an ask.
-pub type Lookup[V] =
-  | Hit(V)
-  | Miss
-  | Waiting
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a cache keeps, wherever its handler keeps it.
-pub effect Cache[V] {
-  /// Looks for `key` at `now`, which is `Clock.elapsed()`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
-  fn begin(key: String, now: Duration) -> Lookup[V]
-  /// Keeps `value` under `key` until `ttl` after `now`.
-  fn finish(key: String, value: V, now: Duration) -> Unit
-  /// Says that the computation of `key` did not finish, so another caller may try.
-  fn fail(key: String) -> Unit
-  /// Removes `key` from the cache, also if its value is still being computed.
-  fn forget(key: String) -> Unit
-  /// Removes all values from the cache.
-  fn forget_all() -> Unit
-}
-```
-
-```ml
-/// Runs `body` with a cache of at most `most` values, each kept for `ttl`. Panics if `most` is
-/// zero.
-fn in_memory[V, T, E](
-  most: usize,
-  ttl: Duration,
-  body: fn() -> T does (Cache[V], Clock, E),
-) -> T does (Clock, E)
-
-/// Removes `key` from the cache.
-fn forget[V](key: String) -> Unit does Cache[V]
-
-/// Removes all values from the cache.
-fn forget_all[V]() -> Unit does Cache[V]
-
-/// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
-/// one computation for all callers that ask for the same key at the same time. If `compute` fails
-/// or is stopped, nothing is kept and a waiting caller tries again. A value that was being computed
-/// when `forget` removed its key is given to its caller, and not kept.
-fn get_or_compute[V, E](
-  key: String,
-  compute: fn() -> V does (Async, E),
-) -> V does (Async, Clock, Cache[V], E)
 ```
 
 ## `std/char`
@@ -1466,7 +1727,7 @@ pub type ZipError =
   /// The files have more bytes than the limit.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -1853,7 +2114,7 @@ pub type KeyError =
   /// The text stands for another number of bytes than 32.
   | WrongLength(usize)
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -2413,7 +2674,7 @@ pub type TokenError =
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// What `check` asks of a token, besides its signature and its issuer, which the key has.
 pub type Rules = {
@@ -2589,7 +2850,7 @@ pub type DatabaseError =
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// How a transaction runs beside others. In SQLite only one transaction that can change something
 /// runs at a time, so the first three are the same there.
@@ -3037,7 +3298,7 @@ pub type DynamoError =
   /// in the item, such as `lines[2].price`.
   | BadAttribute { place: String, problem: String }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// DynamoDB. Its operation waits, so other tasks can run meanwhile. Programs use the functions of
 /// this module, which perform it.
@@ -3319,7 +3580,7 @@ pub type CompressError =
   /// They would become more bytes than the limit.
   | TooLarge { most_bytes: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -3810,7 +4071,7 @@ fn expected(what: local String, found: local Value) -> Never does Fail[DecodeErr
 ///
 /// Also known as `ParseError`, `SyntaxError`, `ValidationError`.
 pub type DecodeError = { mistakes: Array[Mistake] } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// One thing that is wrong, and where. As text, it is such as
 /// `line 12, column 9: services[0].port: expected a number, found a string`.
@@ -3955,7 +4216,7 @@ pub type EncodeError = {
   path: Array[String],
   problem: String,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -4045,7 +4306,7 @@ Works only in native programs.
 ```ml
 /// Why a variable of the environment could not be read.
 pub type EnvError = | Missing(String) deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Arguments and environment variables.
 ///
@@ -4092,7 +4353,7 @@ pub type FileInfo = kinds.FileInfo
 
 /// Why something could not be done: the `path`, what was `tried`, and the `problem`.
 pub type FileError = kinds.FileError
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The kind of problem that a file or folder operation can have, such as `NotFound`.
 pub type FileProblem = kinds.FileProblem
@@ -4496,7 +4757,7 @@ fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileE
 /// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
 /// program ends.
 ///
-/// Also known as `filelock`, `mutex`.
+/// Also known as `filelock`, `flock`.
 fn locked[T, E](
   path: String,
   body: fn() -> T does (Files, E),
@@ -4779,7 +5040,7 @@ pub type FileError = {
   tried: String,
   problem: FileProblem,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The kind of problem that a file or folder operation can have.
 pub type FileProblem =
@@ -5078,7 +5339,7 @@ pub type Code = statuses.Code
 
 /// How a call failed.
 pub type Status = statuses.Status
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Messages of a type that come one after the other.
 pub type Stream[T] = streams.Stream[T]
@@ -5358,7 +5619,7 @@ pub type Status = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Why a call failed, for programs.
 pub type ErrorInfo = {
@@ -5831,8 +6092,12 @@ pub type Status = {
   details: Array[Any],
   /// More that the server sent at the end, as names and values.
   trailers: Array[Header],
+
+  /// Whether making the call again does no more than making it once, because no server began it: there
+  /// was no connection, or the server refused the call before that.
+  repeatable: Bool,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -5851,9 +6116,6 @@ fn with_detail[T: Message](status: Status, detail: T) -> Status
 
 /// The first detail of a type, as in `let retry: Option[RetryInfo] = status.detail()`.
 fn detail[T: Message](status: Status) -> Option[T]
-
-/// Whether the same call can work a moment later, as `resilience.retry` asks.
-fn is_transient(status: Status) -> Bool
 
 /// The status in the end of a call, which is not 0.
 fn received(number: u32, message: String, trailers: Array[Header]) -> Status
@@ -6013,8 +6275,15 @@ pub type Response = { status: u16, headers: Array[Header], body: Array[u8] } der
 // Traits: Eq, Debug, HasHeaders
 
 /// Why an HTTP request or reading its answer failed.
-pub type HttpError = { url: String, problem: HttpProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+pub type HttpError = {
+  url: String,
+  problem: HttpProblem,
+
+  /// Whether sending the request again does no more than sending it once: it is not a `Post` or
+  /// `Patch`, or it has the header `idempotency-key`, by which the server knows it again.
+  repeatable: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
 
 /// What went wrong with an HTTP request or answer.
 pub type HttpProblem =
@@ -6214,7 +6483,7 @@ pub type Refusal = {
   mistakes: Array[Mistake],
   headers: Array[Header],
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, HasHeaders
+// Traits: Eq, Display, Debug, CanRetry, HasHeaders
 
 /// One kind of request that a server answers, and the function that answers it. `std/http/route` makes
 /// them. An array of routes is all that a server is.
@@ -6467,11 +6736,9 @@ fn without_cookie(response: Response, name: String) -> Response
 fn text(response: local Response) -> String does Fail[HttpError]
 
 /// The value of the body of `response` in JSON. A status that is not from 200 to 299 fails with
-/// `Unexpected`, which has the whole answer, and another body with `Unreadable`.
+/// `Unexpected`, which has the whole answer, and another body with `Unreadable`. A response does not know
+/// its request, so `can_retry` of the failure holds only if the server says that it did nothing.
 fn decode[T: Decode](response: Response) -> T does Fail[HttpError]
-
-/// `decode` for the answer of `url`, which its failures name.
-fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[HttpError]
 
 /// A response with these bytes, and `kind` as their `content-type`, such as `image/png`.
 fn bytes(status: u16, kind: String, content: Array[u8]) -> Response
@@ -6849,7 +7116,7 @@ pub type EventError =
   /// The body ended in the middle of a line, so the server did not end the stream there.
   | Cut
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -6961,7 +7228,7 @@ pub type FormError =
   /// It has more than a limit allows.
   | TooLarge(String)
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -7145,7 +7412,7 @@ pub type SocketError =
   /// The other side sent a message that is larger than the settings allow.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -7293,7 +7560,7 @@ pub type UrlError =
   /// It has a space, or a character that changes a line.
   | BadCharacter
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -7356,7 +7623,7 @@ pub type InspectError =
   /// The system does not give the timers for it.
   | NoTimer
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// How much of the machine a program uses.
 pub type Numbers = {
@@ -7461,7 +7728,7 @@ pub type KafkaError =
   /// The value of a message is not what the program reads it as.
   | Unreadable { place: Place, problem: String }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Which messages a group that is new begins with.
 pub type Start =
@@ -8211,7 +8478,7 @@ Works only in native programs.
 ```ml
 /// Why a network operation failed.
 pub type NetError = { address: String, problem: NetProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// What went wrong with a network operation.
 pub type NetProblem =
@@ -8493,7 +8760,7 @@ pub type OAuthError =
   /// The person did not say yes in time.
   | TooLate
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Asking providers. `connect` is its handler, and in a test `pretend.connect` of `std/oauth/pretend`.
 pub effect OAuth {
@@ -8893,57 +9160,6 @@ fn keycloak(address: String, realm: String) -> Provider
 fn auth0(domain: String) -> Provider
 ```
 
-## `std/oauth/shared`
-Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the
-tokens of providers with it. `std/cache` is for values of a program that are all kept for the same
-time.
-
-Works only in native programs.
-
-```ml
-/// A value, when it was made, and until when it is good, both as `Clock.elapsed` counts.
-pub type Held[V] = { value: V, made: Duration, until: Duration } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What is kept under a name.
-pub type Entry[V, X] = {
-  /// Who makes the value has this lock.
-  lock: Lock,
-  /// How often somebody tried to make it.
-  tries: u64,
-  held: Option[Held[V]],
-  /// Why the last try failed.
-  problem: Option[X],
-}
-// Traits: Eq, Debug
-
-/// Where answers are kept. `X` is what can go wrong when one is made.
-pub effect Shelf[V, X] {
-  /// What is kept under `name`, which is nothing at first.
-  fn entry(name: String, now: Duration) -> Entry[V, X]
-  /// Keeps what came out of a try.
-  fn place(name: String, entry: Entry[V, X]) -> Unit
-}
-```
-
-```ml
-/// Runs `body` with a shelf for at most `most` names. When it is full, those whose time is over make
-/// room, and if there are none, all do.
-fn in_memory[V, X, T, E](
-  most: usize,
-  body: fn() -> T does (Shelf[V, X], Async, E),
-) -> T does Async, E
-
-/// The value under `name` if it is there and `is_right`, and otherwise the one that `make` makes of
-/// the old one, with how long it is good. Tasks that ask at the same time wait for one of them, and
-/// get its value, or its failure. If that task is cancelled, the next one makes the value.
-fn get[V, X, E](
-  name: String,
-  is_right: fn(Held[V], Duration) -> Bool,
-  make: fn(Option[Held[V]]) -> (V, Duration) does (Fail[X], E),
-) -> V does Shelf[V, X], Async, Clock, Fail[X], E
-```
-
 ## `std/oauth/sign_in`
 Signing people in with their account at a provider (OpenID Connect, and OAuth 2 for GitHub), with
 the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
@@ -9236,7 +9452,7 @@ pub type ObjectError =
   /// The storage refused it for another reason, with its name for it.
   | Rejected { code: String, message: String }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
 /// functions of this module, which perform them. The operations refuse the same keys and metadata
@@ -9966,7 +10182,7 @@ pub type Source = Output | Errors deriving (Eq, Debug)
 
 /// Why a program could not be run or used.
 pub type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// What went wrong with a program.
 pub type ProcessProblem =
@@ -10134,7 +10350,7 @@ Protocol Buffers: messages as records, and as the bytes that programs in other l
 ```ml
 /// Why bytes or JSON are not the message that the program reads.
 pub type ProtoError = wire.ProtoError
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// A field of a message in its bytes.
 pub type Field = wire.Field
@@ -10575,7 +10791,7 @@ pub type ProtoError = {
   place: String,
   problem: String,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The value of a field in the form that it has in the bytes.
 pub type Wire =
@@ -10693,7 +10909,7 @@ pub type RedisError =
   /// A value or a reply cannot be read as the type that was asked for.
   | Unreadable(String)
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Types whose values can stand in a `${}` of `cmd`.
 pub trait ToParts {
@@ -10997,7 +11213,7 @@ pub type LockError =
   /// It could not be kept: the server was not reached in time, or it forgot the lock.
   | Lost(String)
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -11026,7 +11242,7 @@ Works only in native programs.
 
 ```ml
 /// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
-/// `async.simulate_at` they end with the time that the code sleeps. A command that it does not
+/// `async.simulate` they end with the time that the code sleeps. A command that it does not
 /// know, and a script, is refused as Redis refuses an unknown command.
 fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 ```
@@ -11510,7 +11726,7 @@ pub type CallProblem =
   /// The answer is not the result that the operation gives.
   | Unreadable(String)
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
 /// operation declares. For an operation that declares none, `X` is `Never` (PRG-23).
@@ -11786,211 +12002,6 @@ fn api_service[C: Decode + Call, T, E](
   serve: fn(C) -> Answer does (Caller, E),
   body: fn() -> T does (Http, E),
 ) -> T does Async, E
-```
-
-## `std/resilience`
-Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
-rate limit. They use `Async`, `Clock` when they need the time, and `Random` when they need chance.
-
-```ml
-/// How `retry` tries again.
-pub type Retry = {
-  /// How many tries there are together, the first one included.
-  most: usize,
-
-  /// The wait after the first failed try.
-  first: Duration,
-
-  /// The longest wait between two tries, before chance is taken off it.
-  largest: Duration,
-
-  /// What the wait is multiplied by after each failed try.
-  grow: f64,
-
-  /// How much of each wait is left to chance, from 0 to 1, so that many programs that wait for the
-  /// same service do not come back at the same moment.
-  chance: f64,
-
-  /// The longest time from the first try to the start of the last one.
-  limit: Duration,
-}
-
-/// What `retry` does after a failure that the program names.
-pub type Decision =
-  /// Try again after the wait that the policy gives.
-  | Again
-  /// Try again after at least this long, as `retry-after` of a response says.
-  | After(Duration)
-  /// Do not try again.
-  | Stop
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What `retry` tells the program, if it asks.
-pub type RetryEvent =
-  | WillRetry { next: usize, wait: Duration }
-  | GaveUp { tries: usize }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How `breaker` stops asking a service that keeps failing.
-pub type Breaker = {
-  /// How many failures in a row open the breaker.
-  failures: usize,
-  /// How long it stays open before a call is let through again.
-  open_for: Duration,
-}
-
-/// What `breaker` tells the program, if it asks.
-pub type BreakerEvent =
-  | Waited { wait: Duration }
-  | Opened { wait: Duration }
-  | Closed
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How the shared state of `breaker`, `at_most`, and `rate` decides. Its times are what `Clock.elapsed()`
-/// gives.
-pub effect Shared {
-  /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
-  /// trial call to answer.
-  fn breaker_ask(key: String, now: Duration, failures: usize, open_for: Duration) -> BreakerDecision
-
-  /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
-  /// has already answered.
-  fn breaker_wait(key: String) -> Option[Channel[Unit]]
-
-  /// What happened in a call of the breaker `key`.
-  fn breaker_end(key: String, now: Duration, outcome: Outcome) -> BreakerEnd
-
-  /// Takes a place under the limit `key` if there is one.
-  fn slot_try(key: String, limit: usize) -> Option[i64]
-
-  /// Takes a place under the limit `key`, or queues for the next free one.
-  fn slot_enter(key: String, limit: usize) -> SlotTicket
-
-  /// Gives back a place, or leaves the queue before a place was given.
-  fn slot_leave(key: String, ticket: i64) -> Unit
-
-  /// Takes a place in the rate `key`, or says when the next place is free.
-  fn rate_ask(key: String, limit: usize, span: Duration, now: Duration) -> RateDecision
-}
-
-/// What a call of the breaker did.
-pub type Outcome = Failed | Succeeded | Ignored
-
-/// The answer of the shared state to a breaker.
-pub type BreakerDecision = Allow | Until(Duration) | ProbeWait deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The answer of the shared state to a rate limit.
-pub type RateDecision = Take | Next(Duration) deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A place under `at_most`, or a place in the line for it.
-pub type SlotTicket =
-  | Taken(i64)
-  | Waiting { ticket: i64, channel: Channel[Unit] }
-
-/// What a finished call did to a breaker.
-pub type BreakerEnd = Nothing | Opened(Duration) | Closed
-
-/// Whether a full limit waits or refuses.
-pub type Full =
-  | Wait
-  | Refuse
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a call did not run under `at_most` or `rate`. `wait` says how long until a place may be
-/// free, if that is known.
-pub type Busy = { wait: Option[Duration] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What `at_most` and `rate` tell the program, if it asks.
-pub type LimitEvent =
-  | Waited { wait: Option[Duration] }
-  | Refused { wait: Option[Duration] }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How `rate` limits calls in a time.
-pub type Rate = { limit: usize, span: Duration }
-```
-
-```ml
-/// A retry setup with five tries, waits from 100 ms that double up to 5 s, a fifth left to
-/// chance, and a limit of 30 s.
-fn retry_policy() -> Retry
-
-/// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
-/// gives `Again` or `After` to try again, and `Stop` to give up; `for_http` is one for requests. A
-/// wait grows from `first` by `grow`, stops at `largest`, and is shorter by up to `chance` of it, at
-/// random; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
-/// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
-fn retry[T, X, E](
-  settings: Retry,
-  decide: fn(X) -> Decision does (Clock, E),
-  report: Option[fn(RetryEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Random, Fail[X], E),
-) -> T does (Async, Clock, Random, Fail[X], E)
-
-/// Whether a failed request of `std/http` is tried again, for `decide` of `retry`: after no answer,
-/// and after one with the status 429, 502, 503, or 504 that `decode` refused, as late as its
-/// `retry-after` says. The server can have done what a request without an answer asked for, so a
-/// request that must not be done twice needs something by which the server knows it again.
-fn for_http(error: HttpError) -> Decision does Clock
-
-/// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It
-/// gives `None` if the header is not there or cannot be read.
-fn retry_after(response: Response, now: Time) -> Option[Duration]
-
-/// A breaker setup with 5 failures in a row and 30 seconds open.
-fn breaker_policy() -> Breaker
-
-/// Runs `body` with one shared state for all breakers, limits, and rates inside it. It wakes
-/// waiting tasks, so it needs `Async`.
-fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E)
-
-/// Runs `body` under the breaker `key`. When the service has failed `failures` times in a row, the
-/// breaker opens for `open_for`: calls then wait for that time instead of asking. After that time
-/// exactly one call tries `body`; the others wait until it answered, then run if it succeeded or
-/// wait again if it failed. `counts` names the failures that count for this service; other
-/// failures leave the breaker as it was. A call that succeeds closes the breaker. `report`, if
-/// given, sees waits and the opening.
-fn breaker[T, X, E](
-  key: String,
-  settings: Breaker,
-  counts: fn(X) -> Bool,
-  report: Option[fn(BreakerEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Shared, Fail[X], E),
-) -> T does (Async, Clock, Shared, Fail[X], E)
-
-/// Runs `body` when fewer than `limit` calls under `key` are running. Other calls wait for a
-/// place when `when_full` is `Wait`, in the order in which they came and woken when a place is
-/// free, or the call gives `Err` with `Refused` when it is `Refuse`. A cancelled waiter leaves the
-/// queue. It gives `Ok` with the result of `body`. Under `Shared`.
-fn at_most[T, E](
-  key: String,
-  limit: usize,
-  when_full: Full,
-  report: Option[fn(LimitEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Shared, E),
-) -> Result[T, Busy] does (Async, Shared, E)
-
-/// A rate of `limit` calls in each `span`.
-fn rate_policy(limit: usize, span: Duration) -> Rate
-
-/// Runs `body` when fewer than `policy.limit` calls under `key` were taken in the last
-/// `policy.span`. Other calls wait for the next place when `when_full` is `Wait`, or give `Err`
-/// with `Refused` when it is `Refuse`. Under `Clock` and `Shared`.
-fn rate[T, E](
-  key: String,
-  policy: Rate,
-  when_full: Full,
-  report: Option[fn(LimitEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Shared, E),
-) -> Result[T, Busy] does (Async, Clock, Shared, E)
 ```
 
 ## `std/result`
@@ -12407,7 +12418,7 @@ pub type Problem = { source: String, place: String, problem: String } deriving (
 /// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
 /// a setting.
 pub type SettingsError = { problems: Array[Problem] } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -13381,7 +13392,7 @@ pub type TimeError = {
   form: String,
   problem: TimeProblem,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The kind of a `TimeError`.
 pub type TimeProblem =
@@ -13501,7 +13512,7 @@ pub type AtChange =
 ```
 
 ```ml
-/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate_at` is for code that
+/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate` is for code that
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml
@@ -13674,7 +13685,7 @@ UUIDs: 128 bits that name something, such as the row of a table.
 ```ml
 /// Text that is not a UUID.
 pub type UuidError = { text: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml

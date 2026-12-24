@@ -186,7 +186,7 @@ fn increase(wait: i64) -> Unit does Database, Async, Fail[DatabaseError] {
 fn conflict() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   database.execute(sql"update things set whole = 100 where name = 'a'")?
   let second = async.scope(fn(scope) {
-    scope.start(fn() increase(50)?)
+    scope.spawn(fn() increase(50)?)
     let second = scope.spawn(fn() increase(300))
     second.wait()
   })?
@@ -207,7 +207,7 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
   assert(Clock.now().to_unix_millis() - start.to_unix_millis() < 5000)
   async.scope(fn(scope) {
     for number in 0..30 {
-      scope.start(fn() {
+      scope.spawn(fn() {
         database.execute(sql"insert into things (whole) values (${number})")?
       })
     }
@@ -216,7 +216,7 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
   database.transaction {
     async.scope(fn(scope) {
       for number in 30..40 {
-        scope.start(fn() {
+        scope.spawn(fn() {
           let _ = database.transaction {
             database.execute(sql"insert into things (whole) values (${number})")?
           }?

@@ -1,0 +1,117 @@
+// A task that was cancelled runs its deferred code and nothing else, also if that code waits and is in
+// a function that the task called.
+
+import std/async with Async
+import std/time with Clock, Duration
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged(body: fn() -> Unit does (Async, Clock, Log)) -> Array[String] {
+  let mut lines: Array[String] = []
+  handle async.simulate(body) {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  lines
+}
+
+fn load(name: String) -> String does Async, Log {
+  defer {
+    Async.sleep(Duration.millis(5))
+    Log.write("${name} closed")
+  }
+  Async.sleep(Duration.seconds(60))
+  name
+}
+
+test "the code after the function that waited does not run" {
+  let lines = logged {
+    let paid = async.timeout(Duration.millis(10)) {
+      let order = load("order")
+      Log.write("paid for ${order}")
+    }
+    Log.write(paid.debug())
+  }
+  assert(lines == ["order closed", "None"])
+}
+
+fn load_both() -> String does Async, Log {
+  defer {
+    Async.sleep(Duration.millis(5))
+    Log.write("both closed")
+  }
+  let first = load("first")
+  Log.write("never")
+  "${first} ${load("second")}"
+}
+
+test "also with deferred code on the way out, and in a loop" {
+  let lines = logged {
+    let ended = async.timeout(Duration.millis(10)) {
+      for _ in 0..3 {
+        let both = load_both()
+        Log.write("never ${both}")
+      }
+    }
+    Log.write(ended.debug())
+  }
+  assert(lines == ["first closed", "both closed", "None"])
+}
+
+test "a task that is cancelled ends there" {
+  let lines = logged {
+    with tasks = async.scope
+    let task = tasks.spawn {
+      let order = load("order")
+      Log.write("never ${order}")
+    }
+    Async.sleep(Duration.millis(1))
+    task.cancel()
+  }
+  assert(lines == ["order closed"])
+}
+
+test "nothing of a block goes on after its limit" {
+  let lines = logged {
+    let ended = async.timeout(Duration.millis(10)) {
+      with tasks = async.scope
+      for number in 0..2 {
+        tasks.spawn {
+          defer Log.write("task ${number} ended at ${Clock.elapsed().to_millis()}")
+          let _ = load("page ${number}")
+        }
+      }
+      Async.sleep(Duration.millis(20))
+      Log.write("never")
+    }
+
+    Log.write("${ended.debug()} at ${Clock.elapsed().to_millis()}")
+  }
+
+  assert(lines == [
+    "page 0 closed",
+    "task 0 ended at 15",
+    "page 1 closed",
+    "task 1 ended at 15",
+    "None at 15",
+  ])
+}
+
+test "a task that let others go first is cancelled there" {
+  let lines = logged {
+    let got: Result[Unit, String] = async.scope(fn(tasks) {
+      tasks.spawn {
+        let text = async.timeout(Duration.seconds(1)) { "a text".to_upper() }
+        Async.check()
+        Log.write("never ${text.debug()}")
+      }
+      tasks.spawn { Fail.raise("stop ${1}") }
+      Async.sleep(Duration.seconds(1))
+    })
+    Log.write(got.debug())
+  }
+
+  assert(lines == ["Err(\"stop 1\")"])
+}

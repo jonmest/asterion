@@ -9,9 +9,9 @@ test "no task outlives its scope" {
   let mut events: Array[String] = []
   handle async.simulate(fn() {
     async.scope(fn(outer) {
-      outer.start(fn() {
+      outer.spawn(fn() {
         async.scope(fn(inner) {
-          inner.start(fn() {
+          inner.spawn(fn() {
             Async.sleep(Duration.millis(15))
             Log.write("inner-task")
           })
@@ -20,7 +20,7 @@ test "no task outlives its scope" {
         Log.write("after-inner")
       })
 
-      outer.start(fn() {
+      outer.spawn(fn() {
         Async.sleep(Duration.millis(25))
         Log.write("outer-task")
       })

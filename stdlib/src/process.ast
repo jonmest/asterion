@@ -1,5 +1,6 @@
 /// Other programs: running them, reading what they write, and stopping them.
 
+import std/async with CanRetry
 import std/time with Duration
 
 /// A program to run, with its arguments and what it gets. `command` makes one, and `with` changes
@@ -123,6 +124,17 @@ impl Display for Exit {
       Signal(13) => "was ended by the signal SIGPIPE"
       Signal(15) => "was ended by the signal SIGTERM"
       Signal(number) => "was ended by the signal ${number}"
+    }
+  }
+}
+
+/// Only who wrote the program that ran knows whether it can run twice. What this program finds on its
+/// machine, and how long something takes, is temporary.
+impl CanRetry for ProcessError {
+  fn is_temporary(self) -> Bool {
+    match self.problem {
+      NotFound | NotAllowed | NoFolder(_) | TookTooLong(_) | Other(_) => true
+      Failed { .. } | TooMuchOutput(_) | InputEnded | NotText => false
     }
   }
 }

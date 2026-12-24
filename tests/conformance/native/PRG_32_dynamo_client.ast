@@ -52,7 +52,7 @@ fn against[T](
           answer = text
           resume(Ok(http.stream(1, status, [])))
         }
-        Breaks(problem) => resume(Err(HttpError { url: request.url, problem }))
+        Breaks(problem) => resume(Err(HttpError { url: request.url, problem, repeatable: false }))
         Hangs => {
           Async.sleep(Duration.seconds(60))
           resume(Ok(http.stream(1, 200, [])))
@@ -224,6 +224,20 @@ test "a transaction has a token, and says which condition was not true" {
   assert(asked.len() == 3 && asked[0] == asked[1] && asked[1] == asked[2])
   assert(asked[0].1.contains("\"ClientRequestToken\":\"30303030-3030-4030-b030-303030303030\""))
   assert(asked[0].1.contains("{\"ConditionCheck\":{\"TableName\":\"users\""))
+}
+
+// [PRG-152]
+test "a transaction that may have been done stays so, whatever the later answers say" {
+  let transact = fn() dynamo.transact_write([dynamo.delete("links", key("code", "a"))])?
+  let busy = failure("ThrottlingException")
+  let can_retry = fn(first: Array[Reply], then: Reply) {
+    let (answer, asked) = against(first.concat((0..1000).map(fn(_) then)), transact)
+    assert(asked.len() > 10)
+    answer.map_err(fn(error) (error.can_retry(), error.is_temporary()))
+  }
+  assert(can_retry([], busy) == Err((true, true)))
+  assert(can_retry([Says(500, "{}")], busy) == Err((false, true)))
+  assert(can_retry([busy], failure("TransactionInProgressException")) == Err((false, true)))
 }
 
 test "what a batch did not do is sent again, and the items come in the order of their keys" {

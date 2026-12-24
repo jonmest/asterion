@@ -38,14 +38,14 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
 
   let changes = Files.watch(\"in\")
   with scope = async.scope
-  scope.start {
+  scope.spawn {
     for changes in changes? {
       for change in changes { print_line(\"${change.kind.debug()} ${change.path}\") }
       if changes.any(fn(change) change.path == \"in/last\") { break }
       print_line(\"--\")
     }
   }
-  scope.start {
+  scope.spawn {
     Files.create_folder(\"in/a/b\")?
     Files.save_text(\"in/a/b/1\", \"1\")?
     Async.sleep(Duration.millis(200))

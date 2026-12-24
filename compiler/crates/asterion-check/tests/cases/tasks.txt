@@ -3,7 +3,7 @@ effect Counter { fn inc() -> Unit }
 fn counted() -> i32 does Async {
   let mut count = 0
   handle async.scope(fn(s) {
-    s.start(fn() { Counter.inc() })
+    s.spawn(fn() { Counter.inc() })
     count
   }) {
     Counter.inc() => { count = count + 1; resume(()) }
@@ -16,7 +16,7 @@ fn through_a_closure() -> i32 does Async {
   let mut count = 0
   let peek = fn() count
   handle async.scope(fn(s) {
-    s.start(fn() { Counter.inc() })
+    s.spawn(fn() { Counter.inc() })
     peek()
   }) {
     Counter.inc() => { count = count + 1; resume(()) }
@@ -29,7 +29,7 @@ fn changed_through_a_closure() -> Unit does Async {
   let mut count = 0
   let bump = fn() { count = count + 1 }
   handle async.scope(fn(s) {
-    s.start(fn() { Counter.inc() })
+    s.spawn(fn() { Counter.inc() })
     count = 5
   }) {
     Counter.inc() => { bump(); resume(()) }
@@ -63,7 +63,7 @@ effect Collect { fn item(value: i32) -> Unit }
 fn array_changed_in_place() -> usize does Async {
   let mut items: Array[i32] = []
   handle async.scope(fn(s) {
-    s.start(fn() { Collect.item(1) })
+    s.spawn(fn() { Collect.item(1) })
     items.len()
   }) {
     Collect.item(value) => { items = items.push(value); resume(()) }

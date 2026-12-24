@@ -19,7 +19,7 @@ effect Ready {
 fn main() -> Unit does Async, Console, Random {
   let mut ran = false
   handle async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       Async.sleep(Duration.millis(5))
       Ready.done()
     })
@@ -81,7 +81,7 @@ fn main() -> Unit does Async, Clock, Console, Random {
   let alone = timed()
   async.scope(fn(scope) {
     for _ in 0..1000 {
-      scope.start(fn() {
+      scope.spawn(fn() {
         let _ = async.timeout(Duration.millis(1), fn() password.hash("tea"))
       })
     }

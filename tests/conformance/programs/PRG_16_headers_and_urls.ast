@@ -90,7 +90,7 @@ test "path keeps % codes, and query reads them with + as a space" {
 
 test "the text of a failure starts with words of the language and keeps the system's" {
   let url = "http://127.0.0.1:9"
-  let text = fn(problem) HttpError { url, problem }.display()
+  let text = fn(problem) HttpError { url, problem, repeatable: false }.display()
 
   assert(
     text(Refused("connect ECONNREFUSED 127.0.0.1:9"))
@@ -119,11 +119,11 @@ test "the text of a failure starts with words of the language and keeps the syst
 }
 
 test "a URL without a scheme says that it needs a page" {
-  let relative = HttpError { url: "/notes", problem: BadUrl }.display()
+  let relative = HttpError { url: "/notes", problem: BadUrl, repeatable: false }.display()
   assert(
     relative
       == "`/notes` is not a whole URL: a URL without `http://` or `https://` can only be used in a page in a browser",
   )
-  let other = HttpError { url: "ftp://x", problem: BadUrl }.display()
+  let other = HttpError { url: "ftp://x", problem: BadUrl, repeatable: false }.display()
   assert(other == "`ftp://x` is not a valid URL")
 }
