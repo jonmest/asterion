@@ -1525,13 +1525,14 @@ fn stream[T, E](#0 channel: Channel[T]) {
   let #3 next: fn(Unit) -> Option[(T, Unit)] does Async = fn(#1 value: Unit) does Async map[T, (T, Unit), ()](receive[T](#0), fn(#2 value: T) (#2, ()))
   unfold[Unit, T, (E, Async)]((), #3, fn(#4 value: Unit) does (E, Async) close[T](#0))
 }
-fn ask[M, T](#0 inbox: Channel[M], #1 question: fn(Channel[T]) -> M) does Async scope[Option[T], ()](fn(#2 asking: Scope[()]) does Async {
-  let #3 answer: Channel[T] = channel[T, ()](#2, 1usize)
-  match try #4 handler: Fail[Closed] send[M](#0, #1(#3)) with #4 {
-    Ok{_0: _} => receive[T](#3)
+fn ask[M, T](#0 inbox: Channel[M], #1 question: fn(Channel[T]) -> M) does Async {
+  let #2 answer: Channel[T] = async_answer(#0)
+  defer close[T](#2)
+  match try #3 handler: Fail[Closed] send[M](#0, #1(#2)) with #3 {
+    Ok{_0: _} => receive[T](#2)
     Err{_0: Closed{}} => Option[T].None { }
   }
-})
+}
 fn new(#0 at_once: usize) does Async {
   match usize.equal(#0, 0usize) {
     true => panic("a lock needs a place for at least one task")

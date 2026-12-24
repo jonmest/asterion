@@ -354,6 +354,8 @@ pub enum AsyncOperation {
     LockedNow,
     /// Makes a channel in a scope.
     Channel,
+    /// Makes a channel for the answer to what goes into another one.
+    Answer,
     /// Puts a value into a channel, and waits while it is full.
     Send,
     /// Takes a value out of a channel, and waits while it is empty.
@@ -376,7 +378,7 @@ pub enum AsyncOperation {
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 21] = [
+    pub(super) const ALL: [Self; 22] = [
         Self::Scope,
         Self::Spawn,
         Self::Wait,
@@ -389,6 +391,7 @@ impl AsyncOperation {
         Self::Locked,
         Self::LockedNow,
         Self::Channel,
+        Self::Answer,
         Self::Send,
         Self::Receive,
         Self::Close,
@@ -415,6 +418,7 @@ impl AsyncOperation {
             Self::Locked => "async_locked",
             Self::LockedNow => "async_locked_now",
             Self::Channel => "async_channel",
+            Self::Answer => "async_answer",
             Self::Send => "async_send",
             Self::Receive => "async_receive",
             Self::Close => "async_close",

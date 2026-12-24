@@ -17,6 +17,7 @@ impl Display for Closed {
 
 extern "intrinsic" {
   fn async_channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+  fn async_answer[M, T](inbox: Channel[M]) -> Channel[T] does Async
   fn async_send[T](channel: Channel[T], value: T) -> Bool does Async
   fn async_try_send[T](channel: Channel[T], value: T) -> Bool does Async
   fn async_receive[T](channel: Channel[T]) -> Option[T] does Async
@@ -62,8 +63,9 @@ pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
 }
 
 /// Sends a question to the task that reads `inbox`, and waits for its answer. `question` gets the
-/// channel for the answer. `None` if the inbox is closed. The other task has to answer every question
-/// that it takes: `async.timeout` around `ask` is for one that may not.
+/// channel for the answer. `None` if the inbox is closed, or if its scope ends before the answer came.
+/// While that scope goes on, the other task has to answer every question: `async.timeout` around `ask`
+/// is for one that may not.
 /// also: call, request, actor
 ///
 /// ```ml
@@ -83,11 +85,10 @@ pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
 /// assert(found == Some(42))
 /// ```
 pub fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async {
-  scope.scope(fn(asking) {
-    let answer: Channel[T] = channel(asking, 1)
-    match inbox.send(question(answer)) {
-      Ok(_) => answer.receive()
-      Err(Closed) => None
-    }
-  })
+  let answer: Channel[T] = async_answer(inbox)
+  defer answer.close()
+  match inbox.send(question(answer)) {
+    Ok(_) => answer.receive()
+    Err(Closed) => None
+  }
 }

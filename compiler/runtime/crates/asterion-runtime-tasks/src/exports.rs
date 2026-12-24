@@ -278,6 +278,13 @@ pub extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> Pair {
     })))
 }
 
+/// A channel for the answer to what goes into `inbox` (EFF-56).
+#[must_use]
+pub extern "C" fn ast_async_answer(inbox: u64) -> u64 {
+    let inbox = channel_from(inbox);
+    channel_object(with(|world| channels::answer_for(world, &inbox)))
+}
+
 /// The task that runs for the scheduler of a channel, after it stopped if it was cancelled.
 fn channel_task(channel: &Channel) -> Result<Option<Running>, Pair> {
     let running = current_of(channel.scheduler);
@@ -415,7 +422,7 @@ pub extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
     with(|world| publishers::publish(world, publisher, value, results(objects)));
 }
 
-/// `async.subscribers(publisher)`.
+/// `publisher.subscribers()`.
 #[must_use]
 pub extern "C" fn ast_async_subscribers(publisher: u64) -> u64 {
     let publisher = id_of(publisher, Native::Publisher);

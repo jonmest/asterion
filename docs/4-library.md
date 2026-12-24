@@ -1188,8 +1188,9 @@ fn close[T](channel: Channel[T]) -> Unit does Async
 fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
 
 /// Sends a question to the task that reads `inbox`, and waits for its answer. `question` gets the
-/// channel for the answer. `None` if the inbox is closed. The other task has to answer every question
-/// that it takes: `async.timeout` around `ask` is for one that may not.
+/// channel for the answer. `None` if the inbox is closed, or if its scope ends before the answer came.
+/// While that scope goes on, the other task has to answer every question: `async.timeout` around `ask`
+/// is for one that may not.
 ///
 /// ```ml
 /// import std/async with Channel
@@ -1363,7 +1364,10 @@ fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Asyn
 fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
-/// together. The pause between two tries begins with `first`, doubles up to `longest`, and is up to
+/// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
+/// fails.
+///
+/// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
 /// more than `longest`, the failure goes on at once, as the last one does.
 ///
@@ -1422,8 +1426,8 @@ fn timeout[T, E](
 
 /// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
 /// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
-/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can wake one, it panics
-/// and says where each of them waits.
+/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can
+/// wake one, it panics and says where each of them waits.
 ///
 /// ```ml
 /// import std/async with Async
