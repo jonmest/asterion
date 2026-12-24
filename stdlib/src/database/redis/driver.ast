@@ -1,6 +1,7 @@
 /// The effect `Redis`, which `connect` and `in_memory` handle.
 
 import std/core/cell with Cell
+import std/database/redis/client/wire with Rest
 import std/database/redis/command with RedisCommand
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
@@ -32,11 +33,6 @@ pub(pkg) type Source =
   | Server { connection: Connection, rest: Cell[Rest] }
   /// A number in the server in memory.
   | InMemory(usize)
-
-/// Bytes that were read, and from where on they were not used.
-pub(pkg) type Rest = { bytes: Array[u8], at: usize }
-
-pub(pkg) let no_rest: Rest = Rest { bytes: [], at: 0 }
 
 /// Makes a subscription of where its messages come from.
 pub(pkg) fn subscription(source: Source) -> Subscription {

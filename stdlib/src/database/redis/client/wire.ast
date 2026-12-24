@@ -1,6 +1,5 @@
 /// The protocol of Redis (RESP 2): how commands are written, and how replies are read.
 
-import std/database/redis/driver with Rest
 import std/database/redis/reply with Reply
 
 /// Why no reply could be read from the bytes that came.
@@ -9,6 +8,11 @@ pub(pkg) type WireError =
   | Broken(String)
   /// The replies have more bytes than are allowed.
   | TooMany
+
+/// Bytes that were read, and from where on they were not used.
+pub(pkg) type Rest = { bytes: Array[u8], at: usize }
+
+pub(pkg) let no_rest: Rest = Rest { bytes: [], at: 0 }
 
 /// The bytes that come from a server.
 effect Incoming {

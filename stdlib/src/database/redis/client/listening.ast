@@ -4,9 +4,9 @@ import std/async with Async
 import std/core/cell with Cell
 import std/database/redis/client/opening with opened, read_replies, write
 import std/database/redis/client/pool with Pool
-import std/database/redis/client/wire with WireError
+import std/database/redis/client/wire with Rest, WireError, no_rest
 import std/database/redis/command with cmd
-import std/database/redis/driver with Rest, Subscription, Topic, TopicEvent, no_rest, subscription
+import std/database/redis/driver with Subscription, Topic, TopicEvent, subscription
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Connection, Net
