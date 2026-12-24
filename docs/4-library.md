@@ -1357,8 +1357,9 @@ pub effect Async {
 ```
 
 ```ml
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends. Panics if `capacity` is zero.
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
 fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
 
 /// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.

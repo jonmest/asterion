@@ -105,13 +105,7 @@ impl Random {
                 out.extend([around.kind, i64::try_from(task).unwrap()]);
             }
             11 if self.below(3) == 0 => out.push(FAIL),
-            11 if around.stops != 0 => {
-                let mut task = i64::from(around.stops.trailing_zeros());
-                if self.below(2) == 0 {
-                    task = i64::from(around.stops.ilog2());
-                }
-                out.extend([STOP, task]);
-            }
+            11 if around.stops != 0 => self.stop(out, around.stops),
             12..=14 => self.locked(out, inner),
             15 | 16 => {
                 let millis = self.millis();
@@ -135,6 +129,16 @@ impl Random {
             20..=23 => self.group(out, inner),
             _ => out.push(SAY),
         }
+    }
+
+    /// Cancels this task, or the outermost one around it that it may cancel.
+    fn stop(&mut self, out: &mut Vec<i64>, stops: u32) {
+        let task = if self.below(2) == 0 {
+            stops.ilog2()
+        } else {
+            stops.trailing_zeros()
+        };
+        out.extend([STOP, i64::from(task)]);
     }
 
     /// A block with a place of a lock that this task does not have yet.
