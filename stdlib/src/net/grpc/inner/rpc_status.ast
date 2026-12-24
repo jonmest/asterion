@@ -47,7 +47,7 @@ impl proto.ProtoMessage for Status {
       code: read.read_one(1, coding.int32)?,
       message: read.read_one(2, coding.string)?,
       details: read.read_repeated(3, coding.message())?,
-      unknown: read.read_unknown([1, 2, 3]),
+      unknown: read.read_unknown(),
     }
   }
 }

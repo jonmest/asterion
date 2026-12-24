@@ -25,6 +25,9 @@ pub(pkg) let deepest: u32 = 100
 /// and many times that in the memory.
 pub(pkg) let most_fields: usize = 1000000
 
+/// The largest number that can stand before a value: the field 536870911 with the form 7.
+let last_tag: u64 = 4294967295
+
 /// Fails because messages are too deep inside of each other.
 pub(pkg) fn too_deep() -> Never does Fail[DecodeError] {
   broken("it has messages inside of each other more than ${deepest} deep")
@@ -56,7 +59,7 @@ pub(pkg) fn form_of(value: Wire) -> u32 {
 }
 
 /// What stands before the value of a field: its number and the form of the value.
-fn tag(number: u32, form: u32) -> u64 {
+pub(pkg) fn tag(number: u32, form: u32) -> u64 {
   number.to_u64() * 8 + form.to_u64()
 }
 
@@ -114,22 +117,29 @@ pub(pkg) fn pack(values: Array[Wire]) -> Array[u8] {
   out
 }
 
-/// The number that starts at a place, and the place after it.
-fn varint(bytes: local Array[u8], from: usize) -> (u64, usize) does Fail[DecodeError] {
+/// The number that starts at a place.
+fn varint(bytes: local Array[u8], from: usize) -> u64 does Fail[DecodeError] {
   let mut value: u64 = 0
   let mut shift: usize = 0
   let mut at = from
 
   while at < bytes.len() {
     let byte = bytes[at]
-    at += 1
     value = value.bit_or((byte % 128).to_u64().shift_left(shift))
-    if byte < 128 { return (value, at) }
+    if byte < 128 { return value }
+    at += 1
     shift += 7
     if shift > 63 { broken("a number has more than ten bytes") }
   }
 
   broken("they end in the middle of a number")
+}
+
+/// The place after the number that starts at a place, which `varint` has read.
+fn after_varint(bytes: local Array[u8], from: usize) -> usize {
+  let mut at = from
+  while bytes[at] >= 128 { at += 1 }
+  at + 1
 }
 
 /// The number in the `count` bytes from a place.
@@ -162,61 +172,73 @@ fn fields_from(
   let mut at = from
 
   while at < bytes.len() {
-    let (start, after) = varint(bytes, at)?
-    let number = (start / 8).try_to_u32().unwrap_or(0)
+    let start = varint(bytes, at)?
+    at = after_varint(bytes, at)
 
-    if number == 0 || number > 536870911 {
+    if start < 8 || start > last_tag {
       broken("a field has the number ${start / 8}")
     }
 
-    if start % 8 == 4 && number == group { return (fields, after) }
+    let number = (start / 8).to_u32()
+
+    if start % 8 == 4 && number == group { return (fields, at) }
     if fields.len() == most_fields {
       broken("it has more than ${most_fields} fields")
     }
 
-    let (value, end) = if start % 8 == 3 {
+    let value = if start % 8 == 3 {
       if depth == deepest { too_deep() }
-      let (inside, end) = fields_from(bytes, after, number, depth + 1)?
-      (Group(inside), end)
+      let (inside, end) = fields_from(bytes, at, number, depth + 1)?
+      at = end
+      Group(inside)
     } else {
-      value_from(bytes, after, number, start % 8)?
+      let value = value_from(bytes, at, number, start % 8)?
+      at = end_of(bytes, at, value)
+      value
     }
 
     fields = fields.push(Field { number, value })
-    at = end
   }
 
   if group != 0 { broken("they end in the middle of a group") }
   (fields, at)
 }
 
-/// The value that starts at a place, of the field `number` and in the form `form`, and the place
-/// after it.
+/// The value that starts at a place, of the field `number` and in the form `form`.
 fn value_from(
   bytes: local Array[u8],
   from: usize,
   number: u32,
   form: u64,
-) -> (Wire, usize) does Fail[DecodeError] {
+) -> Wire does Fail[DecodeError] {
   match form {
-    0 => {
-      let (value, end) = varint(bytes, from)?
-      (Varint(value), end)
-    }
-
-    1 => (Fixed64(fixed(bytes, from, 8)?), from + 8)
-    5 => (Fixed32(fixed(bytes, from, 4)?.to_u32()), from + 4)
+    0 => Varint(varint(bytes, from)?)
+    1 => Fixed64(fixed(bytes, from, 8)?)
+    5 => Fixed32(fixed(bytes, from, 4)?.to_u32())
 
     2 => {
-      let (length, start) = varint(bytes, from)?
-      match length.try_to_usize() {
-        Some(length) if length <= bytes.len() - start =>
-          (Bytes(bytes.slice(start, start + length)), start + length)
-        _ => broken("they end in the middle of the field ${number}")
+      let length = varint(bytes, from)?
+      let start = after_varint(bytes, from)
+      if length > (bytes.len() - start).to_u64() {
+        broken("they end in the middle of the field ${number}")
       }
+      Bytes(bytes.slice(start, start + length.to_usize()))
     }
 
     _ => broken("the field ${number} has the unknown form ${form}")
+  }
+}
+
+/// The place after a value that starts at a place. A pair of both would be one more object for each
+/// value.
+fn end_of(bytes: local Array[u8], from: usize, value: local Wire) -> usize {
+  match value {
+    Varint(_) => after_varint(bytes, from)
+    Fixed64(_) => from + 8
+    Fixed32(_) => from + 4
+    Bytes(inside) => after_varint(bytes, from) + inside.len()
+    // `fields_from` knows the end of a group.
+    Group(_) => from
   }
 }
 
@@ -226,9 +248,9 @@ pub(pkg) fn unpack(bytes: local Array[u8], form: u32) -> Array[Wire] does Fail[D
   let mut at: usize = 0
 
   while at < bytes.len() {
-    let (value, end) = value_from(bytes, at, 0, form.to_u64())?
+    let value = value_from(bytes, at, 0, form.to_u64())?
+    at = end_of(bytes, at, value)
     values = values.push(value)
-    at = end
   }
 
   values

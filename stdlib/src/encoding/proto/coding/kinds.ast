@@ -1,7 +1,6 @@
 /// How the values of each type of a `.proto` file go into a field and come back.
 
 import std/encoding with DecodeError
-import std/encoding/proto/coding/fields as given
 import std/encoding/proto/inner/problems with broken
 import std/encoding/proto/inner/wire with Field, Wire, deepest, too_deep
 import std/encoding/proto/message as messages with Enumeration, ProtoMessage
@@ -246,5 +245,5 @@ pub(pkg) fn group[T: ProtoMessage]() -> Kind[T] {
 
 fn read_inside[T: ProtoMessage](all: Array[Field], depth: u32) -> T does Fail[DecodeError] {
   if depth >= deepest { too_deep() }
-  T.from_fields(given.new(all, depth + 1))?
+  messages.of_fields(all, depth + 1)?
 }

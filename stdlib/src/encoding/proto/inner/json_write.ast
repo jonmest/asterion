@@ -2,14 +2,14 @@
 
 import std/encoding with Value
 import std/encoding/json
-import std/encoding/proto/coding/fields as given
+import std/encoding/proto/coding/fields as given with Fields
 import std/encoding/proto/coding/file with Types
 import std/encoding/proto/coding/kinds with signed_low
 import std/encoding/proto/coding/reading with joined
 import std/encoding/proto/error with ProtoJsonError
 import std/encoding/proto/inner/plain
 import std/encoding/proto/inner/problems with refuse, within, within_position
-import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape
+import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape, nothing
 import std/encoding/proto/inner/special
 import std/encoding/proto/inner/wire with Field, Wire, deepest
 
@@ -25,31 +25,42 @@ pub(pkg) fn message(
     refuse("it has messages inside of each other more than ${deepest} deep")
   }
 
-  if let Some(json) = special.written(name, fields)? { return json }
+  let shape = types.message(name)
+  let found = match shape {
+    Some(shape) => given.known(fields, 0, shape.tags)
+    None => given.new(fields, 0)
+  }
+  if let Some(json) = special.written(name, found)? { return json }
+
+  let Some(shape) = shape else {
+    refuse("the type `${name}` is not known: name its file in `types`")
+  }
 
   match name {
-    "google.protobuf.Any" => return any(types, fields, depth)?
-    "google.protobuf.Struct" => return only_field(types, name, fields, depth)?.unwrap_or(Object([]))
+    "google.protobuf.Any" => return any(types, found, depth)?
+    "google.protobuf.Struct" => return only_field(types, shape, found, depth)?.unwrap_or(Object([]))
     "google.protobuf.ListValue" =>
-      return only_field(types, name, fields, depth)?.unwrap_or(List([]))
-    "google.protobuf.Value" => return json_value(types, name, fields, depth)?
+      return only_field(types, shape, found, depth)?.unwrap_or(List([]))
+    "google.protobuf.Value" => return json_value(types, shape, found, depth)?
     _ => ()
   }
 
-  let Some(shape) = types.message(name) else { refuse(unknown_type(name)) }
-  let given = given.new(fields, 0)
   let mut written: Array[(String, Value)] = []
 
   for field in shape.fields {
-    let values = given.values(field.number)
-    if !values.is_empty() {
+    let values = found.values(field.number)
+    if !values.is_empty() && is_chosen(shape, found, field) {
       let json = within(field.json_name) { field_json(types, field, values, depth)? }?
       written = written.push((field.json_name, json))
     }
   }
 
-  for extension in types.extensions(name) {
-    let values = given.values(extension.field.number)
+  let extensions = types.extensions(name)
+  let tags = extensions.flat_map(fn(extension) extension.tags).sort()
+  let others = given.known(found.unknown(), 0, tags)
+
+  for extension in extensions {
+    let values = others.values(extension.field.number)
     if !values.is_empty() {
       let json = within(extension.name) { field_json(types, extension.field, values, depth)? }?
       written = written.push(("[${extension.name}]", json))
@@ -59,8 +70,12 @@ pub(pkg) fn message(
   Object(written)
 }
 
-fn unknown_type(name: local String) -> String {
-  "the type `${name}` is not known: name its file in `types`"
+/// Whether no other field of the same `oneof` comes after this one.
+fn is_chosen(shape: Shape, given: Fields, field: FieldShape) -> Bool {
+  if field.choice.is_none() { return true }
+  let others = shape.fields.filter(fn(other) other.choice == field.choice)
+  let is_one = fn(found: Field) others.any(fn(other) other.number == found.number)
+  given.all().filter(is_one).last().map(fn(last) last.number) == Some(field.number)
 }
 
 /// The values of a field, all of them together.
@@ -77,7 +92,7 @@ fn field_json(
   }
 
   if field.is_repeated {
-    let all = values.flat_map(fn(value) unpacked(field.holds, value))
+    let all = values.flat_map(fn(value) unpacked(field.form, value))
     let items = all.enumerate().map(fn(item) {
       within_position(item.0) { value_json(types, field.holds, item.1, depth)? }?
     })?
@@ -96,21 +111,10 @@ fn field_json(
 }
 
 /// The values of a field that can be packed.
-fn unpacked(holds: Holds, value: Wire) -> Array[Wire] {
-  let Bytes(bytes) = value else { return [value] }
-  match wire.form_of(nothing(holds)) {
-    2 | 3 => [value]
-    form => wire.unpack(bytes, form).unwrap_or([])
-  }
-}
-
-/// The value of a field that is not there.
-fn nothing(holds: Holds) -> Wire {
-  match holds {
-    Plain(kind) => plain.nothing(kind)
-    Inside(_) => Bytes([])
-    InGroup(_) => Group([])
-    Named(_) => Varint(0)
+fn unpacked(form: u32, value: Wire) -> Array[Wire] {
+  match value {
+    Bytes(bytes) if form != 2 => wire.unpack(bytes, form).unwrap_or([])
+    _ => [value]
   }
 }
 
@@ -121,7 +125,7 @@ fn entry(
   value: Wire,
   depth: u32,
 ) -> (String, Value) does Fail[ProtoJsonError] {
-  let fields = given.new(fields_in(value)?, 0)
+  let fields = given.known(fields_in(value)?, 0, shape.tags)
   let part = fn(number: u32) match shape.fields.find(fn(field) field.number == number) {
     Some(field) => {
       let value = fields.values(number).last().unwrap_or(nothing(field.holds))
@@ -176,8 +180,7 @@ fn value_json(
 }
 
 /// Any message: its fields with the name of its type before them.
-fn any(types: local Types, fields: Array[Field], depth: u32) -> Value does Fail[ProtoJsonError] {
-  let given = given.new(fields, 0)
+fn any(types: local Types, given: Fields, depth: u32) -> Value does Fail[ProtoJsonError] {
   let bytes_of = fn(number: u32) match given.values(number).last() {
     Some(Bytes(bytes)) => bytes
     _ => []
@@ -200,32 +203,25 @@ fn any(types: local Types, fields: Array[Field], depth: u32) -> Value does Fail[
 /// The JSON of the only field of a `Struct` or a `ListValue`, if it is there.
 fn only_field(
   types: local Types,
-  name: local String,
-  fields: Array[Field],
+  shape: Shape,
+  given: Fields,
   depth: u32,
 ) -> Option[Value] does Fail[ProtoJsonError] {
-  let field = types.message(name).and_then(fn(shape) shape.fields.first())
-  let Some(field) = field else { refuse(unknown_type(name)) }
-  let values = given.new(fields, 0).values(field.number)
-  if values.is_empty() {
-    None
-  } else {
-    Some(field_json(types, field, values, depth)?)
-  }
+  let there = shape.fields.find(fn(field) given.has(field.number))
+  let Some(field) = there else { return None }
+  Some(field_json(types, field, given.values(field.number), depth)?)
 }
 
 /// The JSON of a `Value`, which has one of several fields.
 fn json_value(
   types: local Types,
-  name: local String,
-  fields: Array[Field],
+  shape: Shape,
+  given: Fields,
   depth: u32,
 ) -> Value does Fail[ProtoJsonError] {
-  let Some(shape) = types.message(name) else { refuse(unknown_type(name)) }
-  let Some(last) = fields.last() else { return Null }
+  let Some(last) = given.all().last() else { return Null }
   let Some(field) = shape.fields.find(fn(field) field.number == last.number) else { return Null }
-  let values = given.new(fields, 0).values(last.number)
-  match field_json(types, field, values, depth)? {
+  match field_json(types, field, given.values(last.number), depth)? {
     Text(text) if field.holds == Plain("double") =>
       refuse("JSON has no number `${text}`, and as a text it would not come back")
     json => json

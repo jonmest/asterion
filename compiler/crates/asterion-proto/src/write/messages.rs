@@ -272,9 +272,6 @@ impl Writer<'_> {
             writeln!(write, "      {},", code.write).ok();
             writeln!(read, "      {field_name}: {},", code.read).ok();
         }
-        let numbers = placed.message.fields.iter().map(|field| field.number);
-        let numbers: Vec<String> = numbers.map(|number| number.to_string()).collect();
-        let numbers = numbers.join(", ");
         writeln!(
             self.out,
             "\nimpl proto.ProtoMessage for {name} {{\n  fn full_name() -> String {{ \"{}\" }}\n  fn \
@@ -282,7 +279,7 @@ impl Writer<'_> {
              unknown: proto.no_unknown(),\n    }}\n  }}\n  fn to_fields(self) -> \
              Array[coding.Field] {{\n    coding.fields([\n{write}    ], self.unknown)\n  }}\n  fn \
              from_fields(read: coding.Fields) -> {name} does Fail[encoding.DecodeError] {{\n    {name} \
-             {{\n{read}      unknown: read.read_unknown([{numbers}]),\n    }}\n  }}\n}}",
+             {{\n{read}      unknown: read.read_unknown(),\n    }}\n  }}\n}}",
             placed.whole,
             module::description_of(&placed.file.path),
         )

@@ -3,7 +3,7 @@ import std/encoding/json
 import std/encoding/proto with ProtoJsonError, ProtoMessage
 import std/encoding/proto/well_known with
   Any, BytesValue, DoubleValue, Duration, Empty, FieldMask, Int64Value, StringValue, Struct,
-  Timestamp, UInt64Value, empty_file
+  Timestamp, UInt64Value, empty_file, struct_file
 
 /// The message in a text of JSON, written again. `empty` says of which type it is.
 fn again[T: ProtoMessage + Eq](text: String, empty: T) -> Result[String, String] {
@@ -144,6 +144,16 @@ test "the message in an `Any` has to be of a known type" {
 
   let unknown = { Any.empty() with type_url: "a/b.C", value: [1, 2] }
   assert(proto.encode_json(unknown).is_err() && proto.encode_json(Any.empty()) == Ok("{}"))
+}
+
+test "the bytes in an `Any` can have two fields of one choice, and fields of another form" {
+  let any = { Any.empty() with
+    type_url: "type.googleapis.com/google.protobuf.Value",
+    // A text, a number as a text, a `bool`, and a number of a field that is a text.
+    value: [26, 1, 97, 18, 1, 98, 32, 1, 24, 5],
+  }
+  let written = proto.encode_json(any, types: [struct_file])
+  assert(written == Ok("{\"@type\":\"type.googleapis.com/google.protobuf.Value\",\"value\":true}"))
 }
 
 test "a message in an `Any` in an `Any` and so on ends somewhere" {

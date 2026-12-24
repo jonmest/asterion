@@ -2,13 +2,14 @@
 /// names of fields, and those around plain values.
 
 import std/encoding with DecodeError, Value
-import std/encoding/proto/coding/fields as given with Fields
+import std/encoding/proto/coding/fields with Fields
 import std/encoding/proto/coding/kinds with int32, int64, string
 import std/encoding/proto/coding/reading as reading
 import std/encoding/proto/coding/writing with one, repeated
 import std/encoding/proto/error with ProtoJsonError
 import std/encoding/proto/inner/plain
 import std/encoding/proto/inner/problems with broken, refuse
+import std/encoding/proto/inner/shapes
 import std/encoding/proto/inner/wire with Field
 import std/time with Time
 
@@ -51,21 +52,17 @@ pub(pkg) let last_second: i64 = 253402300799
 pub(pkg) let most_seconds: i64 = 315576000000
 
 /// The JSON of a message that is a text or a plain value there, or `None` for other messages.
-pub(pkg) fn written(
-  name: local String,
-  fields: Array[Field],
-) -> Option[Value] does Fail[ProtoJsonError] {
+pub(pkg) fn written(name: local String, fields: Fields) -> Option[Value] does Fail[ProtoJsonError] {
   let short = short_name(name)
   if short.is_empty() { return None }
 
-  let fields = given.new(fields, 0)
   match short {
     "Timestamp" => Some(Text(timestamp_text(fields)?))
     "Duration" => Some(Text(duration_text(fields)?))
     "FieldMask" => Some(Text(mask_text(fields)?))
     _ => match wrapped(short) {
       Some(kind) => {
-        let value = fields.values(1).last().unwrap_or(plain.nothing(kind))
+        let value = fields.values(1).last().unwrap_or(shapes.nothing(Plain(kind)))
         Some(plain.written(kind, value))
       }
       None => None

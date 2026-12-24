@@ -4298,8 +4298,8 @@ fn read_required[T](
   kind: Kind[T],
 ) -> T does Fail[DecodeError]
 
-/// The fields with other numbers than these.
-fn read_unknown(fields: Fields, known: Array[u32]) -> Unknown
+/// The fields that the message does not have.
+fn read_unknown(fields: Fields) -> Unknown
 
 /// Which of the fields of a `oneof` is there: the last one, or 0 for none.
 fn read_which(fields: Fields, numbers: Array[u32]) -> u32

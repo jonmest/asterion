@@ -112,7 +112,7 @@ impl proto.ProtoMessage for HealthCheckRequest {
   fn from_fields(read: coding.Fields) -> HealthCheckRequest does Fail[encoding.DecodeError] {
     HealthCheckRequest {
       service: read.read_one(1, coding.string)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -135,7 +135,7 @@ impl proto.ProtoMessage for HealthCheckResponse {
   fn from_fields(read: coding.Fields) -> HealthCheckResponse does Fail[encoding.DecodeError] {
     HealthCheckResponse {
       status: read.read_one(1, coding.enumeration())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -153,7 +153,7 @@ impl proto.ProtoMessage for HealthListRequest {
   }
 
   fn from_fields(read: coding.Fields) -> HealthListRequest does Fail[encoding.DecodeError] {
-    HealthListRequest { unknown: read.read_unknown([]) }
+    HealthListRequest { unknown: read.read_unknown() }
   }
 }
 
@@ -178,7 +178,7 @@ impl proto.ProtoMessage for HealthListResponse {
   fn from_fields(read: coding.Fields) -> HealthListResponse does Fail[encoding.DecodeError] {
     HealthListResponse {
       statuses: read.read_map(1, coding.string, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }

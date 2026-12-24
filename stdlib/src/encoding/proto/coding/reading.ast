@@ -4,7 +4,7 @@ import std/encoding with DecodeError
 import std/encoding/proto/coding/fields as given with Fields
 import std/encoding/proto/coding/kinds with Kind
 import std/encoding/proto/inner/problems with broken
-import std/encoding/proto/inner/wire with Wire
+import std/encoding/proto/inner/wire with Wire, tag
 import std/encoding/proto/message as messages with Unknown
 
 /// The field `number`, if it is there. If it is there several times, the last one counts, and
@@ -14,11 +14,10 @@ pub(pkg) fn read_optional[T](
   number: u32,
   kind: Kind[T],
 ) -> Option[T] does Fail[DecodeError] {
-  let values = fields.values(number)
-  let value = if kind.is_message() && values.len() > 1 {
-    joined(values)
+  let value = if kind.is_message() && fields.has_several(number) {
+    joined(fields.values(number))
   } else {
-    values.last()
+    fields.last(number)
   }
   match value {
     Some(value) => Some(kind.read(value, fields.depth())?)
@@ -95,13 +94,18 @@ pub(pkg) fn read_map[K: Ord, V](
   value: Kind[V],
 ) -> Map[K, V] does Fail[DecodeError] {
   let mut entries: Map[K, V] = Map.new()
+  if !fields.has(number) { return entries }
+
+  let tags = [tag(1, key.form()), tag(2, value.form())]
+
   for entry in fields.values(number) {
     let Bytes(bytes) = entry else {
       broken("the entry of a map has something else than bytes")
     }
-    let inside = given.new(wire.split(bytes)?, fields.depth())
+    let inside = given.known(wire.split(bytes)?, fields.depth(), tags)
     entries = entries.insert(read_one(inside, 1, key)?, read_one(inside, 2, value)?)
   }
+
   entries
 }
 
@@ -117,7 +121,7 @@ pub(pkg) fn read_which(fields: Fields, numbers: Array[u32]) -> u32 {
   last
 }
 
-/// The fields with other numbers than these.
-pub(pkg) fn read_unknown(fields: Fields, known: Array[u32]) -> Unknown {
-  messages.unknown_of(fields.all().filter(fn(field) !known.contains(field.number)))
+/// The fields that the message does not have.
+pub(pkg) fn read_unknown(fields: Fields) -> Unknown {
+  messages.unknown_of(fields.unknown())
 }

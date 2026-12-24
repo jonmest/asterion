@@ -3,12 +3,11 @@
 
 import std/encoding with DecodeError, Value
 import std/encoding/json
-import std/encoding/proto/coding/fields as given
 import std/encoding/proto/coding/file with File, types_of
 import std/encoding/proto/error with ProtoJsonError
 import std/encoding/proto/inner/json_read as reading with Reading
 import std/encoding/proto/inner/json_write as writing
-import std/encoding/proto/message with ProtoMessage
+import std/encoding/proto/message as messages with ProtoMessage
 
 /// The message as JSON: an object whose names are those of the `.proto` file with a capital letter
 /// where a `_` was. What is empty is left out. An `Any` can hold messages of the files that the file
@@ -46,7 +45,7 @@ pub(pkg) fn from_value[T: ProtoMessage](
   types: Array[File] = [],
 ) -> T does Fail[DecodeError] {
   let reading = Reading { types: types_of([T.file()].concat(types)), ignore_unknown }
-  T.from_fields(given.new(reading.message(T.full_name(), value, 0)?, 0))?
+  messages.of_fields(reading.message(T.full_name(), value, 0)?, 0)?
 }
 
 /// `from_value` of a text.

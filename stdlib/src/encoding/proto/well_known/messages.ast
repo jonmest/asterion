@@ -113,7 +113,7 @@ impl proto.ProtoMessage for Any {
     Any {
       type_url: read.read_one(1, coding.string)?,
       value: read.read_one(2, coding.bytes)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -150,7 +150,7 @@ impl proto.ProtoMessage for Duration {
     Duration {
       seconds: read.read_one(1, coding.int64)?,
       nanos: read.read_one(2, coding.int32)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -174,7 +174,7 @@ impl proto.ProtoMessage for Empty {
   }
 
   fn from_fields(read: coding.Fields) -> Empty does Fail[encoding.DecodeError] {
-    Empty { unknown: read.read_unknown([]) }
+    Empty { unknown: read.read_unknown() }
   }
 }
 
@@ -202,7 +202,7 @@ impl proto.ProtoMessage for FieldMask {
   fn from_fields(read: coding.Fields) -> FieldMask does Fail[encoding.DecodeError] {
     FieldMask {
       paths: read.read_repeated(1, coding.string)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -234,7 +234,7 @@ impl proto.ProtoMessage for Struct {
   fn from_fields(read: coding.Fields) -> Struct does Fail[encoding.DecodeError] {
     Struct {
       fields: read.read_map(1, coding.string, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -278,7 +278,7 @@ impl proto.ProtoMessage for Value {
         6 => Some(ValueKind.ListValue(read.read_one(6, coding.message())?))
         _ => None
       },
-      unknown: read.read_unknown([1, 2, 3, 4, 5, 6]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -301,7 +301,7 @@ impl proto.ProtoMessage for ListValue {
   fn from_fields(read: coding.Fields) -> ListValue does Fail[encoding.DecodeError] {
     ListValue {
       values: read.read_repeated(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -354,7 +354,7 @@ impl proto.ProtoMessage for Timestamp {
     Timestamp {
       seconds: read.read_one(1, coding.int64)?,
       nanos: read.read_one(2, coding.int32)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }

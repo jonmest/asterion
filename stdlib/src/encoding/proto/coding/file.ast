@@ -60,6 +60,14 @@ pub fn declares(file: local File, name: local String) -> Bool {
   messages.keys().any(is_here) || enums.keys().any(is_here) || services.any(is_here)
 }
 
+/// What can stand before the values of the fields of a message in the file, for `fields.known`.
+pub(pkg) fn tags(file: local File, name: local String) -> Array[u64] {
+  file.content.messages
+    .get(name)
+    .map(fn(shape) shape.tags)
+    .unwrap_or([])
+}
+
 /// Where the JSON of a message finds the types that it uses, by their whole names.
 pub(pkg) opaque type Types = Array[Content]
 

@@ -7,16 +7,6 @@ import std/encoding/proto/coding/kinds as kinds with Kind
 import std/encoding/proto/inner/problems with broken
 import std/encoding/proto/inner/wire with Wire
 
-/// The value that a field of a plain type has without being there.
-pub(pkg) fn nothing(kind: local String) -> Wire {
-  match kind {
-    "string" | "bytes" => Bytes([])
-    "double" | "fixed64" | "sfixed64" => Fixed64(0)
-    "float" | "fixed32" | "sfixed32" => Fixed32(0)
-    _ => Varint(0)
-  }
-}
-
 /// The JSON of a value of a plain type. Numbers of 64 bits are texts, because many programs read a
 /// number of JSON as an `f64`.
 pub(pkg) fn written(kind: local String, value: Wire) -> Value {

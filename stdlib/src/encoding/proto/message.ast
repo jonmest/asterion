@@ -60,5 +60,10 @@ pub(pkg) fn encode[T: ProtoMessage](message: T) -> Array[u8] {
 /// The message in bytes. What the program does not know stays in its field `unknown`.
 /// also: unmarshal, parse, from_bytes
 pub(pkg) fn decode[T: ProtoMessage](bytes: local Array[u8]) -> T does Fail[DecodeError] {
-  T.from_fields(given.new(wire.split(bytes)?, 0))?
+  of_fields(wire.split(bytes)?, 0)?
+}
+
+/// The message with these fields, which has `depth` messages around it.
+pub(pkg) fn of_fields[T: ProtoMessage](all: Array[Field], depth: u32) -> T does Fail[DecodeError] {
+  T.from_fields(given.known(all, depth, T.file().tags(T.full_name())))?
 }

@@ -87,7 +87,7 @@ impl proto.ProtoMessage for DoubleValue {
   fn from_fields(read: coding.Fields) -> DoubleValue does Fail[encoding.DecodeError] {
     DoubleValue {
       value: read.read_one(1, coding.double)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -110,7 +110,7 @@ impl proto.ProtoMessage for FloatValue {
   fn from_fields(read: coding.Fields) -> FloatValue does Fail[encoding.DecodeError] {
     FloatValue {
       value: read.read_one(1, coding.float)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -133,7 +133,7 @@ impl proto.ProtoMessage for Int64Value {
   fn from_fields(read: coding.Fields) -> Int64Value does Fail[encoding.DecodeError] {
     Int64Value {
       value: read.read_one(1, coding.int64)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -156,7 +156,7 @@ impl proto.ProtoMessage for UInt64Value {
   fn from_fields(read: coding.Fields) -> UInt64Value does Fail[encoding.DecodeError] {
     UInt64Value {
       value: read.read_one(1, coding.uint64)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -179,7 +179,7 @@ impl proto.ProtoMessage for Int32Value {
   fn from_fields(read: coding.Fields) -> Int32Value does Fail[encoding.DecodeError] {
     Int32Value {
       value: read.read_one(1, coding.int32)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -202,7 +202,7 @@ impl proto.ProtoMessage for UInt32Value {
   fn from_fields(read: coding.Fields) -> UInt32Value does Fail[encoding.DecodeError] {
     UInt32Value {
       value: read.read_one(1, coding.uint32)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -225,7 +225,7 @@ impl proto.ProtoMessage for BoolValue {
   fn from_fields(read: coding.Fields) -> BoolValue does Fail[encoding.DecodeError] {
     BoolValue {
       value: read.read_one(1, coding.bool)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -248,7 +248,7 @@ impl proto.ProtoMessage for StringValue {
   fn from_fields(read: coding.Fields) -> StringValue does Fail[encoding.DecodeError] {
     StringValue {
       value: read.read_one(1, coding.string)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -271,7 +271,7 @@ impl proto.ProtoMessage for BytesValue {
   fn from_fields(read: coding.Fields) -> BytesValue does Fail[encoding.DecodeError] {
     BytesValue {
       value: read.read_one(1, coding.bytes)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }

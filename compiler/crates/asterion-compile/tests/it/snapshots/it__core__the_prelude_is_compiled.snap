@@ -12036,7 +12036,56 @@ fn new(#0 all: Array[Field], #1 depth: u32) {
     true => #0
     false => sort_by_key[Field](#0, fn(#2 field: Field) #2.number)
   }
-  Fields { all: #0, in_order: #3, depth: #1 }
+  Fields { all: #0, in_order: #3, unknown: Array[Field].of(), depth: #1 }
+}
+fn known(#0 all: Array[Field], #1 depth: u32, #2 tags: Array[u64]) {
+  {
+    let #3 items: Array[Field] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[Field](#3)
+    loop0 match impl Iter for Array[T].next[Field](#3, #4) {
+      Some{_0: (#6 field: Field, #5 next: usize)} => {
+        #4 = #5
+        match not(is_known(#2, #6)) {
+          true => {
+            let (#8 known: Array[Field], #9 unknown: Array[Field]) = partition[Field, ()](#0, fn(#7 field: Field) is_known(#2, #7))
+            return {
+              let #10 record: Fields = new(#8, #1)
+              Fields { unknown: #9, all: #10.all, in_order: #10.in_order, depth: #10.depth }
+            }
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  new(#0, #1)
+}
+fn is_known(#0 tags: Array[u64], #1 field: Field) has_tag(#0, tag(#1.number, form_of(#1.value)))
+fn has_tag(#0 tags: Array[u64], #1 tag: u64) {
+  let mut #2 from: usize = 0usize
+  let mut #3 to: usize = len[u64](#0)
+  loop0 match usize.less(#2, #3) {
+    true => {
+      let #4 middle: usize = usize.divide(usize.add(#2, #3), 2usize)
+      match u64.equal(array_element(#0, #4), #1) {
+        true => return true
+        false => ()
+      }
+      match u64.less(array_element(#0, #4), #1) {
+        true => {
+          #2 = usize.add(#4, 1usize)
+          ()
+        }
+        false => {
+          #3 = #4
+          ()
+        }
+      }
+    }
+    false => break loop0
+  }
+  false
 }
 fn is_in_order(#0 fields: Array[Field]) {
   let mut #1 last: u32 = 0u32
@@ -12061,6 +12110,7 @@ fn is_in_order(#0 fields: Array[Field]) {
   true
 }
 fn all(#0 fields: Fields) #0.all
+fn unknown(#0 fields: Fields) #0.unknown
 fn depth(#0 fields: Fields) #0.depth
 fn values(#0 fields: Fields, #1 number: u32) {
   let #2 found: Array[Field] = #0.in_order
@@ -12078,6 +12128,24 @@ fn values(#0 fields: Fields, #1 number: u32) {
     false => break loop0
   }
   array_share(#4)
+}
+fn last(#0 fields: Fields, #1 number: u32) {
+  let #2 after: usize = start_of(#0.in_order, u32.add(#1, 1u32))
+  match match usize.equal(#2, 0usize) {
+    true => true
+    false => u32.not_equal(array_element(#0.in_order, usize.subtract(#2, 1usize)).number, #1)
+  } {
+    true => return Option[Wire].None { }
+    false => ()
+  }
+  Option[Wire].Some { _0: array_element(#0.in_order, usize.subtract(#2, 1usize)).value }
+}
+fn has_several(#0 fields: Fields, #1 number: u32) {
+  let #2 second: usize = usize.add(start_of(#0.in_order, #1), 1usize)
+  match usize.less(#2, len[Field](#0.in_order)) {
+    true => u32.equal(array_element(#0.in_order, #2).number, #1)
+    false => false
+  }
 }
 fn has(#0 fields: Fields, #1 number: u32) {
   let #2 at: usize = start_of(#0.in_order, #1)
@@ -12148,6 +12216,7 @@ fn declares(#0 file: File, #1 name: String) {
     false => impl Iter for Array[T].any[String, ()](#6, #3)
   }
 }
+fn tags(#0 file: File, #1 name: String) unwrap_or[Array[u64]](map[Shape, Array[u64], ()](get[String, Shape] by {impl Ord for String}(#0.content.messages, #1), fn(#2 shape: Shape) #2.tags), Array[u64].of())
 fn types_of(#0 files: Array[File]) Types(impl Iter for Array[T].flat_map[File, Content, ()](#0, fn(#1 file: File) #1.reachable))
 fn message(#0 types: Types, #1 name: String) {
   let wrapped(#2 contents: Array[Content]) = #0
@@ -12280,19 +12349,18 @@ fn read_inside[T: ProtoMessage](#0 all: Array[Field], #1 depth: u32) does Fail[D
     true => too_deep()
     false => ()
   }
-  from_fields[T] by {#0}(new(#0, u32.add(#1, 1u32)))
+  of_fields[T] by {#0}(#0, u32.add(#1, 1u32))
 }
 fn read_optional[T](#0 fields: Fields, #1 number: u32, #2 kind: Kind[T]) does Fail[DecodeError] {
-  let #3 values: Array[Wire] = values(#0, #1)
-  let #4 value: Option[Wire] = match match is_message[T](#2) {
-    true => usize.greater(len[Wire](#3), 1usize)
+  let #3 value: Option[Wire] = match match is_message[T](#2) {
+    true => has_several(#0, #1)
     false => false
   } {
-    true => joined(#3)
-    false => last[Wire](#3)
+    true => joined(values(#0, #1))
+    false => last(#0, #1)
   }
-  match #4 {
-    Some{_0: #5 value: Wire} => Option[T].Some { _0: read[T](#2, #5, depth(#0)) }
+  match #3 {
+    Some{_0: #4 value: Wire} => Option[T].Some { _0: read[T](#2, #4, depth(#0)) }
     None{} => Option[T].None { }
   }
 }
@@ -12352,16 +12420,21 @@ fn read_repeated[T](#0 fields: Fields, #1 number: u32, #2 kind: Kind[T]) does Fa
 }
 fn read_map[K: Ord, V](#0 fields: Fields, #1 number: u32, #2 key: Kind[K], #3 value: Kind[V]) does Fail[DecodeError] {
   let mut #4 entries: Map[K, V] = new[K, V]()
+  match not(has(#0, #1)) {
+    true => return #4
+    false => ()
+  }
+  let #5 tags: Array[u64] = Array[u64].of(tag(1u32, form[K](#2)), tag(2u32, form[V](#3)))
   {
-    let #5 items: Array[Wire] = values(#0, #1)
-    let mut #6 state: usize = impl Iter for Array[T].start[Wire](#5)
-    loop0 match impl Iter for Array[T].next[Wire](#5, #6) {
-      Some{_0: (#8 entry: Wire, #7 next: usize)} => {
-        #6 = #7
-        match #8 {
-          Bytes{_0: #9 bytes: Array[u8]} => {
-            let #10 inside: Fields = new(split(#9), depth(#0))
-            #4 = insert[K, V] by {#0}(#4, read_one[K](#10, 1u32, #2), read_one[V](#10, 2u32, #3))
+    let #6 items: Array[Wire] = values(#0, #1)
+    let mut #7 state: usize = impl Iter for Array[T].start[Wire](#6)
+    loop0 match impl Iter for Array[T].next[Wire](#6, #7) {
+      Some{_0: (#9 entry: Wire, #8 next: usize)} => {
+        #7 = #8
+        match #9 {
+          Bytes{_0: #10 bytes: Array[u8]} => {
+            let #11 inside: Fields = known(split(#10), depth(#0), #5)
+            #4 = insert[K, V] by {#0}(#4, read_one[K](#11, 1u32, #2), read_one[V](#11, 2u32, #3))
             ()
           }
           _ => broken("the entry of a map has something else than bytes")
@@ -12398,7 +12471,7 @@ fn read_which(#0 fields: Fields, #1 numbers: Array[u32]) {
   }
   #4
 }
-fn read_unknown(#0 fields: Fields, #1 known: Array[u32]) unknown_of(impl Iter for Array[T].filter[Field, ()](all(#0), fn(#2 field: Field) not(contains(#1, #2.number))))
+fn read_unknown(#0 fields: Fields) unknown_of(unknown(#0))
 fn fields(#0 known: Array[Array[Field]], #1 unknown: Unknown) flatten[Field](push[Array[Field]](#0, unknown_fields(#1)))
 fn one[T](#0 number: u32, #1 kind: Kind[T], #2 value: T) match is_usual[T](#1, #2) {
   true => Array[Field].of()
@@ -12621,33 +12694,40 @@ fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: 
     true => refuse(join("it has messages inside of each other more than ", u32.text(deepest), " deep"))
     false => ()
   }
-  match written(#1, #2) {
-    Some{_0: #4 json: Value} => return #4
+  let #4 shape: Option[Shape] = message(#0, #1)
+  let #6 found: Fields = match #4 {
+    Some{_0: #5 shape: Shape} => known(#2, 0u32, #5.tags)
+    None{} => new(#2, 0u32)
+  }
+  match written(#1, #6) {
+    Some{_0: #7 json: Value} => return #7
     _ => ()
   }
-  match #1 {
-    "google.protobuf.Any" => return any(#0, #2, #3)
-    "google.protobuf.Struct" => return unwrap_or[Value](only_field(#0, #1, #2, #3), Value.Object { _0: Array[(String, Value)].of() })
-    "google.protobuf.ListValue" => return unwrap_or[Value](only_field(#0, #1, #2, #3), Value.List { _0: Array[Value].of() })
-    "google.protobuf.Value" => return json_value(#0, #1, #2, #3)
-    _ => ()
-  }
-  match message(#0, #1) {
-    Some{_0: #5 shape: Shape} => {
-      let #6 given: Fields = new(#2, 0u32)
-      let mut #7 written: Array[(String, Value)] = Array[(String, Value)].of()
+  match #4 {
+    Some{_0: #8 shape: Shape} => {
+      match #1 {
+        "google.protobuf.Any" => return any(#0, #6, #3)
+        "google.protobuf.Struct" => return unwrap_or[Value](only_field(#0, #8, #6, #3), Value.Object { _0: Array[(String, Value)].of() })
+        "google.protobuf.ListValue" => return unwrap_or[Value](only_field(#0, #8, #6, #3), Value.List { _0: Array[Value].of() })
+        "google.protobuf.Value" => return json_value(#0, #8, #6, #3)
+        _ => ()
+      }
+      let mut #9 written: Array[(String, Value)] = Array[(String, Value)].of()
       {
-        let #8 items: Array[FieldShape] = #5.fields
-        let mut #9 state: usize = impl Iter for Array[T].start[FieldShape](#8)
-        loop0 match impl Iter for Array[T].next[FieldShape](#8, #9) {
-          Some{_0: (#11 field: FieldShape, #10 next: usize)} => {
-            #9 = #10
+        let #10 items: Array[FieldShape] = #8.fields
+        let mut #11 state: usize = impl Iter for Array[T].start[FieldShape](#10)
+        loop0 match impl Iter for Array[T].next[FieldShape](#10, #11) {
+          Some{_0: (#13 field: FieldShape, #12 next: usize)} => {
+            #11 = #12
             {
-              let #12 values: Array[Wire] = values(#6, #11.number)
-              match not(is_empty[Wire](#12)) {
+              let #14 values: Array[Wire] = values(#6, #13.number)
+              match match not(is_empty[Wire](#14)) {
+                true => is_chosen(#8, #6, #13)
+                false => false
+              } {
                 true => {
-                  let #13 json: Value = within[Value](#11.json_name, fn() does Fail[ProtoJsonError] field_json(#0, #11, #12, #3))
-                  #7 = array_push_owned(#7, (#11.json_name, #13))
+                  let #15 json: Value = within[Value](#13.json_name, fn() does Fail[ProtoJsonError] field_json(#0, #13, #14, #3))
+                  #9 = array_push_owned(#9, (#13.json_name, #15))
                   ()
                 }
                 false => ()
@@ -12657,18 +12737,21 @@ fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: 
           _ => break loop0
         }
       }
+      let #16 extensions: Array[Extension] = extensions(#0, #1)
+      let #18 tags: Array[u64] = sort(impl Iter for Array[T].flat_map[Extension, u64, ()](#16, fn(#17 extension: Extension) #17.tags))
+      let #19 others: Fields = known(unknown(#6), 0u32, #18)
       {
-        let #14 items: Array[Extension] = extensions(#0, #1)
-        let mut #15 state: usize = impl Iter for Array[T].start[Extension](#14)
-        loop1 match impl Iter for Array[T].next[Extension](#14, #15) {
-          Some{_0: (#17 extension: Extension, #16 next: usize)} => {
-            #15 = #16
+        let #20 items: Array[Extension] = #16
+        let mut #21 state: usize = impl Iter for Array[T].start[Extension](#20)
+        loop1 match impl Iter for Array[T].next[Extension](#20, #21) {
+          Some{_0: (#23 extension: Extension, #22 next: usize)} => {
+            #21 = #22
             {
-              let #18 values: Array[Wire] = values(#6, #17.field.number)
-              match not(is_empty[Wire](#18)) {
+              let #24 values: Array[Wire] = values(#19, #23.field.number)
+              match not(is_empty[Wire](#24)) {
                 true => {
-                  let #19 json: Value = within[Value](#17.name, fn() does Fail[ProtoJsonError] field_json(#0, #17.field, #18, #3))
-                  #7 = array_push_owned(#7, (join("[", #17.name, "]"), #19))
+                  let #25 json: Value = within[Value](#23.name, fn() does Fail[ProtoJsonError] field_json(#0, #23.field, #24, #3))
+                  #9 = array_push_owned(#9, (join("[", #23.name, "]"), #25))
                   ()
                 }
                 false => ()
@@ -12678,12 +12761,20 @@ fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: 
           _ => break loop1
         }
       }
-      Value.Object { _0: array_share(#7) }
+      Value.Object { _0: array_share(#9) }
     }
-    _ => refuse(unknown_type(#1))
+    _ => refuse(join("the type `", #1, "` is not known: name its file in `types`"))
   }
 }
-fn unknown_type(#0 name: String) join("the type `", #0, "` is not known: name its file in `types`")
+fn is_chosen(#0 shape: Shape, #1 given: Fields, #2 field: FieldShape) {
+  match is_none[u64](#2.choice) {
+    true => return true
+    false => ()
+  }
+  let #4 others: Array[FieldShape] = impl Iter for Array[T].filter[FieldShape, ()](#0.fields, fn(#3 other: FieldShape) impl Eq for Option[T].eq(#3.choice, #2.choice))
+  let #7 is_one: fn(Field) -> Bool = fn(#5 found: Field) impl Iter for Array[T].any[FieldShape, ()](#4, fn(#6 other: FieldShape) u32.equal(#6.number, #5.number))
+  impl Eq for Option[T].eq(map[Field, u32, ()](last[Field](impl Iter for Array[T].filter[Field, ()](all(#1), #7)), fn(#8 last: Field) #8.number), Option[u32].Some { _0: #2.number })
+}
 fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 depth: u32) does Fail[ProtoJsonError] {
   match #1.holds {
     Inside{_0: #4 name: String} => match filter[Shape, ()](message(#0, #4), fn(#5 shape: Shape) #5.is_entry) {
@@ -12694,7 +12785,7 @@ fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 
   }
   match #1.is_repeated {
     true => {
-      let #9 all: Array[Wire] = impl Iter for Array[T].flat_map[Wire, Wire, ()](#2, fn(#8 value: Wire) unpacked(#1.holds, #8))
+      let #9 all: Array[Wire] = impl Iter for Array[T].flat_map[Wire, Wire, ()](#2, fn(#8 value: Wire) unpacked(#1.form, #8))
       let #11 items: Array[Value] = impl Iter for Array[T].map[(usize, Wire), Value, Fail[ProtoJsonError]](enumerate[Wire](#9), fn(#10 item: (usize, Wire)) does Fail[ProtoJsonError] within_position[Value](#10.0, fn() does Fail[ProtoJsonError] value_json(#0, #1.holds, #10.1, #3)))
       return Value.List { _0: #11 }
     }
@@ -12709,21 +12800,12 @@ fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 
     None{} => Value.Null { }
   }
 }
-fn unpacked(#0 holds: Holds, #1 value: Wire) match #1 {
-  Bytes{_0: #2 bytes: Array[u8]} => match form_of(nothing(#0)) {
-    (2u32 | 3u32) => Array[Wire].of(#1)
-    #3 form: u32 => unwrap_or[Array[Wire], DecodeError](try #4 handler: Fail[DecodeError] unpack(#2, #3) with #4, Array[Wire].of())
-  }
-  _ => return Array[Wire].of(#1)
-}
-fn nothing(#0 holds: Holds) match #0 {
-  Plain{_0: #1 kind: String} => nothing(#1)
-  Inside{_0: _} => Wire.Bytes { _0: Array[u8].of() }
-  InGroup{_0: _} => Wire.Group { _0: Array[Field].of() }
-  Named{_0: _} => Wire.Varint { _0: 0u64 }
+fn unpacked(#0 form: u32, #1 value: Wire) match #1 {
+  Bytes{_0: #2 bytes: Array[u8]} if u32.not_equal(#0, 2u32) => unwrap_or[Array[Wire], DecodeError](try #3 handler: Fail[DecodeError] unpack(#2, #0) with #3, Array[Wire].of())
+  _ => Array[Wire].of(#1)
 }
 fn entry(#0 types: Types, #1 shape: Shape, #2 value: Wire, #3 depth: u32) does Fail[ProtoJsonError] {
-  let #4 fields: Fields = new(fields_in(#2), 0u32)
+  let #4 fields: Fields = known(fields_in(#2), 0u32, #1.tags)
   let #9 part: fn(u32) -> Value does Fail[ProtoJsonError] = fn(#5 number: u32) does Fail[ProtoJsonError] match impl Iter for Array[T].find[FieldShape, ()](#1.fields, fn(#6 field: FieldShape) u32.equal(#6.number, #5)) {
     Some{_0: #7 field: FieldShape} => {
       let #8 value: Wire = unwrap_or[Wire](last[Wire](values(#4, #5)), nothing(#7.holds))
@@ -12761,63 +12843,44 @@ fn value_json(#0 types: Types, #1 holds: Holds, #2 value: Wire, #3 depth: u32) d
     }
   }
 }
-fn any(#0 types: Types, #1 fields: Array[Field], #2 depth: u32) does Fail[ProtoJsonError] {
-  let #3 given: Fields = new(#1, 0u32)
-  let #6 bytes_of: fn(u32) -> Array[u8] = fn(#4 number: u32) match last[Wire](values(#3, #4)) {
-    Some{_0: Bytes{_0: #5 bytes: Array[u8]}} => #5
+fn any(#0 types: Types, #1 given: Fields, #2 depth: u32) does Fail[ProtoJsonError] {
+  let #5 bytes_of: fn(u32) -> Array[u8] = fn(#3 number: u32) match last[Wire](values(#1, #3)) {
+    Some{_0: Bytes{_0: #4 bytes: Array[u8]}} => #4
     _ => Array[u8].of()
   }
-  let #7 url: String = unwrap_or[String](from_bytes(#6(1u32)), "")
-  let #8 bytes: Array[u8] = #6(2u32)
-  match match is_empty(#7) {
-    true => is_empty[u8](#8)
+  let #6 url: String = unwrap_or[String](from_bytes(#5(1u32)), "")
+  let #7 bytes: Array[u8] = #5(2u32)
+  match match is_empty(#6) {
+    true => is_empty[u8](#7)
     false => false
   } {
     true => return Value.Object { _0: Array[(String, Value)].of() }
     false => ()
   }
-  let #9 name: String = unwrap_or[String](last[String](split(#7, "/")), "")
-  let #10 inside: Value = message(#0, #9, fields_in(Wire.Bytes { _0: #8 }), u32.add(#2, 1u32))
-  let #11 type_field: (String, Value) = ("@type", Value.Text { _0: #7 })
-  match #10 {
-    Object{_0: #12 fields: Array[(String, Value)]} if not(is_special(#9)) => Value.Object { _0: concat[(String, Value)](Array[(String, Value)].of(#11), #12) }
-    #13 value: Value => Value.Object { _0: Array[(String, Value)].of(#11, ("value", #13)) }
+  let #8 name: String = unwrap_or[String](last[String](split(#6, "/")), "")
+  let #9 inside: Value = message(#0, #8, fields_in(Wire.Bytes { _0: #7 }), u32.add(#2, 1u32))
+  let #10 type_field: (String, Value) = ("@type", Value.Text { _0: #6 })
+  match #9 {
+    Object{_0: #11 fields: Array[(String, Value)]} if not(is_special(#8)) => Value.Object { _0: concat[(String, Value)](Array[(String, Value)].of(#10), #11) }
+    #12 value: Value => Value.Object { _0: Array[(String, Value)].of(#10, ("value", #12)) }
   }
 }
-fn only_field(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[ProtoJsonError] {
-  let #5 field: Option[FieldShape] = and_then[Shape, FieldShape, ()](message(#0, #1), fn(#4 shape: Shape) first[FieldShape](#4.fields))
+fn only_field(#0 types: Types, #1 shape: Shape, #2 given: Fields, #3 depth: u32) does Fail[ProtoJsonError] {
+  let #5 there: Option[FieldShape] = impl Iter for Array[T].find[FieldShape, ()](#1.fields, fn(#4 field: FieldShape) has(#2, #4.number))
   match #5 {
-    Some{_0: #6 field: FieldShape} => {
-      let #7 values: Array[Wire] = values(new(#2, 0u32), #6.number)
-      match is_empty[Wire](#7) {
-        true => Option[Value].None { }
-        false => Option[Value].Some { _0: field_json(#0, #6, #7, #3) }
-      }
-    }
-    _ => refuse(unknown_type(#1))
+    Some{_0: #6 field: FieldShape} => Option[Value].Some { _0: field_json(#0, #6, values(#2, #6.number), #3) }
+    _ => return Option[Value].None { }
   }
 }
-fn json_value(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[ProtoJsonError] match message(#0, #1) {
-  Some{_0: #4 shape: Shape} => match last[Field](#2) {
-    Some{_0: #5 last: Field} => match impl Iter for Array[T].find[FieldShape, ()](#4.fields, fn(#6 field: FieldShape) u32.equal(#6.number, #5.number)) {
-      Some{_0: #7 field: FieldShape} => {
-        let #8 values: Array[Wire] = values(new(#2, 0u32), #5.number)
-        match field_json(#0, #7, #8, #3) {
-          Text{_0: #9 text: String} if impl Eq for Holds.eq(#7.holds, Holds.Plain { _0: "double" }) => refuse(join("JSON has no number `", #9, "`, and as a text it would not come back"))
-          #10 json: Value => #10
-        }
-      }
-      _ => return Value.Null { }
+fn json_value(#0 types: Types, #1 shape: Shape, #2 given: Fields, #3 depth: u32) does Fail[ProtoJsonError] match last[Field](all(#2)) {
+  Some{_0: #4 last: Field} => match impl Iter for Array[T].find[FieldShape, ()](#1.fields, fn(#5 field: FieldShape) u32.equal(#5.number, #4.number)) {
+    Some{_0: #6 field: FieldShape} => match field_json(#0, #6, values(#2, #4.number), #3) {
+      Text{_0: #7 text: String} if impl Eq for Holds.eq(#6.holds, Holds.Plain { _0: "double" }) => refuse(join("JSON has no number `", #7, "`, and as a text it would not come back"))
+      #8 json: Value => #8
     }
     _ => return Value.Null { }
   }
-  _ => refuse(unknown_type(#1))
-}
-fn nothing(#0 kind: String) match #0 {
-  ("string" | "bytes") => Wire.Bytes { _0: Array[u8].of() }
-  ("double" | "fixed64" | "sfixed64") => Wire.Fixed64 { _0: 0u64 }
-  ("float" | "fixed32" | "sfixed32") => Wire.Fixed32 { _0: 0u32 }
-  _ => Wire.Varint { _0: 0u64 }
+  _ => return Value.Null { }
 }
 fn written(#0 kind: String, #1 value: Wire) {
   let #12 found: Option[Value] = match #0 {
@@ -12977,11 +13040,14 @@ fn within_position[T](#0 position: usize, #1 body: fn() -> T does Fail[ProtoJson
   Err{_0: #4 error: ProtoJsonError} => perform Fail[ProtoJsonError].raise(fn(#5 error: ProtoJsonError) ProtoJsonError { path: concat[String](Array[String].of(join(usize.text(#0))), #5.path), problem: #5.problem }(#4))
 }
 fn impl Eq for Shape.eq(#0 self: Shape, #1 other: Shape) match impl Eq for Array[T].eq[FieldShape] by {impl Eq for FieldShape}(#0.fields, #1.fields) {
-  true => Bool.equal(#0.is_entry, #1.is_entry)
+  true => match impl Eq for Array[T].eq(#0.tags, #1.tags) {
+    true => Bool.equal(#0.is_entry, #1.is_entry)
+    false => false
+  }
   false => false
 }
-fn impl Debug for Shape.debug(#0 self: Shape) join("Shape { fields: ", impl Debug for Array[T].debug[FieldShape] by {impl Debug for FieldShape}(#0.fields), ", is_entry: ", impl Debug for Bool.debug(#0.is_entry), " }")
-fn impl Debug for Shape.debug_parts(#0 self: Shape) DebugParts.Object { _0: Array[(String, DebugParts)].of(("fields", impl Debug for Array[T].debug_parts[FieldShape] by {impl Debug for FieldShape}(#0.fields)), ("is_entry", impl Debug for Bool.debug_parts(#0.is_entry))) }
+fn impl Debug for Shape.debug(#0 self: Shape) join("Shape { fields: ", impl Debug for Array[T].debug[FieldShape] by {impl Debug for FieldShape}(#0.fields), ", tags: ", impl Debug for Array[T].debug[u64] by {impl Debug for u64}(#0.tags), ", is_entry: ", impl Debug for Bool.debug(#0.is_entry), " }")
+fn impl Debug for Shape.debug_parts(#0 self: Shape) DebugParts.Object { _0: Array[(String, DebugParts)].of(("fields", impl Debug for Array[T].debug_parts[FieldShape] by {impl Debug for FieldShape}(#0.fields)), ("tags", impl Debug for Array[T].debug_parts[u64] by {impl Debug for u64}(#0.tags)), ("is_entry", impl Debug for Bool.debug_parts(#0.is_entry))) }
 fn impl Eq for FieldShape.eq(#0 self: FieldShape, #1 other: FieldShape) match match String.equal(#0.name, #1.name) {
   true => match String.equal(#0.json_name, #1.json_name) {
     true => u32.equal(#0.number, #1.number)
@@ -12989,17 +13055,20 @@ fn impl Eq for FieldShape.eq(#0 self: FieldShape, #1 other: FieldShape) match ma
   }
   false => false
 } {
-  true => match Bool.equal(#0.is_repeated, #1.is_repeated) {
-    true => match impl Eq for Option[T].eq(#0.choice, #1.choice) {
-      true => impl Eq for Holds.eq(#0.holds, #1.holds)
+  true => match match Bool.equal(#0.is_repeated, #1.is_repeated) {
+    true => impl Eq for Option[T].eq(#0.choice, #1.choice)
+    false => false
+  } {
+    true => match impl Eq for Holds.eq(#0.holds, #1.holds) {
+      true => u32.equal(#0.form, #1.form)
       false => false
     }
     false => false
   }
   false => false
 }
-fn impl Debug for FieldShape.debug(#0 self: FieldShape) join("FieldShape { name: ", impl Debug for String.debug(#0.name), ", json_name: ", impl Debug for String.debug(#0.json_name), ", number: ", impl Debug for u32.debug(#0.number), ", is_repeated: ", impl Debug for Bool.debug(#0.is_repeated), ", choice: ", impl Debug for Option[T].debug[u64] by {impl Debug for u64}(#0.choice), ", holds: ", impl Debug for Holds.debug(#0.holds), " }")
-fn impl Debug for FieldShape.debug_parts(#0 self: FieldShape) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("json_name", impl Debug for String.debug_parts(#0.json_name)), ("number", impl Debug for u32.debug_parts(#0.number)), ("is_repeated", impl Debug for Bool.debug_parts(#0.is_repeated)), ("choice", impl Debug for Option[T].debug_parts[u64] by {impl Debug for u64}(#0.choice)), ("holds", impl Debug for Holds.debug_parts(#0.holds))) }
+fn impl Debug for FieldShape.debug(#0 self: FieldShape) join("FieldShape { name: ", impl Debug for String.debug(#0.name), ", json_name: ", impl Debug for String.debug(#0.json_name), ", number: ", impl Debug for u32.debug(#0.number), ", is_repeated: ", impl Debug for Bool.debug(#0.is_repeated), ", choice: ", impl Debug for Option[T].debug[u64] by {impl Debug for u64}(#0.choice), ", holds: ", impl Debug for Holds.debug(#0.holds), ", form: ", impl Debug for u32.debug(#0.form), " }")
+fn impl Debug for FieldShape.debug_parts(#0 self: FieldShape) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("json_name", impl Debug for String.debug_parts(#0.json_name)), ("number", impl Debug for u32.debug_parts(#0.number)), ("is_repeated", impl Debug for Bool.debug_parts(#0.is_repeated)), ("choice", impl Debug for Option[T].debug_parts[u64] by {impl Debug for u64}(#0.choice)), ("holds", impl Debug for Holds.debug_parts(#0.holds)), ("form", impl Debug for u32.debug_parts(#0.form))) }
 fn impl Eq for Holds.eq(#0 self: Holds, #1 other: Holds) match #0 {
   Plain{_0: #2 left_0: String} => match #1 {
     Plain{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -13030,15 +13099,18 @@ fn impl Debug for Holds.debug_parts(#0 self: Holds) match #0 {
   InGroup{_0: #3 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InGroup" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#3)) })) }
   Named{_0: #4 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Named" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#4)) })) }
 }
-fn impl Eq for Extension.eq(#0 self: Extension, #1 other: Extension) match String.equal(#0.name, #1.name) {
-  true => match String.equal(#0.of, #1.of) {
-    true => impl Eq for FieldShape.eq(#0.field, #1.field)
+fn impl Eq for Extension.eq(#0 self: Extension, #1 other: Extension) match match String.equal(#0.name, #1.name) {
+  true => String.equal(#0.of, #1.of)
+  false => false
+} {
+  true => match impl Eq for FieldShape.eq(#0.field, #1.field) {
+    true => impl Eq for Array[T].eq(#0.tags, #1.tags)
     false => false
   }
   false => false
 }
-fn impl Debug for Extension.debug(#0 self: Extension) join("Extension { name: ", impl Debug for String.debug(#0.name), ", of: ", impl Debug for String.debug(#0.of), ", field: ", impl Debug for FieldShape.debug(#0.field), " }")
-fn impl Debug for Extension.debug_parts(#0 self: Extension) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("of", impl Debug for String.debug_parts(#0.of)), ("field", impl Debug for FieldShape.debug_parts(#0.field))) }
+fn impl Debug for Extension.debug(#0 self: Extension) join("Extension { name: ", impl Debug for String.debug(#0.name), ", of: ", impl Debug for String.debug(#0.of), ", field: ", impl Debug for FieldShape.debug(#0.field), ", tags: ", impl Debug for Array[T].debug[u64] by {impl Debug for u64}(#0.tags), " }")
+fn impl Debug for Extension.debug_parts(#0 self: Extension) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("of", impl Debug for String.debug_parts(#0.of)), ("field", impl Debug for FieldShape.debug_parts(#0.field)), ("tags", impl Debug for Array[T].debug_parts[u64] by {impl Debug for u64}(#0.tags))) }
 fn types() Array[String].of("double", "float", "int64", "uint64", "int32", "fixed64", "fixed32", "bool", "string", "group", "message", "bytes", "uint32", "enum", "sfixed32", "sfixed64", "sint32", "sint64")
 fn read(#0 bytes: Array[u8]) does Fail[DecodeError] {
   let #1 fields: Array[Field] = split(#0)
@@ -13095,17 +13167,18 @@ fn read(#0 bytes: Array[u8]) does Fail[DecodeError] {
 fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]) does Fail[DecodeError] {
   let #3 name: String = join(#1, text(#2, 1u32))
   let #5 is_entry: Bool = impl Iter for Array[T].any[Array[Field], ()](messages(#2, 7u32), fn(#4 options: Array[Field]) impl Eq for Option[T].eq(number(#4, 7u32), Option[u64].Some { _0: 1u64 }))
-  let #6 shape: Shape = Shape { fields: impl Iter for Array[T].map[Array[Field], FieldShape, ()](messages(#2, 2u32), field_shape), is_entry: #5 }
-  let mut #7 content: Content = Content { messages: insert[String, Shape] by {impl Ord for String}(#0.messages, #3, #6), path: #0.path, enums: #0.enums, extensions: #0.extensions, services: #0.services }
-  let #8 within: String = join(#3, ".")
+  let #6 fields: Array[FieldShape] = impl Iter for Array[T].map[Array[Field], FieldShape, ()](messages(#2, 2u32), field_shape)
+  let #7 shape: Shape = Shape { fields: #6, tags: sort(impl Iter for Array[T].flat_map[FieldShape, u64, ()](#6, tags)), is_entry: #5 }
+  let mut #8 content: Content = Content { messages: insert[String, Shape] by {impl Ord for String}(#0.messages, #3, #7), path: #0.path, enums: #0.enums, extensions: #0.extensions, services: #0.services }
+  let #9 within: String = join(#3, ".")
   {
-    let #9 items: Array[Array[Field]] = messages(#2, 3u32)
-    let mut #10 state: usize = impl Iter for Array[T].start[Array[Field]](#9)
-    loop0 match impl Iter for Array[T].next[Array[Field]](#9, #10) {
-      Some{_0: (#12 inside: Array[Field], #11 next: usize)} => {
-        #10 = #11
+    let #10 items: Array[Array[Field]] = messages(#2, 3u32)
+    let mut #11 state: usize = impl Iter for Array[T].start[Array[Field]](#10)
+    loop0 match impl Iter for Array[T].next[Array[Field]](#10, #11) {
+      Some{_0: (#13 inside: Array[Field], #12 next: usize)} => {
+        #11 = #12
         {
-          #7 = with_message(#7, #8, #12)
+          #8 = with_message(#8, #9, #13)
           ()
         }
       }
@@ -13113,13 +13186,13 @@ fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]
     }
   }
   {
-    let #13 items: Array[Array[Field]] = messages(#2, 4u32)
-    let mut #14 state: usize = impl Iter for Array[T].start[Array[Field]](#13)
-    loop1 match impl Iter for Array[T].next[Array[Field]](#13, #14) {
-      Some{_0: (#16 inside: Array[Field], #15 next: usize)} => {
-        #14 = #15
+    let #14 items: Array[Array[Field]] = messages(#2, 4u32)
+    let mut #15 state: usize = impl Iter for Array[T].start[Array[Field]](#14)
+    loop1 match impl Iter for Array[T].next[Array[Field]](#14, #15) {
+      Some{_0: (#17 inside: Array[Field], #16 next: usize)} => {
+        #15 = #16
         {
-          #7 = with_enum(#7, #8, #16)
+          #8 = with_enum(#8, #9, #17)
           ()
         }
       }
@@ -13127,20 +13200,20 @@ fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]
     }
   }
   {
-    let #17 items: Array[Array[Field]] = messages(#2, 6u32)
-    let mut #18 state: usize = impl Iter for Array[T].start[Array[Field]](#17)
-    loop2 match impl Iter for Array[T].next[Array[Field]](#17, #18) {
-      Some{_0: (#20 inside: Array[Field], #19 next: usize)} => {
-        #18 = #19
+    let #18 items: Array[Array[Field]] = messages(#2, 6u32)
+    let mut #19 state: usize = impl Iter for Array[T].start[Array[Field]](#18)
+    loop2 match impl Iter for Array[T].next[Array[Field]](#18, #19) {
+      Some{_0: (#21 inside: Array[Field], #20 next: usize)} => {
+        #19 = #20
         {
-          #7 = with_extension(#7, #8, #20)
+          #8 = with_extension(#8, #9, #21)
           ()
         }
       }
       _ => break loop2
     }
   }
-  #7
+  #8
 }
 fn with_enum(#0 content: Content, #1 within: String, #2 enumeration: Array[Field]) does Fail[DecodeError] {
   let #7 values: Array[(i32, String)] = impl Iter for Array[T].map[Array[Field], (i32, String), ()](messages(#2, 2u32), fn(#3 value: Array[Field]) {
@@ -13156,22 +13229,47 @@ fn with_enum(#0 content: Content, #1 within: String, #2 enumeration: Array[Field
 }
 fn with_extension(#0 content: Content, #1 within: String, #2 field: Array[Field]) {
   let #3 name: String = join(#1, text(#2, 1u32))
-  let #4 extension: Extension = Extension { name: #3, of: skip(text(#2, 2u32), 1usize), field: field_shape(#2) }
-  Content { extensions: insert[String, Extension] by {impl Ord for String}(#0.extensions, #3, #4), path: #0.path, messages: #0.messages, enums: #0.enums, services: #0.services }
+  let #4 shape: FieldShape = field_shape(#2)
+  let #5 extension: Extension = Extension { name: #3, of: skip(text(#2, 2u32), 1usize), field: #4, tags: tags(#4) }
+  Content { extensions: insert[String, Extension] by {impl Ord for String}(#0.extensions, #3, #5), path: #0.path, messages: #0.messages, enums: #0.enums, services: #0.services }
 }
 fn field_shape(#0 field: Array[Field]) {
   let #1 kind: usize = unwrap_or[usize](impl Numeric for u64.try_to_usize(unwrap_or[u64](number(#0, 5u32), 1u64)), 1usize)
   let #2 kind: String = unwrap_or[String](get[String](types, impl Integer for usize.saturating_sub(#1, 1usize)), "bytes")
   let #3 named: String = skip(text(#0, 6u32), 1usize)
-  FieldShape { name: text(#0, 1u32), json_name: text(#0, 10u32), number: unwrap_or[u32](impl Numeric for u64.try_to_u32(unwrap_or[u64](number(#0, 3u32), 0u64)), 0u32), is_repeated: impl Eq for Option[T].eq(number(#0, 4u32), Option[u64].Some { _0: 3u64 }), choice: match impl Eq for Option[T].eq(number(#0, 17u32), Option[u64].Some { _0: 1u64 }) {
-    true => Option[u64].None { }
-    false => number(#0, 9u32)
-  }, holds: match #2 {
+  let #4 holds: Holds = match #2 {
     "message" => Holds.Inside { _0: #3 }
     "group" => Holds.InGroup { _0: #3 }
     "enum" => Holds.Named { _0: #3 }
     _ => Holds.Plain { _0: #2 }
-  } }
+  }
+  FieldShape { name: text(#0, 1u32), json_name: text(#0, 10u32), number: unwrap_or[u32](impl Numeric for u64.try_to_u32(unwrap_or[u64](number(#0, 3u32), 0u64)), 0u32), is_repeated: impl Eq for Option[T].eq(number(#0, 4u32), Option[u64].Some { _0: 3u64 }), choice: match impl Eq for Option[T].eq(number(#0, 17u32), Option[u64].Some { _0: 1u64 }) {
+    true => Option[u64].None { }
+    false => number(#0, 9u32)
+  }, holds: #4, form: form_of(nothing(#4)) }
+}
+fn nothing(#0 holds: Holds) match #0 {
+  (Plain{_0: "string"} | Plain{_0: "bytes"}) => Wire.Bytes { _0: Array[u8].of() }
+  (Plain{_0: "double"} | Plain{_0: "fixed64"} | Plain{_0: "sfixed64"}) => Wire.Fixed64 { _0: 0u64 }
+  (Plain{_0: "float"} | Plain{_0: "fixed32"} | Plain{_0: "sfixed32"}) => Wire.Fixed32 { _0: 0u32 }
+  Plain{_0: _} => Wire.Varint { _0: 0u64 }
+  Inside{_0: _} => Wire.Bytes { _0: Array[u8].of() }
+  InGroup{_0: _} => Wire.Group { _0: Array[Field].of() }
+  Named{_0: _} => Wire.Varint { _0: 0u64 }
+}
+fn tags(#0 field: FieldShape) {
+  let #1 one: u64 = tag(#0.number, #0.form)
+  let #2 can_be_packed: Bool = match match #0.is_repeated {
+    true => u32.not_equal(#0.form, 2u32)
+    false => false
+  } {
+    true => u32.not_equal(#0.form, 3u32)
+    false => false
+  }
+  match #2 {
+    true => Array[u64].of(#1, tag(#0.number, 2u32))
+    false => Array[u64].of(#1)
+  }
 }
 fn text(#0 fields: Array[Field], #1 number: u32) {
   let #4 found: Option[String] = impl Iter for Array[T].find_map[Field, String, ()](#0, fn(#2 field: Field) match #2.value {
@@ -13224,21 +13322,20 @@ fn wrapped(#0 short: String) match #0 {
 fn first_second() -62135596800i64
 fn last_second() 253402300799i64
 fn most_seconds() 315576000000i64
-fn written(#0 name: String, #1 fields: Array[Field]) does Fail[ProtoJsonError] {
+fn written(#0 name: String, #1 fields: Fields) does Fail[ProtoJsonError] {
   let #2 short: String = short_name(#0)
   match is_empty(#2) {
     true => return Option[Value].None { }
     false => ()
   }
-  let #3 fields: Fields = new(#1, 0u32)
   match #2 {
-    "Timestamp" => Option[Value].Some { _0: Value.Text { _0: timestamp_text(#3) } }
-    "Duration" => Option[Value].Some { _0: Value.Text { _0: duration_text(#3) } }
-    "FieldMask" => Option[Value].Some { _0: Value.Text { _0: mask_text(#3) } }
+    "Timestamp" => Option[Value].Some { _0: Value.Text { _0: timestamp_text(#1) } }
+    "Duration" => Option[Value].Some { _0: Value.Text { _0: duration_text(#1) } }
+    "FieldMask" => Option[Value].Some { _0: Value.Text { _0: mask_text(#1) } }
     _ => match wrapped(#2) {
-      Some{_0: #4 kind: String} => {
-        let #5 value: Wire = unwrap_or[Wire](last[Wire](values(#3, 1u32)), nothing(#4))
-        Option[Value].Some { _0: written(#4, #5) }
+      Some{_0: #3 kind: String} => {
+        let #4 value: Wire = unwrap_or[Wire](last[Wire](values(#1, 1u32)), nothing(Holds.Plain { _0: #3 }))
+        Option[Value].Some { _0: written(#3, #4) }
       }
       None{} => Option[Value].None { }
     }
@@ -13524,6 +13621,7 @@ fn impl Debug for Field.debug(#0 self: Field) join("Field { number: ", impl Debu
 fn impl Debug for Field.debug_parts(#0 self: Field) DebugParts.Object { _0: Array[(String, DebugParts)].of(("number", impl Debug for u32.debug_parts(#0.number)), ("value", impl Debug for Wire.debug_parts(#0.value))) }
 fn deepest() 100u32
 fn most_fields() 1000000usize
+fn last_tag() 4294967295u64
 fn too_deep() does Fail[DecodeError] broken(join("it has messages inside of each other more than ", u32.text(deepest), " deep"))
 fn last_byte(#0 number: u64) impl Numeric for u64.to_u8(u64.remainder(#0, 256u64))
 fn fixed_bytes(#0 number: u64, #1 count: i32) {
@@ -13642,12 +13740,12 @@ fn varint(#0 bytes: Array[u8], #1 from: usize) does Fail[DecodeError] {
   loop0 match usize.less(#4, len[u8](#0)) {
     true => {
       let #5 byte: u8 = array_element(#0, #4)
-      #4 = usize.add(#4, 1usize)
       #2 = bit_or_u64(#2, shift_left_u64(convert_u8_to_u64(u8.remainder(#5, 128u8)), #3))
       match u8.less(#5, 128u8) {
-        true => return (#2, #4)
+        true => return #2
         false => ()
       }
+      #4 = usize.add(#4, 1usize)
       #3 = usize.add(#3, 7usize)
       match usize.greater(#3, 63usize) {
         true => broken("a number has more than ten bytes")
@@ -13657,6 +13755,17 @@ fn varint(#0 bytes: Array[u8], #1 from: usize) does Fail[DecodeError] {
     false => break loop0
   }
   broken("they end in the middle of a number")
+}
+fn after_varint(#0 bytes: Array[u8], #1 from: usize) {
+  let mut #2 at: usize = #1
+  loop0 match u8.greater_or_equal(array_element(#0, #2), 128u8) {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  usize.add(#2, 1usize)
 }
 fn fixed(#0 bytes: Array[u8], #1 from: usize, #2 count: usize) does Fail[DecodeError] {
   match usize.greater(#2, usize.subtract(len[u8](#0), #1)) {
@@ -13689,39 +13798,44 @@ fn fields_from(#0 bytes: Array[u8], #1 from: usize, #2 group: u32, #3 depth: u32
   let mut #5 at: usize = #1
   loop0 match usize.less(#5, len[u8](#0)) {
     true => {
-      let (#6 start: u64, #7 after: usize) = varint(#0, #5)
-      let #8 number: u32 = unwrap_or[u32](impl Numeric for u64.try_to_u32(u64.divide(#6, 8u64)), 0u32)
-      match match u32.equal(#8, 0u32) {
+      let #6 start: u64 = varint(#0, #5)
+      #5 = after_varint(#0, #5)
+      match match u64.less(#6, 8u64) {
         true => true
-        false => u32.greater(#8, 536870911u32)
+        false => u64.greater(#6, last_tag)
       } {
         true => broken(join("a field has the number ", u64.text(u64.divide(#6, 8u64))))
         false => ()
       }
+      let #7 number: u32 = impl Numeric for u64.to_u32(u64.divide(#6, 8u64))
       match match u64.equal(u64.remainder(#6, 8u64), 4u64) {
-        true => u32.equal(#8, #2)
+        true => u32.equal(#7, #2)
         false => false
       } {
-        true => return (array_share(#4), #7)
+        true => return (array_share(#4), #5)
         false => ()
       }
       match usize.equal(len[Field](#4), most_fields) {
         true => broken(join("it has more than ", usize.text(most_fields), " fields"))
         false => ()
       }
-      let (#11 value: Wire, #12 end: usize) = match u64.equal(u64.remainder(#6, 8u64), 3u64) {
+      let #11 value: Wire = match u64.equal(u64.remainder(#6, 8u64), 3u64) {
         true => {
           match u32.equal(#3, deepest) {
             true => too_deep()
             false => ()
           }
-          let (#9 inside: Array[Field], #10 end: usize) = fields_from(#0, #7, #8, u32.add(#3, 1u32))
-          (Wire.Group { _0: #9 }, #10)
+          let (#8 inside: Array[Field], #9 end: usize) = fields_from(#0, #5, #7, u32.add(#3, 1u32))
+          #5 = #9
+          Wire.Group { _0: #8 }
         }
-        false => value_from(#0, #7, #8, u64.remainder(#6, 8u64))
+        false => {
+          let #10 value: Wire = value_from(#0, #5, #7, u64.remainder(#6, 8u64))
+          #5 = end_of(#0, #5, #10)
+          #10
+        }
       }
-      #4 = array_push_owned(#4, Field { number: #8, value: #11 })
-      #5 = #12
+      #4 = array_push_owned(#4, Field { number: #7, value: #11 })
       ()
     }
     false => break loop0
@@ -13733,29 +13847,35 @@ fn fields_from(#0 bytes: Array[u8], #1 from: usize, #2 group: u32, #3 depth: u32
   (array_share(#4), #5)
 }
 fn value_from(#0 bytes: Array[u8], #1 from: usize, #2 number: u32, #3 form: u64) does Fail[DecodeError] match #3 {
-  0u64 => {
-    let (#4 value: u64, #5 end: usize) = varint(#0, #1)
-    (Wire.Varint { _0: #4 }, #5)
-  }
-  1u64 => (Wire.Fixed64 { _0: fixed(#0, #1, 8usize) }, usize.add(#1, 8usize))
-  5u64 => (Wire.Fixed32 { _0: impl Numeric for u64.to_u32(fixed(#0, #1, 4usize)) }, usize.add(#1, 4usize))
+  0u64 => Wire.Varint { _0: varint(#0, #1) }
+  1u64 => Wire.Fixed64 { _0: fixed(#0, #1, 8usize) }
+  5u64 => Wire.Fixed32 { _0: impl Numeric for u64.to_u32(fixed(#0, #1, 4usize)) }
   2u64 => {
-    let (#6 length: u64, #7 start: usize) = varint(#0, #1)
-    match impl Numeric for u64.try_to_usize(#6) {
-      Some{_0: #8 length: usize} if usize.less_or_equal(#8, usize.subtract(len[u8](#0), #7)) => (Wire.Bytes { _0: slice[u8](#0, #7, usize.add(#7, #8)) }, usize.add(#7, #8))
-      _ => broken(join("they end in the middle of the field ", u32.text(#2)))
+    let #4 length: u64 = varint(#0, #1)
+    let #5 start: usize = after_varint(#0, #1)
+    match u64.greater(#4, convert_usize_to_u64(usize.subtract(len[u8](#0), #5))) {
+      true => broken(join("they end in the middle of the field ", u32.text(#2)))
+      false => ()
     }
+    Wire.Bytes { _0: slice[u8](#0, #5, usize.add(#5, impl Numeric for u64.to_usize(#4))) }
   }
   _ => broken(join("the field ", u32.text(#2), " has the unknown form ", u64.text(#3)))
+}
+fn end_of(#0 bytes: Array[u8], #1 from: usize, #2 value: Wire) match #2 {
+  Varint{_0: _} => after_varint(#0, #1)
+  Fixed64{_0: _} => usize.add(#1, 8usize)
+  Fixed32{_0: _} => usize.add(#1, 4usize)
+  Bytes{_0: #3 inside: Array[u8]} => usize.add(after_varint(#0, #1), len[u8](#3))
+  Group{_0: _} => #1
 }
 fn unpack(#0 bytes: Array[u8], #1 form: u32) does Fail[DecodeError] {
   let mut #2 values: Array[Wire] = Array[Wire].of()
   let mut #3 at: usize = 0usize
   loop0 match usize.less(#3, len[u8](#0)) {
     true => {
-      let (#4 value: Wire, #5 end: usize) = value_from(#0, #3, 0u32, convert_u32_to_u64(#1))
+      let #4 value: Wire = value_from(#0, #3, 0u32, convert_u32_to_u64(#1))
+      #3 = end_of(#0, #3, #4)
       #2 = array_push_owned(#2, #4)
-      #3 = #5
       ()
     }
     false => break loop0
@@ -13766,7 +13886,7 @@ fn to_value[T: ProtoMessage](#0 message: T, #1 types: Array[File]) does Fail[Pro
 fn encode_json[T: ProtoMessage](#0 message: T, #1 indent: usize, #2 types: Array[File]) does Fail[ProtoJsonError] encode[Value] by {impl Encode for Value}(to_value[T] by {#0}(#0, #2), #1)
 fn from_value[T: ProtoMessage](#0 value: Value, #1 ignore_unknown: Bool, #2 types: Array[File]) does Fail[DecodeError] {
   let #3 reading: Reading = Reading { types: types_of(concat[File](Array[File].of(file[T] by {#0}()), #2)), ignore_unknown: #1 }
-  from_fields[T] by {#0}(new(message(#3, full_name[T] by {#0}(), #0, 0u32), 0u32))
+  of_fields[T] by {#0}(message(#3, full_name[T] by {#0}(), #0, 0u32), 0u32)
 }
 fn decode_json[T: ProtoMessage](#0 text: String, #1 ignore_unknown: Bool, #2 types: Array[File]) does Fail[DecodeError] from_value[T] by {#0}(parse(#0), #1, #2)
 fn impl Eq for Unknown.eq(#0 self: Unknown, #1 other: Unknown) impl Eq for Array[T].eq[Field] by {impl Eq for Field}(#0.fields, #1.fields)
@@ -13775,7 +13895,8 @@ fn no_unknown() Unknown { fields: Array[Field].of() }
 fn unknown_of(#0 fields: Array[Field]) Unknown { fields: #0 }
 fn unknown_fields(#0 unknown: Unknown) #0.fields
 fn encode[T: ProtoMessage](#0 message: T) join(to_fields[T] by {#0}(#0))
-fn decode[T: ProtoMessage](#0 bytes: Array[u8]) does Fail[DecodeError] from_fields[T] by {#0}(new(split(#0), 0u32))
+fn decode[T: ProtoMessage](#0 bytes: Array[u8]) does Fail[DecodeError] of_fields[T] by {#0}(split(#0), 0u32)
+fn of_fields[T: ProtoMessage](#0 all: Array[Field], #1 depth: u32) does Fail[DecodeError] from_fields[T] by {#0}(known(#0, #1, tags(file[T] by {#0}(), full_name[T] by {#0}())))
 fn to_any[T: ProtoMessage](#0 message: T) {
   let #1 record: Any = impl proto.ProtoMessage for Any.empty()
   Any { type_url: join("type.googleapis.com/", full_name[T] by {#0}()), value: encode[T] by {#0}(#0), unknown: #1.unknown }
@@ -13903,31 +14024,31 @@ fn impl proto.ProtoMessage for Any.full_name() "google.protobuf.Any"
 fn impl proto.ProtoMessage for Any.file() any_file
 fn impl proto.ProtoMessage for Any.empty() Any { type_url: "", value: Array[u8].of(), unknown: no_unknown() }
 fn impl proto.ProtoMessage for Any.to_fields(#0 self: Any) fields(Array[Array[Field]].of(one[String](1u32, string, #0.type_url), one[Array[u8]](2u32, bytes, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for Any.from_fields(#0 read: Fields) does Fail[DecodeError] Any { type_url: read_one[String](#0, 1u32, string), value: read_one[Array[u8]](#0, 2u32, bytes), unknown: read_unknown(#0, Array[u32].of(1u32, 2u32)) }
+fn impl proto.ProtoMessage for Any.from_fields(#0 read: Fields) does Fail[DecodeError] Any { type_url: read_one[String](#0, 1u32, string), value: read_one[Array[u8]](#0, 2u32, bytes), unknown: read_unknown(#0) }
 fn any_file() file("Chlnb29nbGUvcHJvdG9idWYvYW55LnByb3RvEg9nb29nbGUucHJvdG9idWYiNgoDQW55EhkKCHR5cGVfdXJsGAEgASgJUgd0eXBlVXJsEhQKBXZhbHVlGAIgASgMUgV2YWx1ZWIGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for Duration.full_name() "google.protobuf.Duration"
 fn impl proto.ProtoMessage for Duration.file() duration_file
 fn impl proto.ProtoMessage for Duration.empty() Duration { seconds: 0i64, nanos: 0i32, unknown: no_unknown() }
 fn impl proto.ProtoMessage for Duration.to_fields(#0 self: Duration) fields(Array[Array[Field]].of(one[i64](1u32, int64, #0.seconds), one[i32](2u32, int32, #0.nanos)), #0.unknown)
-fn impl proto.ProtoMessage for Duration.from_fields(#0 read: Fields) does Fail[DecodeError] Duration { seconds: read_one[i64](#0, 1u32, int64), nanos: read_one[i32](#0, 2u32, int32), unknown: read_unknown(#0, Array[u32].of(1u32, 2u32)) }
+fn impl proto.ProtoMessage for Duration.from_fields(#0 read: Fields) does Fail[DecodeError] Duration { seconds: read_one[i64](#0, 1u32, int64), nanos: read_one[i32](#0, 2u32, int32), unknown: read_unknown(#0) }
 fn duration_file() file("Ch5nb29nbGUvcHJvdG9idWYvZHVyYXRpb24ucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiI6CghEdXJhdGlvbhIYCgdzZWNvbmRzGAEgASgDUgdzZWNvbmRzEhQKBW5hbm9zGAIgASgFUgVuYW5vc2IGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for Empty.full_name() "google.protobuf.Empty"
 fn impl proto.ProtoMessage for Empty.file() empty_file
 fn impl proto.ProtoMessage for Empty.empty() Empty { unknown: no_unknown() }
 fn impl proto.ProtoMessage for Empty.to_fields(#0 self: Empty) fields(Array[Array[Field]].of(), #0.unknown)
-fn impl proto.ProtoMessage for Empty.from_fields(#0 read: Fields) does Fail[DecodeError] Empty { unknown: read_unknown(#0, Array[u32].of()) }
+fn impl proto.ProtoMessage for Empty.from_fields(#0 read: Fields) does Fail[DecodeError] Empty { unknown: read_unknown(#0) }
 fn empty_file() file("Chtnb29nbGUvcHJvdG9idWYvZW1wdHkucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIHCgVFbXB0eWIGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for FieldMask.full_name() "google.protobuf.FieldMask"
 fn impl proto.ProtoMessage for FieldMask.file() field_mask_file
 fn impl proto.ProtoMessage for FieldMask.empty() FieldMask { paths: Array[String].of(), unknown: no_unknown() }
 fn impl proto.ProtoMessage for FieldMask.to_fields(#0 self: FieldMask) fields(Array[Array[Field]].of(repeated[String](1u32, string, #0.paths)), #0.unknown)
-fn impl proto.ProtoMessage for FieldMask.from_fields(#0 read: Fields) does Fail[DecodeError] FieldMask { paths: read_repeated[String](#0, 1u32, string), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for FieldMask.from_fields(#0 read: Fields) does Fail[DecodeError] FieldMask { paths: read_repeated[String](#0, 1u32, string), unknown: read_unknown(#0) }
 fn field_mask_file() file("CiBnb29nbGUvcHJvdG9idWYvZmllbGRfbWFzay5wcm90bxIPZ29vZ2xlLnByb3RvYnVmIiEKCUZpZWxkTWFzaxIUCgVwYXRocxgBIAMoCVIFcGF0aHNiBnByb3RvMw==", Array[File].of())
 fn impl proto.ProtoMessage for Struct.full_name() "google.protobuf.Struct"
 fn impl proto.ProtoMessage for Struct.file() struct_file
 fn impl proto.ProtoMessage for Struct.empty() Struct { fields: new[String, Value](), unknown: no_unknown() }
 fn impl proto.ProtoMessage for Struct.to_fields(#0 self: Struct) fields(Array[Array[Field]].of(map[String, Value](1u32, string, message[Value] by {impl proto.ProtoMessage for Value}(), #0.fields)), #0.unknown)
-fn impl proto.ProtoMessage for Struct.from_fields(#0 read: Fields) does Fail[DecodeError] Struct { fields: read_map[String, Value] by {impl Ord for String}(#0, 1u32, string, message[Value] by {impl proto.ProtoMessage for Value}()), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for Struct.from_fields(#0 read: Fields) does Fail[DecodeError] Struct { fields: read_map[String, Value] by {impl Ord for String}(#0, 1u32, string, message[Value] by {impl proto.ProtoMessage for Value}()), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for Value.full_name() "google.protobuf.Value"
 fn impl proto.ProtoMessage for Value.file() struct_file
 fn impl proto.ProtoMessage for Value.empty() Value { kind: Option[ValueKind].None { }, unknown: no_unknown() }
@@ -13948,12 +14069,12 @@ fn impl proto.ProtoMessage for Value.from_fields(#0 read: Fields) does Fail[Deco
   5u32 => Option[ValueKind].Some { _0: ValueKind.StructValue { _0: read_one[Struct](#0, 5u32, message[Struct] by {impl proto.ProtoMessage for Struct}()) } }
   6u32 => Option[ValueKind].Some { _0: ValueKind.ListValue { _0: read_one[ListValue](#0, 6u32, message[ListValue] by {impl proto.ProtoMessage for ListValue}()) } }
   _ => Option[ValueKind].None { }
-}, unknown: read_unknown(#0, Array[u32].of(1u32, 2u32, 3u32, 4u32, 5u32, 6u32)) }
+}, unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for ListValue.full_name() "google.protobuf.ListValue"
 fn impl proto.ProtoMessage for ListValue.file() struct_file
 fn impl proto.ProtoMessage for ListValue.empty() ListValue { values: Array[Value].of(), unknown: no_unknown() }
 fn impl proto.ProtoMessage for ListValue.to_fields(#0 self: ListValue) fields(Array[Array[Field]].of(repeated[Value](1u32, message[Value] by {impl proto.ProtoMessage for Value}(), #0.values)), #0.unknown)
-fn impl proto.ProtoMessage for ListValue.from_fields(#0 read: Fields) does Fail[DecodeError] ListValue { values: read_repeated[Value](#0, 1u32, message[Value] by {impl proto.ProtoMessage for Value}()), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for ListValue.from_fields(#0 read: Fields) does Fail[DecodeError] ListValue { values: read_repeated[Value](#0, 1u32, message[Value] by {impl proto.ProtoMessage for Value}()), unknown: read_unknown(#0) }
 fn impl proto.Enumeration for NullValue.number(#0 self: NullValue) match #0 {
   NullValue{} => 0i32
   Other{_0: #1 number: i32} => #1
@@ -13967,7 +14088,7 @@ fn impl proto.ProtoMessage for Timestamp.full_name() "google.protobuf.Timestamp"
 fn impl proto.ProtoMessage for Timestamp.file() timestamp_file
 fn impl proto.ProtoMessage for Timestamp.empty() Timestamp { seconds: 0i64, nanos: 0i32, unknown: no_unknown() }
 fn impl proto.ProtoMessage for Timestamp.to_fields(#0 self: Timestamp) fields(Array[Array[Field]].of(one[i64](1u32, int64, #0.seconds), one[i32](2u32, int32, #0.nanos)), #0.unknown)
-fn impl proto.ProtoMessage for Timestamp.from_fields(#0 read: Fields) does Fail[DecodeError] Timestamp { seconds: read_one[i64](#0, 1u32, int64), nanos: read_one[i32](#0, 2u32, int32), unknown: read_unknown(#0, Array[u32].of(1u32, 2u32)) }
+fn impl proto.ProtoMessage for Timestamp.from_fields(#0 read: Fields) does Fail[DecodeError] Timestamp { seconds: read_one[i64](#0, 1u32, int64), nanos: read_one[i32](#0, 2u32, int32), unknown: read_unknown(#0) }
 fn timestamp_file() file("Ch9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvEg9nb29nbGUucHJvdG9idWYiOwoJVGltZXN0YW1wEhgKB3NlY29uZHMYASABKANSB3NlY29uZHMSFAoFbmFub3MYAiABKAVSBW5hbm9zYgZwcm90bzM=", Array[File].of())
 fn from_time(#0 moment: Time) {
   let #1 record: Timestamp = impl proto.ProtoMessage for Timestamp.empty()
@@ -14074,47 +14195,47 @@ fn impl proto.ProtoMessage for DoubleValue.full_name() "google.protobuf.DoubleVa
 fn impl proto.ProtoMessage for DoubleValue.file() wrappers_file
 fn impl proto.ProtoMessage for DoubleValue.empty() DoubleValue { value: 0.0f64, unknown: no_unknown() }
 fn impl proto.ProtoMessage for DoubleValue.to_fields(#0 self: DoubleValue) fields(Array[Array[Field]].of(one[f64](1u32, double, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for DoubleValue.from_fields(#0 read: Fields) does Fail[DecodeError] DoubleValue { value: read_one[f64](#0, 1u32, double), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for DoubleValue.from_fields(#0 read: Fields) does Fail[DecodeError] DoubleValue { value: read_one[f64](#0, 1u32, double), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for FloatValue.full_name() "google.protobuf.FloatValue"
 fn impl proto.ProtoMessage for FloatValue.file() wrappers_file
 fn impl proto.ProtoMessage for FloatValue.empty() FloatValue { value: 0.0f32, unknown: no_unknown() }
 fn impl proto.ProtoMessage for FloatValue.to_fields(#0 self: FloatValue) fields(Array[Array[Field]].of(one[f32](1u32, float, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for FloatValue.from_fields(#0 read: Fields) does Fail[DecodeError] FloatValue { value: read_one[f32](#0, 1u32, float), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for FloatValue.from_fields(#0 read: Fields) does Fail[DecodeError] FloatValue { value: read_one[f32](#0, 1u32, float), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for Int64Value.full_name() "google.protobuf.Int64Value"
 fn impl proto.ProtoMessage for Int64Value.file() wrappers_file
 fn impl proto.ProtoMessage for Int64Value.empty() Int64Value { value: 0i64, unknown: no_unknown() }
 fn impl proto.ProtoMessage for Int64Value.to_fields(#0 self: Int64Value) fields(Array[Array[Field]].of(one[i64](1u32, int64, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for Int64Value.from_fields(#0 read: Fields) does Fail[DecodeError] Int64Value { value: read_one[i64](#0, 1u32, int64), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for Int64Value.from_fields(#0 read: Fields) does Fail[DecodeError] Int64Value { value: read_one[i64](#0, 1u32, int64), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for UInt64Value.full_name() "google.protobuf.UInt64Value"
 fn impl proto.ProtoMessage for UInt64Value.file() wrappers_file
 fn impl proto.ProtoMessage for UInt64Value.empty() UInt64Value { value: 0u64, unknown: no_unknown() }
 fn impl proto.ProtoMessage for UInt64Value.to_fields(#0 self: UInt64Value) fields(Array[Array[Field]].of(one[u64](1u32, uint64, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for UInt64Value.from_fields(#0 read: Fields) does Fail[DecodeError] UInt64Value { value: read_one[u64](#0, 1u32, uint64), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for UInt64Value.from_fields(#0 read: Fields) does Fail[DecodeError] UInt64Value { value: read_one[u64](#0, 1u32, uint64), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for Int32Value.full_name() "google.protobuf.Int32Value"
 fn impl proto.ProtoMessage for Int32Value.file() wrappers_file
 fn impl proto.ProtoMessage for Int32Value.empty() Int32Value { value: 0i32, unknown: no_unknown() }
 fn impl proto.ProtoMessage for Int32Value.to_fields(#0 self: Int32Value) fields(Array[Array[Field]].of(one[i32](1u32, int32, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for Int32Value.from_fields(#0 read: Fields) does Fail[DecodeError] Int32Value { value: read_one[i32](#0, 1u32, int32), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for Int32Value.from_fields(#0 read: Fields) does Fail[DecodeError] Int32Value { value: read_one[i32](#0, 1u32, int32), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for UInt32Value.full_name() "google.protobuf.UInt32Value"
 fn impl proto.ProtoMessage for UInt32Value.file() wrappers_file
 fn impl proto.ProtoMessage for UInt32Value.empty() UInt32Value { value: 0u32, unknown: no_unknown() }
 fn impl proto.ProtoMessage for UInt32Value.to_fields(#0 self: UInt32Value) fields(Array[Array[Field]].of(one[u32](1u32, uint32, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for UInt32Value.from_fields(#0 read: Fields) does Fail[DecodeError] UInt32Value { value: read_one[u32](#0, 1u32, uint32), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for UInt32Value.from_fields(#0 read: Fields) does Fail[DecodeError] UInt32Value { value: read_one[u32](#0, 1u32, uint32), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for BoolValue.full_name() "google.protobuf.BoolValue"
 fn impl proto.ProtoMessage for BoolValue.file() wrappers_file
 fn impl proto.ProtoMessage for BoolValue.empty() BoolValue { value: false, unknown: no_unknown() }
 fn impl proto.ProtoMessage for BoolValue.to_fields(#0 self: BoolValue) fields(Array[Array[Field]].of(one[Bool](1u32, bool, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for BoolValue.from_fields(#0 read: Fields) does Fail[DecodeError] BoolValue { value: read_one[Bool](#0, 1u32, bool), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for BoolValue.from_fields(#0 read: Fields) does Fail[DecodeError] BoolValue { value: read_one[Bool](#0, 1u32, bool), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for StringValue.full_name() "google.protobuf.StringValue"
 fn impl proto.ProtoMessage for StringValue.file() wrappers_file
 fn impl proto.ProtoMessage for StringValue.empty() StringValue { value: "", unknown: no_unknown() }
 fn impl proto.ProtoMessage for StringValue.to_fields(#0 self: StringValue) fields(Array[Array[Field]].of(one[String](1u32, string, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for StringValue.from_fields(#0 read: Fields) does Fail[DecodeError] StringValue { value: read_one[String](#0, 1u32, string), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for StringValue.from_fields(#0 read: Fields) does Fail[DecodeError] StringValue { value: read_one[String](#0, 1u32, string), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for BytesValue.full_name() "google.protobuf.BytesValue"
 fn impl proto.ProtoMessage for BytesValue.file() wrappers_file
 fn impl proto.ProtoMessage for BytesValue.empty() BytesValue { value: Array[u8].of(), unknown: no_unknown() }
 fn impl proto.ProtoMessage for BytesValue.to_fields(#0 self: BytesValue) fields(Array[Array[Field]].of(one[Array[u8]](1u32, bytes, #0.value)), #0.unknown)
-fn impl proto.ProtoMessage for BytesValue.from_fields(#0 read: Fields) does Fail[DecodeError] BytesValue { value: read_one[Array[u8]](#0, 1u32, bytes), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for BytesValue.from_fields(#0 read: Fields) does Fail[DecodeError] BytesValue { value: read_one[Array[u8]](#0, 1u32, bytes), unknown: read_unknown(#0) }
 fn wrappers_file() file("Ch5nb29nbGUvcHJvdG9idWYvd3JhcHBlcnMucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIjCgtEb3VibGVWYWx1ZRIUCgV2YWx1ZRgBIAEoAVIFdmFsdWUiIgoKRmxvYXRWYWx1ZRIUCgV2YWx1ZRgBIAEoAlIFdmFsdWUiIgoKSW50NjRWYWx1ZRIUCgV2YWx1ZRgBIAEoA1IFdmFsdWUiIwoLVUludDY0VmFsdWUSFAoFdmFsdWUYASABKARSBXZhbHVlIiIKCkludDMyVmFsdWUSFAoFdmFsdWUYASABKAVSBXZhbHVlIiMKC1VJbnQzMlZhbHVlEhQKBXZhbHVlGAEgASgNUgV2YWx1ZSIhCglCb29sVmFsdWUSFAoFdmFsdWUYASABKAhSBXZhbHVlIiMKC1N0cmluZ1ZhbHVlEhQKBXZhbHVlGAEgASgJUgV2YWx1ZSIiCgpCeXRlc1ZhbHVlEhQKBXZhbHVlGAEgASgMUgV2YWx1ZWIGcHJvdG8z", Array[File].of())
 fn takes_null(#0 shape: Shape) match #0 {
   Nullable{_0: _} => true
@@ -26339,22 +26460,22 @@ fn impl proto.ProtoMessage for HealthCheckRequest.full_name() "grpc.health.v1.He
 fn impl proto.ProtoMessage for HealthCheckRequest.file() health_file
 fn impl proto.ProtoMessage for HealthCheckRequest.empty() HealthCheckRequest { service: "", unknown: no_unknown() }
 fn impl proto.ProtoMessage for HealthCheckRequest.to_fields(#0 self: HealthCheckRequest) fields(Array[Array[Field]].of(one[String](1u32, string, #0.service)), #0.unknown)
-fn impl proto.ProtoMessage for HealthCheckRequest.from_fields(#0 read: Fields) does Fail[DecodeError] HealthCheckRequest { service: read_one[String](#0, 1u32, string), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for HealthCheckRequest.from_fields(#0 read: Fields) does Fail[DecodeError] HealthCheckRequest { service: read_one[String](#0, 1u32, string), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for HealthCheckResponse.full_name() "grpc.health.v1.HealthCheckResponse"
 fn impl proto.ProtoMessage for HealthCheckResponse.file() health_file
 fn impl proto.ProtoMessage for HealthCheckResponse.empty() HealthCheckResponse { status: impl proto.Enumeration for HealthCheckResponseServingStatus.from_number(0i32), unknown: no_unknown() }
 fn impl proto.ProtoMessage for HealthCheckResponse.to_fields(#0 self: HealthCheckResponse) fields(Array[Array[Field]].of(one[HealthCheckResponseServingStatus](1u32, enumeration[HealthCheckResponseServingStatus] by {impl proto.Enumeration for HealthCheckResponseServingStatus}(), #0.status)), #0.unknown)
-fn impl proto.ProtoMessage for HealthCheckResponse.from_fields(#0 read: Fields) does Fail[DecodeError] HealthCheckResponse { status: read_one[HealthCheckResponseServingStatus](#0, 1u32, enumeration[HealthCheckResponseServingStatus] by {impl proto.Enumeration for HealthCheckResponseServingStatus}()), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for HealthCheckResponse.from_fields(#0 read: Fields) does Fail[DecodeError] HealthCheckResponse { status: read_one[HealthCheckResponseServingStatus](#0, 1u32, enumeration[HealthCheckResponseServingStatus] by {impl proto.Enumeration for HealthCheckResponseServingStatus}()), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for HealthListRequest.full_name() "grpc.health.v1.HealthListRequest"
 fn impl proto.ProtoMessage for HealthListRequest.file() health_file
 fn impl proto.ProtoMessage for HealthListRequest.empty() HealthListRequest { unknown: no_unknown() }
 fn impl proto.ProtoMessage for HealthListRequest.to_fields(#0 self: HealthListRequest) fields(Array[Array[Field]].of(), #0.unknown)
-fn impl proto.ProtoMessage for HealthListRequest.from_fields(#0 read: Fields) does Fail[DecodeError] HealthListRequest { unknown: read_unknown(#0, Array[u32].of()) }
+fn impl proto.ProtoMessage for HealthListRequest.from_fields(#0 read: Fields) does Fail[DecodeError] HealthListRequest { unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for HealthListResponse.full_name() "grpc.health.v1.HealthListResponse"
 fn impl proto.ProtoMessage for HealthListResponse.file() health_file
 fn impl proto.ProtoMessage for HealthListResponse.empty() HealthListResponse { statuses: new[String, HealthCheckResponse](), unknown: no_unknown() }
 fn impl proto.ProtoMessage for HealthListResponse.to_fields(#0 self: HealthListResponse) fields(Array[Array[Field]].of(map[String, HealthCheckResponse](1u32, string, message[HealthCheckResponse] by {impl proto.ProtoMessage for HealthCheckResponse}(), #0.statuses)), #0.unknown)
-fn impl proto.ProtoMessage for HealthListResponse.from_fields(#0 read: Fields) does Fail[DecodeError] HealthListResponse { statuses: read_map[String, HealthCheckResponse] by {impl Ord for String}(#0, 1u32, string, message[HealthCheckResponse] by {impl proto.ProtoMessage for HealthCheckResponse}()), unknown: read_unknown(#0, Array[u32].of(1u32)) }
+fn impl proto.ProtoMessage for HealthListResponse.from_fields(#0 read: Fields) does Fail[DecodeError] HealthListResponse { statuses: read_map[String, HealthCheckResponse] by {impl Ord for String}(#0, 1u32, string, message[HealthCheckResponse] by {impl proto.ProtoMessage for HealthCheckResponse}()), unknown: read_unknown(#0) }
 fn impl proto.Enumeration for HealthCheckResponseServingStatus.number(#0 self: HealthCheckResponseServingStatus) match #0 {
   Unknown{} => 0i32
   Serving{} => 1i32
@@ -26542,7 +26663,7 @@ fn impl proto.ProtoMessage for Status.full_name() "google.rpc.Status"
 fn impl proto.ProtoMessage for Status.file() status_file
 fn impl proto.ProtoMessage for Status.empty() Status { code: 0i32, message: "", details: Array[Any].of(), unknown: no_unknown() }
 fn impl proto.ProtoMessage for Status.to_fields(#0 self: Status) fields(Array[Array[Field]].of(one[i32](1u32, int32, #0.code), one[String](2u32, string, #0.message), repeated[Any](3u32, message[Any] by {impl proto.ProtoMessage for Any}(), #0.details)), #0.unknown)
-fn impl proto.ProtoMessage for Status.from_fields(#0 read: Fields) does Fail[DecodeError] Status { code: read_one[i32](#0, 1u32, int32), message: read_one[String](#0, 2u32, string), details: read_repeated[Any](#0, 3u32, message[Any] by {impl proto.ProtoMessage for Any}()), unknown: read_unknown(#0, Array[u32].of(1u32, 2u32, 3u32)) }
+fn impl proto.ProtoMessage for Status.from_fields(#0 read: Fields) does Fail[DecodeError] Status { code: read_one[i32](#0, 1u32, int32), message: read_one[String](#0, 2u32, string), details: read_repeated[Any](#0, 3u32, message[Any] by {impl proto.ProtoMessage for Any}()), unknown: read_unknown(#0) }
 fn status_file() file("Chdnb29nbGUvcnBjL3N0YXR1cy5wcm90bxIKZ29vZ2xlLnJwYxoZZ29vZ2xlL3Byb3RvYnVmL2FueS5wcm90byJmCgZTdGF0dXMSEgoEY29kZRgBIAEoBVIEY29kZRIYCgdtZXNzYWdlGAIgASgJUgdtZXNzYWdlEi4KB2RldGFpbHMYAyADKAsyFC5nb29nbGUucHJvdG9idWYuQW55UgdkZXRhaWxzYgZwcm90bzM=", Array[File].of(any_file))
 fn new_call(#0 link: Link, #1 method: String, #2 is_small: Bool, #3 most_bytes: usize) Call { link: #0, method: #1, is_small: #2, most_bytes: #3 }
 fn method(#0 call: Call) #0.method
@@ -42634,7 +42755,7 @@ fn contains(#0 items: Array[u64], #1 item: u64) {
   }
   false
 }
-fn impl Float for f32.is_finite(#0 self: f32) is_finite_f32(#0)
+fn sort(#0 items: Array[u64]) sort_by[u64](#0, fn(#1 left: u64, #2 right: u64) impl Ord for u64.compare(#1, #2))
 fn impl Eq for Option[T].eq(#0 self: Option[u64], #1 other: Option[u64]) match #0 {
   Some{_0: #2 left_0: u64} => match #1 {
     Some{_0: #3 right_0: u64} => u64.equal(#2, #3)
@@ -42644,6 +42765,36 @@ fn impl Eq for Option[T].eq(#0 self: Option[u64], #1 other: Option[u64]) match #
     None{} => true
     _ => false
   }
+}
+fn impl Eq for Option[T].eq(#0 self: Option[u32], #1 other: Option[u32]) match #0 {
+  Some{_0: #2 left_0: u32} => match #1 {
+    Some{_0: #3 right_0: u32} => u32.equal(#2, #3)
+    _ => false
+  }
+  None{} => match #1 {
+    None{} => true
+    _ => false
+  }
+}
+fn impl Float for f32.is_finite(#0 self: f32) is_finite_f32(#0)
+fn impl Eq for Array[T].eq(#0 self: Array[u64], #1 other: Array[u64]) {
+  match usize.not_equal(len[u64](#0), len[u64](#1)) {
+    true => return false
+    false => ()
+  }
+  let mut #2 position: usize = 0usize
+  loop0 match usize.less(#2, len[u64](#0)) {
+    true => {
+      match not(u64.equal(array_element(#0, #2), array_element(#1, #2))) {
+        true => return false
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  true
 }
 fn impl Integer for usize.saturating_sub(#0 self: usize, #1 other: usize) match impl Integer for usize.try_sub(#0, #1) {
   Some{_0: #2 difference: usize} => #2
@@ -43813,6 +43964,7 @@ let last_second
 let most_seconds
 let deepest
 let most_fields
+let last_tag
 let any_file
 let duration_file
 let empty_file

@@ -1,7 +1,7 @@
 /// Reads what the description of a `.proto` file says about its messages.
 
 import std/encoding with DecodeError
-import std/encoding/proto/inner/wire with Field
+import std/encoding/proto/inner/wire with Field, Wire
 
 /// What is in a file, by whole names.
 pub(pkg) type Content = {
@@ -17,6 +17,8 @@ pub(pkg) type Content = {
 /// What a message has.
 pub(pkg) type Shape = {
   fields: Array[FieldShape],
+  /// What can stand before the values of these fields, the lowest first: `wire.tag` of each.
+  tags: Array[u64],
   /// Whether it is the entry of a `map`, with a key and a value.
   is_entry: Bool,
 } deriving (Eq, Debug)
@@ -31,6 +33,8 @@ pub(pkg) type FieldShape = {
   /// Its place in the list of the `oneof`s of the message, if it is in one.
   choice: Option[u64],
   holds: Holds,
+  /// The form of one value, as `wire.form_of` has it.
+  form: u32,
 } deriving (Eq, Debug)
 
 /// The type of a field.
@@ -46,7 +50,12 @@ pub(pkg) type Holds =
   deriving (Eq, Debug)
 
 /// A field with the whole name `name` that a file adds to the message `of`.
-pub(pkg) type Extension = { name: String, of: String, field: FieldShape } deriving (Eq, Debug)
+pub(pkg) type Extension = {
+  name: String,
+  of: String,
+  field: FieldShape,
+  tags: Array[u64],
+} deriving (Eq, Debug)
 
 /// The names of the types in the numbers that a description has for them, from 1 on.
 let types: Array[String] = [
@@ -106,7 +115,8 @@ fn with_message(
 ) -> Content does Fail[DecodeError] {
   let name = "${within}${text(message, 1)}"
   let is_entry = messages(message, 7)?.any(fn(options) number(options, 7) == Some(1))
-  let shape = Shape { fields: messages(message, 2)?.map(field_shape), is_entry }
+  let fields = messages(message, 2)?.map(field_shape)
+  let shape = Shape { fields, tags: fields.flat_map(tags).sort(), is_entry }
   let mut content = { content with messages: content.messages.insert(name, shape) }
 
   let within = "${name}."
@@ -141,7 +151,13 @@ fn with_enum(
 
 fn with_extension(content: Content, within: String, field: Array[Field]) -> Content {
   let name = "${within}${text(field, 1)}"
-  let extension = Extension { name, of: text(field, 2).skip(1), field: field_shape(field) }
+  let shape = field_shape(field)
+  let extension = Extension {
+    name,
+    of: text(field, 2).skip(1),
+    field: shape,
+    tags: tags(shape),
+  }
   { content with extensions: content.extensions.insert(name, extension) }
 }
 
@@ -151,19 +167,43 @@ fn field_shape(field: Array[Field]) -> FieldShape {
 
   // The name of a type starts with a dot, which says that it is whole.
   let named = text(field, 6).skip(1)
+  let holds = match kind {
+    "message" => Inside(named)
+    "group" => InGroup(named)
+    "enum" => Named(named)
+    _ => Plain(kind)
+  }
+
   FieldShape {
     name: text(field, 1),
     json_name: text(field, 10),
     number: number(field, 3).unwrap_or(0).try_to_u32().unwrap_or(0),
     is_repeated: number(field, 4) == Some(3),
     choice: if number(field, 17) == Some(1) { None } else { number(field, 9) },
-    holds: match kind {
-      "message" => Inside(named)
-      "group" => InGroup(named)
-      "enum" => Named(named)
-      _ => Plain(kind)
-    },
+    holds,
+    form: wire.form_of(nothing(holds)),
   }
+}
+
+/// The value of a field that is not there.
+pub(pkg) fn nothing(holds: Holds) -> Wire {
+  match holds {
+    Plain("string") | Plain("bytes") => Bytes([])
+    Plain("double") | Plain("fixed64") | Plain("sfixed64") => Fixed64(0)
+    Plain("float") | Plain("fixed32") | Plain("sfixed32") => Fixed32(0)
+    Plain(_) => Varint(0)
+    Inside(_) => Bytes([])
+    InGroup(_) => Group([])
+    Named(_) => Varint(0)
+  }
+}
+
+/// What can stand before a value of the field. Numbers of a `repeated` field are together in bytes, or
+/// each for itself, whatever the file says.
+fn tags(field: FieldShape) -> Array[u64] {
+  let one = wire.tag(field.number, field.form)
+  let can_be_packed = field.is_repeated && field.form != 2 && field.form != 3
+  if can_be_packed { [one, wire.tag(field.number, 2)] } else { [one] }
 }
 
 fn text(fields: Array[Field], number: u32) -> String {

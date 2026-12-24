@@ -155,7 +155,7 @@ impl proto.ProtoMessage for ErrorInfo {
       reason: read.read_one(1, coding.string)?,
       domain: read.read_one(2, coding.string)?,
       metadata: read.read_map(3, coding.string, coding.string)?,
-      unknown: read.read_unknown([1, 2, 3]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -181,7 +181,7 @@ impl proto.ProtoMessage for RetryInfo {
   fn from_fields(read: coding.Fields) -> RetryInfo does Fail[encoding.DecodeError] {
     RetryInfo {
       retry_delay: read.read_optional(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -212,7 +212,7 @@ impl proto.ProtoMessage for DebugInfo {
     DebugInfo {
       stack_entries: read.read_repeated(1, coding.string)?,
       detail: read.read_one(2, coding.string)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -238,7 +238,7 @@ impl proto.ProtoMessage for QuotaFailure {
   fn from_fields(read: coding.Fields) -> QuotaFailure does Fail[encoding.DecodeError] {
     QuotaFailure {
       violations: read.read_repeated(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -287,7 +287,7 @@ impl proto.ProtoMessage for QuotaFailureViolation {
       quota_dimensions: read.read_map(6, coding.string, coding.string)?,
       quota_value: read.read_one(7, coding.int64)?,
       future_quota_value: read.read_optional(8, coding.int64)?,
-      unknown: read.read_unknown([1, 2, 3, 4, 5, 6, 7, 8]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -313,7 +313,7 @@ impl proto.ProtoMessage for PreconditionFailure {
   fn from_fields(read: coding.Fields) -> PreconditionFailure does Fail[encoding.DecodeError] {
     PreconditionFailure {
       violations: read.read_repeated(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -352,7 +352,7 @@ impl proto.ProtoMessage for PreconditionFailureViolation {
       type: read.read_one(1, coding.string)?,
       subject: read.read_one(2, coding.string)?,
       description: read.read_one(3, coding.string)?,
-      unknown: read.read_unknown([1, 2, 3]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -378,7 +378,7 @@ impl proto.ProtoMessage for BadRequest {
   fn from_fields(read: coding.Fields) -> BadRequest does Fail[encoding.DecodeError] {
     BadRequest {
       field_violations: read.read_repeated(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -415,7 +415,7 @@ impl proto.ProtoMessage for BadRequestFieldViolation {
       description: read.read_one(2, coding.string)?,
       reason: read.read_one(3, coding.string)?,
       localized_message: read.read_optional(4, coding.message())?,
-      unknown: read.read_unknown([1, 2, 3, 4]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -446,7 +446,7 @@ impl proto.ProtoMessage for RequestInfo {
     RequestInfo {
       request_id: read.read_one(1, coding.string)?,
       serving_data: read.read_one(2, coding.string)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -483,7 +483,7 @@ impl proto.ProtoMessage for ResourceInfo {
       resource_name: read.read_one(2, coding.string)?,
       owner: read.read_one(3, coding.string)?,
       description: read.read_one(4, coding.string)?,
-      unknown: read.read_unknown([1, 2, 3, 4]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -506,7 +506,7 @@ impl proto.ProtoMessage for Help {
   fn from_fields(read: coding.Fields) -> Help does Fail[encoding.DecodeError] {
     Help {
       links: read.read_repeated(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -537,7 +537,7 @@ impl proto.ProtoMessage for HelpLink {
     HelpLink {
       description: read.read_one(1, coding.string)?,
       url: read.read_one(2, coding.string)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -568,7 +568,7 @@ impl proto.ProtoMessage for LocalizedMessage {
     LocalizedMessage {
       locale: read.read_one(1, coding.string)?,
       message: read.read_one(2, coding.string)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }

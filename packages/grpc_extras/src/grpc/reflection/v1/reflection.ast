@@ -191,7 +191,7 @@ impl proto.ProtoMessage for ServerReflectionRequest {
           Some(ServerReflectionRequestMessageRequest.ListServices(read.read_one(7, coding.string)?))
         _ => None
       },
-      unknown: read.read_unknown([1, 3, 4, 5, 6, 7]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -222,7 +222,7 @@ impl proto.ProtoMessage for ExtensionRequest {
     ExtensionRequest {
       containing_type: read.read_one(1, coding.string)?,
       extension_number: read.read_one(2, coding.int32)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -289,7 +289,7 @@ impl proto.ProtoMessage for ServerReflectionResponse {
 
         _ => None
       },
-      unknown: read.read_unknown([1, 2, 4, 5, 6, 7]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -318,7 +318,7 @@ impl proto.ProtoMessage for FileDescriptorResponse {
   fn from_fields(read: coding.Fields) -> FileDescriptorResponse does Fail[encoding.DecodeError] {
     FileDescriptorResponse {
       file_descriptor_proto: read.read_repeated(1, coding.bytes)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -352,7 +352,7 @@ impl proto.ProtoMessage for ExtensionNumberResponse {
     ExtensionNumberResponse {
       base_type_name: read.read_one(1, coding.string)?,
       extension_number: read.read_repeated(2, coding.int32)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -375,7 +375,7 @@ impl proto.ProtoMessage for ListServiceResponse {
   fn from_fields(read: coding.Fields) -> ListServiceResponse does Fail[encoding.DecodeError] {
     ListServiceResponse {
       service: read.read_repeated(1, coding.message())?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -398,7 +398,7 @@ impl proto.ProtoMessage for ServiceResponse {
   fn from_fields(read: coding.Fields) -> ServiceResponse does Fail[encoding.DecodeError] {
     ServiceResponse {
       name: read.read_one(1, coding.string)?,
-      unknown: read.read_unknown([1]),
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -429,7 +429,7 @@ impl proto.ProtoMessage for ErrorResponse {
     ErrorResponse {
       error_code: read.read_one(1, coding.int32)?,
       error_message: read.read_one(2, coding.string)?,
-      unknown: read.read_unknown([1, 2]),
+      unknown: read.read_unknown(),
     }
   }
 }

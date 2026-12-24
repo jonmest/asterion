@@ -13,6 +13,7 @@
 - **Writing JSON can fail.** The standard has no JSON for a time after the year 9999, and for others. Until now such a message was written as JSON that no other library reads. A failure names the field. Leaving the value out, or a panic, would hide where it came from: such values come from others.
 - **An `Any` whose type is not known has no JSON**, as in the libraries of others. It was written with its bytes in base64, which nobody else reads. `types: [orders_file]` names files whose messages can be in it.
 - **`ignore_unknown` is off unless it is asked for,** as in the standard: a name that is written wrong should be found. Services that answer others need it, and say so.
+- **A field whose value has the form of another type is unknown,** as in the libraries for Go, C++, and Python. It was a failure of the whole message. This happens when the type of a field was changed, and a program that does not need the field can go on. Which forms a field has comes from the description of the file, so the code that is written says nothing about it.
 - **A new row of masks for records with more than 64 fields** (`asterion-abi`). An object has one word whose bits say which fields hold objects. Those with more fields have further words after the last field. The other way was a layout of its own for large objects, whose every use would have needed a second path. Small objects are as before.
 
 ### gRPC
@@ -51,7 +52,17 @@ A `.proto` file that imports `google/rpc/status.proto` or `error_details.proto` 
 - A `match` over a `CallProblem` needs a case for `SignedOut`, and one for `Invalid` goes through a list.
 
 ## Speed
-An order with five items is written and read as fast as before. A message with many parts is much faster: writing 8000 items took 20 seconds and takes 40 milliseconds, because each byte copied all bytes before it. Reading a message that comes in many parts was as slow, and somebody else decides about those.
+An order with five items, in native programs, against the modules before:
+
+| | Before | Now |
+|---|---|---|
+| Writing it 100,000 times | 3.8 s | 3.3 s |
+| Reading it 100,000 times | 4.4 s | 3.9 s |
+| Writing its JSON 10,000 times | 1.8 s | 1.4 s |
+| Reading its JSON 10,000 times | 2.2 s | 1.7 s |
+| Writing and reading one with many items | 1.0 s for 2,000 | 0.4 s for 50,000 |
+
+A message with many parts copied all bytes before each part. Reading makes few objects besides those of the message: no pair for a number and the place after it, and no list for a field that is there once.
 
 ## Reconsider if
 - The first drawing of a page takes a handler such as `Notes.answered(serving)` for its service. Then `calling.answer_in_parts` is only for servers with one function for all requests.
