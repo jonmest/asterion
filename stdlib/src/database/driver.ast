@@ -1,0 +1,28 @@
+/// What stands between `std/database` and a database: its values and answers, for a test that answers
+/// queries itself, for a type that reads a column in its own way, and for a client of another database.
+/// Programs that only ask a database do not need it.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+/// import std/database/driver
+///
+/// fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
+///   Database.query_one(sql"select available from stock where item = ${item}")?
+/// }
+///
+/// let found = driver.answered(fn(query) {
+///   assert(query.values() == [Text("tea")])
+///   driver.rows(["available"], [[Integer(12)]])
+/// }) { stock("tea") }
+/// assert(found == Ok(12))
+/// ```
+
+pub import std/database/answer with Rows, changed, rows
+
+pub import std/database/answered with answered
+
+pub import std/database/unfit with expected
+
+pub import std/database/handles with OpenRows, Transaction, open_rows_of, transaction_of
+
+pub import std/database/value with ColumnValue

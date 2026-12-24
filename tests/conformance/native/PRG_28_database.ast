@@ -1,17 +1,15 @@
 import std/core/decimal with Decimal
-import std/database with Column, Database, DatabaseError, Migration, Query, Rows, ToPart, sql
-import std/database/types with Cell, FromColumn, Value
-import std/time with Time, Zone
+import std/database with ColumnCell, Database, DatabaseError, FromColumn, Query, ToSql, sql
+import std/database/driver with ColumnValue, Rows, rows
+import std/time with Time, Zone, date
 import std/uuid
 
-opaque type OrderId = i64 deriving (Eq, Debug, ToPart)
+opaque type OrderId = i64 deriving (Eq, Debug, ToSql)
 
 impl FromColumn for OrderId {
-  fn from_column(cell: Cell) -> Self does Fail[String] {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
     let number = i64.from_column(cell)?
-    if number < 1 {
-      Fail.raise("${number} is not the number of an order")
-    }
+    if number < 1 { driver.expected("the number of an order", cell) }
     OrderId(number)
   }
 }
@@ -22,19 +20,24 @@ type Order = {
   tags: Array[String],
 } deriving (Eq, Debug, FromRow)
 
-fn column(name: String, kind: String) -> Column {
-  Column { name, kind }
-}
-
 /// What reading a value of a type gives.
-fn read[T: FromColumn](value: Value, kind: String) -> Result[T, String] {
-  T.from_column(Cell { value, kind })
+fn read[T: FromColumn](value: ColumnValue) -> Result[T, String] {
+  let found: Result[(T, Option[i64]), DatabaseError] = driver.answered(
+    fn(_) driver.rows(["it", "none"], [[value, Null]]),
+  ) {
+    Database.query_one(sql"")?
+  }
+  match found {
+    Ok((value, _)) => Ok(value)
+    Err(BadColumn { problem, .. }) => Err(problem)
+    Err(error) => Err("${error}")
+  }
 }
 
 /// Reads one order from a row.
-fn order(columns: Array[Column], row: Array[Value]) -> Result[Order, DatabaseError] {
-  database.answered(fn(_) database.rows(columns, [row])) {
-    database.one(sql"select * from orders")?
+fn order(columns: Array[String], row: Array[ColumnValue]) -> Result[Order, DatabaseError] {
+  driver.answered(fn(_) driver.rows(columns, [row])) {
+    Database.query_one(sql"select * from orders")?
   }
 }
 
@@ -42,108 +45,112 @@ test "a value in a query is a parameter whatever is in it" {
   let name = "'; drop table orders; --"
   let query = sql"select * from orders where name = ${name} and id = ${7}"
   assert(query.text() == "select * from orders where name = $1 and id = $2")
-  assert(query.values() == [Text(name), Whole(7)])
+  assert(query.values() == [Text(name), Integer(7)])
   assert(sql"select 1".text() == "select 1" && sql"".text() == "")
 }
 
 test "queries are put together from pieces that keep their values" {
   let limit = sql"limit ${10}"
   let rules = [sql"a = ${1}", sql"b is null", sql"c = ${"x"}"]
-  let query = sql"select ${database.name("odd \"name\"")} from t where ${database.join(rules, sql" and ")} ${limit}"
+  let query = sql"select ${Query.identifier("odd \"name\"")} from t where ${Query.join(rules, sql" and ")} ${limit}"
 
   assert(
     query.text()
       == "select \"odd \"\"name\"\"\" from t where a = $1 and b is null and c = $2 limit $3",
   )
 
-  assert(query.values() == [Whole(1), Text("x"), Whole(10)])
+  assert(query.values() == [Integer(1), Text("x"), Integer(10)])
 
   let rows = [("a", 1), ("b", 2)].map(fn(row) sql"(${row.0}, ${row.1})")
-  let insert = sql"insert into t values ${rows}"
+  let insert = sql"insert into t values ${Query.join(rows, sql", ")}"
   assert(insert.text() == "insert into t values ($1, $2), ($3, $4)")
-  assert(insert.values() == [Text("a"), Whole(1), Text("b"), Whole(2)])
+  assert(insert.values() == [Text("a"), Integer(1), Text("b"), Integer(2)])
 }
 
 test "each type becomes the value of its kind" {
   let nothing: Option[i32] = None
   let bytes: Array[u8] = [1, 2]
-  let query = sql"${true}${18446744073709551615_u64}${0.5}${nothing}${Some(3)}${bytes}${[Some("a"), None]}${Decimal.new(5)}"
+  let query = sql"${true}${18446744073709551615_u64}${0.5}${nothing}${Some(3)}${bytes}${Query.array([Some("a"), None])}${Decimal.new(5)}"
 
   assert(query.values() == [
-    Flag(true),
-    Exact("18446744073709551615"),
+    Bool(true),
+    Decimal("18446744073709551615"),
     Float(0.5),
     Null,
-    Whole(3),
+    Integer(3),
     Bytes([1, 2]),
-    Items([Text("a"), Null]),
-    Exact("5"),
+    List([Text("a"), Null]),
+    Decimal("5"),
   ])
 }
 
 test "a row becomes a record by the names of its columns" {
   let columns = [
-    column("more", "date"),
-    column("tags", "text[]"),
-    column("note", "text"),
+    "more",
+    "tags",
+    "note",
   ]
-  .push(column("id", "int8"))
-  let row: Array[Value] = [Unread, Items([Text("a")]), Null, Whole(7)]
+  .push("id")
+  let row: Array[ColumnValue] = [Unread, List([Text("a")]), Null, Integer(7)]
   assert(order(columns, row) == Ok(Order { id: OrderId(7), note: None, tags: ["a"] }))
 }
 
 test "a column that does not fit is a failure with its name and the types" {
-  let id = column("id", "int8")
-  let note = column("note", "text")
-  let tags = column("tags", "text[]")
+  let id = "id"
+  let note = "note"
+  let tags = "tags"
 
-  let problem = fn(columns: Array[Column], row: Array[Value]) {
+  let problem = fn(columns: Array[String], row: Array[ColumnValue]) {
     match order(columns, row) {
       Err(BadColumn { column, problem }) => "${column}: ${problem}"
       other => other.debug()
     }
   }
 
-  assert(problem([id, tags], [Whole(1), Items([])]) == "note: the answer has no such column")
-  assert(problem([id, id], [Whole(1), Whole(1)]) == "id: the answer has more than one")
-  assert(problem([column("id", "text")], [Text("1")]) == "id: `i64` cannot be read from `text`")
-  assert(problem([id], [Null]) == "id: it is null, and `i64` cannot be; an `Option` can")
-  assert(problem([id], [Whole(0)]) == "id: 0 is not the number of an order")
+  assert(problem([id, tags], [Integer(1), List([])]) == "note: the answer has no such column")
+  assert(
+    problem([id, id], [Integer(1), Integer(1)])
+      == "id: the answer has more than one; give them names with `as`",
+  )
 
-  let nulls = problem([id, note, tags], [Whole(1), Null, Items([Null])])
+  assert(problem(["id"], [Text("1")]) == "id: `i64` cannot be read from `text`")
+  assert(problem([id], [Null]) == "id: it is null, and `i64` cannot be; an `Option` can")
+  assert(problem([id], [Integer(0)]) == "id: the number of an order cannot be read from `int8`")
+
+  let nulls = problem([id, note, tags], [Integer(1), Null, List([Null])])
   assert(nulls == "tags: it is null, and `String` cannot be; an `Option` can")
 }
 
-test "a number is read only from a type that always fits, or checked" {
-  let small: Result[i32, String] = read(Whole(1), "int4")
+test "a number is read from every type of whole number, if it fits" {
+  let small: Result[i32, String] = read(Integer(1))
   assert(small == Ok(1))
 
-  let large: Result[i32, String] = read(Whole(1), "int8")
-  assert(large == Err("`i32` cannot be read from `int8`"))
+  let large: Result[i32, String] = read(Integer(3000000000))
+  assert(large == Err("3000000000 does not fit `i32`"))
 
-  let unsigned: Result[usize, String] = read(Whole(-1), "int8")
+  let unsigned: Result[usize, String] = read(Integer(-1))
   assert(unsigned == Err("-1 does not fit `usize`"))
 
-  let price: Result[Decimal, String] = read(Exact("12.50"), "numeric")
+  let price: Result[Decimal, String] = read(Decimal("12.50"))
   assert(price.debug() == "Ok(decimal\"12.5\")")
 
-  let whole: Result[Decimal, String] = read(Whole(3), "int4")
+  let whole: Result[Decimal, String] = read(Integer(3))
   assert(whole.debug() == "Ok(decimal\"3\")")
 
-  let half: Result[f64, String] = read(Exact("0.5"), "numeric")
+  let half: Result[f64, String] = read(Decimal("0.5"))
   assert(half == Err("`f64` cannot be read from `numeric`"))
 
-  let bytes: Result[Array[u8], String] = read(Bytes([1]), "bytea")
+  let bytes: Result[Array[u8], String] = read(Bytes([1]))
   assert(bytes == Ok([1]))
 
-  let day: Result[Time, String] = read(Unread, "date")
+  let day: Result[Time, String] = read(ColumnValue.Date(date"2026-12-24"))
   assert(
     day
       == Err("`Time` cannot be read from `date`, but a cast in the query can make it another type, as in `::text`"),
   )
 }
 
-opaque type Room = String deriving (Eq, Debug, ToPart, FromColumn(room))
+opaque type Room = String deriving (Eq, Debug, ToSql, FromColumn(room))
 
 fn room(name: String) -> Room does Fail[String] {
   if name.is_empty() {
@@ -153,7 +160,7 @@ fn room(name: String) -> Room does Fail[String] {
   }
 }
 
-opaque type Doors = Option[i64] deriving (Eq, Debug, ToPart, FromColumn(doors))
+opaque type Doors = Option[i64] deriving (Eq, Debug, ToSql, FromColumn(doors))
 
 fn doors(count: Option[i64]) -> Doors does Fail[String] {
   Doors(count)
@@ -169,14 +176,14 @@ type Booking = {
 test "an opaque type is a column, and its function checks what is read" {
   let read_booking = fn(name: String) {
     let columns = [
-      column("room", "text"),
-      column("doors", "int8"),
-      column("zone", "text"),
-      column("sign", "text"),
+      "room",
+      "doors",
+      "zone",
+      "sign",
     ]
-    let row: Array[Value] = [Text(name), Null, Text("Europe/Stockholm"), Text("a")]
+    let row: Array[ColumnValue] = [Text(name), Null, Text("Europe/Stockholm"), Text("a")]
     let booking: Result[Booking, DatabaseError] =
-      database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"")? }
+      driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
     booking
   }
 
@@ -190,43 +197,43 @@ test "an opaque type is a column, and its function checks what is read" {
       == [Text("Blue"), Text("Europe/Stockholm"), Text("a")],
   )
 
-  let rooms: Result[Array[Room], String] = read(Items([Text("Blue"), Text("")]), "text[]")
+  let rooms: Result[Array[Room], String] = read(List([Text("Blue"), Text("")]))
   assert(rooms == Err("a room has a name"))
 
-  let nowhere: Result[Zone, String] = read(Text("Moon/Sea"), "text")
+  let nowhere: Result[Zone, String] = read(Text("Moon/Sea"))
   assert(nowhere.is_err())
 }
 
 /// As many rows as the first value of a query says.
 fn counted(query: Query) -> Rows {
-  let numbers: Array[Array[Value]] = [[Whole(0)], [Whole(1)]]
+  let numbers: Array[Array[ColumnValue]] = [[Integer(0)], [Integer(1)]]
   let count = match query.values() {
-    [Whole(1)] => 1
-    [Whole(2)] => 2
+    [Integer(1)] => 1
+    [Integer(2)] => 2
     _ => 0
   }
-  database.rows([column("n", "int8")], numbers.take(count))
+  driver.rows(["n"], numbers.take(count))
 }
 
 test "one, maybe, value, and affected_rows look at the number of rows" {
-  let results = database.answered(counted) {
-    let none: Result[i64, DatabaseError] = database.value(sql"${0}")
-    let one: Result[i64, DatabaseError] = database.value(sql"${1}")
-    let two: Result[i64, DatabaseError] = database.value(sql"${2}")
-    let all: Result[Array[i64], DatabaseError] = database.column_of(sql"${2}")
-    (none, one, two, all, database.affected_rows(sql"${2}"))
+  let results = driver.answered(counted) {
+    let none: Result[i64, DatabaseError] = Database.query_one(sql"${0}")
+    let one: Result[i64, DatabaseError] = Database.query_one(sql"${1}")
+    let two: Result[i64, DatabaseError] = Database.query_one(sql"${2}")
+    let all: Result[Array[i64], DatabaseError] = Database.query(sql"${2}")
+    (none, one, two, all, Database.execute_count(sql"${2}"))
   }
-  assert(results == (Err(NoRow), Ok(0), Err(ManyRows(2)), Ok([0, 1]), Ok(2)))
+  assert(results == (Err(NoRow), Ok(0), Err(ManyRows), Ok([0, 1]), Ok(2)))
 }
 
 test "maybe_value can find nothing, and execute gives nothing" {
-  let results = database.answered(counted) {
-    let none: Result[Option[i64], DatabaseError] = database.maybe_value(sql"${0}")
-    let one: Result[Option[i64], DatabaseError] = database.maybe_value(sql"${1}")
-    let two: Result[Option[i64], DatabaseError] = database.maybe_value(sql"${2}")
-    (none, one, two, database.execute(sql"${2}"))
+  let results = driver.answered(counted) {
+    let none: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${0}")
+    let one: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${1}")
+    let two: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${2}")
+    (none, one, two, Database.execute(sql"${2}"))
   }
-  assert(results == (Ok(None), Ok(Some(0)), Err(ManyRows(2)), Ok(())))
+  assert(results == (Ok(None), Ok(Some(0)), Err(ManyRows), Ok(())))
 }
 
 /// Runs `body` with a database that writes down what it is asked, and gives that.
@@ -234,7 +241,7 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
   let mut log = ""
   let mut last: i64 = 0
 
-  let place = fn(within: Option[database.Transaction]) {
+  let place = fn(within: Option[driver.Transaction]) {
     match within {
       Some(transaction) => "${transaction.number()}"
       None => "-"
@@ -242,15 +249,21 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
   }
 
   handle body() {
-    Database.run(within, query) => {
+    Database.run_query(within, query) => {
       log = "${log}${place(within)}:${query.text()} "
-      resume(Ok(database.changed(1)))
+      resume(Ok(driver.changed(1)))
     }
 
-    Database.begin(within, _) => {
+    Database.open_rows(_, _) => resume(Err(NoRow))
+    Database.next_rows(_) => resume(Ok(None))
+    Database.close_rows(_) => resume(())
+    Database.copy_rows(_, _, _, _) => resume(Err(NoRow))
+    Database.apply(_, _) => resume(Err(NoRow))
+
+    Database.begin(within, _, _) => {
       last = last + 1
       log = "${log}${place(within)}:begin${last} "
-      resume(Ok(database.transaction_of(last)))
+      resume(Ok(driver.transaction_of(last)))
     }
 
     Database.commit(transaction) => {
@@ -270,49 +283,19 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
 test "a transaction is committed at its end and only finished after a failure" {
   let (result, asked) = log {
     database.transaction {
-      database.execute(sql"a")?
+      Database.execute(sql"a")?
       let inner = database.transaction {
-        database.execute(sql"b")?
+        Database.execute(sql"b")?
         if true { Fail.raise(DatabaseError.NoRow) }
       }
       assert(inner == Err(NoRow))
-      database.execute(sql"c")?
+      Database.execute(sql"c")?
       5
     }
   }
 
   assert(result == Ok(5))
   assert(asked == "-:begin1 1:a 1:begin2 2:b finish2 1:c commit1 finish1 ")
-}
-
-/// A database that has applied one migration.
-fn applied(query: Query) -> Rows {
-  if query.text().starts_with("select name") {
-    let columns = [column("name", "text"), column("statements", "text")]
-    database.rows(columns, [[Text("first"), Text("[\"create table a ()\"]")]])
-  } else {
-    database.changed(1)
-  }
-}
-
-test "migrations that are new are applied, and the others have to be the same" {
-  let first = Migration { name: "first", statements: [sql"create table a ()"] }
-  let second = Migration { name: "second", statements: [sql"create table b ()"] }
-  let other = Migration { name: "first", statements: [sql"create table c ()"] }
-
-  let migrate = fn(migrations: Array[Migration]) {
-    database.answered(applied, fn() database.migrate(migrations)?)
-  }
-
-  assert(migrate([first]) == Ok([]))
-  assert(migrate([first, second]) == Ok(["second"]))
-
-  let changed = "was changed after it was applied"
-  assert(migrate([other]) == Err(BadMigration { name: "first", problem: changed }))
-
-  let moved = "was applied, but is not at the same place in the list"
-  assert(migrate([second, first]) == Err(BadMigration { name: "first", problem: moved }))
-  assert(migrate([]) == Err(BadMigration { name: "first", problem: moved }))
 }
 
 test "a UUID is read from its text and shown in small letters" {
@@ -327,10 +310,10 @@ test "a UUID is read from its text and shown in small letters" {
   }
 }
 
-type Status = Open | InProgress | Closed deriving (Eq, Debug, ToPart, FromColumn)
+type Status = Open | InProgress | Closed deriving (Eq, Debug, ToSql, FromColumn)
 
 /// A status that was decided, as an opaque type with values of its own.
-opaque type Decided = Open | Closed deriving (Eq, Debug, ToPart, FromColumn(decided))
+opaque type Decided = Open | Closed deriving (Eq, Debug, ToSql, FromColumn(decided))
 
 fn decided(value: Decided) -> Decided does Fail[String] {
   if value == Open { Fail.raise("nobody decided this") }
@@ -345,20 +328,20 @@ type Ticket = {
 
 test "a type whose variants all hold nothing is text or an enum" {
   assert(
-    sql"update tickets set status = ${Status.InProgress} where status in ${[Status.Open, Closed]}"
+    sql"update tickets set status = ${Status.InProgress} where status = any(${Query.array([Status.Open, Closed])})"
       .values()
-      == [Text("InProgress"), Items([Text("Open"), Text("Closed")])],
+      == [Text("InProgress"), List([Text("Open"), Text("Closed")])],
   )
 
-  let read_ticket = fn(status: Value) {
+  let read_ticket = fn(status: ColumnValue) {
     let columns = [
-      column("status", "text"),
-      column("before", "ticket"),
-      column("all", "text[]"),
+      "status",
+      "before",
+      "all",
     ]
-    let row = [status, Null, Items([Text("Open"), Text("InProgress")])]
+    let row = [status, Null, List([Text("Open"), Text("InProgress")])]
     let ticket: Result[Ticket, DatabaseError] =
-      database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"")? }
+      driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
     ticket
   }
 
@@ -370,9 +353,9 @@ test "a type whose variants all hold nothing is text or an enum" {
       == Err(BadColumn { column: "status", problem: "there is no variant `closed`" }),
   )
 
-  let open: Result[Decided, String] = read(Text("Open"), "text")
+  let open: Result[Decided, String] = read(Text("Open"))
   assert(open == Err("nobody decided this"))
 
-  let closed: Result[Decided, String] = read(Text("Closed"), "text")
+  let closed: Result[Decided, String] = read(Text("Closed"))
   assert(closed == Ok(Closed))
 }

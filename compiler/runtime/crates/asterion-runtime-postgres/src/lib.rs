@@ -16,5 +16,6 @@ mod tests;
 mod value;
 mod wire;
 
-pub use listening::Listening;
+pub use listening::operations::{next_notification, start_listening, stop_listening, unused};
+pub use migrations::databases::{create_test_database, open_test_database, remove_test_database};
 pub use pool::open;

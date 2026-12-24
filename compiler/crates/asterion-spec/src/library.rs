@@ -71,7 +71,10 @@ pub mod paths {
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
         DATABASE = "std/database";
-        DATABASE_TYPES = "std/database/types";
+        DATABASE_CELL = "std/database/cell";
+        DATABASE_COLUMN = "std/database/column";
+        DATABASE_QUERY = "std/database/query";
+        DATABASE_ROW = "std/database/row";
         DEBUG = "std/debug";
         DECIMAL = "std/core/decimal/number";
         DYNAMO = "std/dynamo";
@@ -101,7 +104,7 @@ pub mod paths {
         OPERATORS = "std/core/operators";
         OPTION = "std/option";
         PACKED = "std/packed";
-        POSTGRES = "std/postgres";
+        POSTGRES = "std/database/postgres";
         PROCESS = "std/process";
         PROPERTY = "std/property";
         PROTO = "std/encoding/proto";
@@ -118,7 +121,7 @@ pub mod paths {
         ROUTE = "std/http/route";
         SECRET = "std/secret";
         SET = "std/set";
-        SQLITE = "std/sqlite";
+        SQLITE = "std/database/sqlite";
         STREAM = "std/core/stream";
         STRING = "std/string";
         TESTING = "std/testing";
@@ -154,7 +157,7 @@ pub mod names {
         FILES_IN_MEMORY = FILES "in_memory";
         FORALL = PROPERTY "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
-        FROM_COLUMN = DATABASE_TYPES "FromColumn";
+        FROM_COLUMN = DATABASE "FromColumn";
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
@@ -164,6 +167,7 @@ pub mod names {
         HTTP_SERVER = HTTP "HttpServer";
         HTTP_SETUP = HTTP "HttpSetup";
         INSPECT = INSPECT "Inspect";
+        IN_TEST = POSTGRES "in_test";
         IO = FOREIGN "IO";
         KAFKA = KAFKA "KafkaClient";
         MAP = MAP "Map";
@@ -178,6 +182,7 @@ pub mod names {
         RANDOM = RANDOM "Random";
         RANGE_WITHOUT_END = RANGE "range";
         RANGE_WITH_END = RANGE "range_with_end";
+        QUERY = DATABASE_QUERY "Query";
         RANDOM_SEEDED = RANDOM "seeded";
         REGEX_TAG = REGEX "regex";
         REMOTE_API = REMOTE "Api";
@@ -192,7 +197,8 @@ pub mod names {
         TASK = ASYNC "Task";
         TIME_TAG = TIME "time";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
-        TO_PART = DATABASE "ToPart";
+        TO_ROW = DATABASE "ToRow";
+        TO_SQL = DATABASE "ToSql";
         VISIT_OPEN = VISIT "open";
         ZIP = ARRAY "zip";
     }
@@ -267,16 +273,15 @@ pub struct Between {
     pub of: [&'static str; 2],
 }
 
+const fn between(module: &'static str, of: [&'static str; 2]) -> Between {
+    Between { module, of }
+}
+
 /// All modules of this kind.
 pub const BETWEEN: &[Between] = &[
-    Between {
-        module: "std/encoding/retry",
-        of: [paths::ASYNC, paths::ENCODING],
-    },
-    Between {
-        module: "std/encoding/times",
-        of: [paths::ENCODING, paths::TIME],
-    },
+    between("std/database/retry", [paths::ASYNC, paths::DATABASE]),
+    between("std/encoding/retry", [paths::ASYNC, paths::ENCODING]),
+    between("std/encoding/times", [paths::ENCODING, paths::TIME]),
 ];
 
 /// What a name after `deriving` needs from the library, also without an import.
@@ -289,7 +294,8 @@ pub const DERIVED: &[Known] = &[
     names::FROM_COLUMN,
     names::FROM_ROW,
     names::TO_ATTRIBUTE,
-    names::TO_PART,
+    names::TO_ROW,
+    names::TO_SQL,
     // The names that stand for several declarations.
     derived("Codec", paths::ENCODING),
     derived("Codec", paths::ENCODING_DERIVED),
@@ -329,11 +335,23 @@ pub const WRITTEN: &[Written] = &[
     },
     Written {
         module: paths::DATABASE,
-        names: &["DatabaseError", "Part", "Row", "column"],
+        names: &["DatabaseError"],
     },
     Written {
-        module: paths::DATABASE_TYPES,
-        names: &["Cell", "checked", "unknown_variant"],
+        module: paths::DATABASE_CELL,
+        names: &["ColumnCell"],
+    },
+    Written {
+        module: paths::DATABASE_COLUMN,
+        names: &["checked", "unknown_variant"],
+    },
+    Written {
+        module: paths::DATABASE_QUERY,
+        names: &["SqlPart", "WrittenRow", "embed"],
+    },
+    Written {
+        module: paths::DATABASE_ROW,
+        names: &["Row", "column", "only"],
     },
     Written {
         module: paths::DEBUG,

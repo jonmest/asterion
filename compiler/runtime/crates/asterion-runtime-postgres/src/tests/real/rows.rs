@@ -57,7 +57,7 @@ fn a_million_rows_come_in_parts_that_take_little_memory() {
 fn other_statements_run_between_the_parts_also_when_the_rows_get_large() {
     with_schema("between", |schema| {
         wait(async {
-            let transaction = Arc::clone(&schema.pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&schema.pool).begin(Isolation::Standard).await?;
             // The first rows are small, so the server is asked for many, which are then large.
             let ask = "select g, repeat('x', case when g > 100 then 300000 else 1 end) \
                        from generate_series(1, 150) g";
@@ -97,7 +97,7 @@ fn a_reader_that_leaves_ends_the_statement_and_gives_its_connection_back() {
         }
         // The same in a transaction, which goes on.
         wait(async {
-            let transaction = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&pool).begin(Isolation::Standard).await?;
             let rows = Arc::clone(&transaction)
                 .open_rows(statement(ask_all, vec![]))
                 .await?;
@@ -280,7 +280,7 @@ fn rows_that_are_added_in_a_transaction_go_with_it() {
     with_schema("inside", |schema| {
         schema.run(SALES);
         wait(async {
-            let transaction = Arc::clone(&schema.pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&schema.pool).begin(Isolation::Standard).await?;
             Arc::clone(&transaction).copy_rows(sales(1000)).await?;
             let count = statement("select count(*) from sales", vec![]);
             let count = Arc::clone(&transaction).run(count).await?;

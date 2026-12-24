@@ -114,22 +114,22 @@ pub(pkg) fn opens_stream(status: u16, headers: Array[Header]) -> Bool {
 /// How many bytes the answer to a call may have, but for the values of a feed: 16 MiB.
 let longest_answer: usize = 16777216
 
-/// The rest of a body. One that is too long ends as if the connection broke, so that no service fills
-/// the memory of its caller.
-pub(pkg) fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError] {
+/// What is wrong with a longer one.
+pub(pkg) fn too_long() -> String { "it has more than ${longest_answer} bytes" }
+
+/// The rest of a body, or `None` for one that is too long, so that no service fills the memory of its
+/// caller.
+pub(pkg) fn rest(body: local http.Stream) -> Option[Array[u8]] does Http, Fail[HttpError] {
   let mut all: Array[u8] = []
   let mut part = Http.read(body, 65536)?
 
   while !part.is_empty() {
-    if all.len() + part.len() > longest_answer {
-      let problem = http.HttpProblem.NoAnswer("the answer has more than ${longest_answer} bytes")
-      Fail.raise(HttpError { url: "", problem, repeatable: false })
-    }
+    if all.len() + part.len() > longest_answer { return None }
     all = all.concat(part)
     part = Http.read(body, 65536)?
   }
 
-  all
+  Some(all)
 }
 
 /// The JSON values in the events of a response, which ends when the service has ended it.
@@ -165,14 +165,14 @@ pub(pkg) fn send[C: Encode + Call](
     return Values(feeds.of_body(events_of(body)))
   }
 
-  read(api, whole(body))?
-}
-
-/// The response with all of its body.
-fn whole(body: http.Stream) -> Response does Http, Fail[HttpError] {
   defer Http.close(body)
-  let bytes = rest(body)?
-  Response { status: body.status(), headers: body.headers(), body: bytes }
+  match rest(body) {
+    Ok(Some(bytes)) => {
+      read(api, Ok(Response { status: body.status(), headers: body.headers(), body: bytes }))?
+    }
+    Ok(None) => Fail.raise(Unreadable(too_long()))
+    Err(error) => Fail.raise(Unreachable(error.display()))
+  }
 }
 
 /// How long a call that `at` sends waits for its answer, unless `send_within` is given another

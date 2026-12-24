@@ -27,6 +27,11 @@ const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being ask
      `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
      `***` in its place, and for all others, leave the field out";
 
+/// A database takes no array where one value stands (PRG-215).
+pub(super) const HOW_TO_ASK_WITH_AN_ARRAY: &str = "a query has a value for each item with \
+     `Query.list(items)`, as in `where id in (${Query.list(ids)})`, and all of them as one value, \
+     an array of Postgres, with `Query.array(items)`";
+
 impl Checker<'_, '_> {
     /// What to write in place of what needs the trait `of`, which the type `item` of the library does
     /// not have on purpose.

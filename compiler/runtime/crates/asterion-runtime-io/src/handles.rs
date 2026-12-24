@@ -28,10 +28,14 @@ pub enum Handle {
     Asked,
     /// A `Writer` of `std/http`.
     Writer,
-    /// A `Pool` of `std/postgres` or `std/sqlite`.
+    /// A `Pool` of `std/database`.
     Pool,
     /// A `Transaction` of `std/database`.
     Transaction,
+    /// The rows of a statement of `std/database`, which come in parts.
+    Rows,
+    /// A `Listening` of `std/database/postgres`.
+    Listening,
     /// A `Process` of `std/process`.
     Process,
     /// A `Server` of `std/net/grpc`.
@@ -45,7 +49,7 @@ pub enum Handle {
 }
 
 impl Handle {
-    const ALL: [Handle; 14] = [
+    const ALL: [Handle; 16] = [
         Handle::File,
         Handle::Connection,
         Handle::Listener,
@@ -55,6 +59,8 @@ impl Handle {
         Handle::Writer,
         Handle::Pool,
         Handle::Transaction,
+        Handle::Rows,
+        Handle::Listening,
         Handle::Process,
         Handle::GrpcServer,
         Handle::GrpcCall,
@@ -79,6 +85,8 @@ impl Handle {
             Handle::GrpcCall => 112,
             Handle::Walk => 113,
             Handle::Watch => 114,
+            Handle::Rows => 115,
+            Handle::Listening => 116,
         }
     }
 }
@@ -151,6 +159,12 @@ static POOLS: Numbers = Numbers::after(0);
 /// The numbers of transactions.
 static TRANSACTIONS: Numbers = Numbers::after(0);
 
+/// The numbers of rows that come in parts.
+static ROWS: Numbers = Numbers::after(0);
+
+/// The numbers of those that listen to a channel of a database.
+static LISTENING: Numbers = Numbers::after(0);
+
 /// The numbers of processes.
 static PROCESSES: Numbers = Numbers::after(0);
 
@@ -177,6 +191,8 @@ fn numbers(handle: Handle) -> &'static Numbers {
         Handle::Writer => &WRITERS,
         Handle::Pool => &POOLS,
         Handle::Transaction => &TRANSACTIONS,
+        Handle::Rows => &ROWS,
+        Handle::Listening => &LISTENING,
         Handle::Process => &PROCESSES,
         Handle::GrpcServer => &GRPC_SERVERS,
         Handle::GrpcCall => &GRPC_CALLS,

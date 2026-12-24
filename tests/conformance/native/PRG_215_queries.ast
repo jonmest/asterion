@@ -1,0 +1,124 @@
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, Query, SqlPart, ToRow, sql
+import std/database/driver
+import std/database/sqlite
+
+type Event = { id: i64, text: Option[String] } deriving (Eq, Debug, FromRow, ToRow)
+
+/// What a database says about a query that it does not get.
+fn refused(query: Query) -> String {
+  let asked: Result[Unit, DatabaseError] =
+    driver.answered(fn(_) driver.changed(0)) { Database.execute(query)? }
+  match asked {
+    Err(BadValue(problem)) => problem
+    other => other.debug()
+  }
+}
+
+test "a value in a query is a parameter whatever is in it" {
+  let name = "'; drop table orders; --"
+  let query = sql"select * from orders where name = ${name} and id = ${7}"
+  assert(query.text() == "select * from orders where name = $1 and id = $2")
+  assert(query.values() == [Text(name), Integer(7)])
+  assert(sql"select 1".text() == "select 1" && sql"".text() == "")
+}
+
+test "the text of a query in a log and in a failed test has no value" {
+  let secret = "hunter2"
+  assert(sql"select ${secret}".debug() == "Query(\"select $1\")")
+  assert(sql"select ${1}" == sql"select ${1}" && sql"select ${1}" != sql"select ${2}")
+  assert(sql"select ${sql"a"}" == Query.from_text("select a"))
+}
+
+test "pieces stand in pieces, and all values come in order" {
+  let conditions = [sql"a = ${1}", sql"b is null", sql"c in (${Query.list(["x", "y"])})"]
+  let query = sql"select ${Query.identifier("odd \"name\"")} from t where ${Query.join(conditions, sql" and ")} limit ${10}"
+  assert(
+    query.text()
+      == "select \"odd \"\"name\"\"\" from t where a = $1 and b is null and c in ($2, $3) limit $4",
+  )
+  assert(query.values() == [Integer(1), Text("x"), Text("y"), Integer(10)])
+  assert(Query.join([], sql" and ").text() == "" && Query.join([sql"a"], sql" and ").text() == "a")
+  assert(Query.identifier("shop.or\"ders").text() == "\"shop\".\"or\"\"ders\"")
+}
+
+test "a query of a hundred thousand pieces is put together in a moment" {
+  let conditions = (0..100000).map(fn(number) sql"id <> ${number}")
+  let query = Query.join(conditions, sql" and ")
+  assert(query.values().len() == 100000 && query.text().ends_with(" and id <> $100000"))
+
+  // One in the other, as a loop makes them.
+  let mut deep = sql"true"
+  for number in 0..20000 { deep = sql"${deep} and id <> ${number}" }
+  assert(deep.values().len() == 20000 && deep.text().ends_with(" and id <> $20000"))
+}
+
+test "a list without items finds nothing, and is not allowed after not in" {
+  let none: Array[i64] = []
+  assert(sql"id in (${Query.list(none)})".text() == "id in (null)")
+  let problem = refused(sql"select * from t where id not in (${Query.list(none)})")
+  assert(problem.contains("leave the condition out"))
+  assert(
+    refused(sql"select (id NOT\n in (${Query.list(none)}))").contains("leave the condition out"),
+  )
+}
+
+test "an array is one value, and holds no pieces" {
+  let ids = sql"id = any(${Query.array([1, 2])})"
+  assert(ids.text() == "id = any($1)" && ids.values() == [List([Integer(1), Integer(2)])])
+  let nothing: Array[Option[i32]] = [Some(1), None]
+  assert(sql"${Query.array(nothing)}".values() == [List([Integer(1), Null])])
+  assert(refused(sql"${Query.array([sql"now()"])}").contains("a piece of a query"))
+}
+
+test "rows bring their columns, and no rows add nothing" {
+  let events = [Event { id: 1, text: Some("a") }, Event { id: 2, text: None }]
+  let query = sql"insert into events ${Query.rows(events)} on conflict do nothing"
+
+  assert(
+    query.text()
+      == "insert into events (\"id\", \"text\") values ($1, $2), ($3, $4) on conflict do nothing",
+  )
+
+  assert(query.values() == [Integer(1), Text("a"), Integer(2), Null])
+
+  let counts = sqlite.in_memory {
+    Database.execute(sql"create table events (id integer primary key, text text)")?
+    let none: Array[Event] = []
+    (
+      Database.execute_count(sql"insert into events ${Query.rows(none)} on conflict do nothing")?,
+      Database.execute_count(query)?,
+      Database.execute_count(query)?,
+    )
+  }?
+
+  assert(counts == (0, 2, 0))
+}
+
+type Loose = { fields: Array[String] }
+
+impl ToRow for Loose {
+  fn to_row(self) -> Array[(String, SqlPart)] {
+    self.fields.map(fn(name) (name, 1.to_sql()))
+  }
+}
+
+test "rows have the same columns, and at least one" {
+  let mixed = Query.rows([Loose { fields: ["a", "b"] }, Loose { fields: ["a"] }])
+  assert(refused(sql"insert into t ${mixed}") == "the row 2 has other columns than the first one")
+  assert(
+    refused(sql"insert into t ${Query.rows([Loose { fields: [] }])}").contains("without columns"),
+  )
+}
+
+test "a stream and many rows say what is wrong with a query, too" {
+  let none: Array[i64] = []
+  let asked: Result[Array[i64], DatabaseError] = driver.answered(fn(_) driver.changed(0)) {
+    let rows: Stream[i64, (Database, Fail[DatabaseError])] =
+      Database.query_stream(sql"select id from t where id not in (${Query.list(none)})")
+    let mut all: Array[i64] = []
+    for row in rows? { all = all.push(row) }
+    all
+  }
+  assert(asked.is_err())
+}

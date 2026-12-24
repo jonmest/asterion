@@ -1,0 +1,104 @@
+import std/database with Database, DatabaseError, sql
+import std/database/sqlite
+
+fn table() -> Unit does Database, Fail[DatabaseError] {
+  Database.execute(sql"create table names (name text not null unique)")?
+}
+
+fn add(name: String) -> Unit does Database, Fail[DatabaseError] {
+  Database.execute(sql"insert into names values (${name})")?
+}
+
+fn names() -> Array[String] does Database, Fail[DatabaseError] {
+  Database.query(sql"select name from names order by name")?
+}
+
+test "a transaction keeps all or nothing, and an inner one is taken back alone" {
+  with sqlite.in_memory
+  table()?
+
+  let ended = database.transaction {
+    add("a")?
+    let inner: Result[Unit, DatabaseError] = database.transaction {
+      add("b")?
+      add("a")?
+    }
+    assert(inner.is_err())
+    add("c")?
+    "done"
+  }
+
+  assert(ended == Ok("done") && names()? == ["a", "c"])
+}
+
+test "after a statement failed, the transaction fails, whatever its body does" {
+  with sqlite.in_memory
+  table()?
+
+  let ended: Result[Unit, DatabaseError] = database.transaction {
+    add("a")?
+    let _ = add("a")
+    let after = add("b")
+    assert(after.is_err())
+  }
+
+  match ended {
+    Err(Rejected { code: "25P02", message }) =>
+      assert(message.contains("the changes were taken back"))
+    other => panic(other.debug())
+  }
+
+  assert(names()? == [])
+}
+
+test "a transaction that only reads changes nothing" {
+  with sqlite.in_memory
+  table()?
+  add("a")?
+  let read = database.transaction(read_only: true) { names()? }
+  assert(read == Ok(["a"]))
+  let changed: Result[Unit, DatabaseError] = database.transaction(read_only: true) { add("b")? }
+  assert(changed.is_err() && names()? == ["a"])
+  // The connection can write again.
+  add("c")?
+}
+
+test "only the outermost transaction says how it runs beside others" {
+  with sqlite.in_memory
+  table()?
+  let ended = database.transaction(isolation: Serializable) {
+    let inner: Result[Unit, DatabaseError] = database.transaction(isolation: Serializable) {}
+    inner
+  }
+  match ended {
+    Ok(Err(Rejected { message, .. })) => assert(message.contains("only the outermost"))
+    other => panic(other.debug())
+  }
+}
+
+test "migrations do not run inside of a transaction" {
+  with sqlite.in_memory
+  let ended: Result[Unit, DatabaseError] = database.transaction { Database.migrate([])? }
+  match ended {
+    Err(Rejected { message, .. }) => assert(message.contains("transactions of its own"))
+    other => panic(other.debug())
+  }
+}
+
+test "a statement cannot end the transaction around it" {
+  with sqlite.in_memory
+  Database.execute(sql"create table notes (text text not null)")?
+
+  for wrong in [sql"commit", sql"-- a comment\nEND", sql"rollback", sql"release s1"] {
+    let ended = database.transaction {
+      Database.execute(sql"insert into notes values ('a')")?
+      Database.execute(wrong)?
+    }
+    match ended {
+      Err(Rejected { message, .. }) => assert(message.contains("`database.transaction`"))
+      other => panic(other.debug())
+    }
+  }
+
+  assert(Database.query_one(sql"select count(*) from notes") == Ok(0))
+}

@@ -233,6 +233,8 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Writer
         | Handle::Pool
         | Handle::Transaction
+        | Handle::Rows
+        | Handle::Listening
         | Handle::Process => {}
     }
 }

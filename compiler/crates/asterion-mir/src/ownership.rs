@@ -161,6 +161,7 @@ pub fn calls_closure(value: &Value) -> bool {
                 | RuntimeFunction::AsyncCheck
                 | RuntimeFunction::AsyncTimeout
                 | RuntimeFunction::AsyncSimulate
+                | RuntimeFunction::WithSystem
                 | RuntimeFunction::AsyncLocked
                 | RuntimeFunction::AsyncLockedNow
         ),

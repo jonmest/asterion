@@ -141,6 +141,7 @@ impl Region<'_> {
                 | BuiltIn::Async(_)
                 | BuiltIn::CallHandler(_)
                 | BuiltIn::CatchPanic
+                | BuiltIn::WithSystem
         );
         match self.changers {
             Changers::Block => false,

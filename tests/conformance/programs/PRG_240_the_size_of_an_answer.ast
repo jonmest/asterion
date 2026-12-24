@@ -43,8 +43,7 @@ test "an answer without an end is given up" {
     text
   }
 
-  let Err(problem) = result else { panic("the answer was read") }
-  assert("${problem}".contains("the answer has more than 16777216 bytes"))
+  assert(result == Err(Unreadable("it has more than 16777216 bytes")))
   assert(is_closed)
   assert(read <= 16777216 + 65536)
 }

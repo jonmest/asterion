@@ -7,7 +7,7 @@ import std/http with Http, HttpError, Request, Response
 import std/http/events
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, Problem
-import std/net/remote/asking with opens_stream, read, request, rest
+import std/net/remote/asking with opens_stream, read, request, rest, too_long
 import std/net/remote/caller with Call, Sent
 import std/net/remote/feed as feeds with Feed
 
@@ -191,7 +191,8 @@ pub(pkg) fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit 
 
   if !opens_stream(status, headers) {
     match rest(body) {
-      Ok(bytes) => each(Answered(Response { status, headers, body: bytes }))
+      Ok(Some(bytes)) => each(Answered(Response { status, headers, body: bytes }))
+      Ok(None) => each(Garbled(too_long()))
       Err(error) => each(Broken(error))
     }
     return ()
