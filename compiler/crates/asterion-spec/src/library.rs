@@ -284,28 +284,21 @@ const fn between(module: &'static str, of: [&'static str; 2]) -> Between {
 
 /// All modules of this kind.
 pub const BETWEEN: &[Between] = &[
-    between("std/database/retry", paths::ASYNC, paths::DATABASE),
-    between("std/encoding/retry", paths::ASYNC, paths::ENCODING),
-    between("std/encoding/times", paths::ENCODING, paths::TIME),
-    between("std/system/args/secrets", paths::ARGS, paths::SECRET),
-    between("std/system/args/times", paths::ARGS, paths::TIME),
-    between("std/system/args/uuids", paths::ARGS, paths::UUID),
-    between("std/system/encoded", paths::ENCODING, paths::UUID),
-    between("std/system/files/retry", paths::ASYNC, paths::FILES),
-    between("std/system/processes/retry", paths::ASYNC, paths::PROCESSES),
-    between("std/system/retry_env", paths::ASYNC, paths::ENV),
-    between("std/system/retry_uuid", paths::ASYNC, paths::UUID),
-    between("std/system/settings/retry", paths::ASYNC, paths::SETTINGS),
-    between("std/system/tar/retry", paths::ASYNC, paths::TAR),
-    between("std/system/zip/retry", paths::ASYNC, paths::ZIP),
+    between("std/database/retry", [paths::ASYNC, paths::DATABASE]),
+    between("std/encoding/retry", [paths::ASYNC, paths::ENCODING]),
+    between("std/encoding/times", [paths::ENCODING, paths::TIME]),
+    between("std/system/args/secrets", [paths::ARGS, paths::SECRET]),
+    between("std/system/args/times", [paths::ARGS, paths::TIME]),
+    between("std/system/args/uuids", [paths::ARGS, paths::UUID]),
+    between("std/system/encoded", [paths::ENCODING, paths::UUID]),
+    between("std/system/files/retry", [paths::ASYNC, paths::FILES]),
+    between("std/system/processes/retry", [paths::ASYNC, paths::PROCESSES]),
+    between("std/system/retry_env", [paths::ASYNC, paths::ENV]),
+    between("std/system/retry_uuid", [paths::ASYNC, paths::UUID]),
+    between("std/system/settings/retry", [paths::ASYNC, paths::SETTINGS]),
+    between("std/system/tar/retry", [paths::ASYNC, paths::TAR]),
+    between("std/system/zip/retry", [paths::ASYNC, paths::ZIP]),
 ];
-
-const fn between(module: &'static str, one: &'static str, other: &'static str) -> Between {
-    Between {
-        module,
-        of: [one, other],
-    }
-}
 
 /// What a name after `deriving` needs from the library, also without an import.
 pub const DERIVED: &[Known] = &[
