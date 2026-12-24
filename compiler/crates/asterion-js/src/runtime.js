@@ -4243,7 +4243,9 @@ const $ = (() => {
     for (const dialog of container().querySelectorAll("dialog:not([open])")) dialog.showModal();
     isDrawing = false;
     isFirst = false;
-    document.title = title.tag === "Some" ? title._0 : ownTitle;
+    const wantedTitle = title.tag === "Some" ? title._0 : ownTitle;
+    // The same title written again is another one for programs that read the page aloud.
+    if (document.title !== wantedTitle) document.title = wantedTitle;
     for (const order of orders) {
       try {
         obey[order.tag](order);

@@ -22,13 +22,17 @@ test "the answer 503 has the text of the problem, the version, and the request-i
 }
 
 test "a refusal without a reason says its status once" {
-  let refused = CallProblem.Refused { status: 502, message: "The service failed with status 502." }
+  let refused = CallProblem.Refused { status: 502, message: "the service answered 502" }
   assert(refused.display() == "The service failed with status 502.")
+
   let with_reason =
     CallProblem.Refused { status: 503, message: "The service failed with status 502." }
-  assert(with_reason.display() == "the service answered 503: the service answered 502")
+  let both = "The service failed with status 503: The service failed with status 502."
+  assert(with_reason.display() == both)
+
   let unavailable = remote.unavailable(api(), incoming(), refused)
   let message = "The service failed with status 502."
+
   assert(
     remote.read(api(), Ok(unavailable)).err() == Some(CallProblem.Refused { status: 503, message }),
   )

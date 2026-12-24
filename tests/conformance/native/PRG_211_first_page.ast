@@ -1,6 +1,6 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
-import std/encoding with Value
+import std/encoding/json
 import std/files
 import std/http with Request, Response
 import std/http/route

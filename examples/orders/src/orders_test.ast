@@ -76,7 +76,7 @@ test "when the stock service fails, the caller of the order gets 503 and what we
     http.answered(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
   }
   // The text of the problem of the order service, whose own call got 502 without a text.
-  let message = "the service answered 502"
+  let message = "The service failed with status 502."
   let expected = CallProblem.Refused { status: 503, message }
   assert((remote.read(orders_api.api(), Ok(response))).err() == Some(expected))
 }
@@ -98,7 +98,7 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
     _ => ""
   }
 
-  assert(message.ends_with("the time to wait for an answer ran out (no answer within 30s)"))
+  assert(message.ends_with("the time to wait for an answer ran out (no answer within 30s)."))
 }
 
 test "the 503 keeps the request-id of the order, and the stock service does not get it" {
@@ -127,5 +127,5 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
     _ => ""
   }
 
-  assert(stock_said == "the service answered 502: none")
+  assert(stock_said == "The service failed with status 502: none.")
 }

@@ -8,7 +8,7 @@ import std/encoding/json
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/remote with Answer, CallProblem, Versioned
-import std/time with Clock, Duration, Time
+import std/time with Clock, Duration, Time, Zone
 import std/web/page/visit
 
 import forms
@@ -30,7 +30,8 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
       now_ms += 10
       resume(now)
     }
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 }
 

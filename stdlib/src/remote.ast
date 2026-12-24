@@ -113,17 +113,31 @@ pub type CallProblem =
 impl Display for CallProblem {
   fn display(self) -> String {
     match self {
-      Unreachable(reason) => "The service cannot be reached: ${reason}."
+      Unreachable(reason) => sentence("The service cannot be reached: ${reason}")
       OtherVersion { .. } => "The service was updated. Load the page again."
       Denied(reason) => reason
-      Invalid { at, reason } if at.is_empty() => "The service refused a value: ${reason}."
-      Invalid { at, reason } => "The service refused `${".".join(at)}`: ${reason}."
+      Invalid { at, reason } if at.is_empty() => sentence("The service refused a value: ${reason}")
+      Invalid { at, reason } => sentence("The service refused `${".".join(at)}`: ${reason}")
+
       Refused { status, message } if message == answered(status) => {
         "The service failed with status ${status}."
       }
-      Refused { message, .. } => "The service failed: ${message}."
-      Unreadable(reason) => "The answer of the service cannot be read: ${reason}."
+
+      Refused { status, message } => {
+        sentence("The service failed with status ${status}: ${message}")
+      }
+
+      Unreadable(reason) => sentence("The answer of the service cannot be read: ${reason}")
     }
+  }
+}
+
+/// `text` with one point at its end. A reason can be a whole sentence of another service.
+fn sentence(text: String) -> String {
+  if text.ends_with(".") || text.ends_with("!") || text.ends_with("?") {
+    text
+  } else {
+    "${text}."
   }
 }
 

@@ -22,5 +22,5 @@ A counter imported five modules, and 23 modules had 255 public names. There were
 
 ## Not done
 - No handlers for the parts of a page that throw: a panic ends the page (`[PRG-94]`).
-- No list that draws only the rows that can be seen. A page can draw a part of a list; 10,000 rows work, but are slow.
+- No list that draws only the rows that can be seen. A page can draw a part of a list. With 1,000 rows, a click takes about 40 milliseconds until it is seen (0.5 seconds before), and with 10,000 about 300 (10 seconds before). That is three to five times as long as with Preact, which does not make the rows again whose data is the same.
 - No styles in the code of a page, and no router for parts of a page.
