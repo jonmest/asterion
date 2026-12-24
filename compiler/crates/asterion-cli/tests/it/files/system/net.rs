@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -163,6 +163,52 @@ fn echo_server_serves_three_clients_with_one_slow() {
     let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
     command.args(["run", place.to_str().unwrap()]);
     check_echo_server(&mut command);
+}
+
+// [PRG-17]
+#[test]
+fn a_client_that_ended_its_sending_still_gets_the_answer() {
+    let place = write_program(
+        "system_net_half",
+        r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+import std/net/tcp
+
+fn main() {
+  with address = tcp.served(fn(connection) {
+    let mut size: usize = 0
+    let mut part = connection.read()?
+    while !part.is_empty() {
+      size += part.len()
+      part = connection.read()?
+    }
+    connection.write_text("${size}\n")?
+  })?
+  Console.print_line(address)
+  Async.sleep(Duration.days(9))
+}
+"#,
+    );
+    let mut server = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", place.to_str().unwrap()])
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut address = String::new();
+    let mut output = BufReader::new(server.stdout.take().unwrap());
+    output.read_line(&mut address).unwrap();
+    let mut client = connect_stream(address.trim().parse().unwrap());
+    client.write_all(b"half").unwrap();
+    client.shutdown(Shutdown::Write).unwrap();
+    let mut answer = String::new();
+    let read = client.read_to_string(&mut answer);
+    let group = format!("-{}", server.id());
+    drop(Command::new("kill").args(["-KILL", "--", &group]).status());
+    drop(server.wait());
+    read.unwrap();
+    assert_eq!(answer, "4\n");
 }
 
 // [PRG-17]

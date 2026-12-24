@@ -19,7 +19,7 @@ fn main() {
 }
 
 /// A server that answers each request with the number of its connection. `most` is how many it answers on each.
-fn numbered(numbers: Channel[Unit], most: usize, connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+fn numbered(numbers: Channel[Unit], most: usize, connection: Connection) -> Unit does Tcp, Async, Fail[TcpError] {
   let mine = connection.peer().split(":").last().unwrap_or("")
   for _ in 0..most {
     while let Some(line) = connection.read_line()? { if line.is_empty() { break } }
@@ -44,7 +44,7 @@ fn many_at_once_take_as_many_connections_as_they_need()
   with address = tcp.served(fn(connection) numbered(asked, 1000, connection)?)?
   let ask = fn(_: i32) Http.get("http://${address}/")?.read_text()?
   let answers = async.map((0..100).to_array(), at_once: 10, change: ask)?
-  let used = answers.sort().dedup().len()
+  let used = answers.distinct().len()
   assert(used <= 10)
 }
 
@@ -71,7 +71,7 @@ fn answer_is_asked_for_again_when_it_helps()
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
   let count = fn(path: String) {
     asked = 0
-    let answer = async.retry(times: 3, first: Duration.millis(1)) {
+    let answer = async.retry(tries: 3, first: Duration.millis(1)) {
       asked += 1
       Http.get("${url}${path}")?
     }

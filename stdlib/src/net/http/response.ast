@@ -143,8 +143,8 @@ pub(pkg) fn is_of_page(url: String) -> Bool {
 
 /// Whether another try helps. A request that never reached the server can always be sent again. Without an
 /// answer, nobody knows whether the server did what was asked, so only one that is `repeatable` can. So
-/// it is after a 503 too, which proxies also give when they lose a server that works on a request, unless
-/// the answer says with `retry-after` that it wants another try.
+/// it is after a 503 too, also with a `retry-after`: Varnish gives both when it loses a server that works on
+/// the request.
 impl CanRetry for HttpError {
   fn can_retry(self) -> Bool {
     match self.problem {
@@ -152,8 +152,7 @@ impl CanRetry for HttpError {
       TimedOut | ConnectionLost(_) | Other(_) => self.repeatable
       Status(response) => match response.status {
         408 | 425 | 429 => true
-        503 => self.repeatable || response.header("retry-after") != None
-        502 | 504 => self.repeatable
+        502 | 503 | 504 => self.repeatable
         _ => false
       }
       _ => false

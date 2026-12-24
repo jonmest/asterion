@@ -177,4 +177,6 @@ fn connection_that_is_closed_cannot_be_used() -> Unit does Tcp, Async, Clock, Fa
   connection.close()
   assert(connection.write_text("x").map_err(fn(error) error.problem) == Err(Closed))
   assert(connection.read().map_err(fn(error) error.problem) == Err(Closed))
+  // Another task may have closed it before.
+  connection.close()
 }

@@ -4,7 +4,7 @@ import std/async with Async, Channel
 import std/clock with Duration
 import std/duration as lengths with duration
 import std/net/http/arrival with Arrival, from_address, with_most_bytes
-import std/net/http/headers with Header, is_name, is_value
+import std/net/http/headers with Header, is_name, is_value, length_of
 import std/net/http/inner/forwarded with Proxies, person_at, proxies_of
 import std/net/http/open with HttpOpen
 import std/net/http/refusals with answer_of, refusal
@@ -203,7 +203,7 @@ fn served_by[E](
   let arrival = arrival.from_address(address)
   let most = limit(route)
 
-  if most.map(fn(most) length_of(request) > most).unwrap_or(false) {
+  if most.map(fn(most) told_length(request) > most).unwrap_or(false) {
     return refused(arrival, request, too_large(most.unwrap_or(0)))
   }
 
@@ -265,7 +265,7 @@ let most_left_out: usize = 16777216
 fn refused(arrival: Arrival, request: Request, response: Response) -> Response does HttpServer {
   let is_ready = response.status < 400
     || !has_body(request)
-    || length_of(request) > most_left_out
+    || told_length(request) > most_left_out
     // This client sends its body only if it is told to.
     || request.header("expect").is_some()
 
@@ -288,12 +288,7 @@ fn has_body(request: Request) -> Bool {
 }
 
 /// How many bytes a request says that its body has, or 0.
-fn length_of(request: Request) -> usize {
-  match request.header("content-length").map(fn(text) usize.parse(text)) {
-    Some(Ok(length)) => length
-    _ => 0
-  }
-}
+fn told_length(request: Request) -> usize { length_of(request.headers).unwrap_or(0) }
 
 /// The body of a request, or `None` if it has more than `most` bytes.
 fn whole_body(

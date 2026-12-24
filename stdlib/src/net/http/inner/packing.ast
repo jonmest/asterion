@@ -2,7 +2,7 @@
 
 import std/compress with Format
 import std/net/http/arrival with Arrival, HttpStream
-import std/net/http/headers with Header, kind_of
+import std/net/http/headers with Header, kind_of, length_of
 import std/net/http/open with made
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
@@ -29,10 +29,7 @@ pub(pkg) fn packed[E](
   let response = handle adding_headers([vary], body) {
     HttpStream.begin(arrival, status, headers) => {
       let answer = Response { status, headers, body: [], url: "" }
-      let size = match answer.header("content-length").map(fn(text) usize.parse(text)) {
-        Some(Ok(size)) => size
-        _ => 0
-      }
+      let size = length_of(answer.headers).unwrap_or(0)
       if waiting.is_none() && can_shrink(answer) && fits(size) {
         waiting = Some(Waiting { arrival, answer })
         resume(Ok(made(0, 0, [])))

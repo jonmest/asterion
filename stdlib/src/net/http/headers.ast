@@ -129,6 +129,11 @@ pub(pkg) fn kind_of(headers: Array[Header]) -> String {
   value.split(";").first().unwrap_or("").trim().to_lower()
 }
 
+/// How many bytes the body has, if a header says so.
+pub(pkg) fn length_of(headers: Array[Header]) -> Option[usize] {
+  found(headers, "content-length").and_then(fn(text) usize.parse(text).ok())
+}
+
 /// `headers` with each of `more` that is not there, and with every `vary` and `set-cookie`.
 pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[Header] {
   if more.is_empty() { return headers }
