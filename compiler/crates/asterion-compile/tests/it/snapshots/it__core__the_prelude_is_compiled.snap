@@ -11553,73 +11553,120 @@ fn held(#0 stream: Array[u8], #1 name: Array[u8], #2 member: Array[u8], #3 silen
   Reply.Several { _0: impl Iter for Array[T].map[Id, Reply, ()](impl Iter for Array[T].filter[Id, ()](#8, fn(#15 id: Id) not(contains[Id] by {impl Eq for Id}(#12, #15))), fn(#16 id: Id) shown(text_of(#16))) }
 }
 fn within() duration(Array[String].of("5s"), Array[Never].of())
-fn in_memory[T, E](#0 body: fn() -> T does (E, Redis)) does (E, Clock, Async) {
+fn in_memory[T, E](#0 body: fn() -> T does (E, Redis)) does (Async, E, Clock) {
   let mut #1 table: Map[Array[u8], Kept] = new[Array[u8], Kept]()
   let mut #2 ears: Array[Ear] = Array[Ear].of()
   let mut #3 last: usize = 0usize
-  handle #0() with #15 {
-    #15 handler: Redis
-      send_commands(#4 commands: Array[RedisCommand], #5 wait: Duration) => {
-        let #6 asked: Duration = asked_time(#4)
-        let mut #7 left: Duration = impl Ord for Duration.min(#6, impl Add for Duration.add(#5, within))
-        let mut #8 replies: Array[Reply] = Array[Reply].of(Reply.Nothing { })
-        let mut #9 is_done: Bool = false
-        loop0 match not(#9) {
+  let mut #4 bells: Array[Channel[Unit]] = Array[Channel[Unit]].of()
+  let #10 ring: fn() -> Unit does Async = fn() does Async {
+    let #5 rung: Array[Channel[Unit]] = array_share(#4)
+    #4 = Array[Channel[Unit]].of()
+    {
+      let #6 items: Array[Channel[Unit]] = #5
+      let mut #7 state: usize = impl Iter for Array[T].start[Channel[Unit]](#6)
+      loop0 match impl Iter for Array[T].next[Channel[Unit]](#6, #7) {
+        Some{_0: (#9 bell: Channel[Unit], #8 next: usize)} => {
+          #7 = #8
+          {
+            send_now[Unit](#9, ())
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+  }
+  handle #0() with #26 {
+    #26 handler: Redis
+      send_commands(#11 commands: Array[RedisCommand], #12 wait: Duration) => {
+        let #13 asked: Duration = asked_time(#11)
+        let mut #14 left: Duration = impl Ord for Duration.min(#13, impl Add for Duration.add(#12, within))
+        let mut #15 replies: Array[Reply] = Array[Reply].of(Reply.Nothing { })
+        let mut #16 is_done: Bool = false
+        loop1 match not(#16) {
           true => {
-            let (#10 new_table: Map[Array[u8], Kept], #11 new_ears: Array[Ear], #12 answers: Array[Reply]) = run(#1, array_share(#2), perform Clock.now(), #4)
-            #1 = #10
-            #2 = #11
-            #8 = #12
-            #9 = match i64.equal(#7, duration(Array[String].of("0s"), Array[Never].of())) {
+            let (#17 new_table: Map[Array[u8], Kept], #18 new_ears: Array[Ear], #19 answers: Array[Reply]) = run(#1, array_share(#2), perform Clock.now(), #11)
+            #1 = #17
+            #2 = #18
+            #15 = #19
+            #16 = match i64.equal(#14, duration(Array[String].of("0s"), Array[Never].of())) {
               true => true
-              false => not(impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#8, Array[Reply].of(Reply.Nothing { })))
+              false => not(impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#15, Array[Reply].of(Reply.Nothing { })))
             }
-            match not(#9) {
+            match not(#16) {
               true => {
-                let #13 pause: Duration = impl Ord for Duration.min(#7, duration(Array[String].of("10ms"), Array[Never].of()))
-                #7 = impl Sub for Duration.sub(#7, #13)
-                perform Async.sleep(#13)
+                let #20 began: Duration = perform Clock.elapsed()
+                let #23 is_rung: Bool = is_some[Option[Unit]](scope[Option[Option[Unit]], ()](fn(#21 scope: Scope[()]) does Async {
+                  let #22 bell: Channel[Unit] = channel[Unit, ()](#21, 1usize)
+                  let #40 item: Channel[Unit] = #22
+                  #4 = array_push_owned(#4, #40)
+                  timeout[Option[Unit], ()](#14, fn() does Async receive[Unit](#22))
+                }))
+                #14 = match #23 {
+                  true => impl Sub for Duration.sub(#14, impl Ord for Duration.min(impl Sub for Duration.sub(perform Clock.elapsed(), #20), #14))
+                  false => duration(Array[String].of("0s"), Array[Never].of())
+                }
+                ()
               }
               false => ()
             }
           }
-          false => break loop0
-        }
-        let #14 is_cut: Bool = match i64.greater(#6, impl Add for Duration.add(#5, within)) {
-          true => impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#8, Array[Reply].of(Reply.Nothing { }))
-          false => false
-        }
-        resume(match #14 {
-          true => Result[Answers, RedisError].Err { _0: cut_off(#4, impl Add for Duration.add(#5, within)) }
-          false => Result[Answers, RedisError].Ok { _0: Answers { replies: #8, waited: duration(Array[String].of("0s"), Array[Never].of()) } }
-        })
-      }
-      subscribe(#16 topics: Array[Topic]) => {
-        #3 = usize.add(#3, 1usize)
-        let #19 topics: Array[Topic] = impl Iter for Array[T].fold[Topic, Array[Topic], ()](#16, Array[Topic].of(), fn(#17 all: Array[Topic], #18 topic: Topic) match contains[Topic] by {impl Eq for Topic}(#17, #18) {
-          true => #17
-          false => push[Topic](#17, #18)
-        })
-        let #27 item: Ear = Ear { number: #3, topics: #19, waiting: Array[TopicEvent].of() }
-        #2 = array_push_owned(#2, #27)
-        resume(Result[Subscription, RedisError].Ok { _0: subscription(Source.InMemory { _0: #3 }) })
-      }
-      next_messages(#20 subscription: Subscription) => {
-        let #21 mine: usize = number(source(#20))
-        loop1 match is_empty[TopicEvent](waiting_for(#2, #21)) {
-          true => perform Async.sleep(duration(Array[String].of("10ms"), Array[Never].of()))
           false => break loop1
         }
-        let #22 heard: Array[TopicEvent] = waiting_for(#2, #21)
-        #2 = impl Iter for Array[T].map[Ear, Ear, ()](#2, fn(#23 ear: Ear) match usize.equal(#23.number, #21) {
-          true => Ear { waiting: Array[TopicEvent].of(), number: #23.number, topics: #23.topics }
-          false => #23
+        match match match i64.equal(#13, duration(Array[String].of("0s"), Array[Never].of())) {
+          true => true
+          false => not(impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#15, Array[Reply].of(Reply.Nothing { })))
+        } {
+          true => not(impl Iter for Array[T].all[RedisCommand, ()](#11, fn(#24 one: RedisCommand) only_reads(#24)))
+          false => false
+        } {
+          true => #10()
+          false => ()
+        }
+        let #25 is_cut: Bool = match i64.greater(#13, impl Add for Duration.add(#12, within)) {
+          true => impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#15, Array[Reply].of(Reply.Nothing { }))
+          false => false
+        }
+        resume(match #25 {
+          true => Result[Answers, RedisError].Err { _0: cut_off(#11, impl Add for Duration.add(#12, within)) }
+          false => Result[Answers, RedisError].Ok { _0: Answers { replies: #15, waited: duration(Array[String].of("0s"), Array[Never].of()) } }
         })
-        resume(Result[Array[TopicEvent], RedisError].Ok { _0: #22 })
       }
-      unsubscribe(#24 subscription: Subscription) => {
-        let #25 mine: usize = number(source(#24))
-        #2 = impl Iter for Array[T].filter[Ear, ()](#2, fn(#26 ear: Ear) usize.not_equal(#26.number, #25))
+      subscribe(#27 topics: Array[Topic]) => {
+        #3 = usize.add(#3, 1usize)
+        let #30 topics: Array[Topic] = impl Iter for Array[T].fold[Topic, Array[Topic], ()](#27, Array[Topic].of(), fn(#28 all: Array[Topic], #29 topic: Topic) match contains[Topic] by {impl Eq for Topic}(#28, #29) {
+          true => #28
+          false => push[Topic](#28, #29)
+        })
+        let #41 item: Ear = Ear { number: #3, topics: #30, waiting: Array[TopicEvent].of() }
+        #2 = array_push_owned(#2, #41)
+        resume(Result[Subscription, RedisError].Ok { _0: subscription(Source.InMemory { _0: #3 }) })
+      }
+      next_messages(#31 subscription: Subscription) => {
+        let #32 mine: usize = number(source(#31))
+        loop2 match is_empty[TopicEvent](waiting_for(#2, #32)) {
+          true => {
+            scope[Option[Unit], ()](fn(#33 scope: Scope[()]) does Async {
+              let #34 bell: Channel[Unit] = channel[Unit, ()](#33, 1usize)
+              let #42 item: Channel[Unit] = #34
+              #4 = array_push_owned(#4, #42)
+              receive[Unit](#34)
+            })
+            ()
+          }
+          false => break loop2
+        }
+        let #35 heard: Array[TopicEvent] = waiting_for(#2, #32)
+        #2 = impl Iter for Array[T].map[Ear, Ear, ()](#2, fn(#36 ear: Ear) match usize.equal(#36.number, #32) {
+          true => Ear { waiting: Array[TopicEvent].of(), number: #36.number, topics: #36.topics }
+          false => #36
+        })
+        resume(Result[Array[TopicEvent], RedisError].Ok { _0: #35 })
+      }
+      unsubscribe(#37 subscription: Subscription) => {
+        let #38 mine: usize = number(source(#37))
+        #2 = impl Iter for Array[T].filter[Ear, ()](#2, fn(#39 ear: Ear) usize.not_equal(#39.number, #38))
+        #10()
         resume(())
       }
   }

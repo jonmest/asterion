@@ -1,5 +1,6 @@
 import std/async with Async
 import std/database/redis with Redis, RedisCommand, RedisError, cmd
+import std/database/redis/lists
 import std/time with Clock, Duration, Time
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
@@ -23,6 +24,35 @@ test "a value in memory ends with the time of the simulation" {
     (before, left, after)
   }
   assert(seen == (Some("Ada"), Some(Duration.seconds(1)), None))
+}
+
+test "those who wait in memory sleep until something comes, and get it in their order" {
+  let (taken, waited) = in_memory {
+    let start = Clock.elapsed()
+    let taken = async.scope(fn(scope) {
+      let waiting = ["a", "b"].map(fn(name) {
+        scope.spawn {
+          let found: Option[i32] = lists.wait_for_first("jobs", Duration.days(300))?
+          (name, found)
+        }
+      })
+
+      // Changes of something else wake them for nothing.
+      for _ in 1..=200 {
+        Async.sleep(Duration.days(1))
+        let _ = Redis.increment("days")?
+      }
+
+      let _ = lists.push("jobs", 1)?
+      let _ = lists.push("jobs", 2)?
+      waiting.map(fn(task) task.wait())
+    })
+
+    (taken, Clock.elapsed() - start)
+  }
+
+  assert(taken == Ok([("a", Some(1)), ("b", Some(2))]))
+  assert(waited == Duration.days(200))
 }
 
 test "a server in memory says which command it does not know" {
