@@ -130,7 +130,7 @@ fn executable(app: &App, library: &Session, err: &mut impl Write) -> io::Result<
 impl Builds {
     /// Builds the package in `path`, or the page and the service of `app`, and starts the service.
     pub(crate) fn new(path: &Path, app: Option<App>, err: &mut impl Write) -> io::Result<Self> {
-        let library = Session::new();
+        let library = Session::at(path);
         let folder = app.as_ref().map_or(path, |app| &app.page);
         let mut page = Part::new(folder, Directly::Watched);
         page.outcome = built(folder, &library, err)?;
