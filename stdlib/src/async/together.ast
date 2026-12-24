@@ -1,7 +1,8 @@
 /// Doing several things at the same time and waiting for all of them, or for the first one.
 
 import std/async/channel with Channel
-import std/async/scope with Async
+import std/async/scope
+import std/async/waiting with Async
 
 /// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
 /// the same time. If one fails, the others are cancelled and the failure goes on. Panics if

@@ -1,0 +1,81 @@
+/// A page whose elements depend on one number, `?seed=3`, and look like chance. `drawn.mjs` goes from
+/// one to the next, and compares each page with one that begins with its number.
+
+import std/web/page with
+  State, View, attribute, div, each, element, keyed, li, on_input, p, query, route, span, text, ul
+import std/web/page/browser
+
+/// A number below `many` that looks like chance and is the same for the same `seed` and `place`.
+fn chance(seed: u32, place: u32, many: u32) -> u32 {
+  let start = seed.to_u64() * 7919u64 + place.to_u64() * 104729u64
+  let mixed = (0..3).fold(start, fn(now, _) (now * 1103515245u64 + 12345u64) % 2147483648u64)
+  ((mixed / 65536u64) % many.to_u64()).to_u32()
+}
+
+/// Up to five elements of any kind. `depth` is how many of them can still be inside of each other.
+fn tree(seed: u32, place: u32, depth: i32) -> Unit does View {
+  for at in 0u32..chance(seed, place, 6) {
+    let here = place * 7u32 + at + 1u32
+    match chance(seed, here, 9) {
+      0 => text("text ${chance(seed, here + 500u32, 4)} ")
+      1 => span(class: "kind ${chance(seed, here, 3)}") { text("span ${here}") }
+      2 => if depth > 0 { div { tree(seed, here, depth - 1) } }
+      3 => rows(seed, here)
+
+      4 => p {
+        if chance(seed, here, 2) == 0 { attribute("title", "of ${here}") }
+        text("paragraph")
+      }
+
+      5 => keyed("part ${chance(seed, here, 3)}") {
+        p { text("part") }
+        if depth > 0 { tree(seed, here, depth - 1) }
+      }
+
+      6 => element("svg") {
+        element("circle") { attribute("r", "${chance(seed, here, 9)}") }
+      }
+
+      7 => element("input") { attribute("value", "value ${chance(seed, here, 9)}") }
+
+      _ => element("select") {
+        attribute("value", "${chance(seed, here, 2)}")
+        for option in 0..2 {
+          element("option") {
+            attribute("value", "${option}")
+            text("option ${option}")
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Some of eight items in any order. Every third one has two elements.
+fn rows(seed: u32, place: u32) -> Unit does View {
+  let keys = (0u32..8u32)
+    .to_array()
+    .filter(fn(key) chance(seed, place + key * 31u32, 2) == 0)
+    .sort_by(fn(key) chance(seed, place + key * 57u32, 100))
+
+  ul {
+    each(keys, fn(key) key, fn(key) {
+      li {
+        text("row ${key}")
+        if chance(seed, place + key, 3) == 0 { span { text("more") } }
+      }
+      if key % 3 == 0 { li(class: "second") { text("also ${key}") } }
+    })
+  }
+}
+
+fn drawn() -> Unit does View {
+  let seed: State[u32] = query("seed", 0)
+  p { text("ready") }
+  div(id: "tree") { tree(seed.get(), 1, 3) }
+  element("input", id: "seed") {
+    on_input(fn(text) seed.set(u32.parse(text).unwrap_or(0)))
+  }
+}
+
+fn main() { browser.run([route("/", drawn)]) }

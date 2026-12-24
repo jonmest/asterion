@@ -48,6 +48,11 @@ test "header and header_values read a request and a response without regard to c
   assert(response.header_values("Vary") == ["a", "b"])
 }
 
+test "the name of a header can have each sign that HTTP allows" {
+  let name = "!#$%&'*+-.^_`|~azAZ09"
+  assert(Request.new(Get, "/").with_header(name, "x").header(name.to_upper()) == Some("x"))
+}
+
 test "encode_query writes pairs with % codes in UTF-8" {
   assert(urls.encode_query([("q", "tea & cake")]) == "q=tea%20%26%20cake")
   assert(urls.encode_query([("a", "1"), ("b", "x=y+z")]) == "a=1&b=x%3Dy%2Bz")

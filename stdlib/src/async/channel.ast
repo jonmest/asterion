@@ -1,6 +1,7 @@
 /// Values that tasks send each other.
 
-import std/async/scope with Async, Scope
+import std/async/scope with Scope
+import std/async/waiting with Async
 import std/core/stream as streams with Stream
 
 /// A line of values of type `T` that tasks send each other, made for a scope.

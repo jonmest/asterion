@@ -169,3 +169,11 @@ fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
 => main:3 error[MOD-24] `map`: `list` does not declare `map` (`map` is a function of the trait `Iter`: write `value.map(...)`)
 => main:4 error[MOD-24] `map`: there is no function called `map` here (`map` is called on a value of `Option` or `Result`, or of a type with `Iter`: write `value.map(...)`)
+
+fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("no") }
+fn a() -> i32 { if risky(1) { 1 } else { 2 } }
+fn b(x: Option[i32]) -> i32 { let mut n = 0; while x { n += 1 }; n }
+fn c(x: Option[i32]) -> Bool { x && true }
+=> main:2 error[EXP-17] `risky(1)`: the condition should be `Bool`, but is `Result[i32, String]` (`value.is_ok()` says whether it went well, and `if let Ok(value) = ...` also takes the value out)
+=> main:3 error[EXP-17] `x`: the condition should be `Bool`, but is `Option[i32]` (`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it out, and `value.unwrap_or(other)` gives another one if there is none)
+=> main:4 error[TYP-23] `x`: this should be `Bool`, but is `Option[i32]` (`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it out, and `value.unwrap_or(other)` gives another one if there is none)
