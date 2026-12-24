@@ -1,0 +1,449 @@
+/// Everything that a page remembers, as one value, and the functions that give the next one.
+///
+/// A draw reads the session and gives a new one that knows what was drawn. Everything else that
+/// happens is a function from one session to the next, so whoever runs a page has nothing to keep
+/// but this value: the browser in `loop`, and a test in `std/web/page/visit`.
+
+import std/encoding with Value
+import std/remote with CallProblem, Heard, Versioned
+import std/text/html as safe
+import std/web/page/inner/cell with Cell
+import std/web/page/inner/draw with Around, Drawn
+import std/web/page/inner/effects with
+  Got, LinkTarget, Listened, LoadState, Question, Reading, Remembered, Updates, key_of, slot
+import std/web/page/inner/loading
+import std/web/page/inner/paths
+import std/web/page/routes with PageRoute
+import std/web/page/state as states
+
+pub(pkg) type Session = {
+  app: Array[PageRoute],
+
+  /// The path and the query of the address, such as `/notes/3?show=text`.
+  address: String,
+
+  /// The texts that the browser keeps, by name.
+  stored: Map[String, String],
+
+  /// The states that were changed, by place. A state that is not here has its first value.
+  cells: Map[String, Remembered],
+
+  /// The stamp of the value that was put into a state last. All sessions that came of one another
+  /// have the same cell, so that also in a test, which goes on from one page in two ways, no two values
+  /// have the same stamp.
+  stamps: Cell[Stamp],
+
+  /// What was loaded, by place.
+  loads: Map[String, LoadState],
+
+  /// The streams that are not heard as usual, by key.
+  streams: Map[String, Updates],
+
+  /// The keys of the events whose code runs.
+  running: Array[String],
+
+  /// Why the code with a key failed when it ran last.
+  failures: Map[String, String],
+
+  /// What the last draw gave.
+  drawn: Drawn,
+
+  /// What the pages that were left had, by the entry of the history that they belong to.
+  left: Map[String, Left],
+  entry: String,
+
+  /// What the browser is to do after the next draw.
+  orders: Array[Order],
+
+  /// Whether something changed since the last draw, and whether the browser is about to draw it.
+  is_changed: Bool,
+  is_draw_due: Bool,
+}
+
+pub(pkg) type Stamp = { number: u64 }
+
+/// What a page had when people left it, so that it is the same when they come back.
+pub(pkg) type Left = { cells: Map[String, Remembered], loads: Map[String, LoadState] }
+
+/// Something that the browser does besides showing elements.
+pub(pkg) type Order =
+  /// The address of the entry of the history that is shown is another one.
+  | Rename(String)
+
+  /// The page goes to a new entry of the history.
+  | Arrive { address: String, entry: String }
+
+  /// The page is one that people come back to.
+  | Return { entry: String }
+
+  /// The browser leaves the app.
+  | Leave(String)
+
+  /// The browser keeps this text, or none.
+  | Store { name: String, content: Option[String] }
+
+  /// The focus goes to the field or the button with this label.
+  | Focus(String)
+
+  /// The focus goes to the field of the state at this place.
+  | FocusField(String)
+  | Copy(String)
+  | Download { name: String, bytes: Array[u8] }
+  deriving (Eq, Debug)
+
+/// How many pages of the history keep what they had.
+fn most_left() -> usize { 30 }
+
+/// The session of the app at an address, before its first draw.
+pub(pkg) fn start(app: Array[PageRoute], address: String, entry: String) -> Session {
+  Session {
+    app,
+    address: paths.without_place(address),
+    stored: Map.new(),
+    cells: Map.new(),
+    stamps: cell.new(Stamp { number: 0 }),
+    loads: Map.new(),
+    streams: Map.new(),
+    running: [],
+    failures: Map.new(),
+    drawn: Drawn {
+      nodes: [],
+      title: None,
+      is_missing: false,
+      loads: [],
+      appears: [],
+      places: Set.new(),
+      named: Map.new(),
+      failed: [],
+    },
+    left: Map.new(),
+    entry,
+    orders: [],
+    is_changed: true,
+    is_draw_due: false,
+  }
+}
+
+/// Draws the page. A state or a load that the draw does not make is forgotten.
+pub(pkg) fn drawn(session: Session) -> Session {
+  let path = paths.path_of(session.address)
+  let around = fn(parts: Array[(String, String)]) Around {
+    path,
+    parts,
+    target: fn(address) target(session, address),
+    running: session.running,
+    failures: session.failures,
+  }
+
+  let found = match routes.found(session.app, path) {
+    Some((view, parts)) => with_session(session, fn() draw.drawn(around(parts), view))
+    None => session.drawn
+  }
+
+  let is_there = !found.is_missing && routes.found(session.app, path).is_some()
+  let now = if is_there {
+    found
+  } else {
+    let missing = with_session(session, fn() {
+      draw.drawn(around([]), routes.missing(session.app, path))
+    })
+    { missing with is_missing: true }
+  }
+
+  let failures = session.failures.filter(fn((key, _)) now.failed.contains(key))
+  let session = { session with failures }
+  let gone = session.drawn.places.to_array().filter(fn(place) !now.places.contains(place))
+
+  if gone.is_empty() {
+    return { session with drawn: now, is_changed: false }
+  }
+
+  let mut cells = session.cells
+  let mut loads = session.loads
+
+  for place in gone {
+    cells = cells.remove(place)
+    loads = loads.remove(place)
+  }
+
+  { session with drawn: now, cells, loads, is_changed: false }
+}
+
+/// Runs a draw that reads `session`.
+fn with_session[T](session: Session, body: fn() -> T does Reading) -> T {
+  handle body() {
+    Reading.cell(place) => resume(session.cells.get(place))
+    Reading.outside(place) => resume(outside(session, place))
+    Reading.slot(place) => resume(session.loads.get(place).map(slot))
+    Reading.hears(stream) => resume(updates(session, stream))
+  }
+}
+
+pub(pkg) fn updates(session: Session, stream: String) -> Updates {
+  session.streams.get(stream).unwrap_or(Listening)
+}
+
+/// What a link to `address` is.
+pub(pkg) fn target(session: Session, address: String) -> LinkTarget {
+  if address.starts_with("#") { return Outside }
+
+  let address = paths.from_here(session.address, address)
+  let path = paths.path_of(address)
+
+  if paths.is_elsewhere(address) {
+    Outside
+  } else if routes.found(session.app, path).is_none() {
+    Outside
+  } else if path == paths.path_of(session.address) {
+    Here
+  } else {
+    Inside
+  }
+}
+
+fn changed(session: Session) -> Session {
+  { session with is_changed: true }
+}
+
+fn with_order(session: Session, order: Order) -> Session {
+  { session with orders: session.orders.push(order) }
+}
+
+pub(pkg) fn ordered(session: Session, order: Order) -> Session {
+  changed(with_order(session, order))
+}
+
+/// The session after the browser got the orders.
+pub(pkg) fn without_orders(session: Session) -> Session {
+  { session with orders: [] }
+}
+
+/// The session with another value of the state at `place`. A state that the last draw did not make
+/// is gone, as one of a row that was deleted while its code waited.
+pub(pkg) fn with_cell(
+  session: Session,
+  place: String,
+  next: fn(Option[Remembered]) -> Option[Value],
+) -> Session {
+  if !session.drawn.places.contains(place) { return session }
+  let cells = match next(session.cells.get(place)) {
+    Some(json) => {
+      let stamp = session.stamps.now().number + 1
+      let _ = session.stamps.swap(Stamp { number: stamp })
+      session.cells.insert(place, effects.remembered(json, stamp))
+    }
+    None => session.cells.remove(place)
+  }
+  changed({ session with cells })
+}
+
+/// The texts of a state that is kept outside of the page: none while it has its first value.
+pub(pkg) fn outside(session: Session, place: String) -> Array[String] {
+  match place.strip_prefix(states.in_address("")) {
+    Some(name) => {
+      paths.query_of(session.address).filter(fn(pair) pair.0 == name).map(fn(pair) pair.1)
+    }
+    None => match session.stored.get(name_in_storage(place)) {
+      Some(text) => [text]
+      None => []
+    }
+  }
+}
+
+fn name_in_storage(place: String) -> String {
+  place.strip_prefix(states.in_storage("")).unwrap_or(place)
+}
+
+/// The session with other texts for a state that is kept outside. The first value is not kept, so
+/// that the address says only what differs from it.
+pub(pkg) fn with_outside(
+  session: Session,
+  place: String,
+  next: fn(Array[String]) -> Array[String],
+) -> Session {
+  let Some(first) = session.drawn.named.get(place) else { return session }
+  let texts = next(outside(session, place))
+  let texts = if texts == first { [] } else { texts }
+
+  match place.strip_prefix(states.in_address("")) {
+    Some(name) => {
+      let address = paths.with_query(session.address, name, texts)
+      if address == session.address { return changed(session) }
+      ordered({ session with address }, Rename(address))
+    }
+    None => {
+      let name = name_in_storage(place)
+      ordered(kept(session, name, texts.first()), Store { name, content: texts.first() })
+    }
+  }
+}
+
+/// The session after another tab changed what the browser keeps.
+pub(pkg) fn kept(session: Session, name: String, content: Option[String]) -> Session {
+  let stored = match content {
+    Some(content) => session.stored.insert(name, content)
+    None => session.stored.remove(name)
+  }
+  changed({ session with stored })
+}
+
+/// The session after a link to `address`, or after `go`. An address that is code leads nowhere, because
+/// it can come from somebody else.
+pub(pkg) fn went(session: Session, address: String) -> Session {
+  if safe.safe_value("href", address) != address {
+    return changed(session)
+  }
+  if target(session, address) == Outside {
+    return ordered(session, Leave(address))
+  }
+  let address = paths.from_here(session.address, address)
+  let entry = entry_after(session.entry)
+  ordered(moved(session, address, entry), Arrive { address, entry })
+}
+
+/// The name of the entry of the history after `entry`. Such a name ends with eight digits, so the
+/// names of one visit are in the order of its history.
+fn entry_after(entry: String) -> String {
+  let start = entry.char_len().saturating_sub(8)
+  let number = i32.parse(entry.skip(start)).unwrap_or(0) + 1
+  "${entry.take(start)}${"${number}".pad_start(8, fill: '0')}"
+}
+
+/// The session after people went back or forward to `entry`. What the page had then is there again,
+/// and what it loaded is loaded anew.
+pub(pkg) fn returned(session: Session, address: String, entry: String) -> Session {
+  let is_same = paths.path_of(address) == paths.path_of(session.address)
+  let next = moved(session, address, entry)
+  let next = match next.left.get(entry) {
+    Some(left) if !is_same => {
+      let loads = left.loads.map_values(fn(load) { load with round: load.round + 1 })
+      { next with cells: left.cells, loads }
+    }
+    _ => next
+  }
+  ordered(next, Return { entry })
+}
+
+/// The session at another address, which still knows what the page had that is left.
+fn moved(session: Session, address: String, entry: String) -> Session {
+  let now = Left { cells: session.cells, loads: session.loads }
+  let mut left = session.left.insert(session.entry, now)
+  if left.len() > most_left() {
+    if let Some((oldest, _)) = left.first() { left = left.remove(oldest) }
+  }
+  { session with left, entry, address: paths.without_place(address) }
+}
+
+pub(pkg) fn began(session: Session, key: String) -> Session {
+  changed({ session with running: session.running.push(key) })
+}
+
+/// The session after the code with `key` failed, or did not.
+pub(pkg) fn told(session: Session, key: String, problem: Option[String]) -> Session {
+  let failures = match problem {
+    Some(problem) => session.failures.insert(key, problem)
+    None => session.failures.remove(key)
+  }
+  changed({ session with failures })
+}
+
+pub(pkg) fn ended(session: Session, key: String) -> Session {
+  changed({ session with running: session.running.filter(fn(other) other != key) })
+}
+
+fn load_at(session: Session, place: String) -> LoadState {
+  session.loads.get(place).unwrap_or(loading.no_load())
+}
+
+fn with_load(session: Session, place: String, load: LoadState) -> Session {
+  changed({ session with loads: session.loads.insert(place, load) })
+}
+
+/// What a load asks for: its request, and how often it was asked for again.
+pub(pkg) fn asked(session: Session, load: Question) -> String {
+  "${key_of(load.request)} #${load_at(session, load.place).round}"
+}
+
+/// The loads of the last draw whose answer is not there yet, each with what it asks for.
+pub(pkg) fn pending(session: Session) -> Array[Pending] {
+  let all = session.drawn.loads.map(fn(load) Pending { load, asked: asked(session, load) })
+  all.filter(fn(pending) load_at(session, pending.load.place).asked != pending.asked)
+}
+
+pub(pkg) type Pending = { load: Question, asked: String }
+
+/// The session in which the load at `place` is to be done again.
+pub(pkg) fn again(session: Session, place: String) -> Session {
+  if !session.drawn.places.contains(place) { return session }
+  let load = load_at(session, place)
+  with_load(session, place, { load with round: load.round + 1, problem: None })
+}
+
+/// The session after the answer to `pending` came. One that the last draw does not want any more, as
+/// for a search that was typed before the last one, is dropped.
+pub(pkg) fn answered(session: Session, pending: Pending, got: Result[Got, CallProblem]) -> Session {
+  let place = pending.load.place
+  let Some(wanted) = session.drawn.loads.find(fn(load) load.place == place) else { return session }
+  if asked(session, wanted) != pending.asked { return session }
+  let before = { load_at(session, place) with asked: pending.asked }
+  with_load(session, place, loading.after_answer(before, wanted, got))
+}
+
+/// The session after something was heard on `stream`: each load that follows it applies the change,
+/// or loads again when the stream opened, because whatever changed before is in the next load.
+/// `heard` says what it is for each load, because a test has the next version of each.
+pub(pkg) fn heard(
+  session: Session,
+  stream: String,
+  heard: fn(LoadState) -> Heard[Versioned[Value]],
+) -> Session {
+  let streams = match loading.after_hearing(updates(session, stream), heard(loading.no_load())) {
+    Listening => session.streams.remove(stream)
+    other => session.streams.insert(stream, other)
+  }
+
+  let mut loads = session.loads
+  for load in session.drawn.loads {
+    if let Some(follow) = load.follows {
+      if key_of(follow.stream.request) == stream {
+        let before = load_at(session, load.place)
+        loads = loads.insert(
+          load.place,
+          loading.after_change(before, follow.apply, heard(before)),
+        )
+      }
+    }
+  }
+
+  changed({ session with streams, loads })
+}
+
+/// The session in which the page listens to `stream` again.
+pub(pkg) fn listening_again(session: Session, stream: String) -> Session {
+  changed({ session with streams: session.streams.remove(stream) })
+}
+
+/// A stream that the page wants open, with its key.
+pub(pkg) type Open = { key: String, stream: Listened }
+
+/// The streams that the loads of the last draw follow and that are heard now, once each.
+pub(pkg) fn streams(session: Session) -> Array[Open] {
+  let mut all: Array[Open] = []
+  for load in session.drawn.loads {
+    if let Some(follow) = load.follows {
+      let key = key_of(follow.stream.request)
+      if updates(session, key) == Listening && !all.any(fn(open) open.key == key) {
+        all = all.push(Open { key, stream: follow.stream })
+      }
+    }
+  }
+  all
+}
+
+/// The keys of the streams that wait to be heard again.
+pub(pkg) fn paused(session: Session) -> Array[String] {
+  session.streams.to_array().filter_map(fn(entry) match entry.1 {
+    Paused(_) => Some(entry.0)
+    Listening | Stopped(_) => None
+  })
+}

@@ -1,0 +1,330 @@
+/// What a draw and the code of an event can do, as effects, and the values that they pass on. The
+/// functions of `std/web/page` perform these effects, and whoever runs a page handles them.
+
+import std/async with Async
+import std/encoding with Value
+import std/http with Http, HttpError, Request, Response
+import std/random with Random
+import std/remote with CallProblem, Heard, Versioned
+import std/time with Clock
+
+/// Says what is on a page. Such a function runs again for every draw and changes nothing.
+pub(pkg) effect View = Drawing, Reading
+
+/// What the code of an event can do: read and change states, call a service and wait for it, go to
+/// another address, wait for a time, and ask for the time and for random numbers. Nothing else is in
+/// it, so that a test can answer all of it.
+pub(pkg) effect Action = Acting, Reading, Http, Async, Clock, Random
+
+/// Code that runs when people use the page, as the `on_changed` of a row.
+pub(pkg) type Run = kept fn() -> Unit does Action
+
+/// Code that runs when people use the page and gets a value, as the `on_added` of a form.
+pub(pkg) type Handler[T] = kept fn(T) -> Unit does Action
+
+/// What only a draw can do. `View` has it, and the functions of `std/web/page` perform it.
+pub(pkg) effect Drawing {
+  /// Starts an element. What comes until the next `close` is inside of it.
+  fn open(name: String, class: String, id: String) -> Unit
+
+  /// Ends the element that was opened last.
+  fn close() -> Unit
+
+  /// Puts text into the element that is open.
+  fn write(content: String) -> Unit
+
+  /// Gives the element that is open an attribute, an event, or something for the runner.
+  fn add(detail: Detail) -> Unit
+
+  /// Tells the runner something about the page as a whole, such as a load that it wants.
+  fn tell(wish: Wish) -> Unit
+
+  /// The place of the list that is written at `at`, whose items have the keys `keys`.
+  fn list(at: String, keys: Array[String]) -> String
+
+  /// Starts the item with `key` of the list at `place`.
+  fn enter(place: String, key: String) -> Unit
+
+  /// Ends the part that was entered last.
+  fn leave() -> Unit
+
+  /// The place of the state or load that the code at `at` makes in the part that is drawn.
+  fn place(at: String) -> String
+
+  /// The key of the code of the button or the form that is written at `at`, whether that code runs
+  /// now, and why it failed when it ran last.
+  fn code(at: String) -> (String, Bool, Option[String])
+
+  /// A name for an element that another one refers to, which no other element of the draw has.
+  fn name_element() -> String
+
+  /// The part `name` of the address, or `None` if the pattern of the route has no such part.
+  fn part_of_address(name: String) -> Option[String]
+
+  /// What a link to `address` is for this app.
+  fn target(address: String) -> LinkTarget
+
+  /// How many fields of drafts were drawn so far.
+  fn count_draft_fields() -> usize
+
+  /// What is wrong with the drafts that had a field after the first `from`, and stands beside none.
+  fn unsaid(from: usize) -> Array[String]
+
+  /// Ends the draw: there is no such page.
+  fn no_page() -> Never
+}
+
+/// What a draw and the code of an event can both read.
+pub(pkg) effect Reading {
+  /// The value of the state at `place`, or `None` while it has its first value.
+  fn cell(place: String) -> Option[Remembered]
+
+  /// The texts that the address or the browser has for the state at `place`.
+  fn outside(place: String) -> Array[String]
+
+  /// What was loaded for `place`, or `None` before anything was asked.
+  fn slot(place: String) -> Option[Slot]
+
+  /// Whether the page hears the stream with this key.
+  fn hears(stream: String) -> Updates
+}
+
+/// What only the code of an event can do.
+pub(pkg) effect Acting {
+  /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
+  fn change(place: String, next: kept fn(Option[Remembered]) -> Option[Value]) -> Unit
+
+  /// The same for a state that the address or the browser keeps as texts.
+  fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
+
+  /// Does the load at `place` again.
+  fn load_again(place: String) -> Unit
+
+  /// Says why the code with this key failed, or that it did not.
+  fn end_code(key: String, problem: Option[String]) -> Unit
+
+  /// Sends the request of a call, and waits for its answer.
+  fn call(request: Request) -> Result[Response, HttpError]
+
+  /// Goes to `address`, as a link does.
+  fn visit(address: String) -> Unit
+
+  /// Puts the focus on the field or the button `label`.
+  fn move_focus(label: String) -> Unit
+
+  /// Puts the focus on the field of the state at `place`.
+  fn move_focus_to(place: String) -> Unit
+
+  /// Puts `content` into the clipboard.
+  fn put_in_clipboard(content: String) -> Unit
+
+  /// Gives the person a file with these bytes.
+  fn hand_over(name: String, bytes: Array[u8]) -> Unit
+
+  /// The bytes of the file with this number that a person chose, or `None` if it cannot be read.
+  fn bytes_of(file: i32) -> Option[Array[u8]]
+
+  /// Runs `run` beside the code that asks for it.
+  fn begin(run: Run) -> Unit
+}
+
+/// What the page has for a state.
+pub(pkg) opaque type Remembered = Stamped
+
+/// The value of a state as JSON, and a number that no other value of a state has, so that whoever
+/// read it before knows whether it is still the same.
+pub(pkg) type Stamped = { json: Value, stamp: u64 }
+
+/// What a link leads to.
+pub(pkg) type LinkTarget =
+  /// The page that is shown.
+  | Here
+  /// Another page of the app.
+  | Inside
+  /// Something else, which is the matter of the browser.
+  | Outside
+  deriving (Eq, Debug)
+
+/// Something of an element besides its name and what is in it.
+pub(pkg) opaque type Detail = Attribute
+
+/// Something of a page that is no element.
+pub(pkg) opaque type Wish = Wanted
+
+/// What the page knows of a load.
+pub(pkg) opaque type Slot = LoadState
+
+pub(pkg) fn detail(attribute: Attribute) -> Detail {
+  Detail(attribute)
+}
+
+pub(pkg) fn attribute_of(detail: Detail) -> Attribute {
+  let Detail(attribute) = detail
+  attribute
+}
+
+pub(pkg) fn wish(wanted: Wanted) -> Wish { Wish(wanted) }
+
+pub(pkg) fn wanted_of(wish: Wish) -> Wanted {
+  let Wish(wanted) = wish
+  wanted
+}
+
+pub(pkg) fn remembered(json: Value, stamp: u64) -> Remembered {
+  Remembered(Stamped { json, stamp })
+}
+
+pub(pkg) fn stamped(held: Remembered) -> Stamped {
+  let Remembered(stamped) = held
+  stamped
+}
+
+pub(pkg) fn slot(load: LoadState) -> Slot { Slot(load) }
+
+pub(pkg) fn load_of(slot: Slot) -> LoadState {
+  let Slot(load) = slot
+  load
+}
+
+pub(pkg) type Attribute =
+  | Property { name: String, value: String }
+  | OnClick(Event)
+
+  /// Gives the event for the new text of a field each time people change it.
+  | OnInput(fn(String) -> Event)
+
+  /// Gives the event for a box that people tick (`true`) or take the tick from.
+  | OnCheck(fn(Bool) -> Event)
+
+  /// Gives the event for the files that people choose.
+  | OnFiles(fn(Array[ChosenFile]) -> Event)
+  | OnSubmit(Event)
+
+  /// The event for a key that people press while the focus is inside of the element, or nowhere.
+  | OnKey { key: String, event: Event }
+
+  /// The event for the focus going from the inside of the element to something outside.
+  | OnLeave(Event)
+
+  /// The event for a dialog that people close with Escape.
+  | OnClose(Event)
+
+  /// The place of the state that this field shows.
+  | FieldOf(String)
+
+/// A file that a person chose, which the browser keeps under `number`.
+pub(pkg) type ChosenFile = { number: i32, name: String, media_type: String, size: u64 }
+
+/// What people do with the page, and what else can happen to it.
+pub(pkg) type Event =
+  /// Runs `run`. With `Once`, a second event with the same key does nothing while the first runs.
+  | Act { key: String, overlap: Overlap, run: fn() -> Unit does Action }
+
+  /// Goes to an address of the page, as a link does.
+  | Go(String)
+
+  /// The browser went to another entry of its history, with its buttons for back and forward.
+  | Back { address: String, entry: String }
+
+  /// The page heard something on the stream with this key.
+  | Streamed { stream: String, heard: Heard[Versioned[Value]] }
+
+  /// The browser keeps another text under this name, or none, as another tab changed it.
+  | Kept { name: String, content: Option[String] }
+
+  /// Listens to the stream with this key again, after a pause.
+  | ListenAgain(String)
+
+  /// Everything that belongs to the last event has happened.
+  | Quiet
+
+/// What happens when an event comes while the code of an earlier one with the same key runs.
+pub(pkg) type Overlap =
+  /// Both run, as two keys that are typed.
+  | Beside
+  /// The second does nothing, as a second click on Add while the note is sent.
+  | Once
+  deriving (Eq, Debug)
+
+pub(pkg) type Wanted =
+  /// Data that a part shows.
+  | Asks(Question)
+
+  /// Code that runs once the part is there.
+  | Appear { place: String, run: fn() -> Unit does Action }
+
+  /// A state that is kept outside of the page, with the texts of its first value.
+  | Named { place: String, first: Array[String] }
+
+  /// The title of the window.
+  | Title(String)
+
+  /// A draft is drawn: the fields that have a reason, and what is wrong with the whole.
+  | Drafted {
+    place: String,
+    reasons: Array[(String, String)],
+    other: Option[String],
+  }
+
+  /// A field of a draft is drawn.
+  | DraftField { place: String, name: String }
+
+  /// What is wrong with the whole of a draft is drawn.
+  | DraftProblem(String)
+
+/// A load that a draw wants: the request, how its answer is read, and the stream whose changes it
+/// follows.
+pub(pkg) type Question = {
+  place: String,
+  request: Request,
+  read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
+  follows: Option[Follow],
+}
+
+/// A value that was loaded, with the version of the service that made it, if it has one.
+pub(pkg) type Got = { value: Value, version: Option[u64] }
+
+/// The stream whose changes a load follows, and how a change is applied to the value: `None` means
+/// that only a new load can say what the value is now.
+pub(pkg) type Follow = { stream: Listened, apply: fn(Value, Value) -> Option[Value] }
+
+/// A stream of changes: the request that opens it, and how what is heard on it is read.
+pub(pkg) type Listened = {
+  request: Request,
+  heard: fn(remote.Event) -> Heard[Versioned[Value]],
+}
+
+/// What the page knows of a load: what it asked last, what came, and the versions of the stream.
+pub(pkg) type LoadState = {
+  /// The request and the round of the last answer, or of the load that failed.
+  asked: String,
+
+  /// Goes up by one for each `reload`, so that the same request is sent again.
+  round: i32,
+
+  /// The last value that came, and the key of the request that it is the answer to.
+  value: Option[Value],
+  value_of: String,
+
+  /// Why the last load failed.
+  problem: Option[CallProblem],
+  versions: remote.Live[Value],
+}
+
+/// Whether the page hears the changes of a stream.
+pub(pkg) type Updates =
+  | Listening
+
+  /// The stream ended (`None`) or broke, and the page listens again in a moment.
+  | Paused(Option[CallProblem])
+
+  /// The page does not listen any more, as when it is older than the service.
+  | Stopped(CallProblem)
+  deriving (Eq, Debug)
+
+/// The key of a request: what tells two loads or two streams apart.
+pub(pkg) fn key_of(request: Request) -> String {
+  let headers = request.headers.map(fn(header) "${header.name}: ${header.value}\n").join("")
+  let body = String.from_bytes(request.body).unwrap_or_else(fn() request.body.debug())
+  "${request.method.debug()} ${request.url}\n${headers}\n${body}"
+}

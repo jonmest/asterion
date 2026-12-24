@@ -19,14 +19,14 @@ import std/async with Async, Publisher
 import std/console with Console
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpParts, Request, Response
+import std/http with Http, HttpParts, Request, Response, Route
 import std/http/route
 import std/remote with Versioned
 import std/time with Clock
+import std/web/page/server
 
-import components_page
-
-import notes_shared with Change
+import notes_components/app
+import notes_shared with Change, Notes
 import routes with Changes, Requests
 import storage with Store
 
@@ -49,23 +49,36 @@ fn address() -> String does Env {
   Env.var("NOTES_ADDRESS").unwrap_or("127.0.0.1:8082")
 }
 
-fn read_file(path: String) -> Option[String] does Files {
-  Files.read_text(path).ok()
-}
-
-fn log_request(
+/// The API, `/import`, and the pages of the app if the service has their folder. The first page of an
+/// address has the notes in it: its calls are answered here, by the handler that answers them over
+/// HTTP.
+pub(pkg) fn all_routes(
   folder: Option[String],
-  request: Request,
-) -> Response does Requests, Store, Changes, Http, HttpParts, Async, Clock, Console, Files {
-  let started = Clock.now().to_unix_millis()
-  let served =
-    components_page.answer(folder, request, read_file, fn() components_page.for_request(request))
+) -> Array[Route[(Requests, Store, Changes, Http, HttpParts, Async, Files)]] {
+  let api = ["/api/*path", "/import"].flat_map(fn(path) {
+    [route.get(path, routes.route), route.post(path, routes.route)]
+  })
 
-  let response = match served {
-    Some(response) => response
-    None => routes.route(request)
+  let pages = match folder {
+    Some(folder) => {
+      server.pages(app.app(), folder, fn(call) {
+        let _ = Requests.next()
+        Notes.receive(call, routes.serving)
+      })
+    }
+    None => []
   }
 
+  api.concat(pages)
+}
+
+/// Writes one line about `request` and the answer that `answer` gives.
+fn logged[E](
+  request: Request,
+  answer: fn() -> Response does (Fail[String], E),
+) -> Response does Clock, Console, Fail[String], E {
+  let started = Clock.now().to_unix_millis()
+  let response = answer()?
   let elapsed = Clock.now().to_unix_millis() - started
   let line =
     "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms"
@@ -95,5 +108,5 @@ fn main() {
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  http.serve(address(), [route.all(fn(request) log_request(page_folder, request))])?
+  http.serve(address(), all_routes(page_folder) |> route.around_all(logged))?
 }

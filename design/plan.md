@@ -33,7 +33,7 @@ People who had never used the language wrote programs with it. What follows come
 
 | Part | Result |
 |---|---|
-| Pages in the library | The library for pages becomes `std/page`, with forms, keys, and fields for more than text. A page then needs no package from this repository |
+| Pages in the library | The library for pages becomes a part of `std`, with forms, keys, and fields for more than text. A page then needs no package from this repository |
 | JSON as others write it | A field can have another name outside, and a choice without values is plain text, `"Red"`. So the API of somebody else needs no code by hand |
 | Services that stay up | A panic in one request gives status 500, and the server goes on. A service that is asked to stop finishes the requests that still run. Text in HTML is escaped, as values in SQL are apart from it already |
 | The editor | Right also with several packages. It offers the change that a message describes, and names that are not imported yet |

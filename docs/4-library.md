@@ -1,6 +1,6 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/core/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/core/string` (`[EXP-39]`). `std/web/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
@@ -1272,65 +1272,6 @@ fn parse_with[T: Arguments](
 ) -> Result[T, Stop]
 ```
 
-## `std/async/cache`
-Values in memory by key, so that a program does not ask for the same thing again and again.
-
-```ml
-import std/async with Async
-import std/async/cache with Cache
-import std/time with duration
-
-async.simulate {
-  let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
-  let price = prices.get("tea") {
-    Async.sleep(duration"200ms")
-    12
-  }
-  assert(price == 12)
-}
-```
-
-- `Cache[K, V, X]`, an opaque type. Values of type `V` by keys of type `K`. `X` is what can go wrong when one is made, and `Never` if nothing can. All who have this value share what is in it. Also known as `LRU`, `Memo`.
-
-```ml
-/// A cache for at most `most` values, each for as long as `lives` after it was made. When it is
-/// full, one that nobody used for a long time goes. Panics if `most` is zero.
-fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
-
-/// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
-/// time: the others wait, and get the same value or the same failure. A failure is not kept, so
-/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
-/// panic.
-///
-/// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
-fn get[K: Ord, V, X, E](
-  cache: Cache[K, V, X],
-  key: K,
-  make: fn() -> V does (Async, Fail[X], E),
-) -> V does Async, Clock, Fail[X], E
-
-/// `get` for values that know themselves how long they are good, such as a token with an end: one for
-/// which `is_good` says no is made anew. `make` gets the old one, and can give it back if whoever
-/// makes new ones is away. `lives` of the cache counts as well.
-fn get_if[K: Ord, V, X, E](
-  cache: Cache[K, V, X],
-  key: K,
-  is_good: fn(V) -> Bool,
-  make: fn(Option[V]) -> V does (Async, Fail[X], E),
-) -> V does Async, Clock, Fail[X], E
-
-/// Removes the value under `key`, because it is not right any more. One that is made at this moment
-/// goes to those who wait for it, and is not kept: it may be from before the change.
-///
-/// Also known as `forget`, `invalidate`, `delete`, `evict`.
-fn remove[K: Ord, V, X](cache: Cache[K, V, X], key: K) -> Unit does Async
-
-/// Removes all values, as `remove` does for one.
-///
-/// Also known as `flush`, `purge`.
-fn clear[K, V, X](cache: Cache[K, V, X]) -> Unit does Async
-```
-
 ## `std/async`
 Waiting, tasks that run at the same time, and what they share. `std/async/rate` limits how often
 something happens, and `std/async/cache` keeps values in memory.
@@ -1681,6 +1622,65 @@ fn map[A, B, E](
   at_once: usize,
   change: kept fn(A) -> B does (Async, E),
 ) -> Array[B] does (Async, E)
+```
+
+## `std/async/cache`
+Values in memory by key, so that a program does not ask for the same thing again and again.
+
+```ml
+import std/async with Async
+import std/async/cache with Cache
+import std/time with duration
+
+async.simulate {
+  let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
+  let price = prices.get("tea") {
+    Async.sleep(duration"200ms")
+    12
+  }
+  assert(price == 12)
+}
+```
+
+- `Cache[K, V, X]`, an opaque type. Values of type `V` by keys of type `K`. `X` is what can go wrong when one is made, and `Never` if nothing can. All who have this value share what is in it. Also known as `LRU`, `Memo`.
+
+```ml
+/// A cache for at most `most` values, each for as long as `lives` after it was made. When it is
+/// full, one that nobody used for a long time goes. Panics if `most` is zero.
+fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
+
+/// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
+/// time: the others wait, and get the same value or the same failure. A failure is not kept, so
+/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
+/// panic.
+///
+/// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
+fn get[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  make: fn() -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E
+
+/// `get` for values that know themselves how long they are good, such as a token with an end: one for
+/// which `is_good` says no is made anew. `make` gets the old one, and can give it back if whoever
+/// makes new ones is away. `lives` of the cache counts as well.
+fn get_if[K: Ord, V, X, E](
+  cache: Cache[K, V, X],
+  key: K,
+  is_good: fn(V) -> Bool,
+  make: fn(Option[V]) -> V does (Async, Fail[X], E),
+) -> V does Async, Clock, Fail[X], E
+
+/// Removes the value under `key`, because it is not right any more. One that is made at this moment
+/// goes to those who wait for it, and is not kept: it may be from before the change.
+///
+/// Also known as `forget`, `invalidate`, `delete`, `evict`.
+fn remove[K: Ord, V, X](cache: Cache[K, V, X], key: K) -> Unit does Async
+
+/// Removes all values, as `remove` does for one.
+///
+/// Also known as `flush`, `purge`.
+fn clear[K, V, X](cache: Cache[K, V, X]) -> Unit does Async
 ```
 
 ## `std/async/rate`
@@ -2959,6 +2959,180 @@ fn to_upper(text: local String) -> String
 fn to_lower(text: local String) -> String
 ```
 
+## `std/crypto`
+Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
+secrets. `std/crypto/passwords` keeps passwords, `std/crypto/jwt` makes signed tokens, and
+`std/crypto/keys` signs with a pair of keys.
+
+```ml
+import std/crypto with Key
+import std/random with Random
+
+fn main() -> Unit does Random, Console {
+  let key = Key.new()
+  let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
+  assert(key.open(sealed, bound: "customer 7") == Some("a letter".to_bytes()))
+  assert(key.open(sealed, bound: "customer 8") == None)
+}
+```
+
+There is one way to hide bytes, and no other algorithm or nonce to choose. What a format of others
+asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
+`std/http`.
+
+Works only in native programs.
+
+### Functions of `Key`
+
+```ml
+/// A new random key.
+///
+/// Also known as `generate`, `random`, `new_key`.
+fn new() -> Key does Random
+
+/// The key in a text of `to_text` or of `openssl rand -base64 32`, or several with a `,` between
+/// them, of which the first one seals and all open. Both forms of base64 are read, with and without
+/// `=` at the end.
+///
+/// Also known as `from_text`, `from_base64`.
+fn parse(text: local String) -> Key does Fail[KeyError]
+
+/// The key as text for `parse`, to keep in a file or a variable of the environment. Whoever sees it
+/// can open everything, so the file is one that only the user can read.
+fn to_text(key: local Key) -> String
+
+/// A key from its 32 bytes, or `None` if there are more or fewer.
+fn from_bytes(bytes: local Array[u8]) -> Option[Key]
+
+/// The 32 bytes of the key that seals.
+fn to_bytes(key: local Key) -> Array[u8]
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+///
+/// Also known as `hkdf`, `subkey`.
+fn derive(key: local Key, purpose: local String) -> Key
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time, and are 29 bytes longer.
+///
+/// `bound` says what they belong to. It is not hidden and not in the result, but `open` needs the
+/// same: with the number of a customer there, nobody can put what belongs to one customer in the place
+/// of what belongs to another one.
+///
+/// A key is good for four thousand million calls, and one of `derive` for as many again.
+///
+/// Also known as `encrypt`.
+fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+///
+/// Also known as `decrypt`, `unseal`.
+fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]]
+
+/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
+/// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
+/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
+/// languages have.
+///
+/// ```ml
+/// import std/crypto with Key
+/// import std/files with FileError, Files
+/// import std/random with Random
+///
+/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+///   let file = Files.open("orders.sealed", Replace)?
+///   defer Files.close(file)
+///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
+///   Files.keep(file)?
+/// }
+/// ```
+fn seal_stream[E](
+  key: Key,
+  bytes: Stream[Array[u8], E],
+  bound: String = "",
+) -> Stream[Array[u8], (Random, E)]
+
+/// The bytes that `seal_stream` hid, in parts. Each part is genuine, but only the end of the stream
+/// shows that nothing is missing: a program that writes them into a file keeps the file only then.
+fn open_stream[E](
+  key: Key,
+  sealed: Stream[Array[u8], E],
+  bound: String = "",
+) -> Stream[Array[u8], (Fail[KeyError], E)]
+```
+
+### More
+
+- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
+
+```ml
+/// What makes a digest.
+pub type Hash =
+  /// 32 bytes. The usual one.
+  | Sha256
+  /// 48 bytes.
+  | Sha384
+  /// 64 bytes.
+  | Sha512
+  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
+  /// it does not show that a file is the right one.
+  | Sha1
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
+/// all of the key.
+pub type KeyError =
+  /// It does not have the form of a key, for this reason.
+  | NotAKey(String)
+
+  /// It has this many bytes, and a `Key` has 32.
+  | WrongLength(usize)
+
+  /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
+  | TooShort { bytes: usize, least: usize }
+
+  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
+  /// Which of these it is cannot be known.
+  | WrongKey
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
+/// it is not for passwords, which `std/crypto/passwords` is for.
+///
+/// Also known as `sha256`, `sha512`, `sha1`, `checksum`.
+fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8]
+
+/// The digest of bytes that come in parts, such as those of a large file, of which only one part is
+/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
+fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length: a digest that only who has
+/// the key can make, as for the signature of a webhook. Compare it with `is_same`.
+///
+/// Also known as `hmac_sha256`, `mac`.
+fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret. It can say how long the secret is.
+///
+/// Also known as `constant_time_eq`, `timing_safe_equal`, `compare_digest`.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+```
+
 ## `std/crypto/jwt`
 Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
 which only the holder of a key can make, and everybody can read.
@@ -3291,180 +3465,6 @@ pub type Scheme =
 // Traits: Eq, Debug
 ```
 
-## `std/crypto`
-Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
-secrets. `std/crypto/passwords` keeps passwords, `std/crypto/jwt` makes signed tokens, and
-`std/crypto/keys` signs with a pair of keys.
-
-```ml
-import std/crypto with Key
-import std/random with Random
-
-fn main() -> Unit does Random, Console {
-  let key = Key.new()
-  let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
-  assert(key.open(sealed, bound: "customer 7") == Some("a letter".to_bytes()))
-  assert(key.open(sealed, bound: "customer 8") == None)
-}
-```
-
-There is one way to hide bytes, and no other algorithm or nonce to choose. What a format of others
-asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
-`std/http`.
-
-Works only in native programs.
-
-### Functions of `Key`
-
-```ml
-/// A new random key.
-///
-/// Also known as `generate`, `random`, `new_key`.
-fn new() -> Key does Random
-
-/// The key in a text of `to_text` or of `openssl rand -base64 32`, or several with a `,` between
-/// them, of which the first one seals and all open. Both forms of base64 are read, with and without
-/// `=` at the end.
-///
-/// Also known as `from_text`, `from_base64`.
-fn parse(text: local String) -> Key does Fail[KeyError]
-
-/// The key as text for `parse`, to keep in a file or a variable of the environment. Whoever sees it
-/// can open everything, so the file is one that only the user can read.
-fn to_text(key: local Key) -> String
-
-/// A key from its 32 bytes, or `None` if there are more or fewer.
-fn from_bytes(bytes: local Array[u8]) -> Option[Key]
-
-/// The 32 bytes of the key that seals.
-fn to_bytes(key: local Key) -> Array[u8]
-
-/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
-/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
-///
-/// Also known as `hkdf`, `subkey`.
-fn derive(key: local Key, purpose: local String) -> Key
-
-/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
-/// the key. The same bytes look different each time, and are 29 bytes longer.
-///
-/// `bound` says what they belong to. It is not hidden and not in the result, but `open` needs the
-/// same: with the number of a customer there, nobody can put what belongs to one customer in the place
-/// of what belongs to another one.
-///
-/// A key is good for four thousand million calls, and one of `derive` for as many again.
-///
-/// Also known as `encrypt`.
-fn seal(
-  key: local Key,
-  bytes: local Array[u8],
-  bound: local String = "",
-) -> Array[u8] does Random
-
-/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
-/// changed.
-///
-/// Also known as `decrypt`, `unseal`.
-fn open(
-  key: local Key,
-  sealed: local Array[u8],
-  bound: local String = "",
-) -> Option[Array[u8]]
-
-/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
-/// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
-/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
-/// languages have.
-///
-/// ```ml
-/// import std/crypto with Key
-/// import std/files with FileError, Files
-/// import std/random with Random
-///
-/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-///   let file = Files.open("orders.sealed", Replace)?
-///   defer Files.close(file)
-///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
-///   Files.keep(file)?
-/// }
-/// ```
-fn seal_stream[E](
-  key: Key,
-  bytes: Stream[Array[u8], E],
-  bound: String = "",
-) -> Stream[Array[u8], (Random, E)]
-
-/// The bytes that `seal_stream` hid, in parts. Each part is genuine, but only the end of the stream
-/// shows that nothing is missing: a program that writes them into a file keeps the file only then.
-fn open_stream[E](
-  key: Key,
-  sealed: Stream[Array[u8], E],
-  bound: String = "",
-) -> Stream[Array[u8], (Fail[KeyError], E)]
-```
-
-### More
-
-- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
-
-```ml
-/// What makes a digest.
-pub type Hash =
-  /// 32 bytes. The usual one.
-  | Sha256
-  /// 48 bytes.
-  | Sha384
-  /// 64 bytes.
-  | Sha512
-  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
-  /// it does not show that a file is the right one.
-  | Sha1
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
-/// all of the key.
-pub type KeyError =
-  /// It does not have the form of a key, for this reason.
-  | NotAKey(String)
-
-  /// It has this many bytes, and a `Key` has 32.
-  | WrongLength(usize)
-
-  /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
-  | TooShort { bytes: usize, least: usize }
-
-  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
-  /// Which of these it is cannot be known.
-  | WrongKey
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-```
-
-```ml
-/// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
-/// it is not for passwords, which `std/crypto/passwords` is for.
-///
-/// Also known as `sha256`, `sha512`, `sha1`, `checksum`.
-fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8]
-
-/// The digest of bytes that come in parts, such as those of a large file, of which only one part is
-/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
-fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E
-
-/// The HMAC of `bytes` with the secret `key`, which can have any length: a digest that only who has
-/// the key can make, as for the signature of a webhook. Compare it with `is_same`.
-///
-/// Also known as `hmac_sha256`, `mac`.
-fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
-
-/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
-/// so it is the way to compare what someone sent with a secret. It can say how long the secret is.
-///
-/// Also known as `constant_time_eq`, `timing_safe_equal`, `compare_digest`.
-fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
-```
-
 ## `std/crypto/passwords`
 What a service keeps of a password, so that who steals it does not learn the password.
 
@@ -3545,185 +3545,6 @@ fn key(
   length: usize,
   method: Option[PasswordMethod] = None,
 ) -> Array[u8] does Async
-```
-
-## `std/database/driver`
-What stands between `std/database` and a database: its values and answers, for a test that answers
-queries itself, for a type that reads a column in its own way, and for a client of another database.
-Programs that only ask a database do not need it.
-
-```ml
-import std/database with Database, DatabaseError, sql
-import std/database/driver
-
-fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
-  Database.query_one(sql"select available from stock where item = ${item}")?
-}
-
-let found = driver.answered(fn(query) {
-  assert(query.values() == [Text("tea")])
-  driver.rows(["available"], [[Integer(12)]])
-}) { stock("tea") }
-assert(found == Ok(12))
-```
-
-Works only in native programs.
-
-### Functions of `Rows`
-
-```ml
-/// How many rows a statement changed, or how many a `select` found.
-fn count(rows: local Rows) -> usize
-
-/// How long the statement waited until a connection was free.
-fn waited(rows: local Rows) -> Duration
-```
-
-### Functions of `Transaction`
-
-```ml
-/// The number of a transaction, which the handler of `Database` gave it.
-fn number(transaction: local Transaction) -> i64
-
-/// How long `begin` waited until a connection was free. A transaction inside another has that one's.
-fn waited(transaction: local Transaction) -> Duration
-```
-
-### Functions of `OpenRows`
-
-```ml
-/// The number of a statement whose rows come in parts, which the handler of `Database` gave it.
-fn number_of(rows: local OpenRows) -> i64
-```
-
-### More
-
-- `Rows`, an opaque type. The answer of a database to a statement. Traits: `Eq`, `Debug`.
-- `OpenRows`, an opaque type. A statement whose rows come in parts, for a handler of `Database`.
-- `Transaction`, an opaque type. A transaction that has begun, for a handler of `Database`.
-
-```ml
-/// A value as it goes to a database and comes back. What stands here first is its type in Postgres,
-/// and then the one in SQLite, which has only five.
-///
-/// ```ml
-/// import std/database/driver with ColumnValue
-///
-/// /// What a value in a list of values looks like.
-/// fn shown(value: ColumnValue) -> String {
-///   match value {
-///     Null => "nothing"
-///     Text(text) => text
-///     Integer(number) => "${number}"
-///     other => other.debug()
-///   }
-/// }
-///
-/// assert(shown(Text("tea")) == "tea" && shown(Bool(true)) == "Bool(true)")
-/// ```
-pub type ColumnValue =
-  | Null
-
-  /// `bool`, or `integer` with 0 and 1.
-  | Bool(Bool)
-
-  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
-  | Integer(i64)
-
-  /// `float4` or `float8`, or `real`.
-  | Float(f64)
-
-  /// The digits of a `numeric`, or `text`.
-  | Decimal(String)
-
-  /// Text, the name in an enum, or the form in which Postgres writes a value of any other type, such
-  /// as `inet` or `infinity`.
-  | Text(String)
-
-  /// `bytea`, or `blob`.
-  | Bytes(Array[u8])
-
-  /// An array, or `text` with an array of JSON.
-  | List(Array[ColumnValue])
-
-  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
-  | Timestamp(Time)
-
-  /// `date`, or `text` such as `2026-12-24`.
-  | Date(Date)
-
-  /// `time`, or `text` such as `09:30:00.250`.
-  | TimeOfDay(TimeOfDay)
-
-  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
-  | LocalDateTime(LocalDateTime)
-
-  /// `uuid`, or `text`.
-  | Uuid(Uuid)
-
-  /// The text of a `json` or `jsonb`, or `text`.
-  | JsonText(String)
-
-  /// `interval`, or `integer` with its microseconds. Reading an `interval` gives `Text`, because one with
-  /// months has no fixed length.
-  | Duration(Duration)
-
-  /// A value whose form nobody knew, because somebody changed the type of the column a moment ago. The
-  /// next statement reads it.
-  | Unread
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, ToSql
-```
-
-```ml
-/// Makes the answer of a statement that changed `count` rows, for `driver.answered` or another handler of
-/// `Database`.
-fn changed(count: usize) -> Rows
-
-/// Makes an answer with rows, for `driver.answered` or another handler of `Database`: the names of the
-/// columns, and for each row a value for each of them.
-fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows
-
-/// Runs `body` with a database that is only a function from a statement to its answer, for a test that
-/// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an
-/// `insert` with `Query.rows`. `sqlite.in_memory` and `postgres.in_test` run the SQL, so they find
-/// mistakes in it.
-fn answered[T, E](
-  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
-  body: fn() -> T does (Database, E),
-) -> T does E
-
-/// Fails because the value of a cell is not `what`, which is a type or words such as `an array`, for a
-/// `FromColumn` by hand.
-///
-/// ```ml
-/// import std/database with ColumnCell, DatabaseError, FromColumn
-/// import std/database/driver
-///
-/// type Point = { x: f64, y: f64 }
-///
-/// /// From a `point` of Postgres, which comes as text such as `(1.5,2)`.
-/// impl FromColumn for Point {
-///   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
-///     let Text(text) = cell.value() else { driver.expected("Point", cell) }
-///     let parts = text.replace("(", "").replace(")", "").split(",")
-///     match parts.map(fn(part) f64.parse(part).ok()) {
-///       [Some(x), Some(y)] => Point { x, y }
-///       _ => driver.expected("Point", cell)
-///     }
-///   }
-/// }
-/// ```
-fn expected(
-  what: local String,
-  found: local ColumnCell,
-) -> Never does Fail[DatabaseError]
-
-/// Makes a statement whose rows come in parts from a number, so a handler of `Database` can give one.
-fn open_rows_of(number: i64) -> OpenRows
-
-/// Makes a transaction from a number, so a handler of `Database` can give one.
-fn transaction_of(number: i64) -> Transaction
 ```
 
 ## `std/database`
@@ -4205,6 +4026,185 @@ fn transaction[T, E](
 ) -> T does Database, Fail[DatabaseError], E
 ```
 
+## `std/database/driver`
+What stands between `std/database` and a database: its values and answers, for a test that answers
+queries itself, for a type that reads a column in its own way, and for a client of another database.
+Programs that only ask a database do not need it.
+
+```ml
+import std/database with Database, DatabaseError, sql
+import std/database/driver
+
+fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
+  Database.query_one(sql"select available from stock where item = ${item}")?
+}
+
+let found = driver.answered(fn(query) {
+  assert(query.values() == [Text("tea")])
+  driver.rows(["available"], [[Integer(12)]])
+}) { stock("tea") }
+assert(found == Ok(12))
+```
+
+Works only in native programs.
+
+### Functions of `Rows`
+
+```ml
+/// How many rows a statement changed, or how many a `select` found.
+fn count(rows: local Rows) -> usize
+
+/// How long the statement waited until a connection was free.
+fn waited(rows: local Rows) -> Duration
+```
+
+### Functions of `Transaction`
+
+```ml
+/// The number of a transaction, which the handler of `Database` gave it.
+fn number(transaction: local Transaction) -> i64
+
+/// How long `begin` waited until a connection was free. A transaction inside another has that one's.
+fn waited(transaction: local Transaction) -> Duration
+```
+
+### Functions of `OpenRows`
+
+```ml
+/// The number of a statement whose rows come in parts, which the handler of `Database` gave it.
+fn number_of(rows: local OpenRows) -> i64
+```
+
+### More
+
+- `Rows`, an opaque type. The answer of a database to a statement. Traits: `Eq`, `Debug`.
+- `OpenRows`, an opaque type. A statement whose rows come in parts, for a handler of `Database`.
+- `Transaction`, an opaque type. A transaction that has begun, for a handler of `Database`.
+
+```ml
+/// A value as it goes to a database and comes back. What stands here first is its type in Postgres,
+/// and then the one in SQLite, which has only five.
+///
+/// ```ml
+/// import std/database/driver with ColumnValue
+///
+/// /// What a value in a list of values looks like.
+/// fn shown(value: ColumnValue) -> String {
+///   match value {
+///     Null => "nothing"
+///     Text(text) => text
+///     Integer(number) => "${number}"
+///     other => other.debug()
+///   }
+/// }
+///
+/// assert(shown(Text("tea")) == "tea" && shown(Bool(true)) == "Bool(true)")
+/// ```
+pub type ColumnValue =
+  | Null
+
+  /// `bool`, or `integer` with 0 and 1.
+  | Bool(Bool)
+
+  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
+  | Integer(i64)
+
+  /// `float4` or `float8`, or `real`.
+  | Float(f64)
+
+  /// The digits of a `numeric`, or `text`.
+  | Decimal(String)
+
+  /// Text, the name in an enum, or the form in which Postgres writes a value of any other type, such
+  /// as `inet` or `infinity`.
+  | Text(String)
+
+  /// `bytea`, or `blob`.
+  | Bytes(Array[u8])
+
+  /// An array, or `text` with an array of JSON.
+  | List(Array[ColumnValue])
+
+  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
+  | Timestamp(Time)
+
+  /// `date`, or `text` such as `2026-12-24`.
+  | Date(Date)
+
+  /// `time`, or `text` such as `09:30:00.250`.
+  | TimeOfDay(TimeOfDay)
+
+  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
+  | LocalDateTime(LocalDateTime)
+
+  /// `uuid`, or `text`.
+  | Uuid(Uuid)
+
+  /// The text of a `json` or `jsonb`, or `text`.
+  | JsonText(String)
+
+  /// `interval`, or `integer` with its microseconds. Reading an `interval` gives `Text`, because one with
+  /// months has no fixed length.
+  | Duration(Duration)
+
+  /// A value whose form nobody knew, because somebody changed the type of the column a moment ago. The
+  /// next statement reads it.
+  | Unread
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToSql
+```
+
+```ml
+/// Makes the answer of a statement that changed `count` rows, for `driver.answered` or another handler of
+/// `Database`.
+fn changed(count: usize) -> Rows
+
+/// Makes an answer with rows, for `driver.answered` or another handler of `Database`: the names of the
+/// columns, and for each row a value for each of them.
+fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for a test that
+/// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an
+/// `insert` with `Query.rows`. `sqlite.in_memory` and `postgres.in_test` run the SQL, so they find
+/// mistakes in it.
+fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E
+
+/// Fails because the value of a cell is not `what`, which is a type or words such as `an array`, for a
+/// `FromColumn` by hand.
+///
+/// ```ml
+/// import std/database with ColumnCell, DatabaseError, FromColumn
+/// import std/database/driver
+///
+/// type Point = { x: f64, y: f64 }
+///
+/// /// From a `point` of Postgres, which comes as text such as `(1.5,2)`.
+/// impl FromColumn for Point {
+///   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+///     let Text(text) = cell.value() else { driver.expected("Point", cell) }
+///     let parts = text.replace("(", "").replace(")", "").split(",")
+///     match parts.map(fn(part) f64.parse(part).ok()) {
+///       [Some(x), Some(y)] => Point { x, y }
+///       _ => driver.expected("Point", cell)
+///     }
+///   }
+/// }
+/// ```
+fn expected(
+  what: local String,
+  found: local ColumnCell,
+) -> Never does Fail[DatabaseError]
+
+/// Makes a statement whose rows come in parts from a number, so a handler of `Database` can give one.
+fn open_rows_of(number: i64) -> OpenRows
+
+/// Makes a transaction from a number, so a handler of `Database` can give one.
+fn transaction_of(number: i64) -> Transaction
+```
+
 ## `std/database/observed`
 What a program asks of its database, seen in the log, in numbers, and in traces. `logged` and
 `measured` stand after the line that connects. `traced` stands around the answer to each request,
@@ -4474,56 +4474,6 @@ fn in_test[T, E](
   migrations: Array[Migration],
   body: fn() -> T does (Database, Async, Clock, E),
 ) -> T does E
-```
-
-## `std/database/redis/hashes`
-Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
-one. The key ends as a whole, with `redis.expire`.
-
-```ml
-import std/database/redis with Redis, RedisError
-import std/database/redis/hashes
-
-fn add_to_cart(cart: String, item: String) -> i64 does Redis, Fail[RedisError] {
-  hashes.increment("cart:${cart}", item)?
-}
-```
-
-Works only in native programs.
-
-```ml
-/// Gives a field a value.
-fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
-
-/// Gives several fields their values at once.
-fn set_all[T: Encode](
-  key: String,
-  fields: Map[String, T],
-) -> Unit does Redis, Fail[RedisError]
-
-/// The value of a field, or `None` if there is none.
-fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// All fields with their values. None are there if the key is not.
-///
-/// Also known as `hgetall`.
-fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
-
-/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
-///
-/// Also known as `hincrby`, `increase`.
-fn increment(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
-
-/// Removes a field, and says whether it was there.
-fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
-
-/// Whether a field is there.
-///
-/// Also known as `hexists`, `has`.
-fn contains(key: String, field: String) -> Bool does Redis, Fail[RedisError]
-
-/// How many fields there are.
-fn len(key: String) -> usize does Redis, Fail[RedisError]
 ```
 
 ## `std/database/redis`
@@ -4969,6 +4919,56 @@ fn session_store[T, E](
 ```ml
 /// The command as text for a log, with `$1` where a value is.
 fn text(command: local RedisCommand) -> String
+```
+
+## `std/database/redis/hashes`
+Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
+one. The key ends as a whole, with `redis.expire`.
+
+```ml
+import std/database/redis with Redis, RedisError
+import std/database/redis/hashes
+
+fn add_to_cart(cart: String, item: String) -> i64 does Redis, Fail[RedisError] {
+  hashes.increment("cart:${cart}", item)?
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Gives a field a value.
+fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
+
+/// Gives several fields their values at once.
+fn set_all[T: Encode](
+  key: String,
+  fields: Map[String, T],
+) -> Unit does Redis, Fail[RedisError]
+
+/// The value of a field, or `None` if there is none.
+fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All fields with their values. None are there if the key is not.
+///
+/// Also known as `hgetall`.
+fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
+
+/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
+///
+/// Also known as `hincrby`, `increase`.
+fn increment(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a field, and says whether it was there.
+fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a field is there.
+///
+/// Also known as `hexists`, `has`.
+fn contains(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// How many fields there are.
+fn len(key: String) -> usize does Redis, Fail[RedisError]
 ```
 
 ## `std/database/redis/lists`
@@ -5794,6 +5794,251 @@ fn connect[T, E](
 ) -> T does Http, Async, Clock, Random, E
 ```
 
+## `std/encoding`
+What all formats share: the value into which each is read, the traits that a type of the program
+derives, and what is said of a mistake.
+
+```ml
+import std/encoding with DecodeError
+import std/encoding/json
+import std/encoding/yaml
+
+type Service = { name: String, port: u16, tags: Array[String] } deriving (Debug, Codec)
+
+fn main() {
+  let service: Service = yaml.decode("name: shop\nport: 8080\ntags: [a, b]")?
+  print_line(json.encode(service))   // {"name":"shop","port":8080,"tags":["a","b"]}
+
+  let wrong: Result[Service, DecodeError] = json.decode("{\"name\": \"shop\", \"port\": \"80\"}")
+  if let Err(error) = wrong { print_line(error) }
+  // line 1, column 25: port: expected a whole number, found a string
+  // line 1, column 1: tags: the field is missing
+}
+```
+
+Every format has the same words: `parse` reads into a `Value`, `decode` into a type of the
+program, and `encode` writes. All that read fail with a `DecodeError`.
+
+### Values, and types of the program
+
+- `Number`, an opaque type. A number of a file or of another program. It keeps what was written: `19.90`, `1e400`, and `9007199254740993` come out as they went in, and `1.0` is not `1`. Two numbers are equal if they are written the same way, so compare amounts after `to_decimal` or `to_f64`. Also known as `BigDecimal`, `BigInt`. Traits: `Eq`, `Display`, `Debug`, `Encode`, `Decode`, `Shaped`.
+
+```ml
+/// A value of a file, of a request, or of another program, whatever its format is. The fields of an
+/// object keep their order.
+///
+/// Also known as `Json`, `JsonValue`, `JsonNode`.
+pub type Value =
+  /// also: nil, none
+  | Null
+
+  /// also: Bool, true, false
+  | Boolean(Bool)
+  | Number(Number)
+
+  /// also: string, String
+  | Text(String)
+
+  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
+  /// also: Blob
+  | Bytes(Array[u8])
+
+  /// A date or a time in the form of RFC 3339. TOML writes it without quotes, and the others as a
+  /// text, so only TOML gives one when it reads.
+  /// also: Date, Time, DateTime, Timestamp
+  | Moment(String)
+
+  /// also: array
+  | List(Array[Value])
+
+  /// also: object, dict, table
+  | Object(Array[(String, Value)])
+  deriving (Eq)
+// Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
+
+/// Types whose values can be written in every format (TYP-26).
+///
+/// Also known as `Serialize`, `Serializable`, `ToJson`.
+pub trait Encode: Shaped {
+  fn encode(self) -> Value
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn encode_many(items: Array[Self]) -> Value
+}
+
+/// Types whose values can be read from every format (TYP-26).
+///
+/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
+pub trait Decode: Shaped {
+  /// Fails if the value is none of this type. `expected` words the failure.
+  fn decode(value: Value) -> Self does Fail[DecodeError]
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError]
+}
+
+/// Types that say what their values look like outside of the program, which `deriving` writes with
+/// `Encode` and with `Decode`. So whoever reads a setting, a column of CSV, or a file knows what fits
+/// before it reads.
+pub trait Shaped {
+  fn shape() -> Shape
+
+  /// The shape of an array of values of this type. Only bytes have one of their own.
+  fn shape_of_many() -> Shape
+}
+
+/// What the values of a type look like outside of the program. The parts are in a function,
+/// because a type can have a part of its own type.
+///
+/// Also known as `Schema`.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+
+  /// Text with a form of its own, such as a `Date`.
+  | FormedText
+
+  /// `true` or `false`.
+  | Flag
+  | Numeric
+
+  /// An `Array[u8]`.
+  | Binary
+
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+
+  /// A list of values that are all different: a `Set`.
+  | Distinct(fn() -> Shape)
+
+  /// A list with one value of each of these shapes: a tuple.
+  | Together(fn() -> Array[Shape])
+
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+
+  /// `Null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+
+  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
+  /// other name too, as with `Other as _`.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
+
+  /// Nothing more is known.
+  | AnyValue
+// Traits: Eq, Debug
+```
+
+```ml
+/// Fails because the value is not what a type needs, for a `Decode` that is written by hand:
+/// `expected("a color", found)` is the failure `expected a color, found a number`.
+fn expected(what: local String, found: local Value) -> Never does Fail[DecodeError]
+```
+
+### Mistakes
+
+```ml
+/// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
+/// their order, and at most 50. As text, each is on a line of its own.
+///
+/// Also known as `ParseError`, `SyntaxError`, `ValidationError`.
+pub type DecodeError = { mistakes: Array[Mistake] } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// One thing that is wrong, and where. As text, it is such as
+/// `line 12, column 9: services[0].port: expected a number, found a string`.
+pub type Mistake = {
+  /// The names of the fields and the positions in lists, from the outside in, such as
+  /// `["services", "0", "port"]`. Empty for a mistake in the form of the text.
+  path: Array[String],
+
+  /// Where the value or its name is in the text, both beginning with 1. `None` if the value does not come
+  /// from a text.
+  line: Option[usize],
+  column: Option[usize],
+  problem: String,
+
+  /// Whether the value has the form of the type, and the function that checks the values of an
+  /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
+  by_check: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+### Functions of `Value`
+
+```ml
+/// The value inside of objects and lists, by the names of the fields and the positions in lists, as
+/// a `Mistake` has them. `None` if there is none.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.90}]}")?
+/// assert(order.at(["items", "0", "price"]).debug() == "Some(Number(19.90))")
+/// ```
+///
+/// Also known as `get`, `get_in`, `pointer`.
+fn at(value: Value, path: local Array[String]) -> Option[Value]
+
+/// The value at a place inside of another one, as a type of the program:
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
+/// let price: Decimal = order.read(["items", "0", "price"])?
+/// assert(price == decimal"19.99")
+/// ```
+///
+/// What is not there is read as `Null`, so an `Option` is `None` then.
+fn read[T: Decode](value: Value, path: Array[String]) -> T does Fail[DecodeError]
+```
+
+### Functions of `Number`
+
+```ml
+/// A whole number, as in `Number.new(8080)`.
+fn new(value: i64) -> Number
+
+/// A whole number that an `i64` may not have.
+fn from_u64(value: u64) -> Number
+
+/// A number with a point, also for `1.0`. `NaN` and the infinite numbers are kept as well.
+fn from_f64(value: f64) -> Number
+
+/// All digits of a `Decimal`.
+fn from_decimal(value: local Decimal) -> Number
+
+/// The nearest `f64`. It is infinite if the number is larger than each of them.
+///
+/// Also known as `as_number`, `as_f64`, `float`.
+fn to_f64(number: local Number) -> f64
+
+/// The number if it is whole and fits, however it is written: `5`, `5.0`, and `5e0` are 5.
+fn try_to_i64(number: local Number) -> Option[i64]
+
+/// The number if it is whole and fits, as `try_to_i64` does.
+fn try_to_u64(number: local Number) -> Option[u64]
+
+/// The number with all of its digits. `None` for `NaN`, for an infinite number, and for one with
+/// more than a hundred zeros that are not written, such as `1e999`. A list of those would need a
+/// thousand times the memory of its text.
+fn try_to_decimal(number: local Number) -> Option[Decimal]
+```
+
+### Functions of `Mistake`
+
+```ml
+/// The path as people write it, such as `services[0].port`. A name that is no plain word is
+/// `["the name"]`, so that it cannot be taken for several. One of digits looks like a position.
+fn place(mistake: local Mistake) -> String
+```
+
 ## `std/encoding/base64`
 Bytes as text in base64 (RFC 4648): four characters for each three bytes.
 
@@ -6211,251 +6456,6 @@ fn decode_stream[T: Decode, E](
 ///
 /// Also known as `to_json_lines`, `ndjson`.
 fn encode_stream[T: Encode, E](values: Stream[T, E]) -> Stream[Array[u8], E]
-```
-
-## `std/encoding`
-What all formats share: the value into which each is read, the traits that a type of the program
-derives, and what is said of a mistake.
-
-```ml
-import std/encoding with DecodeError
-import std/encoding/json
-import std/encoding/yaml
-
-type Service = { name: String, port: u16, tags: Array[String] } deriving (Debug, Codec)
-
-fn main() {
-  let service: Service = yaml.decode("name: shop\nport: 8080\ntags: [a, b]")?
-  print_line(json.encode(service))   // {"name":"shop","port":8080,"tags":["a","b"]}
-
-  let wrong: Result[Service, DecodeError] = json.decode("{\"name\": \"shop\", \"port\": \"80\"}")
-  if let Err(error) = wrong { print_line(error) }
-  // line 1, column 25: port: expected a whole number, found a string
-  // line 1, column 1: tags: the field is missing
-}
-```
-
-Every format has the same words: `parse` reads into a `Value`, `decode` into a type of the
-program, and `encode` writes. All that read fail with a `DecodeError`.
-
-### Values, and types of the program
-
-- `Number`, an opaque type. A number of a file or of another program. It keeps what was written: `19.90`, `1e400`, and `9007199254740993` come out as they went in, and `1.0` is not `1`. Two numbers are equal if they are written the same way, so compare amounts after `to_decimal` or `to_f64`. Also known as `BigDecimal`, `BigInt`. Traits: `Eq`, `Display`, `Debug`, `Encode`, `Decode`, `Shaped`.
-
-```ml
-/// A value of a file, of a request, or of another program, whatever its format is. The fields of an
-/// object keep their order.
-///
-/// Also known as `Json`, `JsonValue`, `JsonNode`.
-pub type Value =
-  /// also: nil, none
-  | Null
-
-  /// also: Bool, true, false
-  | Boolean(Bool)
-  | Number(Number)
-
-  /// also: string, String
-  | Text(String)
-
-  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
-  /// also: Blob
-  | Bytes(Array[u8])
-
-  /// A date or a time in the form of RFC 3339. TOML writes it without quotes, and the others as a
-  /// text, so only TOML gives one when it reads.
-  /// also: Date, Time, DateTime, Timestamp
-  | Moment(String)
-
-  /// also: array
-  | List(Array[Value])
-
-  /// also: object, dict, table
-  | Object(Array[(String, Value)])
-  deriving (Eq)
-// Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
-
-/// Types whose values can be written in every format (TYP-26).
-///
-/// Also known as `Serialize`, `Serializable`, `ToJson`.
-pub trait Encode: Shaped {
-  fn encode(self) -> Value
-
-  /// An array of values of this type. Only bytes have a form of their own.
-  fn encode_many(items: Array[Self]) -> Value
-}
-
-/// Types whose values can be read from every format (TYP-26).
-///
-/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
-pub trait Decode: Shaped {
-  /// Fails if the value is none of this type. `expected` words the failure.
-  fn decode(value: Value) -> Self does Fail[DecodeError]
-
-  /// An array of values of this type. Only bytes have a form of their own.
-  fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError]
-}
-
-/// Types that say what their values look like outside of the program, which `deriving` writes with
-/// `Encode` and with `Decode`. So whoever reads a setting, a column of CSV, or a file knows what fits
-/// before it reads.
-pub trait Shaped {
-  fn shape() -> Shape
-
-  /// The shape of an array of values of this type. Only bytes have one of their own.
-  fn shape_of_many() -> Shape
-}
-
-/// What the values of a type look like outside of the program. The parts are in a function,
-/// because a type can have a part of its own type.
-///
-/// Also known as `Schema`.
-pub type Shape =
-  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
-  | AnyText
-
-  /// Text with a form of its own, such as a `Date`.
-  | FormedText
-
-  /// `true` or `false`.
-  | Flag
-  | Numeric
-
-  /// An `Array[u8]`.
-  | Binary
-
-  /// A list, with the shape of its elements.
-  | Elements(fn() -> Shape)
-
-  /// A list of values that are all different: a `Set`.
-  | Distinct(fn() -> Shape)
-
-  /// A list with one value of each of these shapes: a tuple.
-  | Together(fn() -> Array[Shape])
-
-  /// An object with any names, and the shape of its values.
-  | Entries(fn() -> Shape)
-
-  /// `Null`, or a value with this shape.
-  | Nullable(fn() -> Shape)
-
-  /// A record, with the names of its fields.
-  | Fields(fn() -> Array[(String, Shape)])
-
-  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
-  /// other name too, as with `Other as _`.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
-
-  /// Nothing more is known.
-  | AnyValue
-// Traits: Eq, Debug
-```
-
-```ml
-/// Fails because the value is not what a type needs, for a `Decode` that is written by hand:
-/// `expected("a color", found)` is the failure `expected a color, found a number`.
-fn expected(what: local String, found: local Value) -> Never does Fail[DecodeError]
-```
-
-### Mistakes
-
-```ml
-/// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
-/// their order, and at most 50. As text, each is on a line of its own.
-///
-/// Also known as `ParseError`, `SyntaxError`, `ValidationError`.
-pub type DecodeError = { mistakes: Array[Mistake] } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// One thing that is wrong, and where. As text, it is such as
-/// `line 12, column 9: services[0].port: expected a number, found a string`.
-pub type Mistake = {
-  /// The names of the fields and the positions in lists, from the outside in, such as
-  /// `["services", "0", "port"]`. Empty for a mistake in the form of the text.
-  path: Array[String],
-
-  /// Where the value or its name is in the text, both beginning with 1. `None` if the value does not come
-  /// from a text.
-  line: Option[usize],
-  column: Option[usize],
-  problem: String,
-
-  /// Whether the value has the form of the type, and the function that checks the values of an
-  /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
-  by_check: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-### Functions of `Value`
-
-```ml
-/// The value inside of objects and lists, by the names of the fields and the positions in lists, as
-/// a `Mistake` has them. `None` if there is none.
-///
-/// ```ml
-/// import std/encoding/json
-///
-/// let order = json.parse("{\"items\": [{\"price\": 19.90}]}")?
-/// assert(order.at(["items", "0", "price"]).debug() == "Some(Number(19.90))")
-/// ```
-///
-/// Also known as `get`, `get_in`, `pointer`.
-fn at(value: Value, path: local Array[String]) -> Option[Value]
-
-/// The value at a place inside of another one, as a type of the program:
-///
-/// ```ml
-/// import std/core/decimal with Decimal
-/// import std/encoding/json
-///
-/// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
-/// let price: Decimal = order.read(["items", "0", "price"])?
-/// assert(price == decimal"19.99")
-/// ```
-///
-/// What is not there is read as `Null`, so an `Option` is `None` then.
-fn read[T: Decode](value: Value, path: Array[String]) -> T does Fail[DecodeError]
-```
-
-### Functions of `Number`
-
-```ml
-/// A whole number, as in `Number.new(8080)`.
-fn new(value: i64) -> Number
-
-/// A whole number that an `i64` may not have.
-fn from_u64(value: u64) -> Number
-
-/// A number with a point, also for `1.0`. `NaN` and the infinite numbers are kept as well.
-fn from_f64(value: f64) -> Number
-
-/// All digits of a `Decimal`.
-fn from_decimal(value: local Decimal) -> Number
-
-/// The nearest `f64`. It is infinite if the number is larger than each of them.
-///
-/// Also known as `as_number`, `as_f64`, `float`.
-fn to_f64(number: local Number) -> f64
-
-/// The number if it is whole and fits, however it is written: `5`, `5.0`, and `5e0` are 5.
-fn try_to_i64(number: local Number) -> Option[i64]
-
-/// The number if it is whole and fits, as `try_to_i64` does.
-fn try_to_u64(number: local Number) -> Option[u64]
-
-/// The number with all of its digits. `None` for `NaN`, for an infinite number, and for one with
-/// more than a hundred zeros that are not written, such as `1e999`. A list of those would need a
-/// thousand times the memory of its text.
-fn try_to_decimal(number: local Number) -> Option[Decimal]
-```
-
-### Functions of `Mistake`
-
-```ml
-/// The path as people write it, such as `services[0].port`. A name that is no plain word is
-/// `["the name"]`, so that it cannot be taken for several. One of digits looks like a position.
-fn place(mistake: local Mistake) -> String
 ```
 
 ## `std/encoding/toml`
@@ -13869,7 +13869,7 @@ let page = html"<ul class=\"guests\">${rows}</ul>"
 assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
 ```
 
-A page that does something in the browser is made with `std/page`.
+A page that does something in the browser is made with `std/web/page`.
 
 - `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
 - `HtmlPart`, an opaque type. What stands in a `${}` of `html"..."`.

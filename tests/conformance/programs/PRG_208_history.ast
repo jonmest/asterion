@@ -1,0 +1,53 @@
+/// Going back, and where the focus and the title are on another page.
+
+import std/http with Http
+import std/web/page with View, button, go, h1, link, p, param, query, route, state, text, title
+import std/web/page/visit with Visit
+
+fn home() -> Unit does View {
+  let count = state(0)
+  let show = query("show", "all")
+  h1 { text("Home") }
+  p { text("${show.get()} ${count.get()}") }
+  button("Add") { count.update(fn(old) old + 1) }
+  button("Mine") { show.set("mine") }
+
+  button("Save") {
+    count.set(9)
+    go("/notes/1")
+  }
+
+  link("Note", "/notes/2")
+}
+
+fn note() -> Unit does View {
+  let id: i32 = param("id")
+  title("Note ${id}")
+  h1 { text("Note ${id}") }
+  link("Home", "/")
+}
+
+fn opened() -> Visit does Http {
+  visit.open([route("/", home), route("/notes/:id", note)])
+}
+
+test "a change of a filter makes no entry, and going back shows the page as it was" {
+  visit.without_calls {
+    let list = opened().click("Add").click("Mine")
+    assert(list.address() == "/?show=mine" && list.shows("mine 1"))
+    let one = list.click("Note")
+    assert(one.address() == "/notes/2" && one.title() == "Note 2")
+    let back = one.back()
+    assert(back.address() == "/?show=mine" && back.shows("mine 1"))
+    assert(back.forward().shows("Note 2"))
+    // A link begins fresh.
+    assert(one.click("Home").shows("all 0"))
+  }
+}
+
+test "code that goes to a page has changed the states of the one before" {
+  visit.without_calls {
+    let saved = opened().click("Save")
+    assert(saved.address() == "/notes/1" && saved.back().shows("all 9"))
+  }
+}

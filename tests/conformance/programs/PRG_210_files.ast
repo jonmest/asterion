@@ -1,0 +1,51 @@
+/// Files that a person chooses, and what the page gives back.
+
+import std/testing
+import std/web/page with View, button, copy, download, file_field, p, route, state, text
+import std/web/page/visit with Visit
+
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open([route("/", view)]) }
+}
+
+test "a field for files gives those that a person chose, with their bytes" {
+  let view = fn() {
+    let shown = state("")
+    file_field("Pictures", accept: "image/*", several: true, run: fn(files) {
+      for file in files {
+        let bytes = file.bytes().unwrap_or([])
+        shown.update(fn(old) "${old}${file.name()} ${file.size()} ${bytes.len()};")
+      }
+    })
+    p { text(shown.get()) }
+  }
+
+  visit.without_calls {
+    let page = opened(view)
+    assert(
+      page.html().contains("<input type=\"file\" name=\"pictures\" accept=\"image/*\" multiple>"),
+    )
+    let chosen = page.choose_files("Pictures", [("a.png", [1, 2]), ("b.png", [3])])
+    assert(chosen.shows("a.png 2 2;b.png 1 1;"))
+  }
+}
+
+test "a field for one file takes no more, and only a field for files takes any" {
+  let view = fn() file_field("Picture", run: fn(_) {})
+  let two = testing.assert_panics {
+    visit.without_calls { opened(view).choose_files("Picture", [("a", []), ("b", [])]) }
+  }
+  assert(two.contains("`Picture`"))
+}
+
+test "the code of an event puts text into the clipboard and gives a file" {
+  let page = opened(
+    fn() button("Give") {
+      copy("a text")
+      download("a.txt", "abc".to_bytes())
+    },
+  )
+  let given = visit.without_calls { page.click("Give") }
+  assert(given.copied() == Some("a text"))
+  assert(given.downloads() == [("a.txt", "abc".to_bytes())])
+}
