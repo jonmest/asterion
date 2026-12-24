@@ -27198,22 +27198,22 @@ fn listen(#0 client: Client, #1 path: String) {
     }
     reader(#6.body)
   }
-  let #16 next: fn(Reader) -> Option[Event] does (Http, Fail[EventError]) = fn(#8 reader: Reader) does (Http, Fail[EventError]) {
-    let #12 read: Found = handle next_event(#8) with #11 {
-      #11 handler: Fail[HttpError]
-        raise(#9 error: HttpError) => perform Fail[EventError].raise(fn(#10 value: HttpError) EventError.NoAnswer { _0: #10 }(#9))
-    }
-    match #12 {
-      One{_0: #13 name: Option[String], _1: #14 id: Option[String], _2: #15 data: String} => Option[Event].Some { _0: Event { name: #13, id: #14, data: #15 } }
-      AtTheEnd{} => Option[Event].None { }
-      TooLong{} => perform Fail[EventError].raise(EventError.TooLong { })
-      Cut{} => perform Fail[EventError].raise(EventError.Cut { })
-    }
-  }
-  new[Reader, Event, (Http, Fail[EventError])](#7, #16, fn(#17 reader: Reader) does (Http, Fail[EventError]) handle close(#17) with #20 {
-    #20 handler: Fail[HttpError]
-      raise(#18 error: HttpError) => perform Fail[EventError].raise(fn(#19 value: HttpError) EventError.NoAnswer { _0: #19 }(#18))
+  new[Reader, Event, (Http, Fail[EventError])](#7, next_of, fn(#8 reader: Reader) does (Http, Fail[EventError]) handle close(#8) with #11 {
+    #11 handler: Fail[HttpError]
+      raise(#9 error: HttpError) => perform Fail[EventError].raise(fn(#10 value: HttpError) EventError.NoAnswer { _0: #10 }(#9))
   })
+}
+fn next_of(#0 reader: Reader) does (Http, Fail[EventError]) {
+  let #4 read: Found = handle next_event(#0) with #3 {
+    #3 handler: Fail[HttpError]
+      raise(#1 error: HttpError) => perform Fail[EventError].raise(fn(#2 value: HttpError) EventError.NoAnswer { _0: #2 }(#1))
+  }
+  match #4 {
+    One{_0: #5 name: Option[String], _1: #6 id: Option[String], _2: #7 data: String} => Option[Event].Some { _0: Event { name: #5, id: #6, data: #7 } }
+    AtTheEnd{} => Option[Event].None { }
+    TooLong{} => perform Fail[EventError].raise(EventError.TooLong { })
+    Cut{} => perform Fail[EventError].raise(EventError.Cut { })
+  }
 }
 fn impl Eq for Method.eq(#0 self: Method, #1 other: Method) match #0 {
   Get{} => match #1 {
@@ -33805,27 +33805,21 @@ fn opens_stream(#0 incoming: HttpOpen) match u16.equal(status(#0), 200u16) {
   false => false
 }
 fn events_of(#0 incoming: HttpOpen) {
-  let #12 next: fn(Reader) -> Option[(Value, Reader)] does (Http, Fail[CallProblem]) = fn(#1 events: Reader) does (Http, Fail[CallProblem]) {
-    let #5 found: Found = match try #2 handler: Fail[HttpError] next_event(#1) with #2 {
-      Ok{_0: #3 value: Found} => #3
-      Err{_0: #4 error: HttpError} => perform Fail[CallProblem].raise(lost(#4))
-    }
-    match #5 {
-      One{_0: _, _1: _, _2: #6 data: String} => {
-        let #11 value: Value = match try #7 handler: Fail[DecodeError] parse(#6) with #7 {
-          Ok{_0: #8 value: Value} => #8
-          Err{_0: #9 error: DecodeError} => perform Fail[CallProblem].raise(fn(#10 error: DecodeError) CallProblem.Unreadable { _0: impl Display for DecodeError.display(#10) }(#9))
-        }
-        Option[(Value, Reader)].Some { _0: (#11, #1) }
+  let #11 next: fn(Reader) -> Option[(Value, Reader)] does (Http, Fail[CallProblem]) = fn(#1 coming: Reader) does (Http, Fail[CallProblem]) match try #2 handler: Fail[EventError] next_of(#1) with #2 {
+    Ok{_0: Some{_0: #3 event: Event}} => {
+      let #8 value: Value = match try #4 handler: Fail[DecodeError] parse(#3.data) with #4 {
+        Ok{_0: #5 value: Value} => #5
+        Err{_0: #6 error: DecodeError} => perform Fail[CallProblem].raise(fn(#7 error: DecodeError) CallProblem.Unreadable { _0: impl Display for DecodeError.display(#7) }(#6))
       }
-      AtTheEnd{} => Option[(Value, Reader)].None { }
-      TooLong{} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "an event of the stream is longer than 1 MiB" })
-      Cut{} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the stream ended in the middle of an event" })
+      Option[(Value, Reader)].Some { _0: (#8, #1) }
     }
+    Ok{_0: None{}} => Option[(Value, Reader)].None { }
+    Err{_0: NoAnswer{_0: #9 error: HttpError}} => perform Fail[CallProblem].raise(lost(#9))
+    Err{_0: #10 error: EventError} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: impl Display for EventError.display(#10) })
   }
-  unfold[Reader, Value, (Http, Fail[CallProblem], Async)](reader(body_of(#0)), #12, fn(#13 events: Reader) does (Http, Fail[CallProblem], Async) match try #14 handler: Fail[HttpError] close(#13) with #14 {
-    Ok{_0: #15 value: Unit} => #15
-    Err{_0: #16 error: HttpError} => perform Fail[CallProblem].raise(lost(#16))
+  unfold[Reader, Value, (Http, Fail[CallProblem], Async)](reader(body_of(#0)), #11, fn(#12 coming: Reader) does (Http, Fail[CallProblem], Async) match try #13 handler: Fail[HttpError] close(#12) with #13 {
+    Ok{_0: #14 value: Unit} => #14
+    Err{_0: #15 error: HttpError} => perform Fail[CallProblem].raise(lost(#15))
   })
 }
 fn send[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) does (Http, Fail[CallProblem]) sent[C] by {#0, #1}(#0, #1, waiting_time(), #2)
@@ -34184,18 +34178,17 @@ fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http,
   }
   let (#10 status: u16, #11 headers: Array[Header]) = (status(#6), headers(#6))
   #1(Event.Answered { _0: Response { status: #10, headers: #11, body: Array[u8].of(), url: #0.url, cause: Option[String].None { } } })
-  let #12 events: Reader = reader(body_of(#6))
+  let #12 coming: Reader = reader(body_of(#6))
   defer {
     try #13 handler: Fail[HttpError] close(#12) with #13
     ()
   }
   loop0 match true {
-    true => match try #14 handler: Fail[HttpError] next_event(#12) with #14 {
-      Ok{_0: One{_0: _, _1: _, _2: #15 data: String}} => #1(Event.Data { _0: #15 })
-      Ok{_0: AtTheEnd{}} => return #1(Event.End { })
-      Ok{_0: TooLong{}} => return #1(Event.Garbled { _0: "an event of the stream is longer than 1 MiB" })
-      Ok{_0: Cut{}} => return #1(Event.Garbled { _0: "the stream ended in the middle of an event" })
-      Err{_0: #16 error: HttpError} => return #1(Event.Broken { _0: #16 })
+    true => match try #14 handler: Fail[EventError] next_of(#12) with #14 {
+      Ok{_0: Some{_0: #15 event: Event}} => #1(Event.Data { _0: #15.data })
+      Ok{_0: None{}} => return #1(Event.End { })
+      Err{_0: NoAnswer{_0: #16 error: HttpError}} => return #1(Event.Broken { _0: #16 })
+      Err{_0: #17 error: EventError} => return #1(Event.Garbled { _0: impl Display for EventError.display(#17) })
     }
     false => break loop0
   }
