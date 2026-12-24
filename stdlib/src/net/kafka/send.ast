@@ -1,0 +1,17 @@
+/// Sending messages.
+
+import std/net/kafka/error with KafkaError
+import std/net/kafka/message with Message
+import std/net/kafka/operations with Kafka
+
+/// Sends a message, and waits until every replica that is in step keeps it.
+/// also: produce, publish
+pub(pkg) fn send(message: Message) -> Unit does Kafka, Fail[KafkaError] {
+  Kafka.keep([message])?
+}
+
+/// Sends messages in their order, and waits until every replica that is in step keeps them. If it
+/// fails, some may be kept: send all of them again.
+pub(pkg) fn send_all(messages: Array[Message]) -> Unit does Kafka, Fail[KafkaError] {
+  if !messages.is_empty() { Kafka.keep(messages)? }
+}

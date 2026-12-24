@@ -1,0 +1,397 @@
+/// What happens to messages whose block failed: another try, another topic, or the end of `consume`.
+
+import std/async with Async, CanRetry
+import std/core/cell with Cell
+import std/log with Level
+import std/net/kafka/error with KafkaError
+import std/net/kafka/message with KafkaHeader, Message
+import std/net/kafka/operations with Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaStart
+import std/net/kafka/received with KafkaPlace, Received
+import std/time with Duration, duration
+
+/// The pauses between two tries.
+let shortest: Duration = duration"100ms"
+
+let longest: Duration = duration"30s"
+
+/// How long messages have been tried before somebody hears of it.
+let quiet: Duration = duration"5s"
+
+/// How many messages of a topic are set aside in a row.
+let most_in_a_row: i64 = 10
+
+/// How many characters of the reason a message that is set aside has, and a notice.
+let most_in_header: usize = 1000
+
+let most_in_notice: usize = 300
+
+/// The headers that say why a message was set aside.
+let added: Array[String] = [
+  "failed-topic",
+  "failed-partition",
+  "failed-offset",
+  "failed-time",
+  "failed-tries",
+  "failed-problem",
+]
+
+/// A member that works, and how it does.
+pub(pkg) type Work = {
+  member: KafkaMember,
+  group: String,
+  within: Duration,
+  retry_for: Duration,
+  set_aside: Option[String],
+  /// How many messages of each topic were set aside since one went well.
+  in_a_row: Cell[Map[String, i64]],
+}
+
+/// How one try ended.
+pub(pkg) type Ended[X, Y, Z] =
+  | Well
+  /// It was cancelled, because `within` was over or its partition belongs to somebody else.
+  | Cancelled
+  | One(X)
+  | Two(Y)
+  | Three(Z)
+
+/// What follows from it.
+pub(pkg) type Verdict =
+  | Finished
+  | Again(Duration)
+  /// The messages, or some of them, belong to somebody else by now.
+  | Gone
+  /// The messages are what is wrong, for this reason.
+  | Wrong(String)
+
+type Trouble = { reason: String, is_temporary: Bool, asked: Option[Duration] }
+
+/// Becomes a member of a group, and stops the program if what it asks for makes no sense.
+pub(pkg) fn begin(
+  group: String,
+  topics: Array[String],
+  start: KafkaStart,
+  within: Duration,
+  retry_for: Duration,
+  set_aside: Option[String],
+) -> Work does Kafka, Fail[KafkaError] {
+  if topics.is_empty() {
+    panic("the group `${group}` needs at least one topic")
+  }
+
+  if within == duration"0s" || within > duration"1h" {
+    panic("`within` is how long the block may take for one try: more than nothing, and at most an hour")
+  }
+
+  if let Some(topic) = set_aside {
+    if topics.contains(topic) {
+      panic("messages that are set aside in `${topic}` would come to the group `${group}` again and again")
+    }
+  }
+
+  let member = Kafka.join(KafkaMembership { group, topics, start, within, set_aside })?
+  Work {
+    member,
+    group,
+    within,
+    retry_for,
+    set_aside,
+    in_a_row: Cell { value: Map.new() },
+  }
+}
+
+/// Whether no message was set aside since the last one that went well.
+pub(pkg) fn has_none_aside(work: Work) -> Bool {
+  work.in_a_row.now().is_empty()
+}
+
+pub(pkg) fn is_well[X, Y, Z](ended: Ended[X, Y, Z]) -> Bool {
+  match ended {
+    Well => true
+    _ => false
+  }
+}
+
+/// Runs the block once.
+pub(pkg) fn attempt[X, Y, Z, E](
+  within: Duration,
+  body: fn() -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Ended[X, Y, Z] does Async, E {
+  handle match async.timeout(within, body)? {
+    Some(_) => Well
+    None => Cancelled
+  } {
+    Fail[X].raise(problem) => One(problem)
+    Fail[Y].raise(problem) => Two(problem)
+    Fail[Z].raise(problem) => Three(problem)
+  }
+}
+
+/// Decides what follows for messages that were tried so often before.
+pub(pkg) fn judge[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry](
+  work: Work,
+  messages: Array[Received],
+  tries: usize,
+  ended: Ended[X, Y, Z],
+) -> Verdict does Kafka {
+  let trouble = match ended {
+    Well => {
+      if tries > 0 { say_well(work, messages, tries) }
+      return Finished
+    }
+
+    Cancelled => Trouble {
+      reason: "the block took longer than ${work.within}",
+      is_temporary: true,
+      asked: None,
+    }
+
+    One(problem) => trouble(problem)
+    Two(problem) => trouble(problem)
+    Three(problem) => trouble(problem)
+  }
+
+  let Some(age) = oldest(work, messages) else { return Gone }
+  let Some(left) = work.retry_for.try_sub(age) else { return Wrong(trouble.reason) }
+
+  if !trouble.is_temporary || left == duration"0s" {
+    return Wrong(trouble.reason)
+  }
+
+  if age >= quiet {
+    let place = messages[0].place
+    say(work, place, Said {
+      level: Warning,
+      about: "again ${place.topic}",
+      text: "${named(messages)} failed ${times(tries + 1)} in ${roughly(age)} and is tried again for ${roughly(left)}: ${short(trouble.reason)}",
+    })
+  }
+
+  let wait = trouble.asked.unwrap_or(shortest).max(pause(tries))
+  Again(wait.min(left))
+}
+
+fn trouble[X: Display + CanRetry](problem: X) -> Trouble {
+  Trouble {
+    reason: "${problem}",
+    is_temporary: problem.is_temporary(),
+    asked: problem.retry_after(),
+  }
+}
+
+/// How long to wait after a try that so many came before: twice as long each time.
+pub(pkg) fn pause(tries: usize) -> Duration {
+  let mut pause = shortest
+  for _ in 0..tries.min(10) { pause = (pause + pause).min(longest) }
+  pause
+}
+
+/// How long ago the first try of the messages began, or `None` if one of them belongs to somebody
+/// else.
+fn oldest(work: Work, messages: Array[Received]) -> Option[Duration] does Kafka {
+  let mut oldest = duration"0s"
+  for place in lasts(messages) {
+    let Some(age) = Kafka.age(work.member, place) else { return None }
+    oldest = oldest.max(age)
+  }
+  Some(oldest)
+}
+
+/// The last place of each partition.
+pub(pkg) fn lasts(messages: Array[Received]) -> Array[KafkaPlace] {
+  let mut lasts: Array[KafkaPlace] = []
+  for { place, .. } in messages {
+    match lasts.position(fn(one) one.partition == place.partition && one.topic == place.topic) {
+      Some(at) => lasts = lasts.set(at, place)
+      None => lasts = lasts.push(place)
+    }
+  }
+  lasts
+}
+
+/// Notes that messages went well.
+pub(pkg) fn finish(work: Work, messages: Array[Received]) -> Unit does Kafka {
+  let places = if messages.len() == 1 {
+    [messages[0].place]
+  } else {
+    lasts(messages)
+  }
+
+  for place in places {
+    if !work.has_none_aside() {
+      work.in_a_row.change(fn(rows) (rows.remove(place.topic), ()))
+    }
+
+    let count = messages.count(
+      fn(one) one.place.partition == place.partition && one.place.topic == place.topic,
+    )
+    let _ = Kafka.done(work.member, place, count, true)
+  }
+}
+
+/// Sets a message aside that cannot be handled, and says what follows. If it cannot be set aside, the
+/// failure of the block goes on.
+pub(pkg) fn set_aside[X, Y, Z](
+  work: Work,
+  received: Received,
+  tries: usize,
+  reason: String,
+  ended: Ended[X, Y, Z],
+) -> Verdict does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z] {
+  let place = received.place
+  let Some(topic) = work.set_aside else {
+    say(work, place, Said {
+      level: Error,
+      about: "end ${place}",
+      text: "the message ${place} failed ${times(tries)}, and `consume` ends: ${short(reason)}; it comes again after the next start, and `set_aside: Some(..)` would keep such messages in another topic",
+    })
+    raise(ended, place, reason)
+  }
+
+  // Counted before it is kept, because other tasks do this at the same time.
+  if work.count(place.topic, 1) > most_in_a_row {
+    say(work, place, Said {
+      level: Error,
+      about: "end ${place}",
+      text: "${most_in_a_row} messages of `${place.topic}` were set aside in a row, so it is not the messages that are wrong, and `consume` ends: ${short(reason)}; the message ${place} comes again after the next start",
+    })
+    raise(ended, place, reason)
+  }
+
+  let message = aside(received, topic, tries, reason)
+  let kept: Result[Option[Unit], KafkaError] = async.timeout(forever, fn() keep(message)?)
+
+  match kept {
+    Ok(Some(_)) => {
+      say(work, place, Said {
+        level: Warning,
+        about: "aside ${place}",
+        text: "the message ${place} was set aside in `${topic}` after ${tried(tries)}: ${short(reason)}",
+      })
+      let _ = Kafka.done(work.member, place, 1, false)
+      Finished
+    }
+
+    Ok(None) => Gone
+
+    Err(problem) if problem.is_temporary() => {
+      let _ = work.count(place.topic, -1)
+      say(work, place, Said {
+        level: Warning,
+        about: "aside ${topic}",
+        text: "the message ${place} cannot be set aside in `${topic}`, which is tried again without an end: ${short("${problem}")}",
+      })
+      Again(pause(tries))
+    }
+
+    Err(problem) => Fail.raise(problem)
+  }
+}
+
+/// Counts messages of a topic that are set aside in a row, and gives their number.
+fn count(work: Work, topic: String, more: i64) -> i64 {
+  work.in_a_row.change(fn(rows) {
+    let count = rows.get_or(topic, 0) + more
+    (rows.insert(topic, count), count)
+  })
+}
+
+/// A limit that is never up. The client ends it when the partition goes to another member.
+let forever: Duration = duration"10000d"
+
+/// The message for the topic of those that are set aside.
+fn aside(received: Received, topic: String, tries: usize, reason: String) -> Message {
+  let { topic: from, partition, offset } = received.place
+  let message = received.forward(topic)
+  let headers = message.headers.filter(fn(header: KafkaHeader) !added.contains(header.name))
+
+  { message with headers }
+    .with_header("failed-topic", from)
+    .with_header("failed-partition", "${partition}")
+    .with_header("failed-offset", "${offset}")
+    .with_header("failed-time", "${received.time}")
+    .with_header("failed-tries", "${tries}")
+    .with_header("failed-problem", reason.take(most_in_header))
+}
+
+/// Sends a message that is set aside, without the reason if it is too large with it.
+fn keep(message: Message) -> Unit does Kafka, Fail[KafkaError] {
+  let kept: Result[Unit, KafkaError] = Kafka.keep([message])
+  match kept {
+    Ok(_) => ()
+    Err(TooLarge { .. }) => {
+      let headers = message.headers.filter(fn(one) one.name != "failed-problem")
+      Kafka.keep([{ message with headers }])?
+    }
+    Err(problem) => Fail.raise(problem)
+  }
+}
+
+/// Fails as the block did.
+fn raise[X, Y, Z](
+  ended: Ended[X, Y, Z],
+  place: KafkaPlace,
+  reason: String,
+) -> Never does Fail[KafkaError], Fail[X], Fail[Y], Fail[Z] {
+  match ended {
+    One(problem) => Fail.raise(problem)
+    Two(problem) => Fail.raise(problem)
+    Three(problem) => Fail.raise(problem)
+    Well | Cancelled => Fail.raise(KafkaError.TimedOut("the message ${place}: ${reason}"))
+  }
+}
+
+/// Says that messages went well after somebody heard that they do not.
+fn say_well(work: Work, messages: Array[Received], tries: usize) -> Unit does Kafka {
+  let Some(age) = oldest(work, messages) else { return () }
+  if age < quiet { return () }
+
+  let place = messages[0].place
+  say(work, place, Said {
+    level: Info,
+    about: "well ${place.topic}",
+    text: "${named(messages)} went well after ${tried(tries + 1)} in ${roughly(age)}",
+  })
+}
+
+type Said = { level: Level, about: String, text: String }
+
+fn say(work: Work, place: KafkaPlace, said: Said) -> Unit does Kafka {
+  let { level, about, text } = said
+  Kafka.say(KafkaNotice {
+    level,
+    about: "${work.group} ${about}",
+    text,
+    group: work.group,
+    topic: place.topic,
+    message: "${place}",
+  })
+}
+
+fn named(messages: Array[Received]) -> String {
+  match messages {
+    [one] => "the message ${one.place}"
+    _ => "the batch of ${messages.len()} messages that begins with ${messages[0].place}"
+  }
+}
+
+/// A length of time as a person says it.
+fn roughly(time: Duration) -> Duration {
+  time.round(to: if time < duration"10s" { duration"100ms" } else { duration"1s" })
+}
+
+fn tried(count: usize) -> String {
+  if count == 1 { "one try" } else { "${count} tries" }
+}
+
+fn times(count: usize) -> String {
+  if count == 1 { "once" } else { "${count} times" }
+}
+
+fn short(reason: String) -> String {
+  if reason.char_count() <= most_in_notice {
+    reason
+  } else {
+    "${reason.take(most_in_notice)}.."
+  }
+}

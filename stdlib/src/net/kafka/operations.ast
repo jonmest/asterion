@@ -1,0 +1,133 @@
+/// What programs do with Kafka, as an effect. Programs call the functions of `std/net/kafka`, which
+/// perform it, and `connect` and `collected` handle it.
+
+import std/log with Level
+import std/net/kafka/error with KafkaError
+import std/net/kafka/message with Message
+import std/net/kafka/received with KafkaPlace, Received
+import std/time with Duration, Time
+
+/// Where a group begins that the servers do not know, and where `read` and `follow` begin.
+pub(pkg) type KafkaStart =
+  /// With the first messages that are still kept.
+  | Oldest
+  /// With those that are sent from now on.
+  | Newest
+  /// With the first message of each partition that has this time or a later one.
+  | Since(Time)
+  deriving (Eq, Debug)
+
+/// What a member of a group wants to read, and how it works.
+pub(pkg) type KafkaMembership = {
+  group: String,
+  topics: Array[String],
+  start: KafkaStart,
+  /// How long the work on a message may take, after which somebody should hear of it.
+  within: Duration,
+  /// Another topic that has to be there.
+  set_aside: Option[String],
+}
+
+/// A member of a group.
+pub(pkg) opaque type KafkaMember = { number: i64, group: String }
+
+pub(pkg) fn new_member(number: i64, group: String) -> KafkaMember {
+  KafkaMember { number, group }
+}
+
+pub(pkg) fn member_number(member: KafkaMember) -> i64 {
+  member.number
+}
+
+pub(pkg) fn member_group(member: KafkaMember) -> String {
+  member.group
+}
+
+/// Someone who reads a topic without a group.
+pub(pkg) opaque type KafkaReader = { number: i64 }
+
+pub(pkg) fn new_reader(number: i64) -> KafkaReader {
+  KafkaReader { number }
+}
+
+pub(pkg) fn reader_number(reader: KafkaReader) -> i64 {
+  reader.number
+}
+
+/// Something that a person should hear of. The same `about` is said once a minute at most.
+pub(pkg) type KafkaNotice = {
+  level: Level,
+  about: String,
+  text: String,
+  /// The group, the topic, and the place of the message that it is about, or empty texts.
+  group: String,
+  topic: String,
+  message: String,
+}
+
+/// What `follow` gives.
+pub(pkg) type Followed =
+  | Came(Received)
+  /// Everything came that was there when it began. It comes once.
+  | CaughtUp
+  deriving (Eq, Debug)
+
+/// Topics of messages. Programs call the functions of `std/net/kafka`, which perform its operations,
+/// and only the library handles it.
+pub(pkg) effect Kafka {
+  /// Sends messages in their order, and waits until every one is kept.
+  fn keep(messages: Array[Message]) -> Unit does Fail[KafkaError]
+  fn join(membership: KafkaMembership) -> KafkaMember does Fail[KafkaError]
+
+  /// Waits for a message of a partition of which none is in work, and says how often it was tried
+  /// before. `None` says that no more will come, which servers never say, but tests do.
+  fn next(member: KafkaMember) -> Option[(Received, usize)] does Fail[KafkaError]
+
+  /// Waits for up to `most` messages of all partitions, or what comes within `wait` after the first.
+  fn next_batch(
+    member: KafkaMember,
+    most: usize,
+    wait: Duration,
+  ) -> Option[(Array[Received], usize)] does Fail[KafkaError]
+
+  /// Says that a message is done, with those before it in the same partition that came with it, which
+  /// are `count` together. Gives back for how long they were in work.
+  fn done(member: KafkaMember, place: KafkaPlace, count: usize, is_handled: Bool) -> Duration
+
+  /// Ends the work on messages that are not done. They come again after `wait`, before every other
+  /// one of their partitions.
+  fn again(member: KafkaMember, messages: Array[Received], wait: Duration) -> Unit
+
+  /// How long ago the first try of a message began, or `None` if its partition belongs to somebody
+  /// else by now.
+  fn age(member: KafkaMember, place: KafkaPlace) -> Option[Duration]
+
+  /// Ends the membership, and waits until the servers know what is done.
+  fn leave(member: KafkaMember) -> Unit
+
+  /// Begins to read a topic without a group. With `is_endless`, new messages come after the old ones.
+  fn open_reader(
+    topic: String,
+    from: KafkaStart,
+    is_endless: Bool,
+  ) -> KafkaReader does Fail[KafkaError]
+
+  fn next_read(reader: KafkaReader) -> Option[Followed] does Fail[KafkaError]
+  fn close_reader(reader: KafkaReader) -> Unit
+  fn say(notice: KafkaNotice) -> Unit
+
+  /// Takes the notices from now on, so that they do not go to the standard error, or stops that.
+  fn take_notices(is_taken: Bool) -> Unit
+
+  /// Waits for the next notice. `None` when they are not taken any more, and all of them came.
+  fn next_notice() -> Option[KafkaNotice]
+
+  fn trouble() -> Array[String]
+
+  /// How many messages of each partition are not done: the group, the topic, the partition, and the
+  /// number.
+  fn lag() -> Array[(String, String, i32, i64)]
+
+  /// How often the partitions of each member changed, with its group.
+  fn changes() -> Array[(String, i64)]
+}
