@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/crypto/passwords
-import std/http with Http, HttpParts, Request, Response
+import std/net/http with Http, HttpStream, Request, Response
 import std/net/remote with Caller, Feed, Versioned
 import std/net/remote/calling
 import std/random with Random
@@ -105,7 +105,7 @@ fn serving[T, E](
 pub fn answer(
   request: Request,
 ) -> Option[Response]
-  does (Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async, Fail[String])
+  does (Store, Clock, Random, Session[Unit], Provider, Http, HttpStream, Async, Fail[String])
 {
   calling.answer_in_parts(api(), request, fn(call) serving { Board.serve(call) }?)?
 }

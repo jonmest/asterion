@@ -2,7 +2,8 @@ import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/http/fields
+import std/net/http with Request
+import std/net/urls
 import std/observe/log with Field
 
 type Status as "snake_case" =
@@ -51,9 +52,10 @@ test "TOML, YAML, and forms" {
   assert(toml.decode(toml.encode(ticket)?)? == ticket)
   assert(yaml.decode("status: on hold\nbefore: [open, new]\n")? == wanted)
   let pairs = [("status", "on hold"), ("before", "open"), ("before", "new")]
-  assert(fields.read(pairs)? == wanted)
-  assert(fields.write(wanted) == pairs)
-  assert(fields.read_one("7")? == Status.Other("7"))
+  let request = { Request.new(Get, "/?${urls.encode_query(pairs)}") with params: [("status", "7")] }
+  assert(request.read_query()? == wanted)
+  assert(urls.pairs(wanted) == pairs)
+  assert(request.param("status")? == Status.Other("7"))
 }
 
 type Row = { item: String, level: Level, more: Option[Rest] } deriving (Eq, Debug, Decode)

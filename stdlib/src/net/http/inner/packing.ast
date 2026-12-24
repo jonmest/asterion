@@ -1,0 +1,170 @@
+/// Answers in fewer bytes.
+
+import std/core/list with List
+import std/encoding/compress with Format
+import std/net/http/arrival with Arrival, HttpStream
+import std/net/http/headers with Header, kind_of, length_of
+import std/net/http/open with made
+import std/net/http/request with Request
+import std/net/http/response with HttpError, Response
+import std/net/http/streaming with adding_headers
+
+/// The most bytes that are made smaller at once: 4 MiB. They are in memory.
+let most_packed: usize = 4194304
+
+/// An answer in parts whose bytes wait until all of them are there.
+type Waiting = { arrival: Arrival, answer: Response }
+
+pub(pkg) fn packed[E](
+  request: Request,
+  body: fn() -> Response does (HttpStream, E),
+) -> Response does HttpStream, E {
+  let vary = Header { name: "vary", value: "accept-encoding" }
+  let format = if can_be_guessed(request) { None } else { wanted(request) }
+  let Some(format) = format else { return adding_headers([vary], body) }
+
+  // Its writer has the number 0, which no writer of a server has.
+  let mut waiting: Option[Waiting] = None
+  let mut parts: List[Array[u8]] = []
+
+  let response = handle adding_headers([vary], body) {
+    HttpStream.begin(arrival, status, headers) => {
+      let answer = Response { status, headers, body: [], url: "" }
+      let size = length_of(answer.headers).unwrap_or(0)
+      if waiting.is_none() && can_shrink(answer) && fits(size) {
+        waiting = Some(Waiting { arrival, answer })
+        resume(Ok(made(0, 0, [])))
+      } else {
+        resume(HttpStream.begin(arrival, status, headers))
+      }
+    }
+
+    HttpStream.send_part(out, bytes) => if out.number() == 0 {
+      parts = [bytes, ..parts]
+      resume(Ok(()))
+    } else {
+      resume(HttpStream.send_part(out, bytes))
+    }
+
+    HttpStream.finish(out) => match waiting {
+      Some({ arrival, answer }) if out.number() == 0 => {
+        let whole: Response = { answer with body: parts.reverse().to_array().flatten() }
+        parts = []
+        resume(send_whole(arrival, shrunk(whole, format)))
+      }
+      _ => resume(HttpStream.finish(out))
+    }
+
+    // An answer that was broken off was never sent, so its connection is closed.
+    HttpStream.leave(out) => resume(if out.number() != 0 { HttpStream.leave(out) })
+    HttpStream.next_part(arrival, count) => resume(HttpStream.next_part(arrival, count))
+  }
+
+  if response.status == 304 {
+    return { response with headers: weakened(response.headers) }
+  }
+
+  if can_shrink(response) && fits(response.body.len()) {
+    return shrunk(response, format)
+  }
+
+  // The head of a file says how long the file is, and not how long its smaller form is.
+  let is_head_of_file = request.method == Head && can_shrink(response) && response.body.is_empty()
+  if !is_head_of_file { return response }
+  { response with headers: weakened(response.headers).filter(fn(header) !is_of_bytes(header)) }
+}
+
+fn fits(size: usize) -> Bool { size >= 1024 && size <= most_packed }
+
+/// Sends an answer at once that was meant to go in parts.
+fn send_whole(arrival: Arrival, answer: Response) -> Unit does HttpStream, Fail[HttpError] {
+  let length = Header { name: "content-length", value: "${answer.body.len()}" }
+  let out = HttpStream.begin(arrival, answer.status, answer.headers.push(length))?
+  defer HttpStream.leave(out)
+  HttpStream.send_part(out, answer.body)?
+  HttpStream.finish(out)?
+}
+
+/// The form in which a client wants an answer most, as the header `accept-encoding` says, or `None` if it wants
+/// none.
+fn wanted(request: Request) -> Option[Format] {
+  let asked = request.header("accept-encoding").unwrap_or("").to_lower()
+  let weights = asked.split(",").map(fn(one) {
+    let (name, rest) = one.split_once(";").unwrap_or((one, "q=1"))
+    let weight = f64.parse(rest.trim().strip_prefix("q=").unwrap_or("1").trim())
+    (name.trim(), weight.unwrap_or(0.0))
+  })
+
+  let mut best: Option[Format] = None
+  let mut most = 0.0
+
+  for (format, name) in [(Format.Brotli, "br"), (Format.Zstd, "zstd"), (Format.Gzip, "gzip")] {
+    let weight = weights.find(fn(one) one.0 == name).map(fn(one) one.1).unwrap_or(0.0)
+    if weight > most {
+      best = Some(format)
+      most = weight
+    }
+  }
+
+  best
+}
+
+/// Whether a page of another site may have made the browser of a person send `request` with what the browser knows of
+/// the person: a cookie, or a password in `authorization`, but not a token there, which only a program adds.
+fn can_be_guessed(request: Request) -> Bool {
+  let password = request.header("authorization").unwrap_or("bearer ").trim().to_lower()
+  let is_person = request.header("cookie").is_some() || !password.starts_with("bearer")
+  let site = request.header("sec-fetch-site").unwrap_or("").trim().to_lower()
+  is_person && site != "same-origin" && site != "none"
+}
+
+/// Whether an answer is a whole one of text that nobody made smaller yet.
+fn can_shrink(answer: Response) -> Bool {
+  let kind = kind_of(answer.headers)
+  let others = [
+    "application/json",
+    "application/javascript",
+    "application/xml",
+    "application/x-ndjson",
+    "application/wasm",
+  ]
+
+  let is_text = kind.starts_with("text/") && kind != "text/event-stream" ||
+    kind.ends_with("+json") ||
+    kind.ends_with("+xml") ||
+    others.contains(kind)
+
+  let control = answer.header("cache-control").unwrap_or("").to_lower()
+  is_text
+    && ![204, 206, 304].contains(answer.status)
+    && answer.header("content-encoding") == None
+    && !control.contains("no-transform")
+}
+
+/// The answer in this form.
+fn shrunk(answer: Response, format: Format) -> Response {
+  let name = match format {
+    Brotli => "br"
+    Zstd => "zstd"
+    Gzip | Zlib | Deflate => "gzip"
+  }
+  let headers = weakened(answer.headers).filter(fn(header) !is_of_bytes(header))
+  { answer with
+    headers: headers.push(Header { name: "content-encoding", value: name }),
+    body: compress.pack(format, answer.body),
+  }
+}
+
+/// Whether a header is about the bytes of the content, which are others in a smaller form.
+fn is_of_bytes(header: Header) -> Bool {
+  ["content-length", "accept-ranges"].contains(header.name.to_lower())
+}
+
+/// The headers with an `etag` for the same content in other bytes.
+fn weakened(headers: Array[Header]) -> Array[Header] {
+  headers.map(fn(header) if header.name.to_lower() == "etag" && !header.value.starts_with("W/") {
+    { header with value: "W/${header.value}" }
+  } else {
+    header
+  })
+}

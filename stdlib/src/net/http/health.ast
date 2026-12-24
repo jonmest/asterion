@@ -1,0 +1,37 @@
+/// Two addresses at which a load balancer or Kubernetes asks how a service is.
+
+import std/net/http/answers with text
+import std/net/http/refusals with refusal
+import std/net/http/route with Route
+
+/// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
+/// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
+/// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
+/// service can do without. Nobody outside sees why it failed.
+/// also: liveness, readiness, healthz, probe
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/net/http with Route
+///
+/// fn routes() -> Array[Route[Database]] {
+///   http.health(fn() {
+///     let _ = Database.execute(sql"select 1")?
+///   }).concat([Route.get("/", fn(_) http.text("hello"))])
+/// }
+/// ```
+pub(pkg) fn health[X, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]] {
+  let no_store = fn(told: String) text(told).with_header("cache-control", "no-store")
+  [
+    Route.get("/health/live", fn(_) no_store("alive")),
+    Route.get("/health/ready", fn(_) {
+      let checked: Result[Unit, X] = check()
+      if checked.is_ok() {
+        no_store("ready")
+      } else {
+        let refusal = refusal(503, "the service is not ready")
+        Fail.raise(refusal.with_header("cache-control", "no-store"))
+      }
+    }),
+  ]
+}

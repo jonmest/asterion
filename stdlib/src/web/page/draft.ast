@@ -1,7 +1,7 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
 import std/encoding with Decode, Encode, Mistake, Shape
-import std/http/fields
+import std/net/inner/fields
 import std/net/remote with CallProblem, Problem
 import std/web/page/controls
 import std/web/page/inner/effects with Acting, Action, Drawing, Reading, Remembered, View, wish

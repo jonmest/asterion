@@ -4,7 +4,7 @@
 /// ```ml
 /// import std/time with Clock
 /// import std/crypto with Key
-/// import std/http with Route
+/// import std/net/http with Route
 /// import std/oauth with OAuth
 /// import std/oauth/providers
 /// import std/oauth/sign_in
@@ -17,9 +17,9 @@
 ///   sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
 ///     Ok(found) => {
 ///       Session.start(found.person.key(), found.person.name.unwrap_or("someone"))
-///       http.redirect(303, found.to)
+///       http.redirect(found.to)
 ///     }
-///     Err(Cancelled) => http.redirect(303, "/")
+///     Err(Cancelled) => http.redirect("/")
 ///     Err(problem) => Fail.raise(sign_in.refusal(problem))
 ///   })
 /// }
@@ -34,9 +34,10 @@ import std/encoding with DecodeError, Value
 import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json
-import std/http with Cookie, Refusal, Request, Response, Route
-import std/http/route
-import std/http/url
+import std/net/http with Cookie, Refusal, Request, Response, Route
+import std/net/http/refusals with or_refused
+import std/net/http/streaming with adding_headers
+import std/net/urls with Url
 import std/oauth with Addresses, App, OAuth, OAuthError
 import std/oauth/access with Tokens, tokens_of
 import std/oauth/api
@@ -135,8 +136,8 @@ pub fn routes[X: Display, E](
   path: String,
   body: kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E),
 ) -> Array[Route[(OAuth, Clock, Random, E)]] {
-  let back = match url.parse(plan.back) {
-    Ok(back) => url.path_text(back)
+  let back = match Url.parse(plan.back) {
+    Ok(back) => back.path_text()
     Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
   }
 
@@ -147,14 +148,14 @@ pub fn routes[X: Display, E](
   }
 
   [
-    route.get(path, fn(request) {
+    Route.get(path, fn(request) {
       let to = request.query("to").unwrap_or("/")
       match start(plan, request, to) {
         Ok(answer) => answer
         Err(problem) => body(request, Err(problem))?
       }
     }),
-    route.on(method, back, fn(request) {
+    Route.on(method, back, fn(request) {
       with found = finish(plan, request)
       body(request, found)?
     }),
@@ -219,7 +220,7 @@ pub fn start(
     ("code_challenge_method", "S256"),
   ]
 
-  let query = http.encode_query(asked.concat(posts).concat(plan.more))
+  let query = urls.encode_query(asked.concat(posts).concat(plan.more))
   let link = if address.contains("?") {
     "${address}&${query}"
   } else {
@@ -229,9 +230,9 @@ pub fn start(
   let before = attempts(plan, request, attempt.begun)
   let open = before.skip(before.len().max(most_attempts() - 1) - (most_attempts() - 1))
 
-  http.redirect(303, link)
-  |> http.with_header("cache-control", "no-store")
-  |> http.with_cookie(cookie(plan, open.push(attempt)))
+  http.redirect(link)
+    .with_header("cache-control", "no-store")
+    .with_cookie(cookie(plan, open.push(attempt)))
 }
 
 /// Whether `text` is a path of this service, and not the address of another one.
@@ -261,13 +262,16 @@ fn cookie(plan: SignIn, open: Array[Attempt]) -> Cookie does Random {
   let name = cookie_name(plan)
   let key = plan.key.derive("std/oauth cookie")
   let value = base64.encode_url(key.seal(json.encode(open).to_bytes(), bound: name))
+
   // A form that comes from the provider brings only a cookie that every site may send.
   let posts = plan.app.provider.posts_back
-  { http.new_cookie(name, if open.is_empty() { "" } else { value }) with
+  Cookie.new(
+    name,
+    if open.is_empty() { "" } else { value },
     lives: Some(if open.is_empty() { Duration.seconds(0) } else { plan.lives }),
     same_site: if posts { http.SameSite.Anywhere } else { http.SameSite.Lax },
-    is_secure: !is_plain(plan),
-  }
+    https_only: !is_plain(plan),
+  )
 }
 
 /// The open attempts in the cookie of a request.
@@ -318,8 +322,8 @@ pub fn finish[E](
   }
 
   let left = cookie(plan, open.filter(fn(attempt) Some(attempt.state) != state))
-  with http.adding_headers(http.empty(200).with_cookie(left).headers)
-  with http.or_refused
+  with adding_headers(http.empty(status: 200).with_cookie(left).headers)
+  with or_refused
 
   body(found)?
 }
@@ -392,7 +396,7 @@ fn person_with(
 fn after_the_code(error: OAuthError) -> OAuthError {
   match error {
     NoAnswer(error) if error.can_retry() =>
-      NoAnswer({ error with problem: NoAnswer("${error}"), repeatable: false })
+      NoAnswer({ error with problem: ConnectionLost("${error}"), repeatable: false })
     _ => error
   }
 }
@@ -520,11 +524,11 @@ pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError
 /// browser goes to `to` at once. The own session of the service ends with `Session.stop`.
 pub fn sign_out(app: App, id: Option[String], to: String) -> Response does OAuth, Fail[OAuthError] {
   let Some(address) = OAuth.addresses(app.provider)?.sign_out else {
-    return http.redirect(303, to)
+    return http.redirect(to)
   }
   oauth.check_address(address)?
   let hint = id.map(fn(id) [("id_token_hint", id)]).unwrap_or([])
   let asked = [("client_id", app.id), ("post_logout_redirect_uri", to)].concat(hint)
   let start = if address.contains("?") { "${address}&" } else { "${address}?" }
-  http.redirect(303, "${start}${http.encode_query(asked)}")
+  http.redirect("${start}${urls.encode_query(asked)}")
 }

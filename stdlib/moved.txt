@@ -77,6 +77,68 @@ std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
 std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
 std/INT.round_to_f32 -> std/core.to_f32
 std/INT.round_to_f64 -> std/core.to_f64
+std/grpc.Grpc.* -> -   # only the library handles it
+std/grpc.Target.* !> std/net/grpc.Target   # opaque: the parameters of `Target.new`; `limit` is `within`, `keys` is `certificate`, `most` is `most_bytes`
+std/grpc.{Code Status Grpc header called_with Service renamed serve} -> std/net/grpc.*
+std/grpc.Stream -> std/net/grpc.MessageStream
+std/grpc.status !> std/net/grpc.new   # `Status.new(code, message)`
+std/grpc.Target !> std/net/grpc.Target   # opaque: `Target.new`
+std/grpc.target !> std/net/grpc.new   # `Target.new(url, within: ..)`
+std/grpc.with_headers -> std/net/grpc.request_headers
+std/grpc.within !> std/net/grpc.Target   # `within:` of the Target for one call, `async.timeout` for a block
+std/grpc.Caller -> std/net/grpc.GrpcCaller
+std/grpc.{Replied ask ask_with_headers ask_for_many sending send_many exchange_many Answered failure Call method service service_name service_file answer answer_with_many answer_many answer_many_with_many answer_unknown} -> std/net/grpc/stubs.*
+std/grpc.stream !> std/net/grpc.messages   # `grpc.messages(scope, stream)`, where the stream is `Stream.unfold(..)` or another one
+std/grpc.stream_of !> std/core/stream.from_items   # `Stream.from_items(items)`, without the scope
+std/grpc.from_channel -> std/async.stream
+std/grpc.{Server Outgoing Arrived} -> std/net/grpc.*
+std/grpc.Over -> -   # `sending` stops the tasks of its scope
+std/grpc.{address answer_calls} -> -   # inside
+std/grpc.Settings !> std/net/grpc.serve   # parameters
+std/grpc.settings !> std/net/grpc.serve   # parameters
+std/grpc.serve_with !> std/net/grpc.serve   # parameters
+std/grpc/details.{Status status_file} -> -   # inside
+std/grpc/details.{ErrorInfo RetryInfo DebugInfo QuotaFailure QuotaFailureViolation PreconditionFailure PreconditionFailureViolation BadRequest BadRequestFieldViolation RequestInfo ResourceInfo Help HelpLink LocalizedMessage error_details_file} -> -   # in the package `grpc_extras`
+std/grpc/health.{HealthCheckRequest HealthCheckResponse HealthListRequest HealthListResponse HealthCheckResponseServingStatus health_service health_file} -> -   # inside
+std/grpc/health.Health !> std/net/grpc/health.is_serving   # one call
+std/grpc/health.health_at !> std/net/grpc/health.is_serving   # one call
+std/grpc/health.added -> std/net/grpc/health.with_health
+std/grpc/health.added_with !> std/net/grpc/health.with_health   # `is_well:`
+std/grpc/link.* -> -   # inside now: std/net/grpc/inner/link.ast
+std/grpc/reflection.{ServerReflectionRequest ServerReflectionRequestMessageRequest ExtensionRequest ServerReflectionResponse ServerReflectionResponseMessageResponse FileDescriptorResponse ExtensionNumberResponse ListServiceResponse ServiceResponse ErrorResponse ServerReflection server_reflection_at server_reflection_service reflection_file} -> -   # inside
+std/grpc/reflection.added -> -   # `with_reflection` of the package `grpc_extras`
+std/grpc/status.{Code Status with_detail detail} -> std/net/grpc.*
+std/grpc/status.status !> std/net/grpc.new   # `Status.new(code, message)`
+std/grpc/status.{number code_of received binary sent} -> -   # inside
+std/grpc/stream.Stream -> std/net/grpc.MessageStream
+std/grpc/stream.pulled !> std/core/stream.new   # `Stream.new(next, close)`
+std/grpc/stream.{next close} -> std/core/stream.*
+std/grpc/stream.each !> std/core/stream.Stream   # `for item in stream? { }`
+std/grpc/stream.all !> std/core/stream.to_array   # an Option if there are more than `most`
+std/grpc/stream.Out -> -   # a Channel
+std/grpc/stream.{send} -> std/async.*
+std/grpc/stream.stream !> std/net/grpc.messages   # `grpc.messages(scope, stream)`
+std/grpc/stream.stream_of !> std/core/stream.from_items   # `Stream.from_items(items)`, without the scope
+std/grpc/stream.from_channel -> std/async.stream
+std/proto.{Field File file Kind int32 int64 uint32 uint64 sint32 sint64 bool fixed64 sfixed64 double fixed32 sfixed32 float bytes string enumeration message group fields one always optional repeated packed map Fields fields_of read_optional read_one read_required read_repeated read_map read_which read_unknown} -> std/encoding/proto/coding.*
+std/proto.ProtoError -> std/encoding.DecodeError
+std/proto.Message -> std/encoding/proto.ProtoMessage
+std/proto.{Enumeration encode decode Unknown no_unknown} -> std/encoding/proto.*
+std/proto/json.to_json !> std/encoding/proto.to_value   # it can fail with a `ProtoJsonError`
+std/proto/json.to_text !> std/encoding/proto.encode_json   # it can fail with a `ProtoJsonError`
+std/proto/json.from_json -> std/encoding/proto.from_value
+std/proto/json.from_text -> std/encoding/proto.decode_json
+std/proto/known.{Any Duration Empty FieldMask Struct Value ValueKind ListValue NullValue Timestamp DoubleValue FloatValue Int64Value UInt64Value Int32Value UInt32Value BoolValue StringValue BytesValue any_file duration_file empty_file field_mask_file struct_file timestamp_file wrappers_file type_name} -> std/encoding/proto/well_known.*
+std/proto/known.time !> std/encoding/proto/well_known.to_time   # `message.at.to_time()`, an Option
+std/proto/known.timestamp -> std/encoding/proto/well_known.from_time
+std/proto/known.span !> std/encoding/proto/well_known.to_duration   # an Option
+std/proto/known.duration -> std/encoding/proto/well_known.from_duration
+std/proto/known.any -> std/encoding/proto/well_known.to_any
+std/proto/known.unpacked -> std/encoding/proto/well_known.from_any
+std/proto/schema.{File file path description imports services} -> std/encoding/proto/coding.*
+std/proto/schema.{Shape FieldShape Holds declares message names} -> -   # inside
+std/proto/special.* -> -   # inside now: std/encoding/proto/inner
+std/proto/wire.* -> -   # inside now: std/encoding/proto/inner/wire.ast
 std/remote.Caller.header !> std/net/remote.Caller.request   # `Caller.request().header(name)`
 std/remote.{Api CallProblem Problem Caller Versioned Feed} -> std/net/remote.*
 std/remote.{Answer Call Event Heard Sent reply reply_failing reply_feed value outcome feed Live Load live changed loaded is_current request unavailable call_of request_id operation_of read send waiting_time send_within follow exchange listen answer} -> std/net/remote/calling.*
@@ -87,8 +149,8 @@ std/remote.route_in_parts -> std/net/remote.route
 std/remote.answer_within !> std/net/remote/calling.answer   # `most_bytes:` at the end; a server has `Notes.route(serving, most_bytes: ..)`
 std/remote.answer_from !> std/net/remote/calling.answer   # `origins:` at the end; a server has `Notes.route(serving, origins: ..)`
 std/remote.answer_within_from !> std/net/remote/calling.answer   # `origins:` and `most_bytes:` at the end; a server has `Notes.route(serving, ..)`
-std/remote.answer_in_parts !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
-std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts !> std/net/remote.route   # a route of `HttpServer.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `HttpServer.serve`; `origins:` and `most_bytes:`
 std/remote.api_service -> std/net/remote.answered
 std/clock.Clock.elapsed_nanos !> std/time.Clock.elapsed   # gives a Duration
 std/env.Env.zone -> std/time.Clock.zone
@@ -205,6 +267,140 @@ std/yaml.{parse parse_all} -> std/encoding/yaml.*
 std/yaml.decode_text -> std/encoding/yaml.decode
 std/yaml.to_text -> std/encoding/yaml.encode
 std/yaml.encode_text -> std/encoding/yaml.encode
+std/net.Net.{read write} -> std/net/tcp.*
+std/net.Net.{listen accept stop} !> std/net/tcp.serve   # `tcp.serve(address) fn(connection) { .. }`
+std/net.Net.{connect connect_tls close} !> std/net/tcp.connected   # `with connection = tcp.connected(address, tls: true)?`
+std/http.Http.* !> std/net/http.answered   # a handler by hand
+std/http.HttpServer.* !> std/net/http.answer   # a handler by hand
+std/http.HttpParts.* !> std/net/http.answer   # a handler by hand
+std/http.HttpsClient.* !> std/net/http.answered   # a handler by hand
+std/http.HttpSetup.* !> std/net/http.answer   # a handler by hand
+std/http.Request.parts -> std/net/http.Request.params
+std/http.Request.follows_redirects !> std/net/http.Client   # `Client.new(address, follows_redirects: false)`
+std/http.HttpProblem.{Refused NameNotFound} !> std/net/http.HttpProblem.NotConnected   # both are one
+std/http.HttpProblem.{Closed NoAnswer} !> std/net/http.HttpProblem.ConnectionLost   # both are one
+std/http.HttpProblem.Unexpected -> std/net/http.HttpProblem.Status
+std/http.Cookie.* !> std/net/http.Cookie   # opaque: the parameters of `Cookie.new`; `is_secure` is `https_only`, `is_http_only` is `hidden_from_scripts`
+std/http.Route.* !> std/net/http.Route   # opaque: `Route.get(path, answer)`
+std/http.Tls.keys !> std/net/http.serve   # `tls:`
+std/http.Tls.clients !> std/net/http.serve   # `clients:`
+std/http/client.Client.* !> std/net/http.Client   # opaque: the parameters of `Client.new`
+std/http/events.EventError.Broke -> std/net/http/events.EventError.NoAnswer
+std/http/events.EventError.Overlong -> std/net/http/events.EventError.TooLong
+std/http/form.FormError.{NotAForm Broken TooLarge} !> std/net/http.Refusal.status   # 415, 400, 413
+std/http/socket.SocketError.Broke -> std/net/http/socket.SocketError.NoAnswer
+std/http/url.Url.* !> std/net/urls.Url   # opaque: `url.host()`
+label std/http.at_most most: -> most_bytes:
+label std/http/around.within limit: -> within:
+std/http.{Method Header Request Response HttpError HttpProblem Http HttpServer with_header add_header with_json with_form client_address header header_values SameSite with_cookie without_cookie path query Refusal refusal refuse read_query read_json read_form Route answer serve answered at_most} -> std/net/http.*
+std/http.request !> std/net/http.new   # `Request.new(method, url)`
+std/http.send !> std/net/http.send   # a status from 400 on is a failure now: `error.status()`
+std/http.get !> std/net/http.get   # a status from 400 on is a failure now: `error.status()`
+std/http.is_ok -> -   # a status from 400 on is a failure; `error.status()`
+std/http.cookie !> std/net/http.cookie   # `Cookie.new` makes one; this reads one of a request
+std/http.Cookie !> std/net/http.Cookie   # opaque: `Cookie.new`
+std/http.new_cookie !> std/net/http.new   # `Cookie.new(name, value)`
+std/http.without_server -> std/net/http.without_server
+std/http.Stream !> std/net/http.Download   # or `body_stream`
+std/http.{Server Asked writer writer_number stream number status headers server asked with_client client request_of from address} -> -   # inside; tests use `http.answered`
+std/http.{Writer write write_text} -> std/core/stream.*
+std/http.HttpParts -> std/net/http.HttpStream
+std/http.TlsKeys -> std/net/http.Tls
+std/http.Settings !> std/net/http.serve   # parameters of `serve`
+std/http.Tls !> std/net/http.Tls   # `tls:` and `clients:` of `serve`
+std/http.Clients -> std/net/http.ClientCertificates
+std/http.HttpsClient -> std/net/http.Http
+std/http.HttpSetup -> std/net/http.HttpServer
+std/http.settings !> std/net/http.serve   # parameters of `serve`
+std/http.with_keys !> std/net/http.serve   # `tls: Some(..)`
+std/http.without_redirects !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.HasHeaders -> -   # `Request` and `Response` each have these functions
+std/http.with_body !> std/net/http.with_body   # the kind of the body as well
+std/http.with_text !> std/net/http.with_body   # with "text/plain; charset=utf-8"
+std/http.with_form_parts -> std/net/http/upload.with_files
+std/http.opened !> std/net/http.open   # gives a Download
+std/http.send_at_most !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.with_certificate !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.send_stream !> std/net/http.send_stream   # a function of a Client
+std/http.reading !> std/net/http.body_stream   # a Stream
+std/http.each_part !> std/net/http/upload.parts   # `for (part, bytes) in upload.parts(request)? { }`, or `upload.save`
+std/http.client_name -> std/net/http.certificate_name
+std/http.response_stream !> std/net/http.stream_answer   # `kind` first
+std/http.{go_on adding_headers refused or_refused title Path Step Body most_of_body unmatched_route check is_from_another_site} -> -   # inside
+std/http.post !> std/net/http.post   # takes a value and sends JSON
+std/http.text !> std/net/http.read_text   # `text` makes an answer now
+std/http.decode -> std/net/http.read_json
+std/http.decode_of !> std/net/http.read_json   # a Response knows its URL
+std/http.bytes !> std/net/http.bytes   # (content, kind, status: ..)
+std/http.response !> std/net/http.text   # `http.text(text, status: 404)`
+std/http.html !> std/net/http.html   # (page, status: ..)
+std/http.json !> std/net/http.json   # `http.json(201, x)` is `http.json(x, status: 201)`; 200 goes
+std/http.empty !> std/net/http.empty   # `status:`; 204 goes
+std/http.redirect !> std/net/http.redirect   # `status:`; 303 goes
+std/http.part -> std/net/http.param
+std/http.read_headers -> -   # one use, in a test; `header`
+std/http.media_type !> std/net/http.header   # the header `content-type`
+std/http.{decode_query encode_query} -> std/net/urls.*
+std/http.decode_segment -> std/net/urls.decode
+std/http.encode_segment -> std/net/urls.encode
+std/http.in_parts -> std/net/http.streamed
+std/http.serve_with !> std/net/http.serve   # parameters
+std/http/around.Cors !> std/net/http/around.cors   # parameters
+std/http/around.cors !> std/net/http/around.cors   # `around.cors(request, origins)`, and parameters
+std/http/around.{same_site} -> std/net/http/around.*
+std/http/around.for_pages_of !> std/net/http/around.cors   # `around.cors(request, origins)`
+std/http/around.within -> std/net/http/around.timeout
+std/http/around.safe_headers -> std/net/http/around.secure_headers
+std/http/around.bearer -> std/net/http.bearer_token
+std/http/around.signed_out -> -   # `http.refusal(401, ..)`
+std/http/around.packed -> std/net/http/around.compressed
+std/http/client.Client !> std/net/http.Client   # opaque: `Client.new`
+std/http/client.{with_header with_bearer} -> std/net/http.*
+std/http/client.send !> std/net/http.send   # a status from 400 on is a failure now: `error.status()`
+std/http/client.at !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http/client.prepared -> -   # inside
+std/http/client.ask !> std/net/http.send   # then `.read_json()?`
+std/http/client.get !> std/net/http.get   # gives a Response: `.read_json()?` after it
+std/http/client.post !> std/net/http.post   # gives a Response: `.read_json()?` after it
+std/http/client.put !> std/net/http.put   # gives a Response: `.read_json()?` after it
+std/http/client.patch !> std/net/http.patch   # gives a Response: `.read_json()?` after it
+std/http/client.delete !> std/net/http.delete   # gives a Response
+std/http/client.opened !> std/net/http.open   # gives a Download
+std/http/events.{Event text json EventError} -> std/net/http/events.*
+std/http/events.{written headers} -> -   # inside
+std/http/events.response !> std/net/http/events.answer   # takes a Stream, such as `channel.stream()`
+std/http/events.response_from !> std/net/http/events.answer   # takes a Stream
+std/http/events.send_from !> std/net/http/events.answer   # takes a Stream
+std/http/events.next !> std/net/http/events.listen   # a Stream
+std/http/fields.* -> -   # inside now: std/encoding/word.ast and std/net/http/fields.ast
+std/http/form.Part -> std/net/http/upload.FormPart
+std/http/form.Limits !> std/net/http/upload.save   # parameters
+std/http/form.limits !> std/net/http/upload.save   # parameters
+std/http/form.{text file} -> std/net/http/upload.*
+std/http/form.FormError -> std/net/http.Refusal
+std/http/form.read !> std/net/http/upload.parts   # `for (part, bytes) in upload.parts(request)? { }`, or `upload.save`
+std/http/form.{texts Boundary boundary content_type start finish whole} -> -   # inside
+std/http/route.{get post put patch delete on all group around around_all list} -> std/net/http.*
+std/http/route.files !> std/net/http/static.files   # `static.files(path, folder)`
+std/http/socket.Message -> std/net/http/socket.SocketMessage
+std/http/socket.{SocketError Socket send send_text} -> std/net/http/socket.*
+std/http/socket.accept !> std/net/http/socket.accept   # settings are parameters
+std/http/socket.connect !> std/net/http/socket.connect   # settings are parameters
+std/http/socket.Settings !> std/net/http/socket.accept   # parameters
+std/http/socket.settings !> std/net/http/socket.accept   # parameters
+std/http/socket.next !> std/net/http/socket.messages   # `for message in socket.messages()? { }`
+std/http/socket.tried -> std/net/http/socket.collected
+std/http/url.Url !> std/net/urls.Url   # opaque: `url.host()`, `url.path()`
+std/http/url.{UrlError parse join} -> std/net/urls.*
+std/http/url.with_query !> std/net/urls.with_query   # takes pairs: `urls.pairs(value)` for a record
+std/http/url.path !> std/net/urls.encode   # `"/books/${urls.encode(id)}"`; a Client refuses a step `..`
+std/http/url.below !> std/net/urls.below   # can fail: `?`
+std/net.{Listener Connection address peer connected read_line write_text} -> std/net/tcp.*
+std/net.{listener connection number} -> -   # inside
+std/net.NetError -> std/net/tcp.TcpError
+std/net.NetProblem -> std/net/tcp.TcpProblem
+std/net.Net -> std/net/tcp.Tcp
+std/net.serve !> std/net/tcp.serve   # a failure of one connection no longer ends the server
 std/regex.Match.{start end text} -> std/text/regex.*
 std/regex.{RegexError Match ToRegex embed regex find find_all is_match replace split} -> std/text/regex.*
 std/regex.Part -> std/text/regex.RegexPart

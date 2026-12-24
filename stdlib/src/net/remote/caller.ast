@@ -1,6 +1,6 @@
 /// Who calls an API, and what the compiler knows of its operations.
 
-import std/http with Request
+import std/net/http with Request
 
 /// Who makes the call that the code of the service answers. It is handled around each call, so the API
 /// itself says nothing about HTTP.

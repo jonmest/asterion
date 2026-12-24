@@ -2,8 +2,7 @@
 
 import std/encoding/json
 import std/files
-import std/http with Request, Response
-import std/http/route
+import std/net/http with Request, Response
 import std/net/remote with Api
 import std/net/remote/calling
 import std/web/page with
@@ -69,10 +68,10 @@ fn answer(app: Array[PageRoute], request: Request) -> Response {
   http.answer(server.pages(app, "web", serve), request).expect("an answer")
 }
 
-fn get(url: String) -> Request { http.request(Get, url) }
+fn get(url: String) -> Request { Request.new(Get, url) }
 
 fn text_of(response: Response) -> String {
-  response.text().expect("text")
+  response.read_text().expect("text")
 }
 
 test "a page has its elements, its title, and the answers to its calls in it" {

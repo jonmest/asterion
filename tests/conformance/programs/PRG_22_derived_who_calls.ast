@@ -1,7 +1,7 @@
 // The same program as `PRG_22_who_calls.ast`, with what carries the calls written by
 // `deriving (Remote)`.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/net/remote with Api, CallProblem, Caller
 import std/net/remote/calling
 
@@ -44,7 +44,7 @@ fn route(request: Request) -> Response does Notes {
   let answered = calling.answer(api(), request, fn(call) guarded { Notes.serve(call) })
   match answered {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 

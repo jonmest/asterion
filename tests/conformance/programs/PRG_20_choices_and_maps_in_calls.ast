@@ -1,7 +1,7 @@
 // A choice is text in a call, also as the key of a map, and an API without parameters has only
 // names itself: [PRG-20], [PRG-21], [TYP-26].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/net/remote with Api
 import std/net/remote/calling
 
@@ -28,7 +28,7 @@ fn route(request: Request) -> Response does Shop, Lamp {
     Some(response) => Some(response)
     None => calling.answer(lamp(), request, Lamp.serve)
   }
-  answered.unwrap_or(http.response(404, "not found"))
+  answered.unwrap_or(http.text("not found", status: 404))
 }
 
 fn answer(request: Request) -> String {

@@ -13,12 +13,12 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::{client, server};
 
-use super::connections;
 use super::target::{self, Scheme, Target};
 use super::tls::{self, Identity};
+use super::{connections, proxies};
 use crate::problems::HttpProblem;
 use crate::server::secure::{self, Keys};
-use crate::shapes;
+use crate::shapes::{self, Trust};
 
 /// Why an address, a server, or keys cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,22 +34,27 @@ impl Display for Problem {
 pub struct Address(Target);
 
 impl Address {
-    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `TlsKeys` of the program.
+    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `Tls` of the program.
     ///
     /// # Errors
     ///
     /// Says why if the URL or a file cannot be used.
     pub fn read(url: &str, keys: Option<u64>) -> Result<Address, Problem> {
         let mut target = target::target(url).map_err(|problem| {
-            if matches!(problem, HttpProblem::NoAnswer(_)) {
+            if matches!(problem, HttpProblem::Other(_)) {
                 return Problem(problem);
             }
             let text = format!("`{url}` is not a URL such as `https://example.com:443`");
-            Problem(HttpProblem::NoAnswer(text))
+            Problem(HttpProblem::Other(text))
         })?;
-        if let Some(keys) = keys {
-            target.identity = Some(tls::identity(&shapes::tls_keys(keys)).map_err(Problem)?);
-        }
+        let trust = Trust {
+            keys: keys.map(shapes::tls_keys),
+            roots: None,
+        };
+        target.identity = tls::identity(&trust).map_err(Problem)?;
+        target.proxy = proxies::of(&target, None).map_err(Problem)?;
+        // A connection of gRPC goes on through a proxy as one that is encrypted does.
+        target.goes_on = true;
         Ok(Address(target))
     }
 
@@ -77,7 +82,6 @@ impl Address {
     /// Says why if the server cannot be reached, or its certificate is not accepted.
     pub async fn connect(&self) -> Result<Connection, Problem> {
         let stream = connections::connect(&self.0).await.map_err(Problem)?;
-        drop(stream.set_nodelay(true));
         if self.0.scheme == Scheme::Plain {
             return Ok(Connection::Plain(stream));
         }
@@ -89,7 +93,7 @@ impl Address {
             Ok(Connection::ToServer(Box::new(secure)))
         } else {
             let text = "the server does not speak HTTP/2".to_owned();
-            Err(Problem(HttpProblem::NoAnswer(text)))
+            Err(Problem(HttpProblem::Other(text)))
         }
     }
 }
@@ -165,13 +169,14 @@ impl AsyncWrite for Connection {
 pub struct ServerKeys(Arc<Keys>);
 
 impl ServerKeys {
-    /// Reads the files of a `Tls` of the program.
+    /// Reads the files that the settings of a server of gRPC name: its `Tls`, and its
+    /// `ClientCertificates`.
     ///
     /// # Errors
     ///
     /// Says why if they cannot be used.
-    pub fn read(tls: u64) -> Result<ServerKeys, Problem> {
-        let keys = secure::keys(&shapes::tls(tls)).map_err(Problem)?;
+    pub fn read(tls: u64, clients: u64) -> Result<ServerKeys, Problem> {
+        let keys = secure::keys(&shapes::tls(tls, clients)).map_err(Problem)?;
         Ok(ServerKeys(Arc::new(keys)))
     }
 

@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/http with Http
+/// import std/net/http with Http
 /// import std/net/remote with Api, CallProblem, Caller
 ///
 /// pub effect Notes {
@@ -13,7 +13,7 @@
 /// /// Another version when older callers cannot use the effect any more.
 /// pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 ///
-/// /// What a service does: `http.serve(address, [Notes.route(serving)])?`.
+/// /// What a service does: `HttpServer.serve(address, [Notes.route(serving)])?`.
 /// fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
 ///   if Caller.request().cookie("session").is_none() { Caller.sign_in() }
 ///   handle body() { Notes.add(_) => resume(1) }

@@ -1,7 +1,7 @@
 /// Forms for a record: what is typed, why it is refused, and what a service says about it.
 
 import std/core/decimal with Decimal
-import std/http with Http, Request
+import std/net/http with Http, Request
 import std/net/remote with Api
 import std/net/remote/calling
 import std/testing
@@ -78,7 +78,7 @@ fn app() -> Array[PageRoute] { [route("/", note_form)] }
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut count = 0
   let answer = fn(request: Request) {
-    calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, ""))
+    calling.answer(api(), request, Notes.serve).unwrap_or(http.text("", status: 404))
   }
   handle http.answered(answer, body) {
     Notes.add(_) => {
@@ -93,7 +93,7 @@ fn refusing[T, E](places: Array[String], body: fn() -> T does (Http, E)) -> T do
   let invalid = places.map(fn(at) "{\"at\":[${at}],\"reason\":\"no tea today\"}").join(",")
   let refusal = "{\"problem\":\"no\",\"invalid\":[${invalid}]}"
   http.answered(
-    fn(_) http.response(400, refusal).with_header("api-version", "1"),
+    fn(_) http.text(refusal, status: 400).with_header("api-version", "1"),
     body,
   )
 }

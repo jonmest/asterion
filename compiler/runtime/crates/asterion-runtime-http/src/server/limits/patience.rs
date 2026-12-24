@@ -1,0 +1,124 @@
+//! A connection of a server whose client may not be too slow. Whoever sends a head byte by byte, or takes no bytes of an
+//! answer, would otherwise hold a connection for as long as it likes.
+
+use std::io::{self, ErrorKind, IoSlice};
+use std::pin::Pin;
+use std::task::{Context, Poll, ready};
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::time::{self, Sleep};
+
+use super::busy::{Requests, Shared};
+
+/// How long the head of a request may take from its first byte on.
+const HEAD: Duration = Duration::from_secs(10);
+
+/// How long a client may take nothing of what waits for it.
+const STUCK: Duration = Duration::from_secs(60);
+
+/// A connection with limits of time.
+pub(crate) struct Patient<S> {
+    stream: S,
+    /// The requests of a connection of HTTP/1.1. HTTP/2 has heads between bodies, and its idle connections are closed.
+    requests: Option<Shared>,
+    /// Ends when the head that began has to be whole.
+    head: Option<Pin<Box<Sleep>>>,
+    /// Ends when the client has to take something.
+    stuck: Option<Pin<Box<Sleep>>>,
+}
+
+impl<S> Patient<S> {
+    pub(crate) fn new(stream: S, requests: Option<Shared>) -> Patient<S> {
+        Patient {
+            stream,
+            requests,
+            head: None,
+            stuck: None,
+        }
+    }
+
+    /// Notes whether writing went on, and fails when it did not for too long.
+    fn after_writing<T>(
+        &mut self,
+        context: &mut Context<'_>,
+        polled: Poll<io::Result<T>>,
+    ) -> Poll<io::Result<T>> {
+        if polled.is_ready() {
+            self.stuck = None;
+            return polled;
+        }
+        let stuck = self
+            .stuck
+            .get_or_insert_with(|| Box::pin(time::sleep(STUCK)));
+        ready!(stuck.as_mut().poll(context));
+        Poll::Ready(Err(ErrorKind::TimedOut.into()))
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let before = buffer.filled().len();
+        let polled = Pin::new(&mut this.stream).poll_read(context, buffer);
+        let is_head = this
+            .requests
+            .as_ref()
+            .is_some_and(|requests| !Requests::is_busy(requests));
+        if !is_head {
+            this.head = None;
+            return polled;
+        }
+        if polled.is_ready() && buffer.filled().len() > before && this.head.is_none() {
+            this.head = Some(Box::pin(time::sleep(HEAD)));
+        }
+        if let Some(head) = &mut this.head
+            && head.as_mut().poll(context).is_ready()
+        {
+            return Poll::Ready(Err(ErrorKind::TimedOut.into()));
+        }
+        polled
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Patient<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.stream).poll_write(context, bytes);
+        this.after_writing(context, polled)
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        parts: &[IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.stream).poll_write_vectored(context, parts);
+        this.after_writing(context, polled)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.stream.is_write_vectored()
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.stream).poll_flush(context);
+        this.after_writing(context, polled)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.stream).poll_shutdown(context);
+        this.after_writing(context, polled)
+    }
+}

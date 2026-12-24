@@ -51,19 +51,19 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 "#;
 
 /// Asks for each path of `PATHS`, and prints what came.
-const CLIENT: &str = r#"import std/http with Http, HttpError
+const CLIENT: &str = r#"import std/net/http with Http
 
 fn shown(path: String) -> String does Http {
-  match http.get("http://127.0.0.1:PORT${path}") {
-    Ok(response) => "read ${http.text(response).unwrap_or("?")}"
+  match Http.get("http://127.0.0.1:PORT${path}") {
+    Ok(response) => "read ${response.read_text().unwrap_or("?")}"
     Err(error) => match error.problem {
-      NoAnswer(_) => "NoAnswer"
+      Other(_) => "Other"
       problem => problem.debug()
     }
   }
 }
 
-fn main() -> Unit does Http, Console {
+fn main() {
   for path in PATHS { print_line("${path}: ${shown(path)}") }
 }
 "#;
@@ -97,7 +97,7 @@ fn read(name: &str, paths: &str) -> String {
 fn an_answer_with_too_many_encodings_is_refused_and_an_empty_one_is_empty() {
     assert_eq!(
         read("bodies_encodings", r#"["/six", "/empty"]"#),
-        "/six: NoAnswer\n/empty: read \n"
+        "/six: Other\n/empty: read \n"
     );
 }
 
@@ -110,9 +110,9 @@ fn what_comes_after_the_end_of_an_encoded_body_is_read_as_fetch_does() {
         read("bodies_after", paths),
         "/members: read hello world\n\
          /later: read hello world\n\
-         /junk: NoAnswer\n\
+         /junk: Other\n\
          /frames: read hello world\n\
-         /no-frame: NoAnswer\n\
+         /no-frame: Other\n\
          /deflate: read hello \n\
          /br: read hello \n\
          /endless: read hello \n"

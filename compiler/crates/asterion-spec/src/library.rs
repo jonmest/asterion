@@ -9,7 +9,7 @@
 /// A declaration of the standard library that the compiler knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Known {
-    /// The module that others import it from, such as `std/http`.
+    /// The module that others import it from, such as `std/net/http`.
     pub module: &'static str,
     /// Its name.
     pub name: &'static str,
@@ -86,11 +86,16 @@ pub mod paths {
         FLOAT = "std/core/float";
         FOREIGN = "std/foreign";
         GRPC = "std/net/grpc";
-        GRPC_STUBS = "std/net/grpc/stubs";
         GRPC_HEALTH_MESSAGES = "std/net/grpc/health/messages";
         GRPC_LINK = "std/net/grpc/inner/link";
         GRPC_STATUS_MESSAGE = "std/net/grpc/inner/rpc_status";
-        HTTP = "std/http";
+        GRPC_STUBS = "std/net/grpc/stubs";
+        HTTP = "std/net/http";
+        HTTP_CLIENT = "std/net/http/client";
+        HTTP_REQUEST = "std/net/http/request";
+        HTTP_RESPONSE = "std/net/http/response";
+        HTTP_ROUTE = "std/net/http/route";
+        HTTP_SENDING = "std/net/http/sending";
         INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
@@ -98,7 +103,6 @@ pub mod paths {
         KAFKA = "std/net/kafka";
         LIST = "std/core/list";
         MAP = "std/core/map";
-        NET = "std/net";
         NUMBER_ERROR = "std/core/number_error";
         NUMERIC = "std/core/numeric";
         OPERATORS = "std/core/operators";
@@ -118,14 +122,15 @@ pub mod paths {
         REMOTE = "std/net/remote";
         REMOTE_CALLING = "std/net/remote/calling";
         RESULT = "std/core/result";
-        ROUTE = "std/http/route";
         SECRET = "std/core/secret";
         SET = "std/core/set";
         SQLITE = "std/database/sqlite";
         STREAM = "std/core/stream";
         STRING = "std/core/string";
         TESTING = "std/testing";
+        TCP = "std/net/tcp";
         TIME = "std/time";
+        URLS = "std/net/urls";
         VISIT = "std/web/page/visit";
     }
 }
@@ -161,11 +166,10 @@ pub mod names {
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
-        HTTPS_CLIENT = HTTP "HttpsClient";
         HTTP_ANSWERED = HTTP "answered";
-        HTTP_PARTS = HTTP "HttpParts";
         HTTP_SERVER = HTTP "HttpServer";
-        HTTP_SETUP = HTTP "HttpSetup";
+        HTTP_STREAM = HTTP "HttpStream";
+        HTTP_TLS = HTTP "Tls";
         INSPECT = INSPECT "Inspect";
         IN_TEST = POSTGRES "in_test";
         IO = FOREIGN "IO";
@@ -173,7 +177,6 @@ pub mod names {
         LIST = LIST "List";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
-        NET = NET "Net";
         OPTION_OK_OR = OPTION "ok_or";
         PACKED_BYTES = PACKED "bytes";
         PACKED_TEXT = PACKED "text";
@@ -196,6 +199,7 @@ pub mod names {
         STANDARD_ERROR = CONSOLE "StandardError";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
+        TCP = TCP "Tcp";
         TIME_TAG = TIME "time";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_ROW = DATABASE "ToRow";

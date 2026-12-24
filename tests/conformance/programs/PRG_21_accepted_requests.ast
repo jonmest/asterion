@@ -2,7 +2,7 @@
 // are ignored, a missing `Option` field is `None`, and the order of fields and whitespace do not
 // matter: [PRG-21], [TYP-39], [TYP-26].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/net/remote with Api
 import std/net/remote/calling
 
@@ -20,12 +20,16 @@ fn api() -> Api { Api { path: "/api/borders", version: "1" } }
 fn route(request: Request) -> Response does Shop {
   match calling.answer(api(), request, Shop.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
 fn post(path: String, body: String) -> (Response, Array[String]) {
-  let request = http.request(Post, "/api/borders/${path}").with_text(body)
+  let request = Request.new(Post, "/api/borders/${path}").with_body(
+    body.to_bytes(),
+    "text/plain; charset=utf-8",
+  )
+
   let mut reached: Array[String] = []
 
   let response = handle route(request) {

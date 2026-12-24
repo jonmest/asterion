@@ -1,9 +1,10 @@
 /// The requests of a service in logs, numbers, and traces.
 
 import std/encoding/hex
-import std/http with Refusal, Request, Response
+import std/net/http with Refusal, Request, Response
+import std/net/http/headers with request_id
 import std/net/http/observed/names with ends
-import std/net/remote/calling
+import std/net/http/refusals with or_refused
 import std/observe/log with Field, Log
 import std/observe/metrics with Gauge, Histogram, Metrics
 import std/observe/trace with Ended, SpanContext, Trace
@@ -26,13 +27,13 @@ pub(pkg) fn logged[X: Display, E](
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, Random, Fail[X], E {
   let start = Clock.elapsed()
-  let id = calling.request_id(request).unwrap_or_else(fn() hex.encode(Random.bytes(8)))
+  let id = request_id(request.headers).unwrap_or_else(fn() hex.encode(Random.bytes(8)))
   with log.fields([Field.new("request_id", id)])
 
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
 
-  let answered: Result[Response, X] = http.or_refused(body)
+  let answered: Result[Response, X] = or_refused(body)
   match answered {
     Ok(response) => {
       ending = Some(Ending { status: response.status, failure: None })
@@ -57,7 +58,7 @@ fn write_request(
   let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
     Field.new("method", "${request.method}"),
-    Field.new("path", http.path(request)),
+    Field.new("path", request.path()),
   ]
 
   let Some({ status, failure }) = ending else {
@@ -110,7 +111,7 @@ pub(pkg) fn measured[X, E](
   active.move_by(1.0, labels: [method])
   defer active.move_by(-1.0, labels: [method])
 
-  let answered: Result[Response, X] = http.or_refused(body)
+  let answered: Result[Response, X] = or_refused(body)
   match answered {
     Ok(response) => {
       finished(response.status)
@@ -130,15 +131,15 @@ pub(pkg) fn traced[E](
   request: Request,
   body: fn() -> Response does (Trace, Log, E),
 ) -> Response does Trace, Log, E {
-  let state = http.header_values(request, "tracestate").join(",")
-  let parent = http.header(request, "traceparent").and_then(
+  let state = request.header_values("tracestate").join(",")
+  let parent = request.header("traceparent").and_then(
     fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
   )
 
   let fields = [
     Field.new("http.request.method", "${request.method}"),
     // A stranger can send a long one, and spans can wait for a while.
-    Field.new("url.path", http.path(request).take(1000)),
+    Field.new("url.path", request.path().take(1000)),
   ]
 
   with trace.span_of("${request.method}", Server, fields, parent)

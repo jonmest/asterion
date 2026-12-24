@@ -1,4 +1,4 @@
-// `remote.answer` cannot send a stream, and refuses the call of an operation that gives one before
+// `calling.answer` cannot send a stream, and refuses the call of an operation that gives one before
 // the code of the service runs, so that nothing subscribes for a call that gets no stream.
 
 import std/net/remote with Api, Feed

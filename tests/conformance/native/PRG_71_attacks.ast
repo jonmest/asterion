@@ -8,7 +8,7 @@ import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
 import std/encoding with Value
 import std/encoding/base64
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, HttpError, Request, Response
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/pretend with Pretend
 import std/oauth/providers
@@ -74,7 +74,7 @@ fn world[T](body: fn() -> T does World) -> T {
 }
 
 fn started(plan: SignIn) -> Response does World {
-  sign_in.start(plan, http.request(Get, "/in"), "/orders")?
+  sign_in.start(plan, Request.new(Get, "/in"), "/orders")?
 }
 
 type Came = { found: Result[SignedIn, OAuthError], answer: Response }
@@ -84,7 +84,7 @@ fn came(plan: SignIn, back: Request) -> Came does OAuth, Clock, Random {
   let mut found: Result[SignedIn, OAuthError] = Err(TooLate)
   let answer = sign_in.finish(plan, back, fn(result) {
     found = result
-    http.empty(204)
+    http.empty()
   })
   Came { found, answer }
 }
@@ -131,7 +131,7 @@ test "a link to come back with works once, and in one browser" {
     assert(who(came(plan(), back)) == Err(Refused("invalid_grant", "")))
 
     // In the browser of somebody else, the link of an attacker does nothing.
-    let other = pretend.agree(started(plan())?, "8") |> http.with_header("cookie", "a=b")
+    let other = pretend.agree(started(plan())?, "8").with_header("cookie", "a=b")
     assert(who(came(plan(), other)) == Err(NotStarted))
 
     let own = pretend.with_cookies_of(other, started(plan())?)
@@ -146,7 +146,7 @@ test "a sign-in whose code was used is not one that can be tried again" {
 
     let away = HttpError {
       url: "https://id.test/keys",
-      problem: Refused("no"),
+      problem: NotConnected("no"),
       repeatable: true,
     }
 
@@ -189,7 +189,7 @@ test "the cookie is only for this host, this sign-in, and ten minutes" {
     let own_key = { plan() with key: Key.new() }
     assert(who(came(own_key, back)) == Err(NotStarted))
 
-    let changed = back |> http.with_header("cookie", "${back.header("cookie").unwrap_or("")}A")
+    let changed = back.with_header("cookie", "${back.header("cookie").unwrap_or("")}A")
     assert(who(came(plan(), changed)) == Err(NotStarted))
     Later.pass(Duration.minutes(10))
     assert(who(came(plan(), back)) == Err(NotStarted))
@@ -198,7 +198,7 @@ test "the cookie is only for this host, this sign-in, and ten minutes" {
 
 test "four tabs can sign in at the same time, and the oldest of five is over" {
   world {
-    let mut browser = http.request(Get, "/in")
+    let mut browser = Request.new(Get, "/in")
     let mut backs: List[Request] = []
 
     for _ in 0..5 {
@@ -211,7 +211,7 @@ test "four tabs can sign in at the same time, and the oldest of five is over" {
       .reverse()
       .to_array()
       .map(fn(back) {
-        let back = back |> http.with_header("cookie", browser.header("cookie").unwrap_or(""))
+        let back = back.with_header("cookie", browser.header("cookie").unwrap_or(""))
         let came = came(plan(), back)
         browser = pretend.with_cookies_of(browser, came.answer)
         who(came)
@@ -255,15 +255,14 @@ test "a provider that says that it is another one is not asked for anything" {
   }
 }
 
-fn back() -> Request { http.request(Get, "/in") }
+fn back() -> Request { Request.new(Get, "/in") }
 
 test "nobody is sent back to an address that the provider does not have in its list" {
   world {
     let evil = sign_in.at(id_app(), "https://evil.test/in/back", key())
     let link = started(evil)?.header("location").expect("a link")
-    let answer = http.send(http.request(Get, "${link}&person=7").without_redirects())
-    let answer = answer.expect("an answer")
-    assert(answer.status == 400 && answer.header("location") == None)
+    let refused = Http.get("${link}&person=7").map_err(fn(error) error.status())
+    assert(refused.map(fn(answer) answer.status) == Err(Some(400)))
   }
 }
 
@@ -286,7 +285,7 @@ test "a link leads only to a path of this service" {
 
   world {
     for to in bad.push("/${"a".repeat(400)}") {
-      let back = pretend.agree(sign_in.start(plan(), http.request(Get, "/in"), to)?, "7")
+      let back = pretend.agree(sign_in.start(plan(), Request.new(Get, "/in"), to)?, "7")
       assert(came(plan(), back).found.map(fn(found) found.to) == Ok("/"))
     }
     let back = pretend.agree(started(plan())?, "7")
@@ -297,7 +296,7 @@ test "a link leads only to a path of this service" {
 /// The claims of a good ID token for Bo, with the nonce that the browser was sent with.
 fn good(start: Response) -> Claims does Clock {
   let link = start.header("location").unwrap_or("")
-  let nonce = http.request(Get, link).query("nonce").expect("a nonce")
+  let nonce = Request.new(Get, link).query("nonce").expect("a nonce")
   let claims = Claims.new("8", "board", Duration.minutes(5))
   { claims with
     issuer: Some("https://id.test"),

@@ -1,0 +1,45 @@
+//! What comes in many small parts costs no more than its size. If each part were cut off the bytes that wait, every
+//! test in this file would take minutes.
+
+import std/async
+import std/net/http with Refusal, Request
+import std/net/http/socket with SocketMessage
+import std/net/urls with Url
+
+type Fields = { a: Array[String] } deriving (Eq, Debug, Decode)
+
+test "a form with as many fields as it may have" {
+  let part = "\r\n--x\r\ncontent-disposition: form-data; name=\"a\"\r\n\r\n${"b".repeat(2000)}"
+  let body = "${part.repeat(1000)}\r\n--x--".to_bytes()
+  let request = Request.new(Post, "/").with_body(body, "multipart/form-data; boundary=x")
+  let read: Result[Fields, Refusal] = request.read_form()
+  assert(read.map(fn(fields) fields.a.len()) == Ok(1000))
+}
+
+test "a form whose fields have long names" {
+  let name = "n".repeat(2000)
+  let part = "\r\n--x\r\ncontent-disposition: form-data; name=\"${name}\"\r\n\r\nb"
+  let body = "${part.repeat(1000)}\r\n--x--".to_bytes()
+  let request = Request.new(Post, "/").with_body(body, "multipart/form-data; boundary=x")
+  let read: Result[Fields, Refusal] = request.read_form()
+  assert(read == Ok(Fields { a: [] }))
+}
+
+test "a web socket with many messages at once" {
+  let given: Array[SocketMessage] = Array.repeat(Text("a"), 100000)
+  let sent = async.simulate {
+    socket.collected(given, fn(chat) {
+      let mut count = 0
+      for _ in chat.messages()? { count += 1 }
+      chat.send_text("${count}")?
+    })
+  }
+  assert(sent == Ok([Text("100000")]))
+}
+
+test "URLs with many steps" {
+  let up = "https://a.example${"/b".repeat(100000)}${"/..".repeat(100000)}"
+  assert(Url.parse(up).map(fn(url) "${url}") == Ok("https://a.example/"))
+  let slashes = "https:${"/".repeat(1000000)}a.example"
+  assert(Url.parse(slashes).map(fn(url) url.host()) == Ok("a.example"))
+}

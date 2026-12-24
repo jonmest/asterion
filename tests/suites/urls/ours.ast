@@ -1,8 +1,7 @@
 //! What the library has for URLs, queries, and forms, for the harness of the suites.
 
 import std/encoding with Value
-import std/http
-import std/http/url with Url, UrlError
+import std/net/urls with Url, UrlError
 
 import cases
 import values
@@ -11,33 +10,37 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     match cases.text(fields, 0) {
-      "url" => shown(url.parse(text))
+      "url" => shown(Url.parse(text))
       "join" => shown(joined(cases.text(fields, 2), text))
-      "url again" => shown(attempt { url.parse("${url.parse(text)?}")? })
-      "query" => Ok(values.written(pairs(http.decode_query(text))))
-      "query written" => Ok(http.encode_query(pairs_of(values.read(text))))
-      "segment" => Ok(http.decode_segment(text))
-      "segment written" => Ok(http.encode_segment(text))
+      "url again" => shown(attempt { Url.parse("${Url.parse(text)?}")? })
+      "query" => Ok(values.written(pairs(urls.decode_query(text))))
+      "query written" => Ok(urls.encode_query(pairs_of(values.read(text))))
+      "segment" => Ok(urls.decode(text))
+      "segment written" => Ok(urls.encode(text))
       other => panic("there is no ${other}")
     }
   })
 }
 
 fn joined(base: String, to: String) -> Url does Fail[UrlError] {
-  url.parse(base)?.join(to)?
+  Url.parse(base)?.join(to)?
 }
 
 /// The parts of a URL, without `%` codes.
 fn shown(url: Result[Url, UrlError]) -> Result[String, String] {
   match url {
     Ok(url) => Ok(values.written(Object([
-      ("scheme", Text(url.scheme)),
-      ("host", Text(url.host)),
-      ("port", url.port.map(fn(port) Value.Text("${port}")).unwrap_or(Null)),
-      ("path", List(url.path.map(Value.Text))),
-      ("query", pairs(url.query)),
-      ("fragment", url.fragment.map(Value.Text).unwrap_or(Null)),
+      ("scheme", Text(url.scheme())),
+      ("host", Text(url.host())),
+      (
+        "port",
+        url.port().map(fn(port) Value.Text("${port}")).unwrap_or(Null),
+      ),
+      ("path", List(url.path().map(Value.Text))),
+      ("query", pairs(url.query())),
+      ("fragment", url.fragment().map(Value.Text).unwrap_or(Null)),
     ])))
+
     Err(problem) => Err("${problem}")
   }
 }

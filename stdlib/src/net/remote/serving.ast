@@ -3,8 +3,11 @@
 import std/async with Async
 import std/core/stream with Stream
 import std/encoding with Decode, Value
-import std/http with Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
-import std/http/events
+import std/net/http with Header, Http, HttpStream, Request, Response, Route
+import std/net/http/events
+import std/net/http/open with made
+import std/net/http/route as routes with at
+import std/net/http/sending with request_of
 import std/net/remote/answer with Answer
 import std/net/remote/answering with finished, longest_body, problem, respond
 import std/net/remote/api with Api, CallProblem
@@ -12,7 +15,7 @@ import std/net/remote/caller with Call, Caller
 import std/net/remote/feed with Feed, values_here
 
 /// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
-/// `http.serve(address, [Notes.route(serving), route.files("/", folder)])`. `deriving (Remote)` writes
+/// `HttpServer.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
 /// `Notes.route`, which is this for the API of `Notes`.
 ///
 /// A browser says from which site a call comes, and one of another site that changes something is
@@ -23,18 +26,13 @@ pub(pkg) fn route[C: Decode + Call, E](
   serve: kept fn(C) -> Answer does (Caller, E),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
-) -> Route[(Http, HttpParts, Async, E)] {
-  let words = api.path.split("/").skip(1).map(fn(word) Step.Word(word))
-  Route {
-    method: None,
-    path: Steps(words.push(Rest("operation"))),
-    // `respond` says itself that a body is larger than its limit, so that the caller gets the reason.
-    body: Whole { most: 2 * most_bytes },
-    answer: fn(request) {
-      let response = answer_in_parts(api, request, serve, origins: origins, most_bytes: most_bytes)
-      response.unwrap_or(finished(api, request, problem(404, "there is no such call")))
-    },
-  }
+) -> Route[(Http, HttpStream, Async, E)] {
+  let route = at("${api.path}/*operation", fn(request) {
+    let response = answer_in_parts(api, request, serve, origins: origins, most_bytes: most_bytes)
+    response.unwrap_or(finished(api, request, problem(404, "there is no such call")))
+  })
+  // `respond` says itself that a body is larger than its limit, so that the caller gets the reason.
+  route.at_most(2 * most_bytes)
 }
 
 /// `answer` for a server that has one function for all requests: it also sends the values of a feed as
@@ -45,7 +43,7 @@ pub(pkg) fn answer_in_parts[C: Decode + Call, E](
   serve: fn(C) -> Answer does (Caller, E),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
-) -> Option[Response] does Http, HttpParts, Async, E {
+) -> Option[Response] does Http, HttpStream, Async, E {
   match respond(api, request, serve, origins, most_bytes, sends_feeds: true) {
     Some(Whole(response)) => Some(response)
     Some(Events(feed)) => Some(send_events(api, feed))
@@ -53,36 +51,18 @@ pub(pkg) fn answer_in_parts[C: Decode + Call, E](
   }
 }
 
-/// The headers of a response with the values of a stream.
-fn event_headers(api: Api) -> Array[Header] {
-  events.headers().push(Header { name: "api-version", value: api.version })
+/// The header with the version, which every answer has.
+fn version_header(api: Api) -> Header {
+  Header { name: "api-version", value: api.version }
 }
 
-/// Sends the values of `stream` as the events of the answer to the request of this task. The
-/// stream is closed however the answer ends, as when the caller goes away.
-fn send_events(api: Api, feed: Feed[Value]) -> Response does Http, HttpParts, Async {
-  let headers = event_headers(api)
-  let sent = http.response_stream(200, headers, fn(out) {
-    let values = feed.values()
-    defer { let _ = values.close() }
-    write_events(out, values)?
-  })
-  sent.unwrap_or(Response { status: 200, headers, body: [] })
-}
-
-fn write_events(
-  out: Writer,
-  values: Stream[Value, (Http, Async, Fail[CallProblem])],
-) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
-  let next_event = fn() values.next()?.map(fn(json) events.json(json))
-  // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
-  let broken = fn(problem: CallProblem) HttpError {
-    url: "",
-    problem: NoAnswer(problem.display()),
-    repeatable: false,
-  }
-  let sent: Result[Unit, CallProblem] = events.send_from(out, next_event)?
-  sent.map_err(broken)?
+/// Sends the values of `feed` as the events of the answer to the request of this task. The stream is closed however
+/// the answer ends, as when the caller goes away. If what the feed reads breaks off, so does the answer, and the caller
+/// learns it.
+fn send_events(api: Api, feed: Feed[Value]) -> Response does Http, HttpStream, Async {
+  let values = feed.values().map(events.json)
+  let sent: Result[Response, CallProblem] = events.answer(values, headers: [version_header(api)])
+  sent.unwrap_or(http.empty(status: 500))
 }
 
 /// One answer of `answered` that waits to be read: the bytes that are left of it, and the stream
@@ -106,11 +86,12 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
   let mut count = 0
 
   handle body() {
-    Http.open(request) => {
+    Http.ask(call) => {
       // Other calls can begin while the service works on this one.
       count += 1
 
       let number = count
+      let request = request_of(call)
 
       let (head, values) = match respond(api, request, serve, [], longest_body, sends_feeds: true) {
         None => (problem(404, "there is no such call"), None)
@@ -122,17 +103,22 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
             None,
           )
           values => (
-            Response { status: 200, headers: event_headers(api), body: [] },
+            http.bytes([], "text/event-stream").with_header("api-version", api.version),
             values,
           )
         }
       }
 
       open = open.push(Open { number, bytes: head.body, values })
-      resume(Ok(http.stream(number, head.status, head.headers)))
+      resume(Ok(made(number, head.status, head.headers)))
     }
 
-    Http.read(stream, wanted) => {
+    Http.begin_call(_) => panic("a call is never sent in parts")
+    Http.upload(_, _) => panic("a call is never sent in parts")
+    Http.reply(_) => panic("a call is never sent in parts")
+    Http.drop_call(_) => panic("a call is never sent in parts")
+
+    Http.download(stream, wanted) => {
       let number = stream.number()
       let Some(entry) = open.find(fn(entry) entry.number == number) else {
         panic("the stream was closed")
@@ -158,7 +144,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
       resume(Ok(bytes.take(wanted)))
     }
 
-    Http.close(stream) => {
+    Http.drop_answer(stream) => {
       let number = stream.number()
       match open.position(fn(entry) entry.number == number) {
         None => panic("the stream was closed")

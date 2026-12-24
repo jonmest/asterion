@@ -1,6 +1,6 @@
 //! Links that a program makes and answers itself, and tests with a storage in memory.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/objects with Link, ObjectError, Objects, Purpose, about
 import std/objects/links with Links
 import std/objects/memory
@@ -22,7 +22,7 @@ fn link(purpose: Purpose) -> Link {
 
 /// The request that a browser sends to a link: with its path and not the whole URL.
 fn use_link(link: Link, body: String) -> Request {
-  let request = http.request(link.method, link.url.replace("http://localhost", ""))
+  let request = Request.new(link.method, link.url.replace("http://localhost", ""))
   { request with headers: link.headers, body: body.to_bytes() }
 }
 
@@ -49,7 +49,7 @@ test "a link writes and reads an object until its time is over" {
   let down = link(Download { key: "a", save_as: Some("ä.txt") })
   let given = answer(use_link(down, ""), 159)
   assert(given.status == 200)
-  assert(given.text()? == "tea")
+  assert(given.read_text()? == "tea")
   assert(given.header("content-type") == Some("text/plain"))
 
   assert(

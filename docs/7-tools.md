@@ -80,7 +80,7 @@ Also known as `split_by`.
 | You write | You get |
 |---|---|
 | `ast doc` | All modules, with what each is for |
-| `ast doc std/http`, `ast doc http` | A module, with everything in it |
+| `ast doc std/net/http`, `ast doc http` | A module, with everything in it |
 | `ast doc list.map`, `ast doc Files.read` | A function, or an operation of an effect |
 | `ast doc map` | A list of everything that is called `map` |
 | `ast doc mkdir` | What does the same here under another name |

@@ -4,13 +4,17 @@ import std/async with Async
 import std/core/stream with Stream
 import std/encoding with DecodeError, Encode, Mistake, Value
 import std/encoding/json
-import std/http with Header, Http, HttpError, Request, Response
-import std/http/events
+import std/net/http with Http, HttpError, HttpOpen, Request, Response
+import std/net/http/headers with kind_of
+import std/net/http/inner/event_reading with Reader, next_event, reader
+import std/net/http/response with reason
+import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, answered
 import std/net/remote/caller with Call
 import std/net/remote/feed as feeds
 import std/net/remote/inner/names with parts
+import std/net/urls
 import std/time with Duration
 
 /// How many bytes the URL of a read may have. A longer one is sent with `POST`, because servers
@@ -27,15 +31,14 @@ pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Req
   let read = if arguments.is_empty() {
     url
   } else {
-    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, json.encode(argument.1))))}"
+    "${url}?${urls.encode_query(arguments.map(fn(argument) (argument.0, json.encode(argument.1))))}"
   }
 
   let request = if C.reads(operation) && read.byte_len() <= longest_url {
-    http.request(Get, read)
+    Request.new(Get, read)
   } else {
-    http.request(Post, url)
-      .with_text(json.encode(Value.Object(arguments)))
-      .with_header("content-type", "application/json")
+    Request.new(Post, url)
+      .with_body(json.encode(Value.Object(arguments)).to_bytes(), "application/json")
   }
 
   request.with_header("api-version", api.version)
@@ -70,11 +73,20 @@ fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
   }
 }
 
+/// Why a call has no answer. One that is too long is not `Unreachable`, because another try does not make it
+/// shorter.
+pub(pkg) fn lost(error: HttpError) -> CallProblem {
+  match error.problem {
+    TooLarge { most_bytes } => Unreadable("it has more than ${most_bytes} bytes")
+    _ => Unreachable(error.reason())
+  }
+}
+
 /// What the response of the service to a call says, or why the caller cannot use it.
 pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
   let response = match response {
     Ok(response) => response
-    Err(error) => return Err(Unreachable(error.display()))
+    Err(error) => return Err(lost(error))
   }
 
   let parsed = match String.from_bytes(response.body) {
@@ -87,8 +99,8 @@ pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answ
     (422, Ok(json)) => Ok(Refusal(json))
     (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
 
-    (409, _) if http.header(response, "api-version").is_some() => {
-      let service = http.header(response, "api-version").unwrap_or("")
+    (409, _) if response.header("api-version").is_some() => {
+      let service = response.header("api-version").unwrap_or("")
       Err(OtherVersion { caller: api.version, service })
     }
 
@@ -104,51 +116,27 @@ pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answ
   }
 }
 
-/// Whether a response is the start of a stream: status 200 and `text/event-stream`.
-pub(pkg) fn opens_stream(status: u16, headers: Array[Header]) -> Bool {
-  let response = Response { status, headers, body: [] }
-  let kind = http.header(response, "content-type").unwrap_or("")
-  status == 200 && kind.split(";").first().unwrap_or("").trim().to_lower() == "text/event-stream"
+/// Whether an answer is the start of a stream: status 200 and `text/event-stream`.
+pub(pkg) fn opens_stream(incoming: local HttpOpen) -> Bool {
+  incoming.status() == 200 && kind_of(incoming.headers()) == "text/event-stream"
 }
 
-/// How many bytes the answer to a call may have, but for the values of a feed: 16 MiB.
-let longest_answer: usize = 16777216
-
-/// What is wrong with a longer one.
-pub(pkg) fn too_long() -> String {
-  "it has more than ${longest_answer} bytes"
-}
-
-/// The rest of a body, or `None` for one that is too long, so that no service fills the memory of its
-/// caller.
-pub(pkg) fn rest(body: local http.Stream) -> Option[Array[u8]] does Http, Fail[HttpError] {
-  let mut all: Array[u8] = []
-  let mut part = Http.read(body, 65536)?
-
-  while !part.is_empty() {
-    if all.len() + part.len() > longest_answer { return None }
-    all = all.concat(part)
-    part = Http.read(body, 65536)?
+/// The JSON values in the events of an answer, which ends when the service has ended it.
+fn events_of(incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
+  let next = fn(events: Reader) {
+    let found = next_event(events).map_err(lost)?
+    match found {
+      One(_, _, data) => {
+        let value = json.parse(data).map_err(fn(error) CallProblem.Unreadable(error.display()))?
+        Some((value, events))
+      }
+      AtTheEnd => None
+      TooLong => Fail.raise(CallProblem.Unreadable("an event of the stream is longer than 1 MiB"))
+      Cut => Fail.raise(CallProblem.Unreadable("the stream ended in the middle of an event"))
+    }
   }
 
-  Some(all)
-}
-
-/// The JSON values in the events of a response, which ends when the service has ended it.
-fn events_of(body: http.Stream) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
-  Stream.unfold(
-    body,
-    fn(body) match events.next(body) {
-      Ok(Some(event)) => {
-        let value = json.parse(event.data).map_err(fn(error) Unreadable(error.display()))?
-        Some((value, body))
-      }
-      Ok(None) => None
-      Err(Broke(error)) => Fail.raise(Unreachable(error.display()))
-      Err(error) => Fail.raise(Unreadable(error.display()))
-    },
-    fn(body) Http.close(body),
-  )
+  Stream.unfold(reader(body_of(incoming)), next, fn(events) events.close().map_err(lost)?)
 }
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
@@ -158,26 +146,27 @@ pub(pkg) fn send[C: Encode + Call](
   address: String,
   call: C,
 ) -> Answer does Http, Fail[CallProblem] {
-  let body = match Http.open(request(api, address, call)) {
-    Ok(body) => body
-    Err(error) => return Fail.raise(Unreachable(error.display()))
+  sent(api, address, waiting_time(), call)?
+}
+
+fn sent[C: Encode + Call](
+  api: Api,
+  address: String,
+  within: Duration,
+  call: C,
+) -> Answer does Http, Fail[CallProblem] {
+  // The time between two parts of a stream is another one: the service says every 15 seconds that it is there.
+  let within = if call.gives_stream() { within.max(waiting_time()) } else { within }
+  let ways: Ways = { usual_ways() with within }
+  let request = request(api, address, call)
+  let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream())).map_err(lost)?
+
+  if opens_stream(incoming) {
+    return Values(feeds.of_body(events_of(incoming)))
   }
 
-  if opens_stream(body.status(), body.headers()) {
-    return Values(feeds.of_body(events_of(body)))
-  }
-
-  defer Http.close(body)
-  match rest(body) {
-    Ok(Some(bytes)) => {
-      read(
-        api,
-        Ok(Response { status: body.status(), headers: body.headers(), body: bytes }),
-      )?
-    }
-    Ok(None) => Fail.raise(Unreadable(too_long()))
-    Err(error) => Fail.raise(Unreachable(error.display()))
-  }
+  defer Http.drop_answer(incoming)
+  read(api, whole(request, incoming, ways.most_bytes))?
 }
 
 /// How long a call that `at` sends waits for its answer, unless `send_within` is given another
@@ -185,24 +174,18 @@ pub(pkg) fn send[C: Encode + Call](
 pub(pkg) fn waiting_time() -> Duration { Duration.seconds(30) }
 
 /// `send`, waiting at most `within` for the answer. A service that does not answer in time is
-/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Feed`, that time is for the start of the answer, not for its values.
+/// `Unreachable`. For an operation that gives a `Feed`, that time is for the start of the answer, not for
+/// its values.
 pub(pkg) fn send_within[C: Encode + Call](
   api: Api,
   address: String,
   within: Duration,
   call: C,
 ) -> Answer does Http, Async, Fail[CallProblem] {
-  let url = request(api, address, call).url
-  match async.timeout(within, fn() send(api, address, call)) {
-    Some(answered) => answered?
-    None => {
-      let ran_out = HttpError {
-        url,
-        problem: TimedOut("no answer within ${within}"),
-        repeatable: false,
-      }
-      Fail.raise(Unreachable(ran_out.display()))
-    }
+  let late = HttpError {
+    url: request(api, address, call).url,
+    problem: TimedOut,
+    repeatable: false,
   }
+  async.timeout(within, fn() sent(api, address, within, call)).unwrap_or(Err(lost(late)))?
 }

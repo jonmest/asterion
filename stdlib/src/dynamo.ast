@@ -11,7 +11,8 @@ import std/encoding/error with problem
 import std/encoding/inner/reading with inside, inside_position
 import std/encoding/json
 import std/env with Env
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
+import std/net/http/sending with exchange, only_here
 import std/random with Random
 import std/time with Clock, Duration, Time
 import std/uuid with Uuid
@@ -1495,25 +1496,28 @@ fn send(options: Options, action: String, body: Array[u8]) -> Value does Client,
   }
 
   let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
-  let request = http.request(Post, url)
-    .with_body(body)
-    .with_header("content-type", "application/x-amz-json-1.0")
+  let request = http.Request
+    .new(Post, url)
+    .with_body(body, "application/x-amz-json-1.0")
     .with_header("x-amz-target", "DynamoDB_20120810.${action}")
 
   let signed = aws.sign(request, keys, region, "dynamodb", Clock.now())
-  let response = match async.timeout(options.request_limit, fn() http.send(signed)) {
+
+  // AWS never points to another address, and whoever is there would get the body and the session token.
+  let limit = options.request_limit
+  let response = match async.timeout(limit, fn() exchange(signed, only_here(limit, 104857600))) {
     Some(Ok(response)) => response
     Some(Err(error)) => stop(NoAnswer("${error}"), after(error))
-    None => stop(NoAnswer("none came within ${options.request_limit}"), IfRepeatable)
+    None => stop(NoAnswer("none came within ${limit}"), IfRepeatable)
   }
 
   let text = String.from_bytes(response.body).unwrap_or("")
   let answer = match json.parse(text) {
     Ok(answer) => answer
-    Err(_) if response.is_ok() => stop(NoAnswer("it is not JSON"), IfRepeatable)
+    Err(_) if response.status < 300 => stop(NoAnswer("it is not JSON"), IfRepeatable)
     Err(_) => Value.Null
   }
-  if response.is_ok() { return answer }
+  if response.status < 300 { return answer }
 
   let problem = problem_of(response.status, answer)
   if problem.error == NotAllowed(ended()) {
@@ -1526,9 +1530,9 @@ fn send(options: Options, action: String, body: Array[u8]) -> Value does Client,
 /// Whether a request can be sent again after a failure of HTTP.
 fn after(error: HttpError) -> Again {
   match error.problem {
-    Refused(_) | NameNotFound(_) => Always
-    BadUrl | NotAllowed | InUse | NotText | Unexpected(_) | Unreadable(_) => Never
-    TimedOut(_) | Closed(_) | NoAnswer(_) => IfRepeatable
+    NotConnected(_) => Always
+    TimedOut | ConnectionLost(_) | Other(_) => IfRepeatable
+    _ => Never
   }
 }
 

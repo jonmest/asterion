@@ -5,8 +5,8 @@ import std/encoding/base64
 import std/encoding/proto with ProtoMessage
 import std/encoding/proto/inner/wire
 import std/encoding/proto/well_known with Any
-import std/http with Header
 import std/net/grpc/inner/rpc_status
+import std/net/http with Header
 import std/time with Duration
 
 /// Why a call failed, as all programs with gRPC say it.

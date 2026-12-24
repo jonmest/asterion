@@ -137,8 +137,8 @@ const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sen
 
 import PACKAGE_NAME_api with Tasks
 import std/env with Env
-import std/http
-import std/http/route
+import std/net/http with HttpServer
+import std/net/http/static
 
 /// Runs `body` with the tasks in memory.
 fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
@@ -156,10 +156,10 @@ fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
 fn main() {
   let folder = Env.var("PACKAGE_UPPER_FILES")?
   with in_memory
-  http.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
+  HttpServer.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
     // The tasks are around the whole server, so the route only asks for them.
     Tasks.route(fn(call) call()),
-    route.files("/", folder),
+    static.files("/", folder),
   ])?
 }
 

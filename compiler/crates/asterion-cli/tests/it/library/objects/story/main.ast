@@ -5,7 +5,7 @@ import std/async with Async
 import std/time with Clock, Duration
 import std/env with Env
 import std/files with Files
-import std/http with Http
+import std/net/http with Http
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links

@@ -3,7 +3,7 @@
 import std/async with Async
 import std/core/stream with Stream
 import std/encoding with Decode, Encode, Value
-import std/http with Http
+import std/net/http with Http
 import std/net/remote/api with CallProblem
 
 /// What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`.

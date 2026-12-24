@@ -4,8 +4,8 @@
 use asterion_runtime_http as http;
 use asterion_runtime_objects::pair::Pair;
 
-pub(crate) extern "C" fn ast_http_call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
-    http::call_handler(asked, handler, handlers)
+pub(crate) extern "C" fn ast_http_call_handler(request: u64, handler: u64, handlers: u64) -> Pair {
+    http::call_handler(request, handler, handlers)
 }
 
 pub(crate) extern "C" fn ast_http_clause_stopped(clause: u64, signal: u64) {
@@ -20,74 +20,58 @@ pub(crate) extern "C" fn ast_http_answering() -> u64 {
     http::answering()
 }
 
-pub(crate) extern "C" fn ast_http_kept(stream: u64) -> u64 {
-    http::kept(stream)
-}
-
-pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
-    http::keep(stream, bytes);
-}
-
 pub(crate) extern "C" fn ast_http_write_failure(text: u64) {
     http::write_failure(text);
 }
 
-pub(crate) extern "C" fn ast_http_listen(address: u64) -> Pair {
-    http::listen(address)
+pub(crate) extern "C" fn ast_http_listen(address: u64, settings: u64) -> Pair {
+    http::listen(address, settings)
 }
 
 pub(crate) extern "C" fn ast_http_next(server: u64) -> Pair {
     http::next(server)
 }
 
-pub(crate) extern "C" fn ast_http_answer(asked: u64, response: u64) -> Pair {
-    http::answer(asked, response)
+pub(crate) extern "C" fn ast_http_answer(arrival: u64, response: u64) -> Pair {
+    http::answer(arrival, response)
 }
 
 pub(crate) extern "C" fn ast_http_stop(server: u64) -> Pair {
     http::stop(server)
 }
 
-pub(crate) extern "C" fn ast_http_setup_listen(address: u64, settings: u64) -> Pair {
-    http::listen_setup(address, settings)
+pub(crate) extern "C" fn ast_http_begin(arrival: u64, status: u64, headers: u64) -> Pair {
+    http::begin(arrival, status, headers)
 }
 
-pub(crate) extern "C" fn ast_http_parts_answer(asked: u64, status: u64, headers: u64) -> Pair {
-    http::answer_parts(asked, status, headers)
+pub(crate) extern "C" fn ast_http_write(out: u64, bytes: u64) -> Pair {
+    http::write(out, bytes)
 }
 
-pub(crate) extern "C" fn ast_http_parts_send(request: u64) -> Pair {
-    http::send(request)
+pub(crate) extern "C" fn ast_http_finish(out: u64) -> Pair {
+    http::finish_body(out)
 }
 
-pub(crate) extern "C" fn ast_http_parts_write(writer: u64, bytes: u64) -> Pair {
-    http::write(writer, bytes)
+pub(crate) extern "C" fn ast_http_leave(out: u64) -> Pair {
+    http::leave(out)
 }
 
-pub(crate) extern "C" fn ast_http_parts_end(writer: u64) -> Pair {
-    http::end(writer)
+pub(crate) extern "C" fn ast_http_ask(call: u64) -> Pair {
+    http::ask(call)
 }
 
-pub(crate) extern "C" fn ast_http_parts_reply(writer: u64) -> Pair {
-    http::reply(writer)
+pub(crate) extern "C" fn ast_http_begin_call(call: u64) -> Pair {
+    http::begin_call(call)
 }
 
-pub(crate) extern "C" fn ast_http_parts_stop(writer: u64) -> Pair {
-    http::stop_writer(writer)
+pub(crate) extern "C" fn ast_http_reply(upload: u64) -> Pair {
+    http::reply(upload)
 }
 
-pub(crate) extern "C" fn ast_http_open(request: u64) -> Pair {
-    http::open(request)
+pub(crate) extern "C" fn ast_http_read(incoming: u64, count: u64) -> Pair {
+    http::read(incoming, count)
 }
 
-pub(crate) extern "C" fn ast_https_open(request: u64, keys: u64) -> Pair {
-    http::open_tls(request, keys)
-}
-
-pub(crate) extern "C" fn ast_http_read(stream: u64, count: u64) -> Pair {
-    http::read(stream, count)
-}
-
-pub(crate) extern "C" fn ast_http_close(stream: u64) -> Pair {
-    http::close(stream)
+pub(crate) extern "C" fn ast_http_close(incoming: u64) -> Pair {
+    http::close(incoming)
 }

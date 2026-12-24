@@ -6,7 +6,7 @@ import std/async with Async, Publisher
 import std/encoding with DecodeError
 import std/encoding/json
 import std/files with Files
-import std/http with Http, HttpError, HttpParts, Request, Response
+import std/net/http with Http, HttpError, HttpStream, Request, Response
 import std/net/remote with CallProblem, Versioned
 import std/net/remote/calling with Answer
 import std/time with Duration, Time
@@ -21,70 +21,26 @@ import storage with Store
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 } deriving (Eq, Debug)
 
-type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
-
 fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T does (Async, E) {
-  let mut next_stream = 0
-  let mut streams: Array[FakeStream] = []
-
-  handle body() {
-    Http.open(request) => {
-      match table.find(fn(entry) entry.url == request.url) {
-        None => resume(Err(HttpError {
-          url: request.url,
-          problem: NoAnswer("connection refused"),
-          repeatable: false,
-        }))
-
-        Some(entry) => {
-          if entry.delay_ms > 0 {
-            Async.sleep(Duration.millis(entry.delay_ms))
-          }
-          next_stream += 1
-          let id = next_stream
-          streams = streams.push(FakeStream { id, body: entry.body, sent: false, closed: false })
-          resume(Ok(http.stream(id, entry.status, [])))
-        }
-      }
-    }
-
-    Http.read(stream, _) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          if entry.sent {
-            resume(Ok([]))
-          } else {
-            streams = streams.set(pos, { entry with sent: true })
-            resume(Ok(entry.body.to_bytes()))
-          }
-        }
-      }
-    }
-
-    Http.close(stream) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          streams = streams.set(pos, { entry with closed: true })
-          resume(())
-        }
-      }
+  let answer = fn(request: Request) match table.find(fn(entry) entry.url == request.url) {
+    None => Fail.raise(HttpError {
+      url: request.url,
+      problem: NotConnected("connection refused"),
+      repeatable: false,
+    })
+    Some({ status, body, delay_ms, .. }) => {
+      if delay_ms > 0 { Async.sleep(Duration.millis(delay_ms)) }
+      http.text(body, status:)
     }
   }
+
+  http.answered(answer, body)
 }
 
 /// Runs `body` against the service with notes in memory, and `table` as the other servers.
 fn service_among[T](
   table: Array[FakeRoute],
-  body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
+  body: fn() -> T does (Store, Requests, Changes, Http, HttpStream, Async),
 ) -> T {
   with async.simulate(start: Time.from_unix_millis(1000))
   with storage.memory_notes([])
@@ -98,14 +54,14 @@ fn service_among[T](
 }
 
 /// Runs `body` against the service with notes in memory and no other server.
-fn service_alone[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async)) -> T {
+fn service_alone[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpStream, Async)) -> T {
   service_among([], body)
 }
 
 /// Sends a call to the service as the page would, without a network.
 fn send(
   call: NotesCall,
-) -> Answer does Store, Requests, Changes, Http, HttpParts, Async, Fail[CallProblem] {
+) -> Answer does Store, Requests, Changes, Http, HttpStream, Async, Fail[CallProblem] {
   let response = routes.route(calling.request(api(), "", call))
   calling.read(api(), Ok(response))?
 }
@@ -189,24 +145,24 @@ test "the first page of each address has the notes in it, whatever is written in
     let _ = Store.create("</script><script>alert(1)</script>", "<!-- a comment")
     with files.in_memory([("web/index.html", index), ("web/dist/main.js", "run()")])
     let ask = fn(path: String) {
-      http.answer(main.all_routes(Some("web")), http.request(Get, path)).expect("an answer")
+      http.answer(main.all_routes(Some("web")), Request.new(Get, path)).expect("an answer")
     }
     (ask("/"), ask("/notes/1"), ask("/notes/9"), ask("/dist/main.js"))
   }
 
-  let written = all.text().expect("text")
+  let written = all.read_text().expect("text")
   assert(written.contains("1 note, 2 requests since the service started"))
   assert(written.contains("<h2>&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</h2>"))
   assert(written.contains("<p>&lt;!-- a comment</p>") && !written.contains("<!--"))
 
   // The one `</script>` and the one `<script` are the element with the answers.
   assert(written.split("</script>").len() == 2 && written.split("<script").len() == 2)
-  assert(one.text().expect("text").contains("<h1>Note 1</h1>"))
+  assert(one.read_text().expect("text").contains("<h1>Note 1</h1>"))
   assert((all.status, one.status, none.status) == (200, 200, 404))
-  assert(script.text() == Ok("run()"))
+  assert(script.read_text() == Ok("run()"))
 }
 
-fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpParts, Async {
+fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpStream, Async {
   routes.route(request).status
 }
 
@@ -215,11 +171,11 @@ test "a request that is not a call is refused before the code of the service run
     let add = calling.request(api(), "", NotesCall.Add { input: input("A", "") })
     assert(status_of(add) == 200)
     assert(status_of({ add with method: Get }) == 405)
-    assert(status_of(add.with_text("{\"title\":1}")) == 400)
+    assert(status_of(add.with_body("{\"title\":1}".to_bytes(), "text/plain; charset=utf-8")) == 400)
     assert(status_of(add.with_header("api-version", "0")) == 409)
-    assert(status_of(http.request(Post, "/api/notes/import")) == 404)
-    assert(status_of(http.request(Get, "/elsewhere")) == 404)
-    assert(status_of(http.request(Post, "/import")) == 405)
+    assert(status_of(Request.new(Post, "/api/notes/import")) == 404)
+    assert(status_of(Request.new(Get, "/elsewhere")) == 404)
+    assert(status_of(Request.new(Post, "/import")) == 405)
     assert(Store.all().len() == 1)
   }
 }
@@ -229,8 +185,10 @@ test "a request that is not a call is refused before the code of the service run
 // place, before the code of the service runs.
 test "the service refuses a title or a text that does not fit, with the place of each" {
   service_alone {
-    let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
-      routes.route(http.request(Post, "/api/notes/add").with_text(body))
+    let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
+      routes.route(
+        Request.new(Post, "/api/notes/add").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+      )
     }
 
     let blank = add("{\"input\":{\"title\":\" \",\"text\":\"x\"}}")
@@ -253,7 +211,7 @@ test "the service refuses a title or a text that does not fit, with the place of
 }
 
 fn text_of(response: Response) -> String {
-  match response.text() {
+  match response.read_text() {
     Ok(text) => text
     Err(error) => panic("the answer is not text: ${error.display()}")
   }
@@ -327,7 +285,7 @@ test "import uses the Http effect and a bad source gives 502" {
   ]
 
   service_among(table) {
-    let imported = routes.route(http.request(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
+    let imported = routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
     assert(imported.status == 200)
 
     let result = decode_import(imported)
@@ -336,30 +294,30 @@ test "import uses the Http effect and a bad source gives 502" {
     assert(result.notes.map(fn(view) view.id) == [1, 2])
     assert(routes.serving { titles() } == ["Remote two", "Remote one"])
 
-    check_error(routes.route(http.request(Get, "/import")), 400)
-    check_error(routes.route(http.request(Post, "/import")), 405)
+    check_error(routes.route(Request.new(Get, "/import")), 400)
+    check_error(routes.route(Request.new(Post, "/import")), 405)
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
+      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
+      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
+      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
+      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
       502,
     )
 
-    check_error(routes.route(http.request(Get, "/elsewhere")), 404)
+    check_error(routes.route(Request.new(Get, "/elsewhere")), 404)
     assert(routes.serving { titles() }.len() == 2)
   }
 }
@@ -369,7 +327,7 @@ test "two calls and two imports at the same time do not lose a note" {
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
 
   let notes = service_among(table) {
-    let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
+    let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
       routes.route(calling.request(api(), "", NotesCall.Add { input: input(title, "") }))
     }
 
@@ -382,10 +340,10 @@ test "two calls and two imports at the same time do not lose a note" {
 
     let (third, fourth) = async.scope(fn(scope) {
       let a = scope.spawn {
-        routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+        routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
       }
       let b = scope.spawn {
-        routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+        routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
       }
       (a.wait(), b.wait())
     })

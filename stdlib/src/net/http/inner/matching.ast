@@ -1,0 +1,117 @@
+/// The paths of routes, and which addresses they fit.
+
+import std/net/urls
+
+/// The path of a route.
+pub(pkg) opaque type Steps = Array[Step]
+
+/// What stands between two `/` of the path of a route.
+type Step =
+  | Word(String)
+  /// Any text that is not empty.
+  | Named(String)
+  /// All that is left, also nothing.
+  | Rest(String)
+  deriving (Eq)
+
+/// Reads the path of a route. A path that is not written as one is a mistake in the program, so it panics.
+pub(pkg) fn steps_of(path: String) -> Steps {
+  let Some(rest) = path.strip_prefix("/") else {
+    return panic("the path `${path}` of a route has to start with `/`")
+  }
+
+  let words = rest.split("/")
+  let mut names: Array[String] = []
+  let mut steps: Array[Step] = []
+
+  for (at, word) in words.enumerate() {
+    let step = match (word.strip_prefix(":"), word.strip_prefix("*")) {
+      (Some(name), _) => Step.Named(name)
+      (None, Some(name)) => Step.Rest(name)
+      (None, None) => Step.Word(urls.decode(word))
+    }
+
+    match step {
+      Word(_) => ()
+
+      Rest(_) if at + 1 < words.len() => {
+        panic("in the path `${path}` of a route, `${word}` has to be the last step")
+      }
+
+      Named(name) | Rest(name) => {
+        let is_right = fn(one: Char) one.is_ascii_letter() || one.is_digit() || one == '_'
+        if name.is_empty() || !name.chars().all(is_right) || names.contains(name) {
+          panic("in the path `${path}` of a route, `${word}` needs a name of its own")
+        }
+        names = names.push(name)
+      }
+    }
+
+    steps = steps.push(step)
+  }
+
+  Steps(steps)
+}
+
+/// The path of a route of a group. `/` in a group is the group itself.
+pub(pkg) fn then(before: Steps, after: Steps) -> Steps {
+  let (Steps(before), Steps(after)) = (before, after)
+  Steps(if after == [Step.Word("")] { before } else { before.concat(after) })
+}
+
+/// The path as it was written, or without the names, for a comparison.
+pub(pkg) fn text_of(steps: Steps, with_names: Bool) -> String {
+  let Steps(steps) = steps
+  let name = fn(text: String) if with_names { text } else { "" }
+  let words = steps.map(fn(step) match step {
+    Word(word) => urls.encode(word)
+    Named(text) => ":${name(text)}"
+    Rest(text) => "*${name(text)}"
+  })
+  "/${words.join("/")}"
+}
+
+/// Whether a path says more about the addresses that it fits than another one.
+pub(pkg) fn says_more(steps: Steps, other: Steps) -> Bool {
+  let (Steps(steps), Steps(other)) = (steps, other)
+  let weight = fn(step: Step) match step {
+    Word(_) => 2
+    Named(_) => 1
+    Rest(_) => 0
+  }
+
+  for (left, right) in steps.zip(other) {
+    if weight(left) != weight(right) {
+      return weight(left) > weight(right)
+    }
+  }
+
+  steps.len() > other.len()
+}
+
+/// The words of the path of a request, without `%` codes.
+pub(pkg) opaque type Reader = Array[String]
+
+pub(pkg) fn reader_of(path: String) -> Reader {
+  Reader(path.strip_prefix("/").unwrap_or(path).split("/").map(urls.decode))
+}
+
+/// The parts that a path names, if it fits the request.
+pub(pkg) fn fitted(reader: Reader, steps: Steps) -> Option[Array[(String, String)]] {
+  let (Reader(words), Steps(steps)) = (reader, steps)
+  let mut params: Array[(String, String)] = []
+
+  for (at, step) in steps.enumerate() {
+    match step {
+      Rest(name) => return Some(params.push((name, words.skip(at).join("/"))))
+      _ if at >= words.len() => return None
+      Word(word) => if words[at] != word { return None }
+      Named(name) => {
+        if words[at].is_empty() { return None }
+        params = params.push((name, words[at]))
+      }
+    }
+  }
+
+  if steps.len() == words.len() { Some(params) } else { None }
+}

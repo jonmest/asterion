@@ -1,0 +1,86 @@
+/// Requests that ask for an answer only if it is another one than theirs, or for a part of it.
+
+import std/net/http/headers with Header
+import std/net/http/request with Request
+import std/time with Time
+
+/// Whether the client has the answer with this `etag` already, or one that did not change since `changed`.
+pub(pkg) fn is_known(request: Request, tag: String, changed: Option[Time]) -> Bool {
+  if request.method != Get && request.method != Head { return false }
+
+  let given = request.header_values("if-none-match")
+  if !given.is_empty() {
+    let plain = fn(tag: String) tag.trim().strip_prefix("W/").unwrap_or(tag.trim())
+    let tags = given.flat_map(fn(value) value.split(","))
+    return tags.any(fn(one) one.trim() == "*" || plain(one) == plain(tag))
+  }
+
+  let since = request.header("if-modified-since").and_then(fn(text) Time.parse_http_date(text).ok())
+  match (since, changed) {
+    // A date of HTTP has whole seconds.
+    (Some(since), Some(changed)) => changed.to_unix_seconds() <= since.to_unix_seconds()
+    _ => false
+  }
+}
+
+/// Which bytes of something a request wants.
+pub(pkg) type Wanted =
+  | All
+  /// From the first of these to the second one.
+  | From(u64, u64)
+  /// Bytes that it does not have.
+  | Outside
+
+/// The part that the header `range` asks for, of something with `size` bytes. More than one part, a range that
+/// cannot be read, and one of another version than `tag` are all of it, as HTTP allows.
+pub(pkg) fn wanted(request: Request, tag: String, size: u64) -> Wanted {
+  let is_this = request.header("if-range").map(fn(tag_of_range) tag_of_range.trim() == tag)
+  let text = request.header("range").and_then(fn(text) text.trim().strip_prefix("bytes="))
+
+  let Some(text) = text.filter(fn(_) request.method == Get && is_this.unwrap_or(true)) else {
+    return All
+  }
+
+  let Some((first, last)) = text.split_once("-") else { return All }
+
+  match (number(first), number(last)) {
+    // `-500` is the last 500 bytes.
+    (None, Some(count)) if first.trim().is_empty() => {
+      if count == 0 || size == 0 {
+        Outside
+      } else {
+        From(size - count.min(size), size - 1)
+      }
+    }
+
+    (Some(first), None) if last.trim().is_empty() => {
+      if first < size { From(first, size - 1) } else { Outside }
+    }
+
+    (Some(first), Some(last)) if first <= last => {
+      if first < size { From(first, last.min(size - 1)) } else { Outside }
+    }
+
+    _ => All
+  }
+}
+
+/// A row of digits, and nothing else.
+fn number(text: String) -> Option[u64] {
+  let digits = text.trim()
+  let is_number = !digits.is_empty() && digits.chars().all(fn(one) one.is_digit())
+  if is_number { u64.parse(digits).ok() } else { None }
+}
+
+/// The headers of an answer that say nothing about its bytes, for one without a body.
+pub(pkg) fn of_no_body(headers: Array[Header]) -> Array[Header] {
+  headers.filter(fn(header) {
+    let name = header.name.to_lower()
+    ![
+      "content-length",
+      "content-type",
+      "content-encoding",
+      "content-range",
+    ].contains(name)
+  })
+}
