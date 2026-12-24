@@ -16,7 +16,7 @@ import std/net/http/route with Route
 ///
 /// fn routes() -> Array[Route[Database]] {
 ///   http.health(fn() {
-///     let _ = database.execute(sql"select 1")?
+///     let _ = Database.execute(sql"select 1")?
 ///   }).concat([Route.get("/", fn(_) http.text("hello"))])
 /// }
 /// ```

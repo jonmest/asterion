@@ -4,7 +4,7 @@ import letters with Count, Letter, Post
 import std/async with Async, CanRetry, Channel
 import std/time with Duration
 import std/env with Env
-import std/grpc with Caller, Grpc, Settings, Status, Target
+import std/grpc with Caller, Grpc, ServerTls, Settings, Status, Target
 import std/grpc/details with RetryInfo
 import std/grpc/health with Health, HealthCheckRequest
 import std/grpc/reflection
@@ -215,8 +215,8 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
 
     folder => {
       let file = fn(name: String) "${folder.first().unwrap_or(".")}/${name}"
-      let keys = TlsKeys { certificate: file("localhost.pem"), key: file("key.pem") }
-      let tls = Tls { keys, clients: Optional(file("clients.pem")) }
+      let keys = Tls { certificate: file("localhost.pem"), key: file("key.pem") }
+      let tls = ServerTls { keys, clients: Optional(file("clients.pem")) }
       served(
         { grpc.settings() with tls: Some(tls) },
         fn(port) {
@@ -225,7 +225,7 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
             with letters.post_at(target)
             print_line(Post.echo(letter("who"))?.text)
           }
-          let mine = TlsKeys { certificate: file("client.pem"), key: file("key.pem") }
+          let mine = Tls { certificate: file("client.pem"), key: file("key.pem") }
           with letters.post_at({ target with keys: Some(mine) })
           print_line(Post.echo(letter("who"))?.text)
           print_line(shown(unknown(grpc.target("http://localhost:${port}"), "/a/B")))

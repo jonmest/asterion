@@ -7517,11 +7517,11 @@ What goes around routes, one `with` for each, in the order in which a request me
 
 ```ml
 import std/async with Async
-import std/time with Clock
 import std/log with Log
 import std/net/http with HttpStream, Route
 import std/net/http/around
 import std/net/http/observed
+import std/time with Clock, duration
 
 effect App = Async, Clock, Log, HttpStream
 
@@ -8001,7 +8001,7 @@ pub effect HttpServer {
 ///
 /// fn routes() -> Array[Route[Database]] {
 ///   http.health(fn() {
-///     let _ = database.execute(sql"select 1")?
+///     let _ = Database.execute(sql"select 1")?
 ///   }).concat([Route.get("/", fn(_) http.text("hello"))])
 /// }
 /// ```
@@ -8542,7 +8542,7 @@ What requests leave behind: entries of a log, measurements, and traces. Each goe
 import std/time with Clock
 import std/log with Log
 import std/metrics with Metrics
-import std/net/http with Response, Route
+import std/net/http with Route
 import std/net/http/observed
 import std/trace with Trace
 
@@ -8552,7 +8552,7 @@ fn observed_routes(routes: Array[Route[App]]) -> Array[Route[App]] {
   let numbers = Route.get("/metrics", fn(_) http.text(Metrics.text()))
   routes.push(numbers) |> Route.around_all(fn(request, next) {
     with observed.logged(request)
-    with observed.measured(request)
+    with observed.measured(request)?
     with observed.traced(request)
     next()?
   })
@@ -9715,7 +9715,7 @@ in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets t
 
 ```ml
 import std/crypto
-import std/net/http
+import std/net/http with HttpServer
 import std/oauth
 import std/oauth/providers
 import std/oauth/sign_in
@@ -9970,7 +9970,7 @@ in, and for a program that has no browser.
 ```ml
 import std/async with Async
 import std/time with Clock
-import std/net/http with Http, HttpError
+import std/net/http with Client, Http, HttpError
 import std/oauth with App, OAuth
 import std/oauth/access
 

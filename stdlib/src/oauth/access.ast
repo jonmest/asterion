@@ -4,7 +4,7 @@
 /// ```ml
 /// import std/async with Async
 /// import std/time with Clock
-/// import std/net/http with Http, HttpError
+/// import std/net/http with Client, Http, HttpError
 /// import std/oauth with App, OAuth
 /// import std/oauth/access
 ///

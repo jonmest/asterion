@@ -8,7 +8,7 @@
 ///
 /// ```ml
 /// import std/crypto
-/// import std/net/http
+/// import std/net/http with HttpServer
 /// import std/oauth
 /// import std/oauth/providers
 /// import std/oauth/sign_in

@@ -4067,6 +4067,13 @@ const $ = (() => {
   closers.push(abortAllStreams);
   taskClosers.push(abortTaskStreams);
 
+  // part: answering needs: core
+  // Nothing answers requests in a page, so no task has one. A test of a service without a server asks.
+  Object.assign(exported, {
+    http_asked: () => ({ tag: "None" }),
+    http_answering: () => ({ tag: "None" }),
+  });
+
   // part: page needs: core
   // The window of a browser with a page of `std/page`: its elements, which look like a value of the type
   // `Html`, and what people do with them.

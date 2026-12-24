@@ -5,7 +5,7 @@
 /// import std/time with Clock
 /// import std/log with Log
 /// import std/metrics with Metrics
-/// import std/net/http with Response, Route
+/// import std/net/http with Route
 /// import std/net/http/observed
 /// import std/trace with Trace
 ///
@@ -15,7 +15,7 @@
 ///   let numbers = Route.get("/metrics", fn(_) http.text(Metrics.text()))
 ///   routes.push(numbers) |> Route.around_all(fn(request, next) {
 ///     with observed.logged(request)
-///     with observed.measured(request)
+///     with observed.measured(request)?
 ///     with observed.traced(request)
 ///     next()?
 ///   })

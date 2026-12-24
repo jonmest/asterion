@@ -2,11 +2,11 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/time with Clock
 /// import std/log with Log
 /// import std/net/http with HttpStream, Route
 /// import std/net/http/around
 /// import std/net/http/observed
+/// import std/time with Clock, duration
 ///
 /// effect App = Async, Clock, Log, HttpStream
 ///
