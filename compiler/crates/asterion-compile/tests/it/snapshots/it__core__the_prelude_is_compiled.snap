@@ -42812,7 +42812,12 @@ fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String
   }
   join(array_share(#4), "")
 }
-fn split(#0 pattern: Regex, #1 text: String) found(#0, #1, all).between
+fn split(#0 pattern: Regex, #1 text: String) {
+  let wrapped(#2 source: String) = #0
+  let (_, #3 pieces: Array[String]) = regex_matches(#2, #1, all)
+  let #4 step: usize = usize.add(len[String](regex_group_names(#2)), 2usize)
+  impl Iter for Range[usize].map[String, ()](step_by(range[usize] by {impl Step for usize}(0usize, len[String](#3)), #4), fn(#5 at: usize) array_element(#3, #5))
+}
 fn floor_div(#0 value: i64, #1 divisor: i64) {
   let #2 quotient: i64 = i64.divide(#0, #1)
   match i64.less(i64.remainder(#0, #1), 0i64) {

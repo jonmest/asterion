@@ -1628,7 +1628,9 @@ const $ = (() => {
       return null;
     }
   };
-  const regexNotHere = "this pattern needs a part that only the native target has";
+  const regexNotHere =
+    "in JavaScript, a pattern starts with `^`, ends with `$`, and has between them only characters, classes " +
+    "such as `[0-9]`, `.`, groups, and at most one `*`, `+`, or `?`; only the native target has all others";
   const regexValid = (pattern) => {
     const built = regexBrowser(pattern);
     if (built === null) return regexNotHere;
