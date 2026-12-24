@@ -30983,41 +30983,34 @@ fn fields[T, E](#0 fields: Array[Field], #1 body: fn() -> T does (E, Log)) does 
       resume(())
     }
 }
-fn to_standard_error[T, E](#0 least: LogLevel, #1 style: LogStyle, #2 most: usize, #3 body: fn() -> T does (E, Log)) does (StandardError, Clock, E) {
+fn to_standard_error[T, E](#0 least: LogLevel, #1 style: LogStyle, #2 most: usize, #3 body: fn() -> T does (E, Log)) does (StandardError, E, Clock) {
   let #4 is_readable: Bool = match #1 {
     Readable{} => true
     JsonLines{} => false
     ByTerminal{} => perform StandardError.is_terminal()
   }
-  let #7 write: fn(LogEntry) -> Unit does (StandardError, Clock) = fn(#5 entry: LogEntry) does (StandardError, Clock) {
-    let #6 time: Time = perform Clock.now()
-    perform StandardError.print_line(match #4 {
-      true => readable_line(#6, #5)
-      false => json_line(#6, #5)
-    })
-  }
-  counted[T, (StandardError, Clock, E)](#2, #7, fn() does (StandardError, Clock, Repeated, E) handle #3() with #15 {
-    #15 handler: Log
-      write(#8 entry: LogEntry) => {
-        match match impl Ord for LogLevel.compare(#8.level, #0) {
+  counted[T, (StandardError, E, Clock)](#2, #4, fn() does (StandardError, Repeated, E, Clock) handle #3() with #12 {
+    #12 handler: Log
+      write(#5 entry: LogEntry) => {
+        match match impl Ord for LogLevel.compare(#5.level, #0) {
           Less{} => false
           _ => true
         } {
           true => {
-            let (#9 is_written: Bool, #10 left_out: Array[LogEntry]) = perform Repeated.count(#8, perform Clock.elapsed())
+            let (#6 is_written: Bool, #7 left_out: Array[LogEntry]) = perform Repeated.count(#5, perform Clock.elapsed())
             {
-              let #11 items: Array[LogEntry] = #10
-              let mut #12 state: usize = impl Iter for Array[T].start[LogEntry](#11)
-              loop0 match impl Iter for Array[T].next[LogEntry](#11, #12) {
-                Some{_0: (#14 entry: LogEntry, #13 next: usize)} => {
-                  #12 = #13
-                  #7(#14)
+              let #8 items: Array[LogEntry] = #7
+              let mut #9 state: usize = impl Iter for Array[T].start[LogEntry](#8)
+              loop0 match impl Iter for Array[T].next[LogEntry](#8, #9) {
+                Some{_0: (#11 entry: LogEntry, #10 next: usize)} => {
+                  #9 = #10
+                  write(#11, #4)
                 }
                 _ => break loop0
               }
             }
-            match #9 {
-              true => #7(#8)
+            match #6 {
+              true => write(#5, #4)
               false => ()
             }
           }
@@ -31027,7 +31020,14 @@ fn to_standard_error[T, E](#0 least: LogLevel, #1 style: LogStyle, #2 most: usiz
       }
   })
 }
-fn counted[T, E](#0 most: usize, #1 write: fn(LogEntry) -> Unit does (StandardError, Clock), #2 body: fn() -> T does (E, Repeated)) does (StandardError, Clock, E) {
+fn write(#0 entry: LogEntry, #1 is_readable: Bool) does (Clock, StandardError) {
+  let #2 time: Time = perform Clock.now()
+  perform StandardError.print_line(match #1 {
+    true => readable_line(#2, #0)
+    false => json_line(#2, #0)
+  })
+}
+fn counted[T, E](#0 most: usize, #1 is_readable: Bool, #2 body: fn() -> T does (E, Repeated)) does (StandardError, Clock, E) {
   let mut #3 start: Duration = impl Zero for Duration.zero()
   let mut #4 seen: Map[(String, LogLevel), Same] = new[(String, LogLevel), Same]()
   defer {
@@ -31036,7 +31036,7 @@ fn counted[T, E](#0 most: usize, #1 write: fn(LogEntry) -> Unit does (StandardEr
     loop0 match impl Iter for Array[T].next[LogEntry](#5, #6) {
       Some{_0: (#8 entry: LogEntry, #7 next: usize)} => {
         #6 = #7
-        #1(#8)
+        write(#8, #1)
       }
       _ => break loop0
     }
