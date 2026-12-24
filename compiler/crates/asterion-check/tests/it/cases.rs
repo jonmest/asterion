@@ -863,10 +863,20 @@ fn f() -> Unit {
     );
 }
 
+/// Checks that each statement has one problem, whose message has the answer.
+fn is_answered(statements: &[(&str, &str)]) {
+    for (code, answer) in statements {
+        let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(answer), "{}", problems[0]);
+    }
+}
+
 // [EXP-27], [EXP-39], [EXP-45], [TYP-23]
 #[test]
 fn what_other_languages_do_with_collections_is_answered() {
-    for (code, answer) in [
+    is_answered(&[
         (
             "let mut ages = Map.new()\n  ages.insert(\"ada\", 36)",
             "the function gives back a new `Map`; write `ages = ages.insert(...)`",
@@ -909,25 +919,18 @@ fn what_other_languages_do_with_collections_is_answered() {
             "[1].remove_if(fn(x) x > 1)",
             "`items.filter(fn(item) !...)`",
         ),
+    ]);
+}
+
+// [EXP-39], [TYP-23], [MOD-32]
+#[test]
+fn what_other_languages_do_with_letters_and_the_values_of_maps_is_answered() {
+    is_answered(&[
         ("'a'.is_upper()", "`letter.to_lower() != letter`"),
         (
             "Map.from_array([(1, 2)]).map_keys(fn(key) key)",
             "`Map.from_array(map.map(fn((key, value)) ...))`",
         ),
-        ("String.new()", "an empty text is `\"\"`"),
-        ("let _ = 'a' + 'b'", "`character.code()`"),
-    ] {
-        let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
-        let problems = Project::new(&program).problems();
-        assert_eq!(problems.len(), 1, "{problems:#?}");
-        assert!(problems[0].contains(answer), "{}", problems[0]);
-    }
-}
-
-// [EXP-39]
-#[test]
-fn a_function_with_a_similar_name_is_not_suggested_if_it_does_something_else() {
-    for (code, answer) in [
         (
             "Map.from_array([(1, 2)]).contains_value(2)",
             "`map.any(fn((_, value)) value == wanted)`",
@@ -938,12 +941,9 @@ fn a_function_with_a_similar_name_is_not_suggested_if_it_does_something_else() {
             "`items.reverse().find(fn(item) ...)`",
         ),
         ("[1].shuffle()", "`items.sort_by(fn(_) random.float())`"),
-    ] {
-        let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
-        let problems = Project::new(&program).problems();
-        assert_eq!(problems.len(), 1, "{problems:#?}");
-        assert!(problems[0].contains(answer), "{}", problems[0]);
-    }
+        ("String.new()", "an empty text is `\"\"`"),
+        ("let _ = 'a' + 'b'", "`character.code()`"),
+    ]);
 }
 
 // [EXP-17], [EXP-18], [EXP-19], [EXP-45], [TYP-15], [TYP-20]

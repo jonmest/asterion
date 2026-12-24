@@ -27,19 +27,13 @@ pub(pkg) fn opened(
 
   let too_late = RedisError.NotConnected("`${address}` did not answer within ${within.round(duration"1ms")}${hint}")
 
-  let connected = async.timeout(within) {
-    attempt {
-      tcp.open(address, tls: target.tls, within:)?
-    }
-  }
-
-  let connection = match connected {
-    Some(Ok(connection)) => connection
+  let connection = match tcp.open(address, tls: target.tls, within:) {
+    Ok(connection) => connection
+    Err({ problem: TimedOut, .. }) => Fail.raise(too_late)
     // Trying again gives no other certificate.
-    Some(Err(error)) if target.tls && "${error}".contains("certificate") =>
+    Err(error) if target.tls && "${error}".contains("certificate") =>
       Fail.raise(BadValue("the address of Redis cannot be used: ${error}"))
-    Some(Err(error)) => Fail.raise(NotConnected("${error}"))
-    None => Fail.raise(too_late)
+    Err(error) => Fail.raise(NotConnected("${error}"))
   }
 
   let mut is_ready = false
