@@ -4,6 +4,7 @@
 
 mod caught;
 mod client;
+mod cut_streams;
 mod io;
 mod native;
 mod parallel;

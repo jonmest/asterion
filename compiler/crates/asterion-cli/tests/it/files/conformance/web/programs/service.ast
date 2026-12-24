@@ -27,6 +27,7 @@ fn main() {
   request_that_takes_too_long_is_ended(url)?
   events_come_one_by_one_and_a_break_is_no_end(url)?
   large_file_goes_through_in_parts(url)?
+  answer_goes_on_after_a_write_that_took_too_long(address)?
   print_line("all of it holds")
 }
 
@@ -77,6 +78,15 @@ fn routes() -> Array[Route[Here]] {
       fn(_) http.stream_answer("application/octet-stream", fn(out) {
         let part = "x".repeat(65536).to_bytes()
         for _ in 0..320 { out.write(part) }
+      }),
+    ),
+    // Until the client takes nothing more. Then the answer still has its end.
+    Route.get(
+      "/patient",
+      fn(_) http.stream_answer("text/plain", fn(out) {
+        let part = "x".repeat(65536)
+        while async.timeout(Duration.millis(100), fn() out.write_text(part)).is_some() {}
+        out.write_text("gave up")
       }),
     ),
   ]
@@ -265,4 +275,26 @@ fn large_file_goes_through_in_parts(url: String) -> Unit does Http, Fail[HttpErr
     for _ in 0..100 { out.write("x".repeat(30000).to_bytes())? }
   })?
   assert(answer.read_text()? == "3000000")
+}
+
+/// A write that a time limit stopped does not break what is written after it.
+fn answer_goes_on_after_a_write_that_took_too_long(
+  address: String,
+) -> Unit does Tcp, Async, Fail[TcpError] {
+  with connection = tcp.connected(address)?
+  connection.write(asking("GET /patient", [], []))?
+
+  // Nothing is read meanwhile, so the connection gets full.
+  Async.sleep(Duration.millis(1500))
+
+  let mut end = ""
+  let mut part = connection.read()?
+
+  while !part.is_empty() {
+    end = "${end}${String.from_bytes(part).unwrap_or("?")}"
+    end = end.skip(end.char_len().max(60) - 60)
+    part = connection.read()?
+  }
+
+  assert(end.contains("gave up") && end.ends_with("\r\n0\r\n\r\n"))
 }

@@ -4,7 +4,7 @@
 import std/async with Async, Channel, Publisher
 import std/core/stream with Stream
 import std/encoding with Encode
-import std/net/http with Http
+import std/net/http with Http, HttpError
 import std/net/remote with Api, CallProblem, Feed
 import std/net/remote/calling with Answer
 import std/time with Duration
@@ -160,6 +160,48 @@ test "a call that the service does not take is answered whole, before any value"
     Err(OtherVersion { caller: "0", service: "1" }) => ()
     other => panic("expected another version, got ${other.debug()}")
   }
+}
+
+/// `body` with a service that answers with `text` as the start of a stream, and then breaks off.
+fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
+  let lost = HttpError {
+    url: "/api/notes/changes",
+    problem: ConnectionLost("the service went away"),
+    repeatable: false,
+  }
+
+  with http.answered(fn(_) http.bytes(text.to_bytes(), "text/event-stream"))
+  handle body() {
+    Http.ask(call) => resume(Http.ask(call))
+    Http.begin_call(call) => resume(Http.begin_call(call))
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.reply(upload) => resume(Http.reply(upload))
+    Http.drop_call(upload) => resume(Http.drop_call(upload))
+    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+
+    // Where the body would end, the connection is gone.
+    Http.download(incoming, count) => resume(match Http.download(incoming, count) {
+      Ok(part) if part.is_empty() => Err(lost)
+      part => part
+    })
+  }
+}
+
+test "a stream that breaks gives its values, and then raises Unreachable" {
+  let mut came: Array[String] = []
+  let broken: Result[Unit, CallProblem] = async.simulate {
+    breaking(": a comment\n\ndata: {\"title\":\"tea\"}\n\n") {
+      Notes.through(fn(call) calling.send(api(), "", call)?) {
+        for change in Notes.changes().values()? {
+          came = came.push(change.title)
+        }
+      }
+    }
+  }
+
+  let reason = "the connection was lost: the service went away"
+  assert(came == ["tea"])
+  assert(broken == Err(Unreachable { address: "/api/notes/changes", reason }))
 }
 
 test "an event that is no value of the operation raises Unreadable" {
