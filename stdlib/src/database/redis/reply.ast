@@ -22,7 +22,7 @@ pub(pkg) fn code(reply: local Reply) -> Option[String] {
   }
 }
 
-/// Types that a reply can be read as, as in `let size: usize = redis.ask(cmd"strlen ${key}")?`.
+/// Types that a reply can be read as, as in `let size: usize = Redis.ask(cmd"strlen ${key}")?`.
 pub(pkg) trait FromReply {
   /// Reads a reply that is no refusal.
   fn from_reply(reply: Reply) -> Self does Fail[RedisError]

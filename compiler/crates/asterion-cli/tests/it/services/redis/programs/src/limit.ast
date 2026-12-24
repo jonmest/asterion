@@ -11,14 +11,14 @@ fn try_again_in(key: String) -> Option[Duration] does Redis, Fail[RedisError] {
     if count <= tonumber(ARGV[1]) then return false end
     return redis.call('pttl', KEYS[1])
     """
-  let left: Option[i64] = redis.script(script, ["tries:${key}"], ["5", "60000"])?
+  let left: Option[i64] = Redis.script(script, ["tries:${key}"], ["5", "60000"])?
   left.map(Duration.millis)
 }
 
 /// The same without a script, for the server in memory.
 fn count_try(key: String) -> i64 does Redis, Fail[RedisError] {
   let name = "tries:${key}"
-  let replies = redis.transaction([cmd"set ${name} 0 px 60000 nx", cmd"incr ${name}"])?
+  let replies = Redis.transaction([cmd"set ${name} 0 px 60000 nx", cmd"incr ${name}"])?
   match replies {
     [_, Count(count)] => count
     _ => 0
@@ -28,7 +28,7 @@ fn count_try(key: String) -> i64 does Redis, Fail[RedisError] {
 pub fn run(has_scripts: Bool) -> Unit does Redis, Console, Fail[RedisError] {
   let allowed = (0..7).map(fn(_) count_try("ada")? <= 5)?
   print_line(allowed.debug())
-  let waits = redis.time_left("tries:ada")?.map(fn(left) left > Duration.seconds(50))
+  let waits = Redis.time_left("tries:ada")?.map(fn(left) left > Duration.seconds(50))
   print_line(waits.debug())
 
   let allowed = if has_scripts {

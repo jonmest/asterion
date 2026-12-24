@@ -1918,11 +1918,11 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-250]** **Redis:** `std/database/redis` has the application effect `Redis`, which code performs that uses a server of Redis from version 6.2 on, or Valkey. `connect` handles it with `Net`:
   ```ml
   fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
-    redis.increment("visits:${name}")?
+    Redis.increment("visits:${name}")?
   }
 
   fn profile(id: i64) -> Profile does Redis, Database, Fail[DatabaseError] {
-    redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
+    Redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
   }
 
   fn main() {
@@ -1946,7 +1946,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The modules `hashes`, `lists`, `sets`, `sorted_sets`, `streams` (`[PRG-256]`), and `locks` (`[PRG-257]`) below it are for these kinds of values.
   - **Values** are of the types with `Encode` and `Decode`. A `String` and an `Array[u8]` are kept as they are, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`. For a type that takes a text and a number, such as a `Value`, a text of digits is JSON with its quotes.
   - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `Unchanged`. `set` without `expires` takes the end of the old value away.
-- **[PRG-251]** **Commands of Redis:** `cmd` is a tag (`[EXP-29]`), as in `redis.ask(cmd"strlen ${key}")`. Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command.
+- **[PRG-251]** **Commands of Redis:** `cmd` is a tag (`[EXP-29]`), as in `Redis.ask(cmd"strlen ${key}")`. Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command.
   - **What is refused:** A command that changes the connection for whoever has it next is not sent, and fails with `BadValue`, whose text says what to use instead: `select`, `multi`, `exec`, `discard`, `watch`, `unwatch`, those for subscribing, `auth`, `hello`, `monitor`, `quit`, `reset`, and all of `client` but questions about it. So does a command without words.
   - **Waiting:** `ask(command, wait: Duration = duration"0s")` lets the server wait, as `blpop` does.
   - **A refusal** of the server fails with `Rejected`, with its word for the reason. In `ask_all`, the other commands are done all the same, and in `transaction` those that the server took. If any was, the failure is `Partly`, with their number. A `transaction` with something that is no command, or on a server that takes none now, does nothing, and fails with `Rejected`.
@@ -1974,10 +1974,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`connect`** opens the first connection, and tries for `wait`. A wrong password fails with `Rejected`, and an address that cannot be used with `BadValue`. The text of a failure names the host, and never the password.
   - **The address** begins with `redis://`, or with `rediss://` for TLS, as `Net.connect_tls` has it (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
   - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so.
-- **[PRG-254]** **A cache in Redis:** `redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
+- **[PRG-254]** **A cache in Redis:** `Redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
   - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
   - Several who ask at the same time may each make the value.
-- **[PRG-255]** **Listening:** `redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
+- **[PRG-255]** **Listening:** `Redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
   - When the connection is lost, or nothing comes for 40 seconds although the server is asked, it connects again for as long as that takes, and `Listening` comes again, because messages from meanwhile are missing. It fails if the first connection does, or if the server refuses it.
   - A task that is cancelled while it waits for the next one, as by a time limit, can go on afterwards. If it was in the middle of a message, the connection counts as lost.
   - The end of the loop closes its connection.
@@ -2008,7 +2008,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The lengths of time are those of the clock that never goes back (`[PRG-14]`).
 - **[PRG-258]** **Redis in memory:** `redis.in_memory` handles `Redis` for tests with a server that is empty at the beginning. It runs the commands behind all functions of these modules, and more that belong to them, and gives the replies that a real server gives, also the refusals. Values end by `Clock`, so in `async.simulate` (`[EFF-24]`) they end with what the code sleeps. It refuses other commands, and scripts of the program, and the text says so.
 - **[PRG-259]** **Seeing what happens with Redis:** Three functions handle `Redis` with the `Redis` around them. Questions of several tasks still run at the same time, also while one of them listens:
-  - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `redis.cached` made a value.
+  - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `Redis.cached` made a value.
   - `redis.measured` changes `redis_command_duration_seconds` and `redis_failures_total`, by the first word of the command, and `redis_wait_duration_seconds`.
   - `redis.traced` puts a span around everything that is sent together, a part of the one around `traced`, so in a service it stands in the code of a request (`[PRG-174]`), and the other two after `connect`. It counts as failed if the server refused one of the commands.
   - **Sessions:** With `redis.session_store` around `session.stored` (`[PRG-72]`), every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person, also one that began while an earlier `delete_all` ran. A change of a value and a note that the session was used do not take each other back.
