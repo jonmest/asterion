@@ -23,8 +23,8 @@ type Line =
   | New
   /// The connection was lost.
   | Lost
-  /// With what came and nobody read yet.
-  | Open(Subscription, Array[TopicEvent])
+  /// With what came last, and how much of it somebody read already.
+  | Open(Subscription, Array[TopicEvent], usize)
   | Closed
 
 /// What is published to the topics from now on, and `Listening` before that. If the connection is
@@ -57,7 +57,7 @@ pub(pkg) fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fa
   // nothing open.
   let line: Cell[Line] = Cell { value: New }
   let begin = fn(subscription: Subscription) {
-    let _ = line.swap(Open(subscription, []))
+    let _ = line.swap(Open(subscription, [], 0))
     Some((TopicEvent.Listening, ()))
   }
 
@@ -68,14 +68,14 @@ pub(pkg) fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fa
         Lost => return begin(subscribed_again(topics)?)
         Closed => return None
 
-        Open(subscription, waiting) => match waiting.first() {
+        Open(subscription, came, place) => match came.get(place) {
           Some(heard) => {
-            let _ = line.swap(Open(subscription, waiting.skip(1)))
+            let _ = line.swap(Open(subscription, came, place + 1))
             return Some((heard, ()))
           }
 
           None => match Redis.next_messages(subscription) {
-            Ok(messages) => { let _ = line.swap(Open(subscription, messages)) }
+            Ok(messages) => { let _ = line.swap(Open(subscription, messages, 0)) }
             Err(ConnectionLost(_)) => {
               let _ = line.swap(Lost)
               Redis.unsubscribe(subscription)
@@ -93,7 +93,7 @@ pub(pkg) fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fa
     (),
     next,
     fn(_) {
-      if let Open(subscription, _) = line.swap(Closed) {
+      if let Open(subscription, _, _) = line.swap(Closed) {
         Redis.unsubscribe(subscription)
       }
     },

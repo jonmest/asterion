@@ -6,7 +6,7 @@ import std/database/redis/client/opening with opened, read_replies, write
 import std/database/redis/client/pool with Pool
 import std/database/redis/client/wire with WireError
 import std/database/redis/command with cmd
-import std/database/redis/driver with Rest, Subscription, Topic, TopicEvent, subscription
+import std/database/redis/driver with Rest, Subscription, Topic, TopicEvent, no_rest, subscription
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Connection, Net
@@ -36,30 +36,30 @@ pub(pkg) fn subscribe(
     }
   }
 
-  let bytes = match answered {
-    Some(Ok(bytes)) => bytes
+  let rest = match answered {
+    Some(Ok(rest)) => rest
     Some(Err(ConnectionLost(reason))) => Fail.raise(NotConnected(reason))
     Some(Err(error)) => Fail.raise(error)
     None => Fail.raise(NotConnected("no reply came within ${pool.within}"))
   }
 
   is_ready = true
-  subscription(Server { connection, rest: Cell { value: Rest { bytes } } })
+  subscription(Server { connection, rest: Cell { value: rest } })
 }
 
 /// Waits until the server has said of each of `count` topics that it sends what is published there, and
-/// gives the bytes after that. Messages of the first ones can come in between.
+/// gives what is left after that. Messages of the first ones can come in between.
 fn confirmed(
   connection: local Connection,
   count: usize,
   most_bytes: usize,
-) -> Array[u8] does Net, Fail[RedisError] {
+) -> Rest does Net, Fail[RedisError] {
   let mut left = count
-  let mut bytes: Array[u8] = []
+  let mut rest = no_rest
 
   while left > 0 {
-    let (replies, rest) = read_replies(connection, bytes, 1, most_bytes)?
-    bytes = rest
+    let (replies, unread) = read_replies(connection, rest, 1, most_bytes)?
+    rest = unread
     for reply in replies {
       if let Refused { code, message } = reply {
         Fail.raise(Rejected { code, message })
@@ -68,7 +68,7 @@ fn confirmed(
     }
   }
 
-  bytes
+  rest
 }
 
 /// Waits for the next messages, and gives all that came. A server that says nothing for 30 seconds is
@@ -85,31 +85,30 @@ pub(pkg) fn next_messages(
         // If this fails, reading does too.
         let _: Result[Unit, RedisError] = write(connection, [cmd"ping"])
       }
-      let found = read_replies(connection, rest.now().bytes, 1, pool.most_bytes)?
+      let found = read_replies(connection, rest.now(), 1, pool.most_bytes)?
       question.cancel()
       found
     })?
   }?
 
-  let (first, bytes) = read.ok_or(ConnectionLost("the server says nothing"))?
+  let (first, unread) = read.ok_or(ConnectionLost("the server says nothing"))?
 
   // What else came with it.
   let mut heard = first.flat_map(message_of)
-  let mut bytes = bytes
+  let mut unread = unread
 
-  while !bytes.is_empty() {
-    let Ok((replies, left)) = whole_reply(bytes) else { break }
+  while let Ok((replies, left)) = whole_reply(unread) {
     for reply in replies { heard = heard.concat(message_of(reply)) }
-    bytes = left
+    unread = left
   }
 
-  let _ = rest.swap(Rest { bytes })
+  let _ = rest.swap(unread)
   heard
 }
 
-/// The first reply in the bytes, if all of it came already.
-fn whole_reply(bytes: Array[u8]) -> (Array[Reply], Array[u8]) does Fail[WireError] {
-  wire.replies(bytes, 1, bytes.len(), fn() Fail.raise(Broken("a part of a reply")))?
+/// The first reply in what is left, if all of it came already.
+fn whole_reply(rest: Rest) -> (Array[Reply], Rest) does Fail[WireError] {
+  wire.replies(rest, 1, rest.bytes.len(), fn() Fail.raise(Broken("a part of a reply")))?
 }
 
 /// A message of the server for a connection that listens. The answer to a `ping` is none.

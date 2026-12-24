@@ -4,6 +4,7 @@ import std/async with Async
 import std/database/redis/client/address with Target
 import std/database/redis/client/wire with WireError
 import std/database/redis/command with RedisCommand, cmd, parts
+import std/database/redis/driver with Rest, no_rest
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Connection, Net
@@ -110,8 +111,8 @@ pub(pkg) fn exchange(
   most_bytes: usize,
 ) -> Array[Reply] does Net, Fail[RedisError] {
   write(connection, commands)?
-  let (replies, rest) = read_replies(connection, [], commands.len(), most_bytes)?
-  if !rest.is_empty() {
+  let (replies, rest) = read_replies(connection, no_rest, commands.len(), most_bytes)?
+  if rest.at < rest.bytes.len() {
     Fail.raise(ConnectionLost("more came than was asked for"))
   }
   replies
@@ -125,14 +126,14 @@ pub(pkg) fn write(
   Net.write(connection, bytes).map_err(fn(error) ConnectionLost("${error}"))?
 }
 
-/// Reads replies from what came already and what comes, and gives the bytes after them.
+/// Reads replies from what came already and what comes, and gives what is left.
 pub(pkg) fn read_replies(
   connection: local Connection,
-  start: Array[u8],
+  start: Rest,
   count: usize,
   most_bytes: usize,
-) -> (Array[Reply], Array[u8]) does Net, Fail[RedisError] {
-  let read: Result[(Array[Reply], Array[u8]), WireError] =
+) -> (Array[Reply], Rest) does Net, Fail[RedisError] {
+  let read: Result[(Array[Reply], Rest), WireError] =
     wire.replies(start, count, most_bytes, fn() next_bytes(connection)?)?
   match read {
     Ok(found) => found

@@ -1,5 +1,6 @@
 /// The protocol of Redis (RESP 2): how commands are written, and how replies are read.
 
+import std/database/redis/driver with Rest
 import std/database/redis/reply with Reply
 
 /// Why no reply could be read from the bytes that came.
@@ -20,6 +21,9 @@ effect Incoming {
 /// How deep replies can be inside of each other.
 let deepest: usize = 32
 
+/// How many bytes a line can have. Lines have lengths, numbers, and short texts in them.
+let longest_line: usize = 1048576
+
 /// The bytes of commands, each a list of parts.
 pub(pkg) fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8] {
   let end: Array[u8] = [13, 10]
@@ -37,17 +41,17 @@ pub(pkg) fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8] {
   bytes
 }
 
-/// Reads `count` replies from the bytes in `start` and those that `more` gives after them, and gives
-/// what was read and not used. `more` never gives an empty array. Fails after `most_bytes`.
+/// Reads `count` replies from what is left of `start` and the bytes that `more` gives after it, and
+/// gives what is left then. `more` never gives an empty array. Fails after `most_bytes`.
 pub(pkg) fn replies[E](
-  start: Array[u8],
+  start: Rest,
   count: usize,
   most_bytes: usize,
   more: fn() -> Array[u8] does (Fail[WireError], E),
-) -> (Array[Reply], Array[u8]) does Fail[WireError], E {
-  let mut buffer = start
-  let mut at: usize = 0
-  let mut total = start.len()
+) -> (Array[Reply], Rest) does Fail[WireError], E {
+  let mut buffer = start.bytes
+  let mut at = start.at
+  let mut total = buffer.len() - at
 
   // The next bytes, if they are not too many.
   let next = fn() {
@@ -70,6 +74,9 @@ pub(pkg) fn replies[E](
         if end < buffer.len() {
           end += 1
         } else {
+          if end - at > longest_line {
+            Fail.raise(Broken("a line without an end"))
+          }
           buffer = buffer.skip(at).concat(next()?)
           end -= at
           at = 0
@@ -107,7 +114,7 @@ pub(pkg) fn replies[E](
       resume(bytes)
     }
 
-    return found => (found, buffer.skip(at))
+    return found => (found, Rest { bytes: buffer, at })
   }
 }
 
