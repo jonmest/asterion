@@ -28,7 +28,9 @@ fn slow(text: String, millis: i64) -> Letter {
 }
 
 fn wait_for(letter: Letter) -> Unit does Async {
-  if letter.pause_millis > 0 { Async.sleep(Duration.millis(letter.pause_millis)) }
+  if letter.pause_millis > 0 {
+    Async.sleep(Duration.millis(letter.pause_millis))
+  }
 }
 
 /// The answer to a letter, which some letters ask something of.
@@ -319,13 +321,16 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
     Some("away") => {
       let target = Target.new(url, within: Duration.millis(400))
       wait_until_there(target)
+
       with letters.post_at(target)
       for _ in 0..2 {
         print_line("ready")
         let _ = Console.read_line()
-        let ends = [1, 2].map(fn(_) attempt {
-          async.retry { Post.echo(letter("here"))?.text }?
-        })
+        let ends = [1, 2].map(
+          fn(_) attempt {
+            async.retry { Post.echo(letter("here"))?.text }?
+          },
+        )
         print_line(ends.map(fn(end) end.unwrap_or_else(fn(status) "${status.code}")).join(" "))
       }
     }

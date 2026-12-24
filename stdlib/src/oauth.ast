@@ -7,7 +7,7 @@
 /// in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
 ///
 /// ```ml
-/// import std/crypto
+/// import std/crypto with Key
 /// import std/http
 /// import std/oauth
 /// import std/oauth/providers
@@ -15,7 +15,7 @@
 ///
 /// fn main() {
 ///   let app = oauth.app(providers.google(), "id", "secret")
-///   let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
+///   let google = sign_in.at(app, "https://shop.example.com/sign-in/back", Key.new())
 ///   with oauth.connect
 ///   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
 ///     Ok(found) => http.redirect(303, found.to)
@@ -26,9 +26,8 @@
 
 import std/async with Async, CanRetry
 import std/async/cache with Cache
-import std/crypto with sha256
-import std/crypto/key_set
-import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/crypto with digest
+import std/crypto/jwt with Claims, TokenError, TokenKey
 import std/encoding with Decode, Value
 import std/encoding/base64
 import std/encoding/hex
@@ -148,14 +147,14 @@ pub type Proof =
   /// With a secret that both know.
   | Secret(String)
   /// With a short token that it signs (`private_key_jwt`, RFC 7523).
-  | Signed(SigningKey)
-  /// With such a token as Apple wants it: in place of a secret, from the team with this id.
-  | SignedForTeam(String, SigningKey)
+  | Signed(TokenKey)
+  /// With such a token as Apple wants it: in place of a secret, from the team of the key.
+  | SignedForTeam(TokenKey)
 
 /// Never the secret itself.
 impl Debug for Proof {
   fn debug(self) -> String {
-    if let Nothing = self { "Nothing" } else { "Proof(hidden)" }
+    if let Nothing = self { "Nothing" } else { "Proof(***)" }
   }
 }
 
@@ -169,9 +168,13 @@ pub fn public_app(provider: Provider, id: String) -> App {
   App { provider, id, proof: Nothing }
 }
 
-/// An app that signs with its own key, whose public half the provider has. `token.named` gives the
-/// key the name that the provider knows it by.
-pub fn app_with_key(provider: Provider, id: String, key: SigningKey) -> App {
+/// An app that signs with its own key, whose public half the provider has: `TokenKey.signing(key, id)`
+/// of `std/crypto/jwt`, with the id of the app as the issuer, and with the name that the provider knows
+/// the key by. Panics for another issuer.
+pub fn app_with_key(provider: Provider, id: String, key: TokenKey) -> App {
+  if key.issuer() != Some(id) {
+    panic("the key of an app signs for the app: its issuer is `${id}`")
+  }
   App { provider, id, proof: Signed(key) }
 }
 
@@ -265,7 +268,7 @@ pub effect OAuth {
 
   /// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`,
   /// it is asked again, at most once a minute.
-  fn keys(provider: Provider, id: Option[String]) -> Array[CheckingKey] does Fail[OAuthError]
+  fn keys(provider: Provider, id: Option[String]) -> Array[TokenKey] does Fail[OAuthError]
 
   /// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the
   /// answer, or the same answer again as `keep` says. All that ask the same at one time share one
@@ -326,7 +329,7 @@ pub fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clo
 /// What is kept of providers.
 type Fact =
   | Places(Addresses)
-  | Keys(Array[CheckingKey])
+  | Keys(Array[TokenKey])
   | Answered(Answer)
 
 /// A fact, when it was learned, and until when it is good, both as `Clock.elapsed` counts.
@@ -472,12 +475,12 @@ fn keys_of(
   facts: Facts,
   provider: Provider,
   id: Option[String],
-) -> Array[CheckingKey] does Asking, Fail[OAuthError] {
+) -> Array[TokenKey] does Asking, Fail[OAuthError] {
   let addresses = addresses_of(facts, provider)?
   let address = addresses.keys.ok_or(OAuthError.NotOffered("its keys"))?
 
   let has = fn(fact: Fact) match (fact, id) {
-    (Keys(keys), Some(id)) => keys.any(fn(key) token.name_of_key(key) == Some(id))
+    (Keys(keys), Some(id)) => keys.any(fn(key) key.id() == Some(id))
     _ => true
   }
 
@@ -498,7 +501,7 @@ fn keys_of(
         } else {
           Some(addresses.issuer)
         }
-        held(Keys(key_set.read(set, issuer)), Duration.hours(1))
+        held(Keys(TokenKey.from_set(set, issuer)), Duration.hours(1))
       }
       (Err(_), Some(old)) => held(old.fact, Duration.minutes(1))
       (Err(error), None) => Fail.raise(error)
@@ -522,7 +525,7 @@ fn sent(
 
   // The name is a digest, because the form can have a token in it.
   let question = "${app.id} ${address} ${http.encode_query(form)}"
-  let name = "answer ${hex.encode(sha256(question.to_bytes()))}"
+  let name = "answer ${hex.encode(digest(Sha256, question.to_bytes()))}"
 
   let now = Clock.elapsed()
   let fresh = fn(held: Held) {
@@ -613,19 +616,19 @@ fn proof_of(
 
     Signed(key) => {
       let kind = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
-      let made = signed(key, app.id, app.id, address)
+      let made = signed(key, app.id, address)
       (
         [],
         [id, ("client_assertion_type", kind), ("client_assertion", made)],
       )
     }
 
-    SignedForTeam(team, key) => {
+    SignedForTeam(key) => {
       (
         [],
         [
           id,
-          ("client_secret", signed(key, team, app.id, app.provider.issuer)),
+          ("client_secret", signed(key, app.id, app.provider.issuer)),
         ],
       )
     }
@@ -633,18 +636,7 @@ fn proof_of(
 }
 
 /// A token that says who asks, for one minute.
-fn signed(
-  key: SigningKey,
-  issuer: String,
-  subject: String,
-  audience: String,
-) -> String does Clock, Random {
-  let now = Clock.now()
-  let claims = { token.claims(subject, now.plus(Duration.minutes(1))) with
-    issuer: Some(issuer),
-    audience: [audience],
-    issued: Some(now),
-    id: Some("${uuid.new_random()}"),
-  }
-  token.sign(claims, key)
+fn signed(key: TokenKey, subject: String, audience: String) -> String does Clock, Random {
+  let claims = Claims.new(subject, audience, Duration.minutes(1))
+  jwt.sign({ claims with id: Some("${uuid.new_random()}") }, key)
 }

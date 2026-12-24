@@ -115,7 +115,9 @@ pub(pkg) fn opens_stream(status: u16, headers: Array[Header]) -> Bool {
 let longest_answer: usize = 16777216
 
 /// What is wrong with a longer one.
-pub(pkg) fn too_long() -> String { "it has more than ${longest_answer} bytes" }
+pub(pkg) fn too_long() -> String {
+  "it has more than ${longest_answer} bytes"
+}
 
 /// The rest of a body, or `None` for one that is too long, so that no service fills the memory of its
 /// caller.
@@ -168,7 +170,10 @@ pub(pkg) fn send[C: Encode + Call](
   defer Http.close(body)
   match rest(body) {
     Ok(Some(bytes)) => {
-      read(api, Ok(Response { status: body.status(), headers: body.headers(), body: bytes }))?
+      read(
+        api,
+        Ok(Response { status: body.status(), headers: body.headers(), body: bytes }),
+      )?
     }
     Ok(None) => Fail.raise(Unreadable(too_long()))
     Err(error) => Fail.raise(Unreachable(error.display()))

@@ -91,7 +91,7 @@ pub mod paths {
         GRPC_LINK = "std/net/grpc/inner/link";
         GRPC_STATUS_MESSAGE = "std/net/grpc/inner/rpc_status";
         HTTP = "std/http";
-        INSPECT = "std/inspect";
+        INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
         JSON_READ = "std/encoding/json/read";

@@ -216,11 +216,15 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
     let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/paths"));
     let user = format!(
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
-        with("std/log", "import std/", "import std/paths\nimport std/")
+        with(
+            "std/observe/log",
+            "import std/console",
+            "import std/paths\nimport std/console"
+        )
     );
     let messages = [
         open(WORK, "paths.ast", &added),
-        open(WORK, "log.ast", &user),
+        open(WORK, "observe/log.ast", &user),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert!(

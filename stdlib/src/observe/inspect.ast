@@ -1,0 +1,156 @@
+/// Looking into a program while it runs: what every task does, where the time of the processor goes,
+/// and which objects fill the memory.
+///
+/// ```ml
+/// import std/console with Console
+/// import std/observe/inspect with Inspect
+///
+/// fn main() -> Unit does Inspect, Console {
+///   let usage = Inspect.usage()
+///   print_line("${usage.tasks} task, and ${usage.memory / 1048576} MiB of memory")
+///   print(Inspect.tasks())
+/// }
+/// ```
+///
+/// What it gives shows the insides of a program: its functions, its files, and how much it has to do.
+/// The library has no route for it. A service that answers with it listens for that at an address of
+/// its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
+/// that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
+
+import std/async/retry with CanRetry
+import std/observe/metrics with Gauge, Metrics
+import std/time with Duration
+
+/// Looking into the program itself. Only a native program can.
+pub effect Inspect {
+  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
+  /// that do the same at the same place are written once.
+  fn tasks() -> String
+
+  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
+  /// is a file in the format of pprof.
+  fn cpu_profile(time: Duration) -> Array[u8] does Fail[InspectError]
+
+  /// A profile of the objects that live, by their types and by the code that made them, as a file
+  /// in the format of pprof. It is made from samples, so the numbers are estimates.
+  fn memory_profile() -> Array[u8]
+
+  /// How much of the machine the program uses now.
+  fn usage() -> Usage
+}
+
+/// Why there is no profile of the processor.
+pub type InspectError =
+  /// Another one is being made. There can only be one at a time.
+  | Busy
+  /// The system does not give the timers for it.
+  | NoTimer
+  deriving (Eq, Debug)
+
+/// The other profile is over after a while.
+impl CanRetry for InspectError {
+  fn can_retry(self) -> Bool { self == Busy }
+}
+
+impl Display for InspectError {
+  fn display(self) -> String {
+    match self {
+      Busy => "another profile of the processor is being made"
+      NoTimer => "the system gives no timer for a profile of the processor"
+    }
+  }
+}
+
+/// How much of the machine a program uses.
+pub type Usage = {
+  /// The memory that the program has from the system, in bytes.
+  memory: u64,
+
+  /// The tasks that have not ended.
+  tasks: usize,
+
+  /// The threads that run tasks, and those of them that run one now.
+  threads: usize,
+  busy: usize,
+
+  /// Everything that counts for the limit of open files of the system, and the part of it that are
+  /// connections of the network, also those that wait for others.
+  files: usize,
+  connections: usize,
+
+  /// The databases that the program is connected to, except those in memory.
+  databases: Array[DatabaseUsage],
+} deriving (Eq, Debug)
+
+/// How much of the connections to a database a program uses.
+pub type DatabaseUsage = {
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
+  address: String,
+  /// The connections that are open, and those of them that are used now.
+  connections: usize,
+  busy: usize,
+  /// The tasks that wait for a connection.
+  waiting: usize,
+  /// How many connections can be open.
+  most: usize,
+} deriving (Eq, Debug)
+
+/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
+/// `Metrics.text()`, it puts them on the page for Prometheus.
+pub fn measure() -> Unit does Inspect, Metrics {
+  let now = Inspect.usage()
+  memory.set(now.memory.to_f64())
+  tasks.set(now.tasks.to_f64())
+  threads.set(now.threads.to_f64())
+  busy_threads.set(now.busy.to_f64())
+  files.set(now.files.to_f64())
+  connections.set(now.connections.to_f64())
+
+  for database in now.databases {
+    let labels = [database.address]
+    database_connections.set(database.connections.to_f64(), labels:)
+    database_busy.set(database.busy.to_f64(), labels:)
+    database_waiting.set(database.waiting.to_f64(), labels:)
+    database_most.set(database.most.to_f64(), labels:)
+  }
+}
+
+let memory: Gauge = Gauge.new(
+  "asterion_memory_bytes",
+  "The memory that the program has from the system.",
+)
+
+let tasks: Gauge = Gauge.new("asterion_tasks", "The tasks that have not ended.")
+
+let threads: Gauge = Gauge.new("asterion_threads", "The threads that run tasks.")
+
+let busy_threads: Gauge = Gauge.new("asterion_threads_busy", "The threads that run a task now.")
+
+let files: Gauge = Gauge.new("asterion_files", "The open files, with the connections.")
+
+let connections: Gauge = Gauge.new("asterion_connections", "The open connections of the network.")
+
+let database_connections: Gauge = Gauge.new(
+  "asterion_database_connections",
+  "The open connections to a database.",
+  labels: ["database"],
+)
+
+let database_busy: Gauge = Gauge.new(
+  "asterion_database_busy",
+  "The connections to a database that are used now.",
+  labels: ["database"],
+)
+
+let database_waiting: Gauge = Gauge.new(
+  "asterion_database_waiting",
+  "The tasks that wait for a connection to a database.",
+  labels: ["database"],
+)
+
+let database_most: Gauge = Gauge.new(
+  "asterion_database_most",
+  "How many connections to a database can be open.",
+  labels: ["database"],
+)

@@ -1,0 +1,45 @@
+//! Labels whose values come from outside cannot fill the memory.
+
+import std/observe/metrics with Counter, Histogram, Metrics
+
+let hits: Counter = Counter.new("hits_total", "Requests.", labels: ["path"])
+
+let sizes: Histogram = Histogram.new("sizes", "Sizes.", [1.0], labels: ["path"])
+
+test "what has no room is counted together, and what was there keeps its number" {
+  let text = metrics.in_memory(most: 3) {
+    for _ in 0..2 {
+      for number in 0..100 { hits.count(labels: ["/${number}"]) }
+    }
+    Metrics.text()
+  }
+
+  assert(text.lines().skip(2) == [
+    "hits_total{path=\"/0\"} 2.0",
+    "hits_total{path=\"/1\"} 2.0",
+    "hits_total{path=\"/2\"} 2.0",
+    "hits_total{otel_metric_overflow=\"true\"} 194.0",
+  ])
+}
+
+test "each metric has room of its own, also a histogram" {
+  let text = metrics.in_memory(most: 1) {
+    hits.count(labels: ["/a"])
+    for path in ["/a", "/b", "/c"] { sizes.observe(2.0, labels: [path]) }
+    Metrics.text()
+  }
+  assert(text.contains("hits_total{path=\"/a\"} 1.0\n") && !text.contains("hits_total{otel"))
+  assert(text.contains("sizes_count{path=\"/a\"} 1\n"))
+  assert(text.contains("sizes_bucket{otel_metric_overflow=\"true\",le=\"1.0\"} 0\n"))
+  assert(text.contains("sizes_bucket{otel_metric_overflow=\"true\",le=\"+Inf\"} 2\n"))
+  assert(text.contains("sizes_sum{otel_metric_overflow=\"true\"} 4.0\n"))
+}
+
+test "a hundred thousand values take the room of two thousand" {
+  let text = metrics.in_memory {
+    for number in 0..100000 { hits.count(labels: ["/${number}"]) }
+    Metrics.text()
+  }
+  assert(text.lines().len() == 2 + 2000 + 1)
+  assert(text.contains("hits_total{otel_metric_overflow=\"true\"} 98000.0\n"))
+}

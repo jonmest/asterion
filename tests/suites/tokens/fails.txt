@@ -1,7 +1,0 @@
-# The cases that fail today, and what comes out. A case that passes has to leave this list.
-# Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
-json_web_key 19 wrong_algorithm mismatchedAlgAndCurve -- is taken, as genuine
-json_web_key 20 invalid_algorithm mismatchedAlgAndCurve -- is taken, as genuine
-json_web_key 7 jws_rsa_roca_key rejectsKeyWithRocaVulnerability -- is taken, as genuine
-json_web_signature 355 rsa_encryption rejectWrongKeyOps -- is taken, as genuine
-json_web_signature 356 ec_key_for_encryption rejectWrongKeyOps -- is taken, as genuine

@@ -219,13 +219,13 @@ fn messages_and_logs_have_the_same_list_of_what_changes_the_terminal() {
     let text: String = characters().flat_map(char::escape_unicode).collect();
     let main = format!(
         "fn main() -> Unit does Console {{\n  for character in \"{text}\".chars() {{\n    \
-         let shown = log.field(\"a\", \"${{character}}\").debug()\n    \
+         let shown = Field.new(\"a\", \"${{character}}\").debug()\n    \
          if !shown.contains(\"${{character}}\") {{ print_line(\"${{character.code()}}\") }}\n  \
          }}\n}}\n"
     );
     folder::write(
         &folder.join("src/main.ast"),
-        &format!("import std/log\n\n{main}"),
+        &format!("import std/observe/log with Field\n\n{main}"),
     );
     let output = program::asterion(&["run", folder.to_str().unwrap()]);
     let said = String::from_utf8(output.stderr).unwrap();
