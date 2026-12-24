@@ -42,6 +42,8 @@ test "replace with a function, split, and compile" {
   assert(changed == "a[12]b[3]")
   assert(regex",\s*".split("a, b,c") == ["a", "b", "c"])
   assert(regex"x".split("abc") == ["abc"])
+  assert(regex"(a)|(?<n>b)".split("xaybz") == ["x", "y", "z"])
+  assert(regex"((a)b)+".split("ababcab") == ["", "c", ""])
   let pattern = match Regex.parse("\\b[a-z]+") {
     Ok(pattern) => pattern
     Err(_) => panic("a valid pattern")
@@ -175,7 +177,9 @@ test "simple pattern" {
 }
 
 test "another pattern says it needs the native target" {
-  assert(assert_panics { regex"[0-9]{2}" }.contains("only the native target"))
+  let message = assert_panics { regex"[0-9]{2}" }
+  assert(message.contains("only the native target"))
+  assert(message.contains("a pattern starts with `^`, ends with `$`"))
 }
 "#;
     folder::write(&file, source);

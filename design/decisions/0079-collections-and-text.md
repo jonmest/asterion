@@ -51,6 +51,7 @@ Each copy of more than 32 KiB took ten times as long as moving the bytes. The `m
 - **A setting is named**, as in every function with a default value: `"7".pad_start(3, fill: '0')`.
 - **White space is that of Unicode.** `trim` left a space that does not break a line, which people paste from web pages, and the name was not equal to the same one without it.
 - **What people see as one character** is not promised. Its rules change with each version of Unicode and need tables that every program would have. `[TYP-49]` says so, and nothing is called `len`.
+- **A value in the `style` of `html"..."`** is a word or a number, or becomes `invalid`. With any text, somebody who writes a name could add rules, such as one that covers the page or loads a picture. A panic would forbid `width: ${percent}%`, which is harmless and common.
 
 ## What we did not choose
 - **A hash map.** It is faster for texts, but its order is none, or that of adding, and then two equal maps look different. The order of the keys is part of the language (`[TYP-61]`).

@@ -85,6 +85,26 @@ const ARRAYS: &[(&[&str], &str)] = &[
         &["get_or"],
         "the element or a default is `items.get(position).unwrap_or(default)`",
     ),
+    (
+        &["shuffle", "shuffled"],
+        "an order by chance is `items.sort_by(fn(_) random.float())`, with `import std/random`",
+    ),
+    (
+        &["find_last", "rfind", "last_index_of", "rposition"],
+        "the last one that fits is `items.reverse().find(fn(item) ...)`",
+    ),
+    (
+        &["is_sorted"],
+        "compare the array with the sorted one: `items == items.sort()`",
+    ),
+    (
+        &["rotate", "rotate_left"],
+        "the first elements after the others are `items.skip(count).concat(items.take(count))`",
+    ),
+    (
+        &["step_by", "every_nth"],
+        "a range has steps: `(0..items.len()).step_by(size).map(fn(position) items[position])`",
+    ),
 ];
 
 /// Functions of maps.
@@ -111,6 +131,18 @@ const MAPS: &[(&[&str], &str)] = &[
         &["map_keys", "filter_keys", "filter_values", "invert"],
         "an entry is a pair: `map.filter(fn((key, value)) ...)` gives a map, and \
          `Map.from_array(map.map(fn((key, value)) ...))` one of other pairs",
+    ),
+    (
+        &["contains_value", "has_value", "value_exists"],
+        "ask each entry: `map.any(fn((_, value)) value == wanted)`",
+    ),
+    (
+        &["find_key", "key_of"],
+        "the first entry that fits is `map.find(fn((key, value)) ...)`, a pair",
+    ),
+    (
+        &["pop_first", "pop_min", "pop_last", "pop_max", "popitem"],
+        "the entries at the ends are `map.first()` and `map.last()`, and `map.remove(key)` takes one away",
     ),
     (&["clear"], "an empty map is `Map.new()`"),
 ];
