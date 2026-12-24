@@ -81,8 +81,11 @@ fn page_of(
 ) -> Result<String> {
     let mut files = repository.files(FOLDER, "ast")?;
     files.retain(|file| is_there(name_of(&file.path)));
-    // The prelude comes first, because every program has it.
-    files.sort_by_key(|file| !file.path.ends_with("/prelude.ast"));
+    // The prelude comes first, because every program has it, and a module before what is below it.
+    files.sort_by_key(|file| {
+        let name = name_of(&file.path);
+        (name != "prelude", name.to_owned())
+    });
     let paths: Vec<_> = files
         .iter()
         .map(|file| match name_of(&file.path) {

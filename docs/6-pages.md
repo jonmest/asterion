@@ -4,64 +4,6 @@ Each public type, effect, and function of `std/web/page`, which a page is writte
 
 This page is generated from `stdlib/src/web/page/` by `cargo xtask codegen`. Do not edit it.
 
-## `std/web/page/browser`
-Runs the pages of an app in the browser that they are in.
-
-```ml
-import std/web/page with PageRoute, View, h1, route, text
-import std/web/page/browser
-
-fn hello() -> Unit does View { h1 { text("Hello") } }
-
-fn app() -> Array[PageRoute] { [route("/", hello)] }
-
-fn main() { browser.run(app()) }
-```
-
-A test uses the same app with `std/web/page/visit`.
-
-Works only in the browser.
-
-- `Happening`, an opaque type. Something that happened on the page.
-- `Screen`, an opaque type. What the window shows.
-
-```ml
-/// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
-pub effect Browser {
-  /// The path and the query of the address, and the name of the entry of the history.
-  fn address() -> (String, String)
-
-  /// The texts that the browser keeps for this server, by name.
-  fn stored() -> Array[(String, String)]
-
-  /// Makes the element with the id `app` show a page. The first time, it takes over what a service
-  /// wrote.
-  fn show(screen: Screen) -> Unit
-
-  /// What happened on the page since the last call, oldest first. Waits until something has.
-  fn next() -> Array[Happening]
-
-  /// Puts something after what `next` gives.
-  fn post(happening: Happening) -> Unit
-
-  /// The same once everything that is ready to run has run.
-  fn post_soon(happening: Happening) -> Unit
-
-  /// The answer that a service wrote into the page for `request`, which is used up then.
-  fn answer(request: Request) -> Option[Response]
-
-  /// The bytes of the file with this number that a person chose, or `None` if it cannot be read.
-  fn bytes_of(file: i32) -> Option[Array[u8]]
-}
-```
-
-```ml
-/// Shows the page of `app` at the address of the window, and goes on until people leave it. What a
-/// service wrote with `server.pages` is taken over: its elements stay, and its data is not loaded
-/// again.
-fn run(app: Array[PageRoute]) -> Unit does Browser, Http, Clock, Random, Async
-```
-
 ## `std/web/page`
 Pages: functions that say what is there now, and code that runs when people use it.
 
@@ -1084,6 +1026,64 @@ fn size(file: PageFile) -> u64
 /// Its bytes, or `None` if it cannot be read any more, as when it was deleted meanwhile. All of it is
 /// in memory then, so look at `size` first.
 fn bytes(file: PageFile) -> Option[Array[u8]] does Action
+```
+
+## `std/web/page/browser`
+Runs the pages of an app in the browser that they are in.
+
+```ml
+import std/web/page with PageRoute, View, h1, route, text
+import std/web/page/browser
+
+fn hello() -> Unit does View { h1 { text("Hello") } }
+
+fn app() -> Array[PageRoute] { [route("/", hello)] }
+
+fn main() { browser.run(app()) }
+```
+
+A test uses the same app with `std/web/page/visit`.
+
+Works only in the browser.
+
+- `Happening`, an opaque type. Something that happened on the page.
+- `Screen`, an opaque type. What the window shows.
+
+```ml
+/// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
+pub effect Browser {
+  /// The path and the query of the address, and the name of the entry of the history.
+  fn address() -> (String, String)
+
+  /// The texts that the browser keeps for this server, by name.
+  fn stored() -> Array[(String, String)]
+
+  /// Makes the element with the id `app` show a page. The first time, it takes over what a service
+  /// wrote.
+  fn show(screen: Screen) -> Unit
+
+  /// What happened on the page since the last call, oldest first. Waits until something has.
+  fn next() -> Array[Happening]
+
+  /// Puts something after what `next` gives.
+  fn post(happening: Happening) -> Unit
+
+  /// The same once everything that is ready to run has run.
+  fn post_soon(happening: Happening) -> Unit
+
+  /// The answer that a service wrote into the page for `request`, which is used up then.
+  fn answer(request: Request) -> Option[Response]
+
+  /// The bytes of the file with this number that a person chose, or `None` if it cannot be read.
+  fn bytes_of(file: i32) -> Option[Array[u8]]
+}
+```
+
+```ml
+/// Shows the page of `app` at the address of the window, and goes on until people leave it. What a
+/// service wrote with `server.pages` is taken over: its elements stay, and its data is not loaded
+/// again.
+fn run(app: Array[PageRoute]) -> Unit does Browser, Http, Clock, Random, Async
 ```
 
 ## `std/web/page/server`
