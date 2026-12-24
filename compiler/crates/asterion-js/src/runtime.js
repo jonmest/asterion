@@ -3060,6 +3060,7 @@ const $ = (() => {
       closed: false,
       dropped: false,
       whenClosed: null,
+      scope: null,
     };
   };
 
@@ -3075,8 +3076,14 @@ const $ = (() => {
     if (capacity < 1) panic("a channel needs room for at least one value");
     if (scope.closed) panic("the scope has already ended");
     const channel = makeChannel(scope.scheduler, capacity);
-    if (scope.finishers === null) scope.finishers = [];
-    scope.finishers.push(() => dropChannel(channel));
+    channel.scope = scope;
+    const finish = () => dropChannel(channel);
+    scope.finishers ??= new Set();
+    scope.finishers.add(finish);
+    // A scope can go on for long, and forgets a channel that is over.
+    channel.whenClosed = () => {
+      if (channel.count === 0) scope.finishers.delete(finish);
+    };
     return channel;
   };
 
@@ -3112,6 +3119,11 @@ const $ = (() => {
     return false;
   };
 
+  // A channel for the answer to what goes into `inbox` (EFF-56). It is in the scope of `inbox`, so
+  // nobody waits for the answer after that scope. If the scope has ended, it is `inbox` itself, which
+  // is closed and empty.
+  const asyncAnswer = (inbox) => (inbox.scope.closed ? inbox : asyncChannel(inbox.scope, 1));
+
   // A publisher keeps the channels of its subscribers in the order in which they came. A channel
   // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
   // subscriber that leaves keeps nothing in the publisher or its scope. When the scope of the
@@ -3119,8 +3131,8 @@ const $ = (() => {
   const asyncPublisher = (scope) => {
     if (scope.closed) panic("the scope has already ended");
     const publisher = { scope, subscribers: new Set() };
-    if (scope.finishers === null) scope.finishers = [];
-    scope.finishers.push(() => {
+    scope.finishers ??= new Set();
+    scope.finishers.add(() => {
       for (const channel of [...publisher.subscribers]) dropChannel(channel);
     });
     return publisher;
@@ -3131,6 +3143,7 @@ const $ = (() => {
     if (capacity < 1) panic("a channel needs room for at least one value");
     if (scope.closed) panic("the scope has already ended");
     const channel = makeChannel(scope.scheduler, capacity);
+    channel.scope = scope;
     channel.whenClosed = () => publisher.subscribers.delete(channel);
     publisher.subscribers.add(channel);
     return channel;
@@ -3149,6 +3162,7 @@ const $ = (() => {
 
   Object.assign(exported, {
     async_try_send: trySend,
+    async_answer: asyncAnswer,
     async_publisher: asyncPublisher,
     async_subscribe: asyncSubscribe,
     async_publish: asyncPublish,

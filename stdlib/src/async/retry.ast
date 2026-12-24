@@ -49,7 +49,10 @@ type Ended[T, X, Y, Z] =
   | Three(Z)
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
-/// together. The pause between two tries begins with `first`, doubles up to `longest`, and is up to
+/// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
+/// fails.
+///
+/// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
 /// more than `longest`, the failure goes on at once, as the last one does.
 ///

@@ -358,5 +358,5 @@
 
   let balance = inbox.ask(fn(answer) Balance { account: "ada", answer })
   ```
-  - It gives `None` if `inbox` is closed. The task that reads it has to answer every question that it takes, and an answer that nobody waits for any more, because `ask` was cancelled, does nothing.
+  - It gives `None` if `inbox` is closed, or if the scope of `inbox` ends before the answer came: then nobody is left who could answer. While that scope goes on, its tasks have to answer every question, also those that are still in `inbox` when it is closed. An answer that nobody waits for any more, because `ask` was cancelled, does nothing.
 - **[EFF-57]** **Waits that differ by chance:** `Async.sleep_about(duration)` waits for between half of `duration` and all of it, so that programs that lost the same service do not come back at the same moment. Where a test handles `Async`, and under `async.simulate`, it waits for all of it, so that a test can say how long something takes.

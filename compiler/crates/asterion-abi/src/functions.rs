@@ -70,7 +70,7 @@ macro_rules! with_runtime_functions {
             fn ast_fiber_free(fiber) -> Nothing = FiberFree;
             /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
             /// the closure of the clause, which says whose scheduler it is.
-            fn ast_async_sleep(closure, millis) -> Pair = AsyncSleep;
+            fn ast_async_sleep(closure, micros) -> Pair = AsyncSleep;
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
@@ -83,7 +83,7 @@ macro_rules! with_runtime_functions {
             /// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
-            fn ast_async_timeout(millis, body, handlers, key, objects) -> Pair = AsyncTimeout;
+            fn ast_async_timeout(micros, body, handlers, key, objects) -> Pair = AsyncTimeout;
             /// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
             /// whose clause it uses with a scheduler of its own.
             fn ast_async_simulate(body, handlers, key, system) -> Pair = AsyncSimulate;
@@ -97,6 +97,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_locked_now(lock, body, handlers, key, objects) -> Pair = AsyncLockedNow;
             /// `scope.channel(capacity)` (EFF-23).
             fn ast_async_channel(scope, capacity) -> Pair = AsyncChannel;
+            /// A channel for the answer to what goes into `inbox` (EFF-56).
+            fn ast_async_answer(inbox) -> Word = AsyncAnswer;
             /// `async_send(channel, value)`, which gives back whether the value went in. `objects`
             /// is 1 if the value is an object.
             fn ast_async_send(channel, value, objects) -> Pair = AsyncSend;
@@ -106,15 +108,15 @@ macro_rules! with_runtime_functions {
             fn ast_async_close(channel) -> Nothing = AsyncClose;
             /// `channel.send_now(value)`.
             fn ast_async_try_send(channel, value, objects) -> Word = AsyncTrySend;
-            /// `async.publisher(scope)` (EFF-48).
+            /// `scope.publisher()` (EFF-48).
             fn ast_async_publisher(scope) -> Word = AsyncPublisher;
             /// `publisher.subscribe(capacity)`.
             fn ast_async_subscribe(publisher, capacity) -> Pair = AsyncSubscribe;
             /// `publisher.publish(value)`.
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
-            /// `async.subscribers(publisher)`.
+            /// `publisher.subscribers()`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
-            /// The milliseconds that the simulation around the code has run (EFF-24).
+            /// The microseconds that the simulation around the code has run (EFF-24).
             fn ast_async_elapsed() -> Word = AsyncElapsed;
             /// Deferred code with effects starts: its task is not cancelled until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
