@@ -1,11 +1,17 @@
 //! Compiles small programs that are written as text.
 
 use asterion_compile::{Compilation, Library, Origin, Package, Source};
+use asterion_core::InPlace;
 use asterion_diag::{Diagnostic, Location};
 
 thread_local! {
     /// The standard library, prepared once for all programs that a test compiles.
     static LIBRARY: Library = Library::new();
+}
+
+/// The whole standard library in Core. A program only has what it uses of it.
+pub(crate) fn library() -> InPlace {
+    LIBRARY.with(Library::core).unwrap()
 }
 
 /// Compiles a program with the standard library of this test.

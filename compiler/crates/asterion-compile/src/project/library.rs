@@ -8,6 +8,7 @@ use asterion_diag::{Diagnostics, Location};
 use asterion_resolve::{EffectNames, ModuleScope};
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
+use crate::code::scans::known;
 use crate::compilation;
 use crate::files::File;
 use crate::project::checking::{self, CheckedCode, Known};
@@ -156,6 +157,9 @@ impl Project<'_> {
             found.lower = self
                 .lower(known, &declarations, &|item| checked.get(&item), &mut core)
                 .found;
+        }
+        if let Some(last) = declarations.last() {
+            core.known = known::find(core.implementations.iter(), &known.context(last));
         }
         let trait_functions = reuse::trait_functions(&declarations);
         Steps {

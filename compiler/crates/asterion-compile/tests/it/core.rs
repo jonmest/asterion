@@ -16,10 +16,18 @@ use crate::program;
 fn core(text: &str) -> String {
     let compilation = program::compile(text);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
-    let core = compilation.program.unwrap().to_string();
-    let library = program::compile("").program.unwrap().to_string();
+    let core = compilation.program.clone().unwrap();
+    let mut library = core.clone();
+    let is_library = |id: ItemId| compilation.is_library(id.file);
+    library.functions.retain(|one| is_library(one.id));
+    library.values.retain(|id| is_library(*id));
+    library.foreign.retain(|one| is_library(one.id));
+    library.traits.retain(|one| is_library(one.id));
+    library.implementations.retain(|one| is_library(one.id));
+    library.tests.clear();
+    library.main = None;
     let mut left: BTreeMap<String, usize> = BTreeMap::new();
-    for declaration in declarations(&library) {
+    for declaration in declarations(&library.to_string()) {
         *left.entry(declaration).or_default() += 1;
     }
     let is_own = |declaration: &String| match left.get_mut(declaration) {
@@ -29,7 +37,8 @@ fn core(text: &str) -> String {
         }
         _ => true,
     };
-    declarations(&core).into_iter().filter(is_own).collect()
+    let core = declarations(&core.to_string());
+    core.into_iter().filter(is_own).collect()
 }
 
 /// The declarations in the text of a program. The first line of each is not indented.
@@ -49,7 +58,7 @@ fn declarations(text: &str) -> Vec<String> {
 fn the_prelude_is_compiled() {
     let compilation = program::compile("");
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
-    assert_snapshot!(compilation.program.unwrap().to_string());
+    assert_snapshot!(program::library().program.to_string());
 }
 
 #[test]
