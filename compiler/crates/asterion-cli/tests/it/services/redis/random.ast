@@ -131,6 +131,7 @@ fn collection_command() -> Array[String] does Chance {
     15 => line"hincrby ${key} ${value()} ${number()}"
     16 => line"hdel ${key} ${times(2, value)}"
     17 => line"hexists ${key} ${value()}"
+    18 => line"blpop ${times(2, some_key)} ${one(["0.01", "0.02", "-1", "x", ""])}"
     _ => line"${one(["lpush", "hset", "sadd", "llen", "hget", "sinter"])} ${key}"
   }
 }
@@ -157,7 +158,7 @@ fn stream_command() -> Array[String] does Chance {
   let group = one(["g", "h"])
   let member = one(["m", "n"])
 
-  match Chance.below(16) {
+  match Chance.below(18) {
     0 | 1 | 2 => line"xadd ${key} ${id()} f ${value()}"
     3 => line"xlen ${key}"
     4 => line"xrange ${key} ${one(["-", "1-2", "(1-1", "2"])} ${one(["+", "2", "(3", "5-5"])} count ${one(["1", "2", "10"])}"
@@ -170,6 +171,8 @@ fn stream_command() -> Array[String] does Chance {
     12 => line"xreadgroup group ${group} ${member} streams ${key} 0"
     13 => line"xack ${key} ${group} ${times(2, id)}"
     14 => line"xpending ${key} ${group}"
+    15 => line"xread block ${one(["5", "-1", "x"])} streams ${key} ${id()}"
+    16 => line"xreadgroup group ${group} ${member} count 1 block ${one(["5", "-1", "x"])} streams ${key} >"
     _ => line"xread count 2 streams ${key} ${id()}"
   }
 }
@@ -186,7 +189,7 @@ fn command() -> Array[String] does Chance {
 /// The replies as text. Sets and hashes come in no order.
 fn replies(commands: Array[Array[String]]) -> Array[String] does Redis, Fail[RedisError] {
   commands.map(fn(words) {
-    let reply: Result[Reply, RedisError] = redis.ask(cmd"${words}")
+    let reply: Result[Reply, RedisError] = Redis.ask(cmd"${words}")
     let has_order = ![
       "smembers",
       "sinter",
@@ -224,7 +227,7 @@ fn together(groups: Array[Array[Array[String]]]) -> Array[String] does Redis {
       )
       .map(fn(words) cmd"${words}")
 
-    redis.transaction(commands).debug()
+    Redis.transaction(commands).debug()
   })
 }
 
@@ -241,7 +244,7 @@ fn main() {
   with redis.connect(address)?
   for seed in first..first + count {
     let commands = from_seed(seed) { (0..120).map(fn(_) command()) }
-    let _: Unit = redis.ask(cmd"flushdb")?
+    let _: Unit = Redis.ask(cmd"flushdb")?
     let groups = from_seed(seed + 1000000) { (0..10).map(fn(_) (0..4).map(fn(_) command())) }
     let real = replies(commands)?.concat(together(groups)).map(as_now)
     let memory = redis.in_memory { replies(commands)?.concat(together(groups)) }?.map(as_now)

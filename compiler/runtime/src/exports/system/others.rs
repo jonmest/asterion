@@ -43,12 +43,12 @@ pub(crate) extern "C" fn ast_net_accept(listener: u64) -> Pair {
     io::net_accept(listener)
 }
 
-pub(crate) extern "C" fn ast_net_connect(address: u64) -> Pair {
-    io::net_connect(address)
+pub(crate) extern "C" fn ast_net_connect(address: u64, millis: u64) -> Pair {
+    io::net_connect(address, millis)
 }
 
-pub(crate) extern "C" fn ast_net_connect_tls(address: u64) -> Pair {
-    io::net_connect_tls(address)
+pub(crate) extern "C" fn ast_net_connect_tls(address: u64, millis: u64) -> Pair {
+    io::net_connect_tls(address, millis)
 }
 
 pub(crate) extern "C" fn ast_net_read(connection: u64, count: u64) -> Pair {

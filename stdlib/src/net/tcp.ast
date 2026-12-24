@@ -1,0 +1,474 @@
+/// Connections to other programs (TCP), also with TLS: for a protocol that the library does not have.
+///
+/// ```ml
+/// import std/net/tcp with Connection, Tcp, TcpError
+///
+/// fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+///   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
+/// }
+///
+/// fn main() {
+///   with address = tcp.served(echo)?
+///   with connection = tcp.connected(address)?
+///   connection.write_text("hello\n")?
+///   assert(connection.read_line()? == Some("hello"))
+/// }
+/// ```
+
+import std/async with Async, CanRetry, Channel, Scope
+import std/core/cell with Cell
+import std/core/stream/text_lines as lines
+import std/time with Duration, duration
+
+extern "intrinsic" {
+  fn http_write_failure(text: local String) -> Unit does ()
+}
+
+/// What takes connections at an address.
+pub opaque type Listener = { number: i32, address: String, held: Held }
+
+/// A connection to another program. Several tasks can share it: one reads, and others write.
+/// also: Socket, Stream
+pub opaque type Connection = { open: TcpOpen, unread: Cell[Unread] }
+
+/// What the system knows of a connection.
+pub opaque type TcpOpen = { number: i32, peer: String, held: Held }
+
+/// What keeps a listener or a connection in use. The runtime library puts a value of its own here, and
+/// closes what it stands for when the last reference to it goes.
+type Held = { number: i32 }
+
+/// What came and nobody read yet: the bytes of `part` from `at` on.
+type Unread = { part: Array[u8], at: usize }
+
+/// Why something with a connection did not work.
+pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug)
+
+pub type TcpProblem =
+  /// The address cannot be read, or its name was not found.
+  | BadAddress
+
+  /// The port is used by another program.
+  | InUse
+
+  /// Nobody listens at the address.
+  | Refused
+
+  /// The program may not use this address or the network.
+  | NotAllowed
+
+  /// The connection was not made in time.
+  | TimedOut
+
+  /// The connection was lost.
+  | Closed
+
+  /// A line has more bytes than it may have.
+  | TooLong
+
+  /// A line is not UTF-8.
+  | NotText
+
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+
+impl CanRetry for TcpError {
+  fn can_retry(self) -> Bool {
+    self.problem == Refused || self.problem == InUse
+  }
+
+  /// Also a name that was not found: the service that knows the names can be away.
+  fn is_temporary(self) -> Bool {
+    self.problem != TooLong && self.problem != NotText
+  }
+}
+
+impl Display for TcpError {
+  fn display(self) -> String {
+    let address = self.address
+    match self.problem {
+      BadAddress => "`${address}` is not a valid address"
+      InUse => "`${address}` is already in use"
+      Refused => "`${address}` refused the connection"
+      NotAllowed => "`${address}` cannot be used here"
+      TimedOut => "`${address}` did not answer in time"
+      Closed => "`${address}` is closed"
+      TooLong => "`${address}` sent a line that is too long"
+      NotText => "`${address}` sent a line that is not text in UTF-8"
+      Other(message) => "`${address}`: ${message}"
+    }
+  }
+}
+
+/// Connections. Its operations may change: call the functions below.
+/// also: Net, Socket
+pub effect Tcp {
+  /// Starts to take connections at `address`. Port 0 lets the system choose.
+  fn listen(address: String) -> Listener does Fail[TcpError]
+
+  /// Waits for the next connection.
+  fn accept_next(listener: local Listener) -> TcpOpen does Fail[TcpError]
+
+  /// Opens a connection, for at most `millis`.
+  fn open_plain(address: String, millis: u64) -> TcpOpen does Fail[TcpError]
+
+  /// The same with TLS: the certificate of the server has to be for the host in the address.
+  fn open_tls(address: String, millis: u64) -> TcpOpen does Fail[TcpError]
+
+  /// The next bytes, at most `count`, and none if the other side has ended.
+  fn read_some(open: local TcpOpen, count: usize) -> Array[u8] does Fail[TcpError]
+
+  /// Writes all bytes, and returns when the system has taken them.
+  fn write_all(open: local TcpOpen, bytes: Array[u8]) -> Unit does Fail[TcpError]
+  fn close_open(open: TcpOpen) -> Unit
+  fn stop(listener: Listener) -> Unit
+}
+
+/// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
+/// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
+/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server.
+pub fn serve[X: Display, E](
+  address: String,
+  most: usize = 10000,
+  handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+) -> Unit does Tcp, Async, Fail[TcpError], E {
+  let listener = Tcp.listen(address)?
+  defer Tcp.stop(listener)
+  serve_on(listener, most, handler)?
+}
+
+/// For a test: runs `body` with the address of a server on this machine that treats its connections with
+/// `handler`, and stops it then.
+pub fn served[T, X: Display, E](
+  handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+  body: fn(String) -> T does (Tcp, Async, E),
+) -> T does Tcp, Async, Fail[TcpError], E {
+  let listener = Tcp.listen("127.0.0.1:0")?
+  defer Tcp.stop(listener)
+  async.scope(fn(tasks) {
+    let server = tasks.spawn { serve_on(listener, 10000, handler)? }
+    let result = body(listener.address)
+    server.cancel()
+    result
+  })?
+}
+
+fn serve_on[X: Display, E](
+  listener: local Listener,
+  most: usize,
+  handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+) -> Unit does Tcp, Async, Fail[TcpError], E {
+  async.scope(fn(tasks) {
+    let places: Channel[Unit] = tasks.channel(most)
+    while true {
+      let _ = places.send(())
+      let connection = with_buffer(Tcp.accept_next(listener)?)
+      tasks.spawn {
+        defer {
+          Tcp.close_open(connection.open)
+          let _ = places.receive()
+        }
+        treated(connection, handler)
+      }
+    }
+  })?
+}
+
+/// Runs `handler`, and writes why it failed.
+fn treated[X: Display, E](
+  connection: Connection,
+  handler: fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+) -> Unit does Tcp, Async, E {
+  let peer = connection.peer()
+  handle handler(connection)? {
+    Fail[TcpError].raise(error) => if error.address != peer || error.problem != Closed {
+      http_write_failure("a connection failed: ${error}")
+    }
+    Fail[X].raise(problem) => http_write_failure("a connection of ${peer} failed: ${problem}")
+  }
+}
+
+/// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
+/// address. `peer` is that address on both sides. A `handler` that fails closes its connection.
+///
+/// ```ml
+/// import std/async
+/// import std/net/tcp with Tcp, TcpError
+///
+/// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
+///   with connection = tcp.connected(address)?
+///   connection.write_text("ping\n")?
+///   connection.read_line()?
+/// }
+///
+/// let answer = async.simulate {
+///   with tcp.answered(fn(connection) {
+///     while let Some(line) = connection.read_line()? { connection.write_text("${line} pong\n")? }
+///   })
+///   ask("cache.example.com:7000")
+/// }
+/// assert(answer == Ok(Some("ping pong")))
+/// ```
+/// also: mock, fake
+pub fn answered[T, X: Display, E](
+  handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+  body: fn() -> T does (Tcp, Async, E),
+) -> T does Async, E {
+  let ends = Cell { value: Ends { all: [], count: 0 } }
+  let treat = fn(open: TcpOpen) {
+    treated(with_buffer(open), handler)
+    Tcp.close_open(open)
+  }
+  async.scope(fn(tasks) in_memory(tasks, ends, treat, body))
+}
+
+/// One side of a connection in memory.
+type End = {
+  number: i32,
+  incoming: Channel[Array[u8]],
+  outgoing: Channel[Array[u8]],
+  /// What was taken from `incoming` and is not read yet.
+  left: Array[u8],
+}
+
+type Ends = { all: Array[End], count: i32 }
+
+fn shut(end: End) -> Unit does Async {
+  end.incoming.close()
+  end.outgoing.close()
+}
+
+fn end_of(ends: Cell[Ends], open: local TcpOpen) -> End does Fail[TcpError] {
+  let number = open.number
+  let found = ends.now().all.find(fn(end) end.number == number)
+  found.ok_or(TcpError { address: open.peer, problem: Closed })?
+}
+
+/// Answers `Tcp` for `body`, and for each side that takes its connections with a scope of its own.
+fn in_memory[T, E](
+  tasks: local Scope[(Async, E)],
+  ends: Cell[Ends],
+  treat: kept fn(TcpOpen) -> Unit does (Tcp, Async, E),
+  body: fn() -> T does (Tcp, Async, E),
+) -> T does Async, E {
+  let mut own: Array[i32] = []
+  let opened = fn(address: String) {
+    let (there, back): (Channel[Array[u8]], Channel[Array[u8]]) =
+      (tasks.channel(64), tasks.channel(64))
+    let number = ends.change(fn(before) {
+      let mine = End { number: before.count, incoming: back, outgoing: there, left: [] }
+      let other = End {
+        number: before.count + 1,
+        incoming: there,
+        outgoing: back,
+        left: [],
+      }
+
+      (
+        Ends { all: before.all.push(mine).push(other), count: before.count + 2 },
+        before.count,
+      )
+    })
+    own = own.push(number)
+
+    let open = fn(number: i32) TcpOpen { number, peer: address, held: Held { number: 0 } }
+    let taken = open(number + 1)
+
+    tasks.spawn {
+      async.scope(fn(tasks) in_memory(tasks, ends, treat, fn() treat(taken)))
+    }
+
+    open(number)
+  }
+
+  let read = fn(open: local TcpOpen, count: usize) {
+    let end = end_of(ends, open)?
+    let bytes = if end.left.is_empty() {
+      end.incoming.receive().unwrap_or([])
+    } else {
+      end.left
+    }
+    set_left(ends, end.number, bytes.skip(count))
+    bytes.take(count)
+  }
+
+  let write = fn(open: local TcpOpen, bytes: Array[u8]) {
+    let closed = TcpError { address: open.peer, problem: Closed }
+    end_of(ends, open)?.outgoing.send(bytes).map_err(fn(_) closed)?
+  }
+
+  let nothing = fn(address: String) TcpError { address, problem: NotAllowed }
+  handle body() {
+    Tcp.open_plain(address, _) => resume(Ok(opened(address)))
+    Tcp.open_tls(address, _) => resume(Ok(opened(address)))
+    Tcp.read_some(open, count) => resume(read(open, count))
+    Tcp.write_all(open, bytes) => resume(write(open, bytes))
+
+    Tcp.close_open(open) => {
+      if let Ok(end) = end_of(ends, open) { end.shut() }
+      let number = open.number
+      let _ = ends.change(fn(before) {
+        (
+          { before with all: before.all.filter(fn(end) end.number != number) },
+          (),
+        )
+      })
+      resume(())
+    }
+
+    Tcp.listen(address) => resume(Err(nothing(address)))
+    Tcp.accept_next(listener) => resume(Err(nothing(listener.address)))
+    Tcp.stop(_) => resume(())
+
+    // What was not closed ends here, so that the tasks of the other sides do.
+    return value => {
+      for end in ends.now().all {
+        if own.contains(end.number) { end.shut() }
+      }
+      value
+    }
+  }
+}
+
+fn set_left(ends: Cell[Ends], number: i32, left: Array[u8]) -> Unit {
+  let _ = ends.change(fn(before) {
+    let all = before.all.map(fn(end) if end.number == number { { end with left } } else { end })
+    ({ before with all }, ())
+  })
+}
+
+/// Connects to `address`, such as `db.example.com:5432`, runs `body` with the connection, and closes it
+/// however `body` ends. With `tls`, the certificate of the server has to be for the host in the address and
+/// lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names.
+/// also: connect, dial
+pub fn connected[T, E](
+  address: String,
+  tls: Bool = false,
+  within: Duration = duration"30s",
+  body: fn(Connection) -> T does (Tcp, E),
+) -> T does Tcp, Fail[TcpError], E {
+  let connection = open(address, tls:, within:)?
+  defer connection.close()
+  body(connection)
+}
+
+/// `connected` for a connection that outlives a block, such as one of a pool. `close` ends it.
+pub fn open(
+  address: String,
+  tls: Bool = false,
+  within: Duration = duration"30s",
+) -> Connection does Tcp, Fail[TcpError] {
+  let millis = within.to_millis().try_to_u64().unwrap_or(0)
+  let open = if tls {
+    Tcp.open_tls(address, millis)
+  } else {
+    Tcp.open_plain(address, millis)
+  }
+  with_buffer(open?)
+}
+
+/// Closes a connection of `open`. Reading and writing fail from then on.
+pub fn close(connection: Connection) -> Unit does Tcp {
+  Tcp.close_open(connection.open)
+}
+
+fn with_buffer(open: TcpOpen) -> Connection {
+  Connection { open, unread: Cell { value: Unread { part: [], at: 0 } } }
+}
+
+/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended.
+/// also: receive, recv
+pub fn read(
+  connection: Connection,
+  most_bytes: usize = 65536,
+) -> Array[u8] does Tcp, Fail[TcpError] {
+  let Unread { part, at } = taken(connection)
+  if at == part.len() {
+    return Tcp.read_some(connection.open, most_bytes)?
+  }
+  let end = part.len().min(at + most_bytes)
+  put_back(connection, part, end)
+  part.slice(at, end)
+}
+
+/// The next line without its end, which is `\n` or `\r\n`, or `None` if the other side has ended. A line of
+/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory.
+pub fn read_line(
+  connection: Connection,
+  most_bytes: usize = 65536,
+) -> Option[String] does Tcp, Fail[TcpError] {
+  let mut line: Array[u8] = []
+  while true {
+    let Unread { part, at } = taken(connection)
+    let (part, at) = if at < part.len() {
+      (part, at)
+    } else {
+      (Tcp.read_some(connection.open, 16384)?, 0)
+    }
+
+    if part.is_empty() {
+      return if line.is_empty() { None } else { Some(connection.text_of(line)?) }
+    }
+
+    let end = at + lines.until_end(part, at, part.len() - at)
+    line = line.concat(part.slice(at, end))
+
+    let is_whole = end < part.len()
+    let line_only = if is_whole && line.last() == Some(13) {
+      line.take(line.len() - 1)
+    } else {
+      line
+    }
+
+    if line_only.len() > most_bytes {
+      Fail.raise(connection.failed(TooLong))
+    }
+
+    if is_whole {
+      put_back(connection, part, end + 1)
+      return Some(connection.text_of(line_only)?)
+    }
+  }
+
+  None
+}
+
+/// Takes what nobody read yet out of the connection.
+fn taken(connection: Connection) -> Unread {
+  connection.unread.swap(Unread { part: [], at: 0 })
+}
+
+fn put_back(connection: Connection, part: Array[u8], at: usize) -> Unit {
+  if at < part.len() {
+    let _ = connection.unread.swap(Unread { part, at })
+  }
+}
+
+fn text_of(connection: Connection, line: Array[u8]) -> String does Fail[TcpError] {
+  String.from_bytes(line).ok_or(connection.failed(NotText))?
+}
+
+fn failed(connection: Connection, problem: TcpProblem) -> TcpError {
+  TcpError { address: connection.peer(), problem }
+}
+
+/// Writes all bytes, and returns when the system has taken them.
+/// also: send
+pub fn write(connection: Connection, bytes: Array[u8]) -> Unit does Tcp, Fail[TcpError] {
+  Tcp.write_all(connection.open, bytes)?
+}
+
+/// Writes a text in UTF-8.
+pub fn write_text(connection: Connection, text: String) -> Unit does Tcp, Fail[TcpError] {
+  connection.write(text.to_bytes())?
+}
+
+/// The address and the port of the other side.
+/// also: remote_address
+pub fn peer(connection: Connection) -> String { connection.open.peer }
+
+/// The address of a listener with the port that the system chose.
+pub fn address(listener: local Listener) -> String {
+  listener.address
+}

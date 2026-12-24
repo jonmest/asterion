@@ -376,15 +376,14 @@ fn main() -> Unit does Console {
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
 }
 
-const REFUSED_AND_UNKNOWN: &str = r#"import std/http with Http, HttpProblem
+const REFUSED_AND_UNKNOWN: &str = r#"import std/net/http with Http, HttpProblem
 
 fn show(url: String) -> Unit does Console, Http {
-  match http.get(url) {
+  match Http.get(url) {
     Ok(response) => Console.print_line("answered ${response.status}")
     Err(error) => {
       let kind = match error.problem {
-        HttpProblem.Refused(_) => "Refused"
-        HttpProblem.NameNotFound(_) => "NameNotFound"
+        HttpProblem.NotConnected(_) => "NotConnected"
         HttpProblem.BadUrl => "BadUrl"
         _ => "other"
       }
@@ -419,18 +418,16 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines.len(), 3, "{stdout}");
         let refused = format!(
-            "Refused `http://{address}/notes`: the server refused the connection (connect \
-         ECONNREFUSED {address})"
+            "NotConnected `http://{address}/notes` cannot be reached: nobody listens there"
         );
         assert_eq!(lines[0], refused);
-        let unknown =
-            "NameNotFound `http://notes.invalid/notes`: the name of the server was not found (";
-        assert!(lines[1].starts_with(unknown), "{stdout}");
-        assert!(lines[1].contains("notes.invalid)"), "{stdout}");
+        assert_eq!(
+            lines[1],
+            "NotConnected `http://notes.invalid/notes` cannot be reached: there is no server with this name"
+        );
         assert_eq!(
             lines[2],
-            "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
-         used in a page in a browser"
+            "BadUrl `/notes` is not a whole URL: only a page in a browser can leave out `https://` and the server"
         );
     }
 }

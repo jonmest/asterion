@@ -45,69 +45,63 @@ fn main() -> Unit does Console {
   print_line("a,b".split(",").len().display())
 }
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
 
 fn answer(request: Request) -> Response {
-  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
-  match http.path(request) {
-    "/average" => http.response(200, "${average(100, count)}")
-    _ => http.response(404, "not found")
+  let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
+  match request.path() {
+    "/average" => http.text("${average(100, count)}")
+    _ => http.text("not found", status: 404)
   }
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } else { total / count } }
 
 fn up(total: i32, count: i32) -> i32 { down(total - 1, count) }
 
 fn answer(request: Request) -> Response {
-  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
-  http.response(200, "${down(200, count)}")
+  let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
+  http.text("${down(200, count)}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 type Page = { size: usize, number: usize }
 
 fn answer(request: Request) -> Response {
-  let size = usize.parse(http.query(request, "size").unwrap_or("10")).unwrap_or(10)
+  let size = usize.parse(request.query("size").unwrap_or("10")).unwrap_or(10)
   let page = Page { size, number: 1 }
   let doubled = [1, 2].map(fn(item) item * 2)
-  http.response(200, "${1000 / page.number} ${100 / size.max(1)} ${doubled.len()}")
+  http.text("${1000 / page.number} ${100 / size.max(1)} ${doubled.len()}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/http with Request
+import std/net/http with Request
 
 pub fn divide(request: Request, total: i32) -> i32 {
-  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
+  let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
   total / count
 }
 
 fn main() -> Unit {}
 
 test "a function that no request reaches" {
-  assert(divide(http.request(Get, "/?count=4"), 8) == 2)
+  assert(divide(Request.new(Get, "/?count=4"), 8) == 2)
 }
 ----
 import std/system/env with Env

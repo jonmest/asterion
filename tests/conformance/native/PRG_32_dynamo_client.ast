@@ -3,7 +3,7 @@
 import std/async with Async
 import std/aws
 import std/dynamo with Attribute, Dynamo, DynamoError, Options, expr, key
-import std/http with Http, HttpError, HttpProblem
+import std/net/http with HttpError, HttpProblem, Request
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
 
@@ -33,41 +33,29 @@ fn against[T](
   body: fn() -> T does (Dynamo, Fail[DynamoError]),
 ) -> (Result[T, DynamoError], Array[(String, String)]) {
   let mut asked: Array[(String, String)] = []
-  let mut answer = ""
   let mut time = 0
   with async.simulate
 
-  handle dynamo.connect(options(), fn() body()) {
-    Http.open(request) => {
-      let action = request.header("x-amz-target").unwrap_or("")
-      let text = String.from_bytes(request.body).unwrap_or("")
-      let asking = (action.replace("DynamoDB_20120810.", ""), text)
-      let reply = replies.get(asked.len()).unwrap_or(Says(500, "{}"))
-      asked = asked.push(asking)
-      assert(request.header("x-amz-security-token") == Some("session"))
-      assert(request.header("content-type") == Some("application/x-amz-json-1.0"))
+  let service = fn(request: Request) {
+    let action = request.header("x-amz-target").unwrap_or("")
+    let text = String.from_bytes(request.body).unwrap_or("")
+    let asking = (action.replace("DynamoDB_20120810.", ""), text)
+    let reply = replies.get(asked.len()).unwrap_or(Says(500, "{}"))
+    asked = asked.push(asking)
+    assert(request.header("x-amz-security-token") == Some("session"))
+    assert(request.header("content-type") == Some("application/x-amz-json-1.0"))
 
-      match reply {
-        Says(status, text) => {
-          answer = text
-          resume(Ok(http.stream(1, status, [])))
-        }
-        Breaks(problem) => resume(Err(HttpError { url: request.url, problem, repeatable: false }))
-        Hangs => {
-          Async.sleep(Duration.seconds(60))
-          resume(Ok(http.stream(1, 200, [])))
-        }
+    match reply {
+      Says(status, text) => http.text(text, status:)
+      Breaks(problem) => Fail.raise(HttpError { url: "", problem, repeatable: false })
+      Hangs => {
+        Async.sleep(Duration.seconds(60))
+        http.empty(status: 200)
       }
     }
+  }
 
-    Http.read(_, _) => {
-      let text = answer
-      answer = ""
-      resume(Ok(text.to_bytes()))
-    }
-
-    Http.close(_) => resume(())
-
+  handle http.answered(service, fn() dynamo.connect(options(), fn() body())) {
     Clock.now() => {
       time = time + 1
       resume(Time.from_unix_millis(time))
@@ -162,7 +150,7 @@ test "a request that was not taken is sent again, and the last failure stays at 
 
 test "only what can be done twice is sent again when it may have been done" {
   let put = dynamo.put("links", link())
-  for lost in [Breaks(Closed("lost")), Says(500, "{}"), Hangs] {
+  for lost in [Breaks(ConnectionLost("lost")), Says(500, "{}"), Hangs] {
     let (answer, asked) = against([lost, Says(200, "{}")]) { dynamo.write(put)? }
     assert(answer == Ok(()) && asked.len() == 2)
     let (answer, asked) = against([lost, Says(200, "{}")]) {
@@ -176,7 +164,7 @@ test "only what can be done twice is sent again when it may have been done" {
   }
 
   // The server was not reached, so nothing was done.
-  let (answer, asked) = against([Breaks(Refused("no")), Says(200, "{}")]) {
+  let (answer, asked) = against([Breaks(NotConnected("no")), Says(200, "{}")]) {
     dynamo.write(put.only_if(expr"attribute_not_exists(code)"))?
   }
 

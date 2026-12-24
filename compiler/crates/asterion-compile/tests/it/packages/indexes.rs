@@ -325,7 +325,7 @@ fn an_effect_with_remote_is_passed_on_with_what_was_written_for_it() {
 //! package: page -> notes
 //! file: main
 import notes with Notes
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn count() -> i32 does Http, Fail[HttpError] {
   Notes.through(\"http://localhost\") { Notes.count() + Notes.twice() }

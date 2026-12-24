@@ -30,12 +30,11 @@ fn dev(folder: &Path, passed: &[&str]) -> Watch {
 /// A service at the address of its first argument, which answers with a word.
 fn service(word: &str) -> String {
     format!(
-        "import std/async with Async\nimport std/system/env with Env\n\
-         import std/http with HttpError, HttpParts, HttpServer\nimport std/http/route\n\n\
-         fn main() -> Unit does Async, Console, Env, HttpParts, HttpServer, Fail[HttpError] {{\n  \
+        "import std/system/env with Env\nimport std/net/http with HttpServer, Route\n\n\
+         fn main() {{\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         http.serve(Env.args().join(\"\"), [route.all(fn(_) http.response(200, \"{word}\"))])?\n}}\n"
+         HttpServer.serve(Env.args().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
     )
 }
 

@@ -2,8 +2,7 @@
 
 import std/database with Database, DatabaseError
 import std/database/sqlite
-import std/http with Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with HttpServer, Refusal, Request, Response, Route
 import std/system/env with Env
 import std/time with Clock, Time
 
@@ -11,9 +10,9 @@ import notes with NewNote, Note
 
 fn service() -> Array[Route[(Database, Clock)]] {
   [
-    route.get("/notes", find),
-    route.post("/notes", keep),
-    route.delete("/notes/:id", remove),
+    Route.get("/notes", find),
+    Route.post("/notes", keep),
+    Route.delete("/notes/:id", remove),
   ]
 }
 
@@ -22,30 +21,30 @@ type Search = { search: Option[String] } deriving (Decode)
 /// The notes that have the words of `?search=`, or all.
 fn find(request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
   let wanted: Search = request.read_query()?
-  http.json(200, notes.find(wanted.search.unwrap_or(""))?)
+  http.json(notes.find(wanted.search.unwrap_or(""))?)
 }
 
 fn keep(request: Request) -> Response does Database, Clock, Fail[Refusal], Fail[DatabaseError] {
   let note: NewNote = request.read_json()?
   match notes.keep(note) {
-    Ok(note) => http.json(201, note)
+    Ok(note) => http.json(note, status: 201)
     Err(Violated { constraint: Check, .. }) => http.refuse(422, "a note needs a title")
     Err(error) => Fail.raise(error)
   }
 }
 
 fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
-  if !notes.remove(request.part("id")?)? {
+  if !notes.remove(request.param("id")?)? {
     http.refuse(404, "there is no such note")
   }
-  http.empty(204)
+  http.empty()
 }
 
 fn main() {
   with sqlite.connect(Env.args().first().unwrap_or("notes.db"))?
   Database.migrate(notes.migrations())?
   print_line("the notes are at http://127.0.0.1:8087/notes")
-  http.serve("127.0.0.1:8087", service())?
+  HttpServer.serve("127.0.0.1:8087", service())?
 }
 
 /// Runs `body` with an empty database, in which SQLite does everything that it does with a file.
@@ -73,14 +72,12 @@ fn text(response: Response) -> String {
 fn answered(request: Request) -> Response does Database, Clock {
   match http.answer(service(), request) {
     Ok(response) => response
-    Err(error) => panic(error)
+    Err(error) => panic("${error}")
   }
 }
 
 fn posted(text: String) -> Response does Database, Clock {
-  answered(
-    http.request(Post, "/notes").with_text(text).with_header("content-type", "application/json"),
-  )
+  answered(Request.new(Post, "/notes").with_body(text.to_bytes(), "application/json"))
 }
 
 /// The titles of the notes that a search finds.
@@ -113,7 +110,7 @@ test "what cannot be kept is refused with the reason, and what is gone is not th
     assert(posted("{\"title\":\"\",\"text\":\"\",\"tags\":[]}").status == 422)
     assert(text(posted("{}")).contains("\"at\":[\"title\"],\"problem\":\"the field is missing\""))
     let _ = posted("{\"title\":\"Tea\",\"text\":\"\",\"tags\":[]}")
-    let remove = http.request(Delete, "/notes/1")
+    let remove = Request.new(Delete, "/notes/1")
     assert(answered(remove).status == 204 && answered(remove).status == 404)
     assert(found("tea")? == [])
   }

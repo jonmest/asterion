@@ -14,7 +14,7 @@ fn five() -> Duration does Redis, Async, Clock, Fail[RedisError] {
   let start = Clock.elapsed()
   async.scope(fn(scope) {
     for _ in 0..5 {
-      scope.spawn { let _: String = redis.ask(cmd"get pause")? }
+      scope.spawn { let _: String = Redis.ask(cmd"get pause")? }
     }
   })?
   Clock.elapsed() - start
@@ -31,7 +31,7 @@ fn main() {
 
   let took = async.scope(fn(scope) {
     let listening = scope.spawn {
-      for _ in redis.listen([Named("split")])? {}
+      for _ in Redis.listen([Named("split")])? {}
     }
     Async.sleep(duration"200ms")
     let took = async.timeout(duration"10s", fn() five()?)?

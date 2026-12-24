@@ -1,0 +1,79 @@
+/// The `%` codes of URLs and of forms.
+
+import std/core/stream/text_lines as lines
+
+/// `text` in UTF-8, where each byte that `stays` refuses is `%` and two digits.
+pub(pkg) fn encoded(text: local String, stays: fn(u8) -> Bool) -> String {
+  let bytes = text.to_bytes()
+  if bytes.all(stays) { return String.from_bytes(bytes).unwrap_or("") }
+
+  let digits = "0123456789ABCDEF".to_bytes()
+  let mut out: Array[u8] = []
+
+  for byte in bytes {
+    if stays(byte) {
+      out = out.push(byte)
+    } else {
+      out = out.push(37)
+      out = out.push(digits[(byte / 16).to_usize()])
+      out = out.push(digits[(byte % 16).to_usize()])
+    }
+  }
+
+  String.from_bytes(out).unwrap_or("")
+}
+
+/// `text` with its `%` codes read, and with `plus` for each `+`. A `%` without two digits after it stays
+/// as it is, and bytes that are no UTF-8 become `U+FFFD`, both as in a browser.
+pub(pkg) fn decoded(text: local String, plus: u8) -> String {
+  if !text.contains("%") && (plus == 43 || !text.contains("+")) {
+    return text.take(text.byte_len())
+  }
+  lines.text(decoded_bytes(text.to_bytes(), plus))
+}
+
+/// The bytes that `bytes` stand for.
+pub(pkg) fn decoded_bytes(bytes: Array[u8], plus: u8) -> Array[u8] {
+  let mut out: Array[u8] = []
+  let mut at = 0
+
+  while at < bytes.len() {
+    let byte = bytes[at]
+    at += 1
+
+    if byte == 43 {
+      out = out.push(plus)
+    } else if byte == 37 && at + 1 < bytes.len() {
+      match (digit(bytes[at], 16), digit(bytes[at + 1], 16)) {
+        (Some(high), Some(low)) => {
+          out = out.push(high * 16 + low)
+          at += 2
+        }
+        _ => out = out.push(byte)
+      }
+    } else {
+      out = out.push(byte)
+    }
+  }
+
+  out
+}
+
+/// The value of a digit of a number that is written with `base` digits, at most 16.
+pub(pkg) fn digit(byte: u8, base: u8) -> Option[u8] {
+  let value = if byte >= 48 && byte <= 57 {
+    byte - 48
+  } else if byte >= 97 && byte <= 102 {
+    byte - 87
+  } else if byte >= 65 && byte <= 70 {
+    byte - 55
+  } else {
+    return None
+  }
+  if value < base { Some(value) } else { None }
+}
+
+/// Whether a byte is a letter of English or a digit.
+pub(pkg) fn is_plain(byte: u8) -> Bool {
+  byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+}

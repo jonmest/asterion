@@ -52,11 +52,11 @@ pub(super) fn run_in_page(name: &str, source: &str, page: &str, entries: usize) 
     String::from_utf8(ran.stdout).unwrap()
 }
 
-const SHOW: &str = r#"import std/http with Http
+const SHOW: &str = r#"import std/net/http with Http
 
 fn show(url: String) -> Unit does Console, Http {
-  match http.get(url) {
-    Ok(response) => Console.print_line("${response.status} ${response.text().unwrap_or("")}")
+  match Http.get(url) {
+    Ok(response) => Console.print_line("${response.status} ${response.read_text().unwrap_or("")}")
     Err(error) => Console.print_line(error.display())
   }
 }
@@ -98,12 +98,10 @@ fn the_codes_of_the_platform_give_the_problems_of_the_language() {
     assert_eq!(
         lines,
         [
-            "`http://a.test/refused`: the server refused the connection (system says ECONNREFUSED)",
-            "`http://a.test/name`: the name of the server was not found (system says ENOTFOUND)",
-            "`http://a.test/time`: the time to wait for an answer ran out (system says \
-             UND_ERR_CONNECT_TIMEOUT)",
-            "`http://a.test/closed`: the connection was closed before the answer was whole \
-             (system says UND_ERR_SOCKET)",
+            "`http://a.test/refused` cannot be reached: nobody listens there",
+            "`http://a.test/name` cannot be reached: there is no server with this name",
+            "`http://a.test/time` did not answer in time",
+            "the connection to `http://a.test/closed` was lost: the other side closed it",
             "`http://a.test/browser`: no answer came (Failed to fetch)",
         ]
     );

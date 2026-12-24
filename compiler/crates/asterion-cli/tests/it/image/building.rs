@@ -15,9 +15,9 @@ use crate::image::archive::{self, Entry, Layout};
 
 const HELLO: &str = "fn main() -> Unit does Console { print_line(\"hello\") }\n";
 
-const CLIENT: &str = "import std/http with Http, HttpError\n\n\
-                      fn main() -> Unit does Http, Console, Fail[HttpError] {\n  \
-                      print_line(http.text(http.get(\"https://example.com/\")?)?)\n}\n";
+const CLIENT: &str = "import std/net/http with Http\n\n\
+                      fn main() {\n  \
+                      print_line(Http.get(\"https://example.com/\")?.read_text()?)\n}\n";
 
 const CERTIFICATE: &str = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
 

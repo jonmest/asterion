@@ -5,7 +5,8 @@ import std/async with Async
 import std/aws with AwsKeys, Source
 import std/crypto with digest
 import std/encoding/hex
-import std/http with Http, Method, Request, Response
+import std/net/http with Http, Method, Request, Response
+import std/net/urls
 import std/objects with
   About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
@@ -88,7 +89,7 @@ fn request(
   headers: Array[(String, String)],
 ) -> Request does Fail[ObjectError] {
   let url = requests.url(options, options.address, objects.checked(key)?, query)
-  with_headers(http.request(method, url), headers)
+  with_headers(Request.new(method, url), headers)
 }
 
 fn with_headers(request: Request, headers: Array[(String, String)]) -> Request {
@@ -120,11 +121,12 @@ fn put(
   ]
 
   let headers = headers_of(objects.checked_about(about)?).concat(own).concat(condition_of(only))
-  let request = request(options, Put, key, [], headers)?.with_body(bytes)
+  let request = request(options, Put, key, [], headers)?
+  let request = { request with body: bytes }
   let response = call(options, request, most(), [404, 409, 412])?
   if response.status == 404 { Fail.raise(missing(key, response)) }
 
-  if !response.is_ok() {
+  if response.status >= 300 {
     if only == Always { Fail.raise(requests.refusal(response)) }
     check_written(options, key, only, written)?
   }
@@ -244,16 +246,12 @@ fn list(options: Options, search: Search) -> Page does Client, Fail[ObjectError]
   .concat(if search.by_folder { [("delimiter", "/")] } else { [] })
   .concat(search.start.map(fn(start) [("continuation-token", start)]).unwrap_or([]))
 
-  let bucket = http.request(Get, requests.url(options, options.address, "", query))
+  let bucket = Request.new(Get, requests.url(options, options.address, "", query))
   let xml = text_of(call(options, bucket, most(), [])?)
   let is_encoded = element(xml, "EncodingType") == Some("url")
 
   let key_of = fn(text: String) {
-    if is_encoded {
-      http.decode_segment(text.replace("+", "%20"))
-    } else {
-      text
-    }
+    if is_encoded { urls.decode(text.replace("+", "%20")) } else { text }
   }
 
   let items = elements(xml, "Contents").map(fn(entry) Item {
@@ -287,7 +285,7 @@ fn copy(
 
   let path = from
     .split("/")
-    .map(fn(segment) http.encode_segment(segment))
+    .map(fn(segment) urls.encode(segment))
     .join("/")
 
   let source = [
@@ -371,7 +369,8 @@ fn add_bytes(
   number: usize,
   bytes: Array[u8],
 ) -> Part does Client, Fail[ObjectError] {
-  let request = request(options, Put, upload.key, part_query(upload, number), [])?.with_body(bytes)
+  let request = request(options, Put, upload.key, part_query(upload, number), [])?
+  let request = { request with body: bytes }
   add(options, upload, number, request, bytes.len())?
 }
 
@@ -431,8 +430,9 @@ fn finish(
   })
 
   let body = "<CompleteMultipartUpload>${list.join("")}</CompleteMultipartUpload>"
-  let headers = condition_of(only).push(("content-type", "application/xml"))
-  let request = request(options, Post, upload.key, [("uploadId", id)], headers)?.with_text(body)
+  let headers = condition_of(only)
+  let request = request(options, Post, upload.key, [("uploadId", id)], headers)?
+    .with_body(body.to_bytes(), "application/xml")
   let response = call(options, request, most(), [400, 404, 409, 412])?
 
   if response.status == 400 {
@@ -445,7 +445,7 @@ fn finish(
     })
   }
 
-  if !response.is_ok() {
+  if response.status >= 300 {
     let is_gone = text_of(response).contains("NoSuchUpload")
     match check_written(options, upload.key, only, written) {
       Err(NotFound(_) | Changed(_)) if is_gone => Fail.raise(unknown(upload))
@@ -486,7 +486,7 @@ fn link(
   }
 
   let address = options.link_address.unwrap_or(options.address)
-  let plain = http.request(method, requests.url(options, address, key, query))
+  let plain = Request.new(method, requests.url(options, address, key, query))
   let request = with_headers(plain, headers)
 
   // Who sends the request sends this header on its own, so the link does not name it.

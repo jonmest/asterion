@@ -4,7 +4,7 @@
 import std/async with Async
 import std/crypto with Key
 import std/crypto/keys with PrivateKey
-import std/http with Response, Route
+import std/net/http with HttpError, Request, Response, Route
 import std/oauth with App, OAuth
 import std/oauth/pretend with Pretend
 import std/oauth/providers
@@ -27,10 +27,7 @@ fn routes(plan: SignIn) -> Array[Route[(OAuth, Clock, Random)]] {
       let checked = if person.has_checked_email { "checked" } else { "not checked" }
       let email = person.email.unwrap_or("none")
       let ends = tokens.ends.is_some()
-      http.response(
-        200,
-        "${person.key()}, ${person.name.unwrap_or("nameless")}, ${email} ${checked}, ${to}, ${ends}",
-      )
+      http.text("${person.key()}, ${person.name.unwrap_or("nameless")}, ${email} ${checked}, ${to}, ${ends}")
     }
     Err(problem) => Fail.raise(sign_in.refusal(problem))
   })
@@ -65,18 +62,18 @@ fn there(app: App) -> Pretend {
 }
 
 fn signed_in(app: App, subject: String, path: String) -> String {
-  let answer: Result[Response, String] = still {
+  let answer: Result[Response, HttpError] = still {
     attempt {
       with pretend.connect(there(app))
       let routes = routes(plan(app))
-      let started = http.answer(routes, http.request(Get, path))?
+      let started = http.answer(routes, Request.new(Get, path))?
       http.answer(routes, pretend.agree(started, subject))?
     }
   }
 
   match answer {
     Ok(answer) => String.from_bytes(answer.body).unwrap_or("")
-    Err(problem) => problem
+    Err(problem) => "${problem}"
   }
 }
 
@@ -106,14 +103,13 @@ test "somebody signs in at each provider" {
 }
 
 test "a provider that is away is a failure that the program sees" {
-  let answer: Result[Response, String] = still {
+  let answer: Result[Response, HttpError] = still {
     attempt {
-      with http.answered(fn(_) http.empty(503))
-      with http.without_server
+      with http.answered(fn(_) http.empty(status: 503))
       with oauth.connect
       http.answer(
         routes(plan(oauth.app(providers.google(), "board", "s"))),
-        http.request(Get, "/in"),
+        Request.new(Get, "/in"),
       )?
     }
   }

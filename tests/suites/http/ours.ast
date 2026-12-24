@@ -1,29 +1,25 @@
-//! What the library has for servers of HTTP, for the harness of the suites: a server that answers
-//! with what it was asked. It prints its address. With two arguments, the paths of a certificate
-//! and its key, it speaks TLS.
+//! What the library has for servers of HTTP, for the harness of the suites: a server at the address of the
+//! first argument that answers with what it was asked. With two more, the paths of a certificate and its
+//! key, it speaks TLS.
 
-import std/http with HttpServer, HttpSetup, Request, Response, TlsKeys
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route, Tls
 import std/system/env with Env
 
 fn main() {
-  let settings = match Env.args() {
-    [certificate, key] => http.settings().with_keys(TlsKeys { certificate, key })
-    _ => http.settings()
+  let (address, tls) = match Env.args() {
+    [address, certificate, key] => (address, Some(Tls { certificate, key }))
+    [address] => (address, None)
+    _ => panic("the address to listen at is missing")
   }
 
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  print_line(address)
-
-  http.serve_with(address, settings, [
-    route.get("/routed", fn(_) http.response(200, "routed")),
-    route.all(answer),
-  ])?
+  HttpServer.serve(
+    address,
+    [Route.get("/routed", fn(_) http.text("routed")), Route.all(answer)],
+    tls:,
+  )?
 }
 
 fn answer(request: Request) -> Response {
   let body = String.from_bytes(request.body).unwrap_or("bytes")
-  http.response(200, "${request.method} ${request.url} [${body}]")
+  http.text("${request.method} ${request.url} [${body}]")
 }

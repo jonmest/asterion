@@ -4,7 +4,9 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Keys, Source
-import std/http with Http, Request, Response
+import std/net/http with Http, Request, Response
+import std/net/http/sending with exchange, only_here
+import std/net/urls
 import std/objects with About, Info, ObjectError
 import std/system/random with Random
 import std/time with Clock, Duration, Time
@@ -46,7 +48,7 @@ pub fn url(
   query: Array[(String, String)],
 ) -> String {
   let address = address.strip_suffix("/").unwrap_or(address)
-  let path = key.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+  let path = key.split("/").map(fn(segment) urls.encode(segment)).join("/")
   let (scheme, name) = address.split_once("://").unwrap_or(("https", address))
 
   let place = if options.bucket_in_name {
@@ -58,7 +60,7 @@ pub fn url(
   if query.is_empty() {
     place
   } else {
-    "${place}?${http.encode_query(query)}"
+    "${place}?${urls.encode_query(query)}"
   }
 }
 
@@ -80,7 +82,7 @@ pub fn call(
     match sent(options, request, most) {
       Ok((response, keys)) => {
         let error = problem_of(response)
-        if response.is_ok() && error.is_none() || expected.contains(response.status) {
+        if response.status < 300 && error.is_none() || expected.contains(response.status) {
           return response
         }
 
@@ -120,7 +122,9 @@ fn sent(
   }
 
   let signed = aws.sign(request, keys, options.region, "s3", Clock.now())
-  match async.timeout(options.request_limit, fn() http.send_at_most(signed, most)) {
+  let limit = options.request_limit
+
+  match async.timeout(limit, fn() exchange(signed, only_here(limit, most))) {
     Some(Ok(response)) => (response, keys)
 
     Some(Err(error)) => {
@@ -132,7 +136,7 @@ fn sent(
     }
 
     None => {
-      let error = ObjectError.NoAnswer("none came within ${options.request_limit}")
+      let error = ObjectError.NoAnswer("none came within ${limit}")
       Fail.raise(Lost { error, can_pass: true })
     }
   }
@@ -152,7 +156,7 @@ fn pause(round: i32) -> Unit does Async, Random {
 /// The name and the text of the failure in an answer. Some come with the status 200.
 fn problem_of(response: Response) -> Option[(String, String)] {
   let kind = response.header("content-type").unwrap_or("")
-  if response.is_ok() && (!kind.contains("xml") || response.body.len() > 65536) {
+  if response.status < 300 && (!kind.contains("xml") || response.body.len() > 65536) {
     return None
   }
 
@@ -216,7 +220,7 @@ fn plain(value: String) -> String {
     let is_lost =
       character == ' ' && (place == 0 || place + 1 == last || characters[place - 1] == ' ')
     if code < 32 || code > 126 || character == '%' || is_lost {
-      http.encode_segment("${character}")
+      urls.encode("${character}")
     } else {
       "${character}"
     }
@@ -232,7 +236,7 @@ pub fn version_of(etag: String) -> String { etag.replace("\"", "") }
 pub fn info_of(key: String, response: Response, size: u64) -> Info {
   let own = response.headers.filter_map(fn(header) {
     let name = header.name.to_lower()
-    name.strip_prefix("x-amz-meta-").map(fn(name) (name, http.decode_segment(header.value)))
+    name.strip_prefix("x-amz-meta-").map(fn(name) (name, urls.decode(header.value)))
   })
 
   Info {

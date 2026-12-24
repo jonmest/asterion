@@ -1,7 +1,7 @@
 // The service learns who calls through the effect `Caller`, which `remote.answer` handles around
 // each call. The API says nothing about HTTP, and the handler of the service decides who may call.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Answer, Api, CallProblem, Caller
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
@@ -57,7 +57,7 @@ fn route(request: Request) -> Response does Notes {
   let answered = remote.answer(api(), request, fn(call) guarded { serve(call) })
   match answered {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 

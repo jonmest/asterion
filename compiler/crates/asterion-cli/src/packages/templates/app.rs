@@ -86,12 +86,12 @@ const PAGE_TEST: &str = r#"/// The page as a person uses it, with a service that
 
 import PACKAGE_NAME_api with Tasks
 import main
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote
 import std/web/page/visit
 
 fn answer(request: Request) -> Response does Tasks {
-  remote.answer(PACKAGE_NAME_api.api(), request, Tasks.serve).unwrap_or(http.response(404, ""))
+  remote.answer(PACKAGE_NAME_api.api(), request, Tasks.serve).unwrap_or(http.text("", status: 404))
 }
 
 test "Enter adds a task, and a task without a title says why" {
@@ -139,9 +139,9 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
 import PACKAGE_NAME_api with Tasks
+import std/net/http with HttpServer
+import std/net/http/static
 import std/system/env with Env
-import std/http
-import std/http/route
 import std/remote
 
 /// Runs `body` with the tasks in memory.
@@ -160,9 +160,9 @@ fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
 fn main() {
   let folder = Env.var("PACKAGE_UPPER_FILES")?
   with in_memory
-  http.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
+  HttpServer.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
     remote.route(PACKAGE_NAME_api.api(), Tasks.serve),
-    route.files("/", folder),
+    static.files("/", folder),
   ])?
 }
 

@@ -5,7 +5,9 @@ import std/crypto with digest, hmac
 import std/encoding with Value
 import std/encoding/hex
 import std/encoding/json
-import std/http with Http, Request
+import std/net/http with Http, Request
+import std/net/http/sending with exchange, only_here
+import std/net/urls
 import std/system/env with Env
 import std/time with Clock, Duration, Time
 
@@ -264,7 +266,7 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
     Given(keys) => Loaded { keys, until: None }
 
     Container { url: url, token } => {
-      let request = http.request(Get, url)
+      let request = Request.new(Get, url)
       read_keys(asked(match token {
         Some(token) => request.with_header("authorization", token)
         None => request
@@ -272,11 +274,11 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
     }
 
     Machine(address) => {
-      let first = http.request(Put, "${address}/latest/api/token")
+      let first = Request.new(Put, "${address}/latest/api/token")
       let token = asked(first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"))?
       let folder = "${address}/latest/meta-data/iam/security-credentials/"
       let get = fn(url: String) {
-        asked(http.request(Get, url).with_header("x-aws-ec2-metadata-token", token))?
+        asked(Request.new(Get, url).with_header("x-aws-ec2-metadata-token", token))?
       }
       let role = get(folder)?.trim()
       read_keys(get("${folder}${role}")?)?
@@ -289,11 +291,12 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
 fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
   let url = request.url
   let mut problem = ""
+  let limit = Duration.seconds(2)
 
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
-    match async.timeout(Duration.seconds(2), fn() http.send(request.without_redirects())) {
-      Some(Ok(response)) if response.is_ok() => match response.text() {
+    match async.timeout(limit, fn() exchange(request, only_here(limit, 1048576))) {
+      Some(Ok(response)) if response.status < 300 => match response.read_text() {
         Ok(text) => return text
         Err(error) => { problem = "${error}" }
       }
@@ -329,9 +332,7 @@ fn read_keys(text: String) -> Loaded does Fail[AwsError] {
 /// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb` or
 /// `s3`, and with the header `x-amz-date`. The signature covers every header that the request has, so
 /// it is the last step before sending. For `s3`, the request also gets the digest of its body in the
-/// header `x-amz-content-sha256`, with which the server checks the body. AWS never points to another
-/// address, so an answer that does is not followed: whoever is there would get the body and the
-/// session token.
+/// header `x-amz-content-sha256`, with which the server checks the body.
 pub fn sign(
   request: Request,
   keys: local Keys,
@@ -340,7 +341,7 @@ pub fn sign(
   time: Time,
 ) -> Request {
   let body = hex.encode(digest(Sha256, request.body))
-  let dated = request.without_redirects().with_header("x-amz-date", moment(time))
+  let dated = request.with_header("x-amz-date", moment(time))
 
   let dated = match keys.session {
     Some(session) => dated.with_header("x-amz-security-token", session)
@@ -379,7 +380,7 @@ pub fn sign_url(
     None => []
   }
 
-  let query = http.encode_query(
+  let query = urls.encode_query(
     [
       ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
       ("X-Amz-Credential", "${keys.id}/${place}"),
@@ -480,10 +481,7 @@ fn path_and_query(url: String, service: local String) -> (String, String) {
   let path = if service == "s3" {
     path
   } else {
-    path
-      .split("/")
-      .map(fn(segment) http.encode_segment(segment))
-      .join("/")
+    path.split("/").map(fn(step) urls.encode(step)).join("/")
   }
 
   let pairs = query

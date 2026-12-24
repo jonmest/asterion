@@ -4,7 +4,8 @@
 import std/core/list with List
 import std/crypto with digest
 import std/encoding/hex
-import std/http with Header
+import std/net/http with Header
+import std/net/urls
 import std/objects with
   About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
@@ -169,8 +170,8 @@ fn refused(stored: local Map[String, Stored], key: String, only: Condition) -> O
 
 fn link(purpose: Purpose, lasting: Duration) -> Link {
   let url = fn(key: String, query: Array[(String, String)]) {
-    let path = key.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
-    let query = http.encode_query(query.push(("lasting", "${lasting.to_seconds()}")))
+    let path = key.split("/").map(fn(segment) urls.encode(segment)).join("/")
+    let query = urls.encode_query(query.push(("lasting", "${lasting.to_seconds()}")))
     "https://objects.example/${path}?${query}"
   }
 

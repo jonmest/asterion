@@ -10,8 +10,7 @@
 /// ```
 
 import std/async with Async
-import std/http with Http, Request, Response
-import std/http/route
+import std/net/http with Http, HttpServer, Request, Response, Route
 import std/remote
 import std/system/env with Env
 
@@ -30,7 +29,7 @@ fn stock_url() -> String does Env {
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
+    HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
   }?
 }
 
@@ -40,7 +39,7 @@ pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
   let answered = Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
-    Ok(None) => http.response(404, "not found")
+    Ok(None) => http.text("not found", status: 404)
     Err(problem) => remote.unavailable(orders_api.api(), request, problem)
   }
 }
@@ -56,6 +55,6 @@ fn logged(request: Request, response: Response) -> Response does Console {
     Some(id) => " request ${id}"
     None => ""
   }
-  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  Console.print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
   response
 }

@@ -1,0 +1,489 @@
+/// Web sockets (RFC 6455): a connection on which both sides send messages whenever they want.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/net/http with HttpStream, Route
+/// import std/net/http/socket
+///
+/// fn echo() -> Route[(HttpStream, Async)] {
+///   Route.get("/echo", fn(request) {
+///     with chat = socket.accept(request)?
+///     for message in chat.messages()? { chat.send(message)? }
+///   })
+/// }
+/// ```
+
+import std/async with Async, CanRetry, Channel
+import std/core/cell with Cell
+import std/core/stream with Stream
+import std/crypto with digest
+import std/encoding/base64
+import std/net/http with
+  Header, Http, HttpError, HttpProblem, HttpStream, Refusal, Request, Response
+import std/net/http/headers with words
+import std/net/http/inner/frames with
+  Kind, Mistake, closing, closing_content, frame, mask_of, read_frame
+import std/net/http/inner/origins with is_from_another_site
+import std/net/http/sending with failed, prepared_call, usual_ways
+import std/net/http/streaming with go_on
+import std/system/random with Random
+import std/time with Duration, duration
+
+/// What one side sends to the other.
+pub type SocketMessage =
+  | Text(String)
+  | Bytes(Array[u8])
+  deriving (Eq, Debug)
+
+/// Why a socket cannot be used.
+pub type SocketError =
+  /// The server did not take the socket: there was no answer, or another one than 101.
+  | NoAnswer(HttpError)
+  /// The other side is gone, or was silent for too long.
+  | Closed
+  /// The other side sent something that a web socket does not have.
+  | Wrong(String)
+  /// The other side sent a message that is larger than it may be.
+  | TooLarge { most_bytes: usize }
+  deriving (Eq, Debug)
+
+/// A socket that was lost can be opened again, but nobody knows what the other side did with the messages before.
+impl CanRetry for SocketError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.can_retry()
+      _ => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.is_temporary()
+      Closed => true
+      _ => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      NoAnswer(error) => error.retry_after()
+      _ => None
+    }
+  }
+}
+
+impl Display for SocketError {
+  fn display(self) -> String {
+    match self {
+      NoAnswer(error) => "the web socket was not taken: ${error}"
+      Closed => "the other side of the web socket is gone"
+      Wrong(reason) => "the other side of the web socket made a mistake: ${reason}"
+      TooLarge { most_bytes } =>
+        "the other side of the web socket sent a message with more than ${most_bytes} bytes"
+    }
+  }
+}
+
+/// A web socket that is open. Tasks can share it: one waits for messages, and others send some.
+/// also: WebSocket, ws
+pub opaque type Socket = {
+  incoming: Channel[Result[SocketMessage, SocketError]],
+  outgoing: Channel[Sent],
+}
+
+/// A frame that waits to be sent.
+type Sent = { kind: Kind, content: Array[u8] }
+
+/// The connection below a socket.
+type Link[E] = {
+  /// The next bytes, and none at the end.
+  read: fn() -> Result[Array[u8], HttpError] does E,
+  write: fn(Array[u8]) -> Result[Unit, HttpError] does E,
+  /// What a client makes the masks of its frames from. A server has none.
+  secret: Option[Array[u8]],
+  most_bytes: usize,
+  quiet: Duration,
+  /// The code that the socket is closed with, once the other side gave a reason for one.
+  code: Cell[Code],
+}
+
+type Code = { code: Option[u16] }
+
+/// What the server answers to a client that sent `key`.
+fn accepted(key: String) -> String {
+  base64.encode(digest(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
+}
+
+/// Answers a request that asks for a web socket, and runs `body` with it. It closes the socket when `body` returns. Another
+/// request is refused with status 426, and a page of another site with 403, because any page could use the cookies of a
+/// person otherwise: `origins` are sites whose pages may connect, such as `https://shop.example.com`. A message may have
+/// `most_bytes`. An other side that is silent for `quiet` is asked whether it is still there, and if it does not answer
+/// in the same time again, the socket is closed.
+///
+/// It is what a route with `Get` gives in the end.
+/// also: upgrade
+pub fn accept[E](
+  request: Request,
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+  quiet: Duration = duration"30s",
+  body: fn(Socket) -> Unit does (HttpStream, Async, Fail[SocketError], E),
+) -> Response does HttpStream, Async, Fail[Refusal], E {
+  let key = request.header("sec-websocket-key").unwrap_or("")
+  let is_key = base64.decode(key).map(fn(bytes) bytes.len() == 16).unwrap_or(false)
+  let says = fn(name: String, word: String) words(request.headers, name).contains(word)
+  let asks = says("upgrade", "websocket") && says("connection", "upgrade")
+
+  if !asks || !is_key || !says("sec-websocket-version", "13") {
+    let refusal = http.refusal(426, "this address is for web sockets")
+      .with_header("upgrade", "websocket")
+      .with_header("sec-websocket-version", "13")
+    Fail.raise(refusal)
+  }
+
+  if is_from_another_site(request, origins) {
+    http.refuse(403, "a page of another site cannot connect here")
+  }
+
+  let headers = [
+    Header { name: "upgrade", value: "websocket" },
+    Header { name: "connection", value: "upgrade" },
+    Header { name: "sec-websocket-accept", value: accepted(key) },
+  ]
+
+  go_on(headers, fn(arrival, out) {
+    let link = Link {
+      read: fn() HttpStream.next_part(arrival, 65536),
+      write: fn(bytes) HttpStream.send_part(out, bytes),
+      secret: None,
+      most_bytes,
+      quiet,
+      code: Cell { value: Code { code: Some(1000) } },
+    }
+
+    let mut has_ended = false
+    defer if !has_ended {
+      let _ = async.timeout(duration"1s", fn() HttpStream.send_part(out, going_away(None)))
+    }
+
+    // The other side heard why, and nobody else asks.
+    let _: Result[Unit, SocketError] = used(link, body)
+    has_ended = true
+
+    let _ = HttpStream.finish(out)
+  })?
+}
+
+/// Connects to the server at `address`, which starts with `wss://` or `ws://`, and runs `body` with the socket. It closes
+/// the socket when `body` returns. `headers` are more of them for the request, such as `authorization`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/net/http with Http
+/// import std/net/http/socket with SocketError, SocketMessage
+/// import std/system/random with Random
+///
+/// fn first() -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
+///   with chat = socket.connect("wss://chat.example.com/")?
+///   chat.send_text("hello")?
+///   chat.messages().next()?
+/// }
+/// ```
+pub fn connect[T, E](
+  address: String,
+  headers: Array[Header] = [],
+  most_bytes: usize = 1048576,
+  quiet: Duration = duration"30s",
+  body: fn(Socket) -> T does (Http, Async, Fail[SocketError], E),
+) -> T does Http, Async, Random, Fail[SocketError], E {
+  let key = base64.encode(Random.bytes(16))
+  let asked = [
+    Header { name: "upgrade", value: "websocket" },
+    Header { name: "connection", value: "upgrade" },
+    Header { name: "sec-websocket-key", value: key },
+    Header { name: "sec-websocket-version", value: "13" },
+  ]
+
+  let url = match address.split_once("://") {
+    Some(("wss", rest)) => "https://${rest}"
+    Some(("ws", rest)) => "http://${rest}"
+    _ => address
+  }
+
+  let request: Request = { Request.new(Get, url) with headers: asked.concat(headers) }
+  let no_answer = fn(problem: HttpProblem) SocketError.NoAnswer(failed(request, problem))
+  if url == address { Fail.raise(no_answer(BadUrl)) }
+
+  let call = prepared_call(request, { usual_ways() with within: quiet }, false)
+  let upload = Http.begin_call(call).map_err(NoAnswer)?
+  defer Http.drop_call(upload)
+
+  let incoming = Http.reply(upload).map_err(NoAnswer)?
+  defer Http.drop_answer(incoming)
+
+  let answer = Response {
+    status: incoming.status(),
+    headers: incoming.headers(),
+    body: [],
+    url: address,
+  }
+
+  if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {
+    Fail.raise(no_answer(Status(answer)))
+  }
+
+  let secret = Some(Random.bytes(16))
+  let mut has_ended = false
+
+  defer if !has_ended {
+    let _ = async.timeout(duration"1s", fn() Http.upload(upload, going_away(secret)))
+  }
+
+  let link = Link {
+    read: fn() Http.download(incoming, 65536),
+    write: fn(bytes) Http.upload(upload, bytes),
+    secret,
+    most_bytes,
+    quiet,
+    code: Cell { value: Code { code: Some(1000) } },
+  }
+
+  let ended: Result[T, SocketError] = used(link, body)
+  has_ended = true
+  ended?
+}
+
+/// What the other side hears if this one is stopped in the middle, as when the program ends.
+fn going_away(secret: Option[Array[u8]]) -> Array[u8] {
+  frame(
+    Close,
+    closing_content(Some(1001)),
+    secret.map(fn(secret) mask_of(secret, 0)),
+  )
+}
+
+/// Runs `body` with a socket on `link`, and tells the other side how it ended.
+fn used[T, E](
+  link: Link[E],
+  body: fn(Socket) -> T does (Async, Fail[SocketError], E),
+) -> T does Async, Fail[SocketError], E {
+  let ended = async.scope(fn(tasks) {
+    let incoming = tasks.channel(1)
+    let outgoing = tasks.channel(16)
+    let socket = Socket { incoming, outgoing }
+    tasks.spawn { write_all(link, outgoing) }
+
+    let reading = tasks.spawn { read_all(link, socket) }
+
+    let ended: Result[T, SocketError] = body(socket)
+    reading.cancel()
+
+    let _ = outgoing.send(Sent { kind: Close, content: closing_content(link.code.now().code) })
+    outgoing.close()
+
+    // A failure in here would stop the task that still has to send why.
+    ended
+  })
+
+  ended?
+}
+
+/// Sends the frames that wait, until the channel is closed or the other side is gone. One that takes nothing for a long
+/// time is gone as well.
+fn write_all[E](link: Link[E], outgoing: Channel[Sent]) -> Unit does Async, E {
+  let { write, secret, quiet, .. } = link
+  let mut number: u64 = 0
+  for { kind, content } in outgoing {
+    number += 1
+    let bytes = frame(kind, content, secret.map(fn(secret) mask_of(secret, number)))
+    match async.timeout(quiet, fn() write(bytes)) {
+      Some(Ok(_)) => ()
+      Some(Err(_)) | None => return outgoing.close()
+    }
+  }
+}
+
+/// Reads frames, answers those that ask for an answer, and gives the messages to the socket, until the other side ends
+/// it or makes a mistake.
+fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
+  let { incoming, outgoing } = socket
+  defer incoming.close()
+
+  // What came, of which the bytes from `at` on were not read yet. Cutting off each frame would make many small ones cost
+  // far more than their size.
+  let mut bytes: Array[u8] = []
+  let mut at = 0
+
+  // The message whose frames come now.
+  let mut whole: Array[u8] = []
+  let mut kind: Option[Kind] = None
+
+  while true {
+    let found = match read_frame(bytes, at, link.secret == None, link.most_bytes - whole.len()) {
+      Here(found, end) => {
+        at = end
+        found
+      }
+
+      NotWhole => match more(link, outgoing) {
+        Some(part) => {
+          if at > 0 { bytes = bytes.skip(at) }
+          at = 0
+          bytes = bytes.concat(part)
+          continue
+        }
+        None => return ()
+      }
+
+      Wrong(mistake) => return stopped(link, incoming, mistake)
+    }
+
+    match found.kind {
+      Ping => { let _ = outgoing.send(Sent { kind: Pong, content: found.content }) }
+      Pong => ()
+
+      Close => return match closing(found.content) {
+        Ok(code) => { let _ = link.code.swap(Code { code }) }
+        Err(mistake) => stopped(link, incoming, mistake)
+      }
+
+      Continued | OfText | OfBytes => {
+        if (found.kind == Continued) != kind.is_some() {
+          let reason = "the parts of messages are mixed"
+          return stopped(link, incoming, Mistake { code: 1002, reason })
+        }
+
+        let of_message = kind.unwrap_or(found.kind)
+        whole = if whole.is_empty() {
+          found.content
+        } else {
+          whole.concat(found.content)
+        }
+
+        if !found.is_last {
+          kind = Some(of_message)
+          continue
+        }
+
+        let message = if of_message == OfBytes {
+          Some(SocketMessage.Bytes(whole))
+        } else {
+          String.from_bytes(whole).map(SocketMessage.Text)
+        }
+
+        whole = []
+        kind = None
+
+        let Some(message) = message else {
+          return stopped(link, incoming, Mistake { code: 1007, reason: "a text is not UTF-8" })
+        }
+
+        let _ = incoming.send(Ok(message))
+      }
+    }
+  }
+}
+
+/// Notes a mistake of the other side for the end of the socket, and tells the program.
+fn stopped[E](
+  link: Link[E],
+  incoming: Channel[Result[SocketMessage, SocketError]],
+  mistake: Mistake,
+) -> Unit does Async {
+  let _ = link.code.swap(Code { code: Some(mistake.code) })
+  let error = if mistake.code == 1009 {
+    SocketError.TooLarge { most_bytes: link.most_bytes }
+  } else {
+    SocketError.Wrong(mistake.reason)
+  }
+  let _ = incoming.send(Err(error))
+}
+
+/// The next bytes of the connection, or `None` if the other side is gone. If nothing comes for a while, it asks whether
+/// it is still there.
+fn more[E](link: Link[E], outgoing: Channel[Sent]) -> Option[Array[u8]] does Async, E {
+  let { read, quiet, .. } = link
+  let mut has_asked = false
+
+  while true {
+    match async.timeout(quiet, read) {
+      Some(Ok(part)) if !part.is_empty() => return Some(part)
+      None if !has_asked => {
+        has_asked = true
+        let _ = outgoing.send(Sent { kind: Ping, content: [] })
+      }
+      Some(_) | None => return None
+    }
+  }
+
+  None
+}
+
+/// The messages of the other side, until it closes the socket. This also answers when the other side asks whether this
+/// one is still there. Only one task may go through them at a time.
+/// also: receive, recv, on_message
+pub fn messages(socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError])] {
+  let next = fn(_) match socket.incoming.receive() {
+    Some(Ok(message)) => Some((message, ()))
+    Some(Err(error)) => Fail.raise(error)
+    None => None
+  }
+  Stream.unfold((), next, fn(_) ())
+}
+
+/// Sends a message, and first waits while many others wait to be sent. It fails with `Closed` if the other side is gone.
+pub fn send(socket: Socket, message: SocketMessage) -> Unit does Async, Fail[SocketError] {
+  let sent = match message {
+    Text(text) => Sent { kind: OfText, content: text.to_bytes() }
+    Bytes(bytes) => Sent { kind: OfBytes, content: bytes }
+  }
+  socket.outgoing.send(sent).map_err(fn(_) SocketError.Closed)?
+}
+
+/// Sends a text.
+pub fn send_text(socket: Socket, text: String) -> Unit does Async, Fail[SocketError] {
+  socket.send(Text(text))?
+}
+
+/// Runs `body` with a socket that is not connected to anything, as a test does: the other side sends `given` and then
+/// closes it. Gives what `body` sent.
+pub fn collected[E](
+  given: Array[SocketMessage],
+  body: fn(Socket) -> Unit does (Async, Fail[SocketError], E),
+) -> Array[SocketMessage] does Async, Fail[SocketError], E {
+  let frames = given.map(fn(message) match message {
+    Text(text) => frame(OfText, text.to_bytes(), Some([1, 2, 3, 4]))
+    Bytes(bytes) => frame(OfBytes, bytes, Some([1, 2, 3, 4]))
+  })
+
+  let left = Cell { value: Left { bytes: frames.flatten() } }
+  let sent: Cell[Messages] = Cell { value: Messages { list: [] } }
+
+  let write = fn(bytes: Array[u8]) -> Result[Unit, HttpError] {
+    let message = match read_frame(bytes, 0, false, bytes.len()) {
+      Here({ kind: OfText, content, .. }, _) => String.from_bytes(content).map(SocketMessage.Text)
+      Here({ kind: OfBytes, content, .. }, _) => Some(SocketMessage.Bytes(content))
+      _ => None
+    }
+    if let Some(message) = message {
+      sent.change(fn(before) (Messages { list: before.list.push(message) }, ()))
+    }
+    Ok(())
+  }
+
+  let link = Link {
+    read: fn() -> Result[Array[u8], HttpError] { Ok(left.swap(Left { bytes: [] }).bytes) },
+    write,
+    secret: None,
+    most_bytes: 1048576,
+    quiet: duration"30s",
+    code: Cell { value: Code { code: Some(1000) } },
+  }
+
+  used(link, body)?
+  sent.now().list
+}
+
+type Left = { bytes: Array[u8] }
+
+type Messages = { list: Array[SocketMessage] }

@@ -14,7 +14,7 @@
 /// A test uses the same app with `std/web/page/visit`.
 
 import std/async with Async
-import std/http with Http
+import std/net/http with Http
 import std/system/random with Random
 import std/time with Clock
 import std/web/page/inner/first

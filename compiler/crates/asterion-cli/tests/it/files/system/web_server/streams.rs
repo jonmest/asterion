@@ -5,8 +5,7 @@ use super::basics;
 
 const PROGRAM: &str = r#"import std/async with Async, Publisher
 import std/time with Duration
-import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
-import std/http/route
+import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Api, CallProblem, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -25,11 +24,11 @@ fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T 
   }
 }
 
-fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
+fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpStream, Async {
   let serve = fn(call) serving(news) { Notes.serve(call) }
   match remote.answer_in_parts(api(), request, serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
@@ -58,20 +57,13 @@ fn left(news: Publisher[Change]) -> usize does Async {
   news.subscribers()
 }
 
-type Done = | Done
-
-fn main() -> Unit does Async, Console, Http, HttpParts, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  let _ = async.scope(fn(scope) {
-    let news: Publisher[Change] = scope.publisher()
-    scope.spawn { let _ = http.serve(address, [route.all(fn(request) answer(news, request))]) }
-    Async.sleep(Duration.millis(50))
-    Console.print_line(read("http://${address}").debug())
-    Console.print_line("subscribers left: ${left(news)}")
-    Fail.raise(Done)
-  })
+fn main() {
+  with scope = async.scope
+  let news: Publisher[Change] = scope.publisher()
+  let routes = [Route.all(fn(request) answer(news, request))]
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
+  Console.print_line(read(url).debug())
+  Console.print_line("subscribers left: ${left(news)}")
 }
 "#;
 

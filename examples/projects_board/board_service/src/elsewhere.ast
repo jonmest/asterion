@@ -1,7 +1,7 @@
 /// Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
 
 import std/crypto with Key
-import std/http with Route
+import std/net/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in with Person, SignIn
@@ -50,10 +50,10 @@ pub fn routes[E](
       let wanted = name_for(person)
       let name = Store.change(fn(stored) store.for_person(stored, person.key(), wanted))?
       Session.start(name, ())
-      http.redirect(303, "/")
+      http.redirect("/")
     }
 
-    Err(Cancelled) => http.redirect(303, "/")
+    Err(Cancelled) => http.redirect("/")
 
     Err(problem) => {
       Log.warning("somebody could not sign in: ${problem}")

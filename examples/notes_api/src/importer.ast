@@ -8,7 +8,7 @@
 import std/async with Async
 import std/encoding with DecodeError
 import std/encoding/json
-import std/http with Http, Request, Response
+import std/net/http with Http, Request, Response
 import std/time with Duration
 
 import forms
@@ -16,11 +16,7 @@ import notes_shared with NoteInput
 import storage with Draft, Store
 
 fn json_response(status: u16, body: String) -> Response {
-  http.with_header(
-    http.response(status, body),
-    "content-type",
-    "application/json; charset=utf-8",
-  )
+  http.text(body, status: status).with_header("content-type", "application/json; charset=utf-8")
 }
 
 /// A JSON answer for a request that went wrong.
@@ -31,14 +27,13 @@ pub fn error_response(status: u16, message: String) -> Response {
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
   let response = match Http.get(url) {
     Ok(response) => response
-    Err(error) => return Err("the other server could not be reached: ${error.display()}")
+    Err(error) => return Err(match error.status() {
+      Some(status) => "the other server answered ${status}"
+      None => "the other server could not be reached: ${error}"
+    })
   }
 
-  if !response.is_ok() {
-    return Err("the other server answered ${response.status}")
-  }
-
-  let text = match response.text() {
+  let text = match response.read_text() {
     Ok(text) => text
     Err(error) => return Err("the answer could not be read: ${error.display()}")
   }
@@ -60,10 +55,10 @@ fn import_from(url: String) -> Result[Array[NoteInput], String] does Http, Async
 /// Answers a request for `/import`.
 pub fn answer(request: Request) -> Response does Store, Http, Async {
   if request.method != Get {
-    return http.with_header(error_response(405, "method not allowed"), "allow", "GET")
+    return error_response(405, "method not allowed").with_header("allow", "GET")
   }
 
-  match http.query(request, "url") {
+  match request.query("url") {
     None => error_response(400, "the query needs a url")
 
     Some(url) => match import_from(url) {

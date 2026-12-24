@@ -1,13 +1,13 @@
 import std/async
-import std/database/redis with RedisCommand, RedisError, Reply, cmd
+import std/database/redis with Redis, RedisCommand, RedisError, Reply, cmd
 import std/time with Duration, Time
 
 /// What a server in memory gets of a command: `echo` gives its one word back.
 fn echoed(command: RedisCommand) -> Array[String] {
   with async.simulate
   with redis.in_memory
-  let _: Result[usize, RedisError] = redis.ask(cmd"rpush words ${command}")
-  let words: Result[Array[String], RedisError] = redis.ask(cmd"lrange words 0 -1")
+  let _: Result[usize, RedisError] = Redis.ask(cmd"rpush words ${command}")
+  let words: Result[Array[String], RedisError] = Redis.ask(cmd"lrange words 0 -1")
   words.unwrap_or([])
 }
 
@@ -48,7 +48,7 @@ test "what changes a connection is refused, and the text says what to use" {
   let asked = fn(command: RedisCommand) {
     with async.simulate
     with redis.in_memory
-    let reply: Result[Reply, RedisError] = redis.ask(command)
+    let reply: Result[Reply, RedisError] = Redis.ask(command)
     reply.map_err(fn(error) "${error}")
   }
 
@@ -56,8 +56,8 @@ test "what changes a connection is refused, and the text says what to use" {
     asked(cmd"SELECT 1").map_err(fn(text) text.contains("redis://localhost:6379/2")) == Err(true),
   )
 
-  assert(asked(cmd"multi").map_err(fn(text) text.contains("redis.transaction")) == Err(true))
-  assert(asked(cmd"subscribe a").map_err(fn(text) text.contains("redis.listen")) == Err(true))
+  assert(asked(cmd"multi").map_err(fn(text) text.contains("Redis.transaction")) == Err(true))
+  assert(asked(cmd"subscribe a").map_err(fn(text) text.contains("Redis.listen")) == Err(true))
   assert(asked(cmd"client reply off").is_err() && asked(cmd"monitor").is_err())
   assert(asked(cmd"  ") == Err("a command needs at least one word"))
 }
@@ -66,9 +66,9 @@ test "one refusal among several says how many of the others were done" {
   with async.simulate
   with redis.in_memory
 
-  redis.set("name", "Ada")?
+  Redis.set("name", "Ada")?
 
-  let ended = redis.ask_all([cmd"incr a", cmd"incr name", cmd"incr a"])
+  let ended = Redis.ask_all([cmd"incr a", cmd"incr name", cmd"incr a"])
   assert(ended == Err(Partly {
     done: 2,
     code: "ERR",
@@ -76,9 +76,9 @@ test "one refusal among several says how many of the others were done" {
   }))
 
   // What is no command keeps all of a transaction from running.
-  let ended = redis.transaction([cmd"incr a", cmd"incr"])
+  let ended = Redis.transaction([cmd"incr a", cmd"incr"])
   assert(ended.map_err(fn(error) error.debug().starts_with("Rejected")) == Err(true))
 
-  let sum: Option[i64] = redis.get("a")?
+  let sum: Option[i64] = Redis.get("a")?
   assert(sum == Some(2))
 }

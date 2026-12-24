@@ -1,5 +1,5 @@
 import std/async
-import std/database/redis with RedisError
+import std/database/redis with Redis, RedisError
 import std/encoding with Decode
 import std/time with Date, Time
 
@@ -10,8 +10,8 @@ type Card = { number: u64, until: Date, color: Color, notes: Map[String, i64] } 
 fn problem[T: Decode](kept: String, _example: fn() -> T) -> String {
   with async.simulate
   with redis.in_memory
-  redis.set("a", kept).expect("a server")
-  let read: Result[Option[T], RedisError] = redis.get("a")
+  Redis.set("a", kept).expect("a server")
+  let read: Result[Option[T], RedisError] = Redis.get("a")
   match read {
     Ok(_) => "nothing"
     Err(error) => "${error}".skip("what Redis has cannot be read: ".byte_len())

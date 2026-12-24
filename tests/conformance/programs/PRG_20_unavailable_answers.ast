@@ -2,20 +2,20 @@
 // did not work: status 503 with the text of the problem, and the headers `api-version` and
 // `request-id` that every other answer of the service has.
 
-import std/http with Request
+import std/net/http with Request
 import std/remote with Api, CallProblem
 
 fn api() -> Api { Api { path: "/api/orders", version: "2" } }
 
 fn incoming() -> Request {
-  http.request(Post, "/api/orders/place").with_header("request-id", "3fa9c0d2e1b4a7f6")
+  Request.new(Post, "/api/orders/place").with_header("request-id", "3fa9c0d2e1b4a7f6")
 }
 
 test "the answer 503 has the text of the problem, the version, and the request-id" {
   let response = remote.unavailable(api(), incoming(), CallProblem.Unreachable("no route"))
   assert(response.status == 503)
-  assert(http.header(response, "api-version") == Some("2"))
-  assert(remote.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
+  assert(response.header("api-version") == Some("2"))
+  assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
   let read = remote.read(api(), Ok(response)).err()
   let message = "The service cannot be reached: no route."
   assert(read == Some(CallProblem.Refused { status: 503, message }))

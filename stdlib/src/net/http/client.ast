@@ -1,0 +1,201 @@
+/// A client for one service: its address, the headers that every request has, and limits.
+
+import std/core/stream with Stream, Writer
+import std/encoding with Encode
+import std/encoding/base64
+import std/net/http/headers with Header, found, replaced
+import std/net/http/request with Request
+import std/net/http/response with HttpError, Response
+import std/net/http/sending with
+  Http, Tls, Ways, accepted, body_of, exchange, failed, prepared_call, whole
+import std/net/urls
+import std/time with Duration, duration
+
+/// A service and how to ask it. Its headers never go to another address, also if an answer points there.
+/// also: Session, Agent
+pub(pkg) opaque type Client = {
+  address: String,
+  headers: Array[Header],
+  ways: Ways,
+} deriving (Eq)
+
+/// Without the address of the proxy, which can have a password.
+impl Debug for Client {
+  fn debug(self) -> String {
+    "Client { address: ${self.address.debug()}, headers: ${self.headers.debug()} }"
+  }
+}
+
+/// A client for the service at `address`, such as `https://shop.example.com/api`.
+///
+/// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
+///   answer may be.
+/// - `certificate` is for a service that asks its clients for one, and `roots` a PEM file with the roots
+///   that the certificate of the service has to lead to, in place of those of the system.
+/// - `proxy` is the address of a proxy, such as `http://proxy.example.com:3128`, also with a name and a
+///   password before the server. Without it, the variables `https_proxy`, `http_proxy`, and `no_proxy` count,
+///   as for `curl`.
+pub fn new(
+  address: String,
+  headers: Array[Header] = [],
+  within: Duration = duration"30s",
+  most_bytes: usize = 16777216,
+  follows_redirects: Bool = true,
+  certificate: Option[Tls] = None,
+  roots: Option[String] = None,
+  proxy: Option[String] = None,
+) -> Client {
+  Client {
+    address: address.strip_suffix("/").unwrap_or(address),
+    headers: headers.fold([], fn(all, header) replaced(all, header.name, header.value)),
+    ways: Ways { within, most_bytes, follows_redirects, certificate, roots, proxy },
+  }
+}
+
+/// The client with a header for each request, in place of one with this name.
+pub fn with_header(client: Client, name: String, value: String) -> Client {
+  { client with headers: replaced(client.headers, name, value) }
+}
+
+/// The client with a token for each request, in the header `authorization`.
+pub fn with_bearer(client: Client, token: String) -> Client {
+  client.with_header("authorization", "Bearer ${token}")
+}
+
+/// The client with a name and a password for each request, in the header `authorization`.
+pub fn with_basic(client: Client, name: String, password: String) -> Client {
+  let both = base64.encode("${name}:${password}".to_bytes())
+  client.with_header("authorization", "Basic ${both}")
+}
+
+/// What is at `path`, which begins with `/`: `api.get("/books/${urls.encode(id)}")?`. A path with a step `.` or
+/// `..` fails with `BadUrl`, so that no text from outside leads elsewhere.
+pub fn get(
+  client: Client,
+  path: String,
+  query: Array[(String, String)] = [],
+) -> Response does Http, Fail[HttpError] {
+  let mark = if path.contains("?") { "&" } else { "?" }
+  let path = if query.is_empty() {
+    path
+  } else {
+    "${path}${mark}${urls.encode_query(query)}"
+  }
+  client.send(Request.new(Get, path))?
+}
+
+/// Sends `value` to `path` in JSON.
+pub fn post[T: Encode](
+  client: Client,
+  path: String,
+  value: T,
+) -> Response does Http, Fail[HttpError] {
+  client.send(Request.new(Post, path).with_json(value))?
+}
+
+/// Puts `value` in place of what is at `path`.
+pub fn put[T: Encode](
+  client: Client,
+  path: String,
+  value: T,
+) -> Response does Http, Fail[HttpError] {
+  client.send(Request.new(Put, path).with_json(value))?
+}
+
+/// Changes what is at `path` with `value`.
+pub fn patch[T: Encode](
+  client: Client,
+  path: String,
+  value: T,
+) -> Response does Http, Fail[HttpError] {
+  client.send(Request.new(Patch, path).with_json(value))?
+}
+
+/// Removes what is at `path`.
+/// also: remove
+pub fn delete(client: Client, path: String) -> Response does Http, Fail[HttpError] {
+  client.send(Request.new(Delete, path))?
+}
+
+/// Sends a request whose URL is a path of this service, for one with headers or a body of its own.
+/// also: request
+pub fn send(client: Client, request: Request) -> Response does Http, Fail[HttpError] {
+  let request = prepared(client, request)?
+  accepted(request, exchange(request, client.ways)?)?
+}
+
+/// `send` that gives the answer whatever its status is.
+pub(pkg) fn ask(client: Client, request: Request) -> Response does Http, Fail[HttpError] {
+  exchange(prepared(client, request)?, client.ways)?
+}
+
+/// Sends a request whose body `body` writes in parts, so that it is never all in memory. The time of the
+/// client begins when the body has ended.
+pub fn send_stream[E](
+  client: Client,
+  request: Request,
+  body: fn(Writer[(Http, Fail[HttpError])]) -> Unit does (Http, Fail[HttpError], E),
+) -> Response does Http, Fail[HttpError], E {
+  let request = prepared(client, request)?
+  let upload = Http.begin_call(prepared_call(request, client.ways, true))?
+  defer Http.drop_call(upload)
+  body(Writer.new(fn(bytes) Http.upload(upload, bytes)?))?
+  let incoming = Http.reply(upload)?
+  defer Http.drop_answer(incoming)
+  accepted(request, whole(request, incoming, client.ways.most_bytes)?)?
+}
+
+/// An answer whose body comes in parts.
+pub(pkg) type Download = {
+  status: u16,
+  headers: Array[Header],
+  url: String,
+  /// It has to be read to its end or closed, as a `for` does it.
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+}
+
+/// Sends a request and gives the answer as soon as it begins, for one that is large or does not end. The
+/// time of the client is for the start of the answer and for each part of it.
+/// also: stream, download
+pub fn open(client: Client, request: Request) -> Download does Http, Fail[HttpError] {
+  let request = prepared(client, request)?
+  let incoming = Http.ask(prepared_call(request, client.ways, false))?
+  let status = incoming.status()
+  if status >= 400 {
+    defer Http.drop_answer(incoming)
+    let _ = accepted(request, whole(request, incoming, client.ways.most_bytes)?)?
+  }
+  let headers = incoming.headers()
+  Download { status, headers, url: request.url, body: body_of(incoming) }
+}
+
+/// The value of the first header with `name`, without regard to case.
+pub fn header(download: Download, name: String) -> Option[String] {
+  found(download.headers, name)
+}
+
+/// The request as the client sends it: with the address in front of its path, and the headers.
+pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[HttpError] {
+  let path = request.url
+  let is_path = path.is_empty() || path.starts_with("/") || path.starts_with("?")
+  let url = if is_path { "${client.address}${path}" } else { path }
+  let is_below =
+    url == client.address || ["/", "?"].any(fn(sign) url.starts_with("${client.address}${sign}"))
+
+  let request = { request with url }
+  let rest = url.strip_prefix(client.address).unwrap_or("")
+
+  if !is_below || urls.leads_up(rest) {
+    Fail.raise(failed(request, BadUrl))
+  }
+
+  let accept = Header { name: "accept", value: "application/json, */*;q=0.5" }
+  let all = if found(client.headers, "accept") == None {
+    client.headers.push(accept)
+  } else {
+    client.headers
+  }
+
+  let more = all.filter(fn(header) request.header(header.name) == None)
+  { request with headers: request.headers.concat(more) }
+}

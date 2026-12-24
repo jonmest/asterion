@@ -14,12 +14,12 @@ import std/time with Clock, duration
 /// also: health, healthy, status
 ///
 /// ```ml
-/// import std/http with Response
+/// import std/net/http with Response
 /// import std/net/kafka with Kafka
 ///
 /// fn state() -> Response does Kafka {
 ///   let problems = kafka.problems()
-///   http.json(if problems.is_empty() { 200 } else { 503 }, problems)
+///   http.json(problems, status: if problems.is_empty() { 200 } else { 503 })
 /// }
 /// ```
 pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }

@@ -3,58 +3,47 @@
 
 use crate::files::conformance::same;
 
-/// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/http`,
+/// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/net/http`,
 /// `std/aws`, and `std/dynamo` to it.
 const SOURCE: &str = r#"import std/async with Async
 import std/aws with AwsKeys, Source
 import std/time with Clock, Duration
 import std/dynamo
-import std/http with Http, HttpError, HttpParts, HttpServer, Request, Route
-import std/http/route
+import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
+import std/net/tcp
 import std/system/random with Random
 
 type Item = { id: String }
   deriving (ToAttribute)
 
-fn free() -> String does HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
-  http.address(server)
-}
-
 fn routes(address: String) -> Array[Route[Console]] {
   [
-    route.get("/other", fn(_) {
+    Route.get("/other", fn(_) {
       print_line("somebody else was asked")
-      http.response(200, "{}")
+      http.text("{}")
     }),
-    route.all(fn(request: Request) {
-      let status: u16 = if http.path(request) == "/302" { 302 } else { 307 }
-      http.redirect(status, "http://${address}/other")
+    Route.all(fn(request: Request) {
+      let status: u16 = if request.path() == "/302" { 302 } else { 307 }
+      http.redirect("http://${address}/other", status: status)
     }),
   ]
 }
 
-fn main() -> Unit
-  does Http, HttpParts, HttpServer, Async, Clock, Random, Console, Fail[HttpError] {
-  let address = free()?
-  let ended = async.scope(fn(tasks) {
-    tasks.spawn(fn() http.serve(address, routes(address))?)
-    while http.get("http://${address}/").is_err() { Async.sleep(Duration.millis(10)) }
-    ask("http://${address}/302")?
-    ask("http://${address}/307")?
-    // Ends the server.
-    Fail.raise(HttpError { url: "the end", problem: BadUrl, repeatable: false })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  with tasks = async.scope
+  let serving = tasks.spawn { HttpServer.serve(address, routes(address))? }
+  Async.sleep(Duration.millis(300))
+  ask("http://${address}/302")?
+  ask("http://${address}/307")?
+  serving.cancel()
 }
 
-fn ask(url: String) -> Unit
-  does Http, HttpParts, Async, Clock, Random, Console, Fail[HttpError] {
-  let response = http.send(http.request(Post, url).with_text("mine").without_redirects())?
+fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpError] {
+  let client = Client.new(url, follows_redirects: false)
+  let response = client.send(Request.new(Post, "").with_body("mine".to_bytes(), "text/plain"))?
   print_line("${response.status} ${response.header("location").is_some()}")
-  let request = http.request(Post, url).without_redirects()
-  let response = http.send_stream(request, fn(out) out.write_text("mine")?)?
+  let response = client.send_stream(Request.new(Post, ""), fn(out) out.write_text("mine")?)?
   print_line("${response.status}")
   let keys = aws.keys("id", "secret").with_session("session")
   let options = { dynamo.options("eu-north-1", Given(keys)) with endpoint: Some(url) }
@@ -67,12 +56,13 @@ fn ask(url: String) -> Unit
 "#;
 
 /// A request with a header that cannot be sent.
-const HEADER: &str = r#"import std/http with Http
+const HEADER: &str = r#"import std/net/http with Header, Http, Request
 
-fn main() -> Unit does Http, Console {
+fn main() {
   for value in ["SECRET\nPART", "SECRET\u{0}"] {
-    let request = http.request(Get, "http://127.0.0.1:18399/").with_header("x-token", value)
-    print_line(http.send(request).map_err(fn(error) error.problem).debug())
+    let headers = [Header { name: "x-token", value }]
+    let request = { Request.new(Get, "http://127.0.0.1:18399/") with headers }
+    print_line(Http.send(request).map_err(fn(error) error.problem).debug())
   }
 }
 "#;
@@ -81,7 +71,7 @@ fn main() -> Unit does Http, Console {
 #[test]
 fn the_value_of_a_header_that_cannot_be_sent_is_in_no_message() {
     let printed = same::same_on_both("secret_header", HEADER);
-    let line = "Err(NoAnswer(\"no answer came (the request is not valid)\"))\n";
+    let line = "Err(Other(\"the request has a header that cannot be sent\"))\n";
     assert_eq!(printed, line.repeat(2));
 }
 
@@ -95,70 +85,52 @@ fn a_request_for_one_address_is_not_sent_to_another() {
              Err(Rejected {{ code: \"\", message: \"status {status}\" }})\ntrue\n"
         )
     };
-    let expected = format!(
-        "somebody else was asked\n{}{}Err(\"the end\")\n",
-        each(302),
-        each(307)
-    );
+    let expected = format!("{}{}", each(302), each(307));
     assert_eq!(printed, expected);
 }
 
 /// Answers with the status in the path, and points to `to` if there is one.
 const POINTING: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/time with Duration
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn answer(request: Request) -> Response {
-  let status = u16.parse(http.path(request).skip(1)).unwrap_or(200)
-  let answer = http.response(status, "${request.method}")
-  let answer = match http.query(request, "to") {
+  let status = u16.parse(request.path().skip(1)).unwrap_or(200)
+  let answer = http.text("${request.method}", status: status)
+  let answer = match request.query("to") {
     Some(to) => answer.with_header("location", to)
     None => answer
   }
-  match http.query(request, "pause") {
+  match request.query("pause") {
     Some(pause) => answer.with_header("retry-after", pause)
     None => answer
   }
 }
 
-fn free() -> String does HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
-  http.address(server)
-}
-
-fn main() -> Unit does HttpServer, Async, Console, Fail[HttpError] {
-  let address = free()?
-  let nobody = free()?
-  async.scope(fn(scope) {
-    scope.spawn { http.serve(address, [route.all(answer)])? }
-    print_line(address)
-    print_line(nobody)
-  })?
+fn main() {
+  let nobody = tcp.served(fn(_) (), fn(address) address)?
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  print_line(url.replace("http://", ""))
+  print_line(nobody)
+  Async.sleep(Duration.days(9))
 }
 "#;
 
 /// What the failures of requests to it say about another try, of which some never got an answer from
 /// the address that it pointed to.
 const AGAIN: &str = r#"import std/async with CanRetry
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, Request
+import std/net/urls
 
 fn shown(request: Request) -> String does Http {
-  let answered: Result[Response, HttpError] = attempt {
-    let response = http.send(request)?
-    if response.status >= 400 {
-      Fail.raise(HttpError { url: "", problem: Unexpected(response), repeatable: false })
-    }
-    response
-  }
-
-  match answered {
-    Ok(response) => "${response.status} ${response.text().unwrap_or("?")}"
+  match Http.send(request) {
+    Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
     Err(error) => {
       let what = match error.problem {
-        Unexpected(response) => "${response.status}"
-        Refused(_) => "refused"
-        NoAnswer(text) if text.contains("the server pointed to") => "elsewhere"
+        Status(response) => "${response.status}"
+        NotConnected(_) => "refused"
+        Other(text) if text.contains("the server pointed to") => "elsewhere"
         other => other.debug()
       }
       "${what}: ${error.can_retry()} ${error.is_temporary()}"
@@ -166,11 +138,11 @@ fn shown(request: Request) -> String does Http {
   }
 }
 
-fn main() -> Unit does Http, Console {
-  let post = fn(path: String) print_line(shown(http.request(Post, "http://ADDRESS${path}")))
-  let to = fn(status: i32, url: String) "/${status}?${http.encode_query([("to", url)])}"
+fn main() {
+  let post = fn(path: String) print_line(shown(Request.new(Post, "http://ADDRESS${path}")))
+  let to = fn(status: i32, url: String) "/${status}?${urls.encode_query([("to", url)])}"
 
-  print_line(shown(http.request(Post, "http://NOBODY/")))
+  print_line(shown(Request.new(Post, "http://NOBODY/")))
   for status in [429, 503] { post("/${status}") }
   post("/503?pause=1")
 
@@ -181,9 +153,9 @@ fn main() -> Unit does Http, Console {
   }
 
   // Twice is the same as once, so the last server decides.
-  let put = http.request(Put, "http://ADDRESS${to(303, "http://NOBODY/")}")
+  let put = Request.new(Put, "http://ADDRESS${to(303, "http://NOBODY/")}")
   print_line(shown(put))
-  let known = http.request(Post, "http://ADDRESS${to(303, "/429")}").with_header("idempotency-key", "7")
+  let known = Request.new(Post, "http://ADDRESS${to(303, "/429")}").with_header("idempotency-key", "7")
   print_line(shown(known))
 }
 "#;

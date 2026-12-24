@@ -384,7 +384,8 @@ impl Checker<'_, '_> {
                 report.label(self.place(self.node(id)), message)
             }
             Because::Rest => report.note(
-                "`..` adds the elements of a list; those of an array come with `[1].concat(items)`",
+                "`..` adds the elements of a list; an array gets more with `items.push(item)` and \
+                 `items.concat(others)`",
             ),
             Because::Left(id) | Because::Assigned(id) => {
                 let ty = self.writer().text(want.ty);

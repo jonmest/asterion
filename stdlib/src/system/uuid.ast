@@ -11,7 +11,7 @@
 ///   let note = Note { id: Uuid.v7(), text: "Buy milk" }
 ///   let written = json.encode(note)
 ///   assert(json.decode(written) == Ok(note))
-///   assert(note.id < Uuid.v7() || note.id != Uuid.v7())
+///   assert(note.id != Uuid.v7())
 /// }
 /// ```
 

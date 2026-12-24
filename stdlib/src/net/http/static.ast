@@ -1,0 +1,137 @@
+/// The files of a site.
+///
+/// ```ml
+/// import std/system/files with Files
+/// import std/net/http with HttpStream, Route
+/// import std/net/http/static
+///
+/// fn routes() -> Array[Route[(Files, HttpStream)]] {
+///   [static.files("/", "public"), static.files("/photos", "/srv/photos")]
+/// }
+/// ```
+
+import std/system/files as disk with FileInfo, Files
+import std/net/http with HttpStream, Refusal, Request, Response, Route, media_type
+import std/net/http/inner/conditions with is_known, wanted
+
+/// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
+/// ends with `/` is the file `index.html` there. A path that names no file, leaves the folder, has a step that starts
+/// with a dot, or goes through a link gets 404.
+///
+/// A browser keeps a file and asks each time whether it is still the same, with `etag` and `last-modified`. A
+/// request for a part, as for a video or a download that goes on, gets that part. No file is ever all in memory.
+/// also: serve_dir, public, file_server
+pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
+  Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
+    let rest: String = request.param("path")?
+    file_in(folder, rest, request)?.ok_or(http.refusal(404, "there is nothing at this address"))?
+  })
+}
+
+/// The answer to `request` with the file of `folder` that `rest` names, or `None` if it names none.
+pub(pkg) fn file_in(
+  folder: String,
+  rest: String,
+  request: Request,
+) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
+  // A `/` that is written as `%2F` belongs to a name, and no file has one.
+  let is_plain = !request.path().to_lower().contains("%2f")
+  let steps = if is_plain { below(rest) } else { None }
+  let Some((path, info)) = steps.and_then(fn(steps) found(folder, steps)) else { return None }
+  Some(answer(request, path, info)?)
+}
+
+/// The steps from a folder to the file that a path names, or `None` if one of them is empty, starts with a dot, or
+/// can leave the folder.
+fn below(path: String) -> Option[Array[String]] {
+  let steps = path.split("/")
+  let last = steps.last().unwrap_or("")
+
+  let steps = if last.is_empty() {
+    steps.take(steps.len() - 1).push("index.html")
+  } else {
+    steps
+  }
+
+  let is_right = fn(step: String) !step.is_empty()
+    && !step.starts_with(".")
+    && !step.contains("\\")
+    && !step.contains("\u{0}")
+
+  if steps.all(is_right) { Some(steps) } else { None }
+}
+
+/// The path of the file that `steps` lead to, and what is known of it. No step may be a link, because one can lead out
+/// of the folder.
+fn found(folder: String, steps: Array[String]) -> Option[(String, FileInfo)] does Files {
+  let mut path = folder
+  for (at, step) in steps.enumerate() {
+    path = "${path}/${step}"
+    let Ok(info) = Files.link_info(path) else { return None }
+    let is_last = at + 1 == steps.len()
+    if is_last && info.kind == PlainFile { return Some((path, info)) }
+    if is_last || info.kind != Folder { return None }
+  }
+  None
+}
+
+/// Why a file cannot be sent, for the log.
+pub(pkg) type Unsent = { path: String, reason: String }
+
+impl Display for Unsent {
+  fn display(self) -> String { "`${self.path}`: ${self.reason}" }
+}
+
+fn answer(
+  request: Request,
+  path: String,
+  info: FileInfo,
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
+  let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
+  let about = http.empty(status: 304)
+    .with_header("etag", tag)
+    .with_header("last-modified", info.changed.to_http_date())
+    .with_header("cache-control", "no-cache")
+    .with_header("accept-ranges", "bytes")
+  if is_known(request, tag, Some(info.changed)) { return about }
+
+  let (status, first, count): (u16, u64, u64) = match wanted(request, tag, info.size) {
+    All => (200, 0, info.size)
+    From(first, last) => (206, first, last - first + 1)
+    Outside => {
+      let refusal = http.refusal(416, "the file does not have these bytes")
+      return Fail.raise(refusal.with_header("content-range", "bytes */${info.size}"))
+    }
+  }
+
+  let about = about.with_header("content-length", "${count}")
+  let about = if status == 206 {
+    about.with_header("content-range", "bytes ${first}-${first + count - 1}/${info.size}")
+  } else {
+    about
+  }
+
+  let kind = media_type(path)
+  if request.method == Head {
+    return { about with status }.with_header("content-type", kind)
+  }
+
+  let unsent = fn(reason: String) Unsent { path, reason }
+  let file = Files.open(path, Read).map_err(fn(error) unsent("${error}"))?
+  defer file.close()
+  file.seek(first).map_err(fn(error) unsent("${error}"))?
+
+  with out = http.stream_answer(kind, status:, headers: about.headers)
+  let mut left = count
+
+  while left > 0 {
+    let most = left.min(65536).try_to_usize().unwrap_or(65536)
+    let part = file.read(most).map_err(fn(error) unsent("${error}"))?
+    // The length was told already, so the answer is broken off.
+    if part.is_empty() {
+      Fail.raise(unsent("the file got shorter while it was sent"))
+    }
+    out.write(part)
+    left -= part.len().to_u64()
+  }
+}

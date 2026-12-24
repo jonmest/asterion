@@ -6,9 +6,8 @@ pub(crate) mod arrived;
 pub(crate) mod ending;
 pub(crate) mod freeing;
 #[cfg(feature = "tls")]
-mod idle;
-#[cfg(feature = "tls")]
 pub(crate) mod keys;
+mod limits;
 #[cfg(feature = "tls")]
 mod names;
 mod open_files;

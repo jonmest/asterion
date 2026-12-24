@@ -6,44 +6,43 @@
 /// then gives `hello Ada`. Everything but `main` is the same as without TLS, as in
 /// `examples/web_server`, so the test needs no certificate.
 
-import std/http with HttpParts, Route, TlsKeys
-import std/http/around
-import std/http/route
+import std/net/http with HttpServer, HttpStream, Request, Route, Tls
+import std/net/http/around
+import std/net/http/static
 import std/system/env with Env
 import std/system/files with Files
 
 /// The greeting.
 pub fn hello[E]() -> Array[Route[E]] {
-  [route.get("/hello", fn(request) {
-    http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+  [Route.get("/hello", fn(request) {
+    http.text("hello ${request.query("name").unwrap_or("world")}")
   })]
 }
 
 /// The greeting and the files, with headers that make a browser careful.
-pub fn routes() -> Array[Route[(Files, HttpParts)]] {
-  hello().push(route.files("/files", "examples/https_server/public"))
-  |> route.around_all(fn(_, next) around.safe_headers(next)?)
+pub fn routes() -> Array[Route[(Files, HttpStream)]] {
+  let all = hello().push(static.files("/files", "examples/https_server/public"))
+  Route.around_all(all, fn(_, next) around.secure_headers(next)?)
 }
 
 /// The certificate and key paths: the first two arguments, or `cert.pem` and `key.pem`.
-pub fn key_paths(arguments: Array[String]) -> TlsKeys {
-  TlsKeys {
+pub fn key_paths(arguments: Array[String]) -> Tls {
+  Tls {
     certificate: arguments.first().unwrap_or("cert.pem"),
     key: arguments.get(1).unwrap_or("key.pem"),
   }
 }
 
 fn main() {
-  let settings = http.settings().with_keys(key_paths(Env.args()))
   Console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
-  http.serve_with("127.0.0.1:8443", settings, routes())?
+  HttpServer.serve("127.0.0.1:8443", routes(), tls: Some(key_paths(Env.args())))?
 }
 
 test "the greeting names whoever asks" {
-  assert(http.answer(hello(), http.request(Get, "/hello?name=Ada"))?.text()? == "hello Ada")
+  assert(http.answer(hello(), Request.new(Get, "/hello?name=Ada"))?.read_text()? == "hello Ada")
 }
 
 test "the certificate and key come from the arguments or their defaults" {
-  assert(key_paths([]) == TlsKeys { certificate: "cert.pem", key: "key.pem" })
-  assert(key_paths(["site.pem", "k.pem"]) == TlsKeys { certificate: "site.pem", key: "k.pem" })
+  assert(key_paths([]) == Tls { certificate: "cert.pem", key: "key.pem" })
+  assert(key_paths(["site.pem", "k.pem"]) == Tls { certificate: "site.pem", key: "k.pem" })
 }

@@ -1,7 +1,7 @@
 /// What the code of an event does, when it runs, and what a person sees meanwhile.
 
 import std/async with Async
-import std/http
+import std/net/http with Http
 import std/system/random
 import std/testing
 import std/time with Clock, Duration
@@ -22,7 +22,7 @@ fn saving() -> Unit does View {
   p { text("saved ${count.get()} times") }
   button(if is_saving.get() { "Saving..." } else { "Save" }) {
     is_saving.set(true)
-    let _ = http.get("/save")
+    let _ = Http.get("/save")
     count.update(fn(old) old + 1)
     is_saving.set(false)
   }
@@ -44,7 +44,7 @@ test "a button does its work once at a time, also while its label changes" {
   assert(again.starts_with("the button `Saving...` cannot be used now"))
   assert(visit.without_calls { busy.click("Other b") }.shows("saved 100 times"))
 
-  let (done, none) = page.click_until_call("Save", answers: [Ok(http.empty(204))])
+  let (done, none) = page.click_until_call("Save", answers: [Ok(http.empty())])
   assert(none == None && done.shows("saved 1 times") && done.shows("Save"))
 }
 

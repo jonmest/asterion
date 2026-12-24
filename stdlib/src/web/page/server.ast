@@ -2,9 +2,8 @@
 /// it before its script runs, and search engines and previews read it.
 ///
 /// ```ml
+/// import std/net/http with HttpStream, Route
 /// import std/system/files with Files
-/// import std/http with Route
-/// import std/http/route
 /// import std/web/page with PageRoute, View, h1, text
 /// import std/web/page/server
 ///
@@ -12,14 +11,13 @@
 ///
 /// fn app() -> Array[PageRoute] { [page.route("/", hello)] }
 ///
-/// fn routes() -> Array[Route[(Files, http.HttpParts)]] {
+/// fn routes() -> Array[Route[(Files, HttpStream)]] {
 ///   server.pages(app(), "page", fn(_) None)
 /// }
 /// ```
 
-import std/http with HttpError, HttpParts, Request, Response, Route
-import std/http/route
-import std/http/static
+import std/net/http with HttpStream, Refusal, Request, Response, Route
+import std/net/http/static with Unsent
 import std/system/files with Files
 import std/text/html as safe
 import std/web/page/inner/answers with Answered
@@ -42,25 +40,28 @@ pub fn pages[E](
   app: Array[PageRoute],
   folder: String,
   answer: kept fn(Request) -> Option[Response] does E,
-) -> Array[Route[(Files, HttpParts, E)]] {
-  let first = fn(request: Request) -> Response does Files, HttpParts, Fail[HttpError], E {
+) -> Array[Route[(Files, HttpStream, E)]] {
+  let first = fn(request: Request) -> Response does Files, E {
     match Files.read_text("${folder}/index.html") {
       Ok(index) => first_page(app, request, index, answer)
-      Err(_) => http.response(404, "there is no index.html: build the page first")
+      Err(_) => http.text("there is no index.html: build the page first", status: 404)
     }
   }
 
-  let rest = fn(request: Request) -> Response does Files, HttpParts, Fail[HttpError], E {
-    let file = static.page(folder, request)?
+  let rest = fn(request: Request) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent],
+    E {
+    let path: String = request.param("path")?
+    if let Some(file) = static.file_in(folder, path, request)? {
+      return file
+    }
     let is_page = request.header("accept").unwrap_or("").contains("text/html")
-    if file.status == 404 && is_page && routes.has_missing(app) {
-      first(request)?
-    } else {
-      file
+    if !is_page || !routes.has_missing(app) {
+      http.refuse(404, "there is nothing at this address")
     }
+    first(request)
   }
 
-  routes.patterns(app).map(fn(path) route.get(path, first)).push(route.get("/*path", rest))
+  routes.patterns(app).map(fn(path) Route.get(path, first)).push(Route.get("/*path", rest))
 }
 
 /// `index` with the first page of the address of `request` in it.
@@ -90,7 +91,7 @@ fn first_page[E](
   let status = if now.drawn.is_missing { 404 } else { 200 }
 
   // It holds what this person may see at this moment, so nothing on the way keeps it.
-  http.response(status, filled(index, now, answers.script(used)))
+  http.text(filled(index, now, answers.script(used)), status: status)
     .with_header("content-type", "text/html; charset=utf-8")
     .with_header("cache-control", "no-store")
 }

@@ -4,7 +4,7 @@
 /// asks for the one of this moment, and gives back the next one before anything else can run.
 
 import std/async with Async
-import std/http with Http, HttpError, Request, Response
+import std/net/http with Http, HttpError, Request, Response
 import std/system/random with Random
 import std/time with Clock
 import std/web/page/inner/effects with Acting, Action, Overlap, Reading, Run, slot

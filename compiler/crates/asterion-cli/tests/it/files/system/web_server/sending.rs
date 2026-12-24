@@ -67,12 +67,12 @@ fn receive(stream: TcpStream, folder: &Path) -> Received {
 /// The program that sends two parts, and the second only when the raw server has the first.
 const SENDER: &str = r#"import std/async with Async
 import std/system/files with Files
+import std/net/http with Client, Request
 import std/time with Duration
-import std/http with Http, HttpError, HttpParts
 
-fn main() -> Unit does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
-  let request = http.request(Post, "http://ADDRESS/upload").with_header("content-type", "text/plain")
-  let response = http.send_stream(request, fn(out) {
+fn main() {
+  let request = Request.new(Post, "/upload").with_header("content-type", "text/plain")
+  let response = Client.new("http://ADDRESS").send_stream(request, fn(out) {
     out.write_text("first part, ")?
     let mut tries = 0
     while tries < 1500 && !Files.info("FOLDER/got-1").is_ok() {
@@ -81,7 +81,7 @@ fn main() -> Unit does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
     }
     out.write_text("second part")?
   })?
-  Console.print_line("${response.status} ${response.text()?}")
+  Console.print_line("${response.status} ${response.read_text()?}")
 }
 "#;
 

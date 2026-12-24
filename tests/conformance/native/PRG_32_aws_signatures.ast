@@ -3,7 +3,7 @@
 
 import std/async
 import std/aws with AwsError, AwsKeys, Keys, Source
-import std/http with Http, Method, Request
+import std/net/http with Http, Method, Request
 import std/system/env
 import std/time with Clock, Duration, Time, Zone
 
@@ -24,7 +24,7 @@ fn signature(request: Request, keys: Keys) -> String {
 }
 
 fn example(method: Method, path: String) -> Request {
-  http.request(method, "https://example.amazonaws.com${path}")
+  Request.new(method, "https://example.amazonaws.com${path}")
 }
 
 test "requests without a body" {
@@ -71,14 +71,14 @@ test "headers with spaces, and one that is there several times" {
 
 test "a request with a body" {
   // post-x-www-form-urlencoded
+  let kind = "application/x-www-form-urlencoded"
   let request = example(Post, "/")
-    .with_header("Content-Type", "application/x-www-form-urlencoded")
+    .with_body("Param1=value1".to_bytes(), kind)
     .with_header("Content-Length", "13")
     .with_header(
       "x-amz-content-sha256",
       "9095672bbd1f56dfc5b65f3e153adc8731a4a654192329106275f4c7b24d0b6e",
     )
-    .with_text("Param1=value1")
 
   assert(
     signature(request, example_keys())
@@ -126,38 +126,25 @@ test "the environment says where the keys come from" {
 /// hour, and `asked` counts them.
 fn machine[T, E](body: fn() -> T does (Http, E)) -> (T, i32) does E {
   let mut asked = 0
-  let mut answer = ""
+  let service = fn(request: Request) {
+    let folder = "http://machine/latest/meta-data/iam/security-credentials/"
+    let has_token = request.header("x-aws-ec2-metadata-token") == Some("token")
 
-  handle body() {
-    Http.open(request) => {
-      let folder = "http://machine/latest/meta-data/iam/security-credentials/"
-      let has_token = request.header("x-aws-ec2-metadata-token") == Some("token")
-      let mut status = 200_u16
-
-      if request.method == Put && request.url == "http://machine/latest/api/token" {
-        answer = "token"
-      } else if has_token && request.url == folder {
-        answer = "role\n"
-      } else if has_token && request.url == "${folder}role" {
-        asked = asked + 1
-        let end = Time.from_unix_millis(asked.to_i64() * 3600000)
-        answer = "{\"AccessKeyId\":\"key ${asked}\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${end}\"}"
-      } else {
-        status = 401
-      }
-
-      resume(Ok(http.stream(1, status, [])))
+    if request.method == Put && request.url == "http://machine/latest/api/token" {
+      http.text("token")
+    } else if has_token && request.url == folder {
+      http.text("role\n")
+    } else if has_token && request.url == "${folder}role" {
+      asked = asked + 1
+      let end = Time.from_unix_millis(asked.to_i64() * 3600000)
+      http.text("{\"AccessKeyId\":\"key ${asked}\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${end}\"}")
+    } else {
+      http.empty(status: 401)
     }
-
-    Http.read(_, _) => {
-      let text = answer
-      answer = ""
-      resume(Ok(text.to_bytes()))
-    }
-
-    Http.close(_) => resume(())
-    return value => (value, asked)
   }
+
+  let value = http.answered(service, body)
+  (value, asked)
 }
 
 /// A clock that shows each of these minutes in turn.
@@ -195,28 +182,13 @@ test "temporary keys are kept, and renewed some minutes before they end" {
 
 /// What a container at the address `http://role` gives the program that has the token `t`.
 fn from_container(answer: String) -> Result[Keys, AwsError] {
-  let mut rest = answer
-  with async.simulate
   let source = Source.Container { url: "http://role", token: Some("t") }
-
-  handle aws.with_keys(source, fn() AwsKeys.current()) {
-    Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(Zone.utc()))
-
-    Http.open(request) => {
-      assert(request.url == "http://role" && request.header("authorization") == Some("t"))
-      resume(Ok(http.stream(1, 200, [])))
-    }
-
-    Http.read(_, _) => {
-      let text = rest
-      rest = ""
-      resume(Ok(text.to_bytes()))
-    }
-
-    Http.close(_) => resume(())
-  }
+  with async.simulate(Time.from_unix_millis(0))
+  with http.answered(fn(request) {
+    assert(request.url == "http://role" && request.header("authorization") == Some("t"))
+    http.text(answer)
+  })
+  aws.with_keys(source, fn() AwsKeys.current())
 }
 
 test "a container gives temporary keys, or a failure says what is wrong with its answer" {
@@ -241,16 +213,15 @@ fn s3_signature(request: Request) -> String {
 
 test "requests for S3, whose path is signed as it is" {
   let request = fn(method: Method, rest: String) {
-    http.request(method, "https://examplebucket.s3.amazonaws.com/${rest}")
+    Request.new(method, "https://examplebucket.s3.amazonaws.com/${rest}")
   }
 
   let get = request(Get, "test.txt").with_header("range", "bytes=0-9")
   assert(s3_signature(get) == "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
 
-  let put = request(Put, "test%24file.text")
+  let put = { request(Put, "test%24file.text") with body: "Welcome to Amazon S3.".to_bytes() }
     .with_header("date", "Fri, 24 May 2013 00:00:00 GMT")
     .with_header("x-amz-storage-class", "REDUCED_REDUNDANCY")
-    .with_text("Welcome to Amazon S3.")
   assert(s3_signature(put) == "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd")
 
   assert(
@@ -267,7 +238,7 @@ test "requests for S3, whose path is signed as it is" {
 test "a URL that somebody without keys can use" {
   let keys = aws.keys("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
   let time = Time.from_unix_millis(1369353600000)
-  let request = http.request(Get, "https://examplebucket.s3.amazonaws.com/test.txt")
+  let request = Request.new(Get, "https://examplebucket.s3.amazonaws.com/test.txt")
   let url = aws.sign_url(request, keys, "us-east-1", "s3", time, Duration.seconds(86400))
 
   assert(

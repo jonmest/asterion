@@ -427,13 +427,12 @@ macro_rules! with_runtime_functions {
             /// The CRC-32 of bytes that come after others with the CRC-32 `before`.
             fn ast_compress_crc32(before, bytes) -> Word = CompressCrc32;
 
-            // The request that a task of a web server answers, and what a reader of a stream gives
-            // back (PRG-19, PRG-24).
-            /// `http_call_handler(asked, handler)` with the handlers of the call: notes the
+            // The request that a task of a web server answers (PRG-19).
+            /// `http_call_handler(request, handler)` with the handlers of the call: notes the
             /// request of the task, calls the closure with it, and gives back `Some` with the
             /// response, `None` if it was answered in parts, or the stop signal of the closure. An
             /// `Err` of the closure is an answer with the status 500, and so is a panic (PRG-100).
-            fn ast_http_call_handler(asked, handler, handlers) -> Pair = HttpCallHandler;
+            fn ast_http_call_handler(request, handler, handlers) -> Pair = HttpCallHandler;
             /// The clause of an operation stopped with this signal. If that is a panic, and the
             /// clause is of a `handle` outside of the request that runs, the program ends.
             fn ast_http_clause_stopped(clause, signal) -> Nothing = HttpClauseStopped;
@@ -441,10 +440,6 @@ macro_rules! with_runtime_functions {
             fn ast_http_asked() -> Word = HttpAsked;
             /// The same as `ast_http_asked`, once: the request is then answered in parts.
             fn ast_http_answering() -> Word = HttpAnswering;
-            /// The bytes given back for a stream, as an array of `u8`, which are then forgotten.
-            fn ast_http_kept(stream) -> Word = HttpKept;
-            /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
-            fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
             /// Writes why a request or a connection failed to the standard error, except in a test.
             fn ast_http_write_failure(text) -> Nothing = HttpWriteFailure;
 

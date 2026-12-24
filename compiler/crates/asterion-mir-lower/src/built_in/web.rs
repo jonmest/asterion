@@ -1,10 +1,7 @@
-//! Lowers the built-in functions of `std/http` that know the request of a task (PRG-19), and the
-//! bytes that a reader of a stream gives back (PRG-24).
+//! Lowers the built-in functions of `std/net/http` that know the request of a task (PRG-19).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{
-    BuiltIn, Definition, Effects, ExprId, HttpOperation, Integer, RunOperation, Ty,
-};
+use asterion_core::{BuiltIn, Definition, Effects, ExprId, HttpOperation, RunOperation, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -12,7 +9,7 @@ use asterion_mir::Value;
 use asterion_mir::{Class, Statement};
 
 impl Lowering<'_, '_> {
-    /// A built-in function of `std/http`, or `None` for another one.
+    /// A built-in function of `std/net/http`, or `None` for another one.
     pub(crate) fn web_built_in(
         &mut self,
         function: BuiltIn,
@@ -29,8 +26,6 @@ impl Lowering<'_, '_> {
             (BuiltIn::Http(HttpOperation::Answering), _) => {
                 Some(self.http_asked(RuntimeFunction::HttpAnswering))
             }
-            (BuiltIn::Http(HttpOperation::Kept), _) => Some(self.http_kept(arguments)),
-            (BuiltIn::Http(HttpOperation::Keep), _) => Some(self.http_keep(arguments)),
             (BuiltIn::Http(HttpOperation::WriteFailure), _) => {
                 Some(self.http_write_failure(arguments))
             }
@@ -38,7 +33,7 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// `http_call_handler(asked, handler)`: the runtime library notes the request of the task,
+    /// `http_call_handler(request, handler)`: the runtime library notes the request of the task,
     /// calls the closure with the request, and gives back `Some(response)`, `None` if the request
     /// was answered in parts, or the stop signal of the closure.
     fn http_call_handler(&mut self, arguments: &[ExprId], effects: &Effects) -> Lowered<Valued> {
@@ -62,32 +57,9 @@ impl Lowering<'_, '_> {
 
     /// `http_asked()` or `http_answering()`: an `Option` of the request of the task.
     fn http_asked(&mut self, function: RuntimeFunction) -> Lowered<Valued> {
-        let asked = self.asked_type()?;
+        let asked = self.request_type()?;
         let ty = self.option_type(asked)?;
         self.assign("asked", ty, Value::Runtime(function, Vec::new()))
-    }
-
-    /// `http_kept(stream)`: the bytes given back for the stream.
-    fn http_kept(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
-        let [stream] = arguments else {
-            return Err(Problem::Broken("`http_kept` without one argument"));
-        };
-        let stream = self.expression(*stream)?;
-        let bytes = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
-        let value = Value::Runtime(RuntimeFunction::HttpKept, vec![stream.local]);
-        self.assign("kept", bytes, value)
-    }
-
-    /// `http_keep(stream, bytes)`: gives back bytes for the stream.
-    fn http_keep(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
-        let [stream, bytes] = arguments else {
-            return Err(Problem::Broken("`http_keep` without two arguments"));
-        };
-        let stream = self.expression(*stream)?;
-        let bytes = self.expression(*bytes)?;
-        let value = Value::Runtime(RuntimeFunction::HttpKeep, vec![stream.local, bytes.local]);
-        self.local_value("done", Class::Number, value)?;
-        self.unit()
     }
 
     /// `http_write_failure(text)`: writes a failure to the standard error.
@@ -101,18 +73,17 @@ impl Lowering<'_, '_> {
         self.unit()
     }
 
-    /// The type `Asked` of `std/http`.
-    fn asked_type(&self) -> Lowered<Ty> {
-        let declaration = self.context.core.declared.types.iter().find(|declaration| {
-            declaration.name == "Asked"
-                && matches!(
-                    &declaration.definition,
-                    Definition::Wrapper(Ty::Named { .. }) | Definition::Record(_)
-                )
-                && declaration.type_parameters.is_empty()
+    /// The type `Request` of `std/net/http`: the one that knows the request that arrived.
+    fn request_type(&self) -> Lowered<Ty> {
+        let mut types = self.context.core.declared.types.iter();
+        let declaration = types.find(|declaration| {
+            let Definition::Record(fields) = &declaration.definition else {
+                return false;
+            };
+            declaration.name == "Request" && fields.iter().any(|field| field.name == "arrival")
         });
         let Some(declaration) = declaration else {
-            return Err(Problem::Broken("`std/http` has no type `Asked`"));
+            return Err(Problem::Broken("`std/net/http` has no type `Request`"));
         };
         Ok(Ty::Named {
             id: declaration.id,

@@ -7,7 +7,8 @@ import std/async with CanRetry
 import std/core/list with List
 import std/crypto/digest
 import std/encoding/hex
-import std/http with Header, Method
+import std/net/http with Header, Method
+import std/net/urls
 import std/system/files with FileError, Files
 import std/time with Duration, Time
 
@@ -218,7 +219,7 @@ pub fn save_as(name: String) -> String {
       character.code() >= 32 && character.code() < 127 && !"\"\\%/".contains("${character}")
     if is_plain { character } else { '_' }
   }))
-  "attachment; filename=\"${plain}\"; filename*=UTF-8''${http.encode_segment(name)}"
+  "attachment; filename=\"${plain}\"; filename*=UTF-8''${urls.encode(name)}"
 }
 
 /// The key, if it can be used with every storage: 1 to 1024 bytes without control characters, and no

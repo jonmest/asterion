@@ -2,7 +2,7 @@
 //! performs them: the address of the empty key is that of the whole bucket.
 
 import std/async with Async
-import std/http with Http
+import std/net/http with Request
 import std/objects with ObjectError, Objects, Purpose, Upload, about
 import std/objects/memory
 import std/objects/server
@@ -15,15 +15,12 @@ fn sent(body: fn() -> Unit does (Objects, Async)) -> Array[String] {
   let mut asked: Array[String] = []
   with async.simulate
 
-  handle server.keep(options, body) {
-    Http.open(request) => {
-      let line = "${request.method} ${request.url}"
-      asked = asked.push(line)
-      resume(Ok(http.stream(1, 200, [])))
-    }
+  let note = fn(request: Request) {
+    asked = asked.push("${request.method} ${request.url}")
+    http.empty(status: 200)
+  }
 
-    Http.read(_, _) => resume(Ok([]))
-    Http.close(_) => resume(())
+  handle http.answered(note, fn() server.keep(options, body)) {
     Clock.now() => resume(Time.from_unix_millis(1369353600000))
     Clock.elapsed() => resume(Duration.zero())
     Clock.zone() => resume(Ok(Zone.utc()))

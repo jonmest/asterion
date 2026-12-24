@@ -863,7 +863,7 @@ fn f() -> Unit {
     );
 }
 
-// [EXP-27], [EXP-39], [EXP-45]
+// [EXP-27], [EXP-39], [EXP-45], [TYP-23]
 #[test]
 fn what_other_languages_do_with_collections_is_answered() {
     for (code, answer) in [
@@ -900,6 +900,22 @@ fn what_other_languages_do_with_collections_is_answered() {
             "\"a\".char_at(0)",
             "`text.chars().get(position)` is one of them",
         ),
+        ("\"a\".last()", "`text.chars().last()`"),
+        (
+            "[(1, \"a\")].to_map()",
+            "a map of pairs is `Map.from_array(pairs)`",
+        ),
+        (
+            "[1].remove_if(fn(x) x > 1)",
+            "`items.filter(fn(item) !...)`",
+        ),
+        ("'a'.is_upper()", "`letter.to_lower() != letter`"),
+        (
+            "Map.from_array([(1, 2)]).map_keys(fn(key) key)",
+            "`Map.from_array(map.map(fn((key, value)) ...))`",
+        ),
+        ("String.new()", "an empty text is `\"\"`"),
+        ("let _ = 'a' + 'b'", "`character.code()`"),
     ] {
         let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
         let problems = Project::new(&program).problems();

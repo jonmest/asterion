@@ -441,10 +441,10 @@ fn main() -> Unit does Async, Console {
     },
     Program {
         name: "http",
-        source: "import std/http with Http
+        source: "import std/net/http with Http
 
 fn main() -> Unit does Console, Http {
-  match http.get(\"not a url\") {
+  match Http.get(\"not a url\") {
     Ok(_) => Console.print_line(\"an answer\")
     Err(_) => Console.print_line(\"no answer\")
   }
@@ -453,6 +453,10 @@ fn main() -> Unit does Console, Http {
         parts: &[
             "core",
             "generators",
+            // For the limits of time and size.
+            "numbers",
+            "decimals",
+            "text",
             "arrays",
             "tasks",
             "console",

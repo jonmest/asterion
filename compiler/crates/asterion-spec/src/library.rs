@@ -9,7 +9,7 @@
 /// A declaration of the standard library that the compiler knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Known {
-    /// The module that others import it from, such as `std/http`.
+    /// The module that others import it from, such as `std/net/http`.
     pub module: &'static str,
     /// Its name.
     pub name: &'static str,
@@ -94,7 +94,12 @@ pub mod paths {
         GRPC_HEALTH = "std/grpc/health";
         GRPC_REFLECTION = "std/grpc/reflection";
         HTML = "std/text/html";
-        HTTP = "std/http";
+        HTTP = "std/net/http";
+        HTTP_REQUEST = "std/net/http/request";
+        HTTP_RESPONSE = "std/net/http/response";
+        HTTP_ROUTE = "std/net/http/route";
+        HTTP_SENDING = "std/net/http/sending";
+        HTTP_CLIENT = "std/net/http/client";
         INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
@@ -102,7 +107,6 @@ pub mod paths {
         KAFKA = "std/net/kafka";
         LIST = "std/core/list";
         MAP = "std/core/map";
-        NET = "std/net";
         NUMBER_ERROR = "std/core/number_error";
         NUMERIC = "std/core/numeric";
         OPERATORS = "std/core/operators";
@@ -117,7 +121,6 @@ pub mod paths {
         REGEX = "std/text/regex";
         REMOTE = "std/remote";
         RESULT = "std/core/result";
-        ROUTE = "std/http/route";
         SECRET = "std/core/secret";
         SET = "std/core/set";
         SETTINGS = "std/system/settings";
@@ -129,8 +132,10 @@ pub mod paths {
         TESTING = "std/testing";
         TESTING_ARBITRARY = "std/testing/arbitrary";
         TESTING_COMPARED = "std/testing/compared";
+        TCP = "std/net/tcp";
         TIME = "std/time";
         UUID = "std/system/uuid";
+        URLS = "std/net/urls";
         VISIT = "std/web/page/visit";
         ZIP = "std/system/zip";
     }
@@ -170,11 +175,10 @@ pub mod names {
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
-        HTTPS_CLIENT = HTTP "HttpsClient";
         HTTP_ANSWERED = HTTP "answered";
-        HTTP_PARTS = HTTP "HttpParts";
         HTTP_SERVER = HTTP "HttpServer";
-        HTTP_SETUP = HTTP "HttpSetup";
+        HTTP_STREAM = HTTP "HttpStream";
+        HTTP_TLS = HTTP "Tls";
         INSPECT = INSPECT "Inspect";
         IN_TEST = POSTGRES "in_test";
         IO = FOREIGN "IO";
@@ -182,7 +186,6 @@ pub mod names {
         LIST = LIST "List";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
-        NET = NET "Net";
         OPTION_OK_OR = OPTION "ok_or";
         POSTGRES = POSTGRES "Postgres";
         PROCESSES = PROCESSES "Processes";
@@ -202,6 +205,7 @@ pub mod names {
         SQLITE = SQLITE "Sqlite";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
+        TCP = TCP "Tcp";
         TIME_TAG = TIME "time";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_ROW = DATABASE "ToRow";

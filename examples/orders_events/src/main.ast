@@ -2,8 +2,7 @@
 
 import std/async
 import std/encoding with Encode
-import std/http with Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
 import std/net/kafka with Kafka, KafkaError, Message
 import std/system/env with Env
 import std/system/random with Random
@@ -18,7 +17,7 @@ type NewOrder = { customer: String, item: String, quantity: i32 } deriving (Eq, 
 type Taken = { id: String } deriving (Codec)
 
 fn routes() -> Array[Route[(Kafka, Random)]] {
-  [route.post("/orders", take)]
+  [Route.post("/orders", take)]
 }
 
 /// An order is taken when Kafka keeps its event.
@@ -26,20 +25,20 @@ fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[Ka
   let NewOrder { customer, item, quantity } = request.read_json()?
   let id = "${uuid.new()}"
   kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))?
-  http.json(202, Taken { id })
+  http.json(Taken { id }, status: 202)
 }
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   Console.print_line("the service is at http://127.0.0.1:8085")
-  http.serve("127.0.0.1:8085", routes())?
+  HttpServer.serve("127.0.0.1:8085", routes())?
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
-fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[String] {
+fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError] {
   let (answered, messages) = async.simulate(
     fn() kafka.collected {
-      handle http.answer(routes(), http.request(Post, "/orders").with_json(order)) {
+      handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
         Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
       }
     },

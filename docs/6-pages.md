@@ -1091,9 +1091,8 @@ The pages of an app as routes of a service, which writes the first page of each 
 it before its script runs, and search engines and previews read it.
 
 ```ml
+import std/net/http with HttpStream, Route
 import std/system/files with Files
-import std/http with Route
-import std/http/route
 import std/web/page with PageRoute, View, h1, text
 import std/web/page/server
 
@@ -1101,7 +1100,7 @@ fn hello() -> Unit does View { h1 { text("Hello") } }
 
 fn app() -> Array[PageRoute] { [page.route("/", hello)] }
 
-fn routes() -> Array[Route[(Files, http.HttpParts)]] {
+fn routes() -> Array[Route[(Files, HttpStream)]] {
   server.pages(app(), "page", fn(_) None)
 }
 ```
@@ -1123,7 +1122,7 @@ fn pages[E](
   app: Array[PageRoute],
   folder: String,
   answer: kept fn(Request) -> Option[Response] does E,
-) -> Array[Route[(Files, HttpParts, E)]]
+) -> Array[Route[(Files, HttpStream, E)]]
 ```
 
 ## `std/web/page/visit`

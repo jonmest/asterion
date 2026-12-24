@@ -195,7 +195,11 @@ fn element_or_rest(p: &mut Parser<'_>) {
     p.skip_third_dot();
     element(p);
     rest.complete(p, SyntaxKind::RestExpr);
-    patterns::expect_last(p, SyntaxKind::RBracket);
+    patterns::expect_last(
+        p,
+        SyntaxKind::RBracket,
+        "`..` goes last: an array gets an element at its end with `items.push(item)`",
+    );
 }
 
 /// An expression in a list or a condition, where an assignment is a likely mistake.

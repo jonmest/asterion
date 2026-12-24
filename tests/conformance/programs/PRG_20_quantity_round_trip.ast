@@ -1,7 +1,7 @@
 // A value of an opaque type with a validating decoder goes from the page to the service and back
 // as the same value: [PRG-20], [PRG-21], [MOD-21].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api
 
 opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
@@ -23,7 +23,7 @@ fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 fn route(request: Request) -> Response does Shop {
   match remote.answer(api(), request, Shop.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 

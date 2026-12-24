@@ -27,44 +27,44 @@ fn code(result: Result[i64, RedisError]) -> String {
 
 fn values() -> Unit does Work {
   let ada = User { name: "Ada", visits: 9223372036854775807 }
-  redis.set("t:user", ada)?
+  Redis.set("t:user", ada)?
 
-  let read: Option[User] = redis.get("t:user")?
-  let raw: Option[String] = redis.ask(cmd"get t:${"user"}")?
+  let read: Option[User] = Redis.get("t:user")?
+  let raw: Option[String] = Redis.ask(cmd"get t:${"user"}")?
   print_line("${read == Some(ada)} ${raw.debug()}")
 
   for text in ["", "12", "null", "{\"a\":1}", " two words \r\n å"] {
-    redis.set("t:text", text)?
-    let back: Option[String] = redis.get("t:text")?
+    Redis.set("t:text", text)?
+    let back: Option[String] = Redis.get("t:text")?
     let maybe = Some(text)
-    redis.set("t:maybe", maybe)?
-    let both: Option[Option[String]] = redis.get("t:maybe")?
-    redis.set("t:value", Value.Text(text))?
-    let value: Option[Value] = redis.get("t:value")?
+    Redis.set("t:maybe", maybe)?
+    let both: Option[Option[String]] = Redis.get("t:maybe")?
+    Redis.set("t:value", Value.Text(text))?
+    let value: Option[Value] = Redis.get("t:value")?
     assert(back == Some(text) && both == Some(maybe) && value == Some(Text(text)))
   }
 
-  let wrong: Result[Option[User], RedisError] = redis.get("t:text")
+  let wrong: Result[Option[User], RedisError] = Redis.get("t:text")
   print_line(wrong.is_err().debug())
 
-  let all: Array[Option[String]] = redis.get_all(["t:nothing", "t:text"])?
+  let all: Array[Option[String]] = Redis.get_all(["t:nothing", "t:text"])?
   print_line(all.debug())
-  print_line("${redis.set_if_absent("t:text", "b")?} ${redis.set_if_absent("t:new", "b")?}")
+  print_line("${Redis.set_if_absent("t:text", "b")?} ${Redis.set_if_absent("t:new", "b")?}")
 
-  let taken: Option[String] = redis.take("t:new")?
-  print_line("${taken.debug()} ${redis.contains("t:new")?}")
-  print_line("${redis.increment("t:n")?} ${redis.increment("t:n", by: -5)?}")
-  print_line(code(redis.increment("t:user")))
+  let taken: Option[String] = Redis.take("t:new")?
+  print_line("${taken.debug()} ${Redis.contains("t:new")?}")
+  print_line("${Redis.increment("t:n")?} ${Redis.increment("t:n", by: -5)?}")
+  print_line(code(Redis.increment("t:user")))
   print_line(code(attempt { lists.push("t:n", 1)?.to_u64().try_to_i64().unwrap_or(0) }))
 
-  let _ = redis.remove("t:value")?
+  let _ = Redis.remove("t:value")?
   let mut seen: Array[String] = []
-  for key in redis.keys("t:*")? { seen = seen.push(key) }
+  for key in Redis.keys("t:*")? { seen = seen.push(key) }
   print_line(seen.sort().debug())
-  print_line("${redis.remove("t:n")?} ${redis.remove("t:n")?} ${redis.remove_all(["t:user", "t:n"])?}")
+  print_line("${Redis.remove("t:n")?} ${Redis.remove("t:n")?} ${Redis.remove_all(["t:user", "t:n"])?}")
 
   let found: Array[String] = [1, 2].map(
-    fn(_) redis.cached("t:cached", Never) {
+    fn(_) Redis.cached("t:cached", Never) {
       print_line("made")
       "value"
     },
@@ -74,31 +74,31 @@ fn values() -> Unit does Work {
 }
 
 fn ends() -> Unit does Work {
-  redis.set("e:a", 1, expires: After(Duration.millis(150)))?
-  print_line("${redis.time_left("e:a")?.is_some()} ${redis.time_left("e:none")?.is_none()}")
-  redis.set("e:b", 1)?
-  print_line("${redis.time_left("e:b")?.debug()} ${redis.expire("e:b", After(Duration.millis(150)))?}")
-  redis.set("e:b", 2, expires: Unchanged)?
-  redis.set("e:c", 3, expires: At(Clock.now().plus(Duration.seconds(100))))?
-  print_line("${redis.expire("e:c", Never)?} ${redis.time_left("e:c")?.debug()}")
+  Redis.set("e:a", 1, expires: After(Duration.millis(150)))?
+  print_line("${Redis.time_left("e:a")?.is_some()} ${Redis.time_left("e:none")?.is_none()}")
+  Redis.set("e:b", 1)?
+  print_line("${Redis.time_left("e:b")?.debug()} ${Redis.expire("e:b", After(Duration.millis(150)))?}")
+  Redis.set("e:b", 2, expires: Unchanged)?
+  Redis.set("e:c", 3, expires: At(Clock.now().plus(Duration.seconds(100))))?
+  print_line("${Redis.expire("e:c", Never)?} ${Redis.time_left("e:c")?.debug()}")
   Async.sleep(Duration.millis(250))
-  let left: Array[Option[i64]] = redis.get_all(["e:a", "e:b", "e:c"])?
+  let left: Array[Option[i64]] = Redis.get_all(["e:a", "e:b", "e:c"])?
   print_line(left.debug())
 }
 
 fn together() -> Unit does Work {
   let refused = fn(result: Result[Array[Reply], RedisError]) print_line(result.debug())
-  refused(redis.ask_all([cmd"set g:a 1", cmd"lpush g:a x", cmd"incr g:a"]))
-  refused(redis.transaction([cmd"incr g:a", cmd"lpush g:a ${"secret"}", cmd"get g:a"]))
+  refused(Redis.ask_all([cmd"set g:a 1", cmd"lpush g:a x", cmd"incr g:a"]))
+  refused(Redis.transaction([cmd"incr g:a", cmd"lpush g:a ${"secret"}", cmd"get g:a"]))
 
-  let count: Option[i64] = redis.get("g:a")?
+  let count: Option[i64] = Redis.get("g:a")?
   print_line(count.debug())
-  refused(redis.ask_all([cmd"ping", cmd"get g:a"]))
-  refused(redis.transaction([cmd"incr g:a", cmd"lpush g:a"]))
-  refused(redis.ask_all([]))
-  refused(redis.ask_all([cmd"get g:a", cmd"select 1"]))
+  refused(Redis.ask_all([cmd"ping", cmd"get g:a"]))
+  refused(Redis.transaction([cmd"incr g:a", cmd"lpush g:a"]))
+  refused(Redis.ask_all([]))
+  refused(Redis.ask_all([cmd"get g:a", cmd"select 1"]))
 
-  let empty: Result[Reply, RedisError] = redis.ask(cmd" ")
+  let empty: Result[Reply, RedisError] = Redis.ask(cmd" ")
   print_line(empty.debug())
 }
 
@@ -121,7 +121,7 @@ fn collections() -> Unit does Work {
   print_line("${both.debug()} ${any.sort().debug()} ${sets.contains("c:s", 1)?} ${sets.remove("c:s", 1)?}")
 
   let taken: Option[i32] = sets.take("c:s")?
-  print_line("${taken.debug()} ${sets.len("c:s")?} ${redis.contains("c:s")?}")
+  print_line("${taken.debug()} ${sets.len("c:s")?} ${Redis.contains("c:s")?}")
 
   hashes.set_all("c:h", Map.from_array([("a", 1), ("b", 2)]))?
   hashes.set("c:h", "c", 3)?
@@ -161,7 +161,7 @@ fn topics() -> Unit does Work {
   async.scope(fn(tasks) {
     let began = tasks.channel(1)
     let listening = tasks.spawn {
-      for heard in redis.listen([Named("n:a"), Like("n:b*"), Like("n:by?"), Named("n:a")]).take(
+      for heard in Redis.listen([Named("n:a"), Like("n:b*"), Like("n:by?"), Named("n:a")]).take(
         4,
       )? {
         match heard {
@@ -175,7 +175,7 @@ fn topics() -> Unit does Work {
     }
 
     let _ = began.receive()
-    let counts = ["n:a", "n:other", "n:bye"].map(fn(topic) redis.publish(topic, "hello ${topic}")?)?
+    let counts = ["n:a", "n:other", "n:bye"].map(fn(topic) Redis.publish(topic, "hello ${topic}")?)?
     listening.wait()
     print_line(counts.debug())
   })?
@@ -260,13 +260,13 @@ fn locking() -> Unit does Work {
 
   // The server forgets the lock, so the code under it is stopped.
   run(300, 0, fn(_) {
-    let _ = redis.remove("{l}:lock")?
+    let _ = Redis.remove("{l}:lock")?
     Async.sleep(Duration.seconds(5))
     print_line("never")
   })?
 
   // The code is done before anybody could see that the lock was gone.
-  run(5000, 0, fn(_) { let _ = redis.remove("{l}:lock")? })?
+  run(5000, 0, fn(_) { let _ = Redis.remove("{l}:lock")? })?
 }
 
 /// Two sessions of a person. The list of them lives as long as the one that ends last, whichever was
@@ -287,13 +287,13 @@ fn signed_in() -> Unit does Work {
   SessionStore.renew("two", now, now.plus(Duration.seconds(700)))
   SessionStore.renew("none", now, now.plus(Duration.seconds(700)))
 
-  let left = redis.time_left("sessions:Ada")?.map(fn(left) left.to_millis() > 900000)
+  let left = Redis.time_left("sessions:Ada")?.map(fn(left) left.to_millis() > 900000)
   let (one, two) = (value(SessionStore.find("one")), value(SessionStore.find("two")))
   print_line("${one} ${two} ${value(SessionStore.find("none"))} ${left.debug()}")
   SessionStore.renew("two", Time.from_unix_millis(0), Time.from_unix_millis(1))
   print_line(value(SessionStore.find("two")))
   SessionStore.delete_all("Ada")
-  print_line("${value(SessionStore.find("one"))} ${redis.contains("sessions:Ada")?}")
+  print_line("${value(SessionStore.find("one"))} ${Redis.contains("sessions:Ada")?}")
 }
 
 fn work() -> Unit does Work {
@@ -318,7 +318,7 @@ fn main() {
     redis.in_memory { work()? }?
   } else {
     redis.connect(address, connections: 3) {
-      let _: Unit = redis.ask(cmd"flushdb")?
+      let _: Unit = Redis.ask(cmd"flushdb")?
       work()?
     }?
   }

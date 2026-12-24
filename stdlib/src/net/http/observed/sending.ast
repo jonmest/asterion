@@ -5,7 +5,7 @@ import std/core/list with List
 import std/encoding with Number, Value
 import std/encoding/hex
 import std/encoding/json
-import std/http with Header, Http, HttpError, Response
+import std/net/http with Client, Header, Http
 import std/observe/log with Field, Log
 import std/observe/trace with Span, SpanContext, Trace
 import std/system/random with Random
@@ -230,31 +230,14 @@ type Outcome =
   /// It is not there now, or has too much to do.
   | Away(String)
 
-fn send(collector: Collector, spans: Array[Finished]) -> Outcome does Http, Async {
+fn send(collector: Collector, spans: Array[Finished]) -> Outcome does Http {
   let { url, service, headers } = collector
-  let request = http.request(Post, url)
-    .with_header("content-type", "application/json")
-    .with_text(json.encode(spans_json(service, spans)))
-
-  let request = headers.fold(request, fn(request, header) {
-    request.with_header(header.name, header.value)
-  })
-
-  let sent: Option[Result[Response, HttpError]] = async.timeout(patience, fn() http.send(request))
-  match sent {
-    Some(Ok(response)) if response.is_ok() => Taken
-
-    Some(Ok(response)) => {
-      let problem = "`${url}` answered with status ${response.status}"
-      if [429, 502, 503, 504].contains(response.status) {
-        Away(problem)
-      } else {
-        Refused(problem)
-      }
+  match Client.new(url, headers:, within: patience).post("", spans_json(service, spans)) {
+    Ok(_) => Taken
+    Err(error) => match error.status() {
+      Some(status) if ![429, 502, 503, 504].contains(status) => Refused("${error}")
+      _ => Away("${error}")
     }
-
-    Some(Err(error)) => Away("${error}")
-    None => Away("`${url}` did not answer in ${patience}")
   }
 }
 

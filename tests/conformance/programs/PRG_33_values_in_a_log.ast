@@ -6,7 +6,7 @@ import std/core/secret with Secret
 import std/debug with DebugParts
 import std/encoding with Number, Value
 import std/encoding/json
-import std/http/url with Url
+import std/net/urls with Url
 import std/observe/log with Field, Log, LogStyle
 import std/system/console
 import std/system/uuid with Uuid

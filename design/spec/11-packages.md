@@ -49,12 +49,15 @@
     | `std/grpc/health` | `native` |
     | `std/grpc/link` | `native` |
     | `std/grpc/reflection` | `native` |
-    | `std/http/around` | `native` |
-    | `std/http/route` | `native` |
-    | `std/http/socket` | `native` |
-    | `std/http/static` | `native` |
+    | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
+    | `std/net/http/around` | `native` |
+    | `std/net/http/inner/frames` | `native` |
+    | `std/net/http/inner/packing` | `native` |
+    | `std/net/http/socket` | `native` |
+    | `std/net/http/static` | `native` |
+    | `std/net/http/upload` | `native` |
     | `std/net/kafka` | `native` |
-    | `std/net` | `native` |
+    | `std/net/tcp` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |
     | `std/objects/links` | `native` |
@@ -155,7 +158,7 @@
     | `std/web/page/server` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
-    What `deriving (Remote)` writes for a service may use `HttpParts` in a package for both, because a page does not call it.
+    What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.
   - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.
   - A module can import a module of a dependency only if that one has every target that the first one has. If the dependency is only for the browser and the imported module uses nothing of the browser, the message SHALL show the lines `targets` and `browser_modules` for the dependency.
   - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.

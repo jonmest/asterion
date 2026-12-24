@@ -140,10 +140,10 @@ pub(pkg) fn check(command: local RedisCommand) -> Unit does Fail[RedisError] {
   let instead = match word(command, 0) {
     "" => Fail.raise(BadValue("a command needs at least one word"))
     "select" => "the number of the database is in the address, as in `redis://localhost:6379/2`"
-    "multi" | "exec" | "discard" => "`redis.transaction` runs several commands together"
-    "watch" | "unwatch" => "`redis.script` decides by what is there, with nothing in between"
+    "multi" | "exec" | "discard" => "`Redis.transaction` runs several commands together"
+    "watch" | "unwatch" => "`Redis.script` decides by what is there, with nothing in between"
     "subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe" =>
-      "`redis.listen` gives what is published"
+      "`Redis.listen` gives what is published"
     "auth" | "hello" => "the user and the password are in the address"
     "monitor" | "sync" | "psync" | "replconf" | "quit" | "reset" | "asking" | "readonly" | "readwrite" =>
       "it is for a connection of its own"

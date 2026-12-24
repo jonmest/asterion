@@ -1,0 +1,57 @@
+/// How long a command lets the server wait, as `blpop` does.
+
+import std/database/redis/command with RedisCommand, parts
+import std/database/redis/memory/store with as_text, refuse
+import std/database/redis/reply with Reply
+import std/time with Duration, duration
+
+/// What stands for ever in a command, and nobody waits for in a test.
+let for_ever: Duration = Duration.days(365)
+
+/// The time that a command itself says, or 0 for one that does not wait. Among several commands, none
+/// waits.
+pub(pkg) fn asked_time(commands: local Array[RedisCommand]) -> Duration {
+  let [command] = commands else { return duration"0s" }
+  let given = command.parts()
+  let asked: Result[Duration, Reply] = match as_text(given.first().unwrap_or([])).to_lower() {
+    "blpop" => attempt { seconds(given.last().unwrap_or([]))? }
+    "xread" | "xreadgroup" => attempt { of_stream(given)? }
+    _ => Ok(duration"0s")
+  }
+
+  // The command itself is refused for it.
+  asked.unwrap_or(duration"0s")
+}
+
+/// The time of `block`, which stands before `streams`.
+fn of_stream(given: local Array[Array[u8]]) -> Duration does Fail[Reply] {
+  let words = given.map(fn(part) as_text(part).to_lower())
+  let options = words.take_while(fn(word) word != "streams")
+  match options.position(fn(word) word == "block") {
+    Some(place) => millis(given.get(place + 1).unwrap_or([]))?
+    None => duration"0s"
+  }
+}
+
+/// Reads the milliseconds of `block`.
+pub(pkg) fn millis(digits: Array[u8]) -> Duration does Fail[Reply] {
+  match i64.parse(as_text(digits)) {
+    Err(_) => refuse("ERR", "timeout is not an integer or out of range")
+    Ok(count) if count < 0 => refuse("ERR", "timeout is negative")
+    Ok(0) => for_ever
+    Ok(count) => Duration.millis(count.min(for_ever.to_millis()))
+  }
+}
+
+/// Reads the seconds of `blpop`, which can have a part of one.
+pub(pkg) fn seconds(digits: Array[u8]) -> Duration does Fail[Reply] {
+  match f64.parse(as_text(digits)) {
+    Err(_) => refuse("ERR", "timeout is not a float or out of range")
+    Ok(count) if count < 0.0 => refuse("ERR", "timeout is negative")
+    Ok(count) if count == 0.0 => for_ever
+    Ok(count) => {
+      let most = for_ever.to_millis()
+      Duration.millis((count.min(most.to_f64() / 1000.0) * 1000.0).try_to_i64().unwrap_or(most))
+    }
+  }
+}

@@ -18,34 +18,34 @@ fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) ->
 test "text and bytes are kept as they are, numbers as digits, and the rest as JSON" {
   in_memory {
     let kept_as = fn(key: String) {
-      let text: Option[String] = redis.ask(cmd"get ${key}")?
+      let text: Option[String] = Redis.ask(cmd"get ${key}")?
       text.unwrap_or("nothing")
     }
 
-    redis.set("a", "a \"b\"")?
-    redis.set("b", 5)?
-    redis.set("c", 2.5)?
-    redis.set("d", Time.from_unix_millis(0))?
-    redis.set("e", ["a", "b"])?
+    Redis.set("a", "a \"b\"")?
+    Redis.set("b", 5)?
+    Redis.set("c", 2.5)?
+    Redis.set("d", Time.from_unix_millis(0))?
+    Redis.set("e", ["a", "b"])?
 
     // The bytes of a picture are no text.
     let bytes: Array[u8] = [137, 80, 78, 71, 0, 255]
-    redis.set("g", bytes)?
+    Redis.set("g", bytes)?
 
-    let raw: Array[u8] = redis.ask(cmd"get g")?
-    let read: Option[Array[u8]] = redis.get("g")?
+    let raw: Array[u8] = Redis.ask(cmd"get g")?
+    let read: Option[Array[u8]] = Redis.get("g")?
     assert(raw == bytes && read == Some(bytes))
 
     // The text `null` in an `Option` is not `None`.
-    redis.set("f", Some("null"))?
+    Redis.set("f", Some("null"))?
     assert(kept_as("a")? == "a \"b\"" && kept_as("b")? == "5" && kept_as("c")? == "2.5")
     assert(kept_as("d")? == "1970-01-01T00:00:00.000000Z" && kept_as("e")? == "[\"a\",\"b\"]")
     assert(kept_as("f")? == "\"null\"")
 
-    let (time, text): (Option[Time], Option[Option[String]]) = (redis.get("d")?, redis.get("f")?)
+    let (time, text): (Option[Time], Option[Option[String]]) = (Redis.get("d")?, Redis.get("f")?)
     assert(time == Some(Time.from_unix_millis(0)) && text == Some(Some("null")))
 
-    let wrong: Result[Option[Array[i32]], RedisError] = redis.get("e")
+    let wrong: Result[Option[Array[i32]], RedisError] = Redis.get("e")
     assert(wrong.map_err(fn(error) "${error}".starts_with("what Redis has")) == Err(true))
   }
 }
@@ -86,14 +86,14 @@ test "a lock is kept while its code runs, and lost when the server forgets it" {
     let mut is_over = false
     let lost: Result[Unit, LockError] = locks.alone("a", fn(number) {
       assert(number > first)
-      let _ = redis.remove("{a}:lock")?
+      let _ = Redis.remove("{a}:lock")?
       Async.sleep(Duration.seconds(100))
       is_over = true
     })?
     assert(lost == Err(Lost("a")) && !is_over)
 
     // The numbers go on, also after the server lost everything.
-    let _: Unit = redis.ask(cmd"flushall")?
+    let _: Unit = Redis.ask(cmd"flushall")?
     let later: Result[i64, LockError] = locks.alone("a", fn(number) number)?
     assert(later.unwrap_or(0) > first)
     assert(LockError.NotFree("a").can_retry() && !LockError.Lost("a").can_retry())
@@ -135,7 +135,7 @@ test "sessions are kept until they end, change, and are deleted together" {
     SessionStore.delete("c")
     assert(SessionStore.find("c") == None)
     Async.sleep(Duration.millis(5000))
-    for key in redis.keys("*")? { panic("${key} is left") }
+    for key in Redis.keys("*")? { panic("${key} is left") }
   }
 
   assert(ended == Ok(()))

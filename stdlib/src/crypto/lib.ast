@@ -16,7 +16,7 @@
 ///
 /// There is one way to hide bytes, and no other algorithm or nonce to choose. What a format of others
 /// asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
-/// `std/http`.
+/// `std/net/http`.
 
 pub import std/crypto/digest with Hash, digest, digest_stream, hmac, is_same
 

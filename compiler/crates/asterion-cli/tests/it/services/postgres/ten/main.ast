@@ -5,8 +5,7 @@ import std/async with Async
 import std/database with Database, DatabaseError, sql
 import std/database/observed
 import std/database/postgres with Postgres
-import std/http with Refusal, Request, Response
-import std/http/route
+import std/net/http with Refusal, Request, Response, Route
 import std/observe/inspect with Inspect
 import std/observe/log
 import std/observe/metrics with Metrics
@@ -19,14 +18,14 @@ type Note = { id: i64, text: String } deriving (FromRow, Encode)
 fn notes(_request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
   let notes: Array[Note] =
     Database.query(sql"select id, text from ten.notes order by id desc limit 50")?
-  http.json(200, notes)
+  http.json(notes)
 }
 
 /// A service whose requests ask the database.
 fn service() -> Unit does Database, Console, Fail[DatabaseError] {
   Database.execute(sql"create table ten.notes (id int8 generated always as identity primary key, text text not null)")?
   Database.execute(sql"insert into ten.notes (text) values ('tea'), ('cups')")?
-  let answered = http.answer([route.get("/notes", notes)], http.request(Get, "/notes"))
+  let answered = http.answer([Route.get("/notes", notes)], Request.new(Get, "/notes"))
   let body =
     answered.map(fn(response) String.from_bytes(response.body).unwrap_or("")).unwrap_or("no")
   print_line(body)
