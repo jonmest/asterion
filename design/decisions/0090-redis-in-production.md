@@ -48,6 +48,10 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 - **A failure has to stop new work first.** When `each` failed for good, `consume` gave the place of the entry free before the failure had ended the others, and began one more entry that it had to give back.
 - **Programs that are killed:** four members worked on 4,000 entries while one was killed every second and another one started, 32 in all. All entries were handled, 3 of them twice. With members that were stopped in order, none came twice. With a network that was cut, silent, or forgotten for 30 seconds, all of 2,500 were handled, 5 of them twice. `consume` promises no more than that.
 
+- **Four programs took one lock in turns for 40 seconds,** each through a network of its own that was cut, silent, slow, or refused. A second server saw at each moment who was inside: never two, and each number was larger than the one before.
+- **The failure of reading a value had the value in it,** as in ``there is no variant `secret` ``. Its text now has the names of the fields and what the type wants. The key of a map is a value, so it is left out too.
+- **Redis 6.2 waits for ever** if `blpop` is asked to wait for one millisecond, so the shortest wait is two.
+
 ## What it costs
 - About 3,800 lines of Asterion without comments, instead of 2,100. The server in memory has 1,400 of them, and streams and the pool most of the others.
 - A program that imports `std/database/redis` also reads `std/log`, `std/metrics`, `std/trace`, and `std/session`, for `logged`, `measured`, `traced`, and `session_store`. `asterion check` of a program that uses only Redis takes 1.1 seconds instead of 0.75, half of it for them. A service has most of them anyway: `examples/orders_database` takes 1.7 seconds instead of 1.6.
