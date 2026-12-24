@@ -314,5 +314,5 @@ fn parts(items: Array[i32], text: String) -> Unit {
 => main:6 error[EXP-42] `-1`: a position is counted from the start, so it is never below 0 (the last element is `items.last()`, and `items.take_last(count)` gives several)
 => main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
 => main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value before the dot, but gets 1 (`sort_by(key)` sorts by what a function gives for each element, and `sort_with(compare)` by a comparison of two)
-=> main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 9: this is `Option[i32]`]
+=> main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) (write `Some(...)` around it) [line 9: this is `Option[i32]`]
 => main:10 error[TYP-23] `text * 3`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)

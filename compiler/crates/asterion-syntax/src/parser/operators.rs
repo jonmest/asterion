@@ -153,9 +153,12 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether a value goes on with `? a : b` or `?? b`. Two `?` with no value after them are two
-    /// failures that go on (EFF-19).
+    /// Whether a value goes on with `? a : b`, `?? b`, or `in b`. Two `?` with no value after them are
+    /// two failures that go on (EFF-19).
     pub(crate) fn at_choice(&self) -> bool {
+        if self.at(SyntaxKind::InKw) {
+            return !self.at_new_statement();
+        }
         let is_argument = |ahead| {
             let next = self.next_on_line(ahead);
             next.is_some_and(|next| ARGUMENT.contains(next))
@@ -166,7 +169,12 @@ impl Parser<'_> {
 
     /// Reports the operator that [`Parser::at_choice`] found, and skips it.
     pub(crate) fn skip_choice(&mut self) {
-        if self.nth(1) == SyntaxKind::Question {
+        if self.at(SyntaxKind::InKw) {
+            self.error(
+                SpecRule::GRM_21,
+                "`in` is only for loops; write `items.contains(value)`",
+            );
+        } else if self.nth(1) == SyntaxKind::Question {
             self.error(
                 SpecRule::GRM_21,
                 "there is no `??`; write `value.unwrap_or(other)`",
