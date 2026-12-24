@@ -435,6 +435,5 @@ std/system/processes/command.Command: another module has a type of this name
 std/system/settings/sources.Settings: another module has a type of this name
 std/time/duration.Duration: another module has a type of this name
 std/time/pattern.Pattern: another module has a type of this name
-std/trace.Place: another module has a type of this name
 std/trace: it begins without an example
 std/trace: it is in none of the folders of the library

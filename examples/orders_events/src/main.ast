@@ -2,12 +2,12 @@
 
 import std/async
 import std/encoding with Encode
-import std/system/env with Env
-import std/system/random with Random
-import std/system/uuid
 import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/net/kafka with Kafka, KafkaError, Message
+import std/system/env with Env
+import std/system/random with Random
+import std/system/uuid
 
 import events with OrderPlaced
 
