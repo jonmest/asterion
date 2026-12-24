@@ -320,7 +320,7 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
-// [EFF-18], [EFF-19], [EXP-45], [EXP-51]
+// [EFF-18], [EFF-19], [EFF-54], [EXP-45], [EXP-51]
 #[test]
 fn failures() {
     assert_snapshot!(report(include_str!("../cases/failures.txt")));
