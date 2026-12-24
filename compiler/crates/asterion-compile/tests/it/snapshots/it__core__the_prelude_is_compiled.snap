@@ -40237,7 +40237,7 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
       }
       enter(#38 place: String, #39 key: String) => {
         #4 = array_push_owned(#4, #5)
-        #5 = Part { place: join(#38, "/", #39), key: Option[String].Some { _0: #39 }, depth: len[Open](#2), count: 0i32, drawn: Array[(String, i32)].of() }
+        #5 = Part { place: join(#38, "/", usize.text(byte_len(#39)), ":", #39), key: Option[String].Some { _0: #39 }, depth: len[Open](#2), count: 0i32, drawn: Array[(String, i32)].of() }
         resume(())
       }
       leave() => {
@@ -41493,6 +41493,10 @@ fn kept(#0 session: Session, #1 name: String, #2 content: Option[String]) {
   changed(Session { stored: #4, app: #0.app, address: #0.address, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 }
 fn went(#0 session: Session, #1 address: String) {
+  match String.not_equal(safe_value("href", #1), #1) {
+    true => return changed(#0)
+    false => ()
+  }
   match impl Eq for LinkTarget.eq(target(#0, #1), LinkTarget.Outside { }) {
     true => return ordered(#0, Order.Leave { _0: #1 })
     false => ()
