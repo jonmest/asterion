@@ -20,7 +20,7 @@ pub struct Candidate {
 /// An import of a module, or of a name with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewImport {
-    /// The path of the module, such as `std/http`.
+    /// The path of the module, such as `std/net/http`.
     pub path: String,
     /// The name that comes with it, as in `with Route`.
     pub name: Option<String>,

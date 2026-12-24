@@ -1,0 +1,205 @@
+/// Requests to other services. `Client` is for many to the same one.
+
+import std/core/stream with Stream
+import std/encoding with Encode
+import std/net/http/headers with Header, Method, found, length_of, replaced
+import std/net/http/open with HttpOpen
+import std/net/http/request with Request
+import std/net/http/response with HttpError, HttpProblem, Response
+import std/time with Duration
+
+/// The certificate and the key of a server, or of a client that presents them: the paths of two PEM files,
+/// of which the first one also has the certificates that lead to a root.
+pub(pkg) type Tls = { certificate: String, key: String } deriving (Eq, Debug)
+
+/// Requests to other services. Its operations may change: call `Http.get(url)` and a `Client`, and answer
+/// them in a test with `http.answered`.
+/// also: HttpClient, Fetch, Requests
+pub(pkg) effect Http {
+  /// Sends a request with its whole body, and waits for the status and the headers of the answer.
+  fn ask(call: HttpCall) -> HttpOpen does Fail[HttpError]
+
+  /// Sends a request without its body, which follows in parts.
+  fn begin_call(call: HttpCall) -> HttpOpen does Fail[HttpError]
+
+  /// Sends the next bytes of the body, and returns when the connection can take more.
+  fn upload(upload: local HttpOpen, bytes: Array[u8]) -> Unit does Fail[HttpError]
+
+  /// Ends the body, and waits for the status and the headers of the answer.
+  fn reply(upload: local HttpOpen) -> HttpOpen does Fail[HttpError]
+
+  /// Ends the use of `upload`. A body that did not end is broken off.
+  fn drop_call(upload: HttpOpen) -> Unit
+
+  /// The next bytes of the body of an answer, at most `count`, and none at its end.
+  fn download(incoming: local HttpOpen, count: usize) -> Array[u8] does Fail[HttpError]
+
+  /// Ends the use of an answer, and stops the transfer if its body has not ended.
+  fn drop_answer(incoming: HttpOpen) -> Unit
+}
+
+/// A request with how it is sent.
+pub(pkg) opaque type HttpCall = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+  body: Array[u8],
+
+  /// How many milliseconds the answer may take, and 0 for as long as it likes. For an answer that is
+  /// read whole it is until its end, and otherwise until its start and between two parts of it.
+  within: u64,
+  is_whole: Bool,
+
+  /// Whether it goes on to the address that an answer points to, at most 20 times.
+  follows_redirects: Bool,
+
+  /// The certificate that is presented to a server that asks for one.
+  certificate: Option[Tls],
+
+  /// A PEM file with the roots that the certificate of the server has to lead to.
+  roots: Option[String],
+
+  /// The proxy that the request goes through.
+  proxy: Option[String],
+}
+
+/// How a request is sent if nobody says anything else.
+pub(pkg) type Ways = {
+  within: Duration,
+  most_bytes: usize,
+  follows_redirects: Bool,
+  certificate: Option[Tls],
+  roots: Option[String],
+  proxy: Option[String],
+} deriving (Eq)
+
+/// 30 seconds and 16 MiB.
+pub(pkg) fn usual_ways() -> Ways {
+  Ways {
+    within: Duration.seconds(30),
+    most_bytes: 16777216,
+    follows_redirects: true,
+    certificate: None,
+    roots: None,
+    proxy: None,
+  }
+}
+
+/// For a request whose answer is only of use from the address that is asked.
+pub(pkg) fn only_here(within: Duration, most_bytes: usize) -> Ways {
+  { usual_ways() with within, most_bytes, follows_redirects: false }
+}
+
+/// The answer to a `Get` of `url`. It has 30 seconds and 16 MiB, and a status from 400 on is a failure, here
+/// and everywhere: `error.status()` says which one.
+/// also: fetch, download
+pub fn get(url: String) -> Response does Http, Fail[HttpError] {
+  send(Request.new(Get, url))?
+}
+
+/// Sends `value` to `url` in JSON.
+pub fn post[T: Encode](url: String, value: T) -> Response does Http, Fail[HttpError] {
+  send(Request.new(Post, url).with_json(value))?
+}
+
+/// Sends a request with a method, headers, or a body of its own, in the same way as `get`.
+/// also: request, fetch
+pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
+  accepted(request, exchange(request, usual_ways())?)?
+}
+
+/// The failure of a request.
+pub(pkg) fn failed(request: Request, problem: HttpProblem) -> HttpError {
+  let has_key = request.header("idempotency-key") != None
+  let changes_once = request.method != Post && request.method != Patch
+  HttpError { url: request.url, problem, repeatable: has_key || changes_once }
+}
+
+/// The request as another service gets it.
+pub(pkg) fn request_of(call: HttpCall) -> Request {
+  let HttpCall { method, url, headers, body, .. } = call
+  { Request.new(method, url) with headers, body }
+}
+
+pub(pkg) fn with_whole_body(call: HttpCall, body: Array[u8]) -> HttpCall {
+  { call with body }
+}
+
+pub(pkg) fn url_of(call: HttpCall) -> String { call.url }
+
+/// The call, for which an answer that points elsewhere is the answer.
+pub(pkg) fn without_redirects(call: HttpCall) -> HttpCall {
+  { call with follows_redirects: false }
+}
+
+pub(pkg) fn with_call_header(call: HttpCall, name: String, value: String) -> HttpCall {
+  { call with headers: replaced(call.headers, name, value) }
+}
+
+pub(pkg) fn prepared_call(request: Request, ways: Ways, is_whole: Bool) -> HttpCall {
+  HttpCall {
+    method: request.method,
+    url: request.url,
+    headers: request.headers,
+    body: request.body,
+    within: ways.within.to_millis().try_to_u64().unwrap_or(0),
+    is_whole,
+    follows_redirects: ways.follows_redirects,
+    certificate: ways.certificate,
+    roots: ways.roots,
+    proxy: ways.proxy,
+  }
+}
+
+/// The answer to `request`, whatever its status is.
+pub(pkg) fn exchange(request: Request, ways: Ways) -> Response does Http, Fail[HttpError] {
+  let incoming = Http.ask(prepared_call(request, ways, true))?
+  defer Http.drop_answer(incoming)
+  whole(request, incoming, ways.most_bytes)?
+}
+
+/// `response`, if its status is below 400.
+pub(pkg) fn accepted(request: Request, response: Response) -> Response does Fail[HttpError] {
+  if response.status >= 400 {
+    Fail.raise(failed(request, Status(response)))
+  }
+  response
+}
+
+/// The answer with its whole body, unless that has more than `most_bytes`.
+pub(pkg) fn whole(
+  request: Request,
+  incoming: local HttpOpen,
+  most_bytes: usize,
+) -> Response does Http, Fail[HttpError] {
+  let (status, headers) = (incoming.status(), incoming.headers())
+
+  // A packed body has another length than this one.
+  let is_told =
+    request.method != Head && status != 304 && found(headers, "content-encoding") == None
+  if is_told && length_of(headers).unwrap_or(0) > most_bytes {
+    Fail.raise(failed(request, TooLarge { most_bytes }))
+  }
+
+  let mut body = Http.download(incoming, 1048576)?
+  let mut part = body
+
+  while !part.is_empty() {
+    if body.len() > most_bytes {
+      Fail.raise(failed(request, TooLarge { most_bytes }))
+    }
+    part = Http.download(incoming, 1048576)?
+    body = body.concat(part)
+  }
+
+  Response { status, headers, body, url: request.url }
+}
+
+/// The body of an answer in parts. The answer is closed at the end of the stream.
+pub(pkg) fn body_of(incoming: HttpOpen) -> Stream[Array[u8], (Http, Fail[HttpError])] {
+  let next = fn(incoming: HttpOpen) {
+    let part = Http.download(incoming, 65536)?
+    if part.is_empty() { None } else { Some((part, incoming)) }
+  }
+  Stream.unfold(incoming, next, fn(incoming) Http.drop_answer(incoming))
+}

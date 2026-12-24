@@ -1,0 +1,239 @@
+/// Requests: those that a client sends, and those that came to a server.
+
+import std/core/stream with Stream
+import std/encoding with Decode, DecodeError, Encode
+import std/encoding/json
+import std/net/http/arrival with Arrival, HttpStream, address, certificate, most_bytes
+import std/net/http/cookies with sent
+import std/net/http/headers with Header, Method, added, all, found, kind_of, replaced
+import std/net/http/inner/multipart
+import std/net/http/refusals with Refusal, refusal, refuse, unfit
+import std/net/inner/fields
+import std/net/urls with decode_query, encode_query
+
+/// A request to a server. `Request.new(Put, "/books/7").with_json(book)` makes one.
+pub(pkg) type Request = {
+  method: Method,
+  /// The whole URL, or for a request that came to a server, the path with the query.
+  url: String,
+  headers: Array[Header],
+  body: Array[u8],
+  /// The parts of the path that the route of a server names, with their texts: `param` reads one.
+  params: Array[(String, String)],
+  /// What the server knows of the request that came. `None` for one that a program made.
+  arrival: Option[Arrival],
+} deriving (Eq, Debug)
+
+/// A request without headers and a body.
+pub fn new(method: Method, url: String) -> Request {
+  Request { method, url, headers: [], body: [], params: [], arrival: None }
+}
+
+/// The request with `value` as its body in JSON.
+pub fn with_json[T: Encode](request: Request, value: T) -> Request {
+  request.with_body(json.encode(value).to_bytes(), "application/json")
+}
+
+/// The request with the fields of the record `value` as its body, as a form of a page sends them.
+pub fn with_form[T: Encode](request: Request, value: T) -> Request {
+  let body = encode_query(fields.write(value)).to_bytes()
+  request.with_body(body, "application/x-www-form-urlencoded")
+}
+
+/// The request with these bytes as its body. `kind` is their `content-type`, such as `image/png` or
+/// `text/plain; charset=utf-8`.
+pub fn with_body(request: Request, body: Array[u8], kind: String) -> Request {
+  { request with body }.with_header("content-type", kind)
+}
+
+/// The value of the first header with `name`, without regard to case.
+pub fn header(request: local Request, name: String) -> Option[String] {
+  found(request.headers, name)
+}
+
+/// The values of all headers with `name`, in order.
+pub fn header_values(request: local Request, name: String) -> Array[String] {
+  all(request.headers, name)
+}
+
+/// The request with this header, in place of those with the same name. Panics on what no header can have,
+/// such as a line end.
+pub fn with_header(request: Request, name: String, value: String) -> Request {
+  { request with headers: replaced(request.headers, name, value) }
+}
+
+/// The request with one more header, also if it has one with this name already.
+pub fn add_header(request: Request, name: String, value: String) -> Request {
+  { request with headers: added(request.headers, name, value) }
+}
+
+/// The path, before the `?`, with its `%` codes as they came.
+/// also: pathname
+pub fn path(request: local Request) -> String {
+  let before = request.url.split("?")[0].split("#")[0]
+  match before.split_once("://") {
+    Some((scheme, rest)) if !scheme.contains("/") => match rest.split_once("/") {
+      Some((_, path)) => "/${path}"
+      None => "/"
+    }
+    _ => before
+  }
+}
+
+/// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
+/// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
+/// with a check. A part that does not fit gives 404, because there is nothing at such an address.
+/// also: path_value, part
+pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] {
+  let Some((_, text)) = request.params.find(fn(param) param.0 == name) else {
+    return panic("the route of `${request.path()}` has no part `:${name}`")
+  }
+  let read: Result[T, DecodeError] = fields.read_one(text)
+  read.map_err(fn(error) {
+    refusal(
+      404,
+      "there is nothing at this address: `${name}` is wrong, ${error}",
+    )
+  })?
+}
+
+/// The first value in the query with `name`. `read_query` reads the whole query into a record.
+pub fn query(request: local Request, name: String) -> Option[String] {
+  pairs_of_query(request).find(fn(pair) pair.0 == name).map(fn(pair) pair.1)
+}
+
+fn pairs_of_query(request: local Request) -> Array[(String, String)] {
+  let (_, rest) = request.url.split_once("?").unwrap_or(("", ""))
+  decode_query(rest.split("#")[0])
+}
+
+/// The value of a cookie that the browser sent.
+pub fn cookie(request: local Request, name: String) -> Option[String] {
+  sent(request.headers, name)
+}
+
+/// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
+pub fn read_query[T: Decode](request: Request) -> T does Fail[Refusal] {
+  read_pairs(400, "the query does not fit", pairs_of_query(request))?
+}
+
+/// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are
+/// left out: `upload.save` of `std/net/http/upload` keeps them. A body of another kind gives 415, and one that
+/// does not fit 422, with every mistake.
+pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
+  let kind = kind_of(request.headers)
+  let pairs = if kind == "application/x-www-form-urlencoded" {
+    decode_query(request.read_text()?)
+  } else {
+    refuse_packed(request)?
+    multipart.texts(request.header("content-type").unwrap_or(""), request.body)?
+  }
+  read_pairs(422, "the form does not fit", pairs)?
+}
+
+/// How many fields a query or a form can have.
+let most_fields: usize = 1000
+
+fn read_pairs[T: Decode](
+  status: u16,
+  message: String,
+  pairs: Array[(String, String)],
+) -> T does Fail[Refusal] {
+  if pairs.len() > most_fields {
+    refuse(413, "there are more than ${most_fields} fields")
+  }
+  let read: Result[T, DecodeError] = fields.read(pairs)
+  read.map_err(fn(error) unfit(status, message, error))?
+}
+
+/// The JSON of the body as the type that is asked for: `let order: NewOrder = request.read_json()?`. A body
+/// of another kind gives 415, one that is no JSON 400, and one that does not fit the type 422, with every
+/// mistake.
+/// also: json, body, bind
+pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
+  let kind = kind_of(request.headers)
+  if kind != "application/json" && !kind.ends_with("+json") {
+    refuse(
+      415,
+      "the body has to be JSON, with the header `content-type: application/json`",
+    )
+  }
+
+  let text = request.read_text()?
+  let value = json.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
+  T.decode(value).map_err(fn(error) unfit(422, "the body does not fit", error))?
+}
+
+/// Refuses a body that is packed, with 415 and the header that says so (RFC 9110, 15.5.16): what it would be unpacked
+/// has no limit that the sender keeps.
+fn refuse_packed(request: Request) -> Unit does Fail[Refusal] {
+  let packed = request
+    .header("content-encoding")
+    .unwrap_or("identity")
+    .trim()
+    .to_lower()
+
+  if packed != "identity" {
+    let refusal = refusal(
+      415,
+      "the body is in the form `${packed}`, and only plain ones are taken here",
+    )
+    Fail.raise(refusal.with_header("accept-encoding", "identity"))
+  }
+}
+
+/// The body as text in UTF-8. Another one gives 400.
+/// also: text
+pub fn read_text(request: Request) -> String does Fail[Refusal] {
+  refuse_packed(request)?
+  String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
+}
+
+/// The body in parts, so that it is never all in memory. It is for a route with `streamed`, whose body can
+/// be as long as the program allows. A body that was read already comes in one part.
+/// also: body_reader, chunks
+pub fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal])] {
+  let Some(arrival) = request.arrival.filter(fn(_) request.body.is_empty()) else {
+    return Stream.from_items([request.body].filter(fn(part) !part.is_empty()))
+  }
+
+  let most_bytes = arrival.most_bytes()
+  let too_large = fn(most: usize) refusal(413, "the body has more than ${most} bytes")
+
+  let next = fn(before: usize) {
+    let part = HttpStream.next_part(arrival, 65536)
+      .map_err(fn(_) refusal(400, "the connection was lost before the body was whole"))?
+    if part.is_empty() { return None }
+    let size = before + part.len()
+    if let Some(most) = most_bytes {
+      if size > most { Fail.raise(too_large(most)) }
+    }
+    Some((part, size))
+  }
+
+  Stream.unfold(0, next, fn(_) ())
+}
+
+/// The token in the header `authorization: Bearer <token>`. Without one, it gives 401 and asks for it.
+/// Whom it belongs to is for the program to say, as with `std/crypto/jwt`.
+pub fn bearer_token(request: Request) -> String does Fail[Refusal] {
+  let given = request.header("authorization").unwrap_or("")
+  match given.split_once(" ") {
+    Some((kind, token)) if kind.to_lower() == "bearer" && !token.trim().is_empty() => token.trim()
+    _ => Fail.raise(refusal(401, "sign in first").with_header("www-authenticate", "Bearer"))
+  }
+}
+
+/// The address of the person that sent the request, such as `203.0.113.7`. Behind a proxy it is that of the
+/// proxy, unless `serve` got its address in `proxies`. `None` for a request of a test.
+/// also: remote_addr, ip
+pub fn client_address(request: local Request) -> Option[String] {
+  request.arrival.map(address)
+}
+
+/// The name in the certificate that the client presented, if the server asked for one.
+/// also: common_name, peer_certificate
+pub fn certificate_name(request: local Request) -> Option[String] {
+  request.arrival.and_then(certificate)
+}

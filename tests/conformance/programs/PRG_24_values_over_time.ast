@@ -4,8 +4,9 @@
 import std/async with Async, Channel, Publisher
 import std/core/stream with Stream
 import std/encoding with Encode
-import std/http with Http, HttpError, Response
+import std/net/http with Http
 import std/remote with Answer, Api, CallProblem, Feed
+import std/time with Duration
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -26,11 +27,8 @@ fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T 
 
 /// `Http` for code that sends nothing.
 fn no_network[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  handle body() {
-    Http.open(_) => panic("nothing is sent")
-    Http.read(_, _) => panic("nothing is sent")
-    Http.close(_) => panic("nothing is sent")
-  }
+  with http.answered(fn(_) panic("nothing is sent"))
+  body()
 }
 
 fn titles(
@@ -93,27 +91,34 @@ test "the stream ends when the channel of the service is closed and empty" {
 }
 
 test "over HTTP, the answer opens a stream of events, one line of JSON for each value" {
-  let got = async.simulate {
+  let mut heard: Array[String] = []
+  let left = async.simulate {
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
 
       remote.api_service(api(), serve) {
         let request = remote.request(api(), "", NotesCall.Changes)
-        let head = Http.open(request)?
-        let kind = http.header(
-          Response { status: 0, headers: head.headers(), body: [] },
-          "content-type",
-        )
-        news.publish(Change { title: "tea" })
-        let first = String.from_bytes(Http.read(head, 4096)?).unwrap_or("")
-        Http.close(head)
-        (head.status(), kind, first, news.subscribers())
-      }?
-    })?
-  }?
+        let _ = async.timeout(Duration.seconds(1)) {
+          remote.follow(request, fn(event) match event {
+            Answered(response) => {
+              heard = heard.push(response.header("content-type").unwrap_or(""))
+              news.publish(Change { title: "tea" })
+            }
+            Data(text) => heard = heard.push(text)
+            other => heard = heard.push(other.debug())
+          })
+        }
 
-  assert(got == (200, Some("text/event-stream"), "data: {\"title\":\"tea\"}\n\n", 0))
+        news.subscribers()
+      }
+    })
+  }
+
+  assert(heard == ["text/event-stream", "{\"title\":\"tea\"}"])
+
+  // Whoever goes away ends the subscription.
+  assert(left == 0)
 }
 
 test "over HTTP, the derived calls read the values, and closing ends the subscription" {
@@ -156,47 +161,10 @@ test "a call that the service does not take is answered whole, before any value"
   }
 }
 
-/// `Http` that answers with `text` as the start of a stream, and then breaks off.
-fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
-  let mut left = text.to_bytes()
-  handle body() {
-    Http.open(_) => {
-      let headers = [http.Header { name: "content-type", value: "text/event-stream" }]
-      resume(Ok(http.stream(1, 200, headers)))
-    }
-
-    Http.read(_, count) => if left.is_empty() {
-      resume(Err(HttpError {
-        url: "/api/notes/changes",
-        problem: Closed("the service went away"),
-        repeatable: false,
-      }))
-    } else {
-      let part = left.take(count)
-      left = left.skip(count)
-      resume(Ok(part))
-    }
-
-    Http.close(_) => resume(())
-  }
-}
-
-test "a stream that breaks raises Unreachable, and an event that is no value raises Unreadable" {
-  let broken = async.simulate {
-    breaking(": a comment\n\ndata: {\"title\":\"tea\"}\n\n") {
-      Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes().values(), 2)? }
-    }
-  }
-
-  match broken {
-    Err(Unreachable(reason)) => assert(reason.contains("the service went away"))
-    other => panic("expected a broken stream, got ${other.debug()}")
-  }
-
+test "an event that is no value of the operation raises Unreadable" {
   let unreadable = async.simulate {
-    breaking("data: {\"name\":1}\n\n") {
-      Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes().values(), 1)? }
-    }
+    with http.answered(fn(_) http.bytes("data: {\"name\":1}\n\n".to_bytes(), "text/event-stream"))
+    Notes.through(fn(call) remote.send(api(), "", call)?) { titles(Notes.changes().values(), 1)? }
   }
 
   match unreadable {

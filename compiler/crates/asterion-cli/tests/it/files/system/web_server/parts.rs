@@ -19,8 +19,9 @@ const SERVER: &str = r#"import std/async with Async
 import std/time with Duration
 import std/console with Console
 import std/files with Files
-import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response, Writer
-import std/http/route
+import std/core/stream with Writer
+import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+import std/net/tcp
 
 /// Waits until the file `name` is there, for at most 15 seconds.
 fn wait_for_file(name: String) -> Unit does Async, Files {
@@ -31,69 +32,51 @@ fn wait_for_file(name: String) -> Unit does Async, Files {
   }
 }
 
-fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
+fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
   let mut total: usize = 0
-  http.reading(request, fn(next) {
-    let mut part = next()?
-    while !part.is_empty() {
-      total = total + part.len()
-      part = next()?
-    }
-  })?
-  http.response(200, "${total} bytes")
+  for part in request.body_stream()? { total += part.len() }
+  http.text("${total} bytes")
 }
 
-fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, HttpParts, Fail[HttpError] {
+fn megabytes(out: Writer[HttpStream], count: i32, says: Bool) -> Unit does Console, HttpStream {
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
-    for _ in 0..16 { out.write(part)? }
+    for _ in 0..16 { out.write(part) }
     if says { Console.print_line("wrote ${megabyte + 1}") }
   }
 }
 
-fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, Fail[HttpError] {
-  let binary = [Header { name: "content-type", value: "application/octet-stream" }]
-  match request.path() {
-    "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false)?)?
-    "/slow" => http.response_stream(200, binary, fn(out) {
-      megabytes(out, 64, true)?
+fn routes() -> Array[Route[(Async, Console, Files, HttpStream)]] {
+  let binary = "application/octet-stream"
+  [
+    Route.get("/big", fn(_) http.stream_answer(binary, fn(out) megabytes(out, 200, false))),
+    Route.get("/slow", fn(_) http.stream_answer(binary, fn(out) {
+      megabytes(out, 64, true)
       Console.print_line("slow done")
-    })?
-    "/forever" => http.response_stream(200, binary, fn(out) {
+    })),
+    Route.get("/forever", fn(_) http.stream_answer(binary, fn(out) {
       defer Console.print_line("forever ended")
       Console.print_line("forever started")
       while true {
-        megabytes(out, 1, false)?
+        megabytes(out, 1, false)
         Async.sleep(Duration.millis(5))
       }
-    })?
-    "/upload" => count(request)?
-    "/limited" => {
-      let size = match request.header("content-length") {
-        Some(text) => usize.parse(text).unwrap_or(0)
-        None => 0
+    })),
+    Route.post("/upload", count).streamed(),
+    Route.post("/limited", count).streamed().at_most(1000000),
+    Route.get("/events", fn(_) http.stream_answer("text/event-stream", fn(out) {
+      for number in 1..4 {
+        out.write_text("data: ${number}\n\n")
+        wait_for_file("read-${number}")
       }
-      if size > 1000000 { http.response(413, "too large") } else { count(request)? }
-    }
-    "/events" => {
-      let events = [Header { name: "content-type", value: "text/event-stream" }]
-      http.response_stream(200, events, fn(out) {
-        for number in 1..4 {
-          out.write_text("data: ${number}\n\n")?
-          wait_for_file("read-${number}")
-        }
-      })?
-    }
-    _ => http.response(404, "not found")
-  }
+    })),
+  ]
 }
 
-fn main() -> Unit does Async, Console, Files, Http, HttpParts, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
-  http.serve(address, [route.all(answer).in_parts()])?
+  HttpServer.serve(address, routes())?
 }
 "#;
 
@@ -318,12 +301,12 @@ fn a_body_over_the_limit_of_the_program_gets_413_before_it_is_read() {
     let head = read_head(&mut reader);
     assert_eq!(head[0], "HTTP/1.1 413 Payload Too Large");
     assert_eq!(header(&head, "connection"), Some("close"));
-    let mut body = vec![0; 9];
-    reader.read_exact(&mut body).unwrap();
-    assert_eq!(body, b"too large");
-    let mut rest = Vec::new();
-    reader.read_to_end(&mut rest).unwrap();
-    assert!(rest.is_empty());
+    let mut body = String::new();
+    reader.read_to_string(&mut body).unwrap();
+    assert!(
+        body.contains("the body has more than 1000000 bytes"),
+        "{body}"
+    );
     let (_, small) = upload(server.address, "/limited", 1000);
     assert_eq!(small, "1000 bytes");
     assert_eq!(server.stop(), "");

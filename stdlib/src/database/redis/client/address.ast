@@ -2,7 +2,7 @@
 
 import std/database/redis/command with RedisCommand, cmd
 import std/database/redis/error with RedisError
-import std/http with decode_segment
+import std/net/urls
 
 /// What an address says.
 pub(pkg) type Target = {
@@ -56,9 +56,9 @@ pub(pkg) fn read_address(url: local String) -> Target does Fail[RedisError] {
     let account = pieces.take(pieces.len() - 1).join("@")
     let (user, password) = account.split_once(":").unwrap_or(("", account))
     login = if user.is_empty() {
-      [cmd"auth ${decode_segment(password)}"]
+      [cmd"auth ${urls.decode(password)}"]
     } else {
-      [cmd"auth ${decode_segment(user)} ${decode_segment(password)}"]
+      [cmd"auth ${urls.decode(user)} ${urls.decode(password)}"]
     }
   }
 

@@ -1,0 +1,113 @@
+// What goes around routes: keeping answers, a password, too many requests, and careful headers.
+
+import std/async
+import std/async/rate with Rate
+import std/net/http with Request, Response, Route
+import std/net/http/around
+import std/time with Duration
+
+fn get(headers: Array[(String, String)]) -> Request {
+  headers.fold(Request.new(Get, "/"), fn(request, header) request.with_header(header.0, header.1))
+}
+
+test "an answer that did not change is not sent again" {
+  let page = fn(request: Request, text: String) {
+    with around.cached(request, Duration.minutes(5))
+    http.text(text)
+  }
+
+  let first = page(get([]), "news")
+  assert(first.header("cache-control") == Some("public, max-age=300"))
+
+  let tag = first.header("etag").unwrap_or("")
+  assert(tag.byte_len() > 10)
+
+  let again = page(get([("if-none-match", "\"old\", W/${tag}")]), "news")
+  assert(again.status == 304 && again.body.is_empty() && again.header("etag") == Some(tag))
+  assert(again.header("content-type") == None)
+  assert(page(get([("if-none-match", tag)]), "other news").status == 200)
+}
+
+test "what belongs to a person is kept only by their browser, and some answers by nobody" {
+  let kept = fn(request: Request, response: Response, lives: Duration) {
+    let answer = around.cached(request, lives, fn() response)
+    answer.header("cache-control")
+  }
+
+  let hour = Duration.hours(1)
+  let mine = get([("cookie", "session=1")])
+  assert(kept(mine, http.text("x"), hour) == Some("private, max-age=3600"))
+
+  assert(
+    kept(get([("authorization", "Bearer 1")]), http.text("x"), hour)
+      == Some("private, max-age=3600"),
+  )
+
+  assert(kept(get([]), http.text("x"), Duration.zero()) == Some("public, no-cache"))
+  assert(
+    kept(
+      get([]),
+      http.text("x").with_header("cache-control", "no-store"),
+      hour,
+    )
+      == Some("no-store"),
+  )
+
+  assert(kept(get([]), http.text("x", status: 404), hour) == None)
+  assert(kept(Request.new(Post, "/"), http.text("x"), hour) == None)
+}
+
+test "a name and a password are asked for" {
+  let route: Route[()] = Route.get("/", fn(request) {
+    with around.basic_auth(request, fn(name, password) name == "ada" && password == "a:b")?
+    http.text("in")
+  })
+
+  let ask = fn(value: Option[String]) {
+    let headers = value.map(fn(value) [("authorization", value)]).unwrap_or([])
+    http.answer([route], get(headers))?
+  }
+
+  let nobody = ask(None)?
+  assert(nobody.status == 401)
+  assert(nobody.header("www-authenticate").map(fn(text) text.starts_with("Basic ")) == Some(true))
+
+  // `ada:a:b`, and then `ada:x`, no base64, and another kind.
+  assert(
+    ask(Some("Basic YWRhOmE6Yg=="))?.status == 200
+      && ask(Some("basic YWRhOmE6Yg=="))?.status == 200,
+  )
+
+  for wrong in ["Basic YWRhOng=", "Basic *", "Bearer YWRhOmE6Yg==", "Basic"] {
+    assert(ask(Some(wrong))?.status == 401)
+  }
+}
+
+test "more requests than a rate allows are refused, until time has passed" {
+  let statuses = async.simulate {
+    let rate = Rate.new(most: 2, each: Duration.seconds(10))
+    let ask = fn(who: String) {
+      let route = Route.get("/", fn(_) {
+        with around.rate_limit(who, rate)?
+        http.text("in")
+      })
+      http.answer([route], get([]))
+    }
+
+    let first = ["a", "a", "a", "b"].map(ask).map(fn(answer) match answer {
+      Ok(answer) => (answer.status, answer.header("retry-after"))
+      Err(error) => panic("${error}")
+    })
+
+    first
+  }
+
+  assert(statuses == [(200, None), (200, None), (429, Some("10")), (200, None)])
+}
+
+test "careful headers are there, unless the answer has its own" {
+  let answer = around.secure_headers(fn() http.text("x").with_header("x-frame-options", "DENY"))
+  assert(answer.header("x-content-type-options") == Some("nosniff"))
+  assert(answer.header_values("x-frame-options") == ["DENY"])
+  assert(answer.header("referrer-policy") == Some("strict-origin-when-cross-origin"))
+}

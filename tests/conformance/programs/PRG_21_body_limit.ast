@@ -1,7 +1,7 @@
 // `answer` takes a request body of at most 1 MiB and refuses a larger one with status 413 before
 // it is decoded; `answer_within` changes the limit for one API. [PRG-21].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Answer, Api, CallProblem
 
 type ShopCall = | Count deriving (Eq, Debug, Codec)
@@ -19,19 +19,21 @@ fn serve(call: ShopCall) -> Answer {
 fn default_route(request: Request) -> Response {
   match remote.answer(api(), request, serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
 fn small_route(request: Request) -> Response {
   match remote.answer_within(api(), request, 32, serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
 fn post(route: fn(Request) -> Response, body: String) -> Response {
-  route(http.request(Post, "/api/shop/count").with_text(body))
+  route(
+    Request.new(Post, "/api/shop/count").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+  )
 }
 
 fn text(response: Response) -> String {

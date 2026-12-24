@@ -37,7 +37,7 @@ pub enum Work {
     Change,
     /// The standard input.
     Input,
-    /// A connection of `std/net`.
+    /// A connection of `std/net/tcp`.
     Connection,
     /// The next request of a web server.
     Request,

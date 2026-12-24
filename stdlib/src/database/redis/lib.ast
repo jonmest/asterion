@@ -35,7 +35,7 @@ pub import std/database/redis/topics with listen, publish
 /// Every other command.
 pub import std/database/redis/command with CommandParts, RedisCommand, ToParts, cmd, embed
 
-pub import std/database/redis/asking with ask, ask_all, no_wait, script, transaction
+pub import std/database/redis/asking with ask, ask_all, script, transaction
 
 pub import std/database/redis/reply with FromReply, Reply
 

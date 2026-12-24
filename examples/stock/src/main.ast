@@ -8,8 +8,7 @@
 
 import std/console with Console
 import std/env with Env
-import std/http with Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 import std/remote
 
 import shelf
@@ -22,14 +21,14 @@ fn address() -> String does Env {
 fn main() {
   Console.print_line("the stock service is at http://${address()}")
   shelf.shelf(shelf.first_rows()) {
-    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
+    HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
   }?
 }
 
 /// Answers a call of `Stock`. The shelf around the server does each operation, so `receive` only
 /// performs it.
 pub fn answer(request: Request) -> Response does Stock {
-  Stock.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+  Stock.receive(request, fn(call) call()).unwrap_or(http.text("not found", status: 404))
 }
 
 /// Writes a line for `request` into the log, with the operation and the `request-id`, if it has
@@ -43,6 +42,6 @@ fn logged(request: Request, response: Response) -> Response does Console {
     Some(id) => " request ${id}"
     None => ""
   }
-  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  Console.print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
   response
 }

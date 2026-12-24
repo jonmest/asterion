@@ -3,6 +3,7 @@
 import std/database/redis/memory/store with
   Call, Store, change, counted, ok, optional, part, refuse, several, unknown, whole, wrong_count,
   wrong_type, yes
+import std/database/redis/memory/waiting with seconds
 import std/database/redis/reply with Reply
 
 /// The reply to a command, or `None` if it is another one.
@@ -83,6 +84,7 @@ fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
 
     // `in_memory` asks again until something is there.
     ("blpop", [_, _, ..]) => {
+      let _ = seconds(call.given.last().unwrap_or([]))?
       for key in call.given.take(call.given.len() - 1) {
         if let Some(bytes) = first_of(key)? {
           return Some(several([key, bytes]))

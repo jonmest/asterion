@@ -4,7 +4,7 @@
 import std/async with Async
 import std/grpc with Grpc, Status, Target
 import std/grpc/details with BadRequest, RetryInfo
-import std/http with Header
+import std/net/http with Header
 import std/proto
 import std/proto/known
 import std/time with Duration

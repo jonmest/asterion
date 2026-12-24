@@ -1,0 +1,309 @@
+/// The routes of a server: which function answers which requests.
+
+import std/net/http/headers with Header, Method
+import std/net/http/inner/matching with Steps, reader_of, steps_of, text_of
+import std/net/http/refusals with Refusal, answer_of
+import std/net/http/request with Request
+import std/net/http/response with HttpError, Response
+
+/// One kind of request that a server answers, and the function that answers it. An array of them is all
+/// that a server is.
+///
+/// A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is
+/// the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that
+/// says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`.
+///
+/// `E` are the effects of its function, and those of one array are the same. An app gives them one name,
+/// `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the
+/// others open: `fn health[E]() -> Array[Route[(Clock, E)]]`.
+/// also: Router, Handler, Endpoint
+pub(pkg) opaque type Route[E] = {
+  /// The method, or `None` for every one.
+  method: Option[Method],
+  /// `None` for what no other route answers.
+  steps: Option[Steps],
+  most_bytes: Option[usize],
+  is_streamed: Bool,
+  answer: fn(Request) -> Response does (Fail[HttpError], E),
+}
+
+/// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and each other
+/// failure an answer with status 500, whose text goes to the people who run the server. Up to three kinds
+/// of them fit.
+pub fn get[X: Display, Y: Display, Z: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  on(Get, path, answer)
+}
+
+/// Answers `Post` at `path`, as `get` does for `Get`.
+pub fn post[X: Display, Y: Display, Z: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  on(Post, path, answer)
+}
+
+/// Answers `Put` at `path`, as `get` does for `Get`.
+pub fn put[X: Display, Y: Display, Z: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  on(Put, path, answer)
+}
+
+/// Answers `Patch` at `path`, as `get` does for `Get`.
+pub fn patch[X: Display, Y: Display, Z: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  on(Patch, path, answer)
+}
+
+/// Answers `Delete` at `path`, as `get` does for `Get`.
+pub fn delete[X: Display, Y: Display, Z: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  on(Delete, path, answer)
+}
+
+/// Answers `method` at `path`, as `get` does for `Get`.
+pub fn on[X: Display, Y: Display, Z: Display, E](
+  method: Method,
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  made(Some(method), Some(steps_of(path)), answer)
+}
+
+/// Answers every request that no other route answers, whatever its method and path.
+/// also: fallback, not_found, any
+pub fn all[X: Display, Y: Display, Z: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  made(None, Some(steps_of("/*path")), answer)
+}
+
+/// Answers every method at `path`.
+pub(pkg) fn at[X: Display, Y: Display, Z: Display, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  made(None, Some(steps_of(path)), answer)
+}
+
+/// The most bytes of a body that a route takes, unless `at_most` says another number: 2 MiB.
+let usual_body: usize = 2097152
+
+fn made[X: Display, Y: Display, Z: Display, E](
+  method: Option[Method],
+  steps: Option[Steps],
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E] {
+  Route {
+    method,
+    steps,
+    most_bytes: Some(usual_body),
+    is_streamed: false,
+    answer: answering(answer),
+  }
+}
+
+/// The route with `most_bytes` as the largest body of a request. A larger one gets 413.
+pub fn at_most[E](route: Route[E], most_bytes: usize) -> Route[E] {
+  { route with most_bytes: Some(most_bytes) }
+}
+
+/// The route whose function reads the body itself, with `request.body_stream()` or
+/// `upload.save` of `std/net/http/upload`, so that a body can be larger than the memory. Only the function
+/// limits it, or `at_most` after this.
+pub fn streamed[E](route: Route[E]) -> Route[E] {
+  { route with is_streamed: true, most_bytes: None }
+}
+
+/// The routes with `path` in front of the path of each, such as `/api`.
+/// also: prefix, mount, nest
+pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
+  let before = steps_of(path)
+  routes.map(fn(route) { route with steps: route.steps.map(fn(after) before.then(after)) })
+}
+
+/// Puts `wrap` around the function of each route. It gets the request, and `next`, which answers it, so it can
+/// do something before and after, answer itself, or take an effect of the routes away:
+///
+/// `orders() |> Route.around(fn(request, next) { with signed_in(request)  next()? })`
+///
+/// The body of a request was read before, unless the route reads it itself.
+/// also: middleware, layer, use
+pub fn around[X: Display, Y: Display, Z: Display, E, F](
+  routes: Array[Route[E]],
+  wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
+    Fail[Refusal],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    F,
+  ),
+) -> Array[Route[F]] {
+  routes.map(fn(route) {
+    let Route { method, steps, most_bytes, is_streamed, answer } = route
+    let wrapped = answering(fn(request) wrap(request, fn() answer(request)?)?)
+    Route { method, steps, most_bytes, is_streamed, answer: wrapped }
+  })
+}
+
+/// `around` for what goes around a whole server, such as a log: also around the answers that it gives on its
+/// own, which are 404, 405, and those to `Options`.
+pub fn around_all[X: Display, Y: Display, Z: Display, E, F](
+  routes: Array[Route[E]],
+  wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
+    Fail[Refusal],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    F,
+  ),
+) -> Array[Route[F]] {
+  let has_one = routes.any(fn(route) route.steps.is_none())
+  around(if has_one { routes } else { routes.push(for_the_rest()) }, wrap)
+}
+
+/// The route for what no other one answers.
+pub(pkg) fn for_the_rest[E]() -> Route[E] {
+  let answer = fn(request: Request) on_its_own(request)
+  Route {
+    method: None,
+    steps: None,
+    most_bytes: None,
+    is_streamed: true,
+    answer,
+  }
+}
+
+/// The function of a route: `answer`, whose refusals are answers and whose other failures are texts.
+fn answering[X: Display, Y: Display, Z: Display, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> fn(Request) -> Response does (Fail[HttpError], E) {
+  fn(request) {
+    handle answer(request)? {
+      Fail[Refusal].raise(refusal) => answer_of(refusal)
+      Fail[X].raise(problem) => failed("${problem}")
+      Fail[Y].raise(problem) => failed("${problem}")
+      Fail[Z].raise(problem) => failed("${problem}")
+    }
+  }
+}
+
+/// A failure of the function of a route, whose text the log gets and nobody else.
+fn failed(message: String) -> Never does Fail[HttpError] {
+  Fail.raise(HttpError { url: "", problem: Failed(message), repeatable: false })
+}
+
+/// What a server answers: the method and the path of each route, as in `GET /orders/:id`, in order. A test
+/// can compare it, so that no address goes away unnoticed. `any` stands for every method. Panics if two
+/// routes answer the same requests.
+pub fn list[E](routes: Array[Route[E]]) -> Array[String] {
+  let mut seen: Set[String] = Set.new()
+  routes.filter_map(fn(route) {
+    let Some(steps) = route.steps else { return None }
+    let method = route.method.map(fn(method) "${method}").unwrap_or("any")
+    let shape = "${method} ${steps.text_of(false)}"
+    if seen.contains(shape) { panic("two routes answer `${shape}`") }
+    seen = seen.insert(shape)
+    Some("${method} ${steps.text_of(true)}")
+  })
+}
+
+/// A route that answers a request, with the parts of its path.
+pub(pkg) type Chosen[E] = { route: Route[E], request: Request }
+
+/// The route for `request`: at the first step where two that fit differ, a text says more than a name, and a
+/// name more than all that is left. A request that no route answers goes to the one for the rest.
+pub(pkg) fn chosen[E](routes: Array[Route[E]], request: Request) -> Chosen[E] {
+  let reader = reader_of(request.path())
+  let mut best: Option[(Route[E], Steps, Array[(String, String)])] = None
+  let mut allowed: Array[Method] = []
+
+  for route in routes {
+    let Some(steps) = route.steps else { continue }
+    let Some(params) = reader.fitted(steps) else { continue }
+
+    let fits = match route.method {
+      None => true
+      Some(method) => {
+        allowed = allowed.push(method)
+        method == request.method || method == Get && request.method == Head
+      }
+    }
+    if !fits { continue }
+
+    let is_better = match best {
+      None => true
+      Some((other, before, _)) => steps.says_more(before) ||
+        !before.says_more(steps)
+          && route.method == Some(request.method)
+          && other.method != Some(request.method)
+    }
+
+    if is_better { best = Some((route, steps, params)) }
+  }
+
+  if let Some((route, _, params)) = best {
+    return Chosen { route, request: { request with params } }
+  }
+
+  let params = if allowed.is_empty() { [] } else { [("allow", allow_text(allowed))] }
+  let rest = routes.find(fn(route) route.steps.is_none()).unwrap_or_else(for_the_rest)
+  Chosen { route: rest, request: { request with params } }
+}
+
+/// The methods of a path in the order of `Method`, with those that a server answers on its own.
+fn allow_text(methods: Array[Method]) -> String {
+  let all: Array[Method] = [Get, Head, Post, Put, Patch, Delete, Options]
+  let there = all.filter(fn(method) {
+    methods.contains(method) || method == Options || method == Head && methods.contains(Get)
+  })
+  there.map(fn(method) "${method}").join(", ")
+}
+
+/// The answer to a request that no route answers: 204 for `Options` and 405 for another method that the path
+/// does not have, both with the header `allow`, and otherwise 404.
+fn on_its_own(request: Request) -> Response {
+  let refused = fn(status: u16, message: String) {
+    answer_of(Refusal { status, message, mistakes: [], headers: [] })
+  }
+
+  match request.params {
+    [("allow", allow)] => {
+      let header = Header { name: "allow", value: allow }
+      if request.method == Options {
+        Response { status: 204, headers: [header], body: [], url: "" }
+      } else {
+        refused(405, "`${request.method}` is not a method of this address")
+          .with_header("allow", allow)
+      }
+    }
+
+    // A question about the whole server.
+    _ if request.method == Options && request.url == "*" =>
+      Response { status: 204, headers: [], body: [], url: "" }
+    _ => refused(404, "there is nothing at this address")
+  }
+}
+
+/// How many bytes of a body the route takes, if it says so.
+pub(pkg) fn limit[E](route: Route[E]) -> Option[usize] {
+  route.most_bytes
+}
+
+pub(pkg) fn reads_itself[E](route: Route[E]) -> Bool {
+  route.is_streamed
+}
+
+/// Runs the function of the route.
+pub(pkg) fn answered_by[E](route: Route[E], request: Request) -> Response does Fail[HttpError], E {
+  let Route { answer, .. } = route
+  answer(request)?
+}

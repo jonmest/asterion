@@ -1,7 +1,7 @@
 // A call that changes something from a page of another site is refused, a browser must send JSON
 // when it sends a body, and several `cookie` headers are read as one: [PRG-22].
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Answer, Api, Caller
 
 effect Sites {
@@ -28,7 +28,7 @@ fn serve(call: SitesCall) -> Answer does Caller {
 }
 
 fn route(request: Request) -> Response {
-  remote.answer(api(), request, serve).unwrap_or(http.response(404, "not found"))
+  remote.answer(api(), request, serve).unwrap_or(http.text("not found", status: 404))
 }
 
 fn body(response: Response) -> String {
@@ -36,9 +36,8 @@ fn body(response: Response) -> String {
 }
 
 fn changing() -> Request {
-  http.request(Post, "/api/sites/change")
-    .with_text("{}")
-    .with_header("content-type", "application/json")
+  Request.new(Post, "/api/sites/change")
+    .with_body("{}".to_bytes(), "application/json")
 }
 
 fn changing_from(origin: String, host: String) -> Request {
@@ -70,9 +69,8 @@ test "a browser call with a body must be JSON, and a program sends no such heade
     .with_header("sec-fetch-site", "same-origin")
     .with_header("content-type", "text/plain")
   assert(route(browser).status == 415)
-  let plain = http.request(Post, "/api/sites/change")
-    .with_text("{}")
-    .with_header("content-type", "text/plain")
+  let plain = Request.new(Post, "/api/sites/change")
+    .with_body("{}".to_bytes(), "text/plain")
   assert(route(plain).status == 200)
 }
 
@@ -83,16 +81,15 @@ test "a service names the origins that may call it" {
 }
 
 test "a read is not refused from another site" {
-  let request = http.request(Get, "/api/sites/read?")
+  let request = Request.new(Get, "/api/sites/read?")
     .with_header("origin", "https://other.test")
     .with_header("host", "board.test")
   assert(route(request).status == 200)
 }
 
 test "several cookie headers of a request are read as one" {
-  let request = http.request(Post, "/api/sites/read")
-    .with_header("content-type", "application/json")
-    .with_text("{}")
+  let request = Request.new(Post, "/api/sites/read")
+    .with_body("{}".to_bytes(), "application/json")
     .add_header("cookie", "a=1")
     .add_header("cookie", "session=abc")
   let response = route(request)

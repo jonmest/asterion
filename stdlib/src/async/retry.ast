@@ -63,12 +63,11 @@ type Ended[T, X, Y, Z] =
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/http with Http, HttpError
-/// import std/http/client
+/// import std/net/http with Client, Http, HttpError
 ///
 /// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
-///   let shop = client.at("https://shop.example.com")
-///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?
+///   let shop = Client.new("https://shop.example.com")
+///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?.read_text()?
 /// }
 /// ```
 pub(pkg) fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](

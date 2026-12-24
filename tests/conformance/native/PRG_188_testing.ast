@@ -1,0 +1,143 @@
+//! A service that is tested without a network: its routes, and a client against them.
+
+import std/async with Async
+import std/net/http with Client, Http, HttpError, HttpStream, Request, Route
+import std/net/tcp with Connection, Tcp, TcpError
+import std/time with Clock, Duration, duration
+
+effect Stock { fn left(item: String) -> Option[i32] }
+
+fn routes() -> Array[Route[(Stock, HttpStream)]] {
+  [
+    Route.get("/stock/:item", fn(request) {
+      let item: String = request.param("item")?
+      http.json(Stock.left(item).ok_or(http.refusal(404, "nobody knows `${item}`"))?)
+    }),
+    Route.get(
+      "/all",
+      fn(_) http.stream_answer("text/csv", fn(out) {
+        out.write_text("tea,3\n")
+        out.write_text("cake,0\n")
+      }),
+    ),
+    Route.post("/count", fn(request) {
+      let mut size: usize = 0
+      for part in request.body_stream()? { size += part.len() }
+      http.json(size)
+    }).streamed(),
+    Route.get("/broken", fn(_) Fail.raise("the disk is full")),
+  ]
+}
+
+fn with_stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {
+  handle body() {
+    Stock.left(item) => resume(if item == "tea" { Some(3) } else { None })
+  }
+}
+
+test "routes answer without a server" {
+  with with_stock
+  with http.without_server
+
+  let ask = fn(url: String) http.answer(routes(), Request.new(Get, url))
+  assert(ask("/stock/tea")?.read_text()? == "3")
+  assert(ask("/stock/pie")?.status == 404)
+  assert(ask("/all")?.read_text()? == "tea,3\ncake,0\n")
+
+  // What goes wrong is not hidden behind a status here.
+  assert(
+    ask("/broken")
+      == Err(HttpError { url: "", problem: Failed("the disk is full"), repeatable: false }),
+  )
+
+  let counted = Request.new(Post, "/count").with_body([1, 2, 3], "a/b")
+  assert(http.answer(routes(), counted)?.read_text()? == "3")
+}
+
+test "a client is tested against the routes of the service" {
+  with with_stock
+  with http.answered(fn(request) http.answer(routes(), request)?)
+  let shop = Client.new("https://shop.example.com")
+  let left: i32 = shop.get("/stock/tea")?.read_json()?
+  assert(left == 3)
+  assert(shop.get("/stock/pie").map_err(fn(error) error.status()) == Err(Some(404)))
+  assert(shop.get("/broken").map_err(fn(error) error.status()) == Err(Some(500)))
+  assert(shop.get("/all")?.read_text()? == "tea,3\ncake,0\n")
+}
+
+test "a body that was never read, and two calls at once" {
+  with with_stock
+  with http.answered(fn(request) http.answer(routes(), request)?)
+  let shop = Client.new("https://shop.example.com")
+  let first = shop.open(Request.new(Get, "/all"))?
+  let second = shop.open(Request.new(Get, "/stock/tea"))?
+  second.body.close()?
+  assert(first.body.next()?.map(fn(part) part.len()) == Some(13))
+}
+
+fn ask(address: String, line: String) -> Option[String] does Tcp, Fail[TcpError] {
+  with connection = tcp.connected(address)?
+  connection.write_text("${line}\n")?
+  connection.read_line()?
+}
+
+fn shouting(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? {
+    if line == "stop" { return () }
+    connection.write_text("${line.to_upper()} at ${connection.peer()}\n")?
+  }
+}
+
+test "a protocol of one's own is tested in the same way" {
+  let answers = async.simulate {
+    with tcp.answered(shouting)
+    [ask("a:1", "tea"), ask("b:2", "cake"), ask("a:1", "stop")]
+  }
+  assert(answers == [Ok(Some("TEA at a:1")), Ok(Some("CAKE at b:2")), Ok(None)])
+}
+
+test "a side that is gone is noticed, and nothing hangs" {
+  let seen = async.simulate {
+    with tcp.answered(fn(connection) connection.write_text("bye")?)
+    with connection = tcp.connected("a:1")?
+    let first = connection.read()?
+    let second = connection.read()?
+    let mut written: Result[Unit, TcpError] = Ok(())
+    for _ in 0..100 {
+      if written.is_ok() { written = connection.write_text("x") }
+    }
+    (first.len(), second.len(), written.map_err(fn(error) error.problem))
+  }
+
+  assert(seen == Ok((3, 0, Err(Closed))))
+}
+
+test "a side that never answers can be given up" {
+  let read = async.simulate {
+    with tcp.answered(fn(_) Async.sleep(Duration.days(9)))
+    async.timeout(Duration.seconds(1), fn() ask("a:1", "tea"))
+  }
+  assert(read == None)
+}
+
+test "requests of several tasks do not wait for each other" {
+  let took = async.simulate {
+    let start = Clock.elapsed()
+    let slow = fn(_: Request) {
+      Async.sleep(duration"500ms")
+      http.text("done")
+    }
+
+    http.answered(slow) {
+      async.scope(fn(tasks) {
+        for _ in 0..5 {
+          tasks.spawn { assert(Http.get("http://a.test/").is_ok()) }
+        }
+      })
+    }
+
+    Clock.elapsed() - start
+  }
+
+  assert(took == duration"500ms")
+}

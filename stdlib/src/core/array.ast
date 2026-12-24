@@ -384,7 +384,7 @@ pub fn count_by[T, K: Ord, E](
 
 /// The elements by their key, for finding one of them. Of several with the same key, the last one
 /// stays; `group_by` keeps all.
-/// also: key_by, associate_by, to_map
+/// also: key_by, associate_by
 ///
 /// ```ml
 /// let users = [(7, "ada"), (9, "bo")].index_by(fn((id, _)) id)

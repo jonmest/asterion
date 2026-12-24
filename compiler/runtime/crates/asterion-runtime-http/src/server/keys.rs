@@ -14,7 +14,7 @@ use crate::shapes::TlsKeys;
 
 /// A file that cannot be read, or has not in it what it should have.
 fn unreadable(what: &str, path: &str) -> HttpProblem {
-    HttpProblem::NoAnswer(format!("the {what} `{path}` cannot be read"))
+    HttpProblem::Other(format!("the {what} `{path}` cannot be read"))
 }
 
 /// What the first and the last line of a block in a PEM file begin with, and what both end with.
@@ -75,7 +75,7 @@ fn certificates(
 }
 
 /// The certificates in a file, as roots that other certificates must lead to.
-pub(super) fn roots(path: &str, content: Option<&[u8]>) -> Result<RootCertStore, HttpProblem> {
+pub(crate) fn roots(path: &str, content: Option<&[u8]>) -> Result<RootCertStore, HttpProblem> {
     let mut roots = RootCertStore::empty();
     for certificate in certificates(path, content)? {
         let added = roots.add(certificate);
@@ -123,7 +123,7 @@ pub(crate) fn refused(error: &Error, keys: &TlsKeys) -> HttpProblem {
         error,
         Error::InconsistentKeys(InconsistentKeys::KeyMismatch)
     ) {
-        return HttpProblem::NoAnswer(format!(
+        return HttpProblem::Other(format!(
             "the key `{key}` does not belong to the certificate `{certificate}`"
         ));
     }

@@ -8,7 +8,7 @@ import std/database/redis/command with RedisCommand, only_reads
 import std/database/redis/driver with Answers
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
-import std/net with Net
+import std/net/tcp with Tcp
 import std/time with Clock, Duration
 
 /// Sends commands over a connection that is free, or a new one, and reads their replies. Commands
@@ -18,7 +18,7 @@ pub(pkg) fn send(
   pool: local Pool,
   commands: Array[RedisCommand],
   wait: Duration,
-) -> Answers does Net, Async, Clock, Fail[RedisError] {
+) -> Answers does Tcp, Async, Clock, Fail[RedisError] {
   let asked_at = Clock.elapsed()
   let is_counted = wait == Duration.millis(0)
   if is_counted { take_place(pool)? }
@@ -65,14 +65,14 @@ fn exchanged(
   link: Link,
   commands: Array[RedisCommand],
   limit: Duration,
-) -> Array[Reply] does Net, Async, Clock, Fail[RedisError] {
+) -> Array[Reply] does Tcp, Async, Clock, Fail[RedisError] {
   let connection = link.connection
   let mut is_whole = false
 
   defer if is_whole {
     give(pool, { link with used: Clock.elapsed() })
   } else {
-    Net.close(connection)
+    connection.close()
   }
 
   let ended = async.timeout(limit) {

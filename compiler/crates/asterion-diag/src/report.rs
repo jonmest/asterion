@@ -45,7 +45,7 @@ pub enum Edit {
     Import {
         /// The file that imports it.
         file: FileId,
-        /// The path of the module, such as `std/http`.
+        /// The path of the module, such as `std/net/http`.
         path: String,
         /// The name that comes with it, as in `with Route`.
         name: Option<String>,

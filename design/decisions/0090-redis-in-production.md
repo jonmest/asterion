@@ -27,7 +27,7 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 - **`Unhandled` holds the text of the failure**, and `consume` does not pass on the failure itself. So its text can name the entry, and a limit that ran out needs no failure of the program.
 - **The number of a lock is about the microseconds since 1970**, and at least one more than the last one. So it stays larger after the server lost everything, unless its clock is set back.
 - **A lock is asked for with a ticket** that the program knows before. Asking twice is the same as asking once, and giving back works also if the answer never came.
-- **RESP 2 stays.** RESP 3 has types for maps, numbers, and truth values, but `T` in `redis.ask[T]` says already what is wanted, and Redis 6.2 to 8 and Valkey speak RESP 2 in the same way. What only RESP 3 has, being told of changes to keys that a program keeps in memory, no program here needs.
+- **RESP 2 stays.** RESP 3 has types for maps, numbers, and truth values, but `T` in `Redis.ask[T]` says already what is wanted, and Redis 6.2 to 8 and Valkey speak RESP 2 in the same way. What only RESP 3 has, being told of changes to keys that a program keeps in memory, no program here needs.
 - **Redis 6.2 is the oldest one.** It has everything that is used here. Nothing newer was worth a second way.
 - **The server in memory gives the replies of a real one.** A program makes commands at random, sends them to both, and compares every reply, also the texts of refusals: 500 programs of 160 commands gave no difference on any of the four servers. The scripts of locks and streams are known to it by their text, because it has no Lua. It says of everything else that a real server is needed.
 
@@ -55,6 +55,8 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 - **A server that changes its role wakes those who wait** with `UNBLOCKED`. That is no reason to give up, and the connection is closed as after `READONLY`.
 - **A task can stop in the middle of a message** that it listens for, as with a time limit around `next`. The rest of the message would have been read as the next one, and whoever published it could have chosen what it says. Now the connection ends.
 - **Redis 6.2 waits for ever** if `blpop` is asked to wait for one millisecond, so the shortest wait is two.
+- **A clause that calls a closure takes turns** (`[EFF-33]`). `logged` and `measured` gave what they saw to a function, so one task that listened stopped all questions of the program. What they see goes to an effect now, and a test asks five times at once while another task listens.
+- **The server in memory knew the time to wait from `wait`,** and a real one knows it from the command. A program that forgot the time in `blpop` passed its tests. Now both do the same.
 
 ## What it costs
 - About 3,900 lines of Asterion without comments, instead of 2,100. The server in memory has 1,400 of them, and streams and the pool most of the others.

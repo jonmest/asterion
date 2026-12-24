@@ -116,7 +116,7 @@ impl Writer {
         let (answer, effects) = match streams {
             Streams::Some => (
                 "answer_in_parts",
-                format!("http.Http, http.HttpParts, async.Async, {rest}"),
+                format!("http.Http, http.HttpStream, async.Async, {rest}"),
             ),
             Streams::None => ("answer", rest.to_owned()),
         };

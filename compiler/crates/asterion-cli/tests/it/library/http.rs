@@ -1,29 +1,24 @@
-//! What the client of `std/http` does with a body that is packed.
+//! What the client of `std/net/http` does with a body that is packed.
 
 use std::process::Command;
 
 use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
-const AS_IT_CAME: &str = r#"import std/async with Async
-import std/encoding/compress
-import std/http with Header, Http, HttpError, HttpServer, Response
+const AS_IT_CAME: &str = r#"import std/encoding/compress
+import std/net/http with Header, Http, HttpServer, Request, Response, Route
 
-fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
+fn main() {
   let small = compress.pack(Gzip, "tea".to_bytes())
-  with scope = async.scope
-  scope.spawn(fn() {
-    for _ in 0..2 {
-      let headers = [Header { name: "content-encoding", value: "gzip" }]
-      HttpServer.answer(HttpServer.next(server)?, Response { status: 200, headers, body: small })?
-    }
-  })
-  let request = http.request(Get, "http://${http.address(server)}/")
-  Console.print_line(http.send(request)?.text()?)
-  let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
-  Console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
+  let packed = fn(_) {
+    let headers = [Header { name: "content-encoding", value: "gzip" }]
+    Response { status: 200, headers, body: small, url: "" }
+  }
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", packed)])?)?
+  let request = Request.new(Get, url)
+  print_line(Http.send(request)?.read_text()?)
+  let plain = Http.send(request.with_header("Accept-Encoding", "identity"))?
+  print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;
 
