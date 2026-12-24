@@ -9,7 +9,7 @@ import std/time with Time
 
 /// A stream of bytes in parts that fit no block.
 fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {
-  Stream.from_items(0..bytes.len() / 100 + 1).map(fn(part) bytes.skip(part * 100).take(100))
+  Stream.from_items(bytes.chunks(100))
 }
 
 /// The entries of a tar file, each with its bytes as a text.
