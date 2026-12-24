@@ -2,7 +2,7 @@
 
 import std/async with Async, CanRetry, Channel, Task
 import std/core/cell with Cell
-import std/database/redis/asking with ask, script, transaction
+import std/database/redis/asking with ask, script
 import std/database/redis/command with cmd
 import std/database/redis/driver with Redis
 import std/database/redis/error with RedisError
@@ -127,9 +127,11 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
             pause = duration"100ms"
           }
 
-          Err(error) if is_gone(error) => {
-            let name = joined(place)?
-            member.change(fn(now) ({ now with name }, ()))
+          Err(error) if is_gone(error) => match joined(place) {
+            Ok(name) => member.change(fn(now) ({ now with name }, ()))
+            Err(error) if !error.is_temporary() => Fail.raise(error)
+            // The next question finds out again that the group is not there.
+            Err(_) => Async.sleep_about(pause)
           }
 
           Err(error) if !error.is_temporary() => Fail.raise(error)
@@ -172,7 +174,7 @@ fn joined(place: local Place) -> String does Redis, Fail[RedisError] {
 /// Whether the stream or its group is not there any more, as after a server that lost what it had.
 fn is_gone(error: local RedisError) -> Bool {
   match error {
-    Rejected { code, message } => code == "NOGROUP" || message.contains("NOGROUP")
+    Rejected { code, .. } => code == "NOGROUP"
     _ => false
   }
 }
@@ -273,11 +275,14 @@ fn put_aside(
   let fields = entry.fields.to_array().flat_map(fn(field) [field.0.to_bytes(), field.1])
   let why = problem.take(1000)
 
+  // One after the other: a transaction does the second also if the server refuses the first, and the
+  // entry would be nowhere.
   insisted {
-    let _: Array[Reply] = transaction([
-      cmd"xadd ${aside} * ${fields} failed-stream ${place.stream} failed-id ${entry.id} failed-problem ${why}",
-      cmd"xack ${place.stream} ${place.group} ${entry.id}",
-    ])?
+    let _: Unit = ask(cmd"xadd ${aside} * ${fields} failed-stream ${place.stream} failed-id ${entry.id} failed-problem ${why}")?
+  }?
+
+  insisted {
+    let _: Unit = ask(cmd"xack ${place.stream} ${place.group} ${entry.id}")?
   }?
 }
 
