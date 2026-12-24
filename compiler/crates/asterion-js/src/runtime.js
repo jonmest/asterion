@@ -191,10 +191,9 @@ const $ = (() => {
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
-    constructor(promise, cancel = undefined, waitsForFinish = false, foreignName = undefined) {
+    constructor(promise, cancel = undefined, foreignName = undefined) {
       this.promise = promise;
       this.cancel = cancel;
-      this.waitsForFinish = waitsForFinish;
       // The foreign function that returned the promise, if one did.
       this.foreignName = foreignName;
       this.scheduler = REAL;
@@ -2319,13 +2318,12 @@ const $ = (() => {
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
       if (task.childScope !== null) return task.childScope;
-      let finishLater = false;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
         task.onCancelWait = null;
-        finishLater = stop() === true;
+        stop();
       }
-      if (!finishLater) enqueueReturn(scheduler, task);
+      enqueueReturn(scheduler, task);
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
@@ -2554,11 +2552,7 @@ const $ = (() => {
         scheduler.stops.delete(stop);
         if (req.cancel !== undefined) req.cancel();
       };
-      task.onCancelWait = () => {
-        if (req.waitsForFinish) return true;
-        stop();
-        return false;
-      };
+      task.onCancelWait = stop;
       scheduler.activePromises += 1;
       scheduler.stops.add(stop);
       const settle = (succeeded, value) => {
@@ -3562,7 +3556,7 @@ const $ = (() => {
         panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
       }
       const promise = callForeign(border, { parameters: border.parameters, result: shapes.any }, run, values, handlers);
-      const value = yield new PromiseWait(Promise.resolve(promise), undefined, false, border.name);
+      const value = yield new PromiseWait(Promise.resolve(promise), undefined, border.name);
       return returned(border, border.result, value, "resolved its promise with");
     },
   };
