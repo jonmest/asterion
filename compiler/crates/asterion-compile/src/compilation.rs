@@ -4,13 +4,13 @@ use std::mem;
 
 use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
-use asterion_resolve::{PackageId, SourceMap};
+use asterion_resolve::PackageId;
 use asterion_span::{
     Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
 };
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::{Added, File, Package, Source};
+use crate::files::{Added, File, Package, Parsed, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, LookedAt, Prepared, Project};
 use crate::surface::{Apis, Surface};
@@ -50,7 +50,7 @@ pub struct Compilation {
     pub files: SourceFiles,
     /// What is at each place of the code. Only [`analyze`] fills it.
     pub index: Index,
-    maps: UnorderedMap<FileId, SourceMap>,
+    maps: UnorderedMap<FileId, Parsed>,
     /// What the compiler added to the text of files that are no whole ones.
     added: UnorderedMap<FileId, Added>,
     /// The path of the module in each file, such as `ui/page`.
@@ -287,7 +287,7 @@ impl Compilation {
     pub(crate) fn add_files(&mut self, project: &Project<'_>) {
         let modules = project.modules();
         for file in project.files() {
-            self.maps.insert(file.id, file.map.clone());
+            self.maps.insert(file.id, file.parsed.clone());
             if let Some(added) = file.added {
                 self.added.insert(file.id, added);
             }

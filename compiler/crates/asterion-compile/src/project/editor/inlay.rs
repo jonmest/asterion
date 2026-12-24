@@ -13,7 +13,7 @@ use crate::project::index::{Declared, Spot};
 pub(crate) fn hints(declared: &Declared<'_>, body: Option<&Body>, entries: &[Spot]) -> Vec<Inlay> {
     let Some(declaration) = declared
         .file
-        .declarations
+        .declarations()
         .iter()
         .find(|declaration| declaration.id == declared.item)
     else {
@@ -177,7 +177,7 @@ fn closure_hints(declared: &Declared<'_>, root: &SyntaxNode, body: &Body) -> Vec
             item: declared.item,
             node: expression.node,
         };
-        let Some(range) = declared.file.map.find(anchor) else {
+        let Some(range) = declared.file.parsed.find(anchor) else {
             continue;
         };
         let Some(node) = root

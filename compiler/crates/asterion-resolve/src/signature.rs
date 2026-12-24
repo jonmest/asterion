@@ -13,7 +13,7 @@ use crate::lowering::Lowering;
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::operations::Operation;
-use crate::source_map::{Declaration, Member, Parent};
+use crate::source_map::{Declaration, Member, Parent, Read};
 use crate::types::outside::{self, Named, Style};
 use crate::types::{self, Row, TypeId, TypeRef};
 
@@ -275,7 +275,7 @@ pub fn signature(
     names: &Names<'_>,
     syntax_error: Option<ErrorReported>,
 ) -> (Signature, Diagnostics) {
-    let mut lowering = Lowering::new(names, declaration, syntax_error);
+    let mut lowering = Lowering::new(names, declaration, syntax_error, Read::WithoutCode);
     if let Parent::Derived(derivation) = &declaration.parent {
         return derive::signature::signature(declaration, derivation, lowering);
     }

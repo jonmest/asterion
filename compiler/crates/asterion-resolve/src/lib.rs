@@ -35,7 +35,7 @@ pub use modules::checks::unused::unused_imports;
 pub use modules::elsewhere::{importable_paths, usable_modules};
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
-    item_tree,
+    item_tree, item_tree_with,
 };
 pub use modules::layers::{Foreign as LayerForeign, Layer, LayerDenial};
 pub use modules::left_out::{CalledOn, TraitElsewhere, trait_elsewhere};
@@ -52,7 +52,7 @@ pub use signature::{
     Implementation, Parameter, Payload, Signature, SignatureKind, Takes, Trait, TypeDefinition,
     Variant, signature,
 };
-pub use source_map::{Author, Declaration, Member, SourceMap, declarations};
+pub use source_map::{Author, Declaration, Member, SourceMap, declarations, places_of_imports};
 pub use types::{
     EffectNames, EffectRef, FunctionType, MAIN, Mode, PUBLIC_MAIN, ParamId, Row, Target, TypeId,
     TypeRef, copy_effect, copy_row, copy_type, stands_for_itself,

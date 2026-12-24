@@ -102,7 +102,7 @@ pub(crate) fn build<'program>(
     let mut wanted = UnorderedSet::default();
     for file in project.indexed() {
         wanted.insert(file.id);
-        index.outlines.insert(file.id, outline::of(&file.syntax));
+        index.outlines.insert(file.id, outline::of(file.syntax()));
         let imports = imports(project, &modules, file);
         index.entries.insert(file.id, imports);
     }
@@ -140,7 +140,7 @@ pub(crate) fn build<'program>(
 /// The imported modules of a file, and the names that it imports from them.
 fn imports(project: &Project<'_>, modules: &asterion_resolve::Modules, file: &File) -> Vec<Spot> {
     let mut entries = Vec::new();
-    for import in file.syntax.imports() {
+    for import in file.syntax().imports() {
         let path = tokens::path_of(&import);
         let (Some(first), Some(last)) = (path.first(), path.last()) else {
             continue;
@@ -221,7 +221,7 @@ impl Builder<'_> {
     /// The name of a declaration, and the types and effects in its signature.
     fn signature(&mut self, declared: &Declared<'_>) -> Vec<Spot> {
         let mut entries = Vec::new();
-        let mut declarations = declared.file.declarations.iter();
+        let mut declarations = declared.file.declarations().iter();
         let declaration = declarations.find(|declaration| declaration.id == declared.item);
         // Code that `deriving` writes has the place of the type, which has an entry of its own.
         let is_type = matches!(declared.signature.kind, SignatureKind::Type(..));
@@ -467,7 +467,7 @@ fn range(declared: &Declared<'_>, node: NodeId) -> Option<TextRange> {
         item: declared.item,
         node,
     };
-    declared.file.map.find(anchor)
+    declared.file.parsed.find(anchor)
 }
 
 /// The text of a name.

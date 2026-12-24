@@ -20,7 +20,7 @@ use crate::modules::passed_on::Given;
 use crate::modules::suggest::Listing;
 use crate::modules::{names, other_names, suggest};
 use crate::signature::Binding;
-use crate::source_map::{Declaration, Numbers, Parent};
+use crate::source_map::{Declaration, Numbers, Parent, Read};
 use crate::types::{ParamId, TypeId, TypeRef};
 
 /// Whether `node` has `kind` as a token. Then the parser reported what is wrong after it.
@@ -67,11 +67,12 @@ impl<'program> Lowering<'program> {
         names: &Names<'program>,
         declaration: &Declaration,
         syntax_error: Option<ErrorReported>,
+        read: Read,
     ) -> Self {
         let mut lowering = Self {
             names: *names,
             item: declaration.id,
-            numbers: declaration.numbers(),
+            numbers: declaration.numbers(read),
             type_params: Vec::new(),
             outer_params: 0,
             self_type: None,

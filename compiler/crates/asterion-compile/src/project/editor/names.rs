@@ -71,7 +71,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         let Some(file) = self.asked.file(self.asked.from) else {
             return Vec::new();
         };
-        let names = tokens::identifiers(file.syntax.syntax());
+        let names = tokens::identifiers(file.syntax().syntax());
         names.flat_map(|token| self.named(&token)).collect()
     }
 
@@ -80,7 +80,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         let Some(file) = self.asked.file(self.asked.from) else {
             return Vec::new();
         };
-        let tokens = file.syntax.syntax().token_at_offset(offset);
+        let tokens = file.syntax().syntax().token_at_offset(offset);
         let left = tokens.clone().left_biased().filter(tokens::is_identifier);
         let token = left.or_else(|| tokens.right_biased().filter(tokens::is_identifier));
         token.map_or_else(Vec::new, |token| self.named(&token))
@@ -264,7 +264,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     fn alias(&self, token: &SyntaxToken) -> Option<Span> {
         let file = self.asked.file(self.asked.from)?;
         let mut aliases = file
-            .syntax
+            .syntax()
             .imports()
             .filter_map(|import| tokens::alias_of(&import));
         let alias = aliases.find(|alias| alias.text() == token.text())?;
@@ -487,7 +487,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     /// Whether `deriving` wrote the declaration, whose name is then in no file.
     fn is_written_elsewhere(&self, place: Span) -> bool {
         let token = self.asked.file(place.file).and_then(|file| {
-            let root = file.syntax.syntax();
+            let root = file.syntax().syntax();
             root.token_at_offset(place.range.start()).right_biased()
         });
         let parents = token.into_iter().flat_map(|token| token.parent_ancestors());

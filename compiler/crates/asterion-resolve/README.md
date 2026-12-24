@@ -45,7 +45,7 @@ numbers.
 | `src/derive/` | Implementations and declarations written by the compiler |
 | `src/types/` | Written types, effect rows, copies, and mode markers before checking |
 | `src/lowering.rs` | State and helpers shared by signature and body resolution |
-| `src/source_map.rs` | Mapping anchors and nodes back to ranges in the text |
+| `src/source_map/` | The declarations of a file, the numbers of their nodes, and their ranges in the text |
 | `src/operations.rs` | Operations of effects and what `deriving (Remote)` sends |
 
 ## What callers rely on

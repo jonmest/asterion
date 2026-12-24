@@ -395,7 +395,7 @@ impl<'analysis> Asked<'analysis> {
         let Some(file) = self.file(self.from) else {
             return false;
         };
-        let token = file.syntax.syntax().token_at_offset(declared.start());
+        let token = file.syntax().syntax().token_at_offset(declared.start());
         let Some(token) = token.right_biased() else {
             return false;
         };

@@ -139,7 +139,7 @@ impl<'program> Project<'program> {
             // The prelude imports names for all other modules.
             if file.id != self.prelude.id {
                 let unused =
-                    asterion_resolve::unused_imports(&file.syntax, &file.tree, &scope, &program);
+                    asterion_resolve::unused_imports(file.syntax(), &file.tree, &scope, &program);
                 found.push(unused);
             }
             scopes.push(scope);
@@ -156,7 +156,7 @@ impl<'program> Project<'program> {
 /// Resolves the declarations of a file.
 fn declarations_of(file: &File, names: &Names<'_>, found: &mut Vec<Diagnostics>) -> Vec<Declared> {
     let mut declared = Vec::new();
-    for declaration in &file.declarations {
+    for declaration in file.declarations() {
         let (signature, problems) =
             asterion_resolve::signature(declaration, names, file.syntax_error);
         let (body, more) = asterion_resolve::body(declaration, names, file.syntax_error);

@@ -25,7 +25,7 @@ pub struct Referred {
 /// What `name` names in `file`: the declaration `item`, or the variant, field, or operation of it
 /// with the name `member`.
 pub(crate) fn referred(file: &File, item: ItemId, member: Option<&str>) -> Option<Referred> {
-    let declaration = file.declarations.iter().find(|found| found.id == item)?;
+    let declaration = file.declarations().iter().find(|found| found.id == item)?;
     let node = declaration.syntax.syntax();
     let node = match member {
         Some(member) => member_node(node, member)?,
