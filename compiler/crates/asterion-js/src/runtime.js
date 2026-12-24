@@ -3912,7 +3912,7 @@ const $ = (() => {
       const isUnsent = problem.tag === "Refused" || problem.tag === "NameNotFound";
       return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
     }
-    if (isAfterAnswer(about) && [408, 425, 429, 503].includes(response.status)) {
+    if (isAfterAnswer(about) && [408, 425, 429].includes(response.status)) {
       controller.abort();
       return httpError(about, elsewhere(`status ${response.status}`));
     }

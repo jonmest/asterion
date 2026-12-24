@@ -11,6 +11,7 @@
 /// }
 /// ```
 
+import std/async with CanRetry
 import std/core/stream with Stream, Writer
 
 extern "intrinsic" {
@@ -58,6 +59,9 @@ pub type CompressError =
   /// They would become more bytes than the limit.
   | TooLarge { most_bytes: usize }
   deriving (Eq, Debug)
+
+/// The same bytes are wrong at every try.
+impl CanRetry for CompressError {}
 
 impl Display for CompressError {
   fn display(self) -> String {

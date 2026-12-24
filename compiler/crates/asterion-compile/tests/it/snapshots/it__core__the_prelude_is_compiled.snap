@@ -9039,44 +9039,50 @@ fn call(#0 options: Options, #1 action: String, #2 input: Array[(String, Value)]
   let #4 body: Array[u8] = to_bytes(encode[Value] by {impl Encode for Value}(Value.Object { _0: #2 }, 0usize))
   let #5 unknown: DynamoError = DynamoError.NoAnswer { _0: join("none came within ", impl Display for Duration.display(#0.limit)) }
   let mut #6 problem: DynamoError = #5
-  let #13 answer: Option[Option[Value]] = timeout[Option[Value], (AwsKeys, Http, Clock, Random, Fail[DynamoError])](#0.limit, fn() does (Async, AwsKeys, Http, Clock, Random, Fail[DynamoError]) {
+  let #14 answer: Option[Option[Value]] = timeout[Option[Value], (AwsKeys, Http, Clock, Random, Fail[DynamoError])](#0.limit, fn() does (Async, AwsKeys, Http, Clock, Random, Fail[DynamoError]) {
     let mut #7 round: i32 = 0i32
     let mut #8 answer: Option[Value] = Option[Value].None { }
+    let mut #9 may_be_done: Bool = false
     loop0 match is_none[Value](#8) {
-      true => match try #9 handler: Fail[Problem] send(#0, #1, #4) with #9 {
-        Ok{_0: #10 json: Value} => {
-          #8 = Option[Value].Some { _0: #10 }
+      true => match try #10 handler: Fail[Problem] send(#0, #1, #4) with #10 {
+        Ok{_0: #11 json: Value} => {
+          #8 = Option[Value].Some { _0: #11 }
           ()
         }
-        Err{_0: {error: #11 error: DynamoError, again: #12 again: Again}} => {
-          match match impl Eq for Again.eq(#12, Again.Never { }) {
+        Err{_0: {error: #12 error: DynamoError, again: #13 again: Again}} => {
+          match match impl Eq for Again.eq(#13, Again.Never { }) {
             true => true
-            false => match impl Eq for Again.eq(#12, Again.IfRepeatable { }) {
+            false => match impl Eq for Again.eq(#13, Again.IfRepeatable { }) {
               true => not(#3)
               false => false
             }
           } {
-            true => perform Fail[DynamoError].raise(#11)
+            true => perform Fail[DynamoError].raise(#12)
             false => ()
           }
-          #6 = #11
+          #9 = match #9 {
+            true => true
+            false => impl Eq for Again.eq(#13, Again.IfRepeatable { })
+          }
+          #6 = match #12 {
+            NoAnswer{_0: _} => #12
+            _ => match #9 {
+              true => DynamoError.NoAnswer { _0: join(impl Display for DynamoError.display(#12)) }
+              false => #12
+            }
+          }
           pause(#7)
           #7 = i32.add(#7, 1i32)
-          match not(#3) {
-            true => {
-              #6 = #5
-              ()
-            }
-            false => ()
-          }
+          #6 = #5
+          ()
         }
       }
       false => break loop0
     }
     #8
   })
-  match flatten[Value](#13) {
-    Some{_0: #14 value: Value} => #14
+  match flatten[Value](#14) {
+    Some{_0: #15 value: Value} => #15
     None{} => perform Fail[DynamoError].raise(#6)
   }
 }
@@ -9154,7 +9160,8 @@ fn problem_of(#0 status: u16, #1 answer: Value) {
   match #6 {
     "ConditionalCheckFailedException" => Problem { error: DynamoError.ConditionFailed { write: 0usize }, again: Again.Never { } }
     ("ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException") => Problem { error: DynamoError.Throttled { _0: #8 }, again: Again.Always { } }
-    ("TransactionConflictException" | "TransactionInProgressException" | "ReplicatedWriteConflictException") => Problem { error: DynamoError.Conflict { _0: #8 }, again: Again.Always { } }
+    ("TransactionConflictException" | "ReplicatedWriteConflictException") => Problem { error: DynamoError.Conflict { _0: #8 }, again: Again.Always { } }
+    "TransactionInProgressException" => Problem { error: DynamoError.NoAnswer { _0: #8 }, again: Again.IfRepeatable { } }
     "TransactionCanceledException" => canceled(elements(field(#1, "CancellationReasons")), #8)
     "ResourceNotFoundException" => Problem { error: DynamoError.NoTable { _0: #8 }, again: Again.Never { } }
     "ExpiredTokenException" => Problem { error: DynamoError.NotAllowed { _0: ended() }, again: Again.Never { } }
@@ -19455,11 +19462,7 @@ fn impl CanRetry for HttpError.can_retry(#0 self: HttpError) match #0.problem {
   (TimedOut{_0: _} | Closed{_0: _} | NoAnswer{_0: _}) => #0.repeatable
   Unexpected{_0: #1 response: Response} => match #1.status {
     (408u16 | 425u16 | 429u16) => true
-    503u16 => match #0.repeatable {
-      true => true
-      false => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(header[Response] by {impl HasHeaders for Response}(#1, "retry-after"), Option[String].None { }))
-    }
-    (502u16 | 504u16) => #0.repeatable
+    (502u16 | 503u16 | 504u16) => #0.repeatable
     _ => false
   }
   (BadUrl{} | NotText{} | NotAllowed{} | Unreadable{_0: _}) => false
@@ -23065,6 +23068,7 @@ fn impl Debug for InspectError.debug_parts(#0 self: InspectError) DebugParts.Tex
   Busy{} => "Busy"
   NoTimer{} => "NoTimer"
 } }
+fn impl CanRetry for InspectError.can_retry(#0 self: InspectError) impl Eq for InspectError.eq(#0, InspectError.Busy { })
 fn impl Display for InspectError.display(#0 self: InspectError) match #0 {
   Busy{} => "another profile of the processor is being made"
   NoTimer{} => "the system gives no timer for a profile of the processor"
@@ -44392,6 +44396,11 @@ impl Debug for ZipError {
   debug = impl Debug for ZipError.debug
   debug_parts = impl Debug for ZipError.debug_parts
 }
+impl CanRetry for ZipError {
+  can_retry = CanRetry.can_retry[ZipError] by {own}
+  is_temporary = CanRetry.is_temporary[ZipError] by {own}
+  retry_after = CanRetry.retry_after[ZipError] by {own}
+}
 impl Display for ZipError {
   display = impl Display for ZipError.display
 }
@@ -47077,6 +47086,11 @@ impl Debug for CompressError {
   debug = impl Debug for CompressError.debug
   debug_parts = impl Debug for CompressError.debug_parts
 }
+impl CanRetry for CompressError {
+  can_retry = CanRetry.can_retry[CompressError] by {own}
+  is_temporary = CanRetry.is_temporary[CompressError] by {own}
+  retry_after = CanRetry.retry_after[CompressError] by {own}
+}
 impl Display for CompressError {
   display = impl Display for CompressError.display
 }
@@ -47219,6 +47233,11 @@ impl Eq for EncodeError {
 impl Debug for EncodeError {
   debug = impl Debug for EncodeError.debug
   debug_parts = impl Debug for EncodeError.debug_parts
+}
+impl CanRetry for EncodeError {
+  can_retry = CanRetry.can_retry[EncodeError] by {own}
+  is_temporary = CanRetry.is_temporary[EncodeError] by {own}
+  retry_after = CanRetry.retry_after[EncodeError] by {own}
 }
 impl Display for EncodeError {
   display = impl Display for EncodeError.display
@@ -48184,6 +48203,11 @@ impl Eq for InspectError {
 impl Debug for InspectError {
   debug = impl Debug for InspectError.debug
   debug_parts = impl Debug for InspectError.debug_parts
+}
+impl CanRetry for InspectError {
+  can_retry = impl CanRetry for InspectError.can_retry
+  is_temporary = CanRetry.is_temporary[InspectError] by {own}
+  retry_after = CanRetry.retry_after[InspectError] by {own}
 }
 impl Display for InspectError {
   display = impl Display for InspectError.display
@@ -49292,6 +49316,11 @@ impl Debug for ProtoError {
   debug = impl Debug for ProtoError.debug
   debug_parts = impl Debug for ProtoError.debug_parts
 }
+impl CanRetry for ProtoError {
+  can_retry = CanRetry.can_retry[ProtoError] by {own}
+  is_temporary = CanRetry.is_temporary[ProtoError] by {own}
+  retry_after = CanRetry.retry_after[ProtoError] by {own}
+}
 impl Display for ProtoError {
   display = impl Display for ProtoError.display
 }
@@ -50034,6 +50063,11 @@ impl Eq for UuidError {
 impl Debug for UuidError {
   debug = impl Debug for UuidError.debug
   debug_parts = impl Debug for UuidError.debug_parts
+}
+impl CanRetry for UuidError {
+  can_retry = CanRetry.can_retry[UuidError] by {own}
+  is_temporary = CanRetry.is_temporary[UuidError] by {own}
+  retry_after = CanRetry.retry_after[UuidError] by {own}
 }
 impl Display for UuidError {
   display = impl Display for UuidError.display
