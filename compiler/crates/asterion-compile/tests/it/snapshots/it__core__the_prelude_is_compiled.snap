@@ -6625,7 +6625,7 @@ fn shared(#0 secret: Array[u8], #1 issuer: String, #2 id: Option[String], #3 has
     true => panic("tokens are not signed with SHA-1")
     false => ()
   }
-  TokenKey { name: join("HS", usize.text(usize.multiply(#4, 8usize))), content: Content.Shared { _0: #3, _1: crypto_hide(#0) }, issuer: Option[String].Some { _0: #1 }, id: #2 }
+  TokenKey { name: join("HS", usize.text(usize.multiply(#4, 8usize))), content: Content.Shared { _0: #3, _1: hidden(#0) }, issuer: Option[String].Some { _0: #1 }, id: #2 }
 }
 fn signing(#0 key: PrivateKey, #1 issuer: String, #2 id: Option[String], #3 scheme: Option[Scheme]) {
   let (#4 name: String, #5 scheme: Scheme) = algorithm(kind(#0), #3)
@@ -7116,8 +7116,8 @@ fn read_items(#0 bytes: Array[u8]) does Fail[Unit] {
         true => perform Fail[Unit].raise(())
         false => ()
       }
-      let #14 content: Array[u8] = crypto_hide(part_of(#0, #13, #8))
-      let #15 item: Item = Item { tag: #3, content: #14, whole: crypto_hide(slice[u8](#0, #2, usize.add(#13, #8))) }
+      let #14 content: Array[u8] = hidden(part_of(#0, #13, #8))
+      let #15 item: Item = Item { tag: #3, content: #14, whole: hidden(slice[u8](#0, #2, usize.add(#13, #8))) }
       #1 = array_push_owned(#1, #15)
       #2 = usize.add(#13, #8)
       ()
@@ -7155,7 +7155,7 @@ fn item(#0 tag: u8, #1 content: Array[u8]) {
     2usize => Array[u8].of(#0, 130u8, #4(usize.divide(#2, 256usize)), #4(#2))
     _ => Array[u8].of(#0, 131u8, #4(usize.divide(#2, 65536usize)), #4(usize.divide(#2, 256usize)), #4(#2))
   }
-  crypto_hide(concat[u8](#5, #1))
+  hidden(concat[u8](#5, #1))
 }
 fn number(#0 bytes: Array[u8]) {
   let #2 zeros: usize = unwrap_or[usize](position[u8, ()](#0, fn(#1 byte: u8) u8.not_equal(#1, 0u8)), len[u8](#0))
@@ -7314,7 +7314,7 @@ fn read(#0 text: String, #1 label: String) does Fail[KeyError] {
               }
             }
             false => match String.equal(#9, join("-----END ", #2, "-----")) {
-              true => return crypto_hide(match ok_or[Array[u8], KeyError](decode(join(array_share(#3), "")), damaged()) {
+              true => return hidden(match ok_or[Array[u8], KeyError](decode(join(array_share(#3), "")), damaged()) {
                 Ok{_0: #14 value: Array[u8]} => #14
                 Err{_0: #15 error: KeyError} => perform Fail[KeyError].raise(#15)
               })
@@ -7469,7 +7469,7 @@ fn to_der(#0 key: PrivateKey) {
       let #3 private: Array[u8] = concat[u8](number(Array[u8].of(1u8)), item(bytes_tag, #0.bytes))
       item(list_tag, concat[u8](#3, item(public_tag, #2)))
     }
-    Rsa{} => crypto_hide(#0.bytes)
+    Rsa{} => hidden(#0.bytes)
   }
   let #5 start: Array[u8] = concat[u8](number(Array[u8].of(0u8)), identifier(#1))
   item(list_tag, concat[u8](#5, item(bytes_tag, #4)))
@@ -7477,9 +7477,9 @@ fn to_der(#0 key: PrivateKey) {
 fn from_bytes(#0 kind: KeyKind, #1 bytes: Array[u8]) {
   let #2 public: Option[Array[u8]] = crypto_public_key(name(#0), #1)
   let #4 public: Option[PublicKey] = and_then[Array[u8], PublicKey, ()](#2, fn(#3 public: Array[u8]) from_bytes(#0, #3))
-  map[PublicKey, PrivateKey, ()](#4, fn(#5 public: PublicKey) PrivateKey { bytes: crypto_hide(#1), public: #5 })
+  map[PublicKey, PrivateKey, ()](#4, fn(#5 public: PublicKey) PrivateKey { bytes: hidden(#1), public: #5 })
 }
-fn to_bytes(#0 key: PrivateKey) crypto_hide(#0.bytes)
+fn to_bytes(#0 key: PrivateKey) hidden(#0.bytes)
 fn impl Eq for PublicKey.eq(#0 self: PublicKey, #1 other: PublicKey) match impl Eq for KeyKind.eq(#0.kind, #1.kind) {
   true => impl Eq for Array[T].eq(#0.bytes, #1.bytes)
   false => false
@@ -30984,41 +30984,34 @@ fn fields[T, E](#0 fields: Array[Field], #1 body: fn() -> T does (E, Log)) does 
       resume(())
     }
 }
-fn to_standard_error[T, E](#0 least: LogLevel, #1 style: LogStyle, #2 most: usize, #3 body: fn() -> T does (E, Log)) does (StandardError, Clock, E) {
+fn to_standard_error[T, E](#0 least: LogLevel, #1 style: LogStyle, #2 most: usize, #3 body: fn() -> T does (E, Log)) does (StandardError, E, Clock) {
   let #4 is_readable: Bool = match #1 {
     Readable{} => true
     JsonLines{} => false
     ByTerminal{} => perform StandardError.is_terminal()
   }
-  let #7 write: fn(LogEntry) -> Unit does (StandardError, Clock) = fn(#5 entry: LogEntry) does (StandardError, Clock) {
-    let #6 time: Time = perform Clock.now()
-    perform StandardError.print_line(match #4 {
-      true => readable_line(#6, #5)
-      false => json_line(#6, #5)
-    })
-  }
-  counted[T, (StandardError, Clock, E)](#2, #7, fn() does (StandardError, Clock, Repeated, E) handle #3() with #15 {
-    #15 handler: Log
-      write(#8 entry: LogEntry) => {
-        match match impl Ord for LogLevel.compare(#8.level, #0) {
+  counted[T, (StandardError, E, Clock)](#2, #4, fn() does (StandardError, Repeated, E, Clock) handle #3() with #12 {
+    #12 handler: Log
+      write(#5 entry: LogEntry) => {
+        match match impl Ord for LogLevel.compare(#5.level, #0) {
           Less{} => false
           _ => true
         } {
           true => {
-            let (#9 is_written: Bool, #10 left_out: Array[LogEntry]) = perform Repeated.count(#8, perform Clock.elapsed())
+            let (#6 is_written: Bool, #7 left_out: Array[LogEntry]) = perform Repeated.count(#5, perform Clock.elapsed())
             {
-              let #11 items: Array[LogEntry] = #10
-              let mut #12 state: usize = impl Iter for Array[T].start[LogEntry](#11)
-              loop0 match impl Iter for Array[T].next[LogEntry](#11, #12) {
-                Some{_0: (#14 entry: LogEntry, #13 next: usize)} => {
-                  #12 = #13
-                  #7(#14)
+              let #8 items: Array[LogEntry] = #7
+              let mut #9 state: usize = impl Iter for Array[T].start[LogEntry](#8)
+              loop0 match impl Iter for Array[T].next[LogEntry](#8, #9) {
+                Some{_0: (#11 entry: LogEntry, #10 next: usize)} => {
+                  #9 = #10
+                  write(#11, #4)
                 }
                 _ => break loop0
               }
             }
-            match #9 {
-              true => #7(#8)
+            match #6 {
+              true => write(#5, #4)
               false => ()
             }
           }
@@ -31028,7 +31021,14 @@ fn to_standard_error[T, E](#0 least: LogLevel, #1 style: LogStyle, #2 most: usiz
       }
   })
 }
-fn counted[T, E](#0 most: usize, #1 write: fn(LogEntry) -> Unit does (StandardError, Clock), #2 body: fn() -> T does (E, Repeated)) does (StandardError, Clock, E) {
+fn write(#0 entry: LogEntry, #1 is_readable: Bool) does (Clock, StandardError) {
+  let #2 time: Time = perform Clock.now()
+  perform StandardError.print_line(match #1 {
+    true => readable_line(#2, #0)
+    false => json_line(#2, #0)
+  })
+}
+fn counted[T, E](#0 most: usize, #1 is_readable: Bool, #2 body: fn() -> T does (E, Repeated)) does (StandardError, Clock, E) {
   let mut #3 start: Duration = impl Zero for Duration.zero()
   let mut #4 seen: Map[(String, LogLevel), Same] = new[(String, LogLevel), Same]()
   defer {
@@ -31037,7 +31037,7 @@ fn counted[T, E](#0 most: usize, #1 write: fn(LogEntry) -> Unit does (StandardEr
     loop0 match impl Iter for Array[T].next[LogEntry](#5, #6) {
       Some{_0: (#8 entry: LogEntry, #7 next: usize)} => {
         #6 = #7
-        #1(#8)
+        write(#8, #1)
       }
       _ => break loop0
     }
