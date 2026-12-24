@@ -103,7 +103,7 @@ fn main() -> Unit does Console, Env, Random {
   note: `try_clamp` gives `None` instead
 => 8 `Random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be smaller than `low`
-  note: compare it with `if` before the call
+  note: compare it with a limit first
 => 8 `1.shift_left(shift)` warning[TYP-65] a command-line argument can stop the program here
   8 `shift`: `shift` comes from a command-line argument and can be as large as the number of bits of the type
   note: `try_shift_left` gives `None` instead
@@ -207,7 +207,7 @@ fn main() -> Unit {}
   note: ask `is_empty()` first
 => 8 `Random.text(4, line)` warning[TYP-65] data from the network can stop the program here
   8 `line`: `line` comes from the network and can be empty
-  note: compare it with `if` before the call
+  note: ask `is_empty()` first
 => 9 `"a-b".split_once(line)` warning[TYP-65] data from the network can stop the program here
   9 `line`: `line` comes from the network and can be empty
   note: ask `is_empty()` first

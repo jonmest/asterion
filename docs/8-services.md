@@ -657,21 +657,17 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 
 ```ml
 import std/crypto with Key, KeyError
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 import std/system/random with Random
 
 fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-  let file = files.open("orders.sealed", Replace)?
-  defer file.close(file)
-  for part in key.seal_stream(Files.parts("orders.db"))? { file.write(file, part)? }
-  files.write(file)?
+  with file = files.write("orders.sealed")?
+  for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
 }
 
 fn restore(key: Key) -> Unit does Files, Fail[FileError], Fail[KeyError] {
-  let file = files.open("orders.db", Replace)?
-  defer file.close(file)
-  for part in key.open_stream(Files.parts("orders.sealed"))? { file.write(file, part)? }
-  files.write(file)?
+  with file = files.write("orders.db")?
+  for part in key.open_stream(Files.parts("orders.sealed"))? { file.write(part)? }
 }
 ```
 

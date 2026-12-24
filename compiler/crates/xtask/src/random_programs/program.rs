@@ -27,5 +27,5 @@ pub(crate) fn generate(seed: u64) -> String {
     } else {
         ""
     };
-    format!("n{list}\n{text}")
+    format!("{list}\n{text}")
 }

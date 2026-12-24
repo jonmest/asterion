@@ -232,8 +232,8 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
         "{}\nfn uses_added() -> String {{ base64.added() }}\n",
         with(
             "std/observe/log",
-            "import std/core",
-            "import std/core\nimport std/encoding/base64\n"
+            "import std/encoding/inner",
+            "import std/encoding/base64\nimport std/encoding/inner"
         )
     );
     let messages = [

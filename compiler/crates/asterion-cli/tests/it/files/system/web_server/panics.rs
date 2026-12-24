@@ -398,8 +398,8 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
         first,
         [
             "panic in the request GET /plain/0: division by zero",
-            "  src/main.ast:20 in divided",
-            "  src/main.ast:23 in a function in plain",
+            "  src/main.ast:19 in divided",
+            "  src/main.ast:22 in a function in plain",
         ]
     );
 }
