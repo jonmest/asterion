@@ -235,10 +235,7 @@ impl Model {
                 self.say(id, "w");
                 After::Next
             }
-            State::Done(_) => {
-                self.tasks[task].cancel = Cancel::Stops;
-                After::Exits(Exit::Cancelled)
-            }
+            State::Done(_) => panic!("nobody waits for a task without a result"),
             State::Ready(_) | State::Runs | State::Waiting(_) => {
                 self.tasks[other].waiters.push(task);
                 self.waits(task, Waits::Task(id, other))

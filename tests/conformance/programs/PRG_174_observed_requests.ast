@@ -30,9 +30,7 @@ fn asking(name: String, value: String) -> Request {
 }
 
 /// What becomes of a request with an ID, and the entries about it.
-fn logged(
-  body: fn() -> Response does (Log, Fail[String]),
-) -> (Result[Response, String], Array[LogEntry]) {
+fn logged(body: fn() -> Response does (Log, Fail[String])) -> (Response, Array[LogEntry]) {
   timed {
     log.collected { observed.logged(asking("request-id", "f00d-1"), body) }
   }
@@ -43,7 +41,7 @@ test "a request has one entry with what was asked and answered, and its ID is in
     log.info("looking")
     http.text("no", status: 404)
   }
-  assert(answer.map(fn(response) response.status) == Ok(404))
+  assert(answer.status == 404)
 
   let id = Field.new("request_id", "f00d-1")
   let fields = [
@@ -60,9 +58,10 @@ test "a request has one entry with what was asked and answered, and its ID is in
   ])
 }
 
-test "a failure of a request is in its entry, and goes on" {
+test "a failure of a request is in its entry, and its answer says nothing about it" {
   let (answer, entries) = logged { Fail.raise("the disk is full") }
-  assert(answer == Err("the disk is full"))
+  assert(answer.status == 500 && answer.cause == Some("the disk is full"))
+  assert(!String.from_bytes(answer.body).unwrap_or("").contains("disk"))
   assert(entries.len() == 1 && entries[0].level == Error)
   assert(entries[0].fields.last() == Some(Field.new("failure", "the disk is full")))
   assert(entries[0].fields[3] == Field.new("status", 500))
@@ -70,9 +69,39 @@ test "a failure of a request is in its entry, and goes on" {
 
 test "status 500 is an error, and what is below is not" {
   let (answer, entries) = logged { http.text("not you", status: 403) }
-  assert(answer.map(fn(response) response.status) == Ok(403) && entries[0].level == Info)
+  assert(answer.status == 403 && entries[0].level == Info)
   let (_, entries) = logged { http.text("", status: 503) }
   assert(entries[0].level == Error)
+}
+
+test "the entry says why the service could not answer, once, and the answer does not" {
+  let reason = Field.new("failure", "10.0.0.7:6379 is away")
+  let away = fn() -> Response does Fail[Refusal], Fail[String] {
+    Fail.raise(http.refusal(503, "try again in a moment").with_cause("10.0.0.7:6379 is away"))
+  }
+
+  // Also if `measured`, or a route, made an answer of the refusal before.
+  let (answer, entries) = timed {
+    with metrics.in_memory
+    with log.collected
+    with observed.logged(Request.new(Get, "/"))
+    observed.measured(Request.new(Get, "/"), away)?
+  }
+
+  assert(entries.len() == 1 && entries[0].fields.last() == Some(reason))
+
+  let told = String.from_bytes(answer.body).unwrap_or("")
+  assert(told.contains("try again in a moment") && !told.contains("10.0.0.7"))
+
+  let (_, entries) = logged { http.text("", status: 502).with_cause("10.0.0.7:6379 is away") }
+  assert(entries.len() == 1 && entries[0].fields.last() == Some(reason))
+}
+
+test "a refusal without a cause says its own text" {
+  let refused =
+    fn() -> Response does Fail[Refusal], Fail[String] { http.refuse(503, "closed today") }
+  let (_, entries) = timed { log.collected { observed.logged(Request.new(Get, "/"), refused) } }
+  assert(entries[0].fields.last() == Some(Field.new("failure", "closed today")))
 }
 
 test "a refusal of the body is an answer" {
@@ -81,11 +110,10 @@ test "a refusal of the body is an answer" {
 
   let (answer, entries) = timed {
     log.collected {
-      let answer: Result[Response, String] = observed.logged(request, refused)
-      answer
+      observed.logged(request, refused)
     }
   }
-  assert(answer.map(fn(response) response.status) == Ok(403) && entries[0].level == Info)
+  assert(answer.status == 403 && entries[0].level == Info)
 
   let text = timed {
     with metrics.in_memory
@@ -101,11 +129,10 @@ test "a request without an ID, or with one that nobody could read, gets a new on
   for request in [Request.new(Get, "/"), asking("request-id", "a b\"")] {
     let (_, entries) = timed {
       log.collected {
-        let answer: Result[Response, String] = observed.logged(request) {
+        observed.logged(request) {
           log.info("looking")
           http.text("")
         }
-        answer
       }
     }
 
@@ -119,11 +146,10 @@ test "a request that is stopped has an entry too" {
     with async.simulate
     log.collected {
       with async.timeout(Duration.seconds(1))
-      let answer: Result[Response, String] = observed.logged(Request.new(Get, "/slow")) {
+      observed.logged(Request.new(Get, "/slow")) {
         Async.sleep(Duration.seconds(9))
         http.text("done")
       }
-      answer.is_ok()
     }
   }
 

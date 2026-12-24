@@ -172,7 +172,7 @@ fn routes() -> Array[Route[Orders]] {
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
-A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, and there can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
+A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, and there can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. Its text goes to the error output and not to whoever asked, and the server goes on. An answer that you make yourself from a failure can keep it for the log: `http.refusal(503, "try again in a moment").with_cause("${error}")`. `observed.logged`, below, writes it, and whoever asked does not get it. 404, 405, `HEAD`, and `OPTIONS` need no code.
 
 What comes from outside has limits without a setting: 2 MiB for a body, which `Route.post(..).at_most(bytes)` changes, 64 KiB for the headers, and times after which a client that sends too slowly is cut off. Behind a proxy, tell `HttpServer.serve` its address, as in `proxies: ["10.0.0.0/8"]`. Then `request.client_address()` is that of the person, and nobody else can write one.
 
@@ -832,7 +832,7 @@ A label is for something with few values. If it gets more than 2000, the rest is
 ```ml
 let orders = Route.around_all(orders_routes(settings), fn(request, next) {
   with observed.traced(request)
-  with observed.logged(request)?
+  with observed.logged(request)
   with observed.measured(request)?
   with statements.traced
   with redis.traced

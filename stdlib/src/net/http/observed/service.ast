@@ -4,7 +4,7 @@ import std/encoding/hex
 import std/net/http with Refusal, Request, Response
 import std/net/http/headers with request_id
 import std/net/http/observed/names with ends
-import std/net/http/refusals with or_refused
+import std/net/http/refusals with failed_answer, or_refused
 import std/observe/log with Field, Log
 import std/observe/metrics with Gauge, Histogram, Metrics
 import std/observe/trace with Ended, SpanContext, Trace
@@ -18,42 +18,38 @@ import std/time with Clock, Duration
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
 /// or else a new one with 16 hexadecimal digits.
 ///
-/// If `body` fails, the entry has status 500 and the text of the failure in the field `failure`, and
-/// the failure goes on. If `body` is stopped, as when the caller went away, the entry is
-/// `request stopped`, without a status.
+/// If `body` fails, the answer has status 500 and says nothing about why. The entry has the text of the
+/// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
+/// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
+/// gives it one. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
+/// without a status.
 /// also: access_log, logger
 pub(pkg) fn logged[X: Display, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
-) -> Response does Log, Clock, Random, Fail[X], E {
+) -> Response does Log, Clock, Random, E {
   let start = Clock.elapsed()
   let id = request_id(request.headers).unwrap_or_else(fn() hex.encode(Random.bytes(8)))
   with log.fields([Field.new("request_id", id)])
 
-  let mut ending: Option[Ending] = None
+  let mut ending: Option[Response] = None
   defer write_request(request, start, ending)
 
   let answered: Result[Response, X] = or_refused(body)
-  match answered {
-    Ok(response) => {
-      ending = Some(Ending { status: response.status, failure: None })
-      response
-    }
-    Err(problem) => {
-      ending = Some(Ending { status: 500, failure: Some("${problem}") })
-      Fail.raise(problem)
-    }
+  let response = match answered {
+    Ok(response) => response
+    Err(problem) => failed_answer().with_cause("${problem}")
   }
+
+  ending = Some(response)
+  response
 }
 
-/// How the work for a request ended.
-type Ending = { status: u16, failure: Option[String] }
-
-/// Writes the entry about a request, which was stopped if it has no ending.
+/// Writes the entry about a request, which was stopped if it has no answer.
 fn write_request(
   request: Request,
   start: Duration,
-  ending: Option[Ending],
+  ending: Option[Response],
 ) -> Unit does Log, Clock {
   let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
@@ -61,18 +57,15 @@ fn write_request(
     Field.new("path", request.path()),
   ]
 
-  let Some({ status, failure }) = ending else {
+  let Some({ status, cause, .. }) = ending else {
     return log.info("request stopped", fields: asked.push(Field.new("millis", millis)))
   }
 
   let fields = asked.concat([Field.new("status", status), Field.new("millis", millis)])
-  let fields = match failure {
-    Some(text) => fields.push(Field.new("failure", text))
-    None => fields
-  }
 
   if status >= 500 {
-    log.error("request", fields:)
+    let failure = cause.map(fn(text) [Field.new("failure", text)]).unwrap_or([])
+    log.error("request", fields: fields.concat(failure))
   } else {
     log.info("request", fields:)
   }

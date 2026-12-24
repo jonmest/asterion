@@ -210,12 +210,18 @@ fn step(round: i32) -> usize does Clock, Random {
   "${Clock.now()} ${sorted.len()} ${sorted[0].y}".byte_len() + sealed.len()
 }
 
-fn main() -> Unit does Async, Clock, Console, Inspect, Random {
+/// Whether the program has looked often enough.
+effect Looks {
+  fn are_over() -> Bool
+  fn end() -> Unit
+}
+
+fn look() -> Unit does Async, Clock, Console, Inspect, Looks, Random {
   async.scope(fn(scope) {
+    // It works for as long as the program looks at it, however slow the machine is.
     scope.spawn(fn() {
       Async.sleep(Duration.millis(20))
-      let start = Clock.now()
-      while Clock.now().since(start) < Duration.millis(800) {
+      while !Looks.are_over() {
         let _ = step(17)
       }
     })
@@ -224,7 +230,19 @@ fn main() -> Unit does Async, Clock, Console, Inspect, Random {
       Async.sleep(Duration.millis(2))
       print_line(Inspect.tasks())
     }
+    Looks.end()
   })
+}
+
+fn main() -> Unit does Async, Clock, Console, Inspect, Random {
+  let mut over = false
+  handle look() {
+    Looks.are_over() => resume(over)
+    Looks.end() => {
+      over = true
+      resume(())
+    }
+  }
 }
 "#;
 

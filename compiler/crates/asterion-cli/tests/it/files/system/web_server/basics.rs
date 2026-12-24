@@ -368,8 +368,7 @@ fn handler(request: Request) -> Response {
       Header { name: "Content-Type", value: "text/plain" },
     ],
     body: "headers".to_bytes(),
-    url: "",
-  }
+    url: "", cause: None }
 }
 
 fn main() {

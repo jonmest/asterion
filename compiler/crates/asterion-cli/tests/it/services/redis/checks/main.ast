@@ -155,6 +155,22 @@ fn waiting() -> Unit does Work {
 
   let none: Option[String] = lists.wait_for_first("w:l", Duration.millis(50))?
   print_line(none.debug())
+
+  // Work comes at every moment around the one in which somebody begins to wait. Nobody misses it.
+  let start = Clock.elapsed()
+  let met = async.map((0..300).to_array(), at_once: 30, change: fn(number: i64) {
+    async.scope(fn(scope) {
+      let first = scope.spawn {
+        let got: Option[i64] = lists.wait_for_first("w:${number}", Duration.seconds(30))?
+        got
+      }
+      Async.sleep(Duration.micros(number * 7 % 300))
+      let _ = lists.push("w:${number}", number)?
+      first.wait() == Some(number)
+    })?
+  })?
+
+  print_line("${met.count(fn(is_there) is_there)} met, soon: ${Clock.elapsed() - start < Duration.seconds(25)}")
 }
 
 fn topics() -> Unit does Work {

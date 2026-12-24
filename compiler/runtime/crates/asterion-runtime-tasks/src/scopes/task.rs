@@ -16,9 +16,10 @@ use super::super::cells::{self, Cell, NewTask};
 use super::super::kept;
 use super::super::outside::Work;
 use super::super::scheduler::{Place, TimerKey};
-use super::super::waking::{wake_waiter, wake_waiter_alone};
+use super::super::waking::wake_waiter;
 use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
 use super::cancel::{cancel_scope, first_failure};
+use super::panicked;
 use super::scope::{Scope, finish_scope};
 
 /// The code of a task.
@@ -199,9 +200,8 @@ fn end_alone(task: &Cell, value: u64) -> bool {
         (hot.held, mem::take(&mut hot.waiters))
     };
     let left = scope.leave(task.id);
-    for waiter in waiters {
-        wake_waiter_alone(waiter, value, task.results);
-    }
+    let wake = |waiter| wake_waiter(waiter, task, Outcome::Value(value));
+    cells::schedule(waiters.into_iter().filter_map(wake).collect());
     if !kept {
         registry::remove_task(task.id);
         if task.results == Results::Objects {
@@ -209,18 +209,31 @@ fn end_alone(task: &Cell, value: u64) -> bool {
         }
     }
     if left == Some(0) {
-        with(|world| finish_scope(world, scope));
+        with(|world| {
+            let parent = finish_scope(world, scope);
+            panicked::end(world, parent);
+        });
     }
     true
 }
 
 /// A task ended: its scope and the tasks that wait for it learn how.
 pub(crate) fn finish(world: &mut World, task: &Cell, outcome: Outcome) {
+    let parent = finish_one(world, task, outcome);
+    panicked::end(world, parent);
+}
+
+/// The same, and gives back the task that waited for the scope, if a panic goes on there.
+pub(super) fn finish_one(world: &mut World, task: &Cell, outcome: Outcome) -> Option<Arc<Cell>> {
     let waiters = {
         let mut hot = task.hot();
         hot.state = State::Done;
         hot.code = Code::Ended;
         hot.child = None;
+        // A task that comes to wait for it now looks without the table.
+        if !matches!(outcome, Outcome::Value(_)) {
+            hot.outcome = Some(outcome);
+        }
         mem::take(&mut hot.waiters)
     };
     let results = task.results;
@@ -231,14 +244,12 @@ pub(crate) fn finish(world: &mut World, task: &Cell, outcome: Outcome) {
     if let (Some(scope), Outcome::Failed(_)) = (&task.scope, outcome) {
         cancel_scope(world, scope);
     }
-    for waiter in waiters {
-        wake_waiter(world, waiter, outcome, task);
-    }
+    let wake = |waiter| wake_waiter(waiter, task, outcome);
+    cells::schedule_in(world, waiters.into_iter().filter_map(wake).collect());
     keep(world, task, kept);
-    if left == Some(0)
-        && let Some(scope) = &task.scope
-    {
-        finish_scope(world, scope);
+    match &task.scope {
+        Some(scope) if left == Some(0) => finish_scope(world, scope),
+        _ => None,
     }
 }
 

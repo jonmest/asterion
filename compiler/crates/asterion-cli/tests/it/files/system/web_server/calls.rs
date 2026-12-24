@@ -116,7 +116,7 @@ fn a_program_calls_its_own_service_over_a_connection() {
     );
     let unreachable = lines.get(2).copied().unwrap_or_default();
     assert!(
-        unreachable.starts_with("Err(Unreachable("),
+        unreachable.starts_with("Err(Unreachable {"),
         "after the service stopped: {unreachable}"
     );
     assert_eq!(lines.len(), 3);

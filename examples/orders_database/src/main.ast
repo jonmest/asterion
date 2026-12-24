@@ -30,7 +30,7 @@ effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
 fn service(settings: session.Settings) -> Array[Route[App]] {
   let orders = Route.around_all(orders_routes(settings), fn(request, next) {
     with observed.traced(request)
-    with observed.logged(request)?
+    with observed.logged(request)
     with observed.measured(request)?
     with statements.traced
     with redis.traced
@@ -61,8 +61,7 @@ fn asking_redis[T, E](body: fn() -> T does (Fail[RedisError], E)) -> T does Log,
   match ended {
     Ok(value) => value
     Err(error) => {
-      Log.error("no answer of Redis", fields: [Field.new("reason", "${error}")])
-      http.refuse(503, "try again in a moment")
+      Fail.raise(http.refusal(503, "try again in a moment").with_cause("${error}"))
     }
   }
 }

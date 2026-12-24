@@ -17,7 +17,7 @@ type Msg = | Heard(Heard[Change]) deriving (Eq, Debug)
 
 fn opened() -> Response {
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
-  Response { status: 200, headers, body: [], url: "" }
+  Response { status: 200, headers, body: [], url: "", cause: None }
 }
 
 test "the request is the call, and each thing that the page hears becomes a message" {
@@ -34,7 +34,10 @@ test "the request is the call, and each thing that the page hears becomes a mess
     repeatable: false,
   }
 
-  assert(heard(Broken(down)) == Heard(Lost(Unreachable("refused"))))
+  assert(
+    heard(Broken(down))
+      == Heard(Lost(Unreachable { address: "/api/notes/changes", reason: "refused" })),
+  )
 
   match heard(Data("{\"name\":1}")) {
     Heard(Lost(Unreadable(_))) => ()

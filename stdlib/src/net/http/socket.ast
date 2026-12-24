@@ -226,6 +226,7 @@ pub fn connect[T, E](
     headers: incoming.headers(),
     body: [],
     url: address,
+    cause: None,
   }
 
   if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {

@@ -12,7 +12,7 @@ fn main() {
   let small = compress.pack(Gzip, "tea".to_bytes())
   let packed = fn(_) {
     let headers = [Header { name: "content-encoding", value: "gzip" }]
-    Response { status: 200, headers, body: small, url: "" }
+    Response { status: 200, headers, body: small, url: "", cause: None }
   }
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", packed)])?)?
   let request = Request.new(Get, url)

@@ -1508,16 +1508,23 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 }
 ```
 
-Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `logged` writes a line for it:
+Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `observed.logged` of `std/net/http/observed` writes a line for it:
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
 
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
-  taking.in_memory {
-    HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
-  }?
+  with log.to_standard_error
+  with taking.in_memory
+  HttpServer.serve(address(), service())?
+}
+
+pub fn service() -> Array[Route[App]] {
+  Route.around_all([Route.all(answer)], fn(request, next) {
+    with observed.logged(request)
+    next()?
+  })
 }
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
@@ -1568,17 +1575,22 @@ curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count"
 # {"type":"NotInStock","item":"tea","left":3}
 ```
 
-Each service writes a line for each call, with its operation and its `request-id`, if it has one. The first order is in the log of the order service under the ID that `curl` sent:
+Each service writes a line for each call. The first order is in the log of the order service under the ID that `curl` sent; a request without one gets a new one:
 
 ```text
-POST /api/orders/place 200 place request 7c41e0b29a5d83f6
-POST /api/stock/reserve 200 reserve
+2026-12-24T14:13:14.711065Z INFO request request_id=7c41e0b29a5d83f6 method=POST path=/api/orders/place status=200 millis=0.797
 ```
 
-When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:
+When the stock service is stopped, an order gets 503, and the order service goes on answering. Whoever placed the order reads why, without an address that is of no use to them:
 
 ```text
 {"problem":"The service cannot be reached: nobody listens there."}
+```
+
+The log has the address, for the people who run the service:
+
+```text
+2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nobody listens there"
 ```
 
 ## 9. Traits

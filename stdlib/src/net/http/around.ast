@@ -14,7 +14,7 @@
 /// fn service() -> Array[Route[App]] {
 ///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
 ///   orders |> Route.around_all(fn(request, next) {
-///     with observed.logged(request)?
+///     with observed.logged(request)
 ///     with around.secure_headers
 ///     with around.compressed(request)
 ///     with around.timeout(duration"20s")

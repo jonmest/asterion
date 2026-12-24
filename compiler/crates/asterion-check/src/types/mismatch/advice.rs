@@ -83,6 +83,11 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.advice_for_made_result(want, node) {
             return Some(advice.to_owned());
         }
+        if self.unifier.is(want, Primitive::Unit)
+            && let Some(advice) = self.advice_for_lost_change(found, node)
+        {
+            return Some(advice);
+        }
         // Code that has no value, such as that of a `defer`, has no use for the value inside.
         if self.wraps(found, want)
             && !self.unifier.is(want, Primitive::Unit)
@@ -128,18 +133,33 @@ impl Checker<'_, '_> {
                           `fn(_) ...` always gives the same";
             return Some(advice.to_owned());
         }
-        if let Ty::Named(item, arguments) = self.unifier.get(want)
-            && let [first, ..] = arguments[..]
-            && same(first, found)
-        {
-            let wrap = match self.text(item.name).as_str() {
-                "Option" => "Some",
-                "Result" => "Ok",
-                _ => return None,
-            };
-            return Some(format!("write `{wrap}(...)` around it"));
-        }
-        None
+        self.wrap_advice(want, found)
+    }
+
+    /// The constructor for a value of the type `found`, where an `Option` or a `Result` of one is needed.
+    fn wrap_advice(&self, want: TyId, found: TyId) -> Option<String> {
+        let Ty::Named(item, arguments) = self.unifier.get(want) else {
+            return None;
+        };
+        let inside = *arguments.first()?;
+        let is_open_number = self.unifier.kind(found).is_some() && self.is_number(found);
+        let fits = self.unifier.resolve(inside) == self.unifier.resolve(found)
+            || is_open_number && self.is_number(inside);
+        let wrap = match self.text(item.name).as_str() {
+            "Option" if fits => "Some",
+            "Result" if fits => "Ok",
+            _ => return None,
+        };
+        Some(format!("write `{wrap}(...)` around it"))
+    }
+
+    /// What to write for a call such as `items.push(1)` at the end of a block that has no value.
+    // [EXP-45]
+    fn advice_for_lost_change(&self, found: TyId, node: NodeId) -> Option<String> {
+        let expressions = self.body.expressions.iter();
+        expressions
+            .filter(|(_, expr)| expr.node == node)
+            .find_map(|(value, _)| self.change_advice(value, found))
     }
 
     /// How to write a text or a query, where a character or a text stands in its place.
@@ -212,6 +232,26 @@ impl Checker<'_, '_> {
             "Ok" => Some("a function that can fail gives the value itself, without `Ok(...)`"),
             "Err" => Some("a function fails with `Fail.raise(...)`, and not with a value"),
             _ => None,
+        }
+    }
+
+    /// How to ask something about a value of the type `ty`, which stands where a `Bool` is needed.
+    pub(super) fn advice_for_condition(&self, ty: TyId) -> &'static str {
+        let name = if let Ty::Named(item, _) = self.unifier.get(ty) {
+            self.text(item.name)
+        } else {
+            String::new()
+        };
+        let has_elements = matches!(self.unifier.get(ty), Ty::Array(_))
+            || self.unifier.is(ty, Primitive::String)
+            || ["Map", "Set", "List", "Queue"].contains(&name.as_str());
+        if name == "Option" {
+            "`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it \
+             out, and `value.unwrap_or(other)` gives another one if there is none"
+        } else if has_elements {
+            "`!value.is_empty()` says whether something is in it"
+        } else {
+            "write a comparison, as in `value == 1`"
         }
     }
 

@@ -74,6 +74,9 @@ pub(pkg) fn both[A, B, E](
 
 /// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
 /// the others. If one fails before that, the failure goes on. Panics if there is no body.
+///
+/// The others can have ended as well by then, and their results are lost. So two bodies that receive
+/// from two channels lose values: let tasks that have different things to say send them to one channel.
 /// also: race, select, any
 pub(pkg) fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E) {
   if bodies.is_empty() {

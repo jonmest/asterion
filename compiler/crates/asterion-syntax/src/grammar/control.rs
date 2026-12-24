@@ -104,6 +104,16 @@ pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {
     }
     let has_parentheses = p.skip_loop_parenthesis();
     patterns::pattern(p);
+    let is_pair = p.at(SyntaxKind::Comma);
+    if is_pair {
+        p.error(
+            SpecRule::GRM_21,
+            "each element with its position is `for (position, item) in items.enumerate()`, and each \
+             entry of a map `for (key, value) in map`",
+        );
+        p.skip_token();
+        patterns::pattern(p);
+    }
     let is_colon_for_in = p.skip_colon_for_in();
     if !is_colon_for_in && p.at(SyntaxKind::Colon) {
         if p.nth(1) == SyntaxKind::InKw {
@@ -120,7 +130,12 @@ pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {
         p.skip_token();
     }
     statements::block(p);
-    for_expr.complete(p, SyntaxKind::ForExpr)
+    let kind = if is_pair {
+        SyntaxKind::Error
+    } else {
+        SyntaxKind::ForExpr
+    };
+    for_expr.complete(p, kind)
 }
 
 pub(super) fn match_expr(p: &mut Parser<'_>) -> Completed {

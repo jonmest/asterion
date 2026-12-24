@@ -80,7 +80,7 @@ pub(crate) const NO_ROOM: &str = "a channel needs room for at least one value";
 pub(crate) const STUCK: &str =
     "the program cannot go on: every task waits, and nothing can wake one";
 
-/// The message of the panic when the scope of a publisher has ended.
+/// The message of the panic when the scope of a channel or a publisher has ended.
 pub(crate) const SCOPE_ENDED: &str = "the scope has already ended";
 
 /// What is left to do once the channel is no longer locked: schedule the tasks that were woken,
@@ -292,9 +292,14 @@ impl Channel {
     }
 
     /// Takes a task that is cancelled out of the lines: a sender sends nothing.
-    pub(crate) fn unhook(&self, task: Id) -> Then {
+    pub(crate) fn unhook(&self, task: &Cell) -> Then {
         let mut then = Then::default();
         let mut inner = self.inner();
+        // It got what it waited for, and waits here again in deferred code.
+        if task.hot().defers > 0 {
+            return then;
+        }
+        let task = task.id;
         // Those who are cancelled together stand at the front, one after the other.
         let mut receivers = inner.receivers.iter();
         if let Some(place) = receivers.position(|receiver| receiver.id == task) {
@@ -335,12 +340,12 @@ pub(crate) fn make(
     publisher: Option<Id>,
 ) -> Arc<Channel> {
     let Some(opened) = registry::scope(scope) else {
-        failure::panic("the scope has already ended")
+        failure::panic(SCOPE_ENDED)
     };
     let scheduler = opened.origin.scheduler;
     let id = registry::next();
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
-        failure::panic("the scope has already ended")
+        failure::panic(SCOPE_ENDED)
     };
     found.channels += 1;
     let channel = Arc::new(Channel {
@@ -360,9 +365,7 @@ pub(crate) fn make(
         }),
     });
     world.channels.insert(id, Arc::clone(&channel));
-    if publisher.is_none() {
-        opened.details().channels.insert(id);
-    }
+    opened.details().channels.insert(id);
     channel
 }
 
@@ -376,16 +379,21 @@ pub(crate) fn answer_for(world: &mut World, inbox: &Arc<Channel>) -> Arc<Channel
     make(world, inbox.scope, 1, None)
 }
 
-/// Closes a channel, and takes it away from its publisher.
+/// Closes a channel. That of a subscriber leaves its publisher and its scope with that.
 pub(crate) fn close(world: &mut World, channel: &Channel) {
     let (closed, then) = channel.close();
     then.finish_in(world);
     if !closed {
         return;
     }
-    let publisher = channel.publisher;
-    if let Some(publisher) = publisher.and_then(|publisher| world.publishers.get_mut(&publisher)) {
+    let Some(publisher) = channel.publisher else {
+        return;
+    };
+    if let Some(publisher) = world.publishers.get_mut(&publisher) {
         publisher.subscribers.remove(&channel.id);
+    }
+    if let Some(scope) = registry::scope(channel.scope) {
+        scope.details().channels.remove(&channel.id);
     }
 }
 

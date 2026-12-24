@@ -92,7 +92,7 @@ fn main() {
   let board = Route.around_all(board, fn(request, next) {
     with store.sessions?
     with session.stored(sessions, request)
-    with observed.logged(request)?
+    with observed.logged(request)
     next()?
   })
 
