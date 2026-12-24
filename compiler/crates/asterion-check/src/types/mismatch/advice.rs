@@ -234,6 +234,19 @@ impl Checker<'_, '_> {
         Some(advice.to_owned())
     }
 
+    /// How a value that is no `Bool` becomes one.
+    pub(super) fn as_a_condition(&self, ty: TyId) -> &'static str {
+        let name = match self.unifier.get(ty) {
+            Ty::Named(item, _) => self.text(item.name),
+            _ => String::new(),
+        };
+        match name.as_str() {
+            "Option" => "`.is_some()` says whether there is a value",
+            "Result" => "`.is_ok()` says whether it went well",
+            _ => "write a comparison, as in `value == 1`",
+        }
+    }
+
     fn is_character(&self, node: NodeId) -> bool {
         let mut expressions = self.body.expressions.iter();
         expressions.any(|(_, expr)| {

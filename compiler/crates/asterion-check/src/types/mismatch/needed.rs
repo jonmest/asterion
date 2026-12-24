@@ -302,7 +302,7 @@ impl Checker<'_, '_> {
         } else {
             rule(want.because)
         };
-        let report = self.explain(Report::new(rule, place, message), want);
+        let report = self.explain(Report::new(rule, place, message), found, want);
         let report = match shown {
             Some(shown) => shown.add_to(report),
             None => report,
@@ -363,7 +363,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn explain(&self, report: Report, want: Want) -> Report {
+    fn explain(&self, report: Report, found: TyId, want: Want) -> Report {
         match want.because {
             // Only `main` can leave out the type of its result (PRG-78).
             Because::Result(NodeId::ROOT) => report.note(
@@ -412,7 +412,7 @@ impl Checker<'_, '_> {
                 report.note("this is the value of the code after `with`")
             }
             Because::Condition | Because::Logic => {
-                report.note("write a comparison, as in `value == 1`")
+                report.note(self.as_a_condition(found))
             }
             Because::Argument { .. }
             | Because::ClosureParameter
