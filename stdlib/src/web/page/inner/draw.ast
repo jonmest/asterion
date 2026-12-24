@@ -241,8 +241,9 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
 
     Drawing.enter(place, key) => {
       parts = parts.push(part)
+      // A key can have any text, so its length says where it ends.
       part = Part {
-        place: "${place}/${key}",
+        place: "${place}/${key.byte_len()}:${key}",
         key: Some(key),
         depth: stack.len(),
         count: 0,

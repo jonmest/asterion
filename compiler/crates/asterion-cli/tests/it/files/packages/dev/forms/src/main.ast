@@ -198,6 +198,20 @@ fn others() -> Unit does View {
 }
 
 fn home() -> Unit does View {
+/// Items whose keys look like what the library puts after them, with several elements each.
+fn odd_keys() -> Unit does View {
+  let keys = state(["", "#1", "0:", "__proto__", "a/b@c", "\"<"])
+  let turn = fn() keys.update(fn(old) old.reverse())
+  h2 { text("Odd keys") }
+  button("Turn the odd") { turn() }
+  div(class: "odd") {
+    each(keys.get(), fn(key) key, fn(key) {
+      p { text("[${key}") }
+      p { text("]") }
+    })
+  }
+}
+
   let is_open = state(false)
   div {
     h1 { text("Forms") }
@@ -208,6 +222,7 @@ fn home() -> Unit does View {
     kept()
     others()
   }
+    odd_keys()
 }
 
 fn other() -> Unit does View {

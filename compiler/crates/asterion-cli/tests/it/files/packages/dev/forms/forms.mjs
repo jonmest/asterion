@@ -61,6 +61,10 @@ try {
   await page.press("Tab");
   await page.press("Tab");
   await page.shows("name: Mabilk! (left)");
+  const odd = () => page.run(`return document.querySelector(".odd").textContent`);
+  is(await odd(), `[][#1][0:][__proto__][a/b@c]["<]`, "the odd keys");
+  await page.press_button("Turn the odd");
+  await until(async () => (await odd()) === `["<][a/b@c][__proto__][0:][#1][]`, "the odd keys turned around");
   await page.press("Control+k");
   await page.shows("the palette is open");
   console.log("keys and the focus were heard");

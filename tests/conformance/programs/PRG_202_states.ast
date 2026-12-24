@@ -47,6 +47,18 @@ test "two lists can show items with the same keys" {
   assert(pressed(page, "More right 2").shows("right 2 1;"))
 }
 
+test "a key can have any text, and is never taken for another one" {
+  let page = opened(fn() {
+    each(["", "#1", "a", "a/1:b", "1:a"], fn(key) key, fn(key) {
+      counter("[${key}]")
+      each(["b", "1:b"], fn(inner) inner, fn(inner) counter("[${key}|${inner}]"))
+    })
+  })
+  let counted = page |> pressed("More []") |> pressed("More [a|1:b]") |> pressed("More [a/1:b]")
+  assert(counted.text().split(" 1;").len() == 4 && page.text().split(" 0;").len() == 16)
+  assert(counted.shows("[a|1:b] 1;") && counted.shows("[a|b] 0;") && counted.shows("[a/1:b] 1;"))
+}
+
 test "a state inside of an `if` is its own, and comes back fresh" {
   let page = opened(fn() {
     let is_open = state(false)
