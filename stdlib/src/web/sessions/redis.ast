@@ -69,37 +69,34 @@ fn text_of(session: StoredSession) -> String {
   json.encode({ session with value: "" })
 }
 
-/// Notes a session of a person, whom a visitor has not.
-fn noted(id: String, session: StoredSession) -> Unit does Redis, Fail[RedisError] {
-  if let Some(person) = session.person {
-    let given = [
-      id,
-      "${session.ends.to_unix_millis()}",
-      "${session.used.to_unix_millis()}",
-    ]
-    let _: i64 = asking.script(scripts.noting, [all_of(person)], given)?
-  }
+/// What notes a session under its person, whom a visitor has not.
+fn noting(id: String, session: StoredSession) -> Array[RedisCommand] {
+  let Some(person) = session.person else { return [] }
+  let (ends, used) = (session.ends.to_unix_millis(), session.used.to_unix_millis())
+  [cmd"eval ${scripts.noting} 1 ${all_of(person)} ${id} ${ends} ${used}"]
 }
 
 fn added(id: String, session: StoredSession) -> Unit does Redis, Fail[RedisError] {
   let at = session.ends.to_unix_millis()
-  // First of all, so that `remove_all` finds it, also if the program ends in the middle.
-  noted(id, session)?
-  done([
-    cmd"set ${about(id)} ${text_of(session)} pxat ${at}",
-    cmd"set ${value_of(id)} ${session.value} pxat ${at}",
-  ])?
+  // All of it together, so that no `remove_all` comes in between and leaves a session that no later one finds.
+  done(
+    [
+      cmd"set ${about(id)} ${text_of(session)} pxat ${at}",
+      cmd"set ${value_of(id)} ${session.value} pxat ${at}",
+    ].concat(noting(id, session)),
+  )?
 }
 
 fn renewed(id: String, used: Time, ends: Time) -> Unit does Redis, Fail[RedisError] {
   let Some(old) = found(id)? else { return () }
   let session = { old with used, ends }
   let at = ends.to_unix_millis()
-  done([
-    cmd"set ${about(id)} ${text_of(session)} xx pxat ${at}",
-    cmd"pexpireat ${value_of(id)} ${at}",
-  ])?
-  noted(id, session)?
+  done(
+    [
+      cmd"set ${about(id)} ${text_of(session)} xx pxat ${at}",
+      cmd"pexpireat ${value_of(id)} ${at}",
+    ].concat(noting(id, session)),
+  )?
 }
 
 fn all_removed(person: String) -> Unit does Redis, Fail[RedisError] {

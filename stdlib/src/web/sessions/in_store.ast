@@ -32,6 +32,9 @@ type Problem =
 /// the end of the service. If a session has more than 64 KiB, it gets 500. `observed.logged` around this writes why.
 ///
 /// What a request keeps in a session that another one ended meanwhile is gone with it.
+///
+/// With `in_database`, code in `Database.transaction` does nothing with `Session`: the store needs a connection of its own,
+/// and in SQLite it waits for the end of that transaction, which waits for it, until the request gets 503.
 pub(pkg) fn in_store[T: Encode + Decode, E](
   settings: SessionSettings,
   request: Request,

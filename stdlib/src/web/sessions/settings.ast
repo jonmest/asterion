@@ -15,7 +15,7 @@ pub(pkg) opaque type SessionSettings = {
 } deriving (Debug)
 
 /// Sessions that end when nobody used them for `idle`, and `longest` after somebody signed in, however often
-/// they are used. Panics if one of the two is no time at all.
+/// they are used. Panics if one of the two is no time at all, or if no cookie can have the name.
 ///
 /// - `key` is the secret of the service, as `Key.parse` reads it. With an old one behind a new one in its text,
 ///   everybody stays signed in while it is changed.
@@ -35,7 +35,10 @@ pub fn new(
   if idle <= Duration.zero() || longest <= Duration.zero() {
     panic("sessions that live for no time are none")
   }
-  SessionSettings { key, name, idle, longest, https_only, same_site }
+  let settings = SessionSettings { key, name, idle, longest, https_only, same_site }
+  // It panics now and not with the first request.
+  let _ = settings.cookie(settings.cookie_name(), "", None)
+  settings
 }
 
 /// Another key for each use of the one of the service.

@@ -1,9 +1,9 @@
 // Where sessions are: every store does the same, one that is away ends one request, and each has its limit of size.
 
-import std/async
+import std/async with Async
 import std/crypto with Key
 import std/database with Database, sql
-import std/database/redis
+import std/database/redis with Redis
 import std/database/sqlite
 import std/net/http with Request, Response, Route
 import std/system/random with Random
@@ -187,4 +187,36 @@ test "a session in a store has room for 64 KiB" {
   let large = served(Request.new(Post, "/keep/65536"))
   assert(large.status == 500 && large.header("set-cookie") == None)
   assert(large.cause == Some("the session has 65576 bytes, and there is room for 65536"))
+}
+
+/// A server that is slow to set values, so that everything else comes in between.
+fn slow_to_set[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Async, E {
+  handle body() {
+    Redis.send_commands(commands, wait) => {
+      let sets = commands.any(fn(command) command.text().starts_with("set"))
+      if sets { Async.sleep(Duration.seconds(1)) }
+      resume(Redis.send_commands(commands, wait))
+    }
+    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+  }
+}
+
+test "somebody who signs in while they are signed out everywhere is found the next time" {
+  with async.simulate(start())
+  redis.in_memory {
+    with slow_to_set
+    with sessions.in_redis
+
+    async.scope(fn(tasks) {
+      let _ = tasks.spawn(fn() SessionStore.add("a", session(Some("Ada"), 5)))
+      Async.sleep(Duration.millis(500))
+      let _ = SessionStore.remove_all("Ada")
+    })
+
+    assert(SessionStore.find("a")?.is_some())
+    SessionStore.remove_all("Ada")?
+    assert(SessionStore.find("a")? == None)
+  }?
 }

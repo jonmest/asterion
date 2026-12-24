@@ -4,6 +4,7 @@ import std/async with Async
 import std/crypto with Key
 import std/net/http with Request, Response, Route
 import std/system/random with Random
+import std/testing with assert_panics
 import std/time with Clock, Duration, Time, duration
 import std/web/oauth/pretend with with_cookies_of
 import std/web/sessions with Session, SessionSettings, SessionStore
@@ -117,4 +118,13 @@ test "noting that a session is used does not take back what another request kept
   })
 
   assert(text(serve(week, at("/", browser))) == "ada 2")
+}
+
+test "settings that cannot work are found when the program starts" {
+  let key = Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
+  let why = fn(name: String, idle: Duration) {
+    assert_panics { SessionSettings.new(key, name:, idle:) }
+  }
+  assert(why("my session", duration"7d").contains("no cookie can have the name"))
+  assert(why("session", Duration.zero()).contains("sessions that live for no time are none"))
 }
