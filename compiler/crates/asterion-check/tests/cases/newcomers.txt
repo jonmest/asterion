@@ -136,8 +136,9 @@ fn counted(words: Array[String]) -> Map[String, i32] {
   counts
 }
 fn both(one: Array[i32], two: Array[i32]) -> Array[i32] { one + two }
-fn sets(one: Set[i32], two: Set[i32]) -> Set[i32] { one.bit_or(two) - two }
-fn same(items: Array[i32]) -> Array[i32] { items.map(0) }
+fn sets(one: Set[i32], two: Set[i32]) -> Set[i32] { one.bit_or(two) }
+fn without(one: Set[i32], two: Set[i32]) -> Set[i32] { one - two }
+fn all(items: Array[i32]) -> Array[i32] { items.filter(true) }
 ----
 fn array(items: Array[i32]) -> Unit {
   let _ = items.unshift(1)
