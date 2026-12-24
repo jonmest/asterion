@@ -1,6 +1,7 @@
 /// Writes TOML as people do: the values of a table first, then the tables inside of it, each with a
 /// header.
 
+import std/async with CanRetry
 import std/encoding/base64
 import std/encoding/error with text_of
 import std/encoding/inner/units with Source
@@ -15,6 +16,9 @@ pub(pkg) type EncodeError = {
   path: Array[String],
   problem: String,
 } deriving (Eq, Debug)
+
+/// TOML has no way to write the same value at every try.
+impl CanRetry for EncodeError {}
 
 impl Display for EncodeError {
   fn display(self) -> String {

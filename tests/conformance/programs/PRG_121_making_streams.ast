@@ -83,8 +83,8 @@ test "two tasks cannot ask one stream at the same time" {
       )
 
       async.scope(fn(scope) {
-        scope.start { let _ = slow.next() }
-        scope.start { let _ = slow.next() }
+        scope.spawn { let _ = slow.next() }
+        scope.spawn { let _ = slow.next() }
       })
     }
   }

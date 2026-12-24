@@ -148,12 +148,12 @@ fn wait_for_much() -> Unit does Processes, Console {
 fn talk_from_tasks() -> Unit does Processes, Async, Console, Fail[ProcessError] {
   with cat = processes.started(Command.new("cat", []))?
   let count = async.scope(fn(scope) {
-    let reading = async.spawn(scope, fn() {
+    let reading = scope.spawn(fn() {
       cat.output_stream().lines().fold(0, fn(count, line) count + line.byte_len())?
     })
     for _ in 0..100 { cat.input().write_text("${"x".repeat(9999)}\n")? }
     cat.end_input()
-    async.wait(reading)
+    reading.wait()
   })?
   print_line("tasks: ${count}")
 }

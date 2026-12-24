@@ -32,7 +32,7 @@ import std/time with Clock, Duration
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       let mut tick = 0
       while tick < 15 {
         Async.sleep(Duration.millis(20))
@@ -40,7 +40,7 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
         Console.print_line("tick ${tick}")
       }
     })
-    scope.start(fn() {
+    scope.spawn(fn() {
       let text = files.read_text("book.txt")?
       Console.print_line("read ${text.byte_len()}")
     })
@@ -81,7 +81,7 @@ import std/time with Clock, Duration
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("ready")
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       let mut tick = 0
       while tick < 12 {
         Async.sleep(Duration.millis(20))
@@ -89,7 +89,7 @@ fn main() -> Unit does Async, Clock, Console {
         Console.print_line("tick ${tick}")
       }
     })
-    scope.start(fn() {
+    scope.spawn(fn() {
       match Console.read_line() {
         Some(line) => Console.print_line("line ${line}")
         None => Console.print_line("none")
@@ -220,10 +220,10 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let first = "A".repeat(200000)
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       Files.open("one.txt", Write)?.write_text(first)?
     })
-    scope.start(fn() {
+    scope.spawn(fn() {
       Files.open("two.txt", Write)?.write_text(second)?
     })
   })?

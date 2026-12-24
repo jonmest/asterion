@@ -1,6 +1,7 @@
 /// The type `Stream` of `std/core/stream`. Its functions are called with the type or a value before the
 /// dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
 
+import std/core/cell with Cell
 import std/core/stream/text_lines with Rest, next_line
 
 /// Values that come one after the other. A `for` loop goes through them and closes the stream,
@@ -18,14 +19,6 @@ impl[T, E] Debug for Stream[T, E] {
   fn debug(local self) -> String { "Stream" }
 }
 
-/// A place whose value changes. The two streams of two calls never share one.
-type Cell[T] = { value: T }
-
-extern "intrinsic" {
-  /// Puts a value into a cell and gives the one that was there, in one step for all tasks.
-  fn cell_swap[T](cell: Cell[T], value: T) -> T does ()
-}
-
 /// What a stream goes on with.
 type Held[S] =
   /// Nothing was asked yet, so nothing is open.
@@ -39,7 +32,7 @@ type Held[S] =
 
 /// The state of a stream, which nobody else gets until `put_state`.
 fn take_state[S](cell: Cell[Held[S]]) -> Held[S] {
-  let held = cell_swap(cell, Taken)
+  let held = cell.swap(Taken)
   if let Taken = held {
     panic("two tasks use one stream at the same time; read it in one task, which can send the values to others through a channel")
   }
@@ -47,7 +40,7 @@ fn take_state[S](cell: Cell[Held[S]]) -> Held[S] {
 }
 
 fn put_state[S](cell: Cell[Held[S]], held: Held[S]) -> Unit {
-  let _ = cell_swap(cell, held)
+  let _ = cell.swap(held)
 }
 
 fn close_state[S, E](cell: Cell[Held[S]], close: fn(S) -> Unit does E) -> Unit does E {

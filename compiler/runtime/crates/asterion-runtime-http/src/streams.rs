@@ -18,7 +18,7 @@ use tokio::time;
 use crate::client::{AnswerBody, Leaving};
 use crate::io::upgraded::Came;
 use crate::kept;
-use crate::problems::HttpProblem;
+use crate::problems::{About, HttpProblem};
 use crate::server::answers;
 use crate::server::arrived::SILENCE;
 use crate::server::ending::gone::Gone;
@@ -52,7 +52,7 @@ enum Of {
 
 /// A stream that is open.
 struct Open {
-    url: String,
+    about: About,
     of: Of,
     reading: Lock<Reading>,
 }
@@ -79,33 +79,43 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
 
 /// Keeps the body of the request `number` of a server in parts as an open stream.
 pub(super) fn keep_request(number: u64, url: &str, body: Incoming, gone: Arc<Gone>) {
-    insert(number, url, Body::Request(body), Of::Request(Some(gone)));
+    insert(
+        number,
+        About::server(url),
+        Body::Request(body),
+        Of::Request(Some(gone)),
+    );
 }
 
 /// Keeps what comes from the connection of the request `number` in place of its body.
 pub(super) fn keep_connection(number: u64, url: &str, came: Came) {
-    insert(number, url, Body::Connection(came), Of::Request(None));
+    insert(
+        number,
+        About::server(url),
+        Body::Connection(came),
+        Of::Request(None),
+    );
 }
 
 /// Keeps what comes from a connection of the client as the open stream `number`.
-pub(super) fn keep_client_connection(number: u64, url: &str, came: Came) {
-    insert(number, url, Body::Connection(came), Of::Client(None));
+pub(super) fn keep_client_connection(number: u64, about: About, came: Came) {
+    insert(number, about, Body::Connection(came), Of::Client(None));
 }
 
 /// Keeps the answer `body` of the client as the open stream `number`.
-pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody, leaving: Option<Leaving>) {
-    insert(number, url, Body::Answer(body), Of::Client(leaving));
+pub(super) fn keep_answer(number: u64, about: About, body: AnswerBody, leaving: Option<Leaving>) {
+    insert(number, about, Body::Answer(body), Of::Client(leaving));
 }
 
 /// Keeps a body as the open stream `number`.
-fn insert(number: u64, url: &str, body: Body, of: Of) {
+fn insert(number: u64, about: About, body: Body, of: Of) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
         ended: false,
     };
     let open = Open {
-        url: url.to_owned(),
+        about,
         of,
         reading: Lock::new(reading),
     };
@@ -126,7 +136,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
     let Some(found) = found else {
         return failure::raised(CLOSED);
     };
-    let url = found.url.clone();
+    let about = found.about.clone();
     if count == 0 {
         return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
     }
@@ -145,7 +155,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
     });
     results::answer(waited, |read| match read {
         Ok(bytes) => results::ok_object(bytes::array(&bytes)),
-        Err(problem) => problem.failure(&url),
+        Err(problem) => problem.failure(&about),
     })
 }
 

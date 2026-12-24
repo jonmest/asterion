@@ -142,7 +142,7 @@ fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], F
     print_line(Inspect.numbers().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
-        scope.start(fn() { let _ = database.execute(sql"select sleep") })
+        scope.spawn(fn() { let _ = database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
       print_line(Inspect.numbers().databases.debug())

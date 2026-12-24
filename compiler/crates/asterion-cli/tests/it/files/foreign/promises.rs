@@ -88,12 +88,12 @@ fn other_tasks_run_while_one_waits_for_a_promise() {
         CLOCK,
         r#"fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       Console.print_line("waits")
       let value = next_value()
       Console.print_line("got ${value}")
     })
-    scope.start(fn() {
+    scope.spawn(fn() {
       for count in [1, 2, 3] {
         Console.print_line("counts ${count}")
         Async.sleep(Duration.millis(1))
@@ -280,7 +280,7 @@ fn a_program_that_ends_while_a_task_waits_for_a_promise_is_a_panic() {
         "",
         r#"fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       Console.print_line("task")
       never()
     })

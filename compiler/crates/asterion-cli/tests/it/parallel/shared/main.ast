@@ -1,0 +1,82 @@
+// Tasks on all processor cores share a cache, a rate, and locks with places. The values of the cache
+// and the counts of the rate change without a lock, and no change is lost (PRG-153, PRG-154).
+
+import std/async with Async, Lock
+import std/async/cache with Cache
+import std/async/rate with Rate
+import std/time with Clock, Duration
+
+effect Tally {
+  fn made() -> Unit
+}
+
+/// Many ask for a few keys at the same time. How many values were made, and whether all got the value
+/// or the failure of their key.
+fn asked_together() -> (i32, Bool) does Async, Clock {
+  let mut count = 0
+  let right = handle {
+    let words: Cache[i64, String, String] = Cache.new(most: 1000, lives: Duration.hours(1))
+    let all = async.map((0..1000).to_array(), at_once: 32, change: fn(number) {
+      let key = number % 100
+      let word = words.get(key) {
+        Async.check()
+        if key % 10 == 9 { Fail.raise("no ${key}") }
+        Tally.made()
+        "word ${key}"
+      }
+      word == if key % 10 == 9 { Err("no ${key}") } else { Ok("word ${key}") }
+    })
+
+    all.all(fn(is_right) is_right)
+  } {
+    Tally.made() => {
+      count += 1
+      resume(())
+    }
+  }
+
+  (count, right)
+}
+
+/// How many of so many tries of all tasks the rate lets through.
+fn let_through(tries: i64) -> usize does Async, Clock {
+  let rate = Rate.new(most: 200, each: Duration.hours(1))
+  let taken = async.map((0..tries).to_array(), at_once: 32, change: fn(number) {
+    rate.take("key ${number % 3}").is_ok()
+  })
+  taken.filter(fn(is_taken) is_taken).len()
+}
+
+/// A cache and a rate that are too small for all their keys, and removals at the same time.
+fn crowded() -> Bool does Async, Clock {
+  let numbers: Cache[i64, i64, Never] = Cache.new(most: 10, lives: Duration.hours(1))
+  let rate = Rate.new(most: 2, each: Duration.millis(1), keys: 10)
+  let all = async.map((0..1000).to_array(), at_once: 32, change: fn(number) {
+    let key = number * 7 % 50
+    if number % 13 == 0 { numbers.remove(key) }
+    if number % 201 == 0 { numbers.clear() }
+    let _ = rate.take("key ${key}")
+    numbers.get(key) { key * key } == key * key
+  })
+  all.all(fn(is_right) is_right)
+}
+
+/// Whether tasks that wait for a place of a lock all get one, and no more than three at once.
+fn in_turns() -> Bool does Async {
+  let lock = Lock.new(at_once: 3)
+  let free = async.map((0..500).to_array(), at_once: 32, change: fn(_) {
+    lock.run {
+      Async.check()
+      1
+    }
+  })
+  free.len() == 500 && lock.run_now { true } == Some(true)
+}
+
+fn main() -> Unit does Async, Clock, Console {
+  let (made, right) = asked_together()
+  print_line("made: ${made}, right: ${right}")
+  print_line("let through: ${let_through(1500)}")
+  print_line("crowded: ${crowded()}")
+  print_line("in turns: ${in_turns()}")
+}

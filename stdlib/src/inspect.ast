@@ -5,6 +5,7 @@
 /// it has to do. A route that answers with it has to be closed to everybody but the people who run
 /// the program.
 
+import std/async with CanRetry
 import std/metrics with Metrics
 import std/time with Duration
 
@@ -33,6 +34,11 @@ pub type InspectError =
   /// The system does not give the timers for it.
   | NoTimer
   deriving (Eq, Debug)
+
+/// The other profile is over after a while.
+impl CanRetry for InspectError {
+  fn can_retry(self) -> Bool { self == Busy }
+}
 
 impl Display for InspectError {
   fn display(self) -> String {

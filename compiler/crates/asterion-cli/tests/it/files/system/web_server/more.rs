@@ -207,7 +207,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   HttpServer.stop(probe)
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)])?)?
     })
     get_when_ready("http://${address}/self?x=1", 1000)?

@@ -3,6 +3,7 @@
 /// them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory`
 /// in memory for tests.
 
+import std/async with CanRetry
 import std/crypto/digest
 import std/encoding/hex
 import std/http with Header, Method
@@ -127,6 +128,25 @@ pub type ObjectError =
   /// The storage refused it for another reason, with its name for it.
   | Rejected { code: String, message: String }
   deriving (Eq, Debug)
+
+/// Another try helps after `NoAnswer`: what a storage does with an object is the same if it is done
+/// twice.
+impl CanRetry for ObjectError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoAnswer(_) => true
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NoAnswer(_) | NotAllowed(_) => true
+      _ => false
+    }
+  }
+}
 
 impl Display for ObjectError {
   fn display(self) -> String {

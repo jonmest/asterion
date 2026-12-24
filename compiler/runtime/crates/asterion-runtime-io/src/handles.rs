@@ -14,7 +14,7 @@ use asterion_runtime_objects::{memory, objects};
 /// What a `Held` keeps open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handle {
-    /// A `File` of `std/files`.
+    /// A `File` of `std/system/files`.
     File,
     /// A `Connection` of `std/net`.
     Connection,
@@ -38,9 +38,9 @@ pub enum Handle {
     GrpcServer,
     /// A `Link` of `std/grpc`.
     GrpcCall,
-    /// A `Walk` of `std/files`.
+    /// A `FileWalk` of `std/system/files`.
     Walk,
-    /// A `Watch` of `std/files`.
+    /// A `FileWatch` of `std/system/files`.
     Watch,
 }
 

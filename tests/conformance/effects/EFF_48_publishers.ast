@@ -98,7 +98,7 @@ test "when the scope of the publisher ends, its subscribers' channels are closed
       })?
 
       match found.receive() {
-        Some(mine) => (mine.try_send(2), mine.receive())
+        Some(mine) => (mine.send_now(2), mine.receive())
         None => (true, Some(0))
       }
     })?

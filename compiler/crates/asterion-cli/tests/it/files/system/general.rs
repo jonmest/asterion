@@ -1,13 +1,15 @@
 //! The effects that the system handles.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::thread;
 
 use super::browser;
-use super::deadline::TARGETS;
+use super::deadline::{DEADLINE, TARGETS};
 use crate::files::folder;
 
 const STARTED: &str = r#"import std/system/env with Env, EnvError
@@ -430,5 +432,49 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
             "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
          used in a page in a browser"
         );
+    }
+}
+
+const ANSWERING: &str = r"
+fn main() {
+  while let Some(line) = Console.read_line() { print_line(line.repeat(300000)) }
+}
+";
+
+// [PRG-11]
+#[test]
+fn what_a_program_wrote_is_out_before_it_waits_for_a_line() {
+    let folder = folder::empty("system_answering");
+    fs::write(folder.join("src/main.ast"), ANSWERING).unwrap();
+    for target in TARGETS {
+        let mut running = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = running.stdin.take().unwrap();
+        let mut output = running.stdout.take().unwrap();
+        let (sender, answers) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            // More than a pipe holds, with the end of the line.
+            let mut answer = vec![0; 300_001];
+            while output.read_exact(&mut answer).is_ok() {
+                sender.send(answer.clone()).unwrap();
+            }
+        });
+        // The next line goes only after the whole answer to the one before.
+        for line in ["a", "b", "c"] {
+            writeln!(input, "{line}").unwrap();
+            let answer = answers.recv_timeout(DEADLINE);
+            let answer = answer.unwrap_or_else(|_| {
+                running.kill().unwrap();
+                panic!("{target}: no whole answer to `{line}`");
+            });
+            assert!(answer.starts_with(line.as_bytes()) && answer.ends_with(b"\n"));
+        }
+        drop(input);
+        assert!(running.wait().unwrap().success(), "{target}");
+        reader.join().unwrap();
     }
 }

@@ -62,7 +62,8 @@ pub(crate) struct Details {
     /// Whether a task of it waited, so that the task that opened it goes on after the others.
     pub(crate) suspended: bool,
     pub(super) failure: Option<Pair>,
-    pub(crate) channels: Vec<Id>,
+    /// The channels that still have to be closed with it, in the order in which they were made.
+    pub(crate) channels: BTreeSet<Id>,
     pub(crate) publishers: Vec<Id>,
 }
 
@@ -156,7 +157,7 @@ impl Scope {
                 timeout,
                 suspended: false,
                 failure: None,
-                channels: Vec::new(),
+                channels: BTreeSet::new(),
                 publishers: Vec::new(),
             }),
         })

@@ -334,8 +334,6 @@ pub enum AsyncOperation {
     Scope,
     /// Starts a task in a scope and returns its handle.
     Spawn,
-    /// Starts a task in a scope that nothing waits for.
-    Start,
     /// Waits for a task and returns its result.
     Wait,
     /// Asks a task to stop.
@@ -346,12 +344,18 @@ pub enum AsyncOperation {
     Timeout,
     /// Runs waiting code to the end with a deterministic clock.
     Simulate,
-    /// Makes a lock that lets one task at a time run code under it.
+    /// A number by chance, which is always the largest one where a test handles `Async`.
+    Chance,
+    /// Makes a lock that lets some tasks at a time run code under it.
     Lock,
-    /// Runs a body while holding a lock.
-    Alone,
+    /// Waits for a place of a lock, and runs a body with it.
+    Locked,
+    /// Runs a body with a place of a lock if there is one now.
+    LockedNow,
     /// Makes a channel in a scope.
     Channel,
+    /// Makes a channel for the answer to what goes into another one.
+    Answer,
     /// Puts a value into a channel, and waits while it is full.
     Send,
     /// Takes a value out of a channel, and waits while it is empty.
@@ -374,18 +378,20 @@ pub enum AsyncOperation {
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 20] = [
+    pub(super) const ALL: [Self; 22] = [
         Self::Scope,
         Self::Spawn,
-        Self::Start,
         Self::Wait,
         Self::Cancel,
         Self::Check,
         Self::Timeout,
         Self::Simulate,
+        Self::Chance,
         Self::Lock,
-        Self::Alone,
+        Self::Locked,
+        Self::LockedNow,
         Self::Channel,
+        Self::Answer,
         Self::Send,
         Self::Receive,
         Self::Close,
@@ -402,15 +408,17 @@ impl AsyncOperation {
         match self {
             Self::Scope => "async_scope",
             Self::Spawn => "async_spawn",
-            Self::Start => "async_start",
             Self::Wait => "async_wait",
             Self::Cancel => "async_cancel",
             Self::Check => "async_check",
             Self::Timeout => "async_timeout",
             Self::Simulate => "async_simulate",
             Self::Lock => "async_lock",
-            Self::Alone => "async_alone",
+            Self::Chance => "async_chance",
+            Self::Locked => "async_locked",
+            Self::LockedNow => "async_locked_now",
             Self::Channel => "async_channel",
+            Self::Answer => "async_answer",
             Self::Send => "async_send",
             Self::Receive => "async_receive",
             Self::Close => "async_close",

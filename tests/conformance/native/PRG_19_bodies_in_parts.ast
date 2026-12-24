@@ -47,7 +47,11 @@ fn fake_parts[T, E](
         resume(Ok(http.asked(number, entry.request, "10.0.0.1:1")))
       } else {
         Async.sleep(Duration.millis(1000))
-        resume(Err(HttpError { url: "127.0.0.1:8081", problem: NoAnswer("no more requests") }))
+        resume(Err(HttpError {
+          url: "127.0.0.1:8081",
+          problem: NoAnswer("no more requests"),
+          repeatable: false,
+        }))
       }
     }
 
@@ -78,8 +82,13 @@ fn fake_parts[T, E](
       let text = String.from_bytes(bytes).unwrap_or("?")
       log = log.push("write ${writer.writer_number()} ${text}")
       if text == "slow" { Async.sleep(Duration.millis(100)) }
+
       if text == "gone" {
-        resume(Err(HttpError { url: "10.0.0.1:1", problem: Closed("the client went away") }))
+        resume(Err(HttpError {
+          url: "10.0.0.1:1",
+          problem: Closed("the client went away"),
+          repeatable: false,
+        }))
       } else {
         resume(Ok(()))
       }

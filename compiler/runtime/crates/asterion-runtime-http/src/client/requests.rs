@@ -22,7 +22,7 @@ use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
 use super::tls;
 use crate::io::upgraded::{self, Carried};
-use crate::problems::HttpProblem;
+use crate::problems::{About, HttpProblem};
 use crate::shapes::{self, Header, TlsKeys};
 use crate::streams;
 use crate::writers::{self, Client};
@@ -38,10 +38,15 @@ struct AsItCame;
 
 /// Sends a request, follows the answers that point elsewhere if it should, and waits for the head
 /// of the last answer.
-async fn exchange(mut asked: Asked) -> Result<Response<Incoming>, HttpProblem> {
+async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, HttpProblem> {
     let is_plain = asked.wants_no_encoding();
-    for _ in 0..=redirects::MOST {
-        let mut response = send_once(&mut asked).await?;
+    for step in 0..=redirects::MOST {
+        let answered = send_once(&mut asked).await;
+        let mut response = if step > 0 && !about.repeatable {
+            redirects::after_answer(answered)?
+        } else {
+            answered?
+        };
         if is_plain {
             response.extensions_mut().insert(AsItCame);
         }
@@ -165,10 +170,10 @@ pub fn open_tls(request: u64, keys: u64) -> Pair {
 /// Sends a request, and waits for the status and headers of the answer.
 fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
     let request = shapes::request_of(request);
-    let url = request.url.clone();
-    let target = match prepared(&url, keys) {
+    let about = About::request(&request);
+    let target = match prepared(&about.url, keys) {
         Ok(target) => target,
-        Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&url)),
+        Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&about)),
     };
     let without = matches!(request.method, "GET" | "HEAD") || request.body.is_empty();
     let body = if without {
@@ -177,17 +182,17 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
         Some(Bytes::from(request.body))
     };
     let asked = Asked {
-        url: url.clone(),
+        url: about.url.clone(),
         target,
         method: method(request.method),
         headers: request.headers,
         body: Sent::Whole(body),
         follows: request.follows_redirects,
     };
-    let waited = reactor::wait(Work::Answer, exchange(asked));
+    let waited = reactor::wait(Work::Answer, exchange(asked, about.clone()));
     results::answer(waited, |answered| match answered {
-        Ok(response) => stream_of(response, &url),
-        Err(problem) => problem.failure(&url),
+        Ok(response) => stream_of(response, about),
+        Err(problem) => problem.failure(&about),
     })
 }
 
@@ -195,10 +200,10 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
 #[must_use]
 pub fn send(request: u64) -> Pair {
     let request = shapes::request_of(request);
-    let url = request.url.clone();
+    let about = About::request(&request);
     let mut named = request.headers.iter();
     let goes_on = named.any(|header| header.name.eq_ignore_ascii_case(UPGRADE.as_str()));
-    let checked = prepared(&url, None).and_then(|target| match request.method {
+    let checked = prepared(&about.url, None).and_then(|target| match request.method {
         "GET" | "HEAD" if !goes_on => Err(HttpProblem::NoAnswer(format!(
             "no answer came, because a {} request has no body",
             request.method
@@ -207,21 +212,22 @@ pub fn send(request: u64) -> Pair {
     });
     let mut target = match checked {
         Ok(target) => target,
-        Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&url)),
+        Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&about)),
     };
     target.goes_on = goes_on;
+    let of_request = about.clone();
     let (body, parts, writer) = if goes_on {
-        let (parts, writer) = writers::for_client_connection(&url);
+        let (parts, writer) = writers::for_client_connection(about);
         (Sent::Whole(None), Some(parts), writer)
     } else {
-        let (body, writer) = writers::for_client(&url);
+        let (body, writer) = writers::for_client(about);
         (Sent::Parts(Some(body)), None, writer)
     };
     let failure = Arc::new(Mutex::new(None));
     let failed = Arc::clone(&failure);
     let (answer, reply) = oneshot::channel();
     let asked = Asked {
-        url: url.clone(),
+        url: of_request.url.clone(),
         target,
         method: method(request.method),
         headers: request.headers,
@@ -231,7 +237,7 @@ pub fn send(request: u64) -> Pair {
     let sending = reactor::tokio().spawn(async move {
         let answered = match parts {
             Some(parts) => go_on(asked, parts).await,
-            None => exchange(asked).await,
+            None => exchange(asked, of_request).await,
         };
         if let Err(problem) = &answered {
             *failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(problem.clone());
@@ -272,13 +278,13 @@ fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
 
 /// Keeps the answer as an open stream, and gives back its `Stream`, or a failure if the client does
 /// not decode so many encodings.
-pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
+pub(crate) fn stream_of(response: Response<Incoming>, about: About) -> u64 {
     let encodings = if response.extensions().get::<AsItCame>().is_some() {
         Vec::new()
     } else {
         match decoding::encodings_of(&response) {
             Ok(encodings) => encodings,
-            Err(problem) => return problem.failure(url),
+            Err(problem) => return problem.failure(&about),
         }
     };
     let number = handles::number(Handle::Stream);
@@ -286,11 +292,11 @@ pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
     let headers = fetched_headers(&response);
     let carried = response.extensions().get::<Carried>();
     if let Some(came) = carried.and_then(Carried::take) {
-        streams::keep_client_connection(number, url, came);
+        streams::keep_client_connection(number, about, came);
         return results::ok_object(shapes::stream(number, status, &headers));
     }
     let leaving = response.extensions().get().cloned();
     let body = AnswerBody::new(response.into_body(), encodings);
-    streams::keep_answer(number, url, body, leaving);
+    streams::keep_answer(number, about, body, leaving);
     results::ok_object(shapes::stream(number, status, &headers))
 }

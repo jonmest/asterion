@@ -56,9 +56,14 @@ fn replaying[T, E](
           number = number + 1
           resume(Ok(http.asked(number, http.request(Get, url), "10.0.0.1:1")))
         }
+
         None => {
           Async.sleep(Duration.millis(1000))
-          resume(Err(HttpError { url: http.address(server), problem: NoAnswer("no more") }))
+          resume(Err(HttpError {
+            url: http.address(server),
+            problem: NoAnswer("no more"),
+            repeatable: false,
+          }))
         }
       }
     }
@@ -132,11 +137,15 @@ test "an own handler of Http gives a body once, and then the end" {
 
 test "an own handler of Http can fail as the network does" {
   let found = handle title("https://example.com/books/1") {
-    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
+    Http.open(request) =>
+      resume(Err(HttpError { url: request.url, problem: NoAnswer("refused"), repeatable: false }))
     Http.read(_, _) => resume(Ok([]))
     Http.close(_) => resume(())
   }
-  assert(
-    found == Err(HttpError { url: "https://example.com/books/1", problem: NoAnswer("refused") }),
-  )
+
+  assert(found == Err(HttpError {
+    url: "https://example.com/books/1",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  }))
 }

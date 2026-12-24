@@ -125,11 +125,17 @@ pub(super) fn current_of(scheduler: Id) -> Option<Running> {
 
 /// Whose `Async` the handler under the key is. Panics for a handler that the program wrote.
 pub(super) fn target_of(handlers: u64, key: u64) -> Target {
-    let handler = handlers::find(handlers, key).unwrap_or(0);
-    if handler == 0 || shape(handler).is_none_or(|shape| shape.tag != SYSTEM_ASYNC) {
+    let Some(target) = system_target(handlers, key) else {
         failure::panic("tasks cannot run under a handler for `Async` alone");
-    }
-    closure_target(objects::field(handler, 0))
+    };
+    target
+}
+
+/// The same, and nothing for a handler that the program wrote.
+pub(super) fn system_target(handlers: u64, key: u64) -> Option<Target> {
+    let handler = handlers::find(handlers, key).filter(|handler| *handler != 0)?;
+    let is_system = shape(handler).is_some_and(|shape| shape.tag == SYSTEM_ASYNC);
+    is_system.then(|| closure_target(objects::field(handler, 0)))
 }
 
 /// Whose `Async` the closure of `sleep` is.

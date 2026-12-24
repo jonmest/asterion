@@ -78,13 +78,13 @@ test "a page that fails cancels the other tasks, and their defer expressions run
   let outcome: Result[String, String] = handle async.simulate(fn() {
     pretend_pages {
       with s = async.scope
-      s.start {
+      s.spawn {
         defer Trace.add("slow-cancelled")
         Async.sleep(Duration.millis(100))
         Trace.add("slow-finished")
       }
 
-      s.start {
+      s.spawn {
         Async.sleep(Duration.millis(10))
         let _ = Pages.load("missing")
       }

@@ -1,0 +1,16 @@
+/// Whether it helps to try again after a failure of `std/system/processes`. No module imports this one. A program
+/// gets it if it has both `std/system/processes` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/system/processes with ProcessError
+
+/// Only who wrote the program that ran knows whether it can run twice. What this program finds on its
+/// machine, and how long something takes, is temporary.
+impl CanRetry for ProcessError {
+  fn is_temporary(self) -> Bool {
+    match self.problem {
+      NotFound | NotAllowed | NoFolder(_) | TimedOut(_) | Other(_) => true
+      Failed { .. } | TooMuchOutput(_) | InputEnded | NotText => false
+    }
+  }
+}

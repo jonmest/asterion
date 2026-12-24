@@ -127,13 +127,13 @@ fn after(millis: i64) -> i64 does Async {
 }
 
 fn main() -> Unit does Async, Console {
-  print_line(async.map([60, 1, 30], after, at_once: 2).debug())
+  print_line(async.map([60, 1, 30], at_once: 2, change: after).debug())
   print_line(async.first([fn() after(60000), fn() after(1)]))
   async.scope(fn(s) {
     let ready: Channel[String] = s.channel(1)
     let long = s.spawn {
       defer print_line("cancelled")
-      let _ = ready.try_send("ready")
+      let _ = ready.send_now("ready")
       ready.close()
       after(60000)
     }
@@ -157,7 +157,7 @@ fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
   let result = async.timeout(Duration.millis(25), fn() {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         defer Console.print_line("cancelled")
         Async.sleep(Duration.seconds(60))
         Console.print_line("late")
@@ -187,11 +187,11 @@ import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
-    s.start(fn() {
+    s.spawn(fn() {
       defer Console.print_line("cleaned")
       Async.sleep(Duration.seconds(5))
     })
-    s.start(fn() {
+    s.spawn(fn() {
       Async.sleep(Duration.millis(15))
       panic("broken task")
     })
@@ -211,7 +211,7 @@ import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
-    s.start(fn() {
+    s.spawn(fn() {
       defer {
         Async.sleep(Duration.millis(10))
         Console.print_line("waiting-defer")
@@ -241,12 +241,12 @@ import std/time with Duration
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let channel = s.channel(1)
-    s.start(fn() {
+    s.spawn(fn() {
       defer Console.print_line("last")
       defer panic("in a defer")
       Async.sleep(Duration.seconds(60))
     })
-    s.start(fn() {
+    s.spawn(fn() {
       defer { let _: Option[i64] = channel.receive() }
       Async.sleep(Duration.seconds(60))
     })
@@ -273,14 +273,14 @@ import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
-    s.start(fn() {
+    s.spawn(fn() {
       defer {
         Async.sleep(Duration.seconds(1))
         Console.print_line("cleaned")
       }
       Async.sleep(Duration.seconds(60))
     })
-    s.start(fn() {
+    s.spawn(fn() {
       defer Async.sleep(Duration.seconds(60))
       Async.sleep(Duration.seconds(60))
     })
@@ -307,7 +307,7 @@ fn a_panic_ends_the_program_after_5_seconds_when_a_defer_waits_longer() {
 #[test]
 fn a_task_that_never_stops_does_not_keep_a_native_program_that_panicked() {
     let dir = folder::empty("system_tasks_never_stops");
-    let task = "s.start(fn() { while true {} })";
+    let task = "s.spawn(fn() { while true {} })";
     fs::write(dir.join("src/main.ast"), TOO_LONG.replace("LAST", task)).unwrap();
     let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["run", dir.to_str().unwrap()])
@@ -328,11 +328,11 @@ import std/time with Duration
 fn main() -> Unit does Async, Console, Fail[String] {
   defer Console.print_line("main-defer")
   async.scope(fn(s) {
-    s.start(fn() {
+    s.spawn(fn() {
       defer Console.print_line("task-defer")
       Async.sleep(Duration.seconds(5))
     })
-    s.start(fn() {
+    s.spawn(fn() {
       Async.sleep(Duration.millis(15))
       Fail.raise("disk full")
     })
@@ -400,7 +400,7 @@ fn main() -> Unit does Async, Clock, Console {
     let mut i = 0
     while i < 100000000 {
       i = i + 1
-      async.check()
+      Async.check()
     }
     i
   })
@@ -423,20 +423,20 @@ fn fifty_tasks_increment_one_file_under_a_lock() {
     let dir = folder::empty("system_tasks_lock");
     let counter = dir.join("counter.txt");
     let source = format!(
-        r#"import std/async with Async, Task
+        r#"import std/async with Async, Lock, Task
 import std/system/files with FileError, Files
 import std/time with Duration
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
   Files.open(path, Write)?.write_text("0")?
-  let lock = async.lock()
+  let lock = Lock.new()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
     let mut index = 0
     while index < 50 {{
       tasks = tasks.push(s.spawn(fn() {{
-        async.alone(lock, fn() {{
+        lock.run(fn() {{
           let text = files.read_text(path)?
           Async.sleep(Duration.millis(1))
           let value = match i32.parse(text) {{
@@ -480,7 +480,7 @@ import std/time with Duration
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(2)
-    s.start(fn() {
+    s.spawn(fn() {
       defer numbers.close()
       let _ = attempt { for n in 1..=4 {
         Async.sleep(Duration.millis(5))
@@ -509,7 +509,7 @@ fn a_program_whose_tasks_all_wait_forever_panics() {
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(1)
-    s.start(fn() {
+    s.spawn(fn() {
       let _ = numbers.send(1)
       let _ = numbers.send(2)
     })

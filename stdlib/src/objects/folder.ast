@@ -2,7 +2,7 @@
 /// `Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file
 /// that somebody puts there is an object. One program at a time uses a folder.
 
-import std/async with Async
+import std/async with Async, Lock
 import std/crypto/digest with sha256
 import std/encoding/hex
 import std/encoding/json
@@ -36,12 +36,12 @@ pub fn keep[T, E](
   body: fn() -> T does (Objects, E),
 ) -> T does Files, Async, Clock, E {
   // Two writes at once could both find that an object is absent.
-  let writing = async.lock()
+  let writing = Lock.new()
   let mut count: i64 = 0
 
   handle body() {
     Objects.put(key, bytes, about, only) => {
-      resume(async.alone(writing, fn() {
+      resume(writing.run(fn() {
         check(path, key, only)?
         write(path, key, bytes, about, Some(hex.encode(sha256(bytes))))?
       }))
@@ -49,7 +49,7 @@ pub fn keep[T, E](
 
     Objects.read(key, from, count, version) => resume(read(path, key, from, count, version))
     Objects.info(key) => resume(info(path, key))
-    Objects.delete(key) => resume(async.alone(writing, fn() delete(path, key)?))
+    Objects.delete(key) => resume(writing.run(fn() delete(path, key)?))
 
     Objects.list(search) => resume(failing(path, fn() {
       let items = walk(path, "")?
@@ -57,7 +57,7 @@ pub fn keep[T, E](
     }))
 
     Objects.copy(from, to, about) => {
-      resume(async.alone(writing, fn() {
+      resume(writing.run(fn() {
         let found = info(path, from)?
         let bytes = failing(from, fn() Files.read_bytes(file_of(path, from))?)?
         write(path, to, bytes, about.unwrap_or(found.about), found.sha256)?
@@ -97,7 +97,7 @@ pub fn keep[T, E](
     }))
 
     Objects.finish(upload, parts, only) => {
-      resume(async.alone(writing, fn() finish(path, upload, parts, only)?))
+      resume(writing.run(fn() finish(path, upload, parts, only)?))
     }
 
     Objects.cancel(upload) => resume(failing(upload.key, fn() {

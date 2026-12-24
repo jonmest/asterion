@@ -412,7 +412,7 @@ fn main() -> Unit does Async, Console {
 fn main() -> Unit does Async, Console {
   let total = async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(1)
-    s.start(fn() {
+    s.spawn(fn() {
       defer numbers.close()
       let _ = numbers.send(1)
       let _ = numbers.send(2)

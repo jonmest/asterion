@@ -140,12 +140,12 @@ fn main() -> Unit does HttpServer, Net, Async, Console, Fail[HttpError], Fail[Ne
   HttpServer.stop(server)
   let listener = Net.listen("127.0.0.1:0")?
   async.scope(fn(scope) {
-    async.start(scope, fn() http.serve(address, [route.all(answer)])?)
+    scope.spawn(fn() http.serve(address, [route.all(answer)])?)
     print_line(address)
     print_line(net.address(listener))
     while true {
       let connection = Net.accept(listener)?
-      async.start(scope, fn() raw(connection))
+      scope.spawn(fn() raw(connection))
     }
   })?
 }
@@ -348,7 +348,7 @@ fn main() -> Unit does Http, Console {
 "#;
 
 /// The server of it, whose `/back` points to the first address again.
-const KEYS_SERVER: &str = r#"import std/async with Async
+const KEYS_SERVER: &str = r#"import std/async with Async, Scope
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -370,7 +370,7 @@ fn main() -> Unit does HttpServer, Async, Console, Fail[HttpError] {
   let address = http.address(server)
   HttpServer.stop(server)
   async.scope(fn(scope) {
-    async.start(scope, fn() http.serve(address, [route.all(fn(request) answer(address, request))])?)
+    scope.spawn(fn() http.serve(address, [route.all(fn(request) answer(address, request))])?)
     print_line(address)
   })?
 }
@@ -1090,5 +1090,104 @@ fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
          cut br: NoAnswer\n\
          bad zstd: NoAnswer\n\
          cut zstd: NoAnswer\n"
+    );
+}
+
+/// A server that does not answer the first try of a request, whose path ends with the number of the
+/// try. For `/busy` it says 503, for `/full` 429, and for `/half` the body ends too early.
+const AGAIN_SERVER: &str = r#"import std/async with Async
+import std/net with Connection, Net, NetError
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  let line = net.read_line(connection)?.unwrap_or("")
+  while let Some(header) = net.read_line(connection)? {
+    if header.is_empty() { break }
+  }
+
+  let path = line.split(" ").get(1).unwrap_or("")
+  let answer = if !path.ends_with("/1") {
+    "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\n\"done\""
+  } else if path.starts_with("/busy") {
+    "HTTP/1.1 503 Busy\r\nretry-after: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+  } else if path.starts_with("/full") {
+    "HTTP/1.1 429 Full\r\nretry-after: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+  } else if path.starts_with("/half") {
+    "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\n\"do"
+  } else {
+    return
+  }
+  net.write_text(connection, answer)?
+}
+"#;
+
+/// What the client sends, and how often.
+const AGAIN: &str = r#"import std/async with Async
+import std/time with Duration
+import std/http with Http, HttpError, Method, Request
+import std/http/client with Client
+
+fn ask(server: Client, name: String, method: Method, headers: fn(Request) -> Request) -> Unit does Http, Async, Console {
+  let mut number = 0
+  let answer: Result[String, HttpError] = async.retry(first: Duration.millis(1)) {
+    number += 1
+    server.ask(headers(http.request(method, "/${name}/${number}")))?
+  }
+  let ended = match answer {
+    Ok(text) => text
+    Err(error) => "failed, and it can work later: ${error.is_temporary()}"
+  }
+  print_line("${method.debug()} ${name}: ${number}, ${ended}")
+}
+
+fn main() -> Unit does Http, Async, Console {
+  let server = client.at("http://ADDRESS")
+  let plain = fn(request: Request) request
+  let with_key = fn(request: Request) request.with_header("Idempotency-Key", "order-7")
+  for name in ["lost", "half", "busy", "full"] {
+    ask(server, name, Get, plain)
+    ask(server, name, Put, plain)
+    ask(server, name, Delete, plain)
+    ask(server, name, Post, plain)
+    ask(server, name, Patch, plain)
+    ask(server, name, Post, with_key)
+  }
+}
+"#;
+
+// [PRG-152]
+#[test]
+fn a_request_is_sent_again_if_the_server_did_not_take_it_or_twice_is_the_same_as_once() {
+    let printed = same::same_client("requests_again", AGAIN_SERVER, AGAIN);
+    assert_eq!(
+        printed,
+        "Get lost: 2, done\n\
+         Put lost: 2, done\n\
+         Delete lost: 2, done\n\
+         Post lost: 1, failed, and it can work later: true\n\
+         Patch lost: 1, failed, and it can work later: true\n\
+         Post lost: 2, done\n\
+         Get half: 2, done\n\
+         Put half: 2, done\n\
+         Delete half: 2, done\n\
+         Post half: 1, failed, and it can work later: true\n\
+         Patch half: 1, failed, and it can work later: true\n\
+         Post half: 2, done\n\
+         Get busy: 2, done\n\
+         Put busy: 2, done\n\
+         Delete busy: 2, done\n\
+         Post busy: 1, failed, and it can work later: true\n\
+         Patch busy: 1, failed, and it can work later: true\n\
+         Post busy: 2, done\n\
+         Get full: 2, done\n\
+         Put full: 2, done\n\
+         Delete full: 2, done\n\
+         Post full: 2, done\n\
+         Patch full: 2, done\n\
+         Post full: 2, done\n"
     );
 }

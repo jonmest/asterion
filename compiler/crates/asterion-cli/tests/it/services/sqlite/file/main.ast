@@ -37,7 +37,7 @@ fn endless() -> i64 does Database, Fail[DatabaseError] {
 /// Nobody waits for a transaction that only reads, and who reads waits for none that writes.
 fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   async.scope(fn(scope) {
-    scope.start {
+    scope.spawn {
       database.transaction_at(ReadOnly) {
         let before = count()?
         Async.sleep(Duration.millis(300))
@@ -49,7 +49,7 @@ fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError
     print_line("${count()?} is there")
   })?
   async.scope(fn(scope) {
-    scope.start {
+    scope.spawn {
       database.transaction {
         let _ = add("open")?
         Async.sleep(Duration.millis(300))
@@ -64,7 +64,7 @@ fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError
 fn many() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   async.scope(fn(scope) {
     for number in 0..40 {
-      scope.start {
+      scope.spawn {
         let _ = database.transaction { add("${number}")? + add("${number} again")? }?
         let _ = count()?
       }
@@ -73,7 +73,7 @@ fn many() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   database.transaction {
     async.scope(fn(scope) {
       for number in 40..50 {
-        scope.start { let _ = database.transaction { add("${number}")? }? }
+        scope.spawn { let _ = database.transaction { add("${number}")? }? }
       }
     })?
   }?

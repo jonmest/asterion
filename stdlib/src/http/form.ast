@@ -2,6 +2,7 @@
 /// memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends
 /// one.
 
+import std/async with CanRetry
 import std/system/random with Random
 
 /// What is known about one part of a form before its content.
@@ -43,6 +44,8 @@ pub type FormError =
   /// It has more than a limit allows.
   | TooLarge(String)
   deriving (Eq, Debug)
+
+impl CanRetry for FormError {}
 
 impl Display for FormError {
   fn display(self) -> String {

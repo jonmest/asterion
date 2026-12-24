@@ -100,7 +100,7 @@ fn main() -> Unit does Async, Console {
     defer {
       print_line("start")
       Async.sleep(Duration.millis(300))
-      async.scope(fn(scope) { scope.start { Async.sleep(Duration.millis(10)) } })
+      async.scope(fn(scope) { scope.spawn { Async.sleep(Duration.millis(10)) } })
       print_line("first")
     }
     Fail.raise("leave")
@@ -118,7 +118,7 @@ fn a_program_that_only_calculates_ends_without_its_deferred_code() {
     let calculates = "  let mut n = 1\n  while n > 0 { n = n % 7 + 1 }";
     let main = that_does("ends_calculates", calculates);
     assert_eq!(started(&main).stopped_by("TERM", 15), "");
-    let in_task = "  async.scope(fn(scope) {\n    scope.start {\n      let mut n = 1\n      \
+    let in_task = "  async.scope(fn(scope) {\n    scope.spawn {\n      let mut n = 1\n      \
                    while n > 0 { n = n % 7 + 1 }\n    }\n  })";
     let task = that_does("ends_calculates_in_task", in_task);
     assert_eq!(started(&task).stopped_by("INT", 2), "");
@@ -143,7 +143,7 @@ fn endless(name: &str, lines: &str) -> PathBuf {
 // [PRG-11]
 #[test]
 fn a_program_ends_silently_when_nobody_reads_its_output() {
-    let in_task = format!("async.scope(fn(scope) {{ scope.start {{ {COUNT} }} }})");
+    let in_task = format!("async.scope(fn(scope) {{ scope.spawn {{ {COUNT} }} }})");
     for (name, lines) in [("ends_pipe", COUNT), ("ends_pipe_in_task", &in_task)] {
         let executable = endless(name, lines);
         let work = executable.parent().unwrap();
@@ -234,7 +234,7 @@ import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
-    scope.start { print("") }
+    scope.spawn { print("") }
     print_line(Files.read_text("/proc/self/smaps")?)
   })?
 }

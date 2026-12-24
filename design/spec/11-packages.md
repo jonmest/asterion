@@ -67,7 +67,6 @@
     | `std/oauth/api` | `native` |
     | `std/oauth/pretend` | `native` |
     | `std/oauth/providers` | `native` |
-    | `std/oauth/shared` | `native` |
     | `std/oauth/sign_in` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |
@@ -118,20 +117,25 @@
     | `std/system/files/inner/trees` | `native` |
     | `std/system/files/kinds` | `native` |
     | `std/system/files/places` | `native` |
+    | `std/system/files/retry` | `native` |
     | `std/system/files/whole` | `native` |
     | `std/system/processes` | `native` |
     | `std/system/processes/answered` | `native` |
     | `std/system/processes/command` | `native` |
     | `std/system/processes/problem` | `native` |
+    | `std/system/processes/retry` | `native` |
     | `std/system/processes/running` | `native` |
+    | `std/system/retry_env` | `native` |
     | `std/system/settings` | `native` |
     | `std/system/settings/inner/values` | `native` |
+    | `std/system/settings/retry` | `native` |
     | `std/system/settings/sources` | `native` |
     | `std/system/tar` | `native` |
     | `std/system/tar/entry` | `native` |
     | `std/system/tar/inner/blocks` | `native` |
     | `std/system/tar/inner/head` | `native` |
     | `std/system/tar/reading` | `native` |
+    | `std/system/tar/retry` | `native` |
     | `std/system/tar/writing` | `native` |
     | `std/system/zip` | `native` |
     | `std/system/zip/entry` | `native` |
@@ -139,6 +143,7 @@
     | `std/system/zip/inner/state` | `native` |
     | `std/system/zip/inner/unpacking` | `native` |
     | `std/system/zip/reading` | `native` |
+    | `std/system/zip/retry` | `native` |
     | `std/system/zip/writing` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |

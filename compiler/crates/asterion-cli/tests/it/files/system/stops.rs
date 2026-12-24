@@ -161,7 +161,7 @@ fn a_foreign_callback_panic_stops_the_sleep_timer() {
 #[test]
 fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
     let one_sleep = "  Async.sleep(Duration.millis(120000))\n";
-    let tasks = "  async.scope(fn(s) {\n    s.start(fn() Async.sleep(Duration.millis(120000)))\n    \
+    let tasks = "  async.scope(fn(s) {\n    s.spawn(fn() Async.sleep(Duration.millis(120000)))\n    \
                  Async.sleep(Duration.millis(180000))\n  })\n";
     assert!(LATE_PANIC.contains(one_sleep));
     let main = LATE_PANIC.replace(one_sleep, tasks);

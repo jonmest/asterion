@@ -18,7 +18,6 @@ import std/time with Duration
 import std/database with Database, FromRow, sql
 import std/http with HttpParts, HttpServer, Refusal, Request, Route
 import std/http/route
-import std/resilience with Shared
 import std/sqlite
 
 effect Notes {
@@ -28,7 +27,7 @@ effect Notes {
 type Note = { text: String }
   deriving (FromRow)
 
-effect Held = Async, Database, Files, HttpParts, Notes, Shared
+effect Held = Async, Database, Files, HttpParts, Notes
 
 fn divided(request: Request) -> i32 does Fail[Refusal] { 100 / request.part("by")? }
 
@@ -44,14 +43,15 @@ fn sorted() -> Route[Held] {
 }
 
 fn locked(lock: Lock) -> Route[Held] {
-  route.get("/locked/:by", fn(request) lock.alone { http.json(200, divided(request)?) }?)
+  route.get("/locked/:by", fn(request) lock.run { http.json(200, divided(request)?) }?)
 }
 
-fn limited() -> Route[Held] {
+fn limited(places: Lock) -> Route[Held] {
   route.get("/limited/:by", fn(request) {
-    match resilience.at_most("one", 1, Refuse, fn() divided(request)?)? {
-      Ok(count) => http.json(200, count)
-      Err(_) => http.json(503, "full")
+    let ran = places.run_now { divided(request)? }?
+    match ran {
+      Some(count) => http.json(200, count)
+      None => http.json(503, "full")
     }
   })
 }
@@ -144,8 +144,7 @@ fn main() {
   let probe = HttpServer.listen("127.0.0.1:0")?
   let address = http.address(probe)
   HttpServer.stop(probe)
-  let lock = async.lock()
-  with resilience.shared
+  let lock = Lock.new()
   with sqlite.in_memory
   let _ = database.execute(sql"create table notes (text text not null) strict")?
   async.scope(fn(scope) {
@@ -154,7 +153,7 @@ fn main() {
       plain(),
       sorted(),
       locked(lock),
-      limited(),
+      limited(Lock.new()),
       kept(),
       count(),
       begun(),

@@ -34,6 +34,12 @@ impl Checker<'_, '_> {
         let is = |known| self.context.module_type(known) == Some(item);
         let advice = if is(names::SECRET) {
             HOW_TO_WRITE_A_SECRET
+        } else if self.is_ready(of) && self.is_of_this_package(item) {
+            let (of, name) = (self.text(of.name), self.text(item.name));
+            return Some(format!(
+                "write `impl {of} for {name} {{}}`, which gives it what the trait says, or write \
+                 the functions that are different for it"
+            ));
         } else if self.context.prelude_trait("Iter") != Some(of) {
             return None;
         } else if self.context.is_stream(item) {
@@ -47,6 +53,21 @@ impl Checker<'_, '_> {
             return None;
         };
         Some(advice.to_owned())
+    }
+
+    /// Whether an implementation of the trait can be empty, because each function has a body.
+    fn is_ready(&self, of: ItemId) -> bool {
+        let declared = self.context.declared_trait(of);
+        declared.is_some_and(|declared| {
+            !declared.members.is_empty() && declared.members.iter().all(|member| member.has_body)
+        })
+    }
+
+    /// Whether the package that this code belongs to declares the type, and is not the library.
+    fn is_of_this_package(&self, item: ItemId) -> bool {
+        let modules = self.context.program().modules;
+        let package = modules.package_of(item.file);
+        package != PackageId::LIBRARY && package == modules.package_of(self.item.file)
     }
 
     /// Reports the traits that are missing. A type parameter that several traits are missing for
@@ -234,14 +255,14 @@ impl Checker<'_, '_> {
                 TypeDefinition::Record(_) | TypeDefinition::Sum(_)
             )
         });
-        let modules = self.context.program().modules;
-        let same_package = modules.package_of(item.file) != PackageId::LIBRARY
-            && modules.package_of(item.file) == modules.package_of(self.item.file);
         let is_derived = self
             .context
             .program()
             .item(self.item)
             .is_some_and(Item::is_derived);
-        is_record_or_variant && same_package && !self.context.is_hidden(of) && !is_derived
+        is_record_or_variant
+            && self.is_of_this_package(item)
+            && !self.context.is_hidden(of)
+            && !is_derived
     }
 }

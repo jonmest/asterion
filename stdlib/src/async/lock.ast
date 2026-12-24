@@ -1,0 +1,51 @@
+/// Letting one task at a time, or a few, run a piece of code.
+
+import std/async/scope with Async
+
+/// A lock that lets one task at a time run code under it, or as many as it has places.
+/// also: Mutex, Semaphore
+pub(pkg) opaque type Lock = {}
+
+extern "intrinsic" {
+  fn async_lock(places: usize) -> Lock does Async
+  fn async_locked[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+
+  fn async_locked_now[T, E](
+    lock: Lock,
+    body: fn() -> T does (Async, E),
+  ) -> Option[T] does (Async, E)
+}
+
+/// Makes a lock under which one task at a time runs, or at most `at_once` of them, as
+/// `Lock.new(at_once: 5)` for a service that takes no more. Panics if `at_once` is zero.
+pub fn new(at_once: usize = 1) -> Lock does Async {
+  if at_once == 0 {
+    panic("a lock needs a place for at least one task")
+  }
+  async_lock(at_once)
+}
+
+/// Waits until `lock` has a place, in the order in which the tasks came, and runs `body` with it.
+/// The place is free again however `body` ends. Panics if this task runs under `lock` already,
+/// because it could wait for itself.
+/// also: with_lock, synchronized, acquire
+///
+/// ```ml
+/// import std/async with Async, Lock
+/// import std/system/files with FileError, Files
+///
+/// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
+///   with saving.run
+///   let notes = Files.read_text("notes.txt")?
+///   Files.save_text("notes.txt", "${notes}${note}\n")?
+/// }
+/// ```
+pub fn run[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E) {
+  async_locked(lock, body)
+}
+
+/// `run` if `lock` has a place at this moment, and otherwise `None` without waiting.
+/// also: try_lock, try_acquire
+pub fn run_now[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E) {
+  async_locked_now(lock, body)
+}

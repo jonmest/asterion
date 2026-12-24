@@ -4,7 +4,7 @@
 /// old one, before the answer is resumed. A crash leaves the old ledger or the new one, never
 /// half of one. One lock keeps two requests from reading the same old ledger while both save.
 
-import std/async with Async
+import std/async with Async, Lock
 import std/system/files with Files
 
 import clearing_api with Clearing, ClearingProblem
@@ -28,11 +28,11 @@ pub fn persistent[T, E](
 
   let mut current = loaded
   let mut failing = fail_settles
-  let saving = async.lock()
+  let saving = Lock.new()
 
   handle body() {
     Clearing.hold(order, trader, side, symbol, price, quantity) => {
-      let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
+      let outcome: Result[Unit, ClearingProblem] = saving.run(fn() {
         match current.hold(order, trader, side, symbol, price, quantity) {
           Err(problem) => Err(problem)
           Ok(next) => match ledger_file.save(folder, next) {
@@ -49,7 +49,7 @@ pub fn persistent[T, E](
     }
 
     Clearing.settle(trade) => {
-      let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
+      let outcome: Result[Unit, ClearingProblem] = saving.run(fn() {
         if failing > 0 {
           failing -= 1
           Err(clearing_room.simulated_outage(trade))
@@ -71,7 +71,7 @@ pub fn persistent[T, E](
     }
 
     Clearing.release(order) => {
-      let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
+      let outcome: Result[Unit, ClearingProblem] = saving.run(fn() {
         let next = current.release(order)
         match ledger_file.save(folder, next) {
           Ok(_) => {
