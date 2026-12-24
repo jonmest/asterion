@@ -1,9 +1,10 @@
 //! Digests, with the examples of FIPS 180 and RFC 4231.
 
-import std/crypto/digest with Hash, hex
+import std/crypto/digest with Hash
+import std/encoding/hex
 
 test "the digests of a short text" {
-  let made = fn(hash: Hash) hex(digest.of(hash, "abc".to_bytes()))
+  let made = fn(hash: Hash) hex.encode(digest.of(hash, "abc".to_bytes()))
   assert(made(Sha1) == "a9993e364706816aba3e25717850c26c9cd0d89d")
   assert(made(Sha256) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 

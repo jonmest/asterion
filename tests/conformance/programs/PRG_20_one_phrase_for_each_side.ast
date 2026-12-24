@@ -1,13 +1,12 @@
 // The short forms that `deriving (Remote)` writes next to `fn api() -> Api`: `Stock.at(address)`
-// for a caller, `Stock.route(code)` for a server, and `Stock.answered(code)` for a test of both, each
-// the long form with `api()` and the handler of the effect filled in.
+// for a caller, and `Stock.answered(code)` for a test of it, each the
+// long form with `api()` and the handler of the effect filled in.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Request, Response
-import std/http/route
 import std/net/remote with Api, CallProblem, Caller
 import std/net/remote/calling
+import std/time with Duration
 
 type StockProblem = | TooFew { left: i32 } deriving (Eq, Debug, Codec)
 
@@ -49,10 +48,6 @@ test "at sends each operation to the service, which answers it with its code" {
     Stock.at("http://stock") { work() }
   }
   assert(result == Ok((5, Err(TooFew { left: 5 }))))
-}
-
-test "route is a route for each operation of the API" {
-  assert(route.list([Stock.route(fn(call) shelf(5, call))]) == ["any /api/stock/*operation"])
 }
 
 test "at is through with send_within, the api of the module, and the waiting time" {

@@ -3,8 +3,9 @@
 /// The page checks each field with the same functions of `exchange_api` that the service runs
 /// when it reads the call. So a price with three decimals, an empty client id, or a zero
 /// quantity never leaves the page, and if an older page sends one anyway, the service's answer
-/// names the field with `Invalid { at, reason }`, which `errors_of` puts beside it.
+/// names the field in `Invalid`, which `errors_of` puts beside it.
 
+import std/encoding with Mistake
 import std/net/remote with CallProblem, Problem
 
 import exchange_api with
@@ -176,7 +177,12 @@ pub fn on_the_way(problem: CallProblem) -> String {
       "The exchange service was updated. Load the page again to use it."
     SignedOut => "Sign in to trade."
     Denied(reason) => reason
-    Invalid { at: _, reason } => "The exchange service refused a value: ${reason}."
+
+    Invalid(mistakes) => {
+      let reasons = mistakes.map(fn(mistake) mistake.problem).join(", ")
+      "The exchange service refused a value: ${reasons}."
+    }
+
     Refused { status: _, message } => "The exchange service failed: ${message}."
     Unreadable(message) => "The exchange sent an answer that the page cannot read: ${message}."
   }
@@ -195,12 +201,22 @@ pub fn describe[X: Display](problem: Problem[X]) -> String {
 pub fn errors_of(problem: Problem[OrderProblem]) -> DraftErrors {
   let below = { no_errors() with other: Some(describe(problem)) }
   match problem {
-    OnTheWay(Invalid { at, reason }) => match at {
-      ["input", "client_id"] => { no_errors() with client_id: Some(reason) }
-      ["input", "price"] => { no_errors() with price: Some(reason) }
-      ["input", "quantity"] => { no_errors() with quantity: Some(reason) }
-      _ => below
+    OnTheWay(Invalid(mistakes)) => {
+      let of_field = fn(name: String) {
+        let found = mistakes.find(fn(mistake) mistake.path == ["input", name])
+        found.map(fn(mistake) mistake.problem)
+      }
+
+      let errors = DraftErrors {
+        client_id: of_field("client_id"),
+        price: of_field("price"),
+        quantity: of_field("quantity"),
+        other: None,
+      }
+
+      if errors == no_errors() { below } else { errors }
     }
+
     OnTheWay(_) | Failed(_) => below
   }
 }
@@ -248,10 +264,13 @@ test "a refused field is checked again when it is typed, and Cleared moves to th
 }
 
 test "a problem from the service about a field goes beside that field" {
-  let problem: Problem[OrderProblem] = OnTheWay(Invalid {
-    at: ["input", "price"],
-    reason: "a price has at most two decimal places",
-  })
+  let problem: Problem[OrderProblem] = OnTheWay(Invalid([Mistake {
+    path: ["input", "price"],
+    line: None,
+    column: None,
+    problem: "a price has at most two decimal places",
+    by_check: true,
+  }]))
   let errors = errors_of(problem)
   assert(errors.price == Some("a price has at most two decimal places"))
   assert(errors.other.is_none())

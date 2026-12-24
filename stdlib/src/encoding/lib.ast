@@ -1,0 +1,34 @@
+/// What all formats share: the value into which each is read, the traits that a type of the program
+/// derives, and what is said of a mistake.
+///
+/// ```ml
+/// import std/encoding with DecodeError
+/// import std/encoding/json
+/// import std/encoding/yaml
+///
+/// type Service = { name: String, port: u16, tags: Array[String] } deriving (Debug, Codec)
+///
+/// fn main() {
+///   let service: Service = yaml.decode("name: shop\nport: 8080\ntags: [a, b]")?
+///   print_line(json.encode(service))   // {"name":"shop","port":8080,"tags":["a","b"]}
+///
+///   let wrong: Result[Service, DecodeError] = json.decode("{\"name\": \"shop\", \"port\": \"80\"}")
+///   if let Err(error) = wrong { print_line(error) }
+///   // line 1, column 25: port: expected a whole number, found a string
+///   // line 1, column 1: tags: the field is missing
+/// }
+/// ```
+///
+/// Every format has the same words: `parse` reads into a `Value`, `decode` into a type of the
+/// program, and `encode` writes. All that read fail with a `DecodeError`.
+
+import std/encoding/basic
+import std/encoding/collections
+
+/// Values, and types of the program
+pub import std/encoding/value with Value, Encode, Decode, Shaped, expected
+pub import std/encoding/number with Number
+pub import std/encoding/shape with Shape
+
+/// Mistakes
+pub import std/encoding/error with DecodeError, Mistake

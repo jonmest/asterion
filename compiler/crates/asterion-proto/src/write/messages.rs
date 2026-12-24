@@ -281,7 +281,7 @@ impl Writer<'_> {
              file() -> coding.File {{ {} }}\n  fn empty() -> {name} {{\n    {name} {{\n{empty}      \
              unknown: proto.no_unknown(),\n    }}\n  }}\n  fn to_fields(self) -> \
              Array[coding.Field] {{\n    coding.fields([\n{write}    ], self.unknown)\n  }}\n  fn \
-             from_fields(read: coding.Fields) -> {name} does Fail[json.DecodeError] {{\n    {name} \
+             from_fields(read: coding.Fields) -> {name} does Fail[encoding.DecodeError] {{\n    {name} \
              {{\n{read}      unknown: read.read_unknown([{numbers}]),\n    }}\n  }}\n}}",
             placed.whole,
             module::description_of(&placed.file.path),

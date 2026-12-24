@@ -45,14 +45,6 @@ impl Lowering<'_, '_> {
 
     /// Lowers deferred code at one of the places where it runs.
     pub(super) fn deferred_code(&mut self, code: ExprId, stopped: Stopped) -> Lowered<()> {
-        // Its loops have new labels at each of these places.
-        let around = self.loops.clone();
-        let result = self.deferred_here(code, stopped);
-        self.loops = around;
-        result
-    }
-
-    fn deferred_here(&mut self, code: ExprId, stopped: Stopped) -> Lowered<()> {
         match stopped {
             Stopped::Panic | Stopped::GoesOn => self.expression(code).map(|_| ()),
             Stopped::Ends => {

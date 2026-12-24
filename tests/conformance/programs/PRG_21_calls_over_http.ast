@@ -3,6 +3,7 @@
 // function of the service in the same process, so the requests and the responses are the real
 // ones without a network.
 
+import std/encoding with Encode
 import std/http with HttpError, Request, Response
 import std/net/remote with Api, CallProblem
 import std/net/remote/calling with Answer
@@ -132,7 +133,7 @@ test "the answer of the service becomes the result, or the problem on the way" {
   }
 
   assert(match calling.read(api, answer(200, "3")) {
-    Ok(Value(json)) => json == Number(3.0)
+    Ok(Value(json)) => json == 3.encode()
     _ => false
   })
 

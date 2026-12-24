@@ -1,9 +1,9 @@
 /// Made by `asterion proto` from `grpc/reflection/v1/reflection.proto`. Change that file, and not this one.
 
 import std/async with Async
+import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
-import std/json
 import std/net/grpc
 import std/net/grpc/stubs
 
@@ -163,7 +163,7 @@ impl proto.ProtoMessage for ServerReflectionRequest {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ServerReflectionRequest does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ServerReflectionRequest does Fail[encoding.DecodeError] {
     ServerReflectionRequest {
       host: read.read_one(1, coding.string)?,
       message_request: match read.read_which([3, 4, 5, 6, 7]) {
@@ -218,7 +218,7 @@ impl proto.ProtoMessage for ExtensionRequest {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ExtensionRequest does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ExtensionRequest does Fail[encoding.DecodeError] {
     ExtensionRequest {
       containing_type: read.read_one(1, coding.string)?,
       extension_number: read.read_one(2, coding.int32)?,
@@ -262,7 +262,7 @@ impl proto.ProtoMessage for ServerReflectionResponse {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ServerReflectionResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ServerReflectionResponse does Fail[encoding.DecodeError] {
     ServerReflectionResponse {
       valid_host: read.read_one(1, coding.string)?,
       original_request: read.read_optional(2, coding.message())?,
@@ -315,7 +315,7 @@ impl proto.ProtoMessage for FileDescriptorResponse {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> FileDescriptorResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> FileDescriptorResponse does Fail[encoding.DecodeError] {
     FileDescriptorResponse {
       file_descriptor_proto: read.read_repeated(1, coding.bytes)?,
       unknown: read.read_unknown([1]),
@@ -348,7 +348,7 @@ impl proto.ProtoMessage for ExtensionNumberResponse {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ExtensionNumberResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ExtensionNumberResponse does Fail[encoding.DecodeError] {
     ExtensionNumberResponse {
       base_type_name: read.read_one(1, coding.string)?,
       extension_number: read.read_repeated(2, coding.int32)?,
@@ -372,7 +372,7 @@ impl proto.ProtoMessage for ListServiceResponse {
     coding.fields([coding.repeated(1, coding.message(), self.service)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> ListServiceResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ListServiceResponse does Fail[encoding.DecodeError] {
     ListServiceResponse {
       service: read.read_repeated(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -395,7 +395,7 @@ impl proto.ProtoMessage for ServiceResponse {
     coding.fields([coding.one(1, coding.string, self.name)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> ServiceResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ServiceResponse does Fail[encoding.DecodeError] {
     ServiceResponse {
       name: read.read_one(1, coding.string)?,
       unknown: read.read_unknown([1]),
@@ -425,7 +425,7 @@ impl proto.ProtoMessage for ErrorResponse {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ErrorResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ErrorResponse does Fail[encoding.DecodeError] {
     ErrorResponse {
       error_code: read.read_one(1, coding.int32)?,
       error_message: read.read_one(2, coding.string)?,

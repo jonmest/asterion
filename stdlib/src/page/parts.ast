@@ -3,12 +3,12 @@
 /// `std/page/screen` and `std/page/visit` handle them.
 
 import std/async with Async
-import std/clock with Clock
+import std/encoding with Value
 import std/http with HttpError, Request, Response
-import std/json with Json
 import std/net/remote with CallProblem, Versioned
 import std/net/remote/calling with Heard
 import std/random with Random
+import std/time with Clock
 
 /// The code of an event, with the effects that `Action` of `std/page/components` stands for.
 pub type Run = fn() -> Unit does (Changes, State, Async, Clock, Random)
@@ -26,7 +26,7 @@ pub type Event =
   | Back
 
   /// The page heard something on the stream with this key.
-  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  | Streamed { stream: String, heard: Heard[Versioned[Value]] }
 
   /// The browser keeps another text under this name, or none, as another tab changed it.
   | Kept { name: String, text: Option[String] }
@@ -56,7 +56,7 @@ pub effect Parts {
 
   /// The draw reads the state at `place`, which has a name of its own (`in_address`, `in_storage`),
   /// and `first` as its first value.
-  fn name(place: String, first: Json) -> Unit
+  fn name(place: String, first: Value) -> Unit
 
   /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
@@ -76,7 +76,7 @@ pub effect Parts {
 /// What a draw and the code of an event can both read.
 pub effect State {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn read(place: String) -> Option[Json]
+  fn read(place: String) -> Option[Value]
   /// What was loaded for the place, or `None` before anything was asked.
   fn slot(place: String) -> Option[Slot]
   /// Whether the page hears the stream with this key.
@@ -87,7 +87,7 @@ pub effect State {
 pub effect Changes {
   /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
   /// value). `named` is the change that was sent to a state with named changes (`state_with`).
-  fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
+  fn change(place: String, next: kept fn(Option[Value]) -> Value, named: Option[Value]) -> Unit
 
   /// Loads the data of `place` again.
   fn reload(place: String) -> Unit
@@ -127,16 +127,16 @@ pub type Wanted = {
 }
 
 /// A value that was loaded, with the version of the service that made it, if it has one.
-pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
+pub type Got = { value: Value, version: Option[u64] } deriving (Eq, Debug)
 
 /// The stream whose changes a load follows, and how a change is applied to the value: `None` means
 /// that only a new load can say what the value is now.
-pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
+pub type Follow = { stream: Stream, apply: fn(Value, Value) -> Option[Value] }
 
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
 pub type Stream = {
   request: Request,
-  heard: fn(calling.Event) -> Heard[Versioned[Json]],
+  heard: fn(calling.Event) -> Heard[Versioned[Value]],
 }
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
@@ -145,9 +145,9 @@ pub type Slot = {
   asked: String,
   /// Goes up by one for each `reload`, so that the same request is sent again.
   round: i32,
-  value: Option[Json],
+  value: Option[Value],
   problem: Option[CallProblem],
-  versions: calling.Live[Json],
+  versions: calling.Live[Value],
 } deriving (Eq, Debug)
 
 /// Whether the page hears the changes of a stream.

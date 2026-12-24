@@ -1,6 +1,6 @@
 import std/async with Async
-import std/clock with Duration
 import std/testing with assert_panics
+import std/time with Duration
 
 effect Log {
   fn write(entry: String) -> Unit

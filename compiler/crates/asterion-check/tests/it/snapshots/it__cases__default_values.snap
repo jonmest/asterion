@@ -42,9 +42,7 @@ trait Shown {
 => main:2 error[EXP-08] `""`: an operation of an effect has no default values, because its handlers get every argument
 => main:5 error[EXP-08] `false`: a function of a trait or an implementation has no default values, because every implementation would have to give the same ones
 
-import std/duration
-import std/clock with Duration
-import std/date
+import std/time with Duration, date, duration
 type Limits = { most: i32 }
 let most_of: i32 = 1
 let usual: Limits = Limits { most: 1 }
@@ -60,17 +58,17 @@ fn h(limits: i32 = usual) -> Unit { () }
 fn i(limits: Limits = e) -> Unit { () }
 fn j(limits: String = tagged"a") -> Unit { () }
 fn k(limits: i32 = usual.most) -> Unit { () }
-=> main:8 error[PRG-14] `duration"5 s"`: `5 s` is not a length of time such as `1h 30m`, `1.5s`, or `250ms`
-=> main:9 error[EXP-65] `duration"${1}s"`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
-=> main:10 error[EXP-65] `Duration.seconds(5)`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
-=> main:11 error[EXP-65] `date"2027-01-31"`: this default value is a `Date`, and not a value of `Duration`
-=> main:12 error[EXP-65] `Limits { most: 1 }`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
-=> main:13 error[MOD-24] `usul`: there is no name called `usul` here (did you mean `usual`?)
-=> main:14 error[MOD-12] `most_of`: this declaration is for everyone, but `most_of` is not
-=> main:15 error[EXP-65] `usual`: this default value is a `Limits`, and not a value of `i32`
-=> main:16 error[EXP-65] `e`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
-=> main:17 error[EXP-65] `tagged"a"`: `tagged` cannot be the tag of a default value: its function has to be one without effects and type parameters, as `fn date(text: Array[String], values: Array[Never]) -> Date` is
-=> main:18 error[EXP-65] `usual.most`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
+=> main:6 error[PRG-136] `duration"5 s"`: `5 s` is not a length of time such as `1h 30m`, `1.5s`, or `250ms`
+=> main:7 error[EXP-65] `duration"${1}s"`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
+=> main:8 error[EXP-65] `Duration.seconds(5)`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
+=> main:9 error[EXP-65] `date"2027-01-31"`: this default value is a `Date`, and not a value of `Duration`
+=> main:10 error[EXP-65] `Limits { most: 1 }`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
+=> main:11 error[MOD-24] `usul`: there is no name called `usul` here (did you mean `usual`?)
+=> main:12 error[MOD-12] `most_of`: this declaration is for everyone, but `most_of` is not
+=> main:13 error[EXP-65] `usual`: this default value is a `Limits`, and not a value of `i32`
+=> main:14 error[EXP-65] `e`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
+=> main:15 error[EXP-65] `tagged"a"`: `tagged` cannot be the tag of a default value: its function has to be one without effects and type parameters, as `fn date(text: Array[String], values: Array[Never]) -> Date` is
+=> main:16 error[EXP-65] `usual.most`: a default value is a literal such as `0`, a text with a tag such as `date"2027-01-31"`, a variant without fields such as `None`, `[]`, `caller`, or the name of a top-level `let` (give any other value a name of its own, as in `let usual: Limits = ...`, and write that name here)
 
 let round: i32 = again()
 fn again(a: i32 = round) -> i32 { a }

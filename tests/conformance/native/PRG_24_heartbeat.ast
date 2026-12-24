@@ -3,11 +3,11 @@
 // `HttpParts` itself, under `async.simulate`, whose clock jumps from one timer to the next.
 
 import std/async with Async, Publisher
-import std/clock with Duration
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
 import std/net/remote with Api, Feed
 import std/net/remote/calling
+import std/time with Duration
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 

@@ -1,13 +1,15 @@
 //! The effects that the system handles.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::thread;
 
 use super::browser;
-use super::deadline::TARGETS;
+use super::deadline::{DEADLINE, TARGETS};
 use crate::files::folder;
 
 const STARTED: &str = r#"import std/console with Console
@@ -25,22 +27,26 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 }
 "#;
 
-const TIMED: &str = r#"import std/clock with Clock
+const TIMED: &str = r#"import std/time with Clock, Duration
 import std/console with Console
 
 fn main() -> Unit does Clock, Console {
-  let now = Clock.now().unix_millis()
+  let now = Clock.now().to_unix_millis()
   // Between the years 2020 and 2100.
   Console.print_line("${now > 1577836800000 && now < 4102444800000}")
-  // Looking at it takes less than a millisecond, and more than nothing.
-  let start = Clock.elapsed_nanos()
-  while Clock.elapsed_nanos() == start { () }
-  let took = Clock.elapsed_nanos() - start
-  Console.print_line("${took > 0 && took < 1000000000 && took % 1000000 != 0}")
+  // Looking at it takes less than a second, and the clock counts smaller steps than milliseconds.
+  let start = Clock.elapsed()
+  while Clock.elapsed() == start { () }
+  let took = Clock.elapsed() - start
+  let mut is_exact = false
+  while Clock.elapsed() - start < Duration.millis(100) && !is_exact {
+    is_exact = Clock.elapsed().to_micros() % 1000 != 0 && Clock.now().to_unix_micros() % 1000 != 0
+  }
+  Console.print_line("${took > Duration.zero() && took < Duration.seconds(1) && is_exact}")
 }
 "#;
 
-// [PRG-14]
+// [PRG-14], [PRG-135]
 #[test]
 fn a_program_reads_the_clock() {
     let folder = folder::empty("system_clock");
@@ -153,14 +159,14 @@ fn a_program_gets_its_arguments_and_the_environment() {
 }
 
 const SLEEPING: &str = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("before")
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   Async.sleep(Duration.millis(30))
-  let elapsed = Clock.now().unix_millis() - start
+  let elapsed = Clock.now().to_unix_millis() - start
   Console.print_line("after")
   Console.print_line("${elapsed >= 20}")
 }
@@ -229,7 +235,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             "panic: a bug\n  src/main.ast:LINE in main\n",
         ),
     ];
-    let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
+    let header = "import std/async with Async\nimport std/time with Duration\nimport std/console with Console\n\n";
     for (name, sync_code, async_code, code, stdout, stderr) in cases {
         let kinds = [("sync", sync_code), ("async", async_code)];
         let both = TARGETS.map(|target| kinds.map(|(kind, body)| (kind, body, target)));
@@ -260,7 +266,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
 fn waiting_defer_and_browser_mode_work() {
     let folder = folder::empty("system_async_extras");
     let defer_fail = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 fn main() -> Unit does Async, Console, Fail[String] {
@@ -315,14 +321,14 @@ fn async_main_reports_value_panic_and_stack_overflow() {
     let cases = [
         (
             "value_panic",
-            "import std/async with Async\nimport std/clock with Duration\n\n\
+            "import std/async with Async\nimport std/time with Duration\n\n\
              let bad: i32 = 1 / (1 - 1)\n\n\
              fn main() -> Unit does Async { let _ = bad; Async.sleep(Duration.millis(1)) }\n",
             "panic: division by zero\n  src/main.ast:4 in bad\n",
         ),
         (
             "stack_overflow",
-            "import std/async with Async\nimport std/clock with Duration\n\n\
+            "import std/async with Async\nimport std/time with Duration\n\n\
              fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
              fn main() -> Unit does Async { let _ = deep(0) }\n",
             "panic: the program ran out of stack\n  src/main.ast:4 in deep\n  ... the same call \
@@ -436,5 +442,49 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
             "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
          used in a page in a browser"
         );
+    }
+}
+
+const ANSWERING: &str = r"
+fn main() {
+  while let Some(line) = Console.read_line() { print_line(line.repeat(300000)) }
+}
+";
+
+// [PRG-11]
+#[test]
+fn what_a_program_wrote_is_out_before_it_waits_for_a_line() {
+    let folder = folder::empty("system_answering");
+    fs::write(folder.join("src/main.ast"), ANSWERING).unwrap();
+    for target in TARGETS {
+        let mut running = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = running.stdin.take().unwrap();
+        let mut output = running.stdout.take().unwrap();
+        let (sender, answers) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            // More than a pipe holds, with the end of the line.
+            let mut answer = vec![0; 300_001];
+            while output.read_exact(&mut answer).is_ok() {
+                sender.send(answer.clone()).unwrap();
+            }
+        });
+        // The next line goes only after the whole answer to the one before.
+        for line in ["a", "b", "c"] {
+            writeln!(input, "{line}").unwrap();
+            let answer = answers.recv_timeout(DEADLINE);
+            let answer = answer.unwrap_or_else(|_| {
+                running.kill().unwrap();
+                panic!("{target}: no whole answer to `{line}`");
+            });
+            assert!(answer.starts_with(line.as_bytes()) && answer.ends_with(b"\n"));
+        }
+        drop(input);
+        assert!(running.wait().unwrap().success(), "{target}");
+        reader.join().unwrap();
     }
 }

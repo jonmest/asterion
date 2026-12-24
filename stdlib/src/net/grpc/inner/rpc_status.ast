@@ -2,10 +2,10 @@
 /// `cargo xtask codegen` makes this module from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
+import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
 import std/encoding/proto/well_known
-import std/json
 
 /// Why a call failed, as `std/net/grpc` sends it when it has details.
 pub(pkg) type Status = {
@@ -42,7 +42,7 @@ impl proto.ProtoMessage for Status {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Status does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Status does Fail[encoding.DecodeError] {
     Status {
       code: read.read_one(1, coding.int32)?,
       message: read.read_one(2, coding.string)?,

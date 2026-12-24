@@ -1,7 +1,7 @@
 /// The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
 ///
-/// The type has the variants of `Json`, and is not `Json` itself, because every program has the
-/// prelude, and would have all of `std/json` with it.
+/// The type has the variants of `Value`, and is not `Value` itself, because every program has the
+/// prelude, and would have all of `std/encoding` with it.
 
 /// A value in the parts that `debug_parts` of `Debug` gives. `deriving (Debug)` writes that function.
 /// An implementation by hand needs it only if the value is more than one text in a log.

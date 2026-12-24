@@ -1,7 +1,7 @@
 /// The messages of `google/protobuf` that are a text or a plain value in JSON: times, lengths of time,
 /// names of fields, and those around plain values.
 
-import std/clock with Time
+import std/encoding with DecodeError, Value
 import std/encoding/proto/coding/fields as given with Fields
 import std/encoding/proto/coding/kinds with int32, int64, string
 import std/encoding/proto/coding/reading as reading
@@ -10,7 +10,7 @@ import std/encoding/proto/error with EncodeError, refuse
 import std/encoding/proto/inner/plain
 import std/encoding/proto/inner/problems with broken
 import std/encoding/proto/inner/wire with Field
-import std/json with DecodeError, Json
+import std/time with Time
 
 /// The name of a message after `google.protobuf.`, or nothing for one of another package.
 pub(pkg) fn short_name(name: local String) -> String {
@@ -54,7 +54,7 @@ pub(pkg) let most_seconds: i64 = 315576000000
 pub(pkg) fn written(
   name: local String,
   fields: Array[Field],
-) -> Option[Json] does Fail[EncodeError] {
+) -> Option[Value] does Fail[EncodeError] {
   let short = short_name(name)
   if short.is_empty() { return None }
 
@@ -87,7 +87,7 @@ fn timestamp_text(fields: Fields) -> String does Fail[EncodeError] {
   if seconds < first_second || seconds > last_second || nanos < 0 || nanos > 999999999 {
     refuse("the time is not one of the years 1 to 9999")
   }
-  let moment = "${Time.from_unix_millis(seconds * 1000)}"
+  let moment = "${Time.from_unix_seconds(seconds)}"
   let start = moment.split(".").first().unwrap_or(moment)
   "${start}${fraction(nanos)}Z"
 }
@@ -164,7 +164,7 @@ fn snake(path: local String) -> Option[String] {
 /// The fields of a message whose JSON is a text or a plain value, or `None` for other messages.
 pub(pkg) fn from_json(
   name: local String,
-  json: Json,
+  json: Value,
 ) -> Option[Array[Field]] does Fail[DecodeError] {
   let short = short_name(name)
   match short {
@@ -182,13 +182,13 @@ fn no_time() -> Never does Fail[DecodeError] {
   broken("expected a time of the years 1 to 9999 such as `2026-12-22T09:30:00Z`")
 }
 
-fn timestamp_fields(json: Json) -> Array[Field] does Fail[DecodeError] {
+fn timestamp_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
   let Text(text) = json else { no_time() }
   // RFC 3339 allows small letters, and this form does not.
   if text.contains("t") || text.contains("z") { no_time() }
   let Some((rest, nanos)) = without_fraction(text) else { no_time() }
   let Ok(time) = Time.parse(rest) else { no_time() }
-  let seconds = time.unix_millis() / 1000
+  let seconds = time.to_unix_seconds()
   if seconds < first_second || seconds > last_second { no_time() }
   seconds_and_nanos(seconds, nanos)
 }
@@ -197,7 +197,7 @@ fn no_length() -> Never does Fail[DecodeError] {
   broken("expected a length of time of at most ${most_seconds} seconds such as `1.5s`")
 }
 
-fn duration_fields(json: Json) -> Array[Field] does Fail[DecodeError] {
+fn duration_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
   let Text(text) = json else { no_length() }
   let Some((rest, nanos)) = without_fraction(text) else { no_length() }
   let seconds = rest.strip_suffix("s").and_then(fn(text) i64.parse(text).ok())
@@ -223,7 +223,7 @@ fn without_fraction(text: String) -> Option[(String, i32)] {
   Some(("${start}${rest.skip(digits.len())}", nanos))
 }
 
-fn mask_fields(json: Json) -> Array[Field] does Fail[DecodeError] {
+fn mask_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
   let Text(text) = json else { broken("expected names of fields with `,` between them") }
   if text.is_empty() { return [] }
   let paths = text.split(",").map(fn(path) match snake(path) {

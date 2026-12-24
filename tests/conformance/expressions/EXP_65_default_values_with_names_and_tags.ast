@@ -1,6 +1,4 @@
-import std/clock with Duration
-import std/date with Date
-import std/duration
+import std/time with Date, Duration, date, duration
 
 // A default value is one word or one text: also the name of a top-level `let`, and a text with a tag.
 

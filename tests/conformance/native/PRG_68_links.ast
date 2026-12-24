@@ -1,10 +1,10 @@
 //! Links that a program makes and answers itself, and tests with a storage in memory.
 
-import std/clock with Clock, Duration, Time
 import std/http with Request, Response
 import std/objects with Link, ObjectError, Objects, Purpose, about
 import std/objects/links with Links
 import std/objects/memory
+import std/time with Clock, Duration, Time
 
 fn made() -> Links {
   links.at("http://localhost/files", "0123456789abcdef".to_bytes())
@@ -12,7 +12,7 @@ fn made() -> Links {
 
 /// Runs `body` at a time in seconds.
 fn at[T, E](seconds: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  clock.at(Time.from_unix_millis(seconds * 1000), body)
+  time.clock_at(Time.from_unix_millis(seconds * 1000), body)
 }
 
 fn link(purpose: Purpose) -> Link {

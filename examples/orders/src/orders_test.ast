@@ -2,12 +2,11 @@
 /// with no calls at all, and once with both services answering requests as they do over HTTP.
 
 import std/async with Async
-import std/clock with Duration
 import std/env with Env
 import std/http with Request, Response
 import std/net/remote with CallProblem
 import std/net/remote/calling
-import std/zone
+import std/time with Duration
 
 import main
 import orders_api with Order, OrderProblem, Orders, OrdersCall
@@ -42,7 +41,6 @@ test "an order takes the items from the stock, and the stock refuses more than i
 fn by_default[T, E](body: fn() -> T does (Env, E)) -> T does E {
   handle body() {
     Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(Err(Missing(name)))
   }
 }

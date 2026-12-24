@@ -1,11 +1,10 @@
 /// Where a service is, and how it is called: the type `Target` of `std/net/grpc`.
 
-import std/clock with Duration
-import std/duration
 import std/http with Header, TlsKeys
 import std/net/grpc/inner/link with Link
 import std/net/grpc/network with Grpc, Outgoing
 import std/net/grpc/status with Status
+import std/time with Duration, duration
 
 /// Where a service is, and how it is called. Its headers are not shown in a log.
 /// also: Channel, Dial, Stub
@@ -30,7 +29,7 @@ impl Debug for Target {
 /// than `most_bytes` is refused, and `compresses` makes large ones smaller with gzip.
 ///
 /// ```ml
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/net/grpc with Target
 ///
 /// let orders = Target.new("https://orders.example.com:443", within: Duration.seconds(5))

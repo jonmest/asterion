@@ -1,13 +1,17 @@
-import std/clock with Time
+import std/encoding with DecodeError
 import std/encoding/proto
 import std/encoding/proto/well_known with Any, StringValue, Timestamp
-import std/json with DecodeError
+import std/time with Duration, Time, duration
 
 test "times go there and back" {
   let time = Time.from_unix_millis(-1500)
   let moment = Timestamp.from_time(time)
   assert(moment.seconds == -2 && moment.nanos == 500000000 && moment.to_time() == Some(time))
-  assert({ moment with nanos: 500999999 }.to_time() == Some(time))
+  assert({ moment with nanos: 500000999 }.to_time() == Some(time))
+  let fine = Time.from_unix_micros(1000001)
+  assert(
+    Timestamp.from_time(fine).nanos == 1000 && Timestamp.from_time(fine).to_time() == Some(fine),
+  )
 }
 
 test "a time that the library does not have is none" {
@@ -20,9 +24,11 @@ test "a time that the library does not have is none" {
 }
 
 test "lengths of time go there and back" {
-  let length = well_known.from_duration(clock.millis(2500))
+  let length = well_known.from_duration(duration"2s 500ms")
   assert(length.seconds == 2 && length.nanos == 500000000)
-  assert(length.to_duration() == Some(clock.millis(2500)))
+  assert(length.to_duration() == Some(duration"2s 500ms"))
+  let longest = Duration.seconds(315576000000)
+  assert(well_known.from_duration(longest).to_duration() == Some(longest))
   assert({ length with seconds: -2, nanos: -500000000 }.to_duration() == None)
   assert({ length with seconds: 9223372036854775807 }.to_duration() == None)
 }

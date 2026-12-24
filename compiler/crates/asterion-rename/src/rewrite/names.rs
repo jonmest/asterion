@@ -190,6 +190,10 @@ impl File<'_> {
             }
         }
         let new = becomes.words.join(".");
+        // `{ size }` stays short if the field keeps its name.
+        if words.is_empty() && new == declared.name {
+            return;
+        }
         let new = if words.is_empty() {
             found.renamed(&declared.name, &new)
         } else {

@@ -18,7 +18,7 @@ pub(pkg) fn failed[T](status: Status) -> MessageStream[T] {
 ///
 /// ```ml
 /// import std/async with Async, Scope
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/core/stream with Stream
 /// import std/encoding/proto/well_known with Timestamp
 /// import std/net/grpc with MessageStream

@@ -213,7 +213,7 @@ pub fn page(folder: String, request: Request) -> Response does Files, HttpParts,
     None => return http.response(404, "not found")
   }
 
-  let tag = "\"${info.size}-${info.changed.unix_millis()}\""
+  let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
   let headers = [
     Header { name: "content-type", value: media_type(parts[parts.len() - 1]) },
     Header { name: "etag", value: tag },

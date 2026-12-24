@@ -1,7 +1,7 @@
 /// Reads what the description of a `.proto` file says about its messages.
 
+import std/encoding with DecodeError
 import std/encoding/proto/inner/wire with Field
-import std/json with DecodeError
 
 /// What is in a file, by whole names.
 pub(pkg) type Content = {

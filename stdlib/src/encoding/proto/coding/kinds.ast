@@ -1,10 +1,10 @@
 /// How the values of each type of a `.proto` file go into a field and come back.
 
+import std/encoding with DecodeError
 import std/encoding/proto/coding/fields as given
 import std/encoding/proto/inner/problems with broken
 import std/encoding/proto/inner/wire with Field, Wire, deepest, too_deep
 import std/encoding/proto/message as messages with Enumeration, ProtoMessage
-import std/json with DecodeError
 
 /// How the values of a type go into a field and come back. Each type of a `.proto` file has one,
 /// such as `coding.sint32`.

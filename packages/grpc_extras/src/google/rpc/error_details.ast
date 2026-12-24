@@ -1,9 +1,9 @@
 /// Made by `asterion proto` from `google/rpc/error_details.proto`. Change that file, and not this one.
 
+import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
 import std/encoding/proto/well_known
-import std/json
 
 /// Why a call failed, for programs.
 pub(pkg) type ErrorInfo = {
@@ -150,7 +150,7 @@ impl proto.ProtoMessage for ErrorInfo {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ErrorInfo does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ErrorInfo does Fail[encoding.DecodeError] {
     ErrorInfo {
       reason: read.read_one(1, coding.string)?,
       domain: read.read_one(2, coding.string)?,
@@ -178,7 +178,7 @@ impl proto.ProtoMessage for RetryInfo {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> RetryInfo does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> RetryInfo does Fail[encoding.DecodeError] {
     RetryInfo {
       retry_delay: read.read_optional(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -208,7 +208,7 @@ impl proto.ProtoMessage for DebugInfo {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> DebugInfo does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> DebugInfo does Fail[encoding.DecodeError] {
     DebugInfo {
       stack_entries: read.read_repeated(1, coding.string)?,
       detail: read.read_one(2, coding.string)?,
@@ -235,7 +235,7 @@ impl proto.ProtoMessage for QuotaFailure {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> QuotaFailure does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> QuotaFailure does Fail[encoding.DecodeError] {
     QuotaFailure {
       violations: read.read_repeated(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -277,7 +277,7 @@ impl proto.ProtoMessage for QuotaFailureViolation {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> QuotaFailureViolation does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> QuotaFailureViolation does Fail[encoding.DecodeError] {
     QuotaFailureViolation {
       subject: read.read_one(1, coding.string)?,
       description: read.read_one(2, coding.string)?,
@@ -310,7 +310,7 @@ impl proto.ProtoMessage for PreconditionFailure {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> PreconditionFailure does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> PreconditionFailure does Fail[encoding.DecodeError] {
     PreconditionFailure {
       violations: read.read_repeated(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -345,7 +345,9 @@ impl proto.ProtoMessage for PreconditionFailureViolation {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> PreconditionFailureViolation does Fail[json.DecodeError] {
+  fn from_fields(
+    read: coding.Fields,
+  ) -> PreconditionFailureViolation does Fail[encoding.DecodeError] {
     PreconditionFailureViolation {
       type: read.read_one(1, coding.string)?,
       subject: read.read_one(2, coding.string)?,
@@ -373,7 +375,7 @@ impl proto.ProtoMessage for BadRequest {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> BadRequest does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> BadRequest does Fail[encoding.DecodeError] {
     BadRequest {
       field_violations: read.read_repeated(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -407,7 +409,7 @@ impl proto.ProtoMessage for BadRequestFieldViolation {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> BadRequestFieldViolation does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> BadRequestFieldViolation does Fail[encoding.DecodeError] {
     BadRequestFieldViolation {
       field: read.read_one(1, coding.string)?,
       description: read.read_one(2, coding.string)?,
@@ -440,7 +442,7 @@ impl proto.ProtoMessage for RequestInfo {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> RequestInfo does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> RequestInfo does Fail[encoding.DecodeError] {
     RequestInfo {
       request_id: read.read_one(1, coding.string)?,
       serving_data: read.read_one(2, coding.string)?,
@@ -475,7 +477,7 @@ impl proto.ProtoMessage for ResourceInfo {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> ResourceInfo does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ResourceInfo does Fail[encoding.DecodeError] {
     ResourceInfo {
       resource_type: read.read_one(1, coding.string)?,
       resource_name: read.read_one(2, coding.string)?,
@@ -501,7 +503,7 @@ impl proto.ProtoMessage for Help {
     coding.fields([coding.repeated(1, coding.message(), self.links)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> Help does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Help does Fail[encoding.DecodeError] {
     Help {
       links: read.read_repeated(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -531,7 +533,7 @@ impl proto.ProtoMessage for HelpLink {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> HelpLink does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> HelpLink does Fail[encoding.DecodeError] {
     HelpLink {
       description: read.read_one(1, coding.string)?,
       url: read.read_one(2, coding.string)?,
@@ -562,7 +564,7 @@ impl proto.ProtoMessage for LocalizedMessage {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> LocalizedMessage does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> LocalizedMessage does Fail[encoding.DecodeError] {
     LocalizedMessage {
       locale: read.read_one(1, coding.string)?,
       message: read.read_one(2, coding.string)?,

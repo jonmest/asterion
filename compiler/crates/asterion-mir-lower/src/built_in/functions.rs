@@ -3,6 +3,7 @@
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{
     BuiltIn, CellOperation, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty,
+    ZoneOperation,
 };
 
 use crate::built_in::tasks;
@@ -15,11 +16,7 @@ use asterion_mir::{Block, Class, LocalId, Statement, Value};
 fn is_of_system(function: BuiltIn) -> bool {
     matches!(
         function,
-        BuiltIn::ZoneIsKnown
-            | BuiltIn::ZoneOffset
-            | BuiltIn::TestSeed
-            | BuiltIn::Reached
-            | BuiltIn::WriteNote
+        BuiltIn::Zone(_) | BuiltIn::TestSeed | BuiltIn::Reached | BuiltIn::WriteNote
     )
 }
 
@@ -34,10 +31,7 @@ impl Lowering<'_, '_> {
             values.push(self.expression(*argument)?);
         }
         match (function, values.as_slice()) {
-            (BuiltIn::ArrayLength | BuiltIn::ByteLength, [value]) => {
-                let usize = Ty::Integer(Integer::Usize);
-                self.assign("length", usize, Value::Length(value.local))
-            }
+            (BuiltIn::ArrayLength | BuiltIn::ByteLength, _) => self.length_of(&values),
             (BuiltIn::Text(operation), _) => self.text_operation(operation, &values),
             (BuiltIn::Quote, [text]) => {
                 let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
@@ -83,6 +77,17 @@ impl Lowering<'_, '_> {
             ) => self.number_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
+    }
+
+    /// How many elements an array or bytes a text has. The units of text are its bytes here.
+    fn length_of(&mut self, values: &[Valued]) -> Lowered<Valued> {
+        let [value] = values else {
+            return Err(Problem::Broken(
+                "the length of something other than one value",
+            ));
+        };
+        let usize = Ty::Integer(Integer::Usize);
+        self.assign("length", usize, Value::Length(value.local))
     }
 
     /// A function of `std/core/cell`, whose cells hold objects (PRG-121).
@@ -156,14 +161,12 @@ impl Lowering<'_, '_> {
         )))
     }
 
-    /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones, or
-    /// `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage, or
+    /// A question to the database of time zones, or `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage, or
     /// `write_note(text)` on the standard error.
     fn of_system(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
         let locals = values.iter().map(|value| value.local).collect();
-        if function == BuiltIn::ZoneIsKnown {
-            let is_known = Value::Runtime(RuntimeFunction::ZoneIsKnown, locals);
-            return self.assign("is_known", Ty::Bool, is_known);
+        if let BuiltIn::Zone(operation) = function {
+            return self.zone(operation, locals);
         }
         if function == BuiltIn::WriteNote {
             let written = Value::Runtime(RuntimeFunction::PrintErrorLine, locals);
@@ -173,13 +176,25 @@ impl Lowering<'_, '_> {
             let seed = Value::Runtime(RuntimeFunction::TestSeed, locals);
             return self.assign("seed", Ty::Integer(Integer::U64), seed);
         }
-        if function == BuiltIn::Reached {
-            let noted = Value::Runtime(RuntimeFunction::Reached, locals);
-            self.local_value("noted", Class::Number, noted)?;
-            return self.unit();
-        }
-        let offset = Value::Runtime(RuntimeFunction::ZoneOffset, locals);
-        self.assign("offset", Ty::Integer(Integer::I64), offset)
+        let noted = Value::Runtime(RuntimeFunction::Reached, locals);
+        self.local_value("noted", Class::Number, noted)?;
+        self.unit()
+    }
+
+    /// `zone_is_known(name)`, `zone_offset(name, seconds)`, or `zone_names()`.
+    fn zone(&mut self, operation: ZoneOperation, locals: Vec<LocalId>) -> Lowered<Valued> {
+        let (name, ty, function) = match operation {
+            ZoneOperation::IsKnown => ("is_known", Ty::Bool, RuntimeFunction::ZoneIsKnown),
+            ZoneOperation::Offset => {
+                let ty = Ty::Integer(Integer::I64);
+                ("offset", ty, RuntimeFunction::ZoneOffset)
+            }
+            ZoneOperation::Names => {
+                let ty = Ty::Array(Box::new(Ty::String));
+                ("names", ty, RuntimeFunction::ZoneNames)
+            }
+        };
+        self.assign(name, ty, Value::Runtime(function, locals))
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.
@@ -275,6 +290,11 @@ impl Lowering<'_, '_> {
             TextOperation::CharCount => {
                 (RuntimeFunction::TextCharCount, Ty::Integer(Integer::Usize))
             }
+            TextOperation::Unit => (RuntimeFunction::TextUnit, Ty::Integer(Integer::U32)),
+            TextOperation::Part => (RuntimeFunction::TextPart, Ty::String),
+            TextOperation::Until => (RuntimeFunction::TextUntil, Ty::Integer(Integer::Usize)),
+            TextOperation::StandsAt => (RuntimeFunction::TextStandsAt, Ty::Bool),
+            TextOperation::Units => return self.length_of(values),
             TextOperation::Take => (RuntimeFunction::TextTake, Ty::String),
             TextOperation::Skip => (RuntimeFunction::TextSkip, Ty::String),
             TextOperation::PadStart => (RuntimeFunction::TextPadStart, Ty::String),

@@ -6,7 +6,7 @@
 /// lost answer or a restart without moving anything twice.
 
 import std/core/decimal with Decimal
-import std/json
+import std/encoding/json
 import std/net/remote with Api
 
 import exchange_api with AccountView, Price, Quantity, Side, Symbol, TradeView, Trader
@@ -84,6 +84,6 @@ pub fn api() -> Api { Api { path: "/api/clearing", version: "1" } }
 
 test "a clearing problem has the JSON that the engine reads" {
   let problem = HoldConflict { order: 7 }
-  assert(json.encode_text(problem) == "{\"type\":\"HoldConflict\",\"order\":7}")
+  assert(json.encode(problem) == "{\"type\":\"HoldConflict\",\"order\":7}")
   assert("${problem}" == "order 7 already has a different hold")
 }

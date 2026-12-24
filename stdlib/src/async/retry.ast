@@ -2,8 +2,7 @@
 
 import std/async/channel with Closed
 import std/async/scope with Async
-import std/clock with Duration
-import std/duration as lengths with duration
+import std/time with Duration, TimeError, duration
 
 /// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
 /// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
@@ -37,6 +36,8 @@ impl CanRetry for Never {}
 impl CanRetry for String {}
 
 impl CanRetry for NumberError {}
+
+impl CanRetry for TimeError {}
 
 impl CanRetry for Closed {}
 
@@ -97,7 +98,7 @@ pub(pkg) fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
       }
     }
 
-    pause = match longest.checked_sub(pause) {
+    pause = match longest.try_sub(pause) {
       Some(rest) if rest > pause => pause + pause
       _ => longest
     }
@@ -114,10 +115,10 @@ fn waited[X: CanRetry](
   repeatable: Bool,
 ) -> Bool does Async {
   let helps = if repeatable { problem.is_temporary() } else { problem.can_retry() }
-  let asked = problem.retry_after().unwrap_or(Duration.millis(0))
+  let asked = problem.retry_after().unwrap_or(Duration.zero())
   if !helps || asked > longest { return false }
 
-  if asked > Duration.millis(0) { Async.sleep(asked) }
+  if asked > Duration.zero() { Async.sleep(asked) }
   Async.sleep_about(pause)
   true
 }

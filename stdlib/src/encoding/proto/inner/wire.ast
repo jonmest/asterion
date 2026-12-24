@@ -1,7 +1,7 @@
 /// The bytes of Protocol Buffers: fields with numbers, before anything says what they mean.
 
+import std/encoding with DecodeError
 import std/encoding/proto/inner/problems with broken
-import std/json with DecodeError
 
 /// The value of a field in the form that it has in the bytes.
 pub(pkg) type Wire =

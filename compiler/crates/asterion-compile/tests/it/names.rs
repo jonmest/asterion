@@ -116,8 +116,8 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         // Only the standard library can use its function `object`.
         (
-            "import std/json with Json\n\nfn f() -> Json { json.object([]) }",
-            "`json` does not declare `object`: `object` is called `Json.Object` here",
+            "import std/encoding with Value\n\nfn f() -> Value { encoding.object([]) }",
+            "`encoding` does not declare `object`: `object` is called `Value.Object` here",
         ),
     ]);
 }
@@ -193,7 +193,7 @@ fn a_package_can_have_other_names_too() {
 fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
     compare(&[
         (
-            "import std/date with Date\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
+            "import std/time with Date\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
              fn f(day: Date) -> Bool { day.is_shown() }",
             "there is no function `is_shown` for the type `Date`: only functions of the module of \
              `Date` are called with a dot: write `is_shown(day)`",
@@ -220,11 +220,11 @@ fn a_variable_that_hides_a_module_is_named() {
             ),
         ),
         (
-            "import std/json with Json, DecodeError\n\n\
-             fn f(json: Json) -> DecodeError { json.expected(\"text\", json) }",
+            "import std/encoding with Value\nimport std/encoding/json\n\n\
+             fn f(json: Value) -> String { json.encode(json) }",
             &format!(
-                "`json` is a parameter here, and not the module `std/json`: {note} \
-                 `json.expected(...)` is the function of the module"
+                "`json` is a parameter here, and not the module `std/encoding/json`: {note} \
+                 `json.encode(...)` is the function of the module"
             ),
         ),
     ]);

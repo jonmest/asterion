@@ -1,6 +1,5 @@
 /// Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
 
-import std/clock with Clock
 import std/crypto with Key
 import std/env with Env
 import std/http with Route
@@ -10,6 +9,7 @@ import std/oauth/providers
 import std/oauth/sign_in with Person, SignIn
 import std/random with Random
 import std/session with Session
+import std/time with Clock
 
 import store with Store
 

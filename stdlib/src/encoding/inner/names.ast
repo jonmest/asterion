@@ -1,0 +1,38 @@
+/// The names of an object that is read, to find one that is there twice.
+
+import std/encoding/value with Value
+import std/set with Set
+
+/// The names in a set, once there are many. Until then a new name is compared with those before.
+pub(pkg) type Names = { all: Set[String], is_set: Bool }
+
+pub(pkg) let no_names: Names = Names { all: Set.new(), is_set: false }
+
+/// How many names are only compared. A set of so few costs more than it saves.
+let few: usize = 32
+
+/// Whether one of `fields` has the name.
+pub(pkg) fn has(
+  names: local Names,
+  fields: local Array[(String, Value)],
+  name: local String,
+) -> Bool {
+  if names.is_set { return names.all.contains(name) }
+  let mut position: usize = 0
+  while position < fields.len() {
+    if fields[position].0 == name { return true }
+    position += 1
+  }
+  false
+}
+
+/// The names with one more, which `fields` has already.
+pub(pkg) fn with_name(names: Names, fields: local Array[(String, Value)], name: String) -> Names {
+  if names.is_set {
+    { names with all: names.all.insert(name) }
+  } else if fields.len() < few {
+    names
+  } else {
+    Names { all: Set.from_array(fields.map(fn(field) field.0)), is_set: true }
+  }
+}

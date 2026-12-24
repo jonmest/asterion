@@ -26,11 +26,16 @@
 
 import std/args
 import std/async with CanRetry
+import std/encoding with Decode, DecodeError, Encode, Mistake, Shape, Value
+import std/encoding/error with text_of
+import std/encoding/inner/near with nearest
+import std/encoding/inner/one_text with from_text
+import std/encoding/inner/strict with unknown_names
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
 import std/env with Env
 import std/files with FileError, Files
-import std/json with Decode, DecodeError, Encode, Json, Shape
-import std/toml
-import std/yaml
 
 /// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
 /// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
@@ -62,7 +67,7 @@ impl Display for SettingsError {
 /// The sources so far, for a record of type `T`.
 pub opaque type Sources[T] = {
   /// What they say together.
-  value: Json,
+  value: Value,
   shape: Shape,
 
   /// Where the value at each place came from.
@@ -188,7 +193,7 @@ pub fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
     let Some(setting) =
       settings.find(fn(setting) flag(setting.at) == option.replace("_", "-")) else {
-      let near = args.nearest(option, settings.map(fn(setting) flag(setting.at)))
+      let near = nearest(option, settings.map(fn(setting) flag(setting.at)))
       sources = with_problem(sources, "command line", unknown(option, near))
       continue
     }
@@ -220,7 +225,7 @@ pub fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError] {
       value
     }
     Err(error) => {
-      let more = json.mistakes(error).filter_map(fn(mistake) told(sources, whole, mistake))
+      let more = error.mistakes.filter_map(fn(mistake) told(sources, whole, mistake))
       Fail.raise(SettingsError { problems: sources.problems.concat(more) })
     }
   }
@@ -294,13 +299,18 @@ fn without_source[T](
 fn with_layer[T](
   sources: Sources[T],
   source: String,
-  read: Result[Json, DecodeError],
+  read: Result[Value, DecodeError],
 ) -> Sources[T] {
   match read {
     Ok(value) if is_object(value) => {
-      let unknown = unknown_names(value, sources.shape, "")
-      let unknown =
-        unknown.map(fn(mistake) Problem { source, place: mistake.0, problem: mistake.1 })
+      let unknown = unknown_names(value, sources.shape).map(fn(found) {
+        Problem {
+          source,
+          place: text_of(found.path),
+          problem: unknown(found.name, nearest(found.name, found.known)),
+        }
+      })
+
       { sources with
         value: merged(sources.value, value),
         origins: origins_of(value, source, [], sources.origins),
@@ -315,14 +325,20 @@ fn with_layer[T](
       "the settings have to have names, as in `port = 80`",
     )
 
-    Err(error) => without_source(sources, source, error.place, error.problem)
+    Err(error) => error.mistakes.fold(sources, fn(sources, mistake) {
+      let place = match (mistake.line, mistake.column) {
+        (Some(line), Some(column)) => "line ${line}, column ${column}"
+        _ => ""
+      }
+      without_source(sources, source, place, mistake.problem)
+    })
   }
 }
 
-fn is_object(json: local Json) -> Bool {
-  match json {
+fn is_object(value: local Value) -> Bool {
+  match value {
     Object(_) => true
-    Null | Boolean(_) | Number(_) | Text(_) | List(_) => false
+    _ => false
   }
 }
 
@@ -346,22 +362,9 @@ fn given[T](sources: Sources[T], setting: Setting, text: String, source: String)
 
 /// The value that a text stands for. A failure does not say what the text is, because it can be a
 /// secret.
-fn value_of(text: String, shape: Shape) -> Result[Json, String] {
+fn value_of(text: String, shape: Shape) -> Result[Value, String] {
   match shape {
-    Nullable(_) if text.is_empty() => Ok(Null)
-    Nullable(inside) => value_of(text, inside())
-    AnyText | FormedText => Ok(Text(text))
-
-    Flag => match text {
-      "true" | "1" => Ok(Boolean(true))
-      "false" | "0" => Ok(Boolean(false))
-      _ => Err("expected `true` or `false`")
-    }
-
-    Numeric => f64
-      .parse(text)
-      .map(fn(number) Json.Number(number))
-      .ok_or("expected a number")
+    Nullable(inside) if !text.is_empty() => value_of(text, inside())
 
     Variants(variants, takes_others) if shape.is_a_name() => {
       let names = variants().map(fn(variant) variant.0)
@@ -372,59 +375,18 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
       }
     }
 
-    _ => yaml.parse(text).map_err(fn(error) "this is not YAML, at ${error.place}")
-  }
-}
-
-/// The names in `value` that nothing reads, each with its place and what is wrong.
-fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, String)] {
-  match (shape, value) {
-    (Nullable(inside), _) => unknown_names(value, inside(), place)
-
-    (Elements(inside), List(items)) => items.enumerate().flat_map(fn(numbered) {
-      let (position, item) = numbered
-      unknown_names(item, inside(), "${place}[${position}]")
+    _ => from_text(text, shape, fn(text) {
+      yaml.parse(text).map_err(fn(error) {
+        let first = error.mistakes[0]
+        "this is not YAML, at line ${first.line.unwrap_or(1)}, column ${first.column.unwrap_or(1)}"
+      })
     })
-
-    (Entries(inside), Object(fields)) => fields.flat_map(fn(field) {
-      unknown_names(field.1, inside(), json.place_of_field(place, field.0))
-    })
-
-    (Fields(fields), Object(found)) => unknown_fields(found, fields(), place)
-
-    (Variants(variants, _), Object(found)) => {
-      let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
-      match chosen {
-        Some((_, fields)) => unknown_fields(found, fields.push(("type", AnyText)), place)
-        None => []
-      }
-    }
-
-    _ => []
   }
-}
-
-fn unknown_fields(
-  found: Array[(String, Json)],
-  fields: Array[(String, Shape)],
-  place: String,
-) -> Array[(String, String)] {
-  found.flat_map(fn(one) {
-    let (name, value) = one
-    let place = json.place_of_field(place, name)
-    match fields.find(fn(field) field.0 == name) {
-      Some((_, shape)) => unknown_names(value, shape, place)
-      None => [(
-        place,
-        unknown(name, args.nearest(name, fields.map(fn(field) field.0))),
-      )]
-    }
-  })
 }
 
 /// `value` with an empty object for each record that is missing, so that reading it names the fields
 /// that are missing.
-fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
+fn with_records(value: Value, shape: Shape, depth: usize) -> Value {
   match (value, shape) {
     (Object(_), Fields(fields)) if depth < deepest() => fields().fold(value, fn(value, field) {
       let (name, shape) = field
@@ -447,8 +409,8 @@ fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
 
 /// What a mistake in the value of all sources is for the person who wrote them. Nothing for what
 /// they are told already.
-fn told[T](sources: Sources[T], whole: Json, mistake: DecodeError) -> Option[Problem] {
-  let at = mistake.at
+fn told[T](sources: Sources[T], whole: Value, mistake: Mistake) -> Option[Problem] {
+  let at = mistake.path
   let settings = settings_in(sources.shape, [])
   let is_missing = !at.is_empty() && whole.at(at).is_none()
 
@@ -463,12 +425,12 @@ fn told[T](sources: Sources[T], whole: Json, mistake: DecodeError) -> Option[Pro
     Some(Problem { source: "settings", place: "", problem })
   } else {
     let source = origin_of(sources.origins, at)
-    Some(Problem { source, place: mistake.place, problem: mistake.problem })
+    Some(Problem { source, place: mistake.place(), problem: mistake.problem })
   }
 }
 
 /// `old` with what `new` says. Objects are put together field by field.
-fn merged(old: Json, new: Json) -> Json {
+fn merged(old: Value, new: Value) -> Value {
   match (old, new) {
     (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
       let (name, value) = field
@@ -483,7 +445,7 @@ fn merged(old: Json, new: Json) -> Json {
 
 /// `origins` with `source` for each value in `json` that is not an object with fields.
 fn origins_of(
-  json: Json,
+  json: Value,
   source: String,
   at: Array[String],
   origins: Map[String, String],

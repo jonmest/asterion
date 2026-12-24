@@ -1,40 +1,8 @@
-/// How reading and writing messages fails.
+/// How reading a message fails.
 
-import std/json with DecodeError
+import std/encoding/error as errors with DecodeError
 
 /// Fails because bytes are not a message, or JSON does not have the form of one.
 pub(pkg) fn broken(problem: String) -> Never does Fail[DecodeError] {
-  Fail.raise(problem_of(problem))
-}
-
-/// A failure at the place where the value is that is being read.
-pub(pkg) fn problem_of(problem: String) -> DecodeError {
-  DecodeError { place: "", at: [], problem, by_check: false, others: [] }
-}
-
-/// Runs `body`. If it fails, the place of the failure is inside of the field or the element `step`.
-pub(pkg) fn inside[T](
-  step: String,
-  body: fn() -> T does Fail[DecodeError],
-) -> T does Fail[DecodeError] {
-  body().map_err(fn(error) {
-    let at = [step].concat(error.at)
-    { error with at: at, place: place_of(at) }
-  })?
-}
-
-/// `["items", "3", "price"]` as `items[3].price`.
-pub(pkg) fn place_of(path: Array[String]) -> String {
-  let mut text = ""
-  for step in path {
-    text = if step.chars().all(fn(letter) letter.is_digit()) {
-      "${text}[${step}]"
-    } else if text.is_empty() {
-      step
-    } else {
-      "${text}.${step}"
-    }
-  }
-
-  text
+  Fail.raise(errors.problem(problem))
 }

@@ -1,6 +1,6 @@
 /// The type `EncodeError` of `std/encoding/proto`.
 
-import std/encoding/proto/inner/problems
+import std/encoding/error with text_of
 
 /// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
 /// back, `NaN` in a `Value`, or an `Any` with a message whose type is not known. Its bytes always
@@ -14,7 +14,7 @@ pub(pkg) type EncodeError = {
 
 impl Display for EncodeError {
   fn display(self) -> String {
-    let place = problems.place_of(self.path)
+    let place = text_of(self.path)
     if place.is_empty() {
       self.problem
     } else {

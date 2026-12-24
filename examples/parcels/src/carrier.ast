@@ -1,11 +1,11 @@
 /// The code of the service: what it costs to send a parcel, and where parcels are.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/core/stream with Stream
 import std/encoding/proto
 import std/encoding/proto/well_known with Timestamp
 import std/net/grpc with Status
+import std/time with Clock, Duration
 
 import grpc_extras with BadRequest, BadRequestFieldViolation
 import parcels with Parcel, Parcels, Receipt, Step, StepKind

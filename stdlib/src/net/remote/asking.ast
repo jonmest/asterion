@@ -1,16 +1,17 @@
 /// The side that calls: the request for a call, and what the response says.
 
 import std/async with Async
-import std/clock with Duration
 import std/core/stream with Stream
+import std/encoding with DecodeError, Encode, Mistake, Value
+import std/encoding/json
 import std/http with Header, Http, HttpError, Request, Response
 import std/http/events
-import std/json with Encode, Json
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, answered
 import std/net/remote/caller with Call
 import std/net/remote/feed as feeds
 import std/net/remote/inner/names with parts
+import std/time with Duration
 
 /// How many bytes the URL of a read may have. A longer one is sent with `POST`, because servers
 /// and proxies refuse URLs that are much longer.
@@ -26,14 +27,14 @@ pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Req
   let read = if arguments.is_empty() {
     url
   } else {
-    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, argument.1.to_text())))}"
+    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, json.encode(argument.1))))}"
   }
 
   let request = if C.reads(operation) && read.byte_len() <= longest_url {
     http.request(Get, read)
   } else {
     http.request(Post, url)
-      .with_text(Json.Object(arguments).to_text())
+      .with_text(json.encode(Value.Object(arguments)))
       .with_header("content-type", "application/json")
   }
 
@@ -41,7 +42,7 @@ pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Req
 }
 
 /// The text of the field `problem` of a refusal, or one that names the status.
-fn problem_text(parsed: Result[Json, String], status: u16) -> String {
+fn problem_text(parsed: Result[Value, String], status: u16) -> String {
   match parsed {
     Ok(json) => match json.field("problem") {
       Some(Text(text)) => text
@@ -51,26 +52,22 @@ fn problem_text(parsed: Result[Json, String], status: u16) -> String {
   }
 }
 
-/// The value that a check of the service refused, if a refusal with status 400 says so.
-fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
-  let invalid = match parsed {
-    Ok(json) => match json.field("invalid") {
-      Some(invalid) => invalid
-      None => return None
-    }
-    Err(_) => return None
-  }
+/// The values that the checks of the service refused, if a refusal with status 400 says so.
+fn invalid_in(parsed: Result[Value, String]) -> Option[CallProblem] {
+  let refused = parsed.ok().and_then(fn(json) json.field("invalid"))
+  let Some(List(values)) = refused else { return None }
+  let mistakes = values.filter_map(fn(value) refused_value(value).ok())
+  if mistakes.is_empty() { None } else { Some(Invalid(mistakes)) }
+}
 
-  let Some(Text(reason)) = invalid.field("reason") else { return None }
-  let at = match invalid.field("at") {
-    Some(List(steps)) => steps.filter_map(fn(step) match step {
-      Text(name) => Some(name)
-      Null | Boolean(_) | Number(_) | List(_) | Object(_) => None
-    })
-    _ => []
+fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
+  Mistake {
+    path: value.read(["at"])?,
+    line: None,
+    column: None,
+    problem: value.read(["reason"])?,
+    by_check: true,
   }
-
-  Some(Invalid { at, reason })
 }
 
 /// What the response of the service to a call says, or why the caller cannot use it.
@@ -136,7 +133,7 @@ pub(pkg) fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError
 }
 
 /// The JSON values in the events of a response, which ends when the service has ended it.
-fn events_of(body: http.Stream) -> Stream[Json, (Http, Async, Fail[CallProblem])] {
+fn events_of(body: http.Stream) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
   Stream.unfold(
     body,
     fn(body) match events.next(body) {

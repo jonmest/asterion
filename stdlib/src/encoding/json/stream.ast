@@ -1,0 +1,192 @@
+/// JSON whose values come one after the other, in constant memory.
+
+import std/core/stream with Stream
+import std/encoding/error with DecodeError
+import std/encoding/inner/document with Wrong, fail, fitting, reading
+import std/encoding/inner/parts with pieces
+import std/encoding/inner/units with Source, end
+import std/encoding/json/read with places, read_value, space
+import std/encoding/json/write with encode
+import std/encoding/value with Decode, Encode
+
+/// Reads many values from a file or an answer that need not fit into the memory: lines of JSON, or
+/// any values with space between them. With `in_list`, the text is one list, and its elements come
+/// one by one. The stream ends with the first mistake, whose line is that in the whole text.
+///
+/// A value of more than `most_bytes` is a mistake, so that a text from outside cannot fill the
+/// memory.
+///
+/// ```ml
+/// import std/encoding/json
+/// import std/files with Files
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// fn main() {
+///   let mut seconds = 0
+///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
+///     let visit: Visit = visit
+///     seconds += visit.seconds
+///   }
+///   print_line("${seconds}")
+/// }
+/// ```
+/// also: json_lines, ndjson, iterparse
+pub(pkg) fn decode_stream[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  in_list: Bool = false,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[T, (Fail[DecodeError], E)] {
+  let start = if in_list { Outside } else { Between }
+  pieces(
+    bytes,
+    most_bytes,
+    start,
+    fn(window, at, state, is_last) {
+      match reading(window, fn(text) next(text, at, state, is_last)?)? {
+        Ends => Over
+        Unknown { at, state, open } => More { at, state, open }
+        Begins { at, state } => {
+          let read = reading(window, fn(text) read_value(text, at, 0)?)?
+          let found = fitting(window, read.value, strict, fn() places(window.text, at)?)?
+          Found { value: found, end: read.end, state }
+        }
+      }
+    },
+    fn(text, open) goes_on(text, 0, open),
+  )
+}
+
+/// What was read before a position.
+type Before =
+  /// Nothing of the list that is around all values.
+  | Outside
+
+  /// The `[` of the list.
+  | Opened
+
+  /// A value of the list.
+  | Item
+
+  /// A value of the list, and the `,` after it.
+  | Comma
+
+  /// The whole list.
+  | Closed
+
+  /// A value of a text without a list.
+  | Value
+
+  /// The same, and space after it, or nothing yet.
+  | Between
+
+/// What comes next: a value that is in the window as a whole, something that may go on after it, or
+/// the end.
+type Next =
+  | Begins { at: usize, state: Before }
+  | Unknown { at: usize, state: Before, open: Option[Open] }
+  | Ends
+
+/// Finds the next value from `at` on.
+fn next(text: local Source, at: usize, state: Before, is_last: Bool) -> Next does Fail[Wrong] {
+  let from = space(text, at)
+  let code = text.unit(from)
+
+  match state {
+    Value if from > at => next(text, from, Between, is_last)?
+    _ if code == end && !is_last => Unknown { at: from, state, open: None }
+    Closed | Between | Value if code == end => Ends
+    Value => fail(at, "expected a new line or a space after a value")
+
+    Outside if code == 91 => next(text, from + 1, Opened, is_last)?
+
+    Outside => fail(
+      from,
+      "expected a list: leave out `in_list` for values without one around them",
+    )
+
+    Opened | Item if code == 93 => next(text, from + 1, Closed, is_last)?
+    Item if code == 44 => next(text, from + 1, Comma, is_last)?
+    Item => fail(from, "expected `,` or `]`")
+    Closed => fail(from, "there is more text after the list")
+    Opened | Comma => value_at(text, from, state, Item, is_last)
+    Between => value_at(text, from, state, Value, is_last)
+  }
+}
+
+/// A value whose end was not found yet: how many brackets are open in it, and whether it goes on
+/// inside of a string, or after a `\` there.
+type Open = { depth: usize, in_string: Bool, is_escaped: Bool }
+
+/// The value that begins at `at`. Whether it is right, and where exactly it ends, is seen when it is
+/// read.
+fn value_at(text: local Source, at: usize, state: Before, after: Before, is_last: Bool) -> Next {
+  let start = match text.unit(at) {
+    34 => Open { depth: 0, in_string: true, is_escaped: false }
+    91 | 123 => Open { depth: 1, in_string: false, is_escaped: false }
+    _ => Open { depth: 0, in_string: false, is_escaped: false }
+  }
+
+  let open = if is_last { None } else { goes_on(text, at + 1, start) }
+
+  if open.is_none() {
+    Begins { at, state: after }
+  } else {
+    Unknown { at, state, open }
+  }
+}
+
+/// What is known of an open value after the text from `at` on, or `None` if it ends in there.
+fn goes_on(text: local Source, at: usize, open: Open) -> Option[Open] {
+  let { depth, in_string, is_escaped } = open
+  let mut depth = depth
+  let mut in_string = in_string
+  let mut at = if is_escaped && text.units() > 0 { at + 1 } else { at }
+
+  while text.unit(at) != end {
+    at = text.until(at, if in_string {
+      "\"\\"
+    } else if depth > 0 {
+      "\"[]{}"
+    } else {
+      " ,]}"
+    })
+
+    match text.unit(at) {
+      code if code == end => break
+
+      92 if in_string && text.unit(at + 1) == end => {
+        return Some(Open { depth, in_string, is_escaped: true })
+      }
+
+      92 if in_string => at += 1
+      34 if in_string && depth == 0 => return None
+      34 if depth > 0 => in_string = !in_string
+      _ if in_string => ()
+      _ if depth == 0 => return None
+      91 | 123 => depth += 1
+      93 | 125 if depth == 1 => return None
+      93 | 125 => depth -= 1
+      _ => ()
+    }
+
+    at += 1
+  }
+
+  Some(Open { depth, in_string, is_escaped: is_escaped && text.units() == 0 })
+}
+
+/// Lines of JSON: each value on its own line, for logs and exports, which others read line by line.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/encoding/json
+///
+/// let bytes = json.encode_stream(Stream.from_items([1, 2])).to_array()
+/// assert(bytes == Some(["1\n".to_bytes(), "2\n".to_bytes()]))
+/// ```
+/// also: to_json_lines, ndjson
+pub(pkg) fn encode_stream[T: Encode, E](values: Stream[T, E]) -> Stream[Array[u8], E] {
+  values.map(fn(value) "${encode(value)}\n".to_bytes())
+}

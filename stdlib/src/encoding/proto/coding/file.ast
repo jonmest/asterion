@@ -2,9 +2,9 @@
 /// services that tell tools which messages there are. `asterion proto` writes a `File` into each
 /// module that it makes.
 
-import std/crypto/encoding
+import std/encoding with DecodeError
+import std/encoding/base64
 import std/encoding/proto/inner/shapes as shapes with Content, Extension, FieldShape, Shape
-import std/json with DecodeError
 
 /// A `.proto` file.
 pub(pkg) opaque type File = {
@@ -25,7 +25,7 @@ impl Debug for File {
 /// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
 /// something else, because only `asterion proto` writes it.
 pub(pkg) fn file(description: String, imports: Array[File]) -> File {
-  let bytes = encoding.from_base64(description).unwrap_or([])
+  let bytes = base64.decode(description).unwrap_or([])
   let read: Result[Content, DecodeError] = shapes.read(bytes)
   let content = read.expect("the description of a `.proto` file is broken")
 

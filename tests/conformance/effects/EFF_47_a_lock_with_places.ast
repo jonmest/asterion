@@ -1,8 +1,8 @@
 // A lock with several places, and `run_now`, which does not wait for one.
 
 import std/async with Async, Lock
-import std/clock with Clock, Duration
 import std/testing with assert_panics
+import std/time with Clock, Duration
 
 effect Log { fn write(text: String) -> Unit }
 
@@ -17,7 +17,7 @@ fn logged(body: fn() -> Unit does (Async, Clock, Log)) -> Array[String] {
   lines
 }
 
-fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 test "as many tasks at once as there are places, in the order in which they came" {
   let lines = logged {

@@ -2,7 +2,7 @@
 /// message, JSON, and plain values that can be missing.
 ///
 /// ```ml
-/// import std/clock with Clock, Duration
+/// import std/time with Clock, Duration
 /// import std/encoding/proto/well_known with Timestamp
 ///
 /// fn main() {

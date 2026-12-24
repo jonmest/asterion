@@ -1,7 +1,8 @@
-//! The code of derived `Encode` and `Decode` of `std/json`, and of what else is written and read in the
+//! The code of derived `Encode` and `Decode` of `std/encoding`, and of what else is written and read in the
 //! same way.
 
 mod choices;
+mod reading;
 mod shapes;
 mod values;
 

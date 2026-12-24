@@ -1,8 +1,9 @@
+import std/encoding with Value
+import std/encoding/json
 import std/encoding/proto with EncodeError, ProtoMessage
 import std/encoding/proto/well_known with
-  Any, BytesValue, DoubleValue, Duration, FieldMask, Int64Value, StringValue, Struct, Timestamp,
-  UInt64Value, Value, timestamp_file
-import std/json with Json
+  Any, BytesValue, DoubleValue, Duration, Empty, FieldMask, Int64Value, StringValue, Struct,
+  Timestamp, UInt64Value, empty_file
 
 /// The message in a text of JSON, written again. `empty` says of which type it is.
 fn again[T: ProtoMessage + Eq](text: String, empty: T) -> Result[String, String] {
@@ -90,6 +91,7 @@ test "bytes in both forms of base64, and numbers of 64 bits as texts" {
   assert(again("\"-_-_\"", BytesValue.empty()) == Ok("\"+/+/\""))
   assert(again("\"-_8\"", BytesValue.empty()) == Ok("\"+/8=\""))
   assert(again("\"+/8=\"", BytesValue.empty()) == Ok("\"+/8=\""))
+  assert(again("\"+/8===\"", BytesValue.empty()).is_err())
   assert(again("\"a\"", BytesValue.empty()) == Err("expected bytes in base64"))
 
   let largest = "\"9223372036854775807\""
@@ -106,32 +108,39 @@ test "JSON inside of a message" {
   let text = "{\"a\":[1,2.5,null,\"x\",{\"b\":true}],\"c\":{}}"
   assert(again(text, Struct.empty()) == Ok(text))
 
-  let wrong = { Value.empty() with kind: Some(NumberValue(1.0 / 0.0)) }
+  let wrong = { well_known.Value.empty() with kind: Some(NumberValue(1.0 / 0.0)) }
   let written = proto.encode_json({ Struct.empty() with fields: Map.from_array([("a", wrong)]) })
   let Err(error) = written else { panic("JSON has no such number") }
-  assert(error.path == ["fields", "a"] || error.path == ["a"])
+  assert(error.path == ["a"])
 }
 
 test "the message in an `Any` has to be of a known type" {
+  // The JSON of messages around plain values, and of times, says nothing of their fields.
   let text = "{\"@type\":\"type.googleapis.com/google.protobuf.StringValue\",\"value\":\"tea\"}"
   let any = { StringValue.empty() with value: "tea" }.to_any()
-  let refused: Result[String, EncodeError] = proto.encode_json(any)
+  assert(proto.encode_json(any) == Ok(text) && proto.decode_json(text) == Ok(any))
+
+  let nothing = Empty.empty().to_any()
+  let refused: Result[String, EncodeError] = proto.encode_json(nothing)
 
   assert(
     refused.map_err(fn(error) "${error}")
-      == Err("the type `google.protobuf.StringValue` is not known: name its file in `types`") ||
-      refused == Ok(text),
+      == Err("the type `google.protobuf.Empty` is not known: name its file in `types`"),
   )
 
+  let text = "{\"@type\":\"type.googleapis.com/google.protobuf.Empty\"}"
+  assert(proto.encode_json(nothing, types: [empty_file]) == Ok(text))
+  assert(proto.decode_json(text, types: [empty_file]) == Ok(nothing))
+
   let moment = Timestamp.empty().to_any()
-  let json = proto.encode_json(moment, types: [timestamp_file])
+  let json = proto.encode_json(moment)
 
   assert(
     json
       == Ok("{\"@type\":\"type.googleapis.com/google.protobuf.Timestamp\",\"value\":\"1970-01-01T00:00:00Z\"}"),
   )
 
-  assert(proto.decode_json(json.unwrap_or(""), types: [timestamp_file]) == Ok(moment))
+  assert(proto.decode_json(json.unwrap_or("")) == Ok(moment))
 
   let unknown = { Any.empty() with type_url: "a/b.C", value: [1, 2] }
   assert(proto.encode_json(unknown).is_err() && proto.encode_json(Any.empty()) == Ok("{}"))
@@ -144,6 +153,6 @@ test "a message in an `Any` in an `Any` and so on ends somewhere" {
 }
 
 test "a value instead of a text" {
-  assert(proto.to_value({ StringValue.empty() with value: "tea" }) == Ok(Json.Text("tea")))
-  assert(proto.from_value(Json.Text("tea")) == Ok({ StringValue.empty() with value: "tea" }))
+  assert(proto.to_value({ StringValue.empty() with value: "tea" }) == Ok(Value.Text("tea")))
+  assert(proto.from_value(Value.Text("tea")) == Ok({ StringValue.empty() with value: "tea" }))
 }

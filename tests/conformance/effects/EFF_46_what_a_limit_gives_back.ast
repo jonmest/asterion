@@ -1,9 +1,9 @@
 // After a limit, nothing of its body goes on, and what the body had is free again.
 
 import std/async with Async, Channel, Lock
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
-fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 test "locks, places in a line, and tasks" {
   let found = async.simulate {

@@ -1,0 +1,290 @@
+/// The type `Date` of `std/time`. What a zone has to do with it is in `std/time/local`.
+
+import std/core/range with Step
+import std/time/calendar with floor_div
+import std/time/error with TimeError, TimeProblem
+import std/time/pattern with Pattern, Shown
+import std/time/pattern_reading
+import std/time/reading
+import std/time/weeks with Week, Weekday
+
+/// A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it
+/// starts at another one in each zone.
+/// also: LocalDate, PlainDate, Day
+///
+/// `..` makes a range of days, which a `for` goes through and `to_array` makes a list of.
+///
+/// ```ml
+/// import std/time with date
+///
+/// let days = date"2027-01-30"..=date"2027-02-02"
+/// assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2])
+/// ```
+pub(pkg) opaque type Date = i64 deriving (Eq, Ord)
+
+/// The date in a text of the program, such as `date"2027-01-31"`. The compiler checks it, so it cannot
+/// fail. `Date.parse` reads a date from outside, and `Date.new` makes one from numbers.
+pub(pkg) fn date(text: Array[String], _values: Array[Never]) -> Date {
+  parse(text.join("")).expect("the text is a date")
+}
+
+/// The date with these numbers, the month from 1 to 12.
+///
+/// ```ml
+/// import std/time with Date
+///
+/// assert("${Date.new(2028, 2, 29)?}" == "2028-02-29")
+/// assert(Date.new(2027, 2, 29).is_err())
+/// ```
+pub fn new(year: i32, month: i32, day: i32) -> Date does Fail[TimeError] {
+  let (year, month, day) = (year.to_i64(), month.to_i64(), day.to_i64())
+  if calendar.is_date(year, month, day) {
+    if let Some(date) = checked(calendar.days_of(year, month, day)) {
+      return date
+    }
+  }
+  let text = "${calendar.year_text(year)}-${calendar.two(month)}-${calendar.two(day)}"
+  Fail.raise(TimeError { text, form: form(), problem: OutOfRange })
+}
+
+/// The date in a week of ISO 8601.
+///
+/// ```ml
+/// import std/time with Date, Week, date
+///
+/// assert(Date.from_week(Week { year: 2027, number: 5 }, day: Friday)? == date"2027-02-05")
+/// ```
+pub fn from_week(week: Week, day: Weekday = Monday) -> Date does Fail[TimeError] {
+  // The 4th of January is in the first week of each year.
+  let fourth = calendar.days_of(week.year.to_i64(), 1, 4)
+  let first = fourth - calendar.weekday_of(fourth)
+  let found = checked(first + (week.number.to_i64() - 1) * 7 + day.number())
+
+  match found {
+    Some(date) if date.week() == week => date
+    _ => Fail.raise(TimeError {
+      text: "${week}",
+      form: "a week such as `2027-W05`",
+      problem: OutOfRange,
+    })
+  }
+}
+
+/// Reads a date such as `2027-01-31`.
+pub fn parse(text: String) -> Date does Fail[TimeError] {
+  match (attempt { read(text.chars())? }) {
+    Ok(date) => date
+    Err(problem) => Fail.raise(TimeError { text, form: form(), problem })
+  }
+}
+
+fn read(characters: local Array[Char]) -> Date does Fail[TimeProblem] {
+  let (days, end) = reading.date(characters, 0)?
+  if end != characters.len() { Fail.raise(NotRead) }
+  checked(days).ok_or(OutOfRange)?
+}
+
+fn form() -> String { "a date such as `2027-01-31`" }
+
+/// Reads a date in the form of a pattern. Panics if the pattern has no year, month, or day. Parts of the
+/// time of day are read and left out.
+///
+/// ```ml
+/// import std/time with Date, date, pattern
+///
+/// let form = pattern"${DayNumber}.${MonthNumber}.${Year}"
+/// assert(Date.parse_as("31.1.2027", form)? == date"2027-01-31")
+/// ```
+pub fn parse_as(text: String, pattern: local Pattern) -> Date does Fail[TimeError] {
+  Date(pattern_reading.read(text, pattern)?.days)
+}
+
+/// The text in the form of a pattern. Panics if the pattern has a part of the time of day or the offset,
+/// which a date does not have.
+pub fn format(date: local Date, pattern: local Pattern) -> String {
+  pattern.text_of(Shown { days: date.to_days(), micros: None, offset: None })
+}
+
+/// The year. The year before 1 is 0.
+pub fn year(date: local Date) -> i32 {
+  calendar.date_of(date.to_days()).year.to_i32()
+}
+
+/// The month, from 1 to 12.
+pub fn month(date: local Date) -> i32 {
+  calendar.date_of(date.to_days()).month.to_i32()
+}
+
+/// The day of the month, from 1 to 31.
+pub fn day(date: local Date) -> i32 {
+  calendar.date_of(date.to_days()).day.to_i32()
+}
+
+/// The quarter of the year, from 1 to 4.
+pub fn quarter(date: local Date) -> i32 { (date.month() + 2) / 3 }
+
+/// The day of the week.
+/// also: day_of_week
+pub fn weekday(date: local Date) -> Weekday {
+  weeks.weekday(calendar.weekday_of(date.to_days()))
+}
+
+/// The week of ISO 8601.
+/// also: iso_week, week_of_year
+///
+/// ```ml
+/// import std/time with date
+///
+/// assert("${date"2027-01-01".week()}" == "2026-W53")
+/// ```
+pub fn week(date: local Date) -> Week {
+  let (year, number) = calendar.week_of(date.to_days())
+  Week { year: year.to_i32(), number: number.to_i32() }
+}
+
+/// The date this many days later, or earlier if the number is negative. Panics if it is more than
+/// 292,277 years from 1970.
+/// also: add_days, add
+pub fn plus_days(date: local Date, count: i64) -> Date {
+  in_range(date.to_days().try_add(count).and_then(checked))
+}
+
+/// The same day this many months later, or earlier if the number is negative. A month without that day
+/// gives its last one: one month after the 31st of January is the 28th or 29th of February. So count
+/// from the first date each time: `start.plus_months(2)` keeps the 31st, and going one month twice does
+/// not. Panics if the date is out of range, as `plus_days` does.
+/// also: add_months
+///
+/// ```ml
+/// import std/time with date
+///
+/// let start = date"2027-01-31"
+/// let due = (1..=3).map(fn(count) start.plus_months(count)).to_array()
+/// assert(due == [date"2027-02-28", date"2027-03-31", date"2027-04-30"])
+/// ```
+pub fn plus_months(date: local Date, count: i32) -> Date {
+  let on = calendar.date_of(date.to_days())
+  let months = on.year * 12 + on.month - 1 + count.to_i64()
+  let (year, month) = (floor_div(months, 12), months.modulo(12) + 1)
+  let day = on.day.min(calendar.length_of_month(year, month))
+  in_range(checked(calendar.days_of(year, month, day)))
+}
+
+/// The same day this many years later, or earlier if the number is negative. The 29th of February
+/// becomes the 28th in a year without one. Panics if the date is out of range, as `plus_days` does.
+/// also: add_years
+pub fn plus_years(date: local Date, count: i32) -> Date {
+  in_range(count.try_mul(12).map(fn(months) date.plus_months(months)))
+}
+
+/// The Monday of the same week.
+/// also: start_of_week
+pub fn first_of_week(date: local Date) -> Date {
+  date.on_or_before(Monday)
+}
+
+/// The first day of the same month.
+/// also: start_of_month
+pub fn first_of_month(date: local Date) -> Date {
+  date.plus_days(1 - date.day().to_i64())
+}
+
+/// The last day of the same month, from the 28th to the 31st.
+/// also: end_of_month
+pub fn last_of_month(date: local Date) -> Date {
+  let on = calendar.date_of(date.to_days())
+  date.plus_days(calendar.length_of_month(on.year, on.month) - on.day)
+}
+
+/// The first day of the same quarter.
+/// also: start_of_quarter
+pub fn first_of_quarter(date: local Date) -> Date {
+  date.first_of_month().plus_months(-((date.month() - 1) % 3))
+}
+
+/// The date itself if it is this day of the week, or the next one that is.
+/// also: next, next_weekday
+///
+/// ```ml
+/// import std/time with date
+///
+/// // The first Monday of a month, and the Monday after today.
+/// assert(date"2027-05-20".first_of_month().on_or_after(Monday) == date"2027-05-03")
+/// assert(date"2027-05-03".plus_days(1).on_or_after(Monday) == date"2027-05-10")
+/// ```
+pub fn on_or_after(date: local Date, day: Weekday) -> Date {
+  let days = date.to_days()
+  date.plus_days((day.number() - calendar.weekday_of(days)).modulo(7))
+}
+
+/// The date itself if it is this day of the week, or the last one before it that is.
+/// also: previous, last_weekday
+///
+/// ```ml
+/// import std/time with date
+///
+/// // The last Friday of a month.
+/// assert(date"2027-05-20".last_of_month().on_or_before(Friday) == date"2027-05-28")
+/// ```
+pub fn on_or_before(date: local Date, day: Weekday) -> Date {
+  let days = date.to_days()
+  date.plus_days(-(calendar.weekday_of(days) - day.number()).modulo(7))
+}
+
+/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+/// also: days_between, days_until, sub
+pub fn days_since(later: local Date, earlier: local Date) -> i64 {
+  later.to_days() - earlier.to_days()
+}
+
+/// The number of whole years from `earlier` to `later`, such as the age of a person, which is negative
+/// if `earlier` is the later one. Who was born on the 29th of February is one year older on the 1st of
+/// March of a year without it.
+/// also: age, years_between
+///
+/// ```ml
+/// import std/time with date
+///
+/// let born = date"2000-05-20"
+/// assert(date"2027-05-19".years_since(born) == 26 && date"2027-05-20".years_since(born) == 27)
+/// ```
+pub fn years_since(later: local Date, earlier: local Date) -> i32 {
+  if later < earlier { return -earlier.years_since(later) }
+  let (to, from) = (
+    calendar.date_of(later.to_days()),
+    calendar.date_of(earlier.to_days()),
+  )
+  let is_before = (to.month, to.day) < (from.month, from.day)
+  (to.year - from.year - if is_before { 1 } else { 0 }).to_i32()
+}
+
+/// `2027-01-31`, with a sign and at least six digits for a year before 0 or after 9999.
+impl Display for Date {
+  fn display(self) -> String { calendar.date_text(self.to_days()) }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Date {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// For ranges of days.
+impl Step for Date {
+  fn place_of_number(self) -> u64 { self.to_days().place_of_number() }
+  fn number_at(place: u64) -> Self { Date(i64.number_at(place)) }
+}
+
+/// The days from the start of 1970.
+pub(pkg) fn to_days(date: local Date) -> i64 {
+  let Date(days) = date
+  days
+}
+
+/// The day this many days after the start of 1970, or `None` if it is out of range.
+pub(pkg) fn checked(days: i64) -> Option[Date] {
+  if calendar.is_in_range(days) { Some(Date(days)) } else { None }
+}
+
+fn in_range(date: Option[Date]) -> Date {
+  date.expect("the date is out of range")
+}

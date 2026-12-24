@@ -24,7 +24,7 @@ use super::timers::{Timer, TimerKey, advance};
 /// A scheduler of tasks.
 pub(crate) struct Scheduler {
     pub(crate) clock: Clock,
-    /// The time of a simulation, in milliseconds.
+    /// The time of a simulation, in microseconds.
     pub(super) now: i64,
     /// The tasks that are ready, in the order in which they run.
     pub(super) ready: VecDeque<Id>,

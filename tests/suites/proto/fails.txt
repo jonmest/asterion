@@ -9,14 +9,8 @@ Recommended.Proto3.JsonInput.BytesFieldBase64Url.ProtobufOutput -- is refused: o
 Recommended.Proto3.JsonInput.FieldMaskInvalidCharacter -- is taken, as {"optionalFieldMask":"foo,barBar"}
 Required.DurationProtoInputTooLarge.JsonOutput -- is taken, as {"optionalDuration":"315576000001s"}
 Required.DurationProtoInputTooSmall.JsonOutput -- is taken, as {"optionalDuration":"-315576000001s"}
-Required.Proto3.JsonInput.Int64FieldMaxValueNotQuoted.JsonOutput -- is refused: optionalInt64: expected a whole number
-Required.Proto3.JsonInput.Int64FieldMaxValueNotQuoted.ProtobufOutput -- is refused: optionalInt64: expected a whole number
-Required.Proto3.JsonInput.Int64FieldMinValueNotQuoted.JsonOutput -- is refused: optionalInt64: expected a whole number
-Required.Proto3.JsonInput.Int64FieldMinValueNotQuoted.ProtobufOutput -- is refused: optionalInt64: expected a whole number
 Required.Proto3.JsonInput.TimestampJsonInputLowercaseT -- is taken, as {"optionalTimestamp":"0001-01-01T00:00:00Z"}
 Required.Proto3.JsonInput.TimestampJsonInputLowercaseZ -- is taken, as {"optionalTimestamp":"0001-01-01T00:00:00Z"}
 Required.Proto3.JsonInput.TimestampJsonInputTooSmall -- is taken, as {"optionalTimestamp":"0000-01-01T00:00:00Z"}
-Required.Proto3.JsonInput.Uint64FieldMaxValueNotQuoted.JsonOutput -- is refused: optionalUint64: expected a whole number
-Required.Proto3.JsonInput.Uint64FieldMaxValueNotQuoted.ProtobufOutput -- is refused: optionalUint64: expected a whole number
 Required.TimestampProtoInputTooLarge.JsonOutput -- is taken, as {"optionalTimestamp":"+010000-01-01T00:00:00Z"}
 Required.TimestampProtoInputTooSmall.JsonOutput -- is taken, as {"optionalTimestamp":"0000-12-31T23:59:59Z"}

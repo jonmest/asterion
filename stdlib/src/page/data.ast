@@ -6,8 +6,8 @@
 /// which the service made them, with the versions of `std/net/remote`. A server draws the first page
 /// with what it loaded, and the page starts from the same answers without loading again.
 
+import std/encoding with Decode, Encode, Value
 import std/http with HttpError, Request, Response
-import std/json with Decode, Encode, Json
 import std/net/remote with CallProblem, Problem, Versioned
 import std/net/remote/calling with Heard
 import std/page/components with Call, Exchange
@@ -95,7 +95,7 @@ pub fn live[T: Encode + Decode, C: Encode + Decode, R](
     }
   }
 
-  let applied = fn(value: Json, change: Json) -> Option[Json] {
+  let applied = fn(value: Value, change: Value) -> Option[Value] {
     let current: T = components.decoded(value, place)
     let change: C = components.decoded(change, place)
     apply(current, change).map(fn(next) next.encode())
@@ -116,7 +116,7 @@ fn on_the_way(problem: Problem[Never]) -> CallProblem {
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 pub fn stream[C: Encode](changes: Listen[Versioned[C]]) -> Stream {
   let heard = changes.heard
-  let erased = fn(event: calling.Event) -> Heard[Versioned[Json]] {
+  let erased = fn(event: calling.Event) -> Heard[Versioned[Value]] {
     match heard(event) {
       Opened => Opened
       Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })

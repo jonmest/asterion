@@ -1,48 +1,43 @@
 /// Between the moments and lengths of time of messages and those of the library.
 
-import std/clock with Time
 import std/encoding/proto/inner/special with first_second, last_second, most_seconds
 import std/encoding/proto/message with ProtoMessage
 import std/encoding/proto/well_known/messages with Duration, Timestamp
+import std/time with Time
 
 /// The moment of a `Time`.
-pub(pkg) fn from_time(time: local Time) -> Timestamp {
-  let millis = time.unix_millis()
-  // The rest is never below zero, also before 1970.
-  let rest = (millis % 1000 + 1000) % 1000
+pub(pkg) fn from_time(moment: local Time) -> Timestamp {
   { Timestamp.empty() with
-    seconds: (millis - rest) / 1000,
-    nanos: (rest * 1000000).to_i32(),
+    seconds: moment.to_unix_seconds(),
+    nanos: (moment.to_unix_micros().modulo(1000000) * 1000).to_i32(),
   }
 }
 
-/// The moment as a `Time`, which has thousandths of a second: what is smaller is left out. `None`
+/// The moment as a `Time`, which has millionths of a second: what is smaller is left out. `None`
 /// if the message has no moment of the years 1 to 9999.
 pub(pkg) fn to_time(timestamp: local Timestamp) -> Option[Time] {
-  let seconds = timestamp.seconds
-  let nanos = timestamp.nanos
+  let { seconds, nanos, .. } = timestamp
   let is_moment =
     seconds >= first_second && seconds <= last_second && nanos >= 0 && nanos < 1000000000
   if !is_moment { return None }
-  Some(Time.from_unix_millis(seconds * 1000 + (nanos / 1000000).to_i64()))
+  Some(Time.from_unix_micros(seconds * 1000000 + (nanos / 1000).to_i64()))
 }
 
-/// The length of time of a `Duration` of `std/clock`.
-pub(pkg) fn from_duration(duration: local clock.Duration) -> Duration {
-  let millis = duration.to_millis()
+/// The length of time of a `Duration` of `std/time`.
+pub(pkg) fn from_duration(duration: local time.Duration) -> Duration {
+  let micros = duration.to_micros()
   { Duration.empty() with
-    seconds: millis / 1000,
-    nanos: (millis % 1000 * 1000000).to_i32(),
+    seconds: micros / 1000000,
+    nanos: (micros % 1000000 * 1000).to_i32(),
   }
 }
 
-/// The length of time as a `Duration` of `std/clock`, which has thousandths of a second: what is
-/// smaller is left out. `None` for one below zero, which `std/clock` does not have, and for one that
+/// The length of time as a `Duration` of `std/time`, which has millionths of a second: what is
+/// smaller is left out. `None` for one below zero, which `std/time` does not have, and for one that
 /// is wrong or longer than about 10,000 years.
-pub(pkg) fn to_duration(duration: local Duration) -> Option[clock.Duration] {
-  let seconds = duration.seconds
-  let nanos = duration.nanos
+pub(pkg) fn to_duration(duration: local Duration) -> Option[time.Duration] {
+  let { seconds, nanos, .. } = duration
   let is_length = seconds >= 0 && seconds <= most_seconds && nanos >= 0 && nanos < 1000000000
   if !is_length { return None }
-  Some(clock.millis(seconds * 1000 + (nanos / 1000000).to_i64()))
+  Some(time.Duration.micros(seconds * 1000000 + (nanos / 1000).to_i64()))
 }

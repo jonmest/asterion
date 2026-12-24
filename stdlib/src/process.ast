@@ -1,7 +1,7 @@
 /// Other programs: running them, reading what they write, and stopping them.
 
 import std/async with CanRetry
-import std/clock with Duration
+import std/time with Duration
 
 /// A program to run, with its arguments and what it gets. `command` makes one, and `with` changes
 /// it, as in `{ git with folder: Some("shop") }`.

@@ -241,7 +241,7 @@ impl Parser<'_> {
         const WORDS: &[(&str, &str)] = &[
             (
                 "from",
-                "names of other modules are imported with `import std/clock with Time`",
+                "names of other modules are imported with `import std/time with Time`",
             ),
             (
                 "struct",

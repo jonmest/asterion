@@ -1,9 +1,9 @@
 /// What a message is, and its bytes.
 
+import std/encoding with DecodeError
 import std/encoding/proto/coding/fields as given with Fields
 import std/encoding/proto/coding/file with File
 import std/encoding/proto/inner/wire with Field
-import std/json with DecodeError
 
 /// A message of a `.proto` file. `asterion proto` writes the implementation.
 pub(pkg) trait ProtoMessage {

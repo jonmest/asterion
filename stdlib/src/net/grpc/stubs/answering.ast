@@ -1,12 +1,12 @@
 /// The calls of a server. `asterion proto` writes the uses of these functions.
 
 import std/async with Async
-import std/duration
 import std/encoding/proto with ProtoMessage
 import std/net/grpc/inner/link as open
 import std/net/grpc/service as services with Answered, Call
 import std/net/grpc/status with Status
 import std/net/grpc/stream with MessageStream
+import std/time with duration
 
 /// Runs `body`, and ends the call as it ended.
 fn ending[E](

@@ -1,5 +1,5 @@
 import std/async with Async, Task
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time
 
 effect Log {
   fn write(entry: String) -> Unit
@@ -221,33 +221,43 @@ fn times() -> Array[String] does Async, Clock {
 test "the clock of a simulation goes on with what sleeps" {
   let start = Time.from_unix_millis(1798104600250)
   let seen = [
-    "2026-12-24T09:30:00.250Z",
-    "2026-12-24T09:30:01.750Z",
-    "2026-12-24T09:31:30.250Z",
+    "2026-12-24T09:30:00.250000Z",
+    "2026-12-24T09:30:01.750000Z",
+    "2026-12-24T09:31:30.250000Z",
   ]
   assert(async.simulate(start, times) == seen)
   assert(async.simulate(start, times) == seen)
 }
 
 test "a simulation measures what sleeps" {
-  let nanos = async.simulate(Time.from_unix_millis(0)) {
-    let start = Clock.elapsed_nanos()
+  let took = async.simulate(Time.from_unix_millis(0)) {
+    let start = Clock.elapsed()
     Async.sleep(Duration.millis(1500))
-    Clock.elapsed_nanos() - start
+    Clock.elapsed() - start
   }
-  assert(nanos == 1500000000)
+  assert(took == Duration.millis(1500))
 }
 
 /// Handles `Clock` for the code around a simulation.
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
-  clock.at(Time.from_unix_millis(1000), body)
+  time.clock_at(Time.from_unix_millis(1000), body)
+}
+
+test "the clock of a simulation stops at the longest length of time" {
+  let longest = Duration.micros(i64.largest())
+  let seen = async.simulate(Time.from_unix_seconds(0)) {
+    Async.sleep(longest)
+    Async.sleep(longest)
+    Clock.elapsed()
+  }
+  assert(seen == longest)
 }
 
 test "a simulation has a clock of its own, which begins with 1970" {
   let seen = stopped_clock(fn() {
     async.simulate(fn() {
       Async.sleep(Duration.seconds(5))
-      Clock.now().unix_millis()
+      Clock.now().to_unix_millis()
     })
   })
   assert(seen == 5000)

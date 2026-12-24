@@ -1,5 +1,5 @@
 // A call that changes something from a page of another site is refused, a browser must send JSON
-// when it sends a body, and several `cookie` headers are read as one: [PRG-22].
+// when it sends a body, and a cookie is found in each of several `cookie` headers: [PRG-22].
 
 import std/http with Request, Response
 import std/net/remote with Api, Caller
@@ -23,7 +23,7 @@ fn api() -> Api { Api { path: "/api/sites", version: "1" } }
 
 fn serve(call: SitesCall) -> Answer does Caller {
   match call {
-    Read => calling.reply(Caller.request().header("cookie").unwrap_or("none"))
+    Read => calling.reply(Caller.request().cookie("session").unwrap_or("none"))
     Change => calling.reply("changed")
   }
 }
@@ -90,12 +90,12 @@ test "a read is not refused from another site" {
   assert(route(request).status == 200)
 }
 
-test "several cookie headers of a request are read as one" {
+test "a cookie is found in each of several headers" {
   let request = http.request(Post, "/api/sites/read")
     .with_header("content-type", "application/json")
     .with_text("{}")
     .add_header("cookie", "a=1")
     .add_header("cookie", "session=abc")
   let response = route(request)
-  assert(body(response) == "\"a=1; session=abc\"")
+  assert(body(response) == "\"abc\"")
 }

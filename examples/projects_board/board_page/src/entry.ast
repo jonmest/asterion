@@ -65,7 +65,9 @@ pub fn on_the_way(problem: CallProblem) -> String {
     OtherVersion { caller: _, service: _ } => "The service was updated. Load the page again."
     SignedOut => "Sign in first."
     Denied(reason) => reason
-    Invalid { at: _, reason } => "The service refused it: ${reason}."
+    Invalid(mistakes) => {
+      "The service refused it: ${mistakes.map(fn(mistake) mistake.problem).join(", ")}."
+    }
     Refused { status: _, message } => "The service failed: ${message}."
     Unreadable(message) => "The answer of the service cannot be read: ${message}."
   }

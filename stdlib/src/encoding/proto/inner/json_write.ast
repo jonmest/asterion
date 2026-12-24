@@ -1,5 +1,7 @@
 /// Writes the fields of a message as JSON, as the `.proto` files describe them.
 
+import std/encoding with Value
+import std/encoding/json
 import std/encoding/proto/coding/fields as given
 import std/encoding/proto/coding/file with Types
 import std/encoding/proto/coding/kinds with signed_low
@@ -9,7 +11,6 @@ import std/encoding/proto/inner/plain
 import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape
 import std/encoding/proto/inner/special
 import std/encoding/proto/inner/wire with Field, Wire, deepest
-import std/json with Json
 
 /// The fields of the message `name` as JSON, with `depth` messages around it.
 pub(pkg) fn message(
@@ -17,7 +18,7 @@ pub(pkg) fn message(
   name: local String,
   fields: Array[Field],
   depth: u32,
-) -> Json does Fail[EncodeError] {
+) -> Value does Fail[EncodeError] {
   // The message in an `Any` was not read yet, so nothing says how deep it is.
   if depth > deepest {
     refuse("it has messages inside of each other more than ${deepest} deep")
@@ -36,7 +37,7 @@ pub(pkg) fn message(
 
   let Some(shape) = types.message(name) else { refuse(unknown_type(name)) }
   let given = given.new(fields, 0)
-  let mut written: Array[(String, Json)] = []
+  let mut written: Array[(String, Value)] = []
 
   for field in shape.fields {
     let values = given.values(field.number)
@@ -67,7 +68,7 @@ fn field_json(
   field: FieldShape,
   values: Array[Wire],
   depth: u32,
-) -> Json does Fail[EncodeError] {
+) -> Value does Fail[EncodeError] {
   if let Inside(name) = field.holds {
     if let Some(shape) = types.message(name).filter(fn(shape) shape.is_entry) {
       return Object(values.map(fn(value) entry(types, shape, value, depth)?)?)
@@ -118,7 +119,7 @@ fn entry(
   shape: Shape,
   value: Wire,
   depth: u32,
-) -> (String, Json) does Fail[EncodeError] {
+) -> (String, Value) does Fail[EncodeError] {
   let fields = given.new(fields_in(value)?, 0)
   let part = fn(number: u32) match shape.fields.find(fn(field) field.number == number) {
     Some(field) => {
@@ -130,7 +131,7 @@ fn entry(
 
   let key = match part(1)? {
     Text(text) => text
-    other => other.to_text()
+    other => json.encode(other)
   }
 
   (key, within(key) { part(2)? }?)
@@ -141,7 +142,7 @@ fn entry(
 fn fields_in(value: Wire) -> Array[Field] does Fail[EncodeError] {
   match value {
     Bytes(bytes) => wire.split(bytes).map_err(fn(error) {
-      EncodeError { path: [], problem: "the bytes are no message: ${error.problem}" }
+      EncodeError { path: [], problem: "the bytes are no message: ${error}" }
     })?
     Group(fields) => fields
     Varint(_) | Fixed64(_) | Fixed32(_) => []
@@ -153,7 +154,7 @@ fn value_json(
   holds: Holds,
   value: Wire,
   depth: u32,
-) -> Json does Fail[EncodeError] {
+) -> Value does Fail[EncodeError] {
   match holds {
     Plain(kind) => plain.written(kind, value)
     Inside(name) | InGroup(name) => message(types, name, fields_in(value)?, depth + 1)?
@@ -167,14 +168,14 @@ fn value_json(
       let names = types.numbers(name).unwrap_or([])
       match names.find(fn(known) known.0 == number) {
         Some((_, name)) => Text(name)
-        None => Number(number.to_f64())
+        None => plain.small(number)
       }
     }
   }
 }
 
 /// Any message: its fields with the name of its type before them.
-fn any(types: local Types, fields: Array[Field], depth: u32) -> Json does Fail[EncodeError] {
+fn any(types: local Types, fields: Array[Field], depth: u32) -> Value does Fail[EncodeError] {
   let given = given.new(fields, 0)
   let bytes_of = fn(number: u32) match given.values(number).last() {
     Some(Bytes(bytes)) => bytes
@@ -187,7 +188,7 @@ fn any(types: local Types, fields: Array[Field], depth: u32) -> Json does Fail[E
 
   let name = url.split("/").last().unwrap_or("")
   let inside = message(types, name, fields_in(Bytes(bytes))?, depth + 1)?
-  let type_field = ("@type", Json.Text(url))
+  let type_field = ("@type", Value.Text(url))
 
   match inside {
     Object(fields) if !special.is_special(name) => Object([type_field].concat(fields))
@@ -201,7 +202,7 @@ fn only_field(
   name: local String,
   fields: Array[Field],
   depth: u32,
-) -> Option[Json] does Fail[EncodeError] {
+) -> Option[Value] does Fail[EncodeError] {
   let field = types.message(name).and_then(fn(shape) shape.fields.first())
   let Some(field) = field else { refuse(unknown_type(name)) }
   let values = given.new(fields, 0).values(field.number)
@@ -218,7 +219,7 @@ fn json_value(
   name: local String,
   fields: Array[Field],
   depth: u32,
-) -> Json does Fail[EncodeError] {
+) -> Value does Fail[EncodeError] {
   let Some(shape) = types.message(name) else { refuse(unknown_type(name)) }
   let Some(last) = fields.last() else { return Null }
   let Some(field) = shape.fields.find(fn(field) field.number == last.number) else { return Null }

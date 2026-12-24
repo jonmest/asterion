@@ -1,7 +1,8 @@
 /// The side that answers: the call in a request, and the response to it.
 
+import std/encoding with Decode, DecodeError, Mistake, Value
+import std/encoding/json
 import std/http with HasHeaders, Request, Response
-import std/json with Decode, DecodeError, Json
 import std/net/remote/answer as answers with Answer
 import std/net/remote/api with Api, CallProblem
 import std/net/remote/caller with Call, Caller
@@ -11,16 +12,16 @@ import std/net/remote/inner/names with pascal, snake
 /// How many bytes the body of a call may have: 1 MiB.
 pub(pkg) let longest_body: usize = 1048576
 
-fn json_response(status: u16, json: Json) -> Response {
+fn json_response(status: u16, value: Value) -> Response {
   http.with_header(
-    http.response(status, json.to_text()),
+    http.response(status, json.encode(value)),
     "content-type",
     "application/json",
   )
 }
 
 pub(pkg) fn problem(status: u16, text: String) -> Response {
-  json_response(status, Json.Object([("problem", Json.Text(text))]))
+  json_response(status, Value.Object([("problem", Value.Text(text))]))
 }
 
 /// The answer of a service of `api` to `request` when its own call of another service did not
@@ -32,18 +33,21 @@ pub(pkg) fn unavailable(api: Api, request: Request, cause: CallProblem) -> Respo
   finished(api, request, problem(503, cause.display()))
 }
 
-/// The answer 400 for arguments that cannot be read. When a function that checks an opaque type
-/// refused a value, the answer also has the place and the reason as data, in `invalid`.
+/// The answer 400 for arguments that cannot be read. When only functions that check opaque types
+/// refused values, the answer also has the place and the reason of each as data, in `invalid`.
 fn unreadable_arguments(error: DecodeError) -> Response {
-  if !error.by_check { return problem(400, error.display()) }
-  let invalid = Json.Object([
-    ("at", Json.List(error.at.map(fn(step) Json.Text(step)))),
-    ("reason", Json.Text(error.problem)),
+  let mut fields = [("problem", Value.Text("${error}"))]
+  if error.mistakes.all(fn(mistake) mistake.by_check) {
+    fields = fields.push(("invalid", Value.List(error.mistakes.map(refused_value))))
+  }
+  json_response(400, Value.Object(fields))
+}
+
+fn refused_value(mistake: Mistake) -> Value {
+  Value.Object([
+    ("at", mistake.path.encode()),
+    ("reason", Value.Text(mistake.problem)),
   ])
-  json_response(
-    400,
-    Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]),
-  )
 }
 
 /// Whether a browser sent `request`, so that its content type is checked.
@@ -89,8 +93,8 @@ fn call_or_refusal[C: Decode + Call](
     Fail.raise(problem(413, "the body is larger than ${most_bytes} bytes"))
   }
 
-  let named = fn(arguments: Array[(String, Json)]) {
-    Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
+  let named = fn(arguments: Array[(String, Value)]) {
+    Value.Object([("type", Value.Text(pascal(operation)))].concat(arguments))
   }
 
   let arguments = match request.method {
@@ -101,7 +105,7 @@ fn call_or_refusal[C: Decode + Call](
       // Another method for an operation that does not exist is still 404.
       let only_named: Result[C, DecodeError] = C.decode(named([]))
       match only_named {
-        Err(error) if error.place == "type" => Fail.raise(missing())
+        Err(error) if is_about_the_operation(error) => Fail.raise(missing())
         Ok(_) | Err(_) => ()
       }
 
@@ -116,9 +120,14 @@ fn call_or_refusal[C: Decode + Call](
   let decoded: Result[C, DecodeError] = C.decode(named(arguments))
   match decoded {
     Ok(call) => call
-    Err(error) if error.place == "type" => Fail.raise(missing())
+    Err(error) if is_about_the_operation(error) => Fail.raise(missing())
     Err(error) => Fail.raise(unreadable_arguments(error))
   }
+}
+
+/// Whether the service has no operation with the name of the call.
+fn is_about_the_operation(error: DecodeError) -> Bool {
+  error.mistakes.any(fn(mistake) mistake.path == ["type"])
 }
 
 /// The answer 405 for a method that the operation is not sent with.
@@ -128,7 +137,7 @@ fn wrong_method(methods: String, allow: String) -> Response {
 
 /// The arguments in the body of a call with `POST`: a JSON object, or nothing for none. A body
 /// larger than the limit is refused before it is decoded.
-fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
+fn body_arguments(request: Request) -> Array[(String, Value)] does Fail[Response] {
   let text = match String.from_bytes(request.body) {
     Some(text) => if text.trim().is_empty() { "{}" } else { text }
     None => Fail.raise(problem(400, "the body is not text in UTF-8"))
@@ -142,9 +151,9 @@ fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response]
 
 /// The arguments in the query of a call with `GET`: each name with the JSON of its value, with `%`
 /// codes, and `+` for a space.
-fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
+fn query_arguments(request: Request) -> Array[(String, Value)] does Fail[Response] {
   let Some((_, query)) = request.url.split_once("?") else { return [] }
-  let mut arguments: Array[(String, Json)] = []
+  let mut arguments: Array[(String, Value)] = []
 
   for (name, value) in http.decode_query(query) {
     match json.parse(value) {
@@ -170,7 +179,7 @@ pub(pkg) fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C] {
 /// How the service answers a call: with one whole response, or with the values of a stream.
 pub(pkg) type Reply =
   | Whole(Response)
-  | Events(Feed[Json])
+  | Events(Feed[Value])
 
 /// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve` with
 /// `Caller` handled for this request. A call of an operation that gives a feed gets 501 if nobody sends

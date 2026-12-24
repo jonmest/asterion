@@ -2,9 +2,9 @@
 /// needs nothing that only a browser has.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Http, HttpError, Request, Response
 import std/net/remote/calling with Event
+import std/time with Duration
 
 /// How long the page waits for the answer to a request.
 pub fn waiting_time() -> Duration { Duration.seconds(30) }
@@ -18,7 +18,7 @@ pub fn answered(request: Request) -> Result[Response, HttpError] does Http, Asyn
     None => {
       // Without the `Display` of `Duration`, which would bring the functions for texts of the
       // runtime into every page.
-      let waited = "no answer within ${waiting_time().to_millis() / 1000}s"
+      let waited = "no answer within ${waiting_time().to_seconds()}s"
       let text = match http.header(request, "request-id") {
         Some(id) => "${waited}, request ${id}"
         None => waited

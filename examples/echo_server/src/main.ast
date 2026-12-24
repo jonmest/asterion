@@ -3,8 +3,8 @@
 /// Run it with `asterion run examples/echo_server`, then connect to `127.0.0.1:8080`.
 
 import std/async with Async
-import std/clock with Duration
 import std/net with Net, NetError
+import std/time with Duration
 
 /// Sends each line of `connection` back, and closes it when the other side has ended.
 pub fn echo(connection: net.Connection) -> Unit does Net, Fail[NetError] {

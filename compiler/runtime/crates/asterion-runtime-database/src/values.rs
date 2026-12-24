@@ -154,17 +154,6 @@ pub fn elements(array: u64) -> Vec<u64> {
         .collect()
 }
 
-/// The microseconds of a field with milliseconds: `Time` and `TimeOfDay` of the program count those.
-/// These two functions are all that knows it.
-fn from_millis(field: u64) -> i64 {
-    field.cast_signed().saturating_mul(1000)
-}
-
-/// The field with milliseconds for this many microseconds, rounded down.
-fn to_millis(micros: i64) -> u64 {
-    micros.div_euclid(1000).cast_unsigned()
-}
-
 impl Value {
     /// The value in an object of the program.
     #[must_use]
@@ -180,15 +169,15 @@ impl Value {
             3 => Value::Float(f64::from_bits(field)),
             4 => Value::Exact(text::string(field)),
             5 => Value::Text(text::string(field)),
-            6 => Value::Moment(from_millis(field)),
+            6 => Value::Moment(field.cast_signed()),
             7 => Value::Id(text::string(field)),
             8 => Value::Document(text::string(field)),
             9 => Value::Bytes(bytes::to_vec(field)),
             12 => Value::Day(field.cast_signed()),
-            13 => Value::Hours(from_millis(field)),
+            13 => Value::Hours(field.cast_signed()),
             14 => Value::Shown {
                 day: field.cast_signed(),
-                micros: from_millis(objects::field(object, 1)),
+                micros: objects::field(object, 1).cast_signed(),
             },
             _ => Value::Items(
                 elements(field)
@@ -209,7 +198,7 @@ impl Value {
             Value::Float(value) => values::fields(3, &[value.to_bits()], 0),
             Value::Exact(digits) => values::fields(4, &[text::new(digits)], 1),
             Value::Text(value) => values::fields(5, &[text::new(value)], 1),
-            Value::Moment(micros) => values::fields(6, &[to_millis(*micros)], 0),
+            Value::Moment(micros) => values::fields(6, &[micros.cast_unsigned()], 0),
             Value::Id(value) => values::fields(7, &[text::new(value)], 1),
             Value::Document(value) => values::fields(8, &[text::new(value)], 1),
             Value::Bytes(value) => values::fields(9, &[bytes::array(value)], 1),
@@ -219,9 +208,9 @@ impl Value {
             }
             Value::Unread => values::fields(11, &[], 0),
             Value::Day(day) => values::fields(12, &[day.cast_unsigned()], 0),
-            Value::Hours(micros) => values::fields(13, &[to_millis(*micros)], 0),
+            Value::Hours(micros) => values::fields(13, &[micros.cast_unsigned()], 0),
             Value::Shown { day, micros } => {
-                let fields = [day.cast_unsigned(), to_millis(*micros)];
+                let fields = [day.cast_unsigned(), micros.cast_unsigned()];
                 values::fields(14, &fields, 0)
             }
         }
@@ -273,16 +262,16 @@ mod tests {
             Value::Float(0.5),
             Value::Exact("12.50".into()),
             Value::Text("a".into()),
-            Value::Moment(-1000),
+            Value::Moment(-1001),
             Value::Id("b".into()),
             Value::Document("{}".into()),
             Value::Bytes(vec![0, 255]),
             Value::Unread,
             Value::Day(-1),
-            Value::Hours(1000),
+            Value::Hours(1001),
             Value::Shown {
                 day: -2,
-                micros: 3000,
+                micros: 3003,
             },
         ];
         let value = Value::Items(all);

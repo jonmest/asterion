@@ -1,6 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/problems.rs
-expression: "problems_with_advice(\"//! file: main\\n\\\n         import std/web with Route\\n\\\n         import std/http/server with serve\\n\\\n         import std/clock with Request, sleep, Json, print_line, Some, Nowhere\\n\\\n         import std/json with Null, encode\\n\\\n         import std/jsn as j with Decode\\n\\\n         import json\\n\\\n         import std/compress with Gzip\\n\\\n         fn f() -> Unit {}\\n\\\n         //! file: uses\\n\\\n         import std/http with Request\\n\\\n         fn a(request: Request) -> Route { request }\\n\\\n         fn b() -> Unit { sleep(1) }\\n\\\n         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\\n\\\n         fn d() -> Unit { let _ = http.Json; let _ = http.sleep(1) }\\n\\\n         fn e() -> Unit { let _ = Gzip }\\n\\\n         fn g() -> Unit { count = 1 }\\n\")"
+expression: "problems_with_advice(\"//! file: main\\n\\\n         import std/web with Route\\n\\\n         import std/http/server with serve\\n\\\n         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\\n\\\n         import std/encoding with Null, encode\\n\\\n         import std/encodng as j with Decode\\n\\\n         import json\\n\\\n         import std/encoding/compress with Gzip\\n\\\n         fn f() -> Unit {}\\n\\\n         //! file: uses\\n\\\n         import std/http with Request\\n\\\n         fn a(request: Request) -> Route { request }\\n\\\n         fn b() -> Unit { sleep(1) }\\n\\\n         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\\n\\\n         fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\\n\\\n         fn e() -> Unit { let _ = Gzip }\\n\\\n         fn g() -> Unit { count = 1 }\\n\")"
 ---
 main.ast:1 error[MOD-08] there is no module `std/web`
   help: `Route` is in `std/http`: write `import std/http with Route`
@@ -12,26 +12,27 @@ main.ast:2 error[MOD-08] there is no module `std/http/server`
 main.ast:3 error[MOD-08] `std/clock` does not declare `Request`
   help: `Request` is in `std/dynamo`: write `import std/dynamo with Request`
   help: `Request` is in `std/http`: write `import std/http with Request`
-main.ast:3 error[MOD-08] `std/clock` does not declare `sleep`
+main.ast:3 error[MOD-08] `std/time` does not declare `sleep`
   help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async`, and then `Async.sleep`
-main.ast:3 error[MOD-08] `std/clock` does not declare `Json`
-  help: `Json` is in `std/json`: write `import std/json with Null, encode, Json`
-main.ast:3 error[MOD-08] `std/clock` does not declare `print_line`
+main.ast:3 error[MOD-08] `std/time` does not declare `Shape`
+  help: `Shape` is in `std/encoding`: write `import std/encoding with Null, encode, Shape`
+  help: `Shape` is in `std/log`: write `import std/log with Shape`
+  help: `Shape` is in `std/proto/schema`: write `import std/proto/schema with Shape`
+main.ast:3 error[MOD-08] `std/time` does not declare `print_line`
   help: every module knows `print_line`: leave it out of the import
-main.ast:3 error[MOD-08] `std/clock` does not declare `Some`
+main.ast:3 error[MOD-08] `std/time` does not declare `Some`
   help: every module knows `Some`: leave it out of the import
-main.ast:3 error[MOD-08] `std/clock` does not declare `Nowhere`
-  it has `Clock`, `Duration`, `DurationError`, `DurationParts`, `Time`, `TimeError`, `TimeProblem`, `Weekday`
+main.ast:3 error[MOD-08] `std/time` does not declare `Nowhere`
 main.ast:4 error[TYP-40] `Null` cannot be imported on its own
-  help: `Null` is a variant of `Json` in `std/json`: write `import std/json with encode, Json`, and then `Json.Null`, or only `Null` where its type is known
+  help: `Null` is a variant of `Value` in `std/encoding`: write `import std/encoding with encode, Value`, and then `Value.Null`, or only `Null` where its type is known
 main.ast:4 error[TYP-40] `encode` cannot be imported on its own
-  help: `encode` is a function of the trait `Encode` in `std/json`: write `import std/json with Null, Encode`, and then `Encode.encode`
-main.ast:5 error[MOD-08] there is no module `std/jsn`
-  help: did you mean `std/json`? Write `import std/json as j with Decode`
+  help: `encode` is a function of the trait `Encode` in `std/encoding`: write `import std/encoding with Null, Encode`, and then `Encode.encode`
+main.ast:5 error[MOD-08] there is no module `std/encodng`
+  help: did you mean `std/encoding`? Write `import std/encoding as j with Decode`
 main.ast:6 error[MOD-08] there is no module `json`
-  help: the module is `std/json`: write `import std/json`
+  help: the module is `std/encoding/json`: write `import std/encoding/json`
 main.ast:7 error[TYP-40] `Gzip` cannot be imported on its own
-  help: `Gzip` is a variant of `Format` in `std/compress`: write `import std/compress with Format`, and then `Format.Gzip`, or only `Gzip` where its type is known
+  help: `Gzip` is a variant of `Format` in `std/encoding/compress`: write `import std/encoding/compress with Format`, and then `Format.Gzip`, or only `Gzip` where its type is known
 uses.ast:2 error[MOD-24] `Route` is not imported here
   help: `Route` is in `std/http`: write `import std/http with Request, Route`
   help: `Route` is in `std/page/routes`: write `import std/page/routes with Route` at the top of the file
@@ -40,9 +41,11 @@ uses.ast:3 error[MOD-24] there is no function called `sleep` here
 uses.ast:4 error[MOD-24] there is no function called `sum` here
   `sum` is a function of the trait `Iter`: write `value.sum(...)`
 uses.ast:4 error[MOD-24] there is no name called `filled` here
-uses.ast:5 error[MOD-24] `http` does not declare `Json`
-  help: `Json` is in `std/json`: write `import std/json with Json` at the top of the file
+uses.ast:5 error[MOD-24] `http` does not declare `Shape`
+  help: `Shape` is in `std/encoding`: write `import std/encoding with Shape` at the top of the file
+  help: `Shape` is in `std/log`: write `import std/log with Shape` at the top of the file
+  help: `Shape` is in `std/proto/schema`: write `import std/proto/schema with Shape` at the top of the file
 uses.ast:5 error[MOD-24] `http` does not declare `sleep`
 uses.ast:6 error[MOD-24] `Gzip` is not imported here
-  help: `Gzip` is a variant of `Format` in `std/compress`: write `import std/compress with Format` at the top of the file, and then `Format.Gzip`, or only `Gzip` where its type is known
+  help: `Gzip` is a variant of `Format` in `std/encoding/compress`: write `import std/encoding/compress with Format` at the top of the file, and then `Format.Gzip`, or only `Gzip` where its type is known
 uses.ast:7 error[MOD-24] there is no name called `count` here

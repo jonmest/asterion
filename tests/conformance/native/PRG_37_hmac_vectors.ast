@@ -1,8 +1,8 @@
 //! HMAC with rows of Project Wycheproof: the algorithm, the key, the message, the first bytes of the
 //! code, and whether it is the right one.
 
-import std/crypto with from_hex
 import std/crypto/digest with Hash
+import std/encoding/hex
 
 test "HMAC makes the codes of Project Wycheproof" {
   for row in rows() {
@@ -30,7 +30,7 @@ fn bytes(field: String) -> Array[u8] {
   if field == "-" {
     []
   } else {
-    from_hex(field).expect("a field is not hexadecimal: ${field}")
+    hex.decode(field).expect("a field is not hexadecimal: ${field}")
   }
 }
 

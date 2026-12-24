@@ -1,8 +1,8 @@
 /// Messages of any type in an `Any`.
 
+import std/encoding with DecodeError
 import std/encoding/proto/message as messages with ProtoMessage
 import std/encoding/proto/well_known/messages as generated with Any
-import std/json with DecodeError
 
 /// A message with the name of its type.
 /// also: pack

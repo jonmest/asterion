@@ -2,8 +2,8 @@
 /// program names these types as those of `std/files`.
 
 import std/async with CanRetry
-import std/clock with Time
 import std/paths
+import std/time with Time
 
 /// What a file is opened for.
 pub type FileMode =

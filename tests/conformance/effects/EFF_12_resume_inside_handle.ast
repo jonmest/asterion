@@ -3,7 +3,7 @@
 // block is a function.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 effect Ask { fn ask(x: i32) -> i32 }
 effect Log { fn note(text: String) -> Unit }

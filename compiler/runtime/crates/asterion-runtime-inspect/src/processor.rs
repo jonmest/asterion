@@ -18,11 +18,11 @@ const ROUND: Duration = Duration::from_millis(500);
 /// What the samples of a profile were, and how often each came.
 type Samples = BTreeMap<Vec<u64>, u64>;
 
-/// `Inspect.processor(time)`: waits for `millis` milliseconds, and gives back the profile of what the
+/// `Inspect.processor(time)`: waits for `micros` microseconds, and gives back the profile of what the
 /// program did in that time as a `Result`.
 #[must_use]
-pub fn processor(millis: u64) -> Pair {
-    let time = Duration::from_millis(millis);
+pub fn processor(micros: u64) -> Pair {
+    let time = Duration::from_micros(micros);
     let start = Instant::now();
     let waited = reactor::wait(Work::Profile, samples(time));
     results::answer(waited, |samples| match samples {

@@ -1,6 +1,14 @@
 /// Values by key for what is kept in memory only up to a limit: it knows which ones nobody used for
 /// a long time.
 
+import std/time with Duration
+
+/// How long it is from `earlier` to `now`, both as `Clock.elapsed` counts. Another task can have looked
+/// at the clock later than this one, and then it is no time.
+pub(pkg) fn since(earlier: Duration, now: Duration) -> Duration {
+  now.try_sub(earlier).unwrap_or(Duration.zero())
+}
+
 /// Values by key, and a line of the keys. Using a value only marks it, which is cheap. Who comes to the
 /// front of the line goes, unless it was used since it joined the line: then it begins at the end again.
 pub(pkg) opaque type Recent[K, V] = {

@@ -1,6 +1,7 @@
 //! One standard library for many compilations.
 
 use std::collections::BTreeSet;
+use std::thread;
 
 use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
 use asterion_diag::Location;
@@ -72,50 +73,60 @@ fn everything(compilation: &Compilation) -> String {
     format!("{program:?}\n{compilation:?}")
 }
 
-/// Compiles one of the programs with a library of its own, and with one that compiled the others
-/// before, in both orders, and itself. Each gives the same.
-fn is_the_same_after_others(wanted: usize) {
-    let alone = everything(&compile(&Library::new(), PROGRAMS[wanted]));
-    let library = Library::new();
-    let others = (0..PROGRAMS.len()).filter(|index| *index != wanted);
-    let orders: [Vec<usize>; 3] = [others.clone().collect(), others.rev().collect(), Vec::new()];
-    for before in orders {
-        for index in &before {
-            compile(&library, PROGRAMS[*index]);
+/// Compiles one of the programs with a library of its own, and with one that compiled the others before
+/// in this order. Both give the same. They run at the same time, because each reads the whole library.
+fn is_the_same_after(wanted: usize, others: impl Iterator<Item = usize> + Send) {
+    let (alone, after) = thread::scope(|scope| {
+        let alone = scope.spawn(|| everything(&compile(&Library::new(), PROGRAMS[wanted])));
+        let library = Library::new();
+        for index in others.filter(|index| *index != wanted) {
+            compile(&library, PROGRAMS[index]);
         }
-        let compilation = compile(&library, PROGRAMS[wanted]);
-        assert_eq!(everything(&compilation), alone, "after {before:?}");
-    }
+        let after = everything(&compile(&library, PROGRAMS[wanted]));
+        (alone.join().unwrap(), after)
+    });
+    assert_eq!(after, alone);
 }
 
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_one() {
-    is_the_same_after_others(0);
+/// The tests for one of the programs: after the others in their order, in the other one, and after
+/// itself. Each is a test of its own, so that none of them takes long.
+macro_rules! the_same_after_others {
+    ($($name:ident = $wanted:literal;)*) => {
+        $(
+            mod $name {
+                use super::{Library, PROGRAMS, compile, everything, is_the_same_after};
+
+                // [STD-14]
+                #[test]
+                fn is_the_same_after_the_others() {
+                    is_the_same_after($wanted, 0..PROGRAMS.len());
+                }
+
+                // [STD-14]
+                #[test]
+                fn is_the_same_after_the_others_from_the_last_one() {
+                    is_the_same_after($wanted, (0..PROGRAMS.len()).rev());
+                }
+
+                // [STD-14]
+                #[test]
+                fn is_the_same_after_itself() {
+                    let library = Library::new();
+                    let first = everything(&compile(&library, PROGRAMS[$wanted]));
+                    let second = everything(&compile(&library, PROGRAMS[$wanted]));
+                    assert_eq!(second, first);
+                }
+            }
+        )*
+    };
 }
 
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_two() {
-    is_the_same_after_others(1);
-}
-
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_three() {
-    is_the_same_after_others(2);
-}
-
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_four() {
-    is_the_same_after_others(3);
-}
-
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_five() {
-    is_the_same_after_others(4);
+the_same_after_others! {
+    program_one = 0;
+    program_two = 1;
+    program_three = 2;
+    program_four = 3;
+    program_five = 4;
 }
 
 // [EXP-39]
@@ -133,9 +144,9 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
 /// methods of a type. The last one has a warning.
 const REACHING: [&str; 4] = [
     r#"
-import std/json with Json
+import std/encoding with Value
 
-fn main() -> Unit does Console { print_line(Json.List([Text("a")]).debug()) }
+fn main() -> Unit does Console { print_line(Value.List([Text("a")]).debug()) }
 "#,
     r"
 type Point = { x: i32 } deriving (Encode, Decode)
@@ -232,7 +243,7 @@ const NAMING: [(&str, &str); 5] = [
     ("import std/filez with Files\n", "std/files"),
     (
         "fn text() -> Json { 1.encode() }",
-        "import std/json with Encode",
+        "import std/encoding with Encode",
     ),
     (
         "import std / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
@@ -263,7 +274,6 @@ fn a_trait_after_deriving_is_found_in_a_program_that_reaches_few_modules() {
         "Decode",
         "Arbitrary",
         "FromRow",
-        "FromCsv",
         "ToAttribute",
     ] {
         let text = format!("pub type Named = {{ name: String }} deriving ({name})\n");
@@ -368,7 +378,7 @@ fn a_changed_prelude_gives_the_same_alone() {
 // [PKG-24], [TST-17]
 #[test]
 fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
-    is_the_same_alone("std/csv", "\nfn broken(\n");
+    is_the_same_alone("std/encoding/csv", "\nfn broken(\n");
 }
 
 // [PKG-24], [PAT-02]

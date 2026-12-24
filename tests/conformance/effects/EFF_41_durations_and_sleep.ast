@@ -1,5 +1,5 @@
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 test "Duration constructors and to_millis" {
   assert(Duration.millis(0).to_millis() == 0)

@@ -3,9 +3,9 @@
 /// `compiler/crates/asterion-proto/protos/`.
 
 import std/async with Async
+import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
-import std/json
 import std/net/grpc
 import std/net/grpc/stubs
 
@@ -109,7 +109,7 @@ impl proto.ProtoMessage for HealthCheckRequest {
     coding.fields([coding.one(1, coding.string, self.service)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> HealthCheckRequest does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> HealthCheckRequest does Fail[encoding.DecodeError] {
     HealthCheckRequest {
       service: read.read_one(1, coding.string)?,
       unknown: read.read_unknown([1]),
@@ -132,7 +132,7 @@ impl proto.ProtoMessage for HealthCheckResponse {
     coding.fields([coding.one(1, coding.enumeration(), self.status)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> HealthCheckResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> HealthCheckResponse does Fail[encoding.DecodeError] {
     HealthCheckResponse {
       status: read.read_one(1, coding.enumeration())?,
       unknown: read.read_unknown([1]),
@@ -152,7 +152,7 @@ impl proto.ProtoMessage for HealthListRequest {
     coding.fields([], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> HealthListRequest does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> HealthListRequest does Fail[encoding.DecodeError] {
     HealthListRequest { unknown: read.read_unknown([]) }
   }
 }
@@ -175,7 +175,7 @@ impl proto.ProtoMessage for HealthListResponse {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> HealthListResponse does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> HealthListResponse does Fail[encoding.DecodeError] {
     HealthListResponse {
       statuses: read.read_map(1, coding.string, coding.message())?,
       unknown: read.read_unknown([1]),

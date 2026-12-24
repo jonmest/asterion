@@ -82,7 +82,7 @@ const FILES: &[&str] = &[paths::FILES];
 const NET: &[&str] = &[paths::NET];
 const HTTP: &[&str] = &[paths::HTTP];
 const ROUTE: &[&str] = &[paths::ROUTE];
-const JSON: &[&str] = &[paths::JSON];
+const JSON: &[&str] = &[paths::JSON_READ];
 const REMOTE: &[&str] = &[paths::REMOTE_CALLING];
 const STRING: &[&str] = &[paths::STRING];
 const ARRAY: &[&str] = &[paths::ARRAY];
@@ -132,7 +132,7 @@ const ROWS: &[Row] = &[
     row(HTTP, "text", Does::Takes(0)),
     row(HTTP, "status", Does::Takes(0)),
     row(HTTP, "headers", Does::Takes(0)),
-    row(JSON, "decode_text", Does::Takes(0)),
+    row(JSON, "decode", Does::Takes(0)),
     row(JSON, "parse", Does::Takes(0)),
     row(REMOTE, "call_of", Does::Takes(1)),
     row(INTEGER, "Integer.parse", Does::Keeps(0)),

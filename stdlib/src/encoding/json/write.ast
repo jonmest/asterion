@@ -1,0 +1,47 @@
+/// Writes JSON.
+
+import std/encoding/value with Encode, Value
+
+extern "intrinsic" {
+  fn text_json_escaped(text: local String) -> String does ()
+  fn json_text(value: local Value) -> String does ()
+}
+
+/// The text of a value: on one line and without spaces, or for people with an `indent`, where each
+/// element and field has its own line with that many spaces for each list or object around it.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// assert(json.encode([1, 2]) == "[1,2]")
+/// ```
+/// also: stringify, dumps, serialize, marshal, to_json, to_string
+pub(pkg) fn encode[T: Encode](value: T, indent: usize = 0) -> String {
+  let value = value.encode()
+  if indent == 0 {
+    json_text(value)
+  } else {
+    indented(value, " ".repeat(indent), "\n")
+  }
+}
+
+/// The value on several lines. `line` is the end of a line and the spaces of the next.
+fn indented(value: local Value, step: String, line: String) -> String {
+  let inside = "${line}${step}"
+  match value {
+    List(items) if !items.is_empty() => {
+      let items = items.map(fn(item) indented(item, step, inside))
+      "[${inside}${items.join(",${inside}")}${line}]"
+    }
+    Object(fields) if !fields.is_empty() => {
+      let fields = fields.map(fn(field) "${quoted(field.0)}: ${indented(field.1, step, inside)}")
+      "{${inside}${fields.join(",${inside}")}${line}}"
+    }
+    _ => json_text(value)
+  }
+}
+
+/// The text in `"`, with the escapes of JSON.
+fn quoted(text: local String) -> String {
+  "\"${text_json_escaped(text)}\""
+}

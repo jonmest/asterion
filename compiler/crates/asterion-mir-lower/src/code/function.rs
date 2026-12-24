@@ -55,7 +55,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// The place that a variable stands for, which has no local (`places.rs`).
     pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
-    pub(crate) loops: UnorderedMap<usize, LabelId>,
+    loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
     continue_blocks: Vec<(LoopId, LabelId)>,
     /// How many labels there are.

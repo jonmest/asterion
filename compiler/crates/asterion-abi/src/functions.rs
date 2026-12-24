@@ -226,8 +226,16 @@ macro_rules! with_runtime_functions {
             fn ast_text_reverse(text) -> Word = TextReverse;
             /// The text with the escapes of a string of JSON, or the text itself if it needs none.
             fn ast_text_json_escaped(text) -> Word = TextJsonEscaped;
-            /// A value of `Json` of `std/json` as text without spaces, written into one buffer.
+            /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer.
             fn ast_json_text(json) -> Word = JsonText;
+            /// The byte of the text at a position, or the largest `u32` from the end on.
+            fn ast_text_unit(text, at) -> Word = TextUnit;
+            /// The text between two positions in bytes.
+            fn ast_text_part(text, from, to) -> Word = TextPart;
+            /// The first position from `at` on with one of the marks or a byte below the space.
+            fn ast_text_until(text, at, marks) -> Word = TextUntil;
+            /// One if another text stands at a position, otherwise zero.
+            fn ast_text_stands_at(text, at, other) -> Word = TextStandsAt;
             /// The text in capital letters, by Unicode rules.
             fn ast_text_to_upper(text) -> Word = TextToUpper;
             /// The text in small letters, by Unicode rules.
@@ -303,14 +311,16 @@ macro_rules! with_runtime_functions {
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
-            /// `Env.zone()` as a `Result` (PRG-12).
-            fn ast_env_zone() -> Word = EnvZone;
-            /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
+            /// The moment of the call in microseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
-            /// The nanoseconds of a clock that never goes back (PRG-14).
-            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
+            /// The microseconds of a clock that never goes back (PRG-135).
+            fn ast_clock_elapsed() -> Word = ClockElapsed;
+            /// `Clock.zone()` as a `Result` (PRG-135).
+            fn ast_clock_zone() -> Word = ClockZone;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The names of the time zones that the database lists, as an array of texts (PRG-137).
+            fn ast_zone_names() -> Word = ZoneNames;
             /// The seed of the inputs that tests make up (MOD-25).
             fn ast_test_seed() -> Word = TestSeed;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds

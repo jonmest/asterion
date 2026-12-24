@@ -1,0 +1,49 @@
+//! A time that came from SQLite finds its row again, also one that SQLite wrote, and to the microsecond.
+
+import std/database with Database, DatabaseError, FromRow, sql
+import std/sqlite
+import std/time with LocalDateTime, Time, TimeOfDay, duration
+
+type Note = { id: i64, changed: Time } deriving (Debug, FromRow)
+
+/// How many rows have the time of the note that was read from them.
+fn found(id: i64) -> usize does Database, Fail[DatabaseError] {
+  let note: Note = database.one(sql"select id, changed from notes where id = ${id}")?
+  database.affected_rows(sql"update notes set id = id where id = ${note.id} and changed = ${note.changed}")?
+}
+
+test "what the program wrote, what `current_timestamp` wrote, and parts of a second" {
+  with sqlite.in_memory
+  database.execute(sql"create table notes (id integer primary key, changed text not null)")?
+
+  let whole = Time.from_unix_seconds(1800000000)
+  for (id, changed) in [
+    (1i64, whole),
+    (2, whole.plus(duration"250ms")),
+    (3, whole.plus(duration"250125us")),
+    (4, whole.plus(duration"1us")),
+  ] {
+    database.execute(sql"insert into notes values (${id}, ${changed})")?
+    let note: Note = database.one(sql"select id, changed from notes where id = ${id}")?
+    assert(note.changed == changed && found(id)? == 1)
+  }
+
+  database.execute(sql"insert into notes values (5, current_timestamp)")?
+  assert(found(5)? == 1)
+
+  // The order of the texts is that of the moments.
+  let sorted: Array[Note] =
+    database.query(sql"select id, changed from notes where id < 5 order by changed")?
+  assert(sorted.map(fn(note) note.id) == [1, 4, 2, 3])
+}
+
+test "times of day and dates with a time keep their microseconds" {
+  with sqlite.in_memory
+  for text in ["09:30:00", "09:30:00.250", "23:59:59.999999"] {
+    let time = TimeOfDay.parse(text)?
+    let back: TimeOfDay = database.value(sql"select ${time}")?
+    let shown = LocalDateTime.parse("2027-01-31T${text}")?
+    let shown_back: LocalDateTime = database.value(sql"select ${shown}")?
+    assert(back == time && shown_back == shown)
+  }
+}

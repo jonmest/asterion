@@ -1,0 +1,75 @@
+/// Reads YAML.
+
+import std/encoding/error with DecodeError
+import std/encoding/inner/document with Wrong, all_of, fail, fitting, reading
+import std/encoding/inner/places with Inside, Place, list, single
+import std/encoding/inner/units with Source
+import std/encoding/value with Decode, Value
+import std/encoding/yaml/compose with value_of_node
+import std/encoding/yaml/documents with read_documents
+import std/encoding/yaml/tree with Node
+
+/// The value of a text with one document. A text without any is `Null`.
+/// also: load, safe_load
+pub(pkg) fn parse(text: local String) -> Value does Fail[DecodeError] {
+  reading(all_of(text), fn(text) value_of_node(only(text)?)?)?
+}
+
+/// The values of all documents of a text, which `---` stands between, as in a file for Kubernetes.
+/// also: load_all, safe_load_all
+pub(pkg) fn parse_all(text: local String) -> Array[Value] does Fail[DecodeError] {
+  reading(all_of(text), fn(text) {
+    let mut values: Array[Value] = []
+    for node in read_documents(text)? {
+      values = values.push(value_of_node(node)?)
+    }
+    values
+  })?
+}
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+/// also: from_yaml, unmarshal
+pub(pkg) fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError] {
+  let window = all_of(text)
+  let value = reading(window, fn(text) value_of_node(only(text)?)?)?
+  fitting(window, value, strict, fn() place(only(window.text)?))?
+}
+
+/// The one document of a text.
+fn only(text: Source) -> Node does Fail[Wrong] {
+  match read_documents(text)? {
+    [] => Node { at: 0, anchor: None, tag: None, content: Empty }
+    [node] => node
+    [_, second, ..] => {
+      fail(
+        second.at,
+        "there is a second document: `parse_all` reads all of them",
+      )
+    }
+  }
+}
+
+/// Where a value and everything inside of it begin. What an alias or a merge key brings is where that
+/// stands.
+fn place(node: Node) -> Place {
+  match node.content {
+    Items(items) => list(node.at, items.map(place))
+
+    Pairs(pairs) => {
+      let inside = pairs.map(fn(pair) {
+        let name = match pair.name.content {
+          Plain(text) | Quoted(text) => text
+          _ => ""
+        }
+        Inside { name, name_at: pair.name.at, value: place(pair.value) }
+      })
+      Place { at: node.at, inside }
+    }
+
+    _ => single(node.at)
+  }
+}

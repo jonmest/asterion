@@ -1,8 +1,8 @@
 //! A connection that fails ends only itself, and the server goes on with the others.
 
 import std/async with Async
-import std/clock with Duration
 import std/net with Connection, Net, NetError
+import std/time with Duration
 
 /// Runs `body` with a network whose other side opens three connections, one every 10 ms. Gives which
 /// of them were closed.

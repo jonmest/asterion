@@ -1,0 +1,126 @@
+/// The types `DecodeError` and `Mistake` of `std/encoding`.
+
+import std/encoding/inner/units with Position
+
+/// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
+/// their order, and at most 50. As text, each is on a line of its own.
+/// also: ParseError, SyntaxError, ValidationError
+pub(pkg) type DecodeError = { mistakes: Array[Mistake] } deriving (Eq, Debug)
+
+/// One thing that is wrong, and where. As text, it is such as
+/// `line 12, column 9: services[0].port: expected a number, found a string`.
+pub(pkg) type Mistake = {
+  /// The names of the fields and the positions in lists, from the outside in, such as
+  /// `["services", "0", "port"]`. Empty for a mistake in the form of the text.
+  path: Array[String],
+
+  /// Where the value or its name is in the text, both beginning with 1. `None` if the value does not come
+  /// from a text.
+  line: Option[usize],
+  column: Option[usize],
+  problem: String,
+
+  /// Whether the value has the form of the type, and the function that checks the values of an
+  /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
+  by_check: Bool,
+} deriving (Eq, Debug)
+
+impl Display for DecodeError {
+  fn display(self) -> String {
+    self.mistakes.map(fn(mistake) "${mistake}").join("\n")
+  }
+}
+
+impl Display for Mistake {
+  fn display(self) -> String {
+    let lines = match (self.line, self.column) {
+      (Some(line), Some(column)) => ["line ${line}, column ${column}"]
+      (Some(line), None) => ["line ${line}"]
+      (None, _) => []
+    }
+    let place = place(self)
+    let places = if place.is_empty() { lines } else { lines.push(place) }
+    places.push(self.problem).join(": ")
+  }
+}
+
+/// The path as people write it, such as `services[0].port`. A name that is no plain word is
+/// `["the name"]`, so that it cannot be taken for several. One of digits looks like a position.
+pub fn place(mistake: local Mistake) -> String {
+  text_of(mistake.path)
+}
+
+/// The text of a path.
+pub(pkg) fn text_of(path: local Array[String]) -> String {
+  let mut text: Array[String] = []
+  for step in path {
+    text = if is_position(step) {
+      text.push("[${step}]")
+    } else if !is_plain(step) {
+      text.push("[${step.debug()}]")
+    } else if text.is_empty() {
+      text.push("${step}")
+    } else {
+      text.push(".${step}")
+    }
+  }
+
+  text.join("")
+}
+
+fn is_position(step: local String) -> Bool {
+  !step.is_empty() && step.chars().all(fn(character) character.is_digit())
+}
+
+/// Whether a name consists of letters of English, digits, `_`, and `-`.
+fn is_plain(name: local String) -> Bool {
+  !name.is_empty()
+    && name.chars().all(fn(character) {
+      let code = character.code()
+      code >= 97 && code <= 122 ||
+        code >= 65 && code <= 90 ||
+        character.is_digit() ||
+        character == '_' ||
+        character == '-'
+    })
+}
+
+/// How many mistakes are told at once.
+pub(pkg) let most_mistakes: usize = 50
+
+/// A failure with one mistake in the value that is read.
+pub(pkg) fn problem(problem: String) -> DecodeError {
+  DecodeError { mistakes: [wrong([], problem)] }
+}
+
+/// A mistake at `path`.
+pub(pkg) fn wrong(path: Array[String], problem: String) -> Mistake {
+  Mistake { path, line: None, column: None, problem, by_check: false }
+}
+
+/// A failure in the form of a text.
+pub(pkg) fn at_position(position: Position, problem: String) -> DecodeError {
+  let { line, column } = position
+  let mistake = { wrong([], problem) with line: Some(line), column: Some(column) }
+  DecodeError { mistakes: [mistake] }
+}
+
+/// The failure of something inside of the field or the element `step`.
+pub(pkg) fn inside_of(error: DecodeError, step: local String) -> DecodeError {
+  DecodeError {
+    mistakes: error.mistakes.map(fn(mistake) { mistake with
+      path: ["${step}"].concat(mistake.path),
+    }),
+  }
+}
+
+/// One failure with all of `mistakes`, each only once.
+pub(pkg) fn together(mistakes: Array[Mistake]) -> DecodeError {
+  let mut different: Array[Mistake] = []
+  for mistake in mistakes {
+    if different.len() < most_mistakes && !different.contains(mistake) {
+      different = different.push(mistake)
+    }
+  }
+  DecodeError { mistakes: different }
+}

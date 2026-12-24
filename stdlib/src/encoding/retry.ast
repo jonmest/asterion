@@ -1,0 +1,8 @@
+/// Whether it helps to read a text again that could not be read. No module imports this one. A program
+/// gets it if it has both `std/encoding` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/encoding with DecodeError
+
+/// The same text is wrong at every try.
+impl CanRetry for DecodeError {}

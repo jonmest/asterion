@@ -1,3 +1,4 @@
+import std/encoding with Mistake
 import std/net/remote with Problem
 import std/page
 import std/page/components with View, ask, button, keyed
@@ -213,10 +214,22 @@ fn cart_page() -> Unit does View {
 fn outcome(lines: Array[Line], answer: Result[OrderId, Problem[OrderError]]) -> Change {
   match answer {
     Ok(id) => Taken(id)
-    Err(OnTheWay(Invalid { at, reason })) => match line_at(lines, at) {
-      Some(line) => Refused([LineProblem { product: line.product.name, reason }])
-      None => Stopped("The shop refused the order: ${reason}.")
+
+    Err(OnTheWay(Invalid(mistakes))) => {
+      let of_lines = mistakes.filter_map(fn(mistake) {
+        line_at(lines, mistake.path).map(fn(line) {
+          LineProblem { product: line.product.name, reason: mistake.problem }
+        })
+      })
+
+      if of_lines.is_empty() {
+        let reasons = mistakes.map(fn(mistake) mistake.problem).join(", ")
+        Stopped("The shop refused the order: ${reasons}.")
+      } else {
+        Refused(of_lines)
+      }
     }
+
     Err(OnTheWay(problem)) => Stopped("The order did not reach the shop: ${problem}.")
     Err(Failed(NoItems)) => Stopped("Your cart is empty.")
     Err(Failed(AlreadyPaid)) => Stopped("This order is paid already.")
@@ -315,7 +328,14 @@ test "a line that the shop would not take says why beside it, and Pay sends noth
 
 /// The answer of a shop that refuses the value at `at`.
 fn invalid(at: Array[String], reason: String) -> Result[OrderId, Problem[OrderError]] {
-  Err(OnTheWay(Invalid { at, reason }))
+  let mistake = Mistake {
+    path: at,
+    line: None,
+    column: None,
+    problem: reason,
+    by_check: true,
+  }
+  Err(OnTheWay(Invalid([mistake])))
 }
 
 test "a value that the shop refuses goes beside its line" {

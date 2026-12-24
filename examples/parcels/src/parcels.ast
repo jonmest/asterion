@@ -1,10 +1,10 @@
 /// Made by `asterion proto` from `parcels.proto`. Change that file, and not this one.
 
 import std/async with Async
+import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
 import std/encoding/proto/well_known
-import std/json
 import std/net/grpc
 import std/net/grpc/stubs
 
@@ -113,7 +113,7 @@ impl proto.ProtoMessage for Parcel {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Parcel does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Parcel does Fail[encoding.DecodeError] {
     Parcel {
       to: read.read_one(1, coding.string)?,
       weight: read.read_one(2, coding.int32)?,
@@ -144,7 +144,7 @@ impl proto.ProtoMessage for Receipt {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Receipt does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Receipt does Fail[encoding.DecodeError] {
     Receipt {
       id: read.read_one(1, coding.int64)?,
       price: read.read_one(2, coding.int64)?,
@@ -168,7 +168,7 @@ impl proto.ProtoMessage for TrackRequest {
     coding.fields([coding.one(1, coding.int64, self.id)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> TrackRequest does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> TrackRequest does Fail[encoding.DecodeError] {
     TrackRequest {
       id: read.read_one(1, coding.int64)?,
       unknown: read.read_unknown([1]),
@@ -198,7 +198,7 @@ impl proto.ProtoMessage for Step {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Step does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Step does Fail[encoding.DecodeError] {
     Step {
       kind: read.read_one(1, coding.enumeration())?,
       at: read.read_optional(2, coding.message())?,

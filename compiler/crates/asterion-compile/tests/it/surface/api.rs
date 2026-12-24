@@ -73,7 +73,7 @@ const SHOW: &str = "fn show() -> Shown";
 // [PRG-25]
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
-    let text = "import std/json with Decode, DecodeError, Encode, Json\n\
+    let text = "import std/encoding with Decode, DecodeError, Encode, Shaped, Value\n\
         import std/net/remote with Api, Feed\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line(i32, i32) | Box { width: i32, height: i32 }\n  \
@@ -84,9 +84,10 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
           if value >= 0 { Count(value) } else { Fail.raise(\"a count is not negative\") }\n\
         }\n\
         pub type Color = { red: u8 } deriving (Eq, Debug)\n\
-        impl Encode for Color { fn encode(self) -> Json { Number(self.red.to_f64()) } }\n\
+        impl Encode for Color { fn encode(self) -> Value { self.red.encode() } }\n\
+        impl Shaped for Color { fn shape() -> encoding.Shape { AnyValue } }\n\
         impl Decode for Color {\n  \
-          fn decode(json: Json) -> Self does Fail[DecodeError] { Color { red: 0 } }\n\
+          fn decode(json: Value) -> Self does Fail[DecodeError] { Color { red: 0 } }\n\
         }\n\
         pub effect Drawing {\n  \
           fn draw(shape: Shape, color: Color, name: Name, at: (i32, i32), times: Count)\n    \
@@ -103,7 +104,7 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
            call draw(at: (i32, i32), color: lib.Color, name: lib.Name, shape: lib.Shape, \
            times: lib.Count) -> lib.Page[lib.Shape] fails String\n  \
            call watch() -> stream lib.Shape\n  \
-           type lib.Color = written by hand a263b4175a6be058\n  \
+           type lib.Color = written by hand 85de712585dba186\n  \
            type lib.Count = i32 checked by lib.count bb4d26813456f3cd\n  \
            type lib.Name = String\n  \
            type lib.Page[_] = { items: Array[#0], next?: Option[String] }\n  \

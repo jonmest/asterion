@@ -59,7 +59,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 #[test]
 fn a_name_that_is_not_utf8_is_a_path_as_every_other_one() {
     let main = "import std/files with FileError, Files
-import std/json
+import std/encoding\nimport std/encoding/json
 import std/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
@@ -68,8 +68,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line(Files.read_text(name)?)
   print_line(Files.read_text(\"${name}x\").map_err(fn(error) error.display()).debug())
   // The path survives a file with a list of paths.
-  Files.save_text(\"list\", json.encode_text([name]))?
-  let saved: Result[Array[String], json.DecodeError] = json.decode_text(Files.read_text(\"list\")?)
+  Files.save_text(\"list\", json.encode([name]))?
+  let saved: Result[Array[String], encoding.DecodeError] = json.decode(Files.read_text(\"list\")?)
   print_line((saved == Ok([name])).debug())
   Files.copy_folder(\"lossy\", \"copy\")?
   Files.move(name, paths.with_extension(name, \"md\"))?
@@ -247,14 +247,13 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 #[test]
 fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
     let main = "import std/console with StandardError
-import std/env with Env
-import std/zone with ZoneError
+import std/time with Clock, TimeError
 
-fn main() -> Unit does Console, StandardError, Env, Fail[ZoneError] {
+fn main() -> Unit does Console, StandardError, Clock, Fail[TimeError] {
   StandardError.print(\"\\r40%\")
   StandardError.print(\"\\r80%\")
   StandardError.print_line(\"\")
-  print_line(\"${Env.zone()?} ${Console.is_terminal()}\")
+  print_line(\"${Clock.zone()?} ${Console.is_terminal()}\")
 }
 ";
     let folder = commands::package("zone_and_progress", main);
@@ -266,6 +265,8 @@ fn main() -> Unit does Console, StandardError, Env, Fail[ZoneError] {
     let here = run(":Asia/Tokyo");
     assert_eq!(here.errors, "\r40%\r80%\n");
     assert_eq!(here.output, "Asia/Tokyo false\n");
+    // As for every other program of the system.
+    assert_eq!(run("").output, "UTC false\n");
     let unknown = run("CET-1CEST");
     assert_eq!(unknown.code, Some(1));
     let expected = "error: `CET-1CEST` is not a time zone such as `Europe/Stockholm`\n";

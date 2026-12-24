@@ -2,9 +2,9 @@
 
 import std/async with Async
 import std/core/stream with Stream
+import std/encoding with Decode, Value
 import std/http with Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
 import std/http/events
-import std/json with Decode, Json
 import std/net/remote/answer with Answer
 import std/net/remote/answering with finished, longest_body, problem, respond
 import std/net/remote/api with Api, CallProblem
@@ -60,7 +60,7 @@ fn event_headers(api: Api) -> Array[Header] {
 
 /// Sends the values of `stream` as the events of the answer to the request of this task. The
 /// stream is closed however the answer ends, as when the caller goes away.
-fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Async {
+fn send_events(api: Api, feed: Feed[Value]) -> Response does Http, HttpParts, Async {
   let headers = event_headers(api)
   let sent = http.response_stream(200, headers, fn(out) {
     let values = feed.values()
@@ -72,7 +72,7 @@ fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Asy
 
 fn write_events(
   out: Writer,
-  values: Stream[Json, (Http, Async, Fail[CallProblem])],
+  values: Stream[Value, (Http, Async, Fail[CallProblem])],
 ) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
   let next_event = fn() values.next()?.map(fn(json) events.json(json))
   // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
@@ -87,7 +87,11 @@ fn write_events(
 
 /// One answer of `answered` that waits to be read: the bytes that are left of it, and the stream
 /// whose events come after them.
-type Open = { number: i32, bytes: Array[u8], values: Option[Stream[Json, Async]] }
+type Open = {
+  number: i32,
+  bytes: Array[u8],
+  values: Option[Stream[Value, Async]],
+}
 
 /// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
 /// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a

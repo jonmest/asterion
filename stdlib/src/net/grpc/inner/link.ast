@@ -1,8 +1,8 @@
 /// The messages of a call of gRPC that is open, on either side.
 
 import std/async with Async
-import std/compress
 import std/core/stream with Stream
+import std/encoding/compress
 import std/encoding/proto with ProtoMessage
 import std/http with Header
 import std/net/grpc/status as statuses with Status
@@ -71,13 +71,15 @@ fn read[T: ProtoMessage](
 ) -> T does Fail[Status] {
   let unreadable = fn(reason: String) Status.new(Internal, "a message cannot be read: ${reason}")
   let whole = if is_small {
-    compress.unpack(Gzip, bytes, most: most_bytes).map_err(fn(error) match error {
-      TooLarge { most } => Status.new(ResourceExhausted, "a message has more than ${most} bytes")
+    compress.unpack(Gzip, bytes, most_bytes: most_bytes).map_err(fn(error) match error {
+      TooLarge { .. } =>
+        Status.new(ResourceExhausted, "a message has more than ${most_bytes} bytes")
       _ => unreadable("${error}")
     })?
   } else {
     bytes
   }
+
   proto.decode(whole).map_err(fn(error) unreadable("${error}"))?
 }
 

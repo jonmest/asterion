@@ -1,13 +1,13 @@
 /// Servers of gRPC.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Tls
 import std/net/grpc/caller with GrpcCaller
 import std/net/grpc/inner/link as open
 import std/net/grpc/network with Arrived, Grpc, Settings
 import std/net/grpc/service with Service, new_call
 import std/net/grpc/status with Status
+import std/time with Duration
 
 /// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
 /// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A

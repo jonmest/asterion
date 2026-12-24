@@ -1,13 +1,14 @@
 /// Reads the fields of a message from JSON, as the `.proto` files describe them.
 
+import std/encoding with DecodeError, Value
+import std/encoding/inner/reading with inside, inside_position
 import std/encoding/proto/coding/file with Types
 import std/encoding/proto/coding/kinds with int32
 import std/encoding/proto/inner/plain
-import std/encoding/proto/inner/problems with broken, inside
+import std/encoding/proto/inner/problems with broken
 import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape
 import std/encoding/proto/inner/special
 import std/encoding/proto/inner/wire with Field, Wire, deepest, too_deep
-import std/json with DecodeError, Json
 
 /// How JSON is read.
 pub(pkg) type Reading = {
@@ -20,7 +21,7 @@ pub(pkg) type Reading = {
 pub(pkg) fn message(
   reading: Reading,
   name: local String,
-  json: Json,
+  json: Value,
   depth: u32,
 ) -> Array[Field] does Fail[DecodeError] {
   if depth > deepest { too_deep() }
@@ -88,7 +89,7 @@ fn takes_null(field: FieldShape) -> Bool {
 fn field_values(
   reading: Reading,
   field: FieldShape,
-  json: Json,
+  json: Value,
   depth: u32,
 ) -> Array[Field] does Fail[DecodeError] {
   let entry = match field.holds {
@@ -110,7 +111,7 @@ fn field_values(
 
     (None, List(items)) if field.is_repeated => {
       let values = items.enumerate().map(fn(item) {
-        inside("${item.0}") { value_of(reading, field.holds, item.1, depth)? }?
+        inside_position(item.0) { value_of(reading, field.holds, item.1, depth)? }?
       })?
       values.flatten().map(of_field)
     }
@@ -125,7 +126,7 @@ fn field_values(
 fn entry_value(
   reading: Reading,
   shape: Shape,
-  entry: (String, Json),
+  entry: (String, Value),
   depth: u32,
 ) -> Array[Wire] does Fail[DecodeError] {
   let holds = fn(number: u32) match shape.fields.find(fn(field) field.number == number) {
@@ -135,8 +136,8 @@ fn entry_value(
 
   let (name, json) = entry
   let key = match (holds(1)?, name) {
-    (Plain("bool"), "true") => Json.Boolean(true)
-    (Plain("bool"), "false") => Json.Boolean(false)
+    (Plain("bool"), "true") => Value.Boolean(true)
+    (Plain("bool"), "false") => Value.Boolean(false)
     (_, name) => Text(name)
   }
 
@@ -155,7 +156,7 @@ fn entry_value(
 fn value_of(
   reading: Reading,
   holds: Holds,
-  json: Json,
+  json: Value,
   depth: u32,
 ) -> Array[Wire] does Fail[DecodeError] {
   match holds {
@@ -176,7 +177,7 @@ fn value_of(
   }
 }
 
-fn any(reading: Reading, json: Json, depth: u32) -> Array[Field] does Fail[DecodeError] {
+fn any(reading: Reading, json: Value, depth: u32) -> Array[Field] does Fail[DecodeError] {
   let Object(entries) = json else { broken("expected an object") }
   if entries.is_empty() { return [] }
 
@@ -188,7 +189,7 @@ fn any(reading: Reading, json: Json, depth: u32) -> Array[Field] does Fail[Decod
   let content = if special.is_special(name) {
     json.field("value").unwrap_or(Null)
   } else {
-    Json.Object(entries.filter(fn(entry) entry.0 != "@type"))
+    Value.Object(entries.filter(fn(entry) entry.0 != "@type"))
   }
 
   let bytes = wire.join(message(reading, name, content, depth + 1)?)
@@ -202,7 +203,7 @@ fn any(reading: Reading, json: Json, depth: u32) -> Array[Field] does Fail[Decod
 fn only_field(
   reading: Reading,
   name: local String,
-  json: Json,
+  json: Value,
   depth: u32,
 ) -> Array[Field] does Fail[DecodeError] {
   match reading.types.message(name).and_then(fn(shape) shape.fields.first()) {
@@ -212,15 +213,18 @@ fn only_field(
 }
 
 /// The fields of a `Value`, whose numbers say what kind of JSON it is.
-fn json_value(reading: Reading, json: Json, depth: u32) -> Array[Field] does Fail[DecodeError] {
+fn json_value(reading: Reading, json: Value, depth: u32) -> Array[Field] does Fail[DecodeError] {
   let below = fn(name: String) Wire.Bytes(wire.join(message(reading, name, json, depth + 1)?))
   let (number, value) = match json {
     Null => (1u32, Wire.Varint(0))
-    Number(number) => (2u32, Wire.Fixed64(number.to_bits()))
+    Number(_) => (2u32, plain.from_json("double", json)?)
     Text(text) => (3u32, Wire.Bytes(text.to_bytes()))
     Boolean(value) => (4u32, Wire.Varint(if value { 1 } else { 0 }))
     Object(_) => (5u32, below("google.protobuf.Struct")?)
     List(_) => (6u32, below("google.protobuf.ListValue")?)
+    // JSON has no such values, but those who make a `Value` themselves can put one here.
+    Bytes(_) | Moment(_) => broken("a `Value` cannot hold bytes or a time")
   }
+
   [Field { number, value }]
 }

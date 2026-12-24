@@ -1,6 +1,6 @@
 /// The names of operations on the way, and the arguments of a call in JSON.
 
-import std/json with Json
+import std/encoding with Value
 
 /// `AddMany` as `add_many`.
 pub(pkg) fn snake(name: String) -> String {
@@ -28,9 +28,9 @@ pub(pkg) fn pascal(name: String) -> String {
 }
 
 /// The name of the operation of a call, and its arguments by name.
-pub(pkg) fn parts(json: Json) -> (String, Array[(String, Json)]) {
+pub(pkg) fn parts(json: Value) -> (String, Array[(String, Value)]) {
   let mut operation = ""
-  let mut arguments: Array[(String, Json)] = []
+  let mut arguments: Array[(String, Value)] = []
 
   match json {
     Object(fields) => for (name, value) in fields {
@@ -41,7 +41,7 @@ pub(pkg) fn parts(json: Json) -> (String, Array[(String, Json)]) {
     }
     // No operation of the effect has arguments.
     Text(variant) => operation = snake(variant)
-    Null | Boolean(_) | Number(_) | List(_) => ()
+    _ => ()
   }
 
   (operation, arguments)

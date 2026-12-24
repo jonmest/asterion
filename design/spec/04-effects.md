@@ -157,10 +157,10 @@
 
 ## 6. Waiting
 - **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
-- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`. It is never negative: a negative number is a panic, and so are milliseconds that do not fit an `i64`, while `Duration.checked_seconds(n)` gives `None` for both (`[PRG-14]`). Durations are compared, and calculated with `+`, `-`, and `times`.
+- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/time`, such as `duration"250ms"` or `Duration.seconds(n)` (`[PRG-136]`).
   ```ml
   import std/async with Async
-  import std/clock with Duration
+  import std/time with Duration
 
   fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {
     match action() {
@@ -242,7 +242,7 @@
   ```ml
   fn simulate[T, E](start: Time = epoch, body: fn() -> T does (Async, Clock, E)) -> T does E
   ```
-  - `body` gets the time as well: `Clock.now()` is `start` when it begins, and the time that everything has slept later. Without `start`, that is `async.epoch`, the start of 1970. `Clock.elapsed_nanos()` counts the same time from 0. So a test of code that waits and looks at the clock sees one time.
+  - `body` gets the time as well: `Clock.now()` is `start` when it begins, and the time that everything has slept later. Without `start`, that is `async.epoch`, the start of 1970. `Clock.elapsed()` counts the same time from 0, and `Clock.zone()` is UTC. So a test of code that waits and looks at the clock sees one time.
 - **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code, or only a few:
   ```ml
   fn new(at_once: usize = 1) -> Lock does Async

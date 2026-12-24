@@ -3,12 +3,12 @@
 /// memory for tests.
 
 import std/async with Async, CanRetry, Channel
-import std/clock with Clock, Duration, Time
+import std/encoding with Decode, Encode
 import std/http with decode_segment
-import std/json with Decode, Encode
 import std/net with Connection, Net, NetError
 import std/redis/values with FromReply, stored, unfit, value_of
 import std/redis/wire with Broken, Incoming, Reply
+import std/time with Clock, Duration, Time, duration
 
 /// Why Redis did not do what was asked.
 pub type RedisError =
@@ -155,10 +155,10 @@ impl[T: ToParts] ToParts for Array[T] {
   fn to_parts(self) -> Array[Array[u8]] { T.array_to_parts(self) }
 }
 
-/// A time of day as Redis takes it: the milliseconds since the start of 1970.
+/// A moment as Redis takes it: the milliseconds since the start of 1970.
 impl ToParts for Time {
   fn to_parts(self) -> Array[Array[u8]] {
-    self.unix_millis().to_parts()
+    self.to_unix_millis().to_parts()
   }
 }
 
@@ -332,7 +332,7 @@ fn ending(ends: Ends) -> Array[String] {
   match ends {
     Never => []
     After(duration) => ["px", "${duration.to_millis().max(1)}"]
-    At(time) => ["pxat", "${time.unix_millis().max(1)}"]
+    At(time) => ["pxat", "${time.to_unix_millis().max(1)}"]
     AsBefore => ["keepttl"]
   }
 }
@@ -381,7 +381,8 @@ pub fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError] {
 /// How long a key is still there, or `None` if it has no end or is not there.
 pub fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError] {
   let millis: i64 = ask(cmd"pttl ${key}")?
-  if millis < 0 { None } else { Some(Duration.millis(millis)) }
+  // An end that is further away than a `Duration` can be is none.
+  Duration.millis(1).try_times(millis)
 }
 
 /// Calls `each` with every key that fits a pattern such as `user:*`, a few at a time, so that the
@@ -555,8 +556,8 @@ fn read_address(url: String) -> Target does Fail[RedisError] {
   }
 }
 
-/// A connection that is ready for commands, and when it was used last.
-type Link = { connection: Connection, used: Time }
+/// A connection that is ready for commands, and what `Clock.elapsed()` was when it was used last.
+type Link = { connection: Connection, used: Duration }
 
 /// The connections that nobody uses. The one that was used last is taken first.
 effect Links {
@@ -643,7 +644,7 @@ fn send(
 
   defer {
     if is_whole {
-      Links.give(Link { connection, used: clock.steady() })
+      Links.give(Link { connection, used: Clock.elapsed() })
     } else {
       Net.close(connection)
     }
@@ -660,7 +661,7 @@ fn send(
 /// on the way, so it is asked first.
 fn ready(pool: local Pool) -> Connection does Net, Async, Clock, Links, Fail[RedisError] {
   while let Some(link) = Links.next() {
-    if clock.steady().since(link.used).to_millis() < 1000 {
+    if Clock.elapsed() - link.used < duration"1s" {
       return link.connection
     }
     let answered = async.timeout(Duration.seconds(1)) {

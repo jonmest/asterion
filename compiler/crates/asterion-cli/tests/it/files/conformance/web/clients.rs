@@ -40,7 +40,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
 
 /// Requests to a server where a certificate is optional and to one where it is required.
 const CLIENT: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Http, HttpError, HttpsClient, Response, TlsKeys
 
 fn shown(result: Result[Response, HttpError]) -> String {
@@ -127,7 +127,7 @@ fn a_server_knows_its_clients_by_their_certificates() {
 
 /// Own handlers give a request function the name of a client, and see the certificate of one.
 const HANDLED: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with Http, HttpError, HttpsClient, HttpServer, Request, TlsKeys
 import std/http/route
 

@@ -44,7 +44,7 @@ pub use modules::names::{Constructor, Definition, Mentions, Names, Primitive, Pr
 pub use modules::other_names::{OtherName, called, snake_case, with_variant};
 pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::passed_on::Given;
-pub use modules::suggest::{Listing, did_you_mean, nearest, similar, with_names};
+pub use modules::suggest::{Listing, did_you_mean, either, nearest, similar, with_names};
 pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
 pub use operations::{Operation, Sent};
 pub use signature::{

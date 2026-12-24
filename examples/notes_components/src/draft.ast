@@ -100,10 +100,13 @@ pub fn describe[X: Display](problem: Problem[X]) -> String {
 pub fn errors_of[X: Display](problem: Problem[X]) -> DraftErrors {
   let below = { no_errors() with other: Some(describe(problem)) }
   match problem {
-    OnTheWay(Invalid { at, reason }) => match at {
-      ["input", "title"] => { no_errors() with title: Some(reason) }
-      ["input", "text"] => { no_errors() with text: Some(reason) }
-      _ => below
+    OnTheWay(Invalid(mistakes)) => {
+      let of_field = fn(name: String) {
+        let found = mistakes.find(fn(mistake) mistake.path == ["input", name])
+        found.map(fn(mistake) mistake.problem)
+      }
+      let errors = { no_errors() with title: of_field("title"), text: of_field("text") }
+      if errors == no_errors() { below } else { errors }
     }
     OnTheWay(_) | Failed(_) => below
   }
@@ -117,7 +120,12 @@ pub fn on_the_way(problem: CallProblem) -> String {
       "The notes service was updated. Load the page again to use it."
     SignedOut => "Sign in to see the notes."
     Denied(reason) => reason
-    Invalid { at: _, reason } => "The notes service refused the note: ${reason}."
+
+    Invalid(mistakes) => {
+      let reasons = mistakes.map(fn(mistake) mistake.problem).join(", ")
+      "The notes service refused the note: ${reasons}."
+    }
+
     Refused { status: _, message } => "The notes service failed: ${message}."
     Unreadable(message) => "The notes service sent an answer that the page cannot read: ${message}."
   }

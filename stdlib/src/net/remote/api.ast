@@ -1,6 +1,7 @@
 /// The types of an API that is an effect, on both sides.
 
 import std/async with CanRetry
+import std/encoding with Mistake
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
 /// same value, from the package that declares the effect.
@@ -26,10 +27,10 @@ pub(pkg) type CallProblem =
   /// The service does not let this caller make the call. The text is the reason that it gave.
   | Denied(String)
 
-  /// The function that checks an opaque type refused a value of the arguments. `at` is
-  /// its place, starting with the name of the parameter, such as `["input", "title"]`, and
-  /// `reason` the text of the error of the function.
-  | Invalid { at: Array[String], reason: String }
+  /// The functions that check opaque types refused values of the arguments. The `path` of each begins
+  /// with the name of the parameter, such as `["input", "title"]`, and `problem` is the text of the
+  /// error of the function, so a page can show it beside the field.
+  | Invalid(Array[Mistake])
 
   /// The service did not accept the call for another reason, or failed while it answered it.
   | Refused { status: u16, message: String }
@@ -46,8 +47,12 @@ impl Display for CallProblem {
         "the caller has version ${caller} of the API and the service ${service}"
       SignedOut => "you are not signed in"
       Denied(reason) => "the service refused the call: ${reason}"
-      Invalid { at, reason } if at.is_empty() => "the service refused a value: ${reason}"
-      Invalid { at, reason } => "the service refused the value at ${".".join(at)}: ${reason}"
+
+      Invalid(mistakes) => {
+        let refused = mistakes.map(fn(mistake) "${mistake}").join("; ")
+        "the service refused a value: ${refused}"
+      }
+
       Refused { status, message } if message == answered(status) => message
       Refused { status, message } => "${answered(status)}: ${message}"
       Unreadable(reason) => "the answer cannot be read: ${reason}"
@@ -70,7 +75,7 @@ impl CanRetry for CallProblem {
     match self {
       Unreachable(_) | SignedOut | Denied(_) | OtherVersion { .. } => true
       Refused { status, .. } => status >= 500 || self.can_retry()
-      Invalid { .. } | Unreadable(_) => false
+      Invalid(_) | Unreadable(_) => false
     }
   }
 }

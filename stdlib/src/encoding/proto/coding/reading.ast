@@ -1,11 +1,11 @@
 /// The functions with which `from_fields` of a message reads its fields.
 
+import std/encoding with DecodeError
 import std/encoding/proto/coding/fields as given with Fields
 import std/encoding/proto/coding/kinds with Kind
 import std/encoding/proto/inner/problems with broken
 import std/encoding/proto/inner/wire with Wire
 import std/encoding/proto/message as messages with Unknown
-import std/json with DecodeError
 
 /// The field `number`, if it is there. If it is there several times, the last one counts, and
 /// messages become one, as the rules of Protocol Buffers say.

@@ -139,7 +139,7 @@ fn check_echo_server(command: &mut Command) {
 }
 
 const ECHO_SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/net with Net, NetError
 
@@ -334,7 +334,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 #[test]
 fn a_connection_that_fails_is_written_and_the_server_goes_on() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/net with Connection, Net, NetError
 
 fn echo(connection: Connection) -> Unit does Net, Async, Fail[NetError] {
@@ -443,19 +443,19 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 #[test]
 fn a_timeout_around_accept_gives_none_and_the_program_ends() {
     let source = r#"import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 import std/net with Net, NetError
 
 fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
   let listener = Net.listen("127.0.0.1:0")?
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   let result = async.timeout(Duration.millis(50), fn() Net.accept(listener)?)?
   let missed = match result {
     None => true
     Some(_) => false
   }
-  let elapsed = Clock.now().unix_millis() - start
+  let elapsed = Clock.now().to_unix_millis() - start
   Console.print_line("${missed} ${elapsed < 30000}")
   Net.stop(listener)
 }

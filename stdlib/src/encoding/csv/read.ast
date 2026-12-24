@@ -1,0 +1,200 @@
+/// Reads rows of CSV as types of the program: each field is read as the shape of the type says.
+
+import std/core/stream with Stream
+import std/encoding/csv/columns with Column, check_header, columns_of
+import std/encoding/csv/rows with Header, Placed, before, fields, next_row
+import std/encoding/csv/scan with Marks, Open, field_start, goes_on, marks
+import std/encoding/error with
+  DecodeError, Mistake, at_position, inside_of, most_mistakes, together, wrong
+import std/encoding/inner/document with Window, all_of
+import std/encoding/inner/one_text with from_text
+import std/encoding/inner/parts with Step, pieces
+import std/encoding/json
+import std/encoding/shape with Shape
+import std/encoding/value with Decode, Value
+
+/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. With
+/// `strict`, a column that the type does not have is a mistake too.
+/// also: read_records, DictReader, from_csv
+pub(pkg) fn decode[T: Decode](
+  text: local String,
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+) -> Array[T] does Fail[DecodeError] {
+  let window = all_of(text)
+  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict }
+  let mut found: Array[T] = []
+  let mut mistakes: Array[Mistake] = []
+  let mut state = start(header)
+  let mut at: usize = 0
+  let mut row: usize = 0
+
+  while let Found { value, end, state: next } = next_record(window, at, state, true, how)? {
+    match value {
+      Ok(record) => found = found.push(record)
+      Err(error) => {
+        mistakes = mistakes.concat(inside_of(error, "${row}").mistakes)
+        if mistakes.len() >= most_mistakes { break }
+      }
+    }
+
+    state = next
+    at = end
+    row += 1
+  }
+
+  if !mistakes.is_empty() { Fail.raise(together(mistakes)) }
+  found
+}
+
+/// Reads the rows of a text that comes in parts, one by one, so a file of any size needs little
+/// memory. The stream ends with the first row that has a mistake. A row of more than `most_bytes` is
+/// one.
+///
+/// ```ml
+/// import std/encoding/csv
+/// import std/files with Files
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// fn main() {
+///   let mut seconds = 0
+///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
+///     let visit: Visit = visit
+///     seconds += visit.seconds
+///   }
+///   print_line("${seconds}")
+/// }
+/// ```
+pub(pkg) fn decode_stream[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[T, (Fail[DecodeError], E)] {
+  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict }
+  pieces(
+    bytes,
+    most_bytes,
+    start(header),
+    fn(window, at, state, is_last) {
+      match next_record(window, at, state, is_last, how)? {
+        Found { value, end, state } => Found { value: value?, end, state }
+        More { at, state, open } => More { at, state, open }
+        Over => Over
+      }
+    },
+    fn(text, open) goes_on(text, 0, open, how.marks),
+  )
+}
+
+/// What stays the same for all rows.
+type Reading = { shape: Shape, marks: Marks, is_strict: Bool }
+
+/// What is known before a row. The columns are those of every row that has the names of the header,
+/// but not for a sum type.
+type State = { header: Header, is_first: Bool, columns: Option[Array[Column]] }
+
+fn start(header: Bool) -> State {
+  State { header: before(header), is_first: true, columns: None }
+}
+
+/// Reads the next row after `at`. A row that has the right form, but no value of the type, is an
+/// `Err`, and the next one can still be read.
+fn next_record[T: Decode](
+  window: Window,
+  at: usize,
+  state: State,
+  is_last: Bool,
+  how: Reading,
+) -> Step[State, Open, Result[T, DecodeError]] does Fail[DecodeError] {
+  let { shape, marks, is_strict } = how
+  match next_row(window, at, state.header, is_last, marks)? {
+    More { at, state: header, open } => {
+      More { at, state: { state with header: header }, open }
+    }
+
+    Over => Over
+
+    Found { value: row, end, state: header } => {
+      if state.is_first { check_header(shape, header, is_strict)? }
+
+      let columns = state.columns.unwrap_or_else(fn() columns_of(shape, row))
+      let columns_after = match shape {
+        Variants(_, _) => None
+        _ if row.names.is_empty() => None
+        _ => Some(columns)
+      }
+
+      Found {
+        value: record(window, row, shape, columns, marks),
+        end,
+        state: State { header, is_first: false, columns: columns_after },
+      }
+    }
+  }
+}
+
+/// The value that a row stands for.
+fn record[T: Decode](
+  window: Window,
+  row: Placed,
+  shape: Shape,
+  columns: Array[Column],
+  marks: Marks,
+) -> Result[T, DecodeError] {
+  if row.names.is_empty() && row.texts.len() > columns.len() {
+    let problem = "the row has ${fields(row.texts.len())}, and the type has ${columns.len()}"
+    return Err(at_position(window.position(row.at), problem))
+  }
+
+  let mut mistakes: Array[Mistake] = []
+  let mut values: Array[(String, Value)] = []
+
+  for column in columns {
+    match from_text(row.texts[column.position], column.shape, composed) {
+      Ok(value) => values = values.push((column.name, value))
+      Err(problem) => {
+        if mistakes.len() < most_mistakes {
+          mistakes = mistakes.push(wrong([column.name], problem))
+        }
+        values = values.push((column.name, Null))
+      }
+    }
+  }
+
+  let value = match shape {
+    Elements(_) | Distinct(_) | Together(_) => Value.List(values.map(fn(value) value.1))
+    _ => Object(values)
+  }
+
+  match T.decode(value) {
+    Ok(record) if mistakes.is_empty() => return Ok(record)
+    Ok(_) => ()
+    Err(error) => {
+      // What a field could not be read as is one mistake, and not a missing value as well.
+      let known = mistakes.map(fn(mistake) mistake.path.first())
+      mistakes =
+        mistakes.concat(error.mistakes.filter(fn(mistake) !known.contains(mistake.path.first())))
+    }
+  }
+
+  let placed = mistakes.map(fn(mistake) {
+    let column = columns.find(fn(column) mistake.path.first() == Some(column.name))
+    (column.map(fn(column) column.position).unwrap_or(0), mistake)
+  })
+
+  Err(together(placed.sort_by_key(fn(one) one.0).map(fn(one) {
+    let (number, mistake) = one
+    let at = field_start(window.text, row.at, marks, number).unwrap_or(row.at)
+    let { line, column } = window.position(at)
+    { mistake with line: Some(line), column: Some(column) }
+  })))
+}
+
+/// A list or a record in a field is JSON.
+fn composed(text: String) -> Result[Value, String] {
+  json.parse(text).map_err(fn(error) "expected JSON: ${error}")
+}

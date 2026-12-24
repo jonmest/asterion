@@ -1,9 +1,10 @@
 /// The calls of a page that keeps its requests as values, and what it hears on a stream.
 
 import std/core/stream with Stream
+import std/encoding with Encode, Value
+import std/encoding/json
 import std/http with Http, HttpError, Request, Response
 import std/http/events
-import std/json with Encode, Json
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, Problem
 import std/net/remote/asking with opens_stream, read, request, rest
@@ -142,7 +143,7 @@ pub(pkg) fn listen[C: Encode + Call, T, R, Msg](
     .and_then(fn(feed) feed.ok())
     .and_then(fn(feed) feeds.reader(feed))
 
-  let decode = reader.unwrap_or(fn(_: Json) {
+  let decode = reader.unwrap_or(fn(_: Value) {
     Err("the body of `listen` does not give the stream of its call")
   })
 
@@ -150,7 +151,7 @@ pub(pkg) fn listen[C: Encode + Call, T, R, Msg](
 }
 
 /// What `event` tells a page that listens to a stream whose values `decode` reads.
-fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> Heard[T] {
+fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> Heard[T] {
   match event {
     Answered(response) => if opens_stream(response.status, response.headers) {
       Opened

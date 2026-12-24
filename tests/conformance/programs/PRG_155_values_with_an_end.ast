@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/async/cache with Cache
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 effect Shop {
   fn price(name: String) -> i32 does Fail[String]
@@ -31,7 +31,7 @@ test "a value with an end of its own, and an old one if there is no new one" {
   let (found, asked) = with_shop {
     let tokens: Cache[String, Token, String] = Cache.new(most: 3, lives: Duration.hours(1))
     let get = fn(name: String) {
-      let now = Clock.elapsed_nanos() / 1000000
+      let now = Clock.elapsed().to_millis()
       tokens.get_if("key", fn(token) now < token.until, fn(old) match (Shop.price(name), old) {
         (Ok(number), _) => Token { text: "t${number}", until: now + 1000 }
         (Err(_), Some(token)) => { token with until: now + 200 }

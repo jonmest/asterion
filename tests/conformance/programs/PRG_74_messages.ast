@@ -1,30 +1,30 @@
-import std/crypto/encoding
+import std/encoding with DecodeError
+import std/encoding/hex
 import std/encoding/proto
 import std/encoding/proto/well_known with Int32Value, StringValue, Struct, Timestamp, Value
-import std/json with DecodeError
 
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
   let bytes = proto.encode(moment)
-  assert(encoding.hex(bytes) == "08960110ffffffffffffffffff01")
+  assert(hex.encode(bytes) == "08960110ffffffffffffffffff01")
   assert(proto.decode(bytes) == Ok(moment))
 }
 
 test "fields that the program does not know are kept, in the order in which they came" {
-  let bytes = encoding.from_hex("1d0100000008050a0174920602686918091a0178").unwrap_or([])
+  let bytes = hex.decode("1d0100000008050a0174920602686918091a0178").unwrap_or([])
   let read: Result[Int32Value, DecodeError] = proto.decode(bytes)
   assert(read.is_err())
 
-  let bytes = encoding.from_hex("1d010000000805920602686918091a0178").unwrap_or([])
+  let bytes = hex.decode("1d010000000805920602686918091a0178").unwrap_or([])
   let read: Result[Int32Value, DecodeError] = proto.decode(bytes)
   let Ok(message) = read else { panic("the bytes are a message") }
   assert(message.value == 5 && message.unknown.debug() == "Unknown(3, 98, 3, 3)")
-  assert(encoding.hex(proto.encode(message)) == "08051d01000000920602686918091a0178")
+  assert(hex.encode(proto.encode(message)) == "08051d01000000920602686918091a0178")
 }
 
 /// Why bytes are no `Struct`.
-fn problem(hex: String) -> String {
-  let read: Result[Struct, DecodeError] = proto.decode(encoding.from_hex(hex).unwrap_or([]))
+fn problem(digits: String) -> String {
+  let read: Result[Struct, DecodeError] = proto.decode(hex.decode(digits).unwrap_or([]))
   read.err().map(fn(error) "${error}").unwrap_or("none")
 }
 
@@ -43,8 +43,8 @@ test "bytes that are no message are a failure" {
 }
 
 test "a text has to be UTF-8, and bytes of another form are refused" {
-  let read = fn(hex: String) -> StringValue does Fail[DecodeError] {
-    proto.decode(encoding.from_hex(hex).unwrap_or([]))?
+  let read = fn(digits: String) -> StringValue does Fail[DecodeError] {
+    proto.decode(hex.decode(digits).unwrap_or([]))?
   }
   assert(read("0a02c328").map_err(fn(error) "${error}") == Err("a text is not UTF-8"))
   assert(

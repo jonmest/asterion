@@ -2,9 +2,9 @@
 
 import std/async with Async
 import std/async/cache with Cache
-import std/clock with Clock, Duration
 import std/property with forall
 import std/testing with assert_panics
+import std/time with Clock, Duration
 
 effect Shop {
   fn price(name: String) -> i32 does Fail[String]
@@ -81,7 +81,7 @@ test "if the task that makes the value is cancelled, the next one makes it" {
 
     let waiting = fn() {
       Async.sleep(Duration.millis(10))
-      (price(prices, "tea"), Clock.elapsed_nanos() / 1000000)
+      (price(prices, "tea"), Clock.elapsed().to_millis())
     }
 
     async.both(limited, waiting)
@@ -158,7 +158,7 @@ test "a value is never older than its time, nor than the last removal" {
     async.simulate {
       let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 4
       let times: Cache[u8, i64, Never] = Cache.new(most:, lives: Duration.millis(50))
-      let now = fn() Clock.elapsed_nanos() / 1000000
+      let now = fn() Clock.elapsed().to_millis()
       let mut removed: Map[u8, i64] = Map.new()
       let mut cleared: i64 = 0
 

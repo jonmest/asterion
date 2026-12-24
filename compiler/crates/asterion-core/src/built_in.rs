@@ -11,6 +11,7 @@ mod numbers;
 mod operations;
 mod operators;
 mod sqlite;
+mod zones;
 
 pub use answering::CallHandler;
 pub use cell::CellOperation;
@@ -25,3 +26,4 @@ pub use operations::{
 };
 pub use operators::{Arithmetic, Comparison};
 pub use sqlite::SqliteOperation;
+pub use zones::ZoneOperation;

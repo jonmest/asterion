@@ -17,7 +17,7 @@ const MANIFEST: &str = "[workspace]\npackages = [\"shared\", \"page\", \"service
 
 const SERVICE: &str = r#"import shared
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env, EnvError
 import std/http with HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route

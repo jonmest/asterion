@@ -3,7 +3,7 @@
 /// ```ml
 /// import std/async with Async
 /// import std/async/cache with Cache
-/// import std/duration
+/// import std/time with duration
 ///
 /// async.simulate {
 ///   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
@@ -16,10 +16,10 @@
 /// ```
 
 import std/async/lock with Lock
-import std/async/recent with Kept, Recent
+import std/async/recent with Kept, Recent, since
 import std/async/scope with Async
-import std/clock with Clock, Duration, Time
 import std/core/cell with Cell
+import std/time with Clock, Duration
 
 /// Values of type `V` by keys of type `K`. `X` is what can go wrong when one is made, and `Never` if
 /// nothing can. All who have this value share what is in it.
@@ -37,7 +37,8 @@ type State[K, V, X] = {
   next: u64,
 }
 
-type Value[V] = { value: V, made: Time }
+/// A value, and when it was made, as `Clock.elapsed` counts.
+type Value[V] = { value: V, made: Duration }
 
 /// A value that one task makes for all that want it. That task has the lock, and the others wait
 /// for it. If it is cancelled, the next one in the line makes the value.
@@ -89,7 +90,7 @@ pub fn get_if[K: Ord, V, X, E](
   is_good: fn(V) -> Bool,
   make: fn(Option[V]) -> V does (Async, Fail[X], E),
 ) -> V does Async, Clock, Fail[X], E {
-  let now = clock.steady()
+  let now = Clock.elapsed()
   if let Some(kept) = cache.fresh(cache.state.now(), key, now) {
     let value = kept.value.value
     if is_good(value) {
@@ -149,9 +150,9 @@ fn fresh[K: Ord, V, X](
   cache: Cache[K, V, X],
   state: State[K, V, X],
   key: K,
-  now: Time,
+  now: Duration,
 ) -> Option[Kept[Value[V]]] {
-  state.kept.get(key).filter(fn(kept) now.since(kept.value.made) < cache.lives)
+  state.kept.get(key).filter(fn(kept) since(kept.value.made, now) < cache.lives)
 }
 
 /// Joins the tasks that want a value, unless one was made since the look before.
@@ -159,7 +160,7 @@ fn joined[K: Ord, V, X](
   cache: Cache[K, V, X],
   state: State[K, V, X],
   key: K,
-  now: Time,
+  now: Duration,
   is_good: fn(V) -> Bool,
   lock: Lock,
 ) -> (State[K, V, X], Found[V, X]) {
@@ -191,7 +192,7 @@ fn fill[K: Ord, V, X, E](
 ) -> V does Async, Clock, Fail[X], E {
   match make(before) {
     Ok(value) => {
-      let kept = Value { value, made: clock.steady() }
+      let kept = Value { value, made: Clock.elapsed() }
       cache.state.change(fn(state) (cache.ended(state, key, making, Some(kept)), ()))
       let _ = making.outcome.swap(Made(value))
       value
@@ -224,8 +225,8 @@ fn ended[K: Ord, V, X](
   if !is_wanted(state, key, making) { return state }
 
   let kept = match found {
-    Some(found) if cache.lives > Duration.millis(0) => {
-      let is_over = fn(kept: Value[V]) found.made.since(kept.made) >= cache.lives
+    Some(found) if cache.lives > Duration.zero() => {
+      let is_over = fn(kept: Value[V]) since(kept.made, found.made) >= cache.lives
       state.kept.insert(key, found, 1).trim(cache.most, is_over)
     }
     _ => state.kept

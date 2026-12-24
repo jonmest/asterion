@@ -1,13 +1,14 @@
 /// Messages as JSON, in the form that `proto3` says, which programs in other languages read. It comes
 /// from what the `.proto` files say, so every message has it.
 
+import std/encoding with DecodeError, Value
+import std/encoding/json
 import std/encoding/proto/coding/fields as given
 import std/encoding/proto/coding/file with File, types_of
 import std/encoding/proto/error with EncodeError
 import std/encoding/proto/inner/json_read as reading with Reading
 import std/encoding/proto/inner/json_write as writing
 import std/encoding/proto/message with ProtoMessage
-import std/json with DecodeError, Json
 
 /// The message as JSON: an object whose names are those of the `.proto` file with a capital letter
 /// where a `_` was. What is empty is left out. An `Any` can hold messages of the files that the file
@@ -16,7 +17,7 @@ import std/json with DecodeError, Json
 pub(pkg) fn to_value[T: ProtoMessage](
   message: T,
   types: Array[File] = [],
-) -> Json does Fail[EncodeError] {
+) -> Value does Fail[EncodeError] {
   writing.message(
     types_of([T.file()].concat(types)),
     T.full_name(),
@@ -32,7 +33,7 @@ pub(pkg) fn encode_json[T: ProtoMessage](
   indent: usize = 0,
   types: Array[File] = [],
 ) -> String does Fail[EncodeError] {
-  to_value(message, types: types)?.to_text(indent: indent)
+  json.encode(to_value(message, types: types)?, indent: indent)
 }
 
 /// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
@@ -40,7 +41,7 @@ pub(pkg) fn encode_json[T: ProtoMessage](
 /// service that may be newer than the program.
 /// also: ParseDict, from_json
 pub(pkg) fn from_value[T: ProtoMessage](
-  value: Json,
+  value: Value,
   ignore_unknown: Bool = false,
   types: Array[File] = [],
 ) -> T does Fail[DecodeError] {

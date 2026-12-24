@@ -3,9 +3,10 @@
 import std/async with CanRetry
 import std/async/rate with TooMany
 import std/aws with AwsError
-import std/clock with Duration
 import std/database with DatabaseError
 import std/dynamo with DynamoError
+import std/encoding with DecodeError
+import std/encoding/json
 import std/encoding/proto
 import std/encoding/proto/well_known with Any
 import std/env with EnvError
@@ -13,7 +14,6 @@ import std/files with FileError, FileProblem
 import std/http with Header, HttpError, HttpProblem, Response
 import std/http/events with EventError
 import std/http/socket with SocketError
-import std/json with DecodeError
 import std/kafka with KafkaError
 import std/net with NetError, NetProblem
 import std/net/grpc with Code, Status
@@ -23,6 +23,7 @@ import std/objects with ObjectError
 import std/process with ProcessError, ProcessProblem
 import std/redis with RedisError
 import std/redis/locks with LockError
+import std/time with Duration
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.
@@ -238,7 +239,7 @@ test "files" {
 }
 
 test "what is wrong stays wrong" {
-  let number: Result[i32, DecodeError] = json.decode_text("x")
+  let number: Result[i32, DecodeError] = json.decode("x")
   assert(says(number.err().to_array()) == ["no"])
   assert(says(i32.parse("x").err().to_array()) == ["no"])
   assert(says(["no"]) == ["no"])

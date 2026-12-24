@@ -3,16 +3,17 @@
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
 import std/async with Async, Publisher
-import std/clock with Duration, from_unix_millis
+import std/encoding with DecodeError
+import std/encoding/json
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
-import std/json with DecodeError
 import std/net/remote with CallProblem, Versioned
 import std/net/remote/calling with Answer
 import std/page/answers
 import std/page/render
 import std/page/session
 import std/page/visit
+import std/time with Duration, Time
 
 import components_page
 import forms
@@ -89,7 +90,7 @@ fn service_among[T](
   table: Array[FakeRoute],
   body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
 ) -> T {
-  with async.simulate(start: from_unix_millis(1000))
+  with async.simulate(start: Time.from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope
@@ -259,13 +260,16 @@ test "the service refuses a title or a text that does not fit, with the place of
 
     assert(
       text_of(blank)
-        == "{\"problem\":\"input.title: a note needs a title\",\"invalid\":{\"at\":[\"input\",\"title\"],\"reason\":\"a note needs a title\"}}",
+        == "{\"problem\":\"input.title: a note needs a title\",\"invalid\":[{\"at\":[\"input\",\"title\"],\"reason\":\"a note needs a title\"}]}",
     )
 
     let long = add("{\"input\":{\"title\":\"Tea\",\"text\":\"${"a".repeat(2001)}\"}}")
-    let read = calling.read(api(), Ok(long)).err()
-    let reason = "a text has at most 2,000 characters"
-    assert(read == Some(CallProblem.Invalid { at: ["input", "text"], reason }))
+    let Err(Invalid(mistakes)) = calling.read(api(), Ok(long)) else { panic("it is refused") }
+
+    assert(
+      mistakes.map(fn(mistake) "${mistake}") == ["input.text: a text has at most 2,000 characters"],
+    )
+
     assert(Store.all().len() == 0)
   }
 }
@@ -278,7 +282,7 @@ fn text_of(response: Response) -> String {
 }
 
 fn decode_import(response: Response) -> forms.ImportResult {
-  let decoded: Result[forms.ImportResult, DecodeError] = json.decode_text(text_of(response))
+  let decoded: Result[forms.ImportResult, DecodeError] = json.decode(text_of(response))
   match decoded {
     Ok(result) => result
     Err(error) => panic("not an import result: ${error.display()}")
@@ -287,7 +291,7 @@ fn decode_import(response: Response) -> forms.ImportResult {
 
 fn check_error(response: Response, status: u16) -> Unit {
   assert(response.status == status)
-  let decoded: Result[forms.ApiError, DecodeError] = json.decode_text(text_of(response))
+  let decoded: Result[forms.ApiError, DecodeError] = json.decode(text_of(response))
   match decoded {
     Ok(error) => assert(!error.error.is_empty())
     Err(error) => panic("not an error answer: ${error.display()}")
@@ -312,7 +316,7 @@ test "a search with spaces, signs, and letters outside ASCII finds its note" {
 }
 
 test "import uses the Http effect and a bad source gives 502" {
-  let remote = json.encode_text([
+  let remote = json.encode([
     NoteView { id: 40, title: "Remote one", text: "from far", created_ms: 5.0 },
     NoteView { id: 41, title: "Remote two", text: "far away", created_ms: 6.0 },
   ])
@@ -383,7 +387,7 @@ test "import uses the Http effect and a bad source gives 502" {
 }
 
 test "two calls and two imports at the same time do not lose a note" {
-  let body = json.encode_text([input("Concurrent remote", "imported")])
+  let body = json.encode([input("Concurrent remote", "imported")])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
 
   let notes = service_among(table) {
@@ -427,7 +431,7 @@ fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async,
 }
 
 test "cancelling a save frees the lock for the next one" {
-  with async.simulate(start: from_unix_millis(1000))
+  with async.simulate(start: Time.from_unix_millis(1000))
   with waiting_files
 
   handle storage.file_notes("notes", fn() {

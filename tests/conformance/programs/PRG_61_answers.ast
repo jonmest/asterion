@@ -1,9 +1,9 @@
 // Answers of every kind, and cookies with safe settings.
 
-import std/clock with Duration
 import std/html
 import std/http with Cookie, Response
 import std/testing with assert_panics
+import std/time with Duration
 
 fn cookie_of(response: Response) -> String {
   response.header("set-cookie").unwrap_or("")

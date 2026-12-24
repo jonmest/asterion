@@ -2,11 +2,11 @@
 // service, and what a caller gives to the system.
 
 import std/async with CanRetry
-import std/clock with Duration
 import std/encoding/proto
 import std/encoding/proto/well_known with Any, Empty, StringValue, Timestamp
 import std/http with Header
 import std/net/grpc with Code, GrpcCaller, Status, Target
+import std/time with Duration
 
 fn header(name: String, value: String) -> Header {
   Header { name, value }

@@ -30,6 +30,7 @@
 - **`Notes.route(serving)` in place of `Notes.receive(request, serving)`.** A server is a list of routes, and `receive` had other effects as soon as an operation gave a feed. `calling.answer` is there for code that has one request.
 - **`Notes.answered(serving)` is new,** so that the test of a page needs one line for its service.
 - **`Caller.request()` in place of `Caller.header(name)`,** which gives everything that `Request` has, such as `cookie`, once.
+- **`Invalid(mistakes)` has every value that a check refused,** in place of `Invalid { at, reason }` with the first one: a form with two wrong fields shows both reasons at once. If the call is of the wrong form as well, the caller is broken, and it gets `Refused` with the whole text.
 - **`Caller.sign_in()` and `SignedOut` with the status 401.** A page wants to show a form for signing in, and could not tell that from a call that this person may not make: both were `Denied` with a text.
 - **An answer has at most 16 MiB.** A request had a limit and an answer had none. `most_bytes` and `origins` are parameters, in place of six functions.
 - **Every caller has the version of the service on its answers, and says its own.** This stays as it was: one that is older gets 409 and `OtherVersion`, and a `curl` without a version is served.
@@ -45,7 +46,7 @@ A `.proto` file that imports `google/rpc/status.proto` or `error_details.proto` 
 - Whoever writes JSON of a message has a `?` more.
 - `asterion proto` has to be run again for each package with `.proto` files. Handlers of operations with streams change: `resume(stream)` in place of `resume(Ok(stream))`.
 - In a clause, a stream that needs effects has `grpc.messages(scope, ..)` around it, which was `grpc.stream(scope, fn(out) ..)`.
-- A `match` over a `CallProblem` needs a case for `SignedOut`.
+- A `match` over a `CallProblem` needs a case for `SignedOut`, and one for `Invalid` goes through a list.
 
 ## Speed
 An order with five items is written and read as fast as before. A message with many parts is much faster: writing 8000 items took 20 seconds and takes 40 milliseconds, because each byte copied all bytes before it. Reading a message that comes in many parts was as slow, and somebody else decides about those.

@@ -4,7 +4,7 @@
 /// server, and `orders_service`, which makes a service for `serve` of the handler that does the work.
 ///
 /// ```ml
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/env with Env
 /// import std/net/grpc with Target
 /// import std/net/grpc/health

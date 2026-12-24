@@ -2,11 +2,11 @@
 /// `cargo xtask codegen` makes this module from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
+import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
-import std/json
 
-/// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
+/// Any message, with the name of its type. `message.to_any()` makes one, and `any.from_any()` reads it.
 pub(pkg) type Any = {
   /// The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
   type_url: String,
@@ -16,7 +16,7 @@ pub(pkg) type Any = {
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
 
-/// A length of time, also one below zero. `span` makes a `Duration` of `std/clock` from it, and `known.duration` goes back.
+/// A length of time, also one below zero. `to_duration` makes one of `std/time` of it, and `well_known.from_duration` goes back.
 pub(pkg) type Duration = {
   seconds: i64,
   /// The billionths of a second, with the same sign as the seconds.
@@ -77,7 +77,7 @@ pub(pkg) type NullValue =
   | Other(i32)
   deriving (Eq, Debug)
 
-/// A moment. `time` makes a `Time` of `std/clock` from it, and `known.timestamp` goes back.
+/// A moment. `to_time` makes a `Time` of `std/time` of it, and `Timestamp.from_time` goes back.
 pub(pkg) type Timestamp = {
   /// The seconds since the start of 1970 in UTC.
   seconds: i64,
@@ -109,7 +109,7 @@ impl proto.ProtoMessage for Any {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Any does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Any does Fail[encoding.DecodeError] {
     Any {
       type_url: read.read_one(1, coding.string)?,
       value: read.read_one(2, coding.bytes)?,
@@ -146,7 +146,7 @@ impl proto.ProtoMessage for Duration {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Duration does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Duration does Fail[encoding.DecodeError] {
     Duration {
       seconds: read.read_one(1, coding.int64)?,
       nanos: read.read_one(2, coding.int32)?,
@@ -173,7 +173,7 @@ impl proto.ProtoMessage for Empty {
     coding.fields([], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> Empty does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Empty does Fail[encoding.DecodeError] {
     Empty { unknown: read.read_unknown([]) }
   }
 }
@@ -199,7 +199,7 @@ impl proto.ProtoMessage for FieldMask {
     coding.fields([coding.repeated(1, coding.string, self.paths)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> FieldMask does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> FieldMask does Fail[encoding.DecodeError] {
     FieldMask {
       paths: read.read_repeated(1, coding.string)?,
       unknown: read.read_unknown([1]),
@@ -231,7 +231,7 @@ impl proto.ProtoMessage for Struct {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Struct does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Struct does Fail[encoding.DecodeError] {
     Struct {
       fields: read.read_map(1, coding.string, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -267,7 +267,7 @@ impl proto.ProtoMessage for Value {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Value does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Value does Fail[encoding.DecodeError] {
     Value {
       kind: match read.read_which([1, 2, 3, 4, 5, 6]) {
         1 => Some(ValueKind.NullValue(read.read_one(1, coding.enumeration())?))
@@ -298,7 +298,7 @@ impl proto.ProtoMessage for ListValue {
     coding.fields([coding.repeated(1, coding.message(), self.values)], self.unknown)
   }
 
-  fn from_fields(read: coding.Fields) -> ListValue does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> ListValue does Fail[encoding.DecodeError] {
     ListValue {
       values: read.read_repeated(1, coding.message())?,
       unknown: read.read_unknown([1]),
@@ -350,7 +350,7 @@ impl proto.ProtoMessage for Timestamp {
     )
   }
 
-  fn from_fields(read: coding.Fields) -> Timestamp does Fail[json.DecodeError] {
+  fn from_fields(read: coding.Fields) -> Timestamp does Fail[encoding.DecodeError] {
     Timestamp {
       seconds: read.read_one(1, coding.int64)?,
       nanos: read.read_one(2, coding.int32)?,

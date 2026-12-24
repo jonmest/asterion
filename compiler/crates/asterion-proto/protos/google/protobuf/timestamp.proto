@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package google.protobuf;
 
-// A moment. `time` makes a `Time` of `std/clock` from it, and `known.timestamp` goes back.
+// A moment. `to_time` makes a `Time` of `std/time` of it, and `Timestamp.from_time` goes back.
 message Timestamp {
   // The seconds since the start of 1970 in UTC.
   int64 seconds = 1;

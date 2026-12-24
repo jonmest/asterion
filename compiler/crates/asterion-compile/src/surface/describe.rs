@@ -18,7 +18,7 @@ use crate::surface::wire::{
 
 /// The names of the types of the standard library whose JSON can be `null`, so that a field of
 /// one of them may be missing (TYP-39).
-const NULLABLE: [&str; 3] = ["Option", "Unit", "Json"];
+const NULLABLE: [&str; 3] = ["Option", "Unit", "Value"];
 
 /// How deep aliases are followed.
 const DEPTH: usize = 32;

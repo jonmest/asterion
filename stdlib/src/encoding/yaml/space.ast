@@ -1,0 +1,170 @@
+/// The space between the parts of YAML: indents, comments, and the ends of lines (6.1 to 6.7).
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source, end
+import std/encoding/yaml/tree with Spot, column
+
+/// Whether the character ends a line or the text.
+pub(pkg) fn is_break(code: u32) -> Bool {
+  code == 10 || code == 13 || code == end
+}
+
+pub(pkg) fn is_blank(code: u32) -> Bool { code == 32 || code == 9 }
+
+pub(pkg) fn is_space(code: u32) -> Bool {
+  is_blank(code) || is_break(code)
+}
+
+/// Whether the character is one of `,[]{}`, which end a plain scalar in brackets.
+pub(pkg) fn is_flow_mark(code: u32) -> Bool {
+  code == 44 || code == 91 || code == 93 || code == 123 || code == 125
+}
+
+/// The first position from `at` on that is no space and no tab.
+pub(pkg) fn blanks(text: local Source, at: usize) -> usize {
+  let mut at = at
+  while is_blank(text.unit(at)) { at += 1 }
+  at
+}
+
+/// The first position from `at` on that is no space, for an indent.
+pub(pkg) fn spaces(text: local Source, at: usize) -> usize {
+  let mut at = at
+  while text.unit(at) == 32 { at += 1 }
+  at
+}
+
+/// The start of the next line, if a line ends at `at`.
+pub(pkg) fn next_line(text: local Source, at: usize) -> usize {
+  if text.unit(at) == 13 && text.unit(at + 1) == 10 {
+    at + 2
+  } else if text.unit(at) == end {
+    at
+  } else {
+    at + 1
+  }
+}
+
+/// The end of the line of `at`.
+pub(pkg) fn line_end(text: local Source, at: usize) -> usize {
+  let mut at = text.until(at, "")
+  while !is_break(text.unit(at)) { at = text.until(at + 1, "") }
+  at
+}
+
+/// Space and comments, up to the next thing that means something.
+pub(pkg) type Gap = {
+  /// Where the gap begins.
+  from: Spot,
+  spot: Spot,
+  /// Whether a line ended on the way.
+  has_break: Bool,
+  /// Whether a tab stands between the last indent, or the last mark, and `spot`.
+  has_tab: Bool,
+}
+
+/// Goes over space, comments, and line ends. A comment needs space before it, or a line of its own.
+pub(pkg) fn gap(text: local Source, from: Spot) -> Gap {
+  let mut line = from.line
+  let mut at = from.at
+  let mut start = from.at
+
+  // A block text ends at the start of a line.
+  let mut has_break = from.at == from.line
+
+  while true {
+    let after = blanks(text, at)
+    let code = text.unit(after)
+
+    let stop = if code == 35 && (after > at || after == line) {
+      line_end(text, after)
+    } else {
+      after
+    }
+
+    if text.unit(stop) == end || !is_break(text.unit(stop)) {
+      let has_tab = spaces(text, start) < stop
+      return Gap { from, spot: Spot { at: stop, line }, has_break, has_tab }
+    }
+
+    at = next_line(text, stop)
+    line = at
+    start = at
+    has_break = true
+  }
+
+  Gap { from, spot: from, has_break, has_tab: false }
+}
+
+/// Whether the document ends at a spot: at `---` or `...` at the start of a line, or with the text.
+pub(pkg) fn is_over(text: local Source, spot: Spot) -> Bool {
+  text.unit(spot.at) == end || is_marker(text, spot)
+}
+
+/// Whether `---` or `...` stands at a spot, at the start of its line and with space after it.
+pub(pkg) fn is_marker(text: local Source, spot: Spot) -> Bool {
+  let code = text.unit(spot.at)
+  (code == 45 || code == 46)
+    && spot.at == spot.line
+    && (text.stands_at(spot.at, "---") || text.stands_at(spot.at, "..."))
+    && is_space(text.unit(spot.at + 3))
+}
+
+/// Fails if a tab is where the indent has to be.
+pub(pkg) fn no_tab(gap: Gap) -> Unit does Fail[Wrong] {
+  if gap.has_tab {
+    fail(gap.spot.at, "a tab cannot be an indent in YAML: use spaces")
+  }
+}
+
+/// Goes to the end of the line after a value, where only a comment can stand.
+pub(pkg) fn rest_of_line(text: local Source, from: Spot) -> Spot does Fail[Wrong] {
+  let after = blanks(text, from.at)
+  let code = text.unit(after)
+  if is_break(code) || code == 35 && after > from.at { return from }
+  if code == 58 {
+    fail(
+      after,
+      "a name and its value cannot stand here: look at the indent, or use quotes",
+    )
+  }
+  fail(after, "there is more text after the value")
+}
+
+/// The number of line ends between two lines of one scalar, and where its next line has text.
+pub(pkg) type Fold = { breaks: usize, spot: Spot, indent: usize }
+
+/// Goes from the end of a line of a scalar to the text of its next line, over empty lines.
+pub(pkg) fn fold(text: local Source, from: usize) -> Fold {
+  let mut at = from
+  let mut breaks: usize = 0
+
+  while true {
+    let line = next_line(text, at)
+    if text.unit(at) == end {
+      return Fold { breaks, spot: Spot { at, line: at }, indent: 0 }
+    }
+
+    breaks += 1
+
+    let after = blanks(text, line)
+    if !is_break(text.unit(after)) {
+      let indent = spaces(text, line) - line
+      return Fold { breaks, spot: Spot { at: after, line }, indent }
+    }
+
+    at = after
+  }
+
+  Fold { breaks, spot: Spot { at, line: at }, indent: 0 }
+}
+
+/// What stands between two lines of a folded scalar: a space, or a line end for each empty line.
+pub(pkg) fn folded(breaks: usize) -> String {
+  if breaks <= 1 { " " } else { "\n".repeat(breaks - 1) }
+}
+
+/// The indent of a line, for a check of a node that has to begin further in.
+pub(pkg) fn is_within(spot: Spot, least: usize) -> Bool {
+  column(spot) >= least
+}

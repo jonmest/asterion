@@ -1,7 +1,7 @@
 /// A page with everything that people do without a mouse. `forms.mjs` uses it in a browser.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/page
 import std/page/components with
   View,

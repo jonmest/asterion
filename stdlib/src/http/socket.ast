@@ -3,12 +3,12 @@
 /// time, which most pages need.
 
 import std/async with Async, CanRetry
-import std/clock with Duration
-import std/crypto
 import std/crypto/digest
+import std/encoding/base64
 import std/http with
   Header, HttpError, HttpParts, HttpProblem, Refusal, Request, Response, Stream, Writer
 import std/random with Random
+import std/time with Duration
 
 extern "intrinsic" {
   fn http_kept(body: local Stream) -> Array[u8] does HttpParts
@@ -97,7 +97,7 @@ fn of_the_rules() -> String { "258EAFA5-E914-47DA-95CA-C5AB0DC85B11" }
 
 /// What the server answers to a client that sent `key`.
 fn accepted(key: String) -> String {
-  crypto.base64(digest.of(Sha1, "${key}${of_the_rules()}".to_bytes()))
+  base64.encode(digest.of(Sha1, "${key}${of_the_rules()}".to_bytes()))
 }
 
 fn says(request: Request, name: String, word: String) -> Bool {
@@ -131,7 +131,7 @@ pub fn accept[E](
   body: fn(Socket) -> Unit does (HttpParts, Async, Fail[SocketError], E),
 ) -> Response does HttpParts, Async, Fail[Refusal], E {
   let key = http.header(request, "sec-websocket-key").unwrap_or("")
-  let is_key = crypto.from_base64(key).map(fn(bytes) bytes.len() == 16).unwrap_or(false)
+  let is_key = base64.decode(key).map(fn(bytes) bytes.len() == 16).unwrap_or(false)
   let asks = says(request, "upgrade", "websocket") && says(request, "connection", "upgrade")
 
   if !asks || !is_key || !says(request, "sec-websocket-version", "13") {
@@ -201,7 +201,7 @@ pub fn connect_with[T, E](
     _ => return Fail.raise(Broke(HttpError { url: address, problem: BadUrl, repeatable: false }))
   }
 
-  let key = crypto.base64(Random.bytes(16))
+  let key = base64.encode(Random.bytes(16))
   let asked = [
     Header { name: "upgrade", value: "websocket" },
     Header { name: "connection", value: "upgrade" },

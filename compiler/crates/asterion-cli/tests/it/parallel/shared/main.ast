@@ -4,7 +4,7 @@
 import std/async with Async, Lock
 import std/async/cache with Cache
 import std/async/rate with Rate
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 effect Tally {
   fn made() -> Unit
