@@ -3,7 +3,9 @@
 
 import std/async with Async
 import std/env with Env
-import std/net/http with Request, Response
+import std/net/http with HttpError, Request, Response
+import std/observe/log with Field
+import std/random
 import std/remote with CallProblem
 import std/time with Duration
 
@@ -99,6 +101,31 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
   }
 
   assert(message.ends_with("did not answer in time."))
+}
+
+test "the log says at which address the stock service is missing, and the caller does not hear it" {
+  let down = HttpError {
+    url: "",
+    problem: NotConnected("nobody listens there"),
+    repeatable: false,
+  }
+
+  let (answer, entries) = async.simulate {
+    with by_default
+    with taking.in_memory
+    with random.seeded(7)
+    with log.collected
+    with http.answered(fn(_) Fail.raise(down))
+    http.answer(main.service(), place("tea", 1))
+  }
+
+  let body = answer.and_then(fn(response) response.read_text())
+  assert(body == Ok("{\"problem\":\"The service cannot be reached: nobody listens there.\"}"))
+
+  let address = "http://127.0.0.1:8090/api/stock/reserve"
+  let reason = "`${address}` cannot be reached: nobody listens there"
+  assert(entries.len() == 1 && entries[0].level == Error)
+  assert(entries[0].fields.last() == Some(Field.new("failure", reason)))
 }
 
 test "the 503 keeps the request-id of the order, and the stock service does not get it" {

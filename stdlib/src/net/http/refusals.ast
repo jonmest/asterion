@@ -16,6 +16,8 @@ pub(pkg) type Refusal = {
   /// What is wrong with each value of the request.
   mistakes: Array[Mistake],
   headers: Array[Header],
+  /// Why, for the log of the service, as `with_cause` keeps it. Nobody else gets it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 
 /// The answer is no, and it stays so.
@@ -34,7 +36,7 @@ impl Display for Refusal {
 
 /// A refusal, as in `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
 pub(pkg) fn refusal(status: u16, message: String) -> Refusal {
-  Refusal { status, message, mistakes: [], headers: [] }
+  Refusal { status, message, mistakes: [], headers: [], cause: None }
 }
 
 /// Ends the function of a route with this answer.
@@ -51,6 +53,13 @@ pub fn with_header(refusal: Refusal, name: String, value: String) -> Refusal {
 /// The refusal with one more header.
 pub fn add_header(refusal: Refusal, name: String, value: String) -> Refusal {
   { refusal with headers: added(refusal.headers, name, value) }
+}
+
+/// The refusal with what went wrong behind it, such as the failure of a database, for the people who run the
+/// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The entry that
+/// `observed.logged` writes has it, and whoever asked does not get it.
+pub fn with_cause(refusal: Refusal, cause: String) -> Refusal {
+  { refusal with cause: Some(cause) }
 }
 
 /// The refusal of values that do not fit.
@@ -84,7 +93,13 @@ pub(pkg) fn answer_of(refusal: Refusal) -> Response {
     headers: [kind].concat(refusal.headers),
     body: json.encode(Value.Object(told)).to_bytes(),
     url: "",
+    cause: refusal.cause.or(if refusal.status >= 500 { Some(refusal.message) } else { None }),
   }
+}
+
+/// The answer to a request whose route failed, which says nothing about why.
+pub(pkg) fn failed_answer() -> Response {
+  answer_of(refusal(500, "the server could not answer this request"))
 }
 
 /// Runs `body`, and turns a refusal into its answer.

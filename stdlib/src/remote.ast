@@ -96,8 +96,8 @@ pub type Heard[T] =
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.
 pub type CallProblem =
-  /// No answer came, as when the service is not running. The text says why.
-  | Unreachable(String)
+  /// No answer came, as when the service is not running.
+  | Unreachable { address: String, reason: String }
 
   /// The caller and the service were built with different versions of the API.
   | OtherVersion { caller: String, service: String }
@@ -130,18 +130,23 @@ impl CanRetry for CallProblem {
   /// Also a login that does not work, and a service that gets the version of the caller next.
   fn is_temporary(self) -> Bool {
     match self {
-      Unreachable(_) | Denied(_) | OtherVersion { .. } => true
+      Unreachable { .. } | Denied(_) | OtherVersion { .. } => true
       Refused { status, .. } => status >= 500 || self.can_retry()
       Invalid { .. } | Unreadable(_) => false
     }
   }
 }
 
+/// What it means for a call that its request got no answer.
+pub(pkg) fn unreachable(error: HttpError) -> CallProblem {
+  Unreachable { address: error.url, reason: error.reason() }
+}
+
 /// What a person reads who used a page. `Debug` has every detail for whoever looks for the mistake.
 impl Display for CallProblem {
   fn display(self) -> String {
     match self {
-      Unreachable(reason) => sentence("The service cannot be reached: ${reason}")
+      Unreachable { reason, .. } => sentence("The service cannot be reached: ${reason}")
       OtherVersion { .. } => "The service was updated. Load the page again."
       Denied(reason) => reason
       Invalid { at, reason } if at.is_empty() => sentence("The service refused a value: ${reason}")
@@ -289,7 +294,7 @@ fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
 
 /// The JSON values in the events of a response, which ends when the service has ended it.
 fn events_of(incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
-  let lost = fn(error: HttpError) Unreachable(error.reason())
+  let lost = unreachable
   let next = fn(events: Reader) {
     let found = next_event(events).map_err(lost)?
     match found {
@@ -497,9 +502,14 @@ fn problem(status: u16, text: String) -> Response {
 /// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
 /// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
 /// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on.
+/// goes on. The address of the other service is not in the answer, but in the entry that
+/// `observed.logged` of `std/net/http/observed` writes.
 pub fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response {
-  finished(api, request, problem(503, cause.display()))
+  let text = match cause {
+    Unreachable { address, reason } => "`${address}` cannot be reached: ${reason}"
+    _ => "${cause}"
+  }
+  finished(api, request, problem(503, cause.display())).with_cause(text)
 }
 
 /// The answer 400 for arguments that cannot be read. When a function that checks an opaque type
@@ -939,7 +949,7 @@ fn invalid_in(parsed: local Result[Value, String]) -> Option[CallProblem] {
 pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
   let response = match response {
     Ok(response) => response
-    Err(error) => return Err(Unreachable(error.reason()))
+    Err(error) => return Err(unreachable(error))
   }
 
   let parsed = match String.from_bytes(response.body) {
@@ -994,7 +1004,7 @@ fn sent[C: Encode + Call](
   let ways: Ways = { usual_ways() with within }
   let request = request(api, address, call)
   let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
-    .map_err(fn(error) Unreachable(error.reason()))?
+    .map_err(unreachable)?
 
   if opens_stream(incoming) {
     return Values(Read { source: Body(events_of(incoming)), decode: fn(json) Ok(json) })
@@ -1023,7 +1033,7 @@ pub fn send_within[C: Encode + Call](
     repeatable: false,
   }
   async.timeout(limit, fn() sent(api, address, limit, call))
-    .unwrap_or(Err(Unreachable(late.reason())))?
+    .unwrap_or(Err(unreachable(late)))?
 }
 
 /// The request for the one call that `ask` makes, and the function that makes a message of its
@@ -1152,7 +1162,7 @@ fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> H
     }
 
     End => Ended
-    Broken(error) => Lost(Unreachable(error.reason()))
+    Broken(error) => Lost(unreachable(error))
     Garbled(reason) => Lost(Unreadable(reason))
   }
 }
@@ -1176,7 +1186,7 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
   }
 
   let (status, headers) = (incoming.status(), incoming.headers())
-  each(Answered(Response { status, headers, body: [], url: request.url }))
+  each(Answered(Response { status, headers, body: [], url: request.url, cause: None }))
 
   let events = reader(body_of(incoming))
   defer { let _ = events.close() }
