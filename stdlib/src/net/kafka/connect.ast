@@ -88,9 +88,9 @@ pub(pkg) effect KafkaClient {
 /// the format PEM.
 ///
 /// ```ml
-/// import std/system/env with Env
 /// import std/net/kafka
 /// import std/secret with Secret
+/// import std/system/env with Env
 ///
 /// fn main() {
 ///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
