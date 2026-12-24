@@ -3,7 +3,7 @@
 
 use crate::files::conformance::same;
 
-/// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/http`,
+/// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/net/http`,
 /// `std/aws`, and `std/dynamo` to it.
 const SOURCE: &str = r#"import std/async with Async
 import std/aws with AwsKeys, Source

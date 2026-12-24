@@ -69,7 +69,7 @@ fn book(id: u32) -> Book does Http, Async, Fail[HttpError] {
 
 The failure says whether it helps. A server that did not take the request, as with the status 429, is asked again, and so is one that did not answer. After a `post` without an answer, or with the status 503, nobody knows whether the server did it, so it is not sent a second time, unless the request has the header `idempotency-key`, by which the server knows it again. A 404 stays a 404. All of the block runs again: with two requests in it, the first is sent twice if the second fails, so each of them needs an `async.retry` of its own.
 
-The pauses begin with a tenth of a second, double, and differ by chance, so that a thousand programs do not come back at the same moment. If the server says with `retry-after` how long it wants to be left alone, that is done. The client says how long one try may take, `{ shop with within: Duration.seconds(2) }`, and `async.timeout` around `async.retry` how long all of them may take together.
+The pauses begin with a tenth of a second, double, and differ by chance, so that a thousand programs do not come back at the same moment. If the server says with `retry-after` how long it wants to be left alone, that is done. The client says how long one try may take, as in `Client.new(address, within: Duration.seconds(2))`, and `async.timeout` around `async.retry` how long all of them may take together.
 
 It is the same for a database: a transaction that got in the way of another one is done again, and one whose end nobody knows is not. If doing it twice does no more than doing it once, because a key in the table takes care of that, say so:
 
