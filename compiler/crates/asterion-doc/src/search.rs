@@ -155,9 +155,8 @@ impl<'modules> Found<'modules> {
 /// Whether `name` is the module with the functions of a type of the prelude, such as `map` or
 /// `std/core/map` for `Map`. Nobody imports it, but its path is what others call it.
 fn is_module_of(name: &str, ty: &str) -> bool {
-    library::module_with_functions_of(ty).is_some_and(|module| {
-        module == name || module.rsplit('/').next() == Some(name)
-    })
+    library::module_with_functions_of(ty)
+        .is_some_and(|module| module == name || module.rsplit('/').next() == Some(name))
 }
 
 /// Everything in the modules, each module before what is in it.
@@ -183,6 +182,12 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         having.copied().collect()
     };
     let mut named = having(&|found| found.is_called(name));
+    if named.is_empty() {
+        // `Array`, `String`, and `Char` are declared nowhere: what is said of them is in their module.
+        named = having(
+            &|found| matches!(found, Found::Module(module) if library::module_with_functions_of(name) == Some(&*module.path)),
+        );
+    }
     if named.is_empty() {
         named = having(&|found| found.is_known_as(name));
     }

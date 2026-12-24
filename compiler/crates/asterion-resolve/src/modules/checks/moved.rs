@@ -114,8 +114,9 @@ pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> 
     if import.names.is_empty() {
         let modules = modules_of(library::MOVED, &import.path);
         let mut modules = modules.into_iter();
-        let module = modules
-            .find(|module| *module == paths::CORE || program.modules.find_in_library(module).is_some());
+        let module = modules.find(|module| {
+            *module == paths::CORE || program.modules.find_in_library(module).is_some()
+        });
         if module.is_some_and(|module| needs_no_import(program, module)) {
             let note = "what it had needs no import now: leave the import out";
             return vec![Advice::Note(note.to_owned())];
@@ -291,7 +292,11 @@ mod tests {
     #[test]
     fn the_module_with_the_same_word_comes_first_and_then_the_one_with_the_most_names() {
         assert_eq!(modules_of(TABLE, "std/clock"), ["std/time", "std/date"]);
-        let table = "std/list.{map any all} !> std/core/array.*\nstd/list.List -> std/core/list.List";
-        assert_eq!(modules_of(table, "std/list"), ["std/core/list", "std/core/array"]);
+        let table =
+            "std/list.{map any all} !> std/core/array.*\nstd/list.List -> std/core/list.List";
+        assert_eq!(
+            modules_of(table, "std/list"),
+            ["std/core/list", "std/core/array"]
+        );
     }
 }

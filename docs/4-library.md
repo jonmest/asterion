@@ -10,6 +10,17 @@ functions `print` and `print_line` of `std/console`.
 
 ### Functions of `Ordering`
 
+How values compare: `Eq`, `Ord`, and `Ordering`, for numbers, texts, arrays, lists, options, and
+tuples.
+
+```ml
+type Size = Small | Large deriving (Eq, Ord, Debug)
+
+let (tea, cake) = (Small, Large)
+assert(tea < cake && cake.compare(tea) == Greater)
+assert([1, 2] < [1, 3] && None < Some(1))
+```
+
 ```ml
 /// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
 /// then by another.
@@ -26,6 +37,24 @@ fn reverse(order: Ordering) -> Ordering
 ```
 
 ### Functions of `Map`
+
+Values that are found by their keys.
+
+```ml
+let mut prices = Map.from_array([("tea", 3), ("bread", 2)])
+prices = prices.insert("milk", 1).update("tea", fn(old) old.unwrap_or(0) + 1)
+assert(prices.get("tea") == Some(4))
+assert(prices.keys() == ["bread", "milk", "tea"])
+assert(prices.map(fn((name, price)) "${name}: ${price}") == ["bread: 2", "milk: 1", "tea: 4"])
+```
+
+A map keeps its entries in the order of their keys, and everything that goes through one uses this
+order. Finding, adding, and removing a key takes a time that grows with the logarithm of the
+number of entries. A changed map is a new one, and whoever has the old one keeps it as it was.
+`map = map.insert(key, value)` still changes the map in place if only this variable has it.
+
+A map has also what `Iter` gives, such as `map` and `any`, where an element is a pair of a key and
+its value.
 
 ```ml
 /// A map without entries.
@@ -92,6 +121,8 @@ fn insert_with[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
+/// once.
 ///
 /// ```ml
 /// let counts = Map.from_array([("a", 2)])
@@ -169,6 +200,15 @@ fn merge_with[K: Ord, V, E](
 ```
 
 ### Functions of `Option`
+
+A value that may be missing.
+
+```ml
+let ports = [("web", 80), ("mail", 25)]
+let port = ports.find(fn((name, _)) name == "web").map(fn((_, port)) port)
+assert(port == Some(80))
+assert(port.unwrap_or(8080) == 80)
+```
 
 ```ml
 /// Whether there is a value.
@@ -254,6 +294,16 @@ fn expect[T](option: local Option[T], message: local String) -> T
 
 ### Functions of `Range`
 
+Ranges, such as `0..10`: the numbers from one to another. A loop over a range makes no array, also
+not when the range goes backwards or leaves numbers out.
+
+```ml
+let mut countdown: Array[i32] = []
+for seconds in (0..=10).reverse().step_by(5) { countdown = countdown.push(seconds) }
+assert(countdown == [10, 5, 0])
+assert((1..=100).sum() == 5050 && (0u8..200).contains(199) && (3..10).len() == 7)
+```
+
 ```ml
 /// How many numbers there are. Panics if they are more than a `usize` can say.
 ///
@@ -306,6 +356,15 @@ fn contains[T: Step](range: local Range[T], number: T) -> Bool
 ```
 
 ### Functions of `Result`
+
+What a call gives that can fail.
+
+```ml
+let price = i32.parse("12").map(fn(number) number * 2)
+assert(price == Ok(24))
+assert(i32.parse("x").unwrap_or(0) == 0)
+assert(i32.parse("x").is_err())
+```
 
 ```ml
 /// Whether there is a value.
@@ -391,6 +450,23 @@ fn expect[T, X: Debug](result: local Result[T, X], message: local String) -> T
 
 ### Functions of `Set`
 
+Different values, for asking whether one of them is there.
+
+```ml
+let mut seen = Set.from_array(["tea", "bread", "tea"])
+assert(seen.len() == 2)
+seen = seen.insert("milk")
+assert(seen.contains("milk") && !seen.contains("coffee"))
+assert(seen.to_array() == ["bread", "milk", "tea"])
+assert(seen.difference(Set.from_array(["tea"])).len() == 2)
+```
+
+A set is a `Map` whose keys are its elements, and all that holds for one holds for the other: the
+elements are in their order, `contains` is fast, and `set = set.insert(item)` changes the set in
+place if only this variable has it.
+
+A set has also what `Iter` gives. `map` gives an array, so nothing is lost if two results are equal.
+
 ```ml
 /// A set without elements.
 ///
@@ -445,17 +521,17 @@ fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] do
 
 /// The elements that are in one of the sets or in both.
 ///
-/// Also known as `merge`, `plus`.
+/// Also known as `merge`, `plus`, `add`, `bit_or`.
 fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
 
 /// The elements that are in both sets.
 ///
-/// Also known as `intersect`.
+/// Also known as `intersect`, `bit_and`.
 fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
 
 /// The elements that are not in `other`.
 ///
-/// Also known as `minus`, `subtract`, `except`.
+/// Also known as `minus`, `sub`, `subtract`, `except`.
 fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
 
 /// Whether all elements are in `other` too.
@@ -825,6 +901,8 @@ pub trait Iter {
   fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// An array that `combine` adds to is copied for each element: `map` and `filter` make arrays, and a
+  /// loop with `push`.
   /// also: reduce, foldl, inject, aggregate
   ///
   /// ```ml
@@ -1749,7 +1827,7 @@ fn remove[T](items: local Array[T], position: usize) -> Array[T]
 
 /// The elements, and those of `others` after them.
 ///
-/// Also known as `extend`, `append_all`, `plus`.
+/// Also known as `extend`, `append_all`, `plus`, `add`.
 fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
 
 /// The elements of all inner arrays, one array after the other.

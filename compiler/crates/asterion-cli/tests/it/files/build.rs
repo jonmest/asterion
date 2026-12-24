@@ -493,6 +493,32 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+// [TYP-91]
+#[test]
+fn numbers_and_texts_are_sorted_without_a_call_of_their_compare() {
+    // Nothing else in this program needs an order, so nothing keeps the implementations.
+    let types = [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "Bool",
+        "Char", "String",
+    ];
+    let sorted = types.map(|ty| {
+        format!(
+            "fn sorted_{}(items: Array[{ty}]) -> Array[{ty}] {{ items.sort() }}\n",
+            ty.to_lowercase()
+        )
+    });
+    let calls = types.map(|ty| format!("  let _ = sorted_{}([])\n", ty.to_lowercase()));
+    let source = format!("{}fn main() {{\n{}}}\n", sorted.concat(), calls.concat());
+    let folder = folder::empty("build_orders");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    runtime_parts(&folder);
+    let script = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    for ty in types {
+        let marked = format!("$impl_Ord_for_{ty}_compare.sign = ");
+        assert!(script.contains(&marked), "{ty}");
+    }
+}
+
 // [PKG-23]
 #[test]
 fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {

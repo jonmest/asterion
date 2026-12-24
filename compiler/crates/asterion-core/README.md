@@ -48,7 +48,8 @@ does not parse, check, or generate code.
   an array, a map, or a text in place instead of copying it, and records the reasons when it cannot
   for an array (EXP-07, TYP-91, TYP-92). It knows only built-in functions, so `in_place/inlined.rs`
   first puts the code of `insert`, `update`, and other functions of the library that end in such a
-  change into the step that calls them.
+  change into the step that calls them. `branches.rs` and `chains.rs` write branches and several
+  changes in one step as single changes.
 - **Loops over maps (`whole/maps.rs`).** `with_loops_over_leaves` writes a `for` over a map or a set as
   a loop over the arrays of its leaves, for both targets (TYP-91).
 - **Calls that end a function (`calls/tail.rs`).** `Body::tail_calls` finds the calls that a function

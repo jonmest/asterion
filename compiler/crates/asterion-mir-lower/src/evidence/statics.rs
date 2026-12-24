@@ -135,7 +135,7 @@ impl Context<'_> {
         if let Some(found) = found
             && let Some(member) = found.functions.get(position)
         {
-            self.note_order_of(found, member, function);
+            self.note_order(member.used.function, function);
         }
         let closure = self.static_closure(function)?;
         self.members.insert(entry, closure);

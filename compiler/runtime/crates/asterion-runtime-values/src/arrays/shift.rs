@@ -126,6 +126,24 @@ mod tests {
 
     // [TYP-90]
     #[test]
+    fn many_elements_move() {
+        for length in [7, 8, 9, 63, 64, 65, 300] {
+            let mut array = base::new(&[], Kind::Numbers);
+            let mut model = Vec::new();
+            for (position, item) in (0..length).zip(100..) {
+                let position = position / 3;
+                let longer = insert_owned(array, position, item, 0);
+                objects::release(array);
+                array = longer;
+                model.insert(usize::try_from(position).unwrap(), item);
+            }
+            assert_eq!(base::elements(array), model);
+            objects::release(array);
+        }
+    }
+
+    // [TYP-90]
+    #[test]
     fn an_array_of_objects_keeps_the_right_counts() {
         let item = text::new("a");
         let array = base::new(&[item, item], Kind::Objects);

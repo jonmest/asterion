@@ -51,6 +51,22 @@ test "order and normal end" {
   assert(logged(fn() order()) == "body;2;1;")
 }
 
+test "the value of a block that a variable gets" {
+  let mut seen: Array[i32] = []
+  let mut number = 1
+  number = {
+    defer { seen = seen.push(number) }
+    number + 1
+  }
+  number = if number == 2 {
+    defer { seen = seen.push(number) }
+    7
+  } else {
+    0
+  }
+  assert(number == 7 && seen == [1, 2])
+}
+
 test "return" {
   assert(logged(fn() { let _ = early(true) }) == "left;")
   assert(logged(fn() { let _ = early(false) }) == "late;left;")

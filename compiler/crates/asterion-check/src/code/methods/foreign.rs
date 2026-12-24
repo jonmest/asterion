@@ -20,13 +20,72 @@ const ARRAYS: &[(&[&str], &str)] = &[
         "the first element is `items.first()`, and `items.skip(1)` gives the others; `Queue` of \
          `std/core/queue` takes elements from the front without a copy",
     ),
+    (
+        &["unshift", "prepend", "push_front"],
+        "`items.insert(0, item)` puts an element before all others, which moves them",
+    ),
+    (
+        &["swap"],
+        "keep one of them: `let first = items[a]`, then `items[a] = items[b]`, and `items[b] = first`",
+    ),
+    (&["clear"], "an empty array is `[]`, as in `items = []`"),
+    (
+        &["average", "mean"],
+        "the mean of an array of `f64` is `items.sum() / items.len().to_f64()`",
+    ),
+    (
+        &["none", "reject"],
+        "write the opposite: `!items.any(fn(item) ...)`, or `items.filter(fn(item) !...)`",
+    ),
+    (
+        &["compact"],
+        "`items.filter_map(fn(item) item)` gives the values of the elements that are `Some`",
+    ),
+    (&["to_set"], "a set of the elements is `Set.from_array(items)`"),
+    (
+        &["to_list"],
+        "a list of the elements is `List.from_array(items)`, with `List` of `std/core/list`",
+    ),
+    (
+        &["get_or"],
+        "the element or a default is `items.get(position).unwrap_or(default)`",
+    ),
 ];
 
 /// Functions of maps.
-const MAPS: &[(&[&str], &str)] = &[(
-    &["for_each", "foreach", "each"],
-    "to do something with each entry, write `for (key, value) in map { ... }`",
-)];
+const MAPS: &[(&[&str], &str)] = &[
+    (
+        &["for_each", "foreach", "each"],
+        "to do something with each entry, write `for (key, value) in map { ... }`",
+    ),
+    (
+        &["setdefault", "set_default", "get_or_insert", "compute_if_absent"],
+        "`map.update(key, fn(old) old.unwrap_or(value))` puts a value where there is none",
+    ),
+    (
+        &["sort", "sorted", "sort_by"],
+        "a map is always in the order of its keys, and `map.to_array().sort_by(fn((_, value)) value)` \
+         is an array in the order of the values",
+    ),
+    (&["clear"], "an empty map is `Map.new()`"),
+];
+
+/// Functions of sets.
+const SETS: &[(&[&str], &str)] = &[
+    (
+        &["pop", "pop_first", "pop_min"],
+        "the smallest element is `set.first()`, and `set.remove(item)` takes it away",
+    ),
+    (
+        &["is_superset", "superset", "contains_all"],
+        "ask the other one: `other.is_subset(set)`",
+    ),
+    (
+        &["symmetric_difference"],
+        "the elements that only one has are `one.difference(other).union(other.difference(one))`",
+    ),
+    (&["clear"], "an empty set is `Set.new()`"),
+];
 
 /// Ways to make an array.
 const NEW_ARRAYS: &[(&[&str], &str)] = &[(
@@ -61,6 +120,38 @@ const TEXT: &[(&[&str], &str)] = &[
         "`text.contains(part)` says whether a part is there, and `text.split_once(part)` gives \
          what is before and after it",
     ),
+    (
+        &["last_index_of", "rfind", "rindex"],
+        "`text.split_last(part)` gives what is before and after the last one",
+    ),
+    (
+        &["count"],
+        "the number of characters is `text.char_len()`, and a part is there \
+         `text.split(part).len() - 1` times",
+    ),
+    (
+        &["capitalize", "title", "titlecase"],
+        "a text with a capital letter at its start is `\"${text.take(1).to_upper()}${text.skip(1)}\"`",
+    ),
+    (
+        &[
+            "is_digit", "isdigit", "is_numeric", "isnumeric", "is_alpha", "isalpha", "is_letter",
+        ],
+        "ask each character, as in `text.chars().all(Char.is_digit)`",
+    ),
+    (
+        &["equals_ignore_case", "eq_ignore_case"],
+        "compare the small letters: `one.to_lower() == other.to_lower()`",
+    ),
+    (
+        &["first", "last"],
+        "the characters are an array: `text.chars().first()`, and `text.take(1)` is a text",
+    ),
+    (
+        &["match", "matches", "test"],
+        "a pattern looks at a text: `regex\"[0-9]+\".is_match(text)`, with `import std/text/regex`",
+    ),
+    (&["join"], "an array of texts has it: `names.join(\", \")`"),
     (
         &["char_at", "at", "get", "nth"],
         "the characters are `text.chars()`, an array: `text.chars().get(position)` is one of them",
@@ -102,7 +193,9 @@ const TIME: &[(&[&str], &str)] = &[(
 pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
     let known: &[&[_]] = if owner == "String" {
         &[TEXT]
-    } else if ["List", "Queue", "Set"].contains(&owner) {
+    } else if owner == "Set" {
+        &[ITEMS, SETS]
+    } else if ["List", "Queue"].contains(&owner) {
         &[ITEMS]
     } else if owner == "Map" {
         &[MAPS]

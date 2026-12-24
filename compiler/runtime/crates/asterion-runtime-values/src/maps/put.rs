@@ -103,13 +103,7 @@ enum Edge {
 }
 
 /// The node with the entry, and its second half if it got too long. It takes the reference to the node.
-fn put_in(
-    node: u64,
-    around: Reach,
-    entry: &Entry,
-    path: Path,
-    edge: Edge,
-) -> (u64, Option<Half>) {
+fn put_in(node: u64, around: Reach, entry: &Entry, path: Path, edge: Edge) -> (u64, Option<Half>) {
     let mut node = Node::open(node, around);
     let added = if node.tag == LEAF {
         put_in_leaf(&mut node, entry)
@@ -119,7 +113,7 @@ fn put_in(
     let half = match added {
         Some(added) if node.length() > WIDTH => {
             Some(cut(&mut node, added, edge, entry.key_objects))
-        },
+        }
         Some(_) | None => None,
     };
     (node.done(), half)

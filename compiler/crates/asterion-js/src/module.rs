@@ -165,20 +165,16 @@ fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Decla
 /// For `compare` of whole numbers and texts, a function that gives the order as a number, which the
 /// runtime calls where it compares many values (decision 0079).
 fn sign_of(program: &Program, function: ItemId) -> Option<&'static str> {
-    let of_ord = program.implementations.iter();
-    let mut of_ord = of_ord.filter(|found| Some(found.of) == program.known.ord);
-    let found = of_ord.find(|found| {
-        let mut members = found.functions.iter();
-        members.any(|member| member.name == "compare" && member.used.function == function)
-    })?;
-    match found.target {
+    let mut orders = program.known.orders.iter();
+    let found = orders.find(|known| known.compare == function)?;
+    match found.ty {
         Ty::Integer(_) | Ty::Bool => {
             Some("(self, other) => (self < other ? -1 : self > other ? 1 : 0)")
         }
         Ty::Char | Ty::String => Some("$.compareText"),
         // `NaN` has a place in the order, which `<` does not know.
-        Ty::Float(_)
-        | Ty::Unit
+        Ty::Float(_) => Some("$.compareFloats"),
+        Ty::Unit
         | Ty::Never
         | Ty::Parameter(_)
         | Ty::Named { .. }

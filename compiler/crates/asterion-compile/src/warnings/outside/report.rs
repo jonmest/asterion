@@ -42,12 +42,7 @@ fn first(danger: Danger) -> &'static str {
     match danger {
         Danger::Position => "compare it with `len()` first",
         Danger::Empty => "ask `is_empty()` first",
-        Danger::Zero
-        | Danger::Large
-        | Danger::Low
-        | Danger::High
-        | Danger::Width
-        | Danger::Fit => {
+        Danger::Zero | Danger::Large | Danger::Low | Danger::High | Danger::Width | Danger::Fit => {
             "compare it with a limit first"
         }
     }

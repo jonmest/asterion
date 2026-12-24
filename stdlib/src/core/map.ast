@@ -214,6 +214,8 @@ pub fn insert_with[K: Ord, V, E](
 }
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
+/// once.
 /// also: upsert, modify, alter, entry
 ///
 /// ```ml
@@ -338,7 +340,7 @@ fn changed[K, V, B, E](node: Node[K, V], change: fn(V) -> B does E) -> Node[K, B
 }
 
 /// The entries of both maps. If both have a key, the value of `other` counts.
-/// also: union, extend, concat, plus
+/// also: union, extend, concat, plus, put_all
 pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
   map.merge_with(other, fn(_, theirs) theirs)
 }

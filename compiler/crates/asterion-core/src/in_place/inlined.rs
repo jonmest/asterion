@@ -17,6 +17,7 @@ use crate::copies::{self, Inside};
 use crate::in_place::library::Library;
 use crate::in_place::tree;
 use crate::in_place::variables::Code;
+use crate::in_place::{branches, chains};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Effects, Expr, ExprId, Function, PatternId, Step, VariableId};
 use crate::ty::Ty;
@@ -62,7 +63,11 @@ impl Changers {
     /// Puts the code of the functions into the steps of a body that call them. `inside` says what the
     /// body is in.
     pub(super) fn put_into(&self, body: &mut Body, library: &Library, inside: &Inside<'_>) {
+        branches::into_branches(body, |body, variable, value| {
+            self.is_change(body, library, variable, value)
+        });
         append_texts(body);
+        chains::join(body, library);
         for _ in 0..DEEP {
             let mut steps = UnorderedMap::default();
             for one in self.found(body, library) {
@@ -71,10 +76,36 @@ impl Changers {
                 }
             }
             if steps.is_empty() {
-                return;
+                break;
             }
             put_before(body, &steps);
         }
+        let steps = chains::apart(body, library);
+        if !steps.is_empty() {
+            put_before(body, &steps);
+        }
+    }
+
+    /// Whether an expression is a changed value of a variable, or a record with one.
+    fn is_change(
+        &self,
+        body: &Body,
+        library: &Library,
+        variable: VariableId,
+        value: ExprId,
+    ) -> bool {
+        let changes = |value: ExprId| self.is_change(body, library, variable, value);
+        let expr = &body.expressions[value];
+        if let Expr::Join(parts) = expr {
+            let first = parts.first().map(|first| root(body, *first));
+            return first == Some(&Expr::Variable(variable));
+        }
+        if let Expr::Create { fields, .. } = expr {
+            return fields.iter().any(|field| changes(field.value));
+        }
+        let is_changer =
+            matches!(expr, Expr::Call { used, .. } if self.functions.get(&used.function).is_some());
+        is_changer || library.changing(body, value).is_some()
     }
 
     /// The calls that are the new value of a variable or of a field of it, and get the old one.
@@ -89,7 +120,7 @@ impl Changers {
             let Expr::Assign { variable, value } = &body.expressions[*assign] else {
                 continue;
             };
-            let Some(call) = self.call_in(body, *value) else {
+            let Some(call) = self.call_in(body, library, *value) else {
                 continue;
             };
             let is_alone = code
@@ -109,7 +140,13 @@ impl Changers {
 
     /// The call that makes a new value, directly or as a field of a record. What the record has before it
     /// is calculated after the steps of the function then, so it can only be read there.
-    fn call_in(&self, body: &Body, value: ExprId) -> Option<ExprId> {
+    fn call_in(&self, body: &Body, library: &Library, value: ExprId) -> Option<ExprId> {
+        // The first change of several, as in `items.skip_last(1).push(x)`.
+        if let Some(changing) = library.changing(body, value)
+            && !is_read(body, changing.array)
+        {
+            return self.call_in(body, library, changing.array);
+        }
         let expr = &body.expressions[value];
         if let Expr::Call {
             used, arguments, ..
@@ -128,7 +165,7 @@ impl Changers {
             return None;
         };
         let changed = fields.iter().find(|field| !is_read(body, field.value))?;
-        self.call_in(body, changed.value)
+        self.call_in(body, library, changed.value)
     }
 
     /// Puts the value of the function that `found` calls into the step, and gives the steps of its code,

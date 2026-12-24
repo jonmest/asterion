@@ -76,6 +76,15 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
     );
     let dropped = doc(&folder, &["drop"]).output;
     assert!(dropped.starts_with("array.skip") && dropped.contains("\nstring.skip"));
+    // Types that are declared nowhere have a module.
+    for (name, about) in [
+        ("Array", "Values in a row"),
+        ("String", "Text."),
+        ("Char", "Characters."),
+    ] {
+        let page = doc(&folder, &[name]).output;
+        assert!(page.contains(about), "{page}");
+    }
     let several = doc(&folder, &["map"]).output;
     assert!(several.starts_with("Iter.map") && several.contains("\nOption.map"));
 }

@@ -56,7 +56,9 @@ pub fn page(found: &Found<'_>) -> String {
             add_text(&mut out, &item.comment);
             let functions = module.functions_of(item);
             // The first paragraph says what the type is, as its own comment does.
-            let more = functions.iter().filter_map(|group| group.text.split_once("\n\n"));
+            let more = functions
+                .iter()
+                .filter_map(|group| group.text.split_once("\n\n"));
             for (_, more) in more {
                 add_text(&mut out, more);
             }

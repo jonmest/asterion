@@ -98,7 +98,7 @@ pub fn to_bytes(text: local String) -> Array[u8] { text_bytes(text) }
 pub fn byte_len(text: local String) -> usize { byte_length(text) }
 
 /// How many characters the text has. It counts them each time.
-/// also: len, length, size, count, char_count
+/// also: len, length, size, char_count
 pub fn char_len(text: local String) -> usize { text_char_count(text) }
 
 /// Whether the text has no characters.
