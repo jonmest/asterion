@@ -43,11 +43,16 @@ fn seen(output: &Output) -> (Vec<String>, Option<i32>) {
 /// Runs the program on JavaScript once and natively `RUNS` times, and fails with the first run
 /// that differs.
 fn same_in_every_run(name: &str) {
+    same_in_runs(name, RUNS);
+}
+
+/// The same with another number of native runs, for a program that waits.
+fn same_in_runs(name: &str, runs: usize) {
     let expected =
         program::asterion(&["run", "--target", "browser", folder(name).to_str().unwrap()]);
     let expected = seen(&expected);
     let executable = build(name);
-    for run in 0..RUNS {
+    for run in 0..runs {
         let output = Command::new(&executable)
             .env("ASTERION_CHECK_OBJECTS", "2")
             .output()
@@ -83,6 +88,12 @@ fn clauses_that_tasks_on_all_cores_share_take_turns() {
 #[test]
 fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
     same_in_every_run("turns_in_functions");
+}
+
+// [EFF-33]
+#[test]
+fn clauses_that_wait_at_the_same_time_take_as_long_as_one() {
+    same_in_runs("turns_while_waiting", 1);
 }
 
 // [EFF-32]
