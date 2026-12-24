@@ -14,7 +14,7 @@ import std/net/kafka with Kafka, KafkaError
 import std/observe/log with LogEntry
 import std/observe/metrics with Metrics
 import std/system/env with Env
-import std/system/files with File, FileError, Files
+import std/system/files with FileError, Files
 import std/time with Clock, Time, duration
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)

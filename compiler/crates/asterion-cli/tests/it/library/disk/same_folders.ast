@@ -2,7 +2,7 @@
 /// differs.
 
 import std/system/console with Written
-import std/system/files with File, FileChange, FileError, FileInfo, Files, LinkRule
+import std/system/files with FileChange, FileError, FileInfo, Files, LinkRule
 import std/system/paths
 import std/time with Time
 
