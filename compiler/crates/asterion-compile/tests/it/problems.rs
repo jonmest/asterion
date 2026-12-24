@@ -1107,7 +1107,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ("items.append(3)", "`value.push(item)`"),
         ("items.for_each(fn(n) print_line(n))", "`for item in items"),
         ("print_line(items.reduce(fn(a, b) a + b))", "`value.fold("),
-        ("print_line((0..3).take(1))", "`(0..10).to_array()` first"),
+        ("print_line((0..3).take(1))", "`value.to_array().take("),
         ("print_line(items.indexOf(2))", "`value.position("),
         ("print_line(text.substring(0, 1))", "`text.skip(from)"),
         (

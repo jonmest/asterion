@@ -33,8 +33,7 @@ fn resumed(#0 body: fn() -> Unit does Emit) {
       item(#2 n: i32) => {
         let #3 old: Array[i32] = #1
         resume(())
-        let #5 item: i32 = #2
-        #1 = array_push(#3, #5)
+        #1 = push[i32](#3, #2)
         ()
       }
   }
