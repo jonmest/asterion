@@ -57,19 +57,23 @@ fn entries(map: u64) -> Vec<(u64, u64)> {
     found
 }
 
-/// How deep the leaves are. All of them have to be equally deep, and no node too long, or too short if
-/// there is one after it, which `is_last` says.
-fn depth(node: u64, is_last: bool) -> u32 {
+/// How deep the leaves are. All of them have to be equally deep, and no node too long, or shorter than
+/// `fewest`, which is `FEW` if there is a node after it, and otherwise 0.
+fn depth(node: u64, fewest: u64) -> u32 {
     let keys = arrays::length(objects::field(node, KEYS));
     assert!(keys <= WIDTH, "a node has {keys} keys");
-    assert!(is_last || keys >= FEW, "a node has only {keys} keys");
+    assert!(keys >= fewest, "a node has only {keys} keys");
     if values::tag(node) != BRANCH {
         return 0;
     }
     let children = objects::field(node, REST);
     assert!(keys == arrays::length(children) && keys > 0);
     let depths: Vec<u32> = (0..keys)
-        .map(|at| depth(arrays::element(children, at), is_last && at + 1 == keys))
+        .map(|at| {
+            let is_followed = at + 1 < keys;
+            let fewest = if is_followed { FEW } else { fewest };
+            depth(arrays::element(children, at), fewest)
+        })
         .collect();
     let first = depths.first().copied().unwrap_or(0);
     assert!(depths.iter().all(|depth| *depth == first));
@@ -119,7 +123,7 @@ fn random_changes_do_what_they_do_to_a_map_of_rust() {
         }
         kept.push((map, model));
         for (map, model) in kept {
-            depth(objects::field(map, ROOT), true);
+            depth(objects::field(map, ROOT), 0);
             let count = u64::try_from(model.len()).unwrap_or(0);
             assert_eq!(objects::field(map, ENTRIES), count);
             assert_eq!(entries(map), model.into_iter().collect::<Vec<_>>());
@@ -185,6 +189,6 @@ fn keys_that_come_backwards_after_others_do_not_get_a_leaf_each() {
         let place = place_of(map, key, &mut Numbers);
         objects::release(put_owned(map, place, key, key, 0));
     }
-    depth(objects::field(map, ROOT), true);
+    depth(objects::field(map, ROOT), 0);
     objects::release(map);
 }
