@@ -50,7 +50,7 @@ pub(pkg) fn read_text(path: String) -> String does Files, Fail[FileError] {
   }
 
   if !rest.is_empty() { Fail.raise(error) }
-  String.join("", texts)
+  texts.join("")
 }
 
 /// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only

@@ -181,7 +181,7 @@ pub fn to_standard_error[T, E](
   let is_readable = match style {
     Readable => true
     JsonLines => false
-    ByTerminal => Console.is_terminal()
+    ByTerminal => Console.terminal(Errors).is_some()
   }
 
   let write = fn(entry: LogEntry) {

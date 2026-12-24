@@ -8,7 +8,7 @@
 ///   let dice = Random.between(1, 6)
 ///   let greeting = Random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
 ///   let code = Random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-///   assert(dice >= 1 && dice <= 6 && greeting.starts_with("H") && code.char_count() == 8)
+///   assert(dice >= 1 && dice <= 6 && greeting.starts_with("H") && code.char_len() == 8)
 /// }
 /// ```
 

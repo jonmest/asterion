@@ -87,9 +87,8 @@ fn form(argument: Argument) -> String {
 fn about_with_sources(argument: Argument) -> String {
   let default = argument.default.map(fn(text) "[default: ${text}]")
   let variable = argument.variable.map(fn(name) "[variable: ${name}]")
-  let parts =
-    [first_paragraph(argument.about)].concat(default.to_array()).concat(variable.to_array())
-  parts.filter(fn(part) !part.is_empty()).join(" ")
+  let parts = [Some(first_paragraph(argument.about)), default, variable]
+  parts.filter_map(fn(part) part.filter(fn(part) !part.is_empty())).join(" ")
 }
 
 /// The columns of a line in which the help is still easy to read.
@@ -99,7 +98,7 @@ let widest: usize = 100
 fn section(title: String, rows: Array[(String, String)]) -> String {
   if rows.is_empty() { return "" }
 
-  let width = rows.map(fn(row) row.0.char_count()).max().unwrap_or(0)
+  let width = rows.map(fn(row) row.0.char_len()).max().unwrap_or(0)
 
   // The second column begins below a first one that is very long.
   let is_below = width > widest / 2
@@ -109,7 +108,7 @@ fn section(title: String, rows: Array[(String, String)]) -> String {
     let first = if is_below {
       "  ${row.0}\n${" ".repeat(indent)}"
     } else {
-      "  ${row.0.pad_end(width, ' ')}  "
+      "  ${row.0.pad_end(width)}  "
     }
     "${first}${wrapped(row.1, indent)}".trim_end()
   })
@@ -126,7 +125,7 @@ fn wrapped(text: String, indent: usize) -> String {
   for word in text.split(" ") {
     if line.is_empty() {
       line = word
-    } else if line.char_count() + 1 + word.char_count() <= most {
+    } else if line.char_len() + 1 + word.char_len() <= most {
       line = "${line} ${word}"
     } else {
       lines = lines.push(line)

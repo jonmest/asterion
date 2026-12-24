@@ -1,5 +1,6 @@
 /// Taking the words of a command line apart.
 
+import std/core/list with List
 import std/system/args/inner/completion with script, shells
 import std/system/args/inner/help_text with help
 import std/system/args/inner/level with Argument, Level, below, quoted
@@ -24,7 +25,7 @@ pub(pkg) fn found_in(
   arguments: Array[String],
 ) -> Found does Fail[Stop] {
   let mut found = Found {
-    left: arguments.to_list(),
+    left: List.from_array(arguments),
     values: Map.new(),
     plain: [],
     commands: [],
@@ -103,7 +104,7 @@ fn with_letters(program: Program, found: Found, letters: String) -> Found does F
       Some(option) => {
         let rest = letters.skip(position + 1)
         let rest = rest.strip_prefix("=").unwrap_or(rest)
-        let written = if position + 1 == letters.char_count() { None } else { Some(rest) }
+        let written = if position + 1 == letters.char_len() { None } else { Some(rest) }
         return with_option(found, option, written)?
       }
       None if letter == 'h' => Fail.raise(Help(help(program, found.level, false)))

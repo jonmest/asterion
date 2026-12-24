@@ -1,5 +1,6 @@
 /// Tests with many inputs that the computer makes up: `testing.forall`.
 
+import std/core/list with List
 import std/system/random with mixed
 import std/testing/arbitrary with Arbitrary, Choices
 

@@ -225,7 +225,7 @@ fn write_head[E](
 fn seconds_of(micros: i64) -> String {
   let size = micros.max(0 - micros)
   let sign = if micros < 0 { "-" } else { "" }
-  "${sign}${size / 1000000}.${"${size % 1000000}".pad_start(6, '0')}"
+  "${sign}${size / 1000000}.${"${size % 1000000}".pad_start(6, fill: '0')}"
 }
 
 /// A record, which begins with the length of the whole of it.
@@ -264,7 +264,7 @@ fn block_of(
     for byte in part { sum += byte.to_u64() }
   }
 
-  let digits = base_8(sum).pad_start(6, '0').to_bytes()
+  let digits = sum.to_base(8).pad_start(6, fill: '0').to_bytes()
   [before, digits, [0, 32], after, zeros(247)].flatten()
 }
 
@@ -276,13 +276,5 @@ fn field(bytes: Array[u8], count: usize) -> Array[u8] {
 
 /// A number in base 8 in a field that ends with a zero.
 fn octal(value: u64, count: usize) -> Array[u8] {
-  base_8(value).pad_start(count - 1, '0').to_bytes().push(0)
-}
-
-fn base_8(value: u64) -> String {
-  if value < 8 {
-    "${value}"
-  } else {
-    "${base_8(value / 8)}${value % 8}"
-  }
+  value.to_base(8).pad_start(count - 1, fill: '0').to_bytes().push(0)
 }

@@ -43,11 +43,11 @@ pub(pkg) fn listed(words: Array[String]) -> String {
 
 /// The name that is most like `name`, if one is like it at all.
 pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
-  let length = name.char_count()
+  let length = name.char_len()
   // A long text is no mistyped name, and comparing it takes long.
   if length > 40 { return None }
   let changes = names.map(fn(other) (distance(name, other), other))
-  let best = changes.min_by(fn(left, right) Ord.compare(left.0, right.0))
+  let best = changes.min_by(fn(change) change.0)
   best.filter(fn(best) best.0 <= (length + 2) / 3).map(fn(best) best.1)
 }
 

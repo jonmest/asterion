@@ -207,7 +207,7 @@ fn micros_of(text: String) -> Option[i64] {
   if !is_number || seconds < -62135596800 || seconds > 253402300799 {
     return None
   }
-  let micros = i64.parse(part.take(6).pad_end(6, '0')).ok().unwrap_or(0)
+  let micros = i64.parse(part.take(6).pad_end(6, fill: '0')).ok().unwrap_or(0)
   Some(seconds * 1000000 + (if whole.starts_with("-") { 0 - micros } else { micros }))
 }
 

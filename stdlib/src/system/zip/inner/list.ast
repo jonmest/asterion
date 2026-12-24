@@ -140,7 +140,7 @@ fn lost_place(place: Place) -> ZipError {
 
 /// Two files in the same bytes are how a few bytes become many: each one alone is within a limit.
 fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] {
-  let ordered = places.sort_by_key(fn(place) place.start)
+  let ordered = places.sort_by(fn(place) place.start)
   for (position, place) in ordered.enumerate() {
     let name = place.entry.name
     let end = place.start
@@ -275,7 +275,7 @@ fn with_extra(said: Said, extra: local Array[u8]) -> Said {
 
 /// The time in the form of DOS, which counts from 1980 on and has two seconds in one.
 fn time_of(date: u64, time: u64) -> Option[Time] {
-  let two = fn(value: u64) "${value}".pad_start(2, '0')
+  let two = fn(value: u64) "${value}".pad_start(2, fill: '0')
   let day = "${1980 + date / 512}-${two(date / 32 % 16)}-${two(date % 32)}"
   let text = "${day}T${two(time / 2048)}:${two(time / 32 % 64)}:${two(time % 32 * 2)}Z"
   Time.parse(text).ok()

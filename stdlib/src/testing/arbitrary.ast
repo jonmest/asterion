@@ -1,6 +1,7 @@
 /// Types whose values can be made up, for `testing.forall`: the trait `Arbitrary` of `std/testing`.
 
 import std/core/decimal with Decimal
+import std/core/list with List
 import std/time with Date, Duration, Time
 
 /// The numbers that a value is made of.
@@ -210,7 +211,7 @@ impl[T: Arbitrary] Arbitrary for Array[T] {
 impl[T: Arbitrary] Arbitrary for List[T] {
   fn arbitrary() -> List[T] does Choices {
     let items: Array[T] = made()
-    items.to_list()
+    List.from_array(items)
   }
 }
 

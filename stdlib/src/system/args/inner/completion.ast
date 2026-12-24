@@ -161,10 +161,11 @@ fn place(program: Program, top: Level, words: Array[String]) -> Place {
       { at with has_options: false }
     } else if is_option {
       let waits = named.filter(fn(option) !option.kind.is_flag && !word.contains("="))
-      { at with
-        option: waits,
-        given: at.given.concat(named.to_array().map(fn(one) one.name)),
+      let given = match named {
+        Some(option) => at.given.push(option.name)
+        None => at.given
       }
+      { at with option: waits, given }
     } else {
       let command = at.level.commands.find(fn(command) command.word == word)
       match command.and_then(fn(command) below(program, at.level, command).ok()) {
