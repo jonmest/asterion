@@ -11,9 +11,14 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # The parts of `just check`, side by side, because one machine needs 26 minutes for all of it.
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [quick lint, test]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -24,8 +29,10 @@ jobs:
             ~/.cargo/.crates2.json
             ~/.cargo/registry
             compiler/target
-          key: tools-${{ runner.os }}-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/rust-toolchain.toml') }}
-          restore-keys: tools-${{ runner.os }}-
+          key: tools-${{ runner.os }}-${{ matrix.part }}-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/rust-toolchain.toml') }}
+          restore-keys: |
+            tools-${{ runner.os }}-${{ matrix.part }}-
+            tools-${{ runner.os }}-
       - run: command -v just || cargo install --locked just
       - run: just tools
       # Tests compare what native programs do with what this version of Node does. Others differ, such
@@ -35,7 +42,7 @@ jobs:
           node-version: 26.1.0
       # The first start on a new machine can take longer than the tests wait.
       - run: google-chrome --headless=new --disable-gpu --dump-dom about:blank
-      - run: just check
+      - run: just ${{ matrix.part }}
         env:
           # The time limits for this machine, which is slower than those of people (`.config/nextest.toml`).
           NEXTEST_PROFILE: ci
