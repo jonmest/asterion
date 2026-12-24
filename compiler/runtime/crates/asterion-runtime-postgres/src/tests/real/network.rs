@@ -30,7 +30,7 @@ fn what_was_kept_without_an_answer_is_not_told_as_stopped() {
         proxy.unmute();
         assert_eq!(number(&pool, "select count(*) from late"), 2);
         let problem = wait(async {
-            let transaction = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&pool).begin(Isolation::Standard).await?;
             Arc::clone(&transaction).run(statement(add, vec![])).await?;
             proxy.mute();
             transaction.commit().await
@@ -40,7 +40,7 @@ fn what_was_kept_without_an_answer_is_not_told_as_stopped() {
         assert_eq!(number(&pool, "select count(*) from late"), 3);
         // Without a commit, it is known that nothing was kept.
         let problem = wait(async {
-            let transaction = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&pool).begin(Isolation::Standard).await?;
             proxy.mute();
             transaction.run(statement(add, vec![])).await
         });
@@ -105,7 +105,7 @@ fn a_connection_that_the_server_ends_says_why_and_the_next_one_works() {
         assert_eq!(end, Problem::NotConnected(message.into()));
         assert_eq!(schema.number("select 1"), 1);
         let idle = wait(async {
-            let transaction = Arc::clone(&schema.pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&schema.pool).begin(Isolation::Standard).await?;
             let run = |text: &str| Arc::clone(&transaction).run(statement(text, vec![]));
             run("set local idle_in_transaction_session_timeout = 100").await?;
             time::sleep(Duration::from_millis(400)).await;
@@ -147,7 +147,7 @@ fn a_statement_that_is_stopped_leaves_nothing_running() {
         assert_eq!(late, Problem::late(Duration::from_millis(300)));
         // A limit of the server is told in its own words.
         let own = wait(async {
-            let transaction = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&pool).begin(Isolation::Standard).await?;
             let run = |text: &str| Arc::clone(&transaction).run(statement(text, vec![]));
             run("set local statement_timeout = 50").await?;
             run("select pg_sleep(30)").await
@@ -180,10 +180,10 @@ fn a_transaction_goes_on_after_a_part_of_it_that_was_stopped() {
         schema.run("create table kept (id int)");
         let pool = schema.other(1, 300);
         wait(async {
-            let outer = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let outer = Arc::clone(&pool).begin(Isolation::Standard).await?;
             let add = |id: i64| statement("insert into kept values (?)", vec![Value::Whole(id)]);
             Arc::clone(&outer).run(add(1)).await?;
-            let inner = Arc::clone(&outer).begin(Isolation::AsSet).await?;
+            let inner = Arc::clone(&outer).begin(Isolation::Standard).await?;
             Arc::clone(&inner).run(add(2)).await?;
             let sleep = Arc::clone(&inner).run(statement("select pg_sleep(9)", vec![]));
             assert_eq!(sleep.await, Err(Problem::late(Duration::from_millis(300))));

@@ -14,7 +14,7 @@ fn a_type_without_one_here_is_read_as_the_server_writes_it() {
             ("int4range(1, 5)", "[1,5)"),
             ("row(1, 'a b')", "(1,\"a b\")"),
             ("array[[1, 2], [3, null]]", "{{1,2},{3,NULL}}"),
-            ("array[interval '1 day']", "{\"1 day\"}"),
+            ("array[inet '10.0.0.1']", "{10.0.0.1}"),
             ("money '1.50'", "$1.50"),
             ("bit '101'", "101"),
             ("xml '<a/>'", "<a/>"),
@@ -40,7 +40,7 @@ fn a_type_without_one_here_is_read_as_the_server_writes_it() {
         let endless = "select timestamptz 'infinity', date '-infinity', time '24:00'";
         assert_eq!(
             schema.run(endless),
-            [[Value::Unread, Value::Unread, Value::Unread]]
+            [[text("infinity"), text("-infinity"), text("24:00:00")]]
         );
         assert_eq!(schema.run("select pg_sleep(0)"), [[text("")]]);
         schema.run("create domain small as int4 check (value < 10)");

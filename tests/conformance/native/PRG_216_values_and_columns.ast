@@ -1,0 +1,211 @@
+import std/core/decimal with Decimal
+import std/database with Database, DatabaseError, FromColumn, Query, sql
+import std/database/driver with ColumnValue
+import std/database/sqlite
+import std/encoding with Number, Value
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, duration
+import std/uuid with Uuid
+
+/// What reading a value gives, or the problem.
+fn read[T: FromColumn](value: ColumnValue) -> Result[Option[T], String] {
+  let answer = driver.rows(["it"], [[value]])
+  let found: Result[Option[T], DatabaseError] =
+    driver.answered(fn(_) answer) { Database.query_one(sql"")? }
+  found.map_err(fn(error) "${error}")
+}
+
+test "a whole number is read from every type that has it, and never changed" {
+  let small: Result[Option[i32], String] = read(Integer(7))
+  assert(small == Ok(Some(7)))
+
+  let sum: Result[Option[i32], String] = read(Decimal("12"))
+  assert(sum == Ok(Some(12)))
+
+  let sum: Result[Option[i64], String] = read(Decimal("-12.00"))
+  assert(sum == Ok(Some(-12)))
+
+  let large: Result[Option[u64], String] = read(Decimal("18446744073709551615"))
+  assert(large == Ok(Some(18446744073709551615)))
+
+  let wide: Result[Option[i32], String] = read(Integer(3000000000))
+  assert(wide == Err("the column `it`: 3000000000 does not fit `i32`"))
+
+  let half: Result[Option[i64], String] = read(Decimal("0.5"))
+  assert(half == Err("the column `it`: 0.5 does not fit `i64`"))
+
+  let negative: Result[Option[usize], String] = read(Integer(-1))
+  assert(negative == Err("the column `it`: -1 does not fit `usize`"))
+
+  let text: Result[Option[i64], String] = read(Text("7"))
+  assert(text == Err("the column `it`: `i64` cannot be read from `text`"))
+
+  let float: Result[Option[f64], String] = read(Decimal("0.5"))
+  assert(float == Err("the column `it`: `f64` cannot be read from `numeric`"))
+}
+
+/// What an `interval` of Postgres is as a `Duration`. The kind of a column decides how its text is read.
+fn length(text: String) -> Result[Option[Duration], String] {
+  let rows = driver.rows(["it", "kind"], [[Duration(duration"1s"), Null], [Text(text), Null]])
+  let found: Result[Array[(Option[Duration], Option[i64])], DatabaseError] =
+    driver.answered(fn(_) rows) { Database.query(sql"")? }
+  found.map(fn(rows) rows[1].0).map_err(fn(error) "${error}")
+}
+
+test "an interval is a duration if its length is fixed" {
+  assert(length("00:00:00") == Ok(Some(Duration.zero())))
+  assert(length("2 days 03:00:00.5") == Ok(Some(duration"51h 500ms")))
+  assert(length("1 day") == Ok(Some(duration"24h")))
+  assert(length("-1 days +25:00:00") == Ok(Some(duration"1h")))
+  assert(length("120:00:00.000001") == Ok(Some(duration"120h" + Duration.micros(1))))
+
+  for text in [
+    "1 mon",
+    "1 year 2 days",
+    "-00:00:01",
+    "infinity",
+    "99999999999 days",
+    "",
+  ] {
+    assert(length(text).map_err(fn(problem) problem.contains("no fixed length")) == Err(true))
+  }
+}
+
+test "null needs an option, and what no type holds is told" {
+  let nothing: Result[String, DatabaseError] =
+    driver.answered(fn(_) driver.rows(["it"], [[Null]])) { Database.query_one(sql"")? }
+  assert(nothing == Err(BadColumn {
+    column: "it",
+    problem: "it is null, and `String` cannot be; an `Option` can",
+  }))
+
+  // The kind of a column is that of its first value.
+  let rows = driver.rows(["at"], [[Timestamp(Time.from_unix_seconds(0))], [Text("infinity")]])
+  let times: Result[Array[Time], DatabaseError] = driver.answered(fn(_) rows) {
+    Database.query(sql"")?
+  }
+
+  assert(
+    times.map_err(fn(error) "${error}")
+      == Err("the column `at`: `Time` cannot be `infinity`; a condition in the query can leave such rows out"),
+  )
+
+  let texts: Result[Array[String], DatabaseError] = driver.answered(
+    fn(_) driver.rows(["at"], [[Text("infinity")]]),
+  ) {
+    Database.query(sql"")?
+  }
+
+  assert(texts == Ok(["infinity"]))
+}
+
+type Everything = {
+  small: i8,
+  byte: u8,
+  whole: i32,
+  large: u64,
+  half: f32,
+  double: f64,
+  is_open: Bool,
+  price: Decimal,
+  name: String,
+  letter: Char,
+  bytes: Array[u8],
+  at: Time,
+  day: Date,
+  opens: TimeOfDay,
+  shown: LocalDateTime,
+  length: Duration,
+  zone: Zone,
+  id: Uuid,
+  extra: Value,
+  missing: Option[Time],
+} deriving (Eq, Debug, FromRow, ToRow)
+
+test "a value of each type comes back from SQLite as it was" {
+  let all = Everything {
+    small: -128,
+    byte: 255,
+    whole: -2147483648,
+    large: 9223372036854775807,
+    half: 0.5,
+    double: 0.1,
+    is_open: true,
+    price: Decimal.parse("12.50")?,
+    name: "\"a\"\n\u{1F600}",
+    letter: 'å',
+    bytes: [0, 255],
+    at: Time.parse("2026-12-24T09:30:00.250125Z")?,
+    day: Date.parse("0001-01-01")?,
+    opens: TimeOfDay.parse("23:59:59.999999")?,
+    shown: LocalDateTime.parse("2027-02-28T00:00:00")?,
+    length: duration"90m",
+    zone: Zone.parse("Europe/Oslo")?,
+    id: Uuid.parse("00010203-0405-0607-0809-0a0b0c0d0e0f")?,
+    extra: Object([("a", List([Number(Number.new(1)), Null]))]),
+    missing: None,
+  }
+
+  with sqlite.in_memory
+  Database.execute(sql"""
+    create table everything (
+      small integer, byte integer, whole integer, large integer, half real, double real,
+      is_open integer, price text, name text, letter text, bytes blob, at text, day text,
+      opens text, shown text, length integer, zone text, id text, extra text, missing text
+    )
+    """)?
+
+  Database.insert_all("everything", [all, all])?
+  Database.execute(sql"insert into everything ${Query.rows([all])}")?
+
+  let found: Array[Everything] = Database.query(sql"select * from everything")?
+  assert(found == [all, all, all])
+
+  let same: i64 = Database.query_one(sql"select count(*) from everything where at = ${all.at} and length = ${all.length}")?
+  assert(same == 3)
+}
+
+type Size = Small | Large deriving (Eq, Debug, ToSql, FromColumn, FromRow)
+
+opaque type Email = String deriving (Eq, Debug, ToSql, FromColumn(email), FromRow)
+
+fn email(text: String) -> Email does Fail[String] {
+  if text.contains("@") {
+    Email(text)
+  } else {
+    Fail.raise("an address has an `@`")
+  }
+}
+
+test "types of a program are columns, and their functions check what is read" {
+  assert(sql"${Large} ${Email("a@b")}".values() == [Text("Large"), Text("a@b")])
+
+  let rows = driver.rows(["size"], [[Text("Large")], [Text("Huge")]])
+  let sizes: Result[Array[Size], DatabaseError] = driver.answered(fn(_) rows) {
+    Database.query(sql"")?
+  }
+  assert(sizes == Err(BadColumn { column: "size", problem: "there is no variant `Huge`" }))
+
+  let rows = driver.rows(["address"], [[Text("ada")]])
+  let addresses: Result[Array[Email], DatabaseError] = driver.answered(fn(_) rows) {
+    Database.query(sql"")?
+  }
+
+  assert(addresses == Err(BadColumn { column: "address", problem: "an address has an `@`" }))
+}
+
+test "arrays are read from an array of Postgres and from the JSON of SQLite" {
+  let words: Result[Option[Array[String]], String] = read(List([Text("a"), Text("b")]))
+  assert(words == Ok(Some(["a", "b"])))
+
+  let holes: Result[Option[Array[i32]], String] = read(List([Integer(1), Null]))
+  assert(holes == Err("the column `it`: it is null, and `i32` cannot be; an `Option` can"))
+
+  with sqlite.in_memory
+  let ids = Query.array([Some(1), None, Some(3)])
+  let found: Array[Option[i32]] = Database.query_one(sql"select ${ids}")?
+  assert(found == [Some(1), None, Some(3)])
+
+  let some: Array[i32] =
+    Database.query(sql"select value from json_each(${Query.array([3, 4])}) order by value")?
+  assert(some == [3, 4])
+}

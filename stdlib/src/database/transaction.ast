@@ -1,0 +1,56 @@
+/// Transactions of `std/database`.
+
+import std/database/ask with Database, Isolation
+import std/database/error with DatabaseError
+
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if it
+/// fails, panics, or is cancelled. Everything that asks the database in `body` belongs to it.
+/// also: with_transaction, begin, atomic
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+///
+/// fn move(from: i64, to: i64, cents: i64) -> Unit does Database, Fail[DatabaseError] {
+///   database.transaction {
+///     Database.execute(sql"update accounts set cents = cents - ${cents} where id = ${from}")?
+///     Database.execute(sql"update accounts set cents = cents + ${cents} where id = ${to}")?
+///   }?
+/// }
+/// ```
+///
+/// Two that change the same rows in another order stop each other, and one of them fails with
+/// `Conflict`: do it again, or change rows in the same order everywhere. With `read_only`, `body` sees
+/// the data as it was at its start and changes nothing, and it never waits for those that do.
+///
+/// A transaction inside of another takes back only its own changes. After a statement failed, no other
+/// one of the same transaction runs, so put one that may fail into a transaction of its own.
+pub(pkg) fn transaction[T, E](
+  isolation: Isolation = Standard,
+  read_only: Bool = false,
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E {
+  let own = Database.begin(None, isolation, read_only)?
+  defer Database.finish(own)
+
+  let value = handle body() {
+    Database.run_query(within, query) => resume(Database.run_query(within.or(Some(own)), query))
+    Database.open_rows(within, query) => resume(Database.open_rows(within.or(Some(own)), query))
+    Database.next_rows(rows) => resume(Database.next_rows(rows))
+    Database.close_rows(rows) => resume(Database.close_rows(rows))
+    Database.copy_rows(within, table, columns, rows) =>
+      resume(Database.copy_rows(within.or(Some(own)), table, columns, rows))
+
+    Database.apply(_, _) => resume(Err(Rejected {
+      code: "25001",
+      message: "`Database.migrate` has transactions of its own, so it cannot be inside of one",
+    }))
+
+    Database.begin(within, inner, only_reads) =>
+      resume(Database.begin(within.or(Some(own)), inner, only_reads))
+    Database.commit(inner) => resume(Database.commit(inner))
+    Database.finish(inner) => resume(Database.finish(inner))
+  }
+
+  Database.commit(own)?
+  value
+}

@@ -1,0 +1,185 @@
+//! Which migrations a database still needs. How they are applied is the work of each client.
+
+use crate::problems::Problem;
+
+/// A change of the tables, with a name that no other one in its list has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Migration {
+    /// The name.
+    pub name: String,
+    /// The statements, as they stand in a file.
+    pub sql: String,
+}
+
+/// A migration that the database has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Applied {
+    /// Its name.
+    pub name: String,
+    /// What `Migration::text` gave.
+    pub text: String,
+}
+
+/// An older version of the language kept the statements of a migration as an array.
+const OLD_TABLE: &str = "the table `asterion_migrations` is from an older version of Asterion: rename \
+     its column `statements` to `sql`, put the whole `sql` of each migration into it, and add the \
+     column `took_ms` (bigint not null default 0)";
+
+impl Applied {
+    /// The problem of reading which migrations were applied, with what to do if the table has other
+    /// columns.
+    #[must_use]
+    pub fn unread(problem: Problem) -> Problem {
+        if let Problem::Rejected { code, message } = &problem
+            && (code == "42703" || message.starts_with("no such column"))
+        {
+            return Problem::Rejected {
+                code: code.clone(),
+                message: OLD_TABLE.to_owned(),
+            };
+        }
+        problem
+    }
+}
+
+impl Migration {
+    /// The statements without what does not count: how lines end, and spaces there.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let lines: Vec<&str> = self.sql.lines().map(str::trim_end).collect();
+        lines.join("\n").trim().to_owned()
+    }
+
+    /// Whether its first line says that its statements are not one transaction.
+    #[must_use]
+    pub fn is_alone(&self) -> bool {
+        let first = self.sql.lines().find(|line| !line.trim().is_empty());
+        let words = first.and_then(|line| line.trim().strip_prefix("--"));
+        words.is_some_and(|words| words.trim().eq_ignore_ascii_case("no transaction"))
+    }
+
+    /// The problem of this migration.
+    #[must_use]
+    pub fn failed(&self, problem: String) -> Problem {
+        Problem::BadMigration {
+            name: self.name.clone(),
+            problem,
+        }
+    }
+
+    /// The problem of a statement of this migration, the first of which has the number 0.
+    #[must_use]
+    pub fn failed_at(&self, number: usize, count: usize, problem: Problem) -> Problem {
+        let place = if count == 1 {
+            String::new()
+        } else {
+            format!(" at its statement {}", number + 1)
+        };
+        let message = match &problem {
+            Problem::Rejected { code, message } => format!("{message} ({code})"),
+            Problem::Violated { message, .. } | Problem::BadValue(message) => message.clone(),
+            // These say whether trying again helps.
+            Problem::NotConnected(_)
+            | Problem::ConnectionLost(_)
+            | Problem::TimedOut(_)
+            | Problem::Conflict(_)
+            | Problem::TooLarge { .. }
+            | Problem::BadMigration { .. } => return problem,
+        };
+        self.failed(format!("failed{place}: {message}"))
+    }
+
+    /// The problem of a statement that would end the transaction of the migration.
+    #[must_use]
+    pub fn breaks(&self, word: &str) -> Problem {
+        self.failed(format!(
+            "has the statement `{word}`: a migration is one transaction already, or none with \
+             `-- no transaction` in its first line"
+        ))
+    }
+
+    /// The problem of a migration without statements.
+    #[must_use]
+    pub fn is_empty(&self) -> Problem {
+        self.failed("has no statement".to_owned())
+    }
+
+    /// The place of the first migration of `all` that is not applied. The database can have more than
+    /// the program knows, after all of those that it knows: then a newer version was here, and this one
+    /// was started again.
+    ///
+    /// # Errors
+    /// One that was applied is another one now, or two have the same name.
+    pub fn next(all: &[Migration], applied: &[Applied]) -> Result<Option<usize>, Problem> {
+        for (position, migration) in all.iter().enumerate() {
+            if migration.name.trim().is_empty() {
+                return Err(migration.failed("needs a name".to_owned()));
+            }
+            let mut before = all.iter().take(position);
+            if before.any(|other| other.name == migration.name) {
+                return Err(migration.failed("is in the list twice".to_owned()));
+            }
+        }
+        for (position, migration) in all.iter().enumerate() {
+            let Some(Applied { name, text }) = applied.get(position) else {
+                return Ok(Some(position));
+            };
+            if *name != migration.name {
+                return Err(Problem::BadMigration {
+                    name: name.clone(),
+                    problem: format!(
+                        "was applied, but the program has `{}` at its place",
+                        migration.name
+                    ),
+                });
+            }
+            if *text != migration.text() {
+                return Err(migration.failed("was changed after it was applied".to_owned()));
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Applied, Migration};
+
+    fn migration(name: &str, sql: &str) -> Migration {
+        Migration {
+            name: name.to_owned(),
+            sql: sql.to_owned(),
+        }
+    }
+
+    // [PRG-222]
+    #[test]
+    fn how_lines_end_does_not_count() {
+        assert_eq!(migration("a", "\na;  \r\n\tb;\r\n\n").text(), "a;\n\tb;");
+        assert_ne!(migration("a", "a  b").text(), migration("a", "a b").text());
+        assert!(migration("a", "\n-- No transaction \nvacuum").is_alone());
+        assert!(!migration("a", "vacuum -- no transaction").is_alone());
+    }
+
+    // [PRG-222]
+    #[test]
+    fn the_next_migration_is_the_first_that_the_database_does_not_have() {
+        let all = [migration("1", "a"), migration("2", "b")];
+        let applied = |names: &[(&str, &str)]| -> Vec<Applied> {
+            let made = names.iter().map(|&(name, text)| Applied {
+                name: name.to_owned(),
+                text: text.to_owned(),
+            });
+            made.collect()
+        };
+        assert_eq!(Migration::next(&all, &[]), Ok(Some(0)));
+        assert_eq!(Migration::next(&all, &applied(&[("1", "a")])), Ok(Some(1)));
+        let more = applied(&[("1", "a"), ("2", "b"), ("3", "c")]);
+        assert_eq!(Migration::next(&all, &more), Ok(None));
+        assert!(Migration::next(&all, &applied(&[("1", "c")])).is_err());
+        assert!(Migration::next(&all, &applied(&[("2", "b")])).is_err());
+        let twice = [migration("1", "a"), migration("1", "b")];
+        assert!(Migration::next(&twice, &[]).is_err());
+        assert!(Migration::next(&[migration(" ", "a")], &[]).is_err());
+    }
+}

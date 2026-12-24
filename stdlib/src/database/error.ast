@@ -1,0 +1,84 @@
+/// The type `DatabaseError` of `std/database`.
+
+/// The kind of rule that a change broke.
+pub(pkg) type Constraint =
+  /// `unique` or `primary key`.
+  | Unique
+  | ForeignKey
+  | Check
+  | NotNull
+  | Exclusion
+  deriving (Eq, Debug)
+
+/// Why the database did not do what was asked. The variant says whether something was kept.
+pub(pkg) type DatabaseError =
+  /// Nothing was kept, and trying again can help: there was no connection, none was free in time, it
+  /// was lost before the end of the transaction, or the server only reads now.
+  | NotConnected(String)
+
+  /// Nobody knows whether it was kept: the answer to the end of a transaction, or to a statement on its
+  /// own, did not come. Ask with something that only this change can have made, such as a key that
+  /// the caller chose.
+  | ConnectionLost(String)
+
+  /// A limit stopped the statement, and nothing was kept.
+  | TimedOut(String)
+
+  /// Another transaction was in the way, and nothing was kept. Do the whole transaction again.
+  | Conflict(String)
+
+  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
+  /// `NotNull`. SQLite names no table for `Check`, and neither for `ForeignKey`.
+  | Violated {
+    constraint: Constraint,
+    name: String,
+    table: String,
+    message: String,
+  }
+
+  /// The database refused the statement, with the code of Postgres (SQLSTATE) or the name that SQLite
+  /// gives its code, such as `SQLITE_FULL`. A wrong password is one as well.
+  | Rejected { code: String, message: String }
+
+  /// A value does not fit the place in the statement where it stands.
+  | BadValue(String)
+
+  /// A column cannot be read as the type of its field, or is not there.
+  | BadColumn { column: String, problem: String }
+
+  /// `query_one` found no row.
+  | NoRow
+
+  /// `query_one` or `query_optional` found several.
+  | ManyRows
+
+  /// The rows take more memory than one answer may. `query_stream` reads any number of them, and `limit`
+  /// in the statement asks for fewer.
+  | TooLarge { most_bytes: usize }
+
+  /// The database does not fit the list of migrations, or a statement of one failed.
+  | BadMigration { name: String, problem: String }
+  deriving (Eq, Debug)
+
+impl Display for DatabaseError {
+  fn display(self) -> String {
+    match self {
+      NotConnected(message) => "no connection to the database: ${message}"
+      ConnectionLost(message) => "the connection to the database was lost: ${message}"
+      TimedOut(message) => "the time for the database ran out: ${message}"
+      Conflict(message) => "another transaction was in the way: ${message}"
+      Violated { message, .. } => message
+      Rejected { code, message } => "${message} (${code})"
+      BadValue(message) => message
+      BadColumn { column, problem } => "the column `${column}`: ${problem}"
+      NoRow => "there is no row"
+      ManyRows => "there are several rows, and only one was expected"
+
+      TooLarge {
+        most_bytes,
+      } => "the rows take more than ${most_bytes / 1048576} MiB of memory: `limit` asks for fewer, and `Database.query_stream` reads any number"
+
+      BadMigration { name, problem } => "the migration `${name}` ${problem}"
+    }
+  }
+}

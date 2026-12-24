@@ -49,6 +49,20 @@ impl Signature {
     }
 }
 
+impl Signature {
+    /// The effects that a type argument in the signature names, as in `Stream[String, Files]`.
+    pub fn effects_of_types(&self) -> impl Iterator<Item = ItemId> {
+        let rows = self.types.iter().filter_map(|(_, ty)| {
+            if let TypeRef::Row(row) = &ty.content {
+                Some(row.effects.iter())
+            } else {
+                None
+            }
+        });
+        rows.flatten().map(|used| used.effect)
+    }
+}
+
 /// The trait or implementation that a function belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Enclosing {

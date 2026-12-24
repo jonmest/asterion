@@ -83,7 +83,7 @@ import std/database with Database, DatabaseError, sql
 ```ml
 fn pay(key: String, amount: i64) -> Unit does Database, Async, Fail[DatabaseError] {
   async.retry(repeatable: true) {
-    let _ = database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
+    let _ = Database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
   }?
 }
 ```
@@ -396,58 +396,74 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 
 ```ml
 import std/database with Database, DatabaseError, Migration, sql
-import std/sqlite
+import std/database/sqlite
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
 fn tables() -> Array[Migration] {
-  let orders = sql"""
-    create table orders (id integer primary key, customer text not null, note text)
-    """
-  [Migration { name: "orders", statements: [orders] }]
+  let orders = "create table orders (id integer primary key, customer text not null, note text)"
+  [Migration { name: "1-orders", sql: orders }]
 }
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  Database.query(sql"select id, customer, note from orders where customer = ${customer}")?
+  Database.query(sql"select id, customer, note from orders where customer = ${customer} limit 100")?
 }
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    let count =
-      Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")?
+    let count = Database.execute_count(sql"update orders set customer = ${customer} where id = ${id}")?
     if count == 0 { Fail.raise(DatabaseError.NoRow) }
   }?
 }
 
 fn main() {
   with sqlite.connect("shop.db")?
-  let _ = Database.migrate(tables())?
+  Database.migrate(tables())?
   Database.execute(sql"insert into orders (customer) values (${"Ada"})")?
   print_line("${orders_of("Ada")?.len()} orders")
 }
 
 test "an order moves to somebody else" {
-  let moved: Result[usize, DatabaseError] = attempt {
-    with sqlite.in_memory
-    let _ = Database.migrate(tables())?
-    Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
-    move_order(7, "Ben")?
-    orders_of("Ben")?.len()
-  }
-  assert(moved == Ok(1))
+  with sqlite.in_memory
+  Database.migrate(tables())?
+  Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
+  move_order(7, "Ben")?
+  assert(orders_of("Ben")?.len() == 1)
 }
 ```
 
-- A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
-- `query` gives all rows, `one` and `maybe` a single one, `value` the only column of it, and `column_of` a column of all rows. `execute` runs a statement, and `affected_rows` also says how many rows it changed.
-- `deriving (FromRow)` reads each field from the column with its name. A column that is missing or has another type is a failure that names it. For a column called `end`, write `ends_at as "end": Time`.
-- `type Status as "snake_case" = Open | InProgress deriving (ToPart, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
-- `transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
-- `migrate` applies each migration once.
+**Asking.** A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
+- `Database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = Database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
+- All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `Database.query_stream` gives any number, one after the other, as below.
+- An array of values is `where id in (${Query.list(ids)})`. Conditions that come and go are an array of queries and `Query.join(conditions, sql" and ")`.
+- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
 
-For **PostgreSQL**, only `main` is different: `with postgres.connect(Env.var("DATABASE_URL"))` of `std/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority.
+```ml
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
 
-A failure of PostgreSQL says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
+type Sale = { item: String, cents: i64 } deriving (FromRow)
+
+/// All sales together, of which about 1 MiB is in memory at a time.
+fn total() -> i64 does Database, Fail[DatabaseError] {
+  let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
+    Database.query_stream(sql"select item, cents from sales")
+  sales.fold(0, fn(sum, sale) sum + sale.cents)?
+}
+```
+
+**Changing.** `Database.execute` runs a statement, and `execute_count` also says how many rows it changed. `Database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
+- `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
+- A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
+- `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
+
+For **PostgreSQL**, `main` is different: `with postgres.connect(Env.var("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
+
+A test asks a real server with `with postgres.in_test(tables())`, which gives it a database of its own. The variable `TEST_POSTGRES_URL` says where the server is, and without it the test tells how to start one.
+
+`Postgres.listen(url, "jobs")` hears what others send with `notify`, for a queue in a table.
+
+**At night.** `std/database/observed` shows what is slow. `with observed.logged(longest: duration"200ms")` after `connect` writes a warning for each slow statement, and for a transaction that is open for long. It says apart from each other how long a statement ran, and how long it waited because all connections were in use. `observed.measured` and `observed.traced` do the same for [metrics and traces](#logs-numbers-and-traces).
 
 [`examples/notes_database`](../examples/notes_database) is a small service with SQLite, and [`examples/orders_database`](../examples/orders_database) one with PostgreSQL and Redis.
 
@@ -845,10 +861,10 @@ fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
 This program reads them, and writes a bill for each into a database:
 
 ```ml
-import std/database with sql
+import std/database with Database, sql
+import std/database/postgres
 import std/env with Env
 import std/net/kafka
-import std/postgres
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
@@ -857,7 +873,7 @@ fn main() {
   with postgres.connect(Env.var("DATABASE_URL")?)?
   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
   let order: Order = received.decode()?
-  database.execute(
+  Database.execute(
     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
   )?
 }

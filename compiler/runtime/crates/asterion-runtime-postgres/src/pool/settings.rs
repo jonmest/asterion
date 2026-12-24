@@ -1,10 +1,6 @@
-//! `Options` of `std/postgres`: how to reach a database, and how much of it to use.
+//! How to reach a database, and how much of it to use.
 
 use std::time::Duration;
-
-use asterion_runtime_database::Problem;
-use asterion_runtime_objects::objects;
-use asterion_runtime_values::text;
 
 use crate::address::Target;
 
@@ -46,17 +42,6 @@ impl Default for Care {
 }
 
 impl Settings {
-    /// The settings of an `Options` of the program.
-    pub(crate) fn from_object(options: u64) -> Result<Settings, Problem> {
-        let micros = |field: u32| Duration::from_micros(objects::field(options, field));
-        Ok(Settings::new(
-            Target::read(&text::string(objects::field(options, 0)))?,
-            objects::field(options, 1),
-            micros(2),
-            micros(3),
-        ))
-    }
-
     pub(crate) fn new(
         target: Target,
         connections: u64,

@@ -75,7 +75,9 @@
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
     | `std/database` | `native` |
-    | `std/database/redis` | `native` |
+    | `std/database/driver` | `native` |
+    | `std/database/observed` | `native` |
+    | `std/database/postgres` | `native` |
     | `std/database/redis/asking` | `native` |
     | `std/database/redis/client/address` | `native` |
     | `std/database/redis/client/connect` | `native` |
@@ -92,13 +94,15 @@
     | `std/database/redis/sessions` | `native` |
     | `std/database/redis/sets` | `native` |
     | `std/database/redis/sorted_sets` | `native` |
-    | `std/database/redis/streams` | `native` |
     | `std/database/redis/streams/consuming` | `native` |
     | `std/database/redis/streams/entry` | `native` |
     | `std/database/redis/streams/trying` | `native` |
+    | `std/database/redis/streams` | `native` |
     | `std/database/redis/topics` | `native` |
     | `std/database/redis/values` | `native` |
-    | `std/database/types` | `native` |
+    | `std/database/redis` | `native` |
+    | `std/database/retry` | `native` |
+    | `std/database/sqlite` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |
@@ -107,11 +111,9 @@
     | `std/oauth/sign_in` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |
-    | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/session` | `native` |
     | `std/settings` | `native` |
-    | `std/sqlite` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 

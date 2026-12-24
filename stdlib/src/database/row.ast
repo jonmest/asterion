@@ -1,0 +1,282 @@
+/// The trait `FromRow` of `std/database`, and the answers of a database.
+
+import std/core/decimal with Decimal
+import std/database/answer with Rows
+import std/database/cell with Column
+import std/database/column as columns with FromColumn
+import std/database/error with DatabaseError
+import std/database/value with ColumnValue
+import std/encoding with Value
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/uuid with Uuid
+
+/// The columns of an answer. Two can have the same name, as after a join.
+type Columns = { all: Array[Column], have_doubles: Bool }
+
+/// One row of an answer.
+pub(pkg) opaque type Row = { columns: Columns, values: Array[ColumnValue] }
+
+impl Debug for Row {
+  fn debug(self) -> String {
+    let names = self.columns.all.map(fn(column) column.name)
+    "Row(${names.join(", ")})"
+  }
+}
+
+/// The rows one by one.
+pub(pkg) fn each(rows: local Rows) -> Array[Row] {
+  let columns = columns_of(rows.columns())
+  rows.values().map(fn(values) Row { columns, values })
+}
+
+fn columns_of(all: Array[Column]) -> Columns {
+  let names = all.map(fn(column) column.name).sort()
+  let have_doubles = names.windows(2).any(fn(pair) pair[0] == pair[1])
+  Columns { all, have_doubles }
+}
+
+/// Types that a whole row can be read as: a record with `deriving (FromRow)`, whose fields are the
+/// columns with their names, a tuple of two to six, by place, and everything that a column can hold, if
+/// the row has only one. An opaque type around another, and a sum type whose variants all hold nothing,
+/// derive `FromRow` next to `FromColumn` for that.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+///
+/// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
+///
+/// fn report() -> String does Database, Fail[DatabaseError] {
+///   let count: i64 = Database.query_one(sql"select count(*) from shops")?
+///   let cities: Array[(String, i64)] = Database.query(sql"select city, count(*) from shops where city is not null group by city order by city")?
+///   let newest: Option[Shop] = Database.query_optional(sql"select id, name, city from shops order by id desc limit 1")?
+///   "${count} shops in ${cities.len()} cities, the last one is ${newest.map(fn(shop) shop.name).unwrap_or("none")}"
+/// }
+/// ```
+pub(pkg) trait FromRow {
+  /// Reads a value of this type. By hand, `row.column("name")` reads a column, for a row that is not
+  /// like the record.
+  fn from_row(row: Row) -> Self does Fail[DatabaseError]
+}
+
+/// Reads the column with this name, for a `FromRow` by hand, as after a join whose rows are two records.
+/// Fails with `BadColumn` if there is none, or more than one.
+///
+/// ```ml
+/// import std/database with DatabaseError, FromRow, Row
+///
+/// type Customer = { id: i64, name: String }
+/// type Order = { id: i64, customer: Customer }
+///
+/// /// From `select orders.id, customers.id as customer_id, customers.name from orders join ..`.
+/// impl FromRow for Order {
+///   fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+///     let customer = Customer { id: row.column("customer_id")?, name: row.column("name")? }
+///     Order { id: row.column("id")?, customer }
+///   }
+/// }
+/// ```
+pub fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseError] {
+  let columns = row.columns.all
+  let mut found = columns.len()
+
+  for position in 0..columns.len() {
+    if columns[position].name != name { continue }
+    if found < columns.len() {
+      fail(name, "the answer has more than one; give them names with `as`")
+    }
+    found = position
+    if !row.columns.have_doubles { break }
+  }
+
+  if found == columns.len() {
+    fail(name, "the answer has no such column")
+  }
+
+  T.from_column(cell.cell(columns[found], row.values[found]))?
+}
+
+fn fail(column: String, problem: String) -> Never does Fail[DatabaseError] {
+  Fail.raise(BadColumn { column, problem })
+}
+
+/// Fails unless a row has so many columns.
+fn check_count(row: local Row, wanted: usize) -> Unit does Fail[DatabaseError] {
+  let columns = row.columns.all
+  if columns.len() < wanted {
+    fail("${columns.len() + 1}", "the answer has no such column")
+  }
+
+  if columns.len() > wanted {
+    let what = if wanted == 1 {
+      "only one column was"
+    } else {
+      "only ${wanted} columns were"
+    }
+    fail(columns[wanted].name, "${what} expected")
+  }
+}
+
+/// Reads the value of a row with one column.
+pub(pkg) fn only[T: FromColumn](row: local Row) -> T does Fail[DatabaseError] {
+  check_count(row, 1)?
+  at(row, 0)?
+}
+
+fn at[T: FromColumn](row: local Row, position: usize) -> T does Fail[DatabaseError] {
+  T.from_column(cell.cell(row.columns.all[position], row.values[position]))?
+}
+
+impl FromRow for Bool {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for i8 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for i16 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for i32 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for i64 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for u8 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for u16 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for u32 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for u64 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for usize {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for f32 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for f64 {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Decimal {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for String {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Char {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Time {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Date {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for TimeOfDay {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for LocalDateTime {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Duration {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Zone {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Uuid {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl FromRow for Value {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl[T: FromColumn] FromRow for Option[T] {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl[T: FromColumn] FromRow for Array[T] {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] { only(row)? }
+}
+
+impl[A: FromColumn, B: FromColumn] FromRow for (A, B) {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+    check_count(row, 2)?
+    (at(row, 0)?, at(row, 1)?)
+  }
+}
+
+impl[A: FromColumn, B: FromColumn, C: FromColumn] FromRow for (A, B, C) {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+    check_count(row, 3)?
+    (at(row, 0)?, at(row, 1)?, at(row, 2)?)
+  }
+}
+
+impl[A: FromColumn, B: FromColumn, C: FromColumn, D: FromColumn] FromRow for (A, B, C, D) {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+    check_count(row, 4)?
+    (at(row, 0)?, at(row, 1)?, at(row, 2)?, at(row, 3)?)
+  }
+}
+
+impl[A: FromColumn, B: FromColumn, C: FromColumn, D: FromColumn, E: FromColumn] FromRow for (
+  A,
+  B,
+  C,
+  D,
+  E,
+) {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+    check_count(row, 5)?
+    (at(row, 0)?, at(row, 1)?, at(row, 2)?, at(row, 3)?, at(row, 4)?)
+  }
+}
+
+impl[
+  A: FromColumn,
+  B: FromColumn,
+  C: FromColumn,
+  D: FromColumn,
+  E: FromColumn,
+  F: FromColumn,
+] FromRow for (A, B, C, D, E, F) {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+    check_count(row, 6)?
+    (
+      at(row, 0)?,
+      at(row, 1)?,
+      at(row, 2)?,
+      at(row, 3)?,
+      at(row, 4)?,
+      at(row, 5)?,
+    )
+  }
+}

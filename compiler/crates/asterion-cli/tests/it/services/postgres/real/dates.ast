@@ -1,8 +1,8 @@
 //! Dates and times without a zone, to a real server of Postgres and back.
 
-import std/database with Database, DatabaseError, FromRow, sql
+import std/database with Database, DatabaseError, FromRow, Query, sql
+import std/database/postgres with Postgres
 import std/env with Env, EnvError
-import std/postgres with Postgres
 import std/time with Date, LocalDateTime, Time, TimeError, TimeOfDay, Zone
 
 type Shift = {
@@ -17,9 +17,9 @@ type Shift = {
 type Named = { name: Date } deriving (Eq, Debug, FromRow)
 
 fn back(shift: Shift) -> Shift does Database, Fail[DatabaseError] {
-  database.one(sql"""
+  Database.query_one(sql"""
     select ${shift.day}::date as day, ${shift.start}::time as start, ${shift.made}::timestamp as made,
-      ${shift.at}::timestamptz as at, ${shift.free}::date[] as free, ${shift.end}::time as "end"
+      ${shift.at}::timestamptz as at, ${Query.array(shift.free)}::date[] as free, ${shift.end}::time as "end"
     """)?
 }
 
@@ -33,27 +33,29 @@ fn main() -> Unit
       let free = [day, day.plus_days(1)]
       let shift = Shift { day, start, made, at: made.to_time(Zone.utc()), free, end: None }
       assert(back(shift)? == shift)
-      let text: String = database.value(sql"select ${made}::timestamp::text")?
+      let text: String = Database.query_one(sql"select ${made}::timestamp::text")?
       print_line(text)
     }
 
-    let shown: LocalDateTime = database.value(sql"select timestamp '2026-12-22 09:30:00.123456'")?
+    let shown: LocalDateTime =
+      Database.query_one(sql"select timestamp '2026-12-22 09:30:00.123456'")?
     print_line("${shown}")
 
     // A time that the server made finds its row again: it has microseconds on both sides.
-    database.execute(sql"drop table if exists times_of_notes")?
-    database.execute(sql"create table times_of_notes (id bigint, changed_at timestamptz)")?
-    database.execute(sql"insert into times_of_notes select id, timestamptz '2026-12-22 09:30:00.123456+01' + id * interval '1 microsecond' from generate_series(1, 1000) id")?
+    Database.execute(sql"drop table if exists times_of_notes")?
+    Database.execute(sql"create table times_of_notes (id bigint, changed_at timestamptz)")?
+    Database.execute(sql"insert into times_of_notes select id, timestamptz '2026-12-22 09:30:00.123456+01' + id * interval '1 microsecond' from generate_series(1, 1000) id")?
 
     let changed_at: Time =
-      database.value(sql"select changed_at from times_of_notes where id = 500")?
-    print_line("${changed_at} ${database.affected_rows(sql"delete from times_of_notes where changed_at = ${changed_at}")?}")
+      Database.query_one(sql"select changed_at from times_of_notes where id = 500")?
+    print_line("${changed_at} ${Database.execute_count(sql"delete from times_of_notes where changed_at = ${changed_at}")?}")
 
-    let endless: Result[Named, DatabaseError] = database.one(sql"select 'infinity'::date as name")
+    let endless: Result[Named, DatabaseError] =
+      Database.query_one(sql"select 'infinity'::date as name")
     print_line(endless.debug())
 
-    let other: Result[Named, DatabaseError] = database.one(sql"select now() as name")
+    let other: Result[Named, DatabaseError] = Database.query_one(sql"select now() as name")
     print_line(other.debug())
-    print_line(database.affected_rows(sql"select ${TimeOfDay.midnight()}::date").debug())
+    print_line(Database.execute_count(sql"select ${TimeOfDay.midnight()}::date").debug())
   }?
 }

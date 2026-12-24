@@ -57,12 +57,6 @@ std/crypto/token.read_without_checking: a parameter hides the module
 std/crypto/token: it begins without an example
 std/crypto/token: the file has more than 500 lines
 std/crypto: it begins without an example
-std/database.Part: another module has a type of this name
-std/database/types.Cell: another module has a type of this name
-std/database/types.Value: another module has a type of this name
-std/database/types: it begins without an example
-std/database: it begins without an example
-std/database: the file has more than 500 lines
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -247,6 +241,7 @@ std/list: it is in none of the folders of the library
 std/list: the file has more than 500 lines
 std/log.Entry: another module has a type of this name
 std/log.Field: another module has a type of this name
+std/log.Log: another module has a type of this name
 std/log.Shape: another module has a type of this name
 std/log.with_fields: what runs a block has no `with_` in its name
 std/log: it begins without an example
@@ -257,6 +252,7 @@ std/map: the file has more than 500 lines
 std/metrics.Change: another module has a type of this name
 std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
+std/net.Listener: another module has a type of this name
 std/net/kafka/message.Message: another module has a type of this name
 std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name
@@ -324,7 +320,6 @@ std/page/compact: it begins without an example
 std/page/compact: it is in none of the folders of the library
 std/page/components.Action: another module has a type of this name
 std/page/components.Call: another module has a type of this name
-std/page/components.Cell: another module has a type of this name
 std/page/components.Form: another module has a type of this name
 std/page/components.Run: another module has a type of this name
 std/page/components: it is in none of the folders of the library
@@ -354,6 +349,7 @@ std/page/markup: it begins without an example
 std/page/markup: it is in none of the folders of the library
 std/page/named: it is in none of the folders of the library
 std/page/parts.Event: another module has a type of this name
+std/page/parts.Parts: another module has a type of this name
 std/page/parts.Run: another module has a type of this name
 std/page/parts.Stream: another module has a type of this name
 std/page/parts.Updates: another module has a type of this name
@@ -397,13 +393,7 @@ std/paths/pattern: it begins without an example
 std/paths/pattern: it is in none of the folders of the library
 std/paths: it begins without an example
 std/paths: it is in none of the folders of the library
-std/postgres.Options: a setting is a parameter with a default value
-std/postgres.Options: another module has a type of this name
-std/postgres.Pool: another module has a type of this name
-std/postgres.connect_with: a setting is a parameter with a default value
-std/postgres.options: a setting is a parameter with a default value
-std/postgres: it begins without an example
-std/postgres: it is in none of the folders of the library
+std/process.Command: another module has a type of this name
 std/process.Source: another module has a type of this name
 std/process.number: a parameter hides the module
 std/process.write_text: a parameter hides the module
@@ -435,12 +425,68 @@ std/proto/special: it begins without an example
 std/proto/special: it is in none of the folders of the library
 std/proto/wire.Field: another module has a type of this name
 std/proto/wire.ProtoError: another module has a type of this name
+std/proto/wire: another module ends with the same word
 std/proto/wire: it begins without an example
 std/proto/wire: it is in none of the folders of the library
 std/proto: it begins without an example
 std/proto: it is in none of the folders of the library
 std/random: it begins without an example
 std/random: it is in none of the folders of the library
+std/redis.Command: another module has a type of this name
+std/redis.Heard: another module has a type of this name
+std/redis.Listener: another module has a type of this name
+std/redis.Options: a setting is a parameter with a default value
+std/redis.Options: another module has a type of this name
+std/redis.Parts: another module has a type of this name
+std/redis.Redis.listen: a function has the name of this operation
+std/redis.connect_with: a setting is a parameter with a default value
+std/redis.options: a setting is a parameter with a default value
+std/redis/hashes: it begins without an example
+std/redis/hashes: it is in none of the folders of the library
+std/redis/lists: it begins without an example
+std/redis/lists: it is in none of the folders of the library
+std/redis/locks.alone: `ends` is a new word for a length of time
+std/redis/locks: it begins without an example
+std/redis/locks: it is in none of the folders of the library
+std/redis/memory: another module ends with the same word
+std/redis/memory: it begins without an example
+std/redis/memory: it is in none of the folders of the library
+std/redis/scores.between: a parameter hides the module
+std/redis/scores.get: a parameter hides the module
+std/redis/scores.increase: a parameter hides the module
+std/redis/scores.len: a parameter hides the module
+std/redis/scores.rank: a parameter hides the module
+std/redis/scores.remove: a parameter hides the module
+std/redis/scores.remove_between: a parameter hides the module
+std/redis/scores.set: a parameter hides the module
+std/redis/scores.top: a parameter hides the module
+std/redis/scores: it begins without an example
+std/redis/scores: it is in none of the folders of the library
+std/redis/sessions: it is in none of the folders of the library
+std/redis/sets.in_all: a parameter hides the module
+std/redis/sets.in_any: a parameter hides the module
+std/redis/sets: it begins without an example
+std/redis/sets: it is in none of the folders of the library
+std/redis/stock.Kept: another module has a type of this name
+std/redis/stock: it begins without an example
+std/redis/stock: it is in none of the folders of the library
+std/redis/stock: the file has more than 500 lines
+std/redis/stock_streams.Log: another module has a type of this name
+std/redis/stock_streams: it begins without an example
+std/redis/stock_streams: it is in none of the folders of the library
+std/redis/streams.Entry: another module has a type of this name
+std/redis/streams.Group: another module has a type of this name
+std/redis/streams: it begins without an example
+std/redis/streams: it is in none of the folders of the library
+std/redis/values: it begins without an example
+std/redis/values: it is in none of the folders of the library
+std/redis/wire: another module ends with the same word
+std/redis/wire: it begins without an example
+std/redis/wire: it is in none of the folders of the library
+std/redis: it begins without an example
+std/redis: it is in none of the folders of the library
+std/redis: the file has more than 500 lines
+std/regex.Group: another module has a type of this name
 std/regex.Part: another module has a type of this name
 std/regex.Pattern: another module has a type of this name
 std/regex: it begins without an example
@@ -449,6 +495,7 @@ std/remote.Answer: another module has a type of this name
 std/remote.Call: another module has a type of this name
 std/remote.Caller: another module has a type of this name
 std/remote.Event: another module has a type of this name
+std/remote.Heard: another module has a type of this name
 std/remote.Load: another module has a type of this name
 std/remote.Problem: another module has a type of this name
 std/remote.send_within: `limit` is a new word for a length of time
@@ -459,6 +506,7 @@ std/result: it begins without an example
 std/result: it is in none of the folders of the library
 std/secret: it begins without an example
 std/secret: it is in none of the folders of the library
+std/session.Kept: another module has a type of this name
 std/session.Session: another module has a type of this name
 std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name
@@ -468,13 +516,6 @@ std/set: it begins without an example
 std/set: it is in none of the folders of the library
 std/settings.Problem: another module has a type of this name
 std/settings: it is in none of the folders of the library
-std/sqlite.Options: a setting is a parameter with a default value
-std/sqlite.Options: another module has a type of this name
-std/sqlite.Pool: another module has a type of this name
-std/sqlite.connect_with: a setting is a parameter with a default value
-std/sqlite.options: a setting is a parameter with a default value
-std/sqlite: it begins without an example
-std/sqlite: it is in none of the folders of the library
 std/string: it begins without an example
 std/string: it is in none of the folders of the library
 std/testing: it begins without an example
