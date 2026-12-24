@@ -12,6 +12,7 @@
 /// }
 /// ```
 
+import std/async with CanRetry
 import std/core/list with List
 import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
 import std/encoding/inner/reading with checked
@@ -55,6 +56,8 @@ pub type UrlError =
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
+
+impl CanRetry for UrlError {}
 
 impl Display for UrlError {
   fn display(self) -> String {
