@@ -303,9 +303,10 @@ impl Parser<'_> {
         true
     }
 
-    /// Reports and skips the `(` of `for (item in items)`.
+    /// Reports and skips the `(` of `for (item in items)` and `for (item: Item in items)`.
     pub(crate) fn skip_loop_parenthesis(&mut self) -> bool {
-        let is_open = self.at(SyntaxKind::LParen) && self.nth(2) == SyntaxKind::InKw;
+        let is_open = self.at(SyntaxKind::LParen)
+            && matches!(self.nth(2), SyntaxKind::InKw | SyntaxKind::Colon);
         if is_open {
             self.error(
                 SpecRule::GRM_21,
@@ -314,6 +315,36 @@ impl Parser<'_> {
             self.skip_token();
         }
         is_open
+    }
+
+    /// Reports and skips the `:` of `for item : items { ... }`, which other languages have for `in`.
+    /// `false` if a type can follow, as in `for item: shop.Item in items { ... }`.
+    // [EXP-19]
+    pub(crate) fn skip_colon_for_in(&mut self) -> bool {
+        const END: TokenSet = TokenSet::new(&[
+            SyntaxKind::EndOfFile,
+            SyntaxKind::InKw,
+            SyntaxKind::Eq,
+            SyntaxKind::LBrace,
+            SyntaxKind::RBrace,
+            SyntaxKind::Semicolon,
+        ]);
+        if !self.at(SyntaxKind::Colon) || self.nth(1) != SyntaxKind::LowerIdent {
+            return false;
+        }
+        let mut ahead = 1;
+        while !END.contains(self.nth(ahead)) {
+            ahead = self.after_brackets(ahead);
+        }
+        let has_no_in = self.nth(ahead) == SyntaxKind::LBrace;
+        if has_no_in {
+            self.error(
+                SpecRule::GRM_21,
+                "`in` goes before what a loop goes through, as in `for item in items { ... }`",
+            );
+            self.skip_token();
+        }
+        has_no_in
     }
 
     /// The token that closes the brackets with types that start here, if there are any. Reports

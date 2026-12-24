@@ -187,11 +187,12 @@ impl Checker<'_, '_> {
         }
         if let Expr::For {
             pattern,
+            annotation,
             items,
             body,
         } = *content
         {
-            let ty = self.item(id, items);
+            let ty = self.written_item(id, annotation, items);
             self.choices.push(Choice {
                 ty,
                 kind: ChoiceKind::Parameter,
@@ -207,6 +208,21 @@ impl Checker<'_, '_> {
             return unit;
         }
         self.unifier.types.primitive(Primitive::Never)
+    }
+
+    /// The type of the elements that the loop `id` goes through, which has to be the one that is
+    /// written after the pattern, if there is one.
+    // [EXP-19]
+    fn written_item(&mut self, id: ExprId, annotation: Option<TypeId>, items: ExprId) -> TyId {
+        let want = annotation.map(|annotation| Want {
+            ty: self.annotation(annotation),
+            because: Because::Item(self.body.types[annotation].node),
+        });
+        let ty = self.item(id, items);
+        match want {
+            Some(want) => self.expect_same(ty, want, self.node(items)),
+            None => ty,
+        }
     }
 
     /// The type of the elements that the loop `id` goes through. Records the function for the next

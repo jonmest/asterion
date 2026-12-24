@@ -42,6 +42,14 @@ pub(super) fn child_after<N: AstNode>(
     nodes.filter_map(N::cast).nth(skip)
 }
 
+/// The first child of type `N` behind the first one of type `B`.
+pub(super) fn child_behind<B: AstNode, N: AstNode>(parent: &SyntaxNode) -> Option<N> {
+    let nodes = parent.children();
+    let mut nodes = nodes.skip_while(|node| B::cast(node.clone()).is_none());
+    nodes.next()?;
+    nodes.find_map(N::cast)
+}
+
 pub(super) fn tokens(
     parent: &SyntaxNode,
     kind: SyntaxKind,
