@@ -8,26 +8,9 @@ use crate::code::statements::{Code, Shared, Target};
 use crate::effects::hidden;
 use crate::effects::hidden::{Hidden, Need};
 use crate::effects::waiting::{self, Branch, CallSite, ClosureKind, Mode, ResumeStyle};
-use crate::keys;
 
 /// The variable with the handlers that a function was called with.
 pub(crate) const HANDLERS: &str = "$handlers";
-
-/// The variable with the mark of a type parameter.
-fn mark(name: &str) -> String {
-    format!("${name}$mark")
-}
-
-impl Hidden {
-    /// The name of the parameter, if the type parameters of the function have these names.
-    pub(crate) fn parameter(self, names: &[String]) -> Option<String> {
-        let name = names.get(self.position)?;
-        Some(match self.need {
-            Need::Text => keys::parameter(name),
-            Need::Mark => mark(name),
-        })
-    }
-}
 
 /// Parameters, body, and indentation of an inline JavaScript arrow or generator function.
 #[derive(Clone, Copy)]
@@ -43,7 +26,12 @@ impl Shared {
         let ty = types.get(hidden.position)?;
         Some(match (hidden.need, hidden::single_parameter(ty)) {
             (Need::Text, _) => self.keys.argument(ty),
-            (Need::Mark, Some(name)) => mark(name),
+            (Need::Mark, Some(name)) => hidden::mark(name),
+            // Nothing is ever looked for under this one, so all such calls share it, and the runtime
+            // library copies the handlers only once.
+            (Need::Mark, None) if matches!(ty, Ty::Row(effects) if effects.is_empty()) => {
+                "$.none".to_owned()
+            }
             (Need::Mark, None) => "Symbol()".to_owned(),
         })
     }
@@ -240,7 +228,7 @@ impl Code<'_> {
 
     /// The handlers for a call: those around it, and otherwise those of the caller.
     pub(crate) fn handlers(&self, effects: &Effects) -> String {
-        let name = hidden::parameter(&effects.row).map(mark);
+        let name = hidden::parameter(&effects.row).map(hidden::mark);
         let mark = name.filter(|name| self.hidden_parameters.contains(name));
         let all = match &mark {
             Some(mark) => format!("$.mark({HANDLERS}, {mark})"),

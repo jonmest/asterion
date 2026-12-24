@@ -1,0 +1,60 @@
+/// What a page needs of the browser that it is in.
+
+import std/http with Http, Request, Response
+import std/system/random with Random
+import std/time with Clock
+import std/web/page/inner/effects with Event
+import std/web/page/inner/session with Order, Session
+import std/web/page/inner/tree with Html
+
+/// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
+pub(pkg) effect Browser {
+  /// The path and the query of the address, and the name of the entry of the history.
+  fn address() -> (String, String)
+
+  /// The texts that the browser keeps for this server, by name.
+  fn stored() -> Array[(String, String)]
+
+  /// Makes the element with the id `app` show a page. The first time, it takes over what a service
+  /// wrote.
+  fn show(screen: Screen) -> Unit
+
+  /// What happened on the page since the last call, oldest first. Waits until something has.
+  fn next() -> Array[Happening]
+
+  /// Puts something after what `next` gives.
+  fn post(happening: Happening) -> Unit
+
+  /// The same once everything that is ready to run has run.
+  fn post_soon(happening: Happening) -> Unit
+
+  /// The answer that a service wrote into the page for `request`, which is used up then.
+  fn answer(request: Request) -> Option[Response]
+
+  /// The bytes of the file with this number that a person chose, or `None` if it cannot be read.
+  fn bytes_of(file: i32) -> Option[Array[u8]]
+}
+
+/// What the tasks of a page use besides waiting.
+pub(pkg) effect Runs = Browser, Http, Clock, Random
+
+/// What the window shows.
+pub(pkg) opaque type Screen = Shown
+
+/// Something that happened on the page.
+pub(pkg) opaque type Happening = Event
+
+type Shown = { nodes: Array[Html], title: Option[String], orders: Array[Order] }
+
+/// What the last draw of `session` gave for the window.
+pub(pkg) fn screen(session: Session) -> Screen {
+  let { nodes, title, .. } = session.drawn
+  Screen(Shown { nodes, title, orders: session.orders })
+}
+
+pub(pkg) fn happening(event: Event) -> Happening { Happening(event) }
+
+pub(pkg) fn event(happening: Happening) -> Event {
+  let Happening(event) = happening
+  event
+}

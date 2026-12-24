@@ -1,0 +1,233 @@
+/// Commands for lists, sets, and hashes.
+
+import std/database/redis/memory/store with
+  Call, Store, change, counted, ok, optional, part, refuse, several, unknown, whole, wrong_count,
+  wrong_type, yes
+import std/database/redis/reply with Reply
+
+/// The reply to a command, or `None` if it is another one.
+pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  if let Some(reply) = lists(call)? { return Some(reply) }
+  if let Some(reply) = sets(call)? { return Some(reply) }
+  if let Some(reply) = hashes(call)? { return Some(reply) }
+  if names().contains(call.name) { wrong_count(call) }
+  None
+}
+
+fn names() -> Array[String] {
+  [
+    "rpush",
+    "lpush",
+    "lpop",
+    "rpop",
+    "blpop",
+    "lrange",
+    "ltrim",
+    "llen",
+    "sadd",
+    "srem",
+    "sismember",
+    "spop",
+    "smembers",
+    "scard",
+    "sinter",
+    "sunion",
+    "sdiff",
+    "hset",
+    "hget",
+    "hmget",
+    "hgetall",
+    "hincrby",
+    "hdel",
+    "hexists",
+    "hlen",
+    "hkeys",
+    "hvals",
+  ]
+}
+
+fn line(key: Array[u8]) -> Array[Array[u8]] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => []
+    Some({ content: Line(items), .. }) => items
+    Some(_) => wrong_type()
+  }
+}
+
+fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  Some(match (call.name, call.given) {
+    ("rpush", [key, _, ..]) => {
+      let items = line(key)?.concat(call.given.skip(1))
+      change(key, Line(items))
+      counted(items.len())
+    }
+
+    ("lpush", [key, _, ..]) => {
+      let items = call.given.skip(1).reverse().concat(line(key)?)
+      change(key, Line(items))
+      counted(items.len())
+    }
+
+    ("lpop", [key]) => optional(first_of(key)?)
+
+    ("rpop", [key]) => {
+      let items = line(key)?
+      if let Some(last) = items.last() {
+        change(key, Line(items.take(items.len() - 1)))
+        return Some(Data(last))
+      }
+      Nothing
+    }
+
+    ("lpop" | "rpop", [_, _]) => unknown(call)
+
+    // `in_memory` asks again until something is there.
+    ("blpop", [_, _, ..]) => {
+      for key in call.given.take(call.given.len() - 1) {
+        if let Some(bytes) = first_of(key)? {
+          return Some(several([key, bytes]))
+        }
+      }
+      Nothing
+    }
+
+    ("lrange", [key, from, to]) => {
+      let (from, to) = (whole(from)?, whole(to)?)
+      several(part(line(key)?, from, to))
+    }
+
+    ("ltrim", [key, from, to]) => {
+      let (from, to) = (whole(from)?, whole(to)?)
+      change(key, Line(part(line(key)?, from, to)))
+      ok()
+    }
+
+    ("llen", [key]) => counted(line(key)?.len())
+    _ => return None
+  })
+}
+
+fn first_of(key: Array[u8]) -> Option[Array[u8]] does Store, Fail[Reply] {
+  let items = line(key)?
+  let first = items.first()
+  if first.is_some() { change(key, Line(items.skip(1))) }
+  first
+}
+
+fn different(key: Array[u8]) -> Set[Array[u8]] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => Set.new()
+    Some({ content: Different(items), .. }) => items
+    Some(_) => wrong_type()
+  }
+}
+
+fn sets(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  Some(match (call.name, call.given) {
+    ("sadd", [key, _, ..]) => {
+      let items = different(key)?
+      let all = items.union(Set.from_array(call.given.skip(1)))
+      change(key, Different(all))
+      counted(all.len() - items.len())
+    }
+
+    ("srem", [key, _, ..]) => {
+      let items = different(key)?
+      let rest = items.difference(Set.from_array(call.given.skip(1)))
+      change(key, Different(rest))
+      counted(items.len() - rest.len())
+    }
+
+    ("sismember", [key, value]) => yes(different(key)?.contains(value))
+
+    ("spop", [key]) => {
+      let items = different(key)?
+      if let Some(item) = items.first() {
+        change(key, Different(items.remove(item)))
+      }
+      optional(items.first())
+    }
+
+    ("spop", [_, _]) => unknown(call)
+    ("smembers", [key]) => several(different(key)?.to_array())
+    ("scard", [key]) => counted(different(key)?.len())
+
+    ("sinter" | "sunion" | "sdiff", [first, ..]) => {
+      let mut all = different(first)?
+      for other in call.given.skip(1) {
+        let other = different(other)?
+        all = match call.name {
+          "sinter" => all.intersection(other)
+          "sunion" => all.union(other)
+          _ => all.difference(other)
+        }
+      }
+      several(all.to_array())
+    }
+
+    _ => return None
+  })
+}
+
+fn fields_of(key: Array[u8]) -> Map[Array[u8], Array[u8]] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => Map.new()
+    Some({ content: Fields(fields), .. }) => fields
+    Some(_) => wrong_type()
+  }
+}
+
+fn hashes(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  Some(match (call.name, call.given) {
+    ("hset", [key, _, _, ..]) => {
+      let pairs = call.given.skip(1)
+      if pairs.len() % 2 == 1 { wrong_count(call) }
+      let fields = fields_of(key)?
+      let all = pairs.chunks(2).fold(fields, fn(all, pair) all.insert(pair[0], pair[1]))
+      change(key, Fields(all))
+      counted(all.len() - fields.len())
+    }
+
+    ("hget", [key, field]) => optional(fields_of(key)?.get(field))
+
+    ("hmget", [key, _, ..]) => {
+      let fields = fields_of(key)?
+      Several(call.given.skip(1).map(fn(field) optional(fields.get(field))))
+    }
+
+    ("hgetall", [key]) => several(fields_of(key)?.to_array().flat_map(fn(pair) [pair.0, pair.1]))
+    ("hkeys", [key]) => several(fields_of(key)?.keys())
+    ("hvals", [key]) => several(fields_of(key)?.values())
+    ("hexists", [key, field]) => yes(fields_of(key)?.contains(field))
+    ("hlen", [key]) => counted(fields_of(key)?.len())
+
+    ("hincrby", [key, field, by]) => {
+      let by = whole(by)?
+      let fields = fields_of(key)?
+
+      let before = match fields.get(field) {
+        Some(digits) => whole(digits).map_err(fn(_) Refused {
+          code: "ERR",
+          message: "hash value is not an integer",
+        })?
+        None => 0
+      }
+
+      let Some(sum) = before.try_add(by) else {
+        refuse("ERR", "increment or decrement would overflow")
+      }
+
+      change(key, Fields(fields.insert(field, "${sum}".to_bytes())))
+      Count(sum)
+    }
+
+    ("hdel", [key, _, ..]) => {
+      let fields = fields_of(key)?
+      let rest = call.given.skip(1).fold(fields, fn(rest, field) rest.remove(field))
+      change(key, Fields(rest))
+      counted(fields.len() - rest.len())
+    }
+
+    _ => return None
+  })
+}

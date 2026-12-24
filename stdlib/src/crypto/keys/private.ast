@@ -6,6 +6,7 @@ import std/crypto/keys/der
 import std/crypto/keys/kind as kinds with KeyKind, Scheme
 import std/crypto/keys/pem
 import std/crypto/keys/public with PublicKey
+import std/crypto/sealing
 import std/system/random with Random
 
 extern "intrinsic" {
@@ -17,8 +18,6 @@ extern "intrinsic" {
     public: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
-
-  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
 }
 
 /// The secret half of a pair of keys. It never shows itself: its `Debug` has only its kind, it has no
@@ -150,7 +149,7 @@ pub fn to_der(key: local PrivateKey) -> Array[u8] {
       let private = der.number([1]).concat(der.item(der.bytes_tag, key.bytes))
       der.item(der.list_tag, private.concat(der.item(der.public_tag, public)))
     }
-    Rsa => crypto_hide(key.bytes)
+    Rsa => sealing.hidden(key.bytes)
   }
 
   let start = der.number([0]).concat(der.identifier(kind))
@@ -162,10 +161,10 @@ pub fn to_der(key: local PrivateKey) -> Array[u8] {
 pub fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PrivateKey] {
   let public = crypto_public_key(kind.name(), bytes)
   let public = public.and_then(fn(public) PublicKey.from_bytes(kind, public))
-  public.map(fn(public) PrivateKey { bytes: crypto_hide(bytes), public })
+  public.map(fn(public) PrivateKey { bytes: sealing.hidden(bytes), public })
 }
 
 /// The plain bytes, as `from_bytes` reads them.
 pub fn to_bytes(key: local PrivateKey) -> Array[u8] {
-  crypto_hide(key.bytes)
+  sealing.hidden(key.bytes)
 }

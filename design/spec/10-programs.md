@@ -63,7 +63,7 @@
   | `Postgres` | Connections to a Postgres database |
   | `Kafka` | Connections to servers of Kafka |
   | `Grpc` | Servers and calls of gRPC (`[PRG-75]`) |
-  | `Browser` | The window of a browser with a page in it (`[PRG-90]`) |
+  | `Browser` | The window of a browser with a page in it (`[PRG-200]`) |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -1169,9 +1169,9 @@ Each effect is in the module of the standard library with its name, such as `std
   `header` gives the first value of a header of the request, without regard to case, except that all `cookie` headers of the request are read as one, joined with `; `. The function `remote.cookie(name)` gives the value of a cookie, as `http.cookie` does (`[PRG-16]`). `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, or `Notes.receive(request, signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
   - **Calls of other sites:** A call that changes something is refused with status 403 before its code runs when `sec-fetch-site` is there and is neither `same-origin` nor `none`, or when `origin` is there and its host and port are not those of `host`. A call with a body that a browser sends must have the media type `application/json`, or it is refused with status 415. A program without a browser sends none of these headers and still works. A service that wants calls from other origins names them in code with `remote.answer_from(api, origins, request, serve)`, and `remote.answer_in_parts_from` for a stream.
 
-- **[PRG-23]** **A call as a value:** A page that keeps what it sends as values, so that a test can compare them, needs the request of a call and the function that reads its response. `remote.exchange` makes both from the code of one call, and `Notes.exchange` (`[PRG-20]`) is it for one API. In a page of components (`[PRG-90]`), `ask` sends the request and waits for what the function gives:
+- **[PRG-23]** **A call as a value:** A page that keeps what it sends as values, so that a test can compare them, needs the request of a call and the function that reads its response. `remote.exchange` makes both from the code of one call, and `Notes.exchange` (`[PRG-20]`) is it for one API. In a page (`[PRG-204]`), `ask` sends the request and waits for what the function gives:
   ```ml
-  let added = ask(Notes.exchange) { Notes.add(draft) }
+  let added = ask(Notes.exchange) { Notes.add(draft)? }?
   ```
   ```ml
   pub type Problem[X] =
@@ -1194,8 +1194,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body passes it on with `?`. For an operation that declares no failure, `X` is `Never` (`[TYP-41]`), and the type of the message says `Problem[Never]`. `Problem[X]` implements `Display` when `X` does, with the text of its part.
   - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
-  - **A time limit:** A page of `std/page` waits at most `requests.waiting_time()`, 30 seconds, for the whole answer to a request. Then the request is stopped, and the function gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, uses `at`, which waits at most `remote.waiting_time()` for each answer, or the long form with `remote.send_within` for another limit (`[PRG-20]`).
-  - **Request IDs:** In a browser, each request of a page, and each request that opens a stream, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of `TimedOut` names it, as in `no answer within 30s, request 9a192a3e668c5079`, so that a person who reports what the page shows gives what finds the call in the log. The pages of a test (`[PRG-93]`) add none, so a test sees the same requests in every run.
+  - **A time limit:** A page of `std/web/page` waits at most 30 seconds for the whole answer to a request. Then the request is stopped, and the function gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, uses `at`, which waits at most `remote.waiting_time()` for each answer, or the long form with `remote.send_within` for another limit (`[PRG-20]`).
+  - **Request IDs:** In a browser, each request of a page, and each request that opens a stream, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of `TimedOut` names it, as in `no answer within 30s, request 9a192a3e668c5079`, so that a person who reports what the page shows gives what finds the call in the log. The pages of a test (`[PRG-213]`) add none, so a test sees the same requests in every run.
   - **No call is sent again by itself.** A page that wants to try a read again after `OnTheWay` asks for its data again with `reload`. A call that changes something is not sent again by the page, because a call without an answer may have been done by the service: the page shows the problem, and a person decides.
 
 - **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then a `Feed[T]` of `std/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
@@ -1273,7 +1273,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. They come once, so a second stream of the feed gets what the first one left. Reading a value raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so neither `Feed` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
   - What cannot be derived, in addition to `[PRG-20]`: a `Feed` in the type of a parameter, a `Feed` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
-  - A page that keeps what it sends as values (`[PRG-23]`) listens to a stream with `remote.listen(api, through, ask, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `Notes.listen(body, message)` is `remote.listen` for one API (`[PRG-20]`), and `listen(Notes.listen) { Notes.changes() }` of `std/page/data` is the stream that `live` of `std/page/data` follows.
+  - A page that keeps what it sends as values (`[PRG-23]`) listens to a stream with `remote.listen(api, through, ask, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `Notes.listen(body, message)` is `remote.listen` for one API (`[PRG-20]`), and `changes(Notes.listen) { Notes.changes() }` of `std/web/page` is the stream that `live` follows (`[PRG-207]`).
     ```ml
     fn listen[C: Encode, T, R, Msg](
       api: Api,
@@ -1951,48 +1951,103 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
   - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
   - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
-- **[PRG-69]** **Redis:** `std/redis` has the application effect `Redis`, which code that uses Redis 7 or Valkey performs. `connect` handles it with `Net`:
+- **[PRG-250]** **Redis:** `std/database/redis` has the application effect `Redis`, which code performs that uses a server of Redis from version 6.2 on, or Valkey. `connect` handles it with `Net`:
   ```ml
   fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
-    redis.increase("visits:${name}")?
+    redis.increment("visits:${name}")?
   }
 
-  fn profile(id: i64) -> Profile does Redis, Database, Fail[RedisError], Fail[DatabaseError] {
+  fn profile(id: i64) -> Profile does Redis, Database, Fail[DatabaseError] {
     redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
   }
 
   fn main() {
     with redis.connect(Env.var("REDIS_URL")?)?
-    Console.print_line("visit ${visits("Ada")?}")
+    print_line("visit ${visits("Ada")?}")
   }
   ```
 
   | Function | What it does |
   |---|---|
-  | `connect[T, E]`, `connect_with[T, E]` | Handles `Redis` for the function after an address, or after `Options`: `url`, `connections`, `wait`, `limit`, and `most` |
-  | `get`, `get_all`, `set`, `set_if_absent`, `take`, `has`, `remove`, `remove_all` | Values by key. `set` and `set_if_absent` have `ends: Ends = Never` |
-  | `increase` | Adds `by: i64 = 1` to a number, and gives the sum |
-  | `set_end`, `time_left`, `each_key` | When a key is gone, and all keys that fit a pattern |
-  | `cached[T, E]` | The value of a key, or what the function gives, which is kept |
-  | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua |
-  | `publish`, `listen[E]`, `read` | Messages to those who listen now, and reading what is in one |
-  | `lists`, `sets`, `hashes`, `scores` | Modules below `std/redis` for these kinds of values |
-  | `streams.add`, `streams.consume[E]`, `streams.entries` | A log that the members of a group share out |
-  | `locks.alone[T, E]` | Code that one program at a time runs |
-  | `sessions.keep[T, E]` | Handles `SessionStore` of `std/session` (`[PRG-72]`) |
-  | `memory.keep[T, E]` | For tests: a server in memory |
+  | `connect[T, E]` | Handles `Redis` for the function after an address, with `connections: usize = 10`, `wait` and `within`, both `duration"5s"`, and `most_bytes: usize = 67108864` (`[PRG-253]`) |
+  | `get`, `get_all`, `set`, `set_if_absent`, `take`, `contains`, `remove`, `remove_all` | Values by key. `set` and `set_if_absent` have `expires: Expiry = Never` |
+  | `increment` | Adds `by: i64 = 1` to a number, and gives the sum |
+  | `expire`, `time_left`, `keys` | When a key is gone, and a `Stream` of all keys that fit a pattern |
+  | `cached[T, E]` | A value that is made if it is not there (`[PRG-254]`) |
+  | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua (`[PRG-251]`) |
+  | `publish`, `listen`, `read` | Messages to those who listen now (`[PRG-255]`), and reading what is in one |
+  | `logged`, `measured`, `traced`, `session_store` | What a program does with Redis in its log, its numbers, and its traces, and sessions in Redis (`[PRG-259]`) |
+  | `in_memory[T, E]` | For tests: a server in memory (`[PRG-258]`) |
 
-  - **Values** are of the types with `Encode` and `Decode`. A `String` is stored as it is, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`.
-  - **Commands:** `cmd` is a tag (`[EXP-29]`). Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command. A refusal of a single command fails with `Rejected`, which has the word of the server for the reason; in `ask_all` and `transaction`, it is a reply like the others.
-  - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `AsBefore`. `set` without `ends` takes the end of the old value away.
-  - **Connections:** At most `connections` (10) are open. Commands wait at most `wait` (5 seconds) for one, and take at most `limit` (5 seconds), and their replies have at most `most` bytes (64 MiB); then the connection is closed. After a lost connection, the next command opens a new one. One that was not used for a second is asked first whether it still works. Commands are never sent a second time on their own, because nobody knows whether they had an effect. `connect` opens the first connection, so that a wrong address or password fails there with `NotConnected`, whose text never has the address with the password.
-  - **Encryption:** An address with `rediss://` uses TLS, as `Net.connect_tls` does (`[PRG-17]`), and one with `redis://` does not. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
-  - **Listening:** `listen` calls its function with `Listening` and then with each `Message` to its topics, which are `Named` or `Like` a pattern. When the connection is lost, or nothing comes for 40 seconds although it is asked, it connects again, and `Listening` comes again, because messages from meanwhile are missing. It ends only when it is cancelled or its function fails. It has a connection of its own.
-  - **Streams:** `consume` makes the group if it is not there, and calls its function with each entry, one after the other. An entry is done when the function returned for it. One that is not comes again: to the same member when it starts again, or to another one after `again` (a minute). So none is lost, and one can come twice.
-  - **Locks:** `alone(name, ends, wait, body)` waits up to `wait`, and fails with `NotFree` after it. The lock ends after `ends` if the program stops without giving it back, and is kept while `body` runs. If it cannot be kept, `body` is cancelled before it ends, and `alone` fails with `Lost`. `body` gets a number that is larger for everybody who has the lock later, so that what it writes to can refuse somebody who is late.
-  - **Sessions:** With `sessions.keep` around `session.stored`, every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person. A change of a value and a note that the session was used do not take each other back.
-  - **In memory**, `keep` handles `Redis` with a server that has the commands behind all of these functions. Values end by `Clock`, so in `async.simulate` (`[EFF-24]`) they end with what the code sleeps. It refuses scripts, other than those of the locks.
-  - Clusters are not supported.
+  - The modules `hashes`, `lists`, `sets`, `sorted_sets`, `streams` (`[PRG-256]`), and `locks` (`[PRG-257]`) below it are for these kinds of values.
+  - **Values** are of the types with `Encode` and `Decode`. A `String` and an `Array[u8]` are kept as they are, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`. For a type that takes a text and a number, such as a `Value`, a text of digits is JSON with its quotes.
+  - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `Unchanged`. `set` without `expires` takes the end of the old value away.
+- **[PRG-251]** **Commands of Redis:** `cmd` is a tag (`[EXP-29]`), as in `redis.ask(cmd"strlen ${key}")`. Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command.
+  - **What is refused:** A command that changes the connection for whoever has it next is not sent, and fails with `BadValue`, whose text says what to use instead: `select`, `multi`, `exec`, `discard`, `watch`, `unwatch`, those for subscribing, `auth`, `hello`, `monitor`, `quit`, `reset`, and all of `client` but questions about it. So does a command without words.
+  - **Waiting:** `ask(command, wait: Duration = duration"0s")` lets the server wait, as `blpop` does.
+  - **A refusal** of the server fails with `Rejected`, with its word for the reason. In `ask_all`, the other commands are done all the same, and in `transaction` those that the server took. If any was, the failure is `Partly`, with their number. A `transaction` with something that is no command, or on a server that takes none now, does nothing, and fails with `Rejected`.
+  - **No values in texts:** `Debug` of a command and `command.text()` have `$1` where a value is. The text of a `RedisError` has no value of the command, although servers repeat them, and no address with its password.
+- **[PRG-252]** **What a failure of Redis says:** `RedisError` says what became of the commands:
+
+  | Variant | What happened | What is known |
+  |---|---|---|
+  | `NotConnected` | No connection could be opened, none was free, or it was lost while commands only read | Nothing was changed |
+  | `ConnectionLost` | It was lost, or no reply came within `within`, after a command that changes something was sent | Nobody knows |
+  | `TimedOut` | No reply came within `within`, and the commands only read | Nothing was changed |
+  | `Rejected`, `BadValue` | The server refused the command, or it was not sent | Nothing was changed, but for a script, which keeps what it did before |
+  | `Partly` | One of several commands was refused | The others were done |
+  | `Unreadable`, `TooLarge` | The reply has another type, or more than `most_bytes` | The command was done. After several that change something, replies that are too large are a `ConnectionLost`, because the server may not have come to the last ones |
+  | `Unhandled` | `streams.consume` gave up an entry (`[PRG-256]`) | The entry is not done |
+
+  - A command only reads if it is one of those that the library knows to change nothing, such as `get`, `hgetall`, and `zrange`. All others, and scripts, count as changing something.
+  - `CanRetry` (`[PRG-152]`) follows from this: another try is safe and can help after `NotConnected` and `TimedOut`, and after a `Rejected` of a server that starts, changes its role, or is busy, which began nothing.
+- **[PRG-253]** **Connections of Redis:** At most `connections` are used for commands at the same time, in the order in which tasks ask for them.
+  - **Beside them** are a connection for each subscription, and one for each command that waits at the server. So workers that wait for work do not stop those who only read a value.
+  - **Taking one:** One that was not used for a second, or not since another one was lost, is asked first whether it works. If a connection is lost although it was used before, and the commands only read, they are sent once more over a new one. Others are never sent a second time.
+  - **`wait`** is how long a task waits for a connection, also while the server refuses one, as when it starts again. If nobody reached the server for longer than that, everything fails at once with `NotConnected`, and does not wait again, until a task of `connect` reaches it. That one tries at least once a second.
+  - **Another server behind the address:** After a reply that says that a server only reads, or starts, the connections are closed, because a new one can lead to the server that took its place. A connection is replaced after half an hour.
+  - **`within`** is how long commands that are sent together can take, without what they let the server wait. Then their connection is closed. The same goes for replies with more than `most_bytes`, and for a task that is cancelled.
+  - **`connect`** opens the first connection, and tries for `wait`. A wrong password fails with `Rejected`, and an address that cannot be used with `BadValue`. The text of a failure names the host, and never the password.
+  - **The address** begins with `redis://`, or with `rediss://` for TLS, as `Net.connect_tls` has it (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
+  - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so.
+- **[PRG-254]** **A cache in Redis:** `redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
+  - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
+  - Several who ask at the same time may each make the value.
+- **[PRG-255]** **Listening:** `redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
+  - When the connection is lost, or nothing comes for 40 seconds although the server is asked, it connects again for as long as that takes, and `Listening` comes again, because messages from meanwhile are missing. It fails if the first connection does, or if the server refuses it.
+  - A task that is cancelled while it waits for the next one, as by a time limit, can go on afterwards. If it was in the middle of a message, the connection counts as lost.
+  - The end of the loop closes its connection.
+- **[PRG-256]** **Streams of Redis:** `std/database/redis/streams` has a log of entries: `add` puts a value at its end, `entries` reads some of it, `follow` is a `Stream` of what is there after an entry and of everything that comes, and `consume` works on it together with other programs:
+  ```ml
+  fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+    stream: String,
+    group: String,
+    start: GroupStart = Oldest,
+    at_once: usize = 10,
+    within: Duration = duration"1m",
+    retry_for: Duration = duration"15m",
+    set_aside: Option[String] = None,
+    each: kept fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+  ) -> Unit does Redis, Async, Clock, Fail[RedisError], E
+  ```
+  - **Done:** All programs with the same `group` share the entries of a stream. An entry is done when `each` has ended for it, and never before. So none is lost, and one can come twice.
+  - **One at a time:** A program has only entries that it works on, at most `at_once`. It says so every ten seconds, so that nobody else begins them, however long `each` takes. If it is not heard of for 30 seconds, others get them. If it hears that somebody else has an entry, it cancels its `each` for it. When it is cancelled, it gives its entries back at once.
+  - **Failing:** If `each` fails and the failure `is_temporary` (`[PRG-150]`), or if it takes longer than `within`, it runs again, after pauses that grow from 100 milliseconds to 30 seconds, until `retry_for` is over. It keeps its place of `at_once` meanwhile.
+  - **Setting aside:** After that, or at once if the failure is not temporary, the entry goes to the stream `set_aside` with its fields and `failed-stream`, `failed-id`, and `failed-problem`, and is done as soon as it is there. A program that ends in between sets it aside twice. The same happens to one that was begun five times by programs that ended in the middle. Without `set_aside`, `consume` fails with `Unhandled`, and the entry comes again after the next start.
+  - **Ten in a row:** If ten entries were set aside and none went well in between, the next one is not, and `consume` fails with `Unhandled`: the fault is most likely not in the entries.
+  - **While the server is away,** `consume` and `follow` try again for as long as it takes. If the server lost the group, `consume` makes it again.
+- **[PRG-257]** **Locks in Redis:** `locks.alone(name, lives: Duration = duration"30s", wait: Duration = duration"10s", body)` runs a function while no other program runs code under the lock with the name.
+  - It waits up to `wait`, and then fails with `NotFree`, and nothing ran. Meanwhile it also asks again if the server is away or only reads, and fails with the `RedisError` at the end.
+  - The lock ends `lives` after a program stopped without giving it back, and is kept while the function runs. If that does not work, the function is cancelled where it waits before the lock can end, and `alone` fails with `Lost`. It also fails with `Lost` if the lock turns out to be gone at the end, although the function is done then.
+  - `number` is larger for everybody who has the lock later, also after the server lost what it had, as long as its clock is not set back. So what the function writes to can refuse somebody who is late.
+  - If the reply to the question for the lock is lost, the program asks again, and finds out whether it has it.
+  - The lengths of time are those of the clock that never goes back (`[PRG-14]`).
+- **[PRG-258]** **Redis in memory:** `redis.in_memory` handles `Redis` for tests with a server that is empty at the beginning. It runs the commands behind all functions of these modules, and more that belong to them, and gives the replies that a real server gives, also the refusals. Values end by `Clock`, so in `async.simulate` (`[EFF-24]`) they end with what the code sleeps. It refuses other commands, and scripts of the program, and the text says so.
+- **[PRG-259]** **Seeing what happens with Redis:** Three functions handle `Redis` with the `Redis` around them. Questions of several tasks still run at the same time, also while one of them listens:
+  - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `redis.cached` made a value.
+  - `redis.measured` changes `redis_command_duration_seconds` and `redis_failures_total`, by the first word of the command, and `redis_wait_duration_seconds`.
+  - `redis.traced` puts a span around everything that is sent together, a part of the one around `traced`, so in a service it stands in the code of a request (`[PRG-174]`), and the other two after `connect`. It counts as failed if the server refused one of the commands.
+  - **Sessions:** With `redis.session_store` around `session.stored` (`[PRG-72]`), every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person, also one that began while an earlier `delete_all` ran. A change of a value and a note that the session was used do not take each other back.
 - **[PRG-70]** **SQLite:** `std/database/sqlite` runs SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
   fn main() {
@@ -2126,8 +2181,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | | `TimedOut`, `Closed`, `NoAnswer`, 502, 503, 504, if the request is `repeatable` | Nobody knows whether it was done, but twice is the same as once | the same, if it is not |
   | `EventError`, `SocketError` | `Broke`, as its `HttpError`; a socket is never `repeatable` | What went through a socket may have been done | `Broke`, as its `HttpError`, and `Cut` |
   | `DatabaseError` | `NotConnected`, `Conflict` | Nothing was kept | `ConnectionLost`, `TimedOut`: nobody knows; `Rejected`, unless it is about the values |
-  | `RedisError` | `NotConnected`, and what a server says that starts, changes its role, has no copies, or runs a script | No command ran | `ConnectionLost`, `TimedOut`, a login, no memory, no disk |
-  | `LockError` of `std/redis/locks` | `NotFree` | Nothing ran | `Lost` |
+  | `RedisError` | `NotConnected`, `TimedOut`, and `Rejected` by a server that starts, changes its role, has no copies, or runs a script | Nothing was changed (`[PRG-252]`) | `ConnectionLost`, a login, no memory, no disk |
+  | `LockError` of `std/database/redis/locks` | `NotFree` | Nothing ran | `Lost` |
   | `KafkaError` | `NotConnected` | No message was sent | `TimedOut`: a message may have been kept; `NoTopic`, and `Rejected`, unless the message is too large or not valid |
   | `Status` of `std/grpc` | `Aborted`; `Unavailable` and `ResourceExhausted`, if the status is `repeatable` or has a `RetryInfo`, which is its `retry_after` | No server began the call, or it asks for another try | the same two without that; `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
   | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
@@ -2380,46 +2435,69 @@ Each effect is in the module of the standard library with its name, such as `std
   - `Grpc` is a system effect of `std/grpc` with the operations `listen`, `next`, `stop`, and `open`. Only native programs have it (`[PKG-03]`): a page talks to its service as in `[PRG-20]`.
 
 ## 13. Pages
-- **[PRG-90]** **Pages:** `std/page` makes web pages out of functions. `std/page` and `std/page/html` are the elements, `std/page/components` and `std/page/data` what a page is written with, `std/page/intent` words for what is on it without how it looks, and `std/page/routes` its addresses. `screen.run(app)` of `std/page/screen` shows it in a browser, `render.first_page` of `std/page/render` writes it as HTML in a service, and `std/page/visit` uses it in a test:
+- **[PRG-200]** **Pages:** `std/web/page` makes web pages out of functions. It is the one module that a page is written with. `browser.run(app)` of `std/web/page/browser` shows an app in a browser, `server.pages` of `std/web/page/server` writes its first pages in a service, and `std/web/page/visit` uses it in a test:
   ```ml
   fn counter() -> Unit does View {
     let count = state(0)
-    intent.line("${count.now()} clicks")
-    button("Click") { count.change(fn(old) old + 1) }
+    p { text("${count.get()} clicks") }
+    button("Click") { count.update(fn(old) old + 1) }
   }
 
-  fn main() { screen.run(routes([route("/", counter)])) }
+  fn main() { browser.run([route("/", counter)]) }
   ```
-  - **Drawing:** A function with the effect `View` says what is on the page. It runs again after each change and changes nothing itself. The attributes of an element come before what is in it. Its events stand anywhere in it.
-  - **State:** `state(first)` keeps a value from draw to draw. It is found by where the call is written, inside the parts that `keyed(key)` marks, so an item of a list is drawn inside `keyed`. Two states with the same place, and two parts with the same key, are a panic.
-  - **Data:** `load` asks a service when the request is new, and `now` gives what came for this request. When the request changes, as with the number of a note in it, that is `Loading` until its answer is there: the answer to an earlier one is not shown as that to this one. `reload` of the same request keeps what is there until the new answer comes.
-  - **Code of others:** What a page shows cannot run as code. The address of a `link`, and that in an attribute such as `href` or `src`, leads to the web, to `mailto:`, to `tel:`, or to a place without a scheme. Another one, such as `javascript:`, becomes `about:invalid`. An attribute whose value is code, such as `onclick` or `srcdoc`, is a panic, and so is a name that no attribute can have.
-  - **What an event can do:** The code of an event has the effect `Action`: it reads and changes states, calls a service with `ask`, goes to an address, gives the focus to a field, waits with `Async`, and uses `Clock` and `Random`. Nothing else is in it, so a test can answer all of it. The code of a button, a form, a key, or a click runs once at a time: while it waits, another press does nothing. That of a field runs for each change. `start { ... }` runs code beside that of the event.
-  - **The browser:** `Browser` of `std/page/browser` is the system effect of a page. It has no program but a page (`[PKG-03]`).
-- **[PRG-91]** **Forms, fields, and keys:**
+  - **Drawing:** A function with the effect `View` says what is on the page. It runs again after each change and changes nothing itself: `View` is the alias of `Drawing`, what is on the page, and `Reading`, what the page remembers. The changes of one event, and of everything that is ready to run after it, are drawn once.
+  - **Elements:** Each element that pages often have is a function with a block for what is in it, and with `class:` and `id:`. `element(name)` draws any other one. `attribute(name, value)` and the events of an element stand anywhere in it. Classes add up. Any other attribute that is there twice is a panic.
+  - **The browser:** `Browser` of `std/web/page/browser` is the system effect of a page. It has no program but a page (`[PKG-03]`).
+- **[PRG-201]** **Addresses:** An app is an array of `route(path, view)`. The path is written as on a server (`[PRG-61]`). If several fit an address, the one that says most counts, whatever their order.
+  - `param("id")` is a part of the address with its percent signs decoded, as the type that it is read as. If the text is none of this type, there is no such page. A name that the path does not have is a panic.
+  - `not_found()` ends a page that has nothing to show, as for a note that was deleted. The route `*` is what stands there then, and for an address that no route has. Without one, the page says `Not found`. A service answers with status 404 (`[PRG-211]`).
+  - `link(label, address)` and `a(address)` go to a page of the app without loading. Every other address is left to the browser: that of another server, one that no route has, one for a new tab, and a download.
+- **[PRG-202]** **States:** `state(first)` is a value that the page remembers from draw to draw, read with `get` in a draw and in the code of an event alike, and changed with `set` and `update`. In the code of an event, `get` gives the value at that moment, also after a wait.
+  - A state is found by the place of its call in the code, inside of the part that is drawn. `each(items, key, body)` draws the items of a list, and `keyed(key)` anything else, as parts of their own. Two states of a part with the same place, and two items with the same key, are a panic.
+  - A state that a draw does not make is gone. `state.piece(get, set)` is a part of the value as a state.
+  - `query(name, first)` is a state in the address, as `?name=value`, and `stored(name, first)` one that the browser keeps for the next visit and shares with its other tabs. In the address, a value is written as a browser writes that of a field, and `first` is not written. A value that does not fit the type counts as `first`. One name with two first values is a panic. A service that writes a first page knows the query, and not what is `stored`.
+- **[PRG-203]** **Nothing on a page is code of others:** What `text` and `attribute` write is text. An address in an attribute such as `href` or `src` that is code, such as `javascript:`, becomes `about:invalid`, and a link or `go` to it does nothing. An attribute whose value is code, such as `onclick` or `srcdoc`, is a panic, and so are the elements `script`, `style`, and `base`, and a name that no attribute or element can have.
+- **[PRG-204]** **Events:** The code of an event has the effect `Action`: it reads and changes states, calls a service with `ask`, goes to an address, moves the focus, waits with `Async`, and uses `Http`, `Clock`, and `Random`. Nothing else is in it, so a test can answer all of it.
+  - The code of a button, a form, a key, or a click runs once at a time: while it waits, another press does nothing. The button then has `aria-disabled` and `aria-busy` and keeps the focus, also when its label changes meanwhile. The code of a field runs for each change.
+  - The code of a button and of a form can fail. The reason stands after the button, or at the end of the form, until the next press.
+  - `start` runs code beside that of the event. `on_appear` runs code when a part appears, and stops it when the part goes.
+  - `on_key(name)` hears a key while the focus is in the element around it or nowhere. Keys have the names of browsers, with `Control+`, `Alt+`, `Shift+`, and `Meta+` before them in this order. Another name is a panic. The innermost element hears a key or a click. A letter that is typed into a field is only text.
+  - `on_leave` runs when the focus goes from the inside of the element around it to something outside. `focus(label)` gives it to the field or button with that label which is nearest to what has it, once the page shows one. A key or a pointer that is pressed before that ends the wish, because then the person is somewhere else.
+- **[PRG-205]** **Fields and forms:** `field`, `long_field`, `checkbox`, and `choice` each show a state and change it:
   ```ml
   form(add) {
-    field("Title", title.now(), fn(text) title.set(text))
-    choice("Stage", stage.now(), [Planned, Active], fn(next) stage.set(next))
-    checkbox("Done", is_done.now(), fn(now) is_done.set(now))
+    field("Title", title)
+    field("Due", due, kind: Date, hint: "The last day")
+    choice("Stage", stage, [Planned, Active])
     submit("Add")
-    on_key("Escape") { close() }
   }
   ```
-  - `form(run)` runs `run` when a person presses the button of `submit` or Enter in a field for one line. A form never loads the page again, unless it is an element with the attribute `action`. A form whose `submit` is `disabled` is not sent.
-  - A field always shows the value that it is given. If the code of a change does not take the change over, it is gone once that code has ended. What a person typed, ticked, or chose before the script of a first page runs is kept.
-  - A button whose code runs has `aria-disabled` and `aria-busy`, and keeps the focus. That is so for the button at this place in the code, also when its label changes meanwhile, as from `Save` to `Saving...`. One with `disabled: true` has `disabled`.
-  - `on_key(name)` hears a key while the focus is in the element around it or nowhere. Keys have the names of browsers, with `Control+`, `Alt+`, `Shift+`, and `Meta+` before them in this order. Another name is a panic. Of several elements, the innermost one hears a key or a click. A letter that is typed into a field is only text.
-  - `on_leave` runs when the focus goes from the inside of the element around it to something outside. `focus(label)` gives it to the field or button with that label which is nearest to what has it, once the page shows one.
-- **[PRG-92]** **State outside of the page:** `query(name, first)` is a state in the address, as `?name=value`, and `stored(name, first)` one that the browser keeps for the next visit and shares with its other tabs. Both are read and changed as other states.
-  - In the address, a text and a variant without values are written as they are, and other values as JSON. The browser keeps JSON. A value that does not fit the type, as from an old link, counts as `first`, and `first` itself is not written.
-  - A change of a `query` puts another address in place of the one that is there. `go(address)` and `link` make a new entry, to which the button for back leads. Another query of the same path keeps the other states.
-  - One name is one state on the whole page. With two different first values, it is a panic.
-  - A service that writes a first page knows the query, and not what is `stored`.
-- **[PRG-93]** **Tests of pages:** `visit.open(app, address)` is a page as a value, and each step of a person gives the page after it: `page.type_into("Title", "Tea").press("Enter").shows("Tea")`.
-  - A field is found by the text of its `label`, or else by its `aria-label`, `placeholder`, or `name`, and a button and a link by their text. If there is none, the test fails with the names of those that are there. `click`, `type_into`, `choose`, and `follow` move the focus, `press` presses a key where it is, and a key that nothing hears is a failure.
-  - Waiting takes no time, the clock starts at noon on the first of January 2026, and random numbers are the same in every run. The code of `start` runs when the test calls `later`.
-- **[PRG-94]** **A page that has ended:** After a panic, nothing on a page works any more (`[MODE-26]`). The page then says `Something went wrong.` with a button that loads it again. Before that, the window gets the event `asterion-ended`, whose `detail` is the text of the panic with its calls. A listener that calls `preventDefault()` shows something else, or tells a service. While `asterion dev` runs, the text is over the page (`[PKG-22]`). The window gets the event in every program for the browser; only a page of `std/page` has the words and the button.
+  - A field has one name for people, for programs that read the page aloud, and for tests: its label. Its hint and the reason why it is refused are bound to it with `aria-describedby`. It always shows its state: a change that the state does not take over is gone again. If the state takes a text over in another form, as in capital letters, the cursor stays where it was.
+  - The `kind` of a field tells the browser what it is for, so that it shows the right keys or a calendar and fills in a password. The value is the text that is there.
+  - `form(run)` runs `run` when a person presses the button of `submit`, or Enter in a field for one line. A form never loads the page again. One whose `submit` is `disabled` is not sent.
+- **[PRG-206]** **A form for a record:** `draft()` gives a `Draft[T]` for the record `T` that is sent. `draft.field("title")` is one of its fields as a state for a `field`, a `choice`, or a `checkbox`. A name that the record does not have is a panic at the first draw.
+  - `draft.read()` gives the record, read as a service reads the fields of a form, with the checks of its types. If a field is wrong, it gives `None`, shows each reason beside its field, and moves the focus to the first one. A field with a reason is checked again with each change, so that the reason goes when the value fits. A person reads that an empty field is needed, and whether a number is no number, not a whole one, or too large or too small.
+  - `draft.send(call)` reads the draft and gives the record to a call of a service. A value that the service refuses (`Invalid` of `[PRG-21]`) has its reason beside its field, and every other failure stands at the end of the form. `refuse` does this for a problem that the program has already.
+  - `draft_from(value)` begins with the fields of a value, and `clear` makes them what they were at first.
+- **[PRG-207]** **Data of a service:** `load` asks a service when the part appears and when its request changes: its method, its address, its headers, or its body. `load_from` asks one that has no API. `get` gives a `Load[T]`: `Loading`, `Loaded`, or `Failed`, where the first and the last have what was there before.
+  - The answer to an earlier request is never shown as that to this one. `reload` keeps what is there until the new answer comes, and so does a load that fails.
+  - `show(data, body)` draws the data, and says in words that it is on its way, or why it cannot be had, with a button that tries again. With `keeps: true`, the last answer stays while the request changes, as for a search.
+  - `live` also follows a stream of changes (`[PRG-24]`). A change that the value has already is not applied twice, and one that comes before the value waits for it. When the stream breaks, the page says so and listens again after a second, then after twice as long each time, up to 15 seconds, and up to twice as long by chance. It then loads again what it missed.
+- **[PRG-208]** **History, focus, and titles:** `go` and `link` make a new entry in the history. The change of a `query` puts another address in its place.
+  - Going back shows a page with the states, the data, and the place that it had. Going to an address with a link begins fresh, at the top or at the element that the address names.
+  - `title(text)` is the title of the window. Without it, a page has that of `index.html`. When another page is there, the focus goes to its first heading, so that a program that reads aloud says where the person is.
+- **[PRG-209]** **Dialogs, and what is read aloud:** `dialog(label, state)` stands in front of the page while `state` is true. Nothing behind it can be used, Escape closes it, and the focus goes back to where it was. `problem` is an `alert`, which is read aloud when it appears, and `notice` a `status`, whose changes are read aloud.
+- **[PRG-210]** **Files:** `file_field(label, run: ..)` gives `run` the files that a person chose, each with its `name`, `media_type`, and `size`. `bytes` reads one whole. `download(name, bytes)` gives the person a file, and `copy(text)` puts text into the clipboard.
+- **[PRG-211]** **The first page:** `server.pages(app, folder, answer)` gives the routes of a service that writes the pages of an app. Each is `index.html` of `folder` with the page of the address in its element with the id `app`, its title, and the answers to the calls that it needs to begin.
+  - `answer` answers those calls in the same process, each with the headers `cookie` and `authorization` of whoever asks. Only a call with the method `GET` is answered, because loading a page changes nothing. The others are left for the script.
+  - The status is 404 for a page that is not found. The answer has `cache-control: no-store`, because it holds what this person may see.
+- **[PRG-212]** **A page in the browser:** The script takes over the elements that a service wrote, with the answers beside them, so nothing is drawn or asked for twice. What a person typed, ticked, or chose before the script ran is kept. If `index.html` has no element with the id `app` before the script, the page ends with a panic that says so.
+  - A draw changes only what is different. The items of a list keep their elements, and with them the focus, when others come or go or their order changes. SVG and MathML are drawn as such.
+- **[PRG-213]** **Tests of pages:** `visit.open(app)` is a page as a value, and each step of a person gives the page after it: `page.type_into("Title", "Tea").press("Enter").shows("Tea")`.
+  - A field is found by its label, or else by its `aria-label`, `placeholder`, or `name`, and a button and a link by their text or `aria-label`. `in_row:` is the key of the item of a list that they are in. If there is none, or more than one, the test fails with the names of those that are there. `press` presses a key where the focus is, and a key that nothing hears is a failure.
+  - Waiting takes no time, the clock starts at noon on the first of January 2026, and random numbers are the same in every run. The code of `start` runs when the test lets time go by with `wait`.
+  - `click_until_call` runs the code of a button with answers that the test gives, and stops it at the call that has none. `hears` gives the page a change of a stream.
+- **[PRG-94]** **A page that has ended:** After a panic, nothing on a page works any more (`[MODE-26]`). The page then says `Something went wrong.` with a button that loads it again. Before that, the window gets the event `asterion-ended`, whose `detail` is the text of the panic with its calls. A listener that calls `preventDefault()` shows something else, or tells a service. While `asterion dev` runs, the text is over the page (`[PKG-22]`). The window gets the event in every program for the browser; only a page of `std/web/page` has the words and the button.
 
 ## 14. Values One After the Other
 - **[PRG-120]** **`Stream`:** `Stream[T, E]` of `std/core/stream` is the one type for values that come one after the other and are read while the program uses them. `E` are the effects of reading one, a row (`[EFF-38]`), such as `(Files, Fail[FileError])`. A `for` loop goes through it (`[EXP-60]`).

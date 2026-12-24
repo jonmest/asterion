@@ -1,0 +1,180 @@
+/// Values under a key, each with an end if it needs one.
+
+import std/core/stream with Stream
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read_optional, stored
+import std/database/redis/error with RedisError
+import std/encoding with Decode, Encode
+import std/time with Duration, Time
+
+/// When a value is gone by itself.
+pub(pkg) type Expiry =
+  | Never
+  /// After this time from now.
+  | After(Duration)
+  /// At this time.
+  | At(Time)
+  /// When the value that it replaces would be.
+  | Unchanged
+  deriving (Eq, Debug)
+
+/// The value of a key, or `None` if there is none.
+pub(pkg) fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError] {
+  read_optional(ask(cmd"get ${key}")?)?
+}
+
+/// The values of several keys, in the same order.
+/// also: mget
+pub(pkg) fn get_all[T: Decode](
+  keys: Array[String],
+) -> Array[Option[T]] does Redis, Fail[RedisError] {
+  if keys.is_empty() { return [] }
+  let found: Array[Option[Array[u8]]] = ask(cmd"mget ${keys}")?
+  found.map(fn(bytes) read_optional(bytes)?)?
+}
+
+/// Gives a key a value, in place of the one before, whatever that was. Without `expires`, the end of the
+/// one before is gone too.
+pub(pkg) fn set[T: Encode](
+  key: String,
+  value: T,
+  expires: Expiry = Never,
+) -> Unit does Redis, Fail[RedisError] {
+  ask(cmd"set ${key} ${stored(value)} ${ending(expires)}")?
+}
+
+/// Gives a key a value if it has none, and says whether it did.
+/// also: setnx, add
+pub(pkg) fn set_if_absent[T: Encode](
+  key: String,
+  value: T,
+  expires: Expiry = Never,
+) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"set ${key} ${stored(value)} nx ${ending(expires)}")?
+}
+
+/// The parts of `set` for an end. The server refuses a length of 0.
+fn ending(expires: Expiry) -> Array[String] {
+  match expires {
+    Never => []
+    After(duration) => ["px", "${duration.to_millis().max(1)}"]
+    At(time) => ["pxat", "${time.to_unix_millis().max(1)}"]
+    Unchanged => ["keepttl"]
+  }
+}
+
+/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
+/// also: getdel, pop
+pub(pkg) fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError] {
+  read_optional(ask(cmd"getdel ${key}")?)?
+}
+
+/// Adds to the number of a key, which is 0 if there is none, and gives the sum. The end of the key stays.
+/// also: incr, decr, add, increase
+pub(pkg) fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError] {
+  ask(cmd"incrby ${key} ${by}")?
+}
+
+/// Removes a key with everything in it, and says whether it was there.
+/// also: del, delete, unlink
+pub(pkg) fn remove(key: String) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"unlink ${key}")?
+}
+
+/// Removes several keys, and gives the number of those that were there.
+pub(pkg) fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError] {
+  if keys.is_empty() { 0 } else { ask(cmd"unlink ${keys}")? }
+}
+
+/// Whether a key is there.
+/// also: exists, has
+pub(pkg) fn contains(key: String) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"exists ${key}")?
+}
+
+/// Says when a key is gone, and gives whether it is there now.
+/// also: pexpire, persist, ttl, set_ttl
+pub(pkg) fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisError] {
+  match expires {
+    // `persist` says 0 of a key without an end as well.
+    Never => match ask(cmd"persist ${key}")? {
+      true => true
+      false => contains(key)?
+    }
+    Unchanged => contains(key)?
+    After(duration) => ask(cmd"pexpire ${key} ${duration}")?
+    At(time) => ask(cmd"pexpireat ${key} ${time}")?
+  }
+}
+
+/// How long a key is still there, or `None` if it has no end or is not there.
+/// also: ttl, pttl
+pub(pkg) fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError] {
+  let millis: i64 = ask(cmd"pttl ${key}")?
+  if millis < 0 { None } else { Some(Duration.millis(millis)) }
+}
+
+/// Every key that fits a pattern such as `user:*`. They are read a few at a time, so that the server
+/// goes on with other work, and it looks at all keys for it. A key that comes or goes meanwhile may be
+/// left out, and one can come twice.
+/// also: scan
+pub(pkg) fn keys(pattern: String) -> Stream[String, (Redis, Fail[RedisError])] {
+  let next = fn(state: Scan) {
+    let mut place = state.place
+    let mut found = state.found
+
+    while true {
+      if let Some(key) = found.first() {
+        return Some((key, Scan { place, found: found.skip(1) }))
+      }
+      let Some(from) = place else { return None }
+      let (after, keys): (String, Array[String]) =
+        ask(cmd"scan ${from} match ${pattern} count 500")?
+      place = if after == "0" { None } else { Some(after) }
+      found = keys
+    }
+
+    None
+  }
+
+  Stream.unfold(Scan { place: Some("0"), found: [] }, next, fn(_) ())
+}
+
+/// Where a look at all keys goes on, and what it found and nobody read yet.
+type Scan = { place: Option[String], found: Array[String] }
+
+/// The value of a key, or else what `make` gives, which is kept under the key for the next ones. It is
+/// a cache, and never the reason why something fails: a value that cannot be read, as after a new
+/// version of the program, is made again, and so is every value while Redis is away. `redis.logged`
+/// writes down when that happens. Several who ask at the same time may each make the value.
+/// also: remember, fetch, memoize
+///
+/// ```ml
+/// import std/time with Duration
+/// import std/database/redis with Redis
+///
+/// fn greeting(name: String) -> String does Redis {
+///   redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
+/// }
+/// ```
+pub(pkg) fn cached[T: Encode + Decode, E](
+  key: String,
+  expires: Expiry,
+  make: fn() -> T does E,
+) -> T does Redis, E {
+  let found: Result[Option[T], RedisError] = get(key)
+  match found {
+    Ok(Some(value)) => value
+
+    Ok(None) | Err(Unreadable(_)) => {
+      let made = make()
+      let _: Result[Unit, RedisError] = set(key, made, expires:)
+      made
+    }
+
+    // It would most likely not keep the value either, and asking takes time.
+    Err(_) => make()
+  }
+}

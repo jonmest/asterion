@@ -7,12 +7,9 @@ import std/crypto/key with KeyError
 import std/crypto/keys/kind with KeyKind, Scheme
 import std/crypto/keys/private with PrivateKey
 import std/crypto/keys/public with PublicKey
+import std/crypto/sealing
 import std/encoding with Value
 import std/system/random with Random
-
-extern "intrinsic" {
-  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
-}
 
 /// A key for the tokens of one issuer. It has one algorithm, in which the token has no say, and takes
 /// only tokens that name its issuer (`iss`), so that no issuer can speak for another one when a program
@@ -59,7 +56,7 @@ pub fn shared(
   if hash == Sha1 { panic("tokens are not signed with SHA-1") }
   TokenKey {
     name: "HS${least * 8}",
-    content: Shared(hash, crypto_hide(secret)),
+    content: Shared(hash, sealing.hidden(secret)),
     issuer: Some(issuer),
     id,
   }

@@ -1,0 +1,28 @@
+//! 2. A code that signs somebody in once, and a payment that is taken once, however often the browser
+//! sends it.
+
+import std/database/redis with Redis, RedisError
+import std/time with Duration
+
+fn send_code(person: String, code: String) -> Unit does Redis, Fail[RedisError] {
+  redis.set("code:${code}", person, expires: After(Duration.minutes(10)))?
+}
+
+fn sign_in(code: String) -> Option[String] does Redis, Fail[RedisError] {
+  redis.take("code:${code}")?
+}
+
+fn pay(key: String, cents: i64) -> String does Redis, Fail[RedisError] {
+  if redis.set_if_absent("payment:${key}", cents, expires: After(Duration.days(1)))? {
+    "took ${cents} cents"
+  } else {
+    let before: Option[i64] = redis.get("payment:${key}")?
+    "took ${before.unwrap_or(0)} cents before"
+  }
+}
+
+pub fn run() -> Unit does Redis, Console, Fail[RedisError] {
+  send_code("Ada", "481516")?
+  print_line("${sign_in("481516")?.debug()} ${sign_in("481516")?.debug()}")
+  print_line("${pay("a7", 1200)?}, ${pay("a7", 1200)?}")
+}

@@ -644,11 +644,7 @@ fn fixed(source: &str, part: &str) -> (Vec<String>, String) {
 fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    let wanted = [
-        "Import `Route` from `std/http`",
-        "Import `Route` from `std/page/routes`",
-    ];
-    assert_eq!(titles, wanted);
+    assert_eq!(titles, ["Import `Route` from `std/http`"]);
     assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
@@ -667,7 +663,7 @@ fn an_import_that_is_missing_can_be_added() {
     let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     let line = "import std/http as web with Request, Route";
-    assert_eq!(titles, wanted);
+    assert_eq!(titles, ["Import `Route` from `std/http`"]);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
     assert!(
@@ -683,7 +679,7 @@ fn an_import_that_is_wrong_can_be_changed() {
     let end = "\nfn main() -> Unit {}\n";
     for (before, part, after) in [
         (
-            "import std/web with Route\n",
+            "import std/sky with Route\n",
             "import std",
             "import std/http with Route\n",
         ),

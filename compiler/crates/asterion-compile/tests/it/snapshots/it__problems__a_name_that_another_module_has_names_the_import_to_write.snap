@@ -1,10 +1,9 @@
 ---
 source: crates/asterion-compile/tests/it/problems.rs
-expression: "problems_with_advice(\"//! file: main\\n\\\n         import std/web with Route\\n\\\n         import std/http/server with serve\\n\\\n         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\\n\\\n         import std/encoding with Null, encode\\n\\\n         import std/encodng as j with Decode\\n\\\n         import json\\n\\\n         import std/encoding/compress with Gzip\\n\\\n         fn f() -> Unit {}\\n\\\n         //! file: uses\\n\\\n         import std/http with Request\\n\\\n         fn a(request: Request) -> Route { request }\\n\\\n         fn b() -> Unit { sleep(1) }\\n\\\n         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\\n\\\n         fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\\n\\\n         fn e() -> Unit { let _ = Gzip }\\n\\\n         fn g() -> Unit { count = 1 }\\n\")"
+expression: "problems_with_advice(\"//! file: main\\n\\\n         import std/sky with Route\\n\\\n         import std/http/server with serve\\n\\\n         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\\n\\\n         import std/encoding with Null, encode\\n\\\n         import std/encodng as j with Decode\\n\\\n         import json\\n\\\n         import std/encoding/compress with Gzip\\n\\\n         fn f() -> Unit {}\\n\\\n         //! file: uses\\n\\\n         import std/http with Request\\n\\\n         fn a(request: Request) -> Route { request }\\n\\\n         fn b() -> Unit { sleep(1) }\\n\\\n         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\\n\\\n         fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\\n\\\n         fn e() -> Unit { let _ = Gzip }\\n\\\n         fn g() -> Unit { count = 1 }\\n\")"
 ---
-main.ast:1 error[MOD-08] there is no module `std/web`
+main.ast:1 error[MOD-08] there is no module `std/sky`
   help: `Route` is in `std/http`: write `import std/http with Route`
-  help: `Route` is in `std/page/routes`: write `import std/page/routes with Route`
 main.ast:2 error[MOD-08] there is no module `std/http/server`
   help: `serve` is in `std/grpc`: write `import std/grpc with serve`
   help: `serve` is in `std/http`: write `import std/http with serve`
@@ -34,7 +33,6 @@ main.ast:7 error[TYP-40] `Gzip` cannot be imported on its own
   help: `Gzip` is a variant of `Format` in `std/encoding/compress`: write `import std/encoding/compress with Format`, and then `Format.Gzip`, or only `Gzip` where its type is known
 uses.ast:2 error[MOD-24] `Route` is not imported here
   help: `Route` is in `std/http`: write `import std/http with Request, Route`
-  help: `Route` is in `std/page/routes`: write `import std/page/routes with Route` at the top of the file
 uses.ast:3 error[MOD-24] there is no function called `sleep` here
   help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async` at the top of the file, and then `Async.sleep`
 uses.ast:4 error[MOD-24] there is no function called `sum` here

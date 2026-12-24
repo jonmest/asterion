@@ -8,12 +8,10 @@ std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
 std/core/stream: another module ends with the same word
-std/crypto/keys: another module ends with the same word
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
 std/dynamo.Answer: another module has a type of this name
-std/dynamo.Attribute: another module has a type of this name
 std/dynamo.Options: a setting is a parameter with a default value
 std/dynamo.Options: another module has a type of this name
 std/dynamo.Page: another module has a type of this name
@@ -28,7 +26,6 @@ std/encoding/shape.Shape: another module has a type of this name
 std/encoding/value.Value: another module has a type of this name
 std/foreign: it begins without an example
 std/foreign: it is in none of the folders of the library
-std/grpc.Answered: another module has a type of this name
 std/grpc.Call: another module has a type of this name
 std/grpc.Caller.address: a function has the name of this operation
 std/grpc.Caller.method: a function has the name of this operation
@@ -82,7 +79,6 @@ std/http.HttpParts.send: a function has the name of this operation
 std/http.HttpParts.write: a function has the name of this operation
 std/http.HttpServer.answer: a function has the name of this operation
 std/http.Request: another module has a type of this name
-std/http.Route: another module has a type of this name
 std/http.Server: another module has a type of this name
 std/http.Settings: another module has a type of this name
 std/http.Step: another module has a type of this name
@@ -117,7 +113,6 @@ std/http/url: it is in none of the folders of the library
 std/http: it begins without an example
 std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
-std/net.Listener: another module has a type of this name
 std/net/kafka/message.Message: another module has a type of this name
 std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name
@@ -156,95 +151,18 @@ std/objects/memory: it is in none of the folders of the library
 std/objects/requests.Client: another module has a type of this name
 std/objects/requests.Options: a setting is a parameter with a default value
 std/objects/requests.Options: another module has a type of this name
-std/objects/requests: another module ends with the same word
 std/objects/requests: it begins without an example
 std/objects/requests: it is in none of the folders of the library
 std/objects/server.options: a setting is a parameter with a default value
+std/objects/server: another module ends with the same word
 std/objects/server: it begins without an example
 std/objects/server: it is in none of the folders of the library
 std/objects: it begins without an example
 std/objects: it is in none of the folders of the library
 std/objects: the file has more than 500 lines
 std/observe/log.Field: another module has a type of this name
-std/observe/log.Log: another module has a type of this name
-std/page.Page.attribute: a function has the name of this operation
-std/page.Page.text: a function has the name of this operation
-std/page.Page: another module has a type of this name
-std/page/answers.Answered: another module has a type of this name
-std/page/answers.Field: another module has a type of this name
-std/page/answers.script: a parameter hides the module
-std/page/answers.take: a parameter hides the module
-std/page/answers: it begins without an example
-std/page/answers: it is in none of the folders of the library
-std/page/browser: it begins without an example
-std/page/browser: it is in none of the folders of the library
-std/page/compact: it begins without an example
-std/page/compact: it is in none of the folders of the library
-std/page/components.Action: another module has a type of this name
-std/page/components.Call: another module has a type of this name
-std/page/components.Run: another module has a type of this name
-std/page/components: it is in none of the folders of the library
-std/page/data.Load: another module has a type of this name
-std/page/data.Updates: another module has a type of this name
-std/page/data: it begins without an example
-std/page/data: it is in none of the folders of the library
-std/page/find: it begins without an example
-std/page/find: it is in none of the folders of the library
-std/page/flow.Step: another module has a type of this name
-std/page/flow: it begins without an example
-std/page/flow: it is in none of the folders of the library
-std/page/html.Attribute: another module has a type of this name
-std/page/html.Html: another module has a type of this name
-std/page/html: another module ends with the same word
-std/page/html: it begins without an example
-std/page/html: it is in none of the folders of the library
-std/page/intent.Kind: another module has a type of this name
-std/page/intent.Part: another module has a type of this name
-std/page/intent.options: a setting is a parameter with a default value
-std/page/intent: it begins without an example
-std/page/intent: it is in none of the folders of the library
-std/page/keys: another module ends with the same word
-std/page/keys: it begins without an example
-std/page/keys: it is in none of the folders of the library
-std/page/markup: it begins without an example
-std/page/markup: it is in none of the folders of the library
-std/page/named: it is in none of the folders of the library
-std/page/parts.Event: another module has a type of this name
-std/page/parts.Parts: another module has a type of this name
-std/page/parts.Run: another module has a type of this name
-std/page/parts.Stream: another module has a type of this name
-std/page/parts.Updates: another module has a type of this name
-std/page/parts.Wanted: another module has a type of this name
-std/page/parts: it begins without an example
-std/page/parts: it is in none of the folders of the library
-std/page/plain: it begins without an example
-std/page/plain: it is in none of the folders of the library
-std/page/render: it begins without an example
-std/page/render: it is in none of the folders of the library
-std/page/requests.Wanted: another module has a type of this name
-std/page/requests: another module ends with the same word
-std/page/requests: it begins without an example
-std/page/requests: it is in none of the folders of the library
-std/page/routes.Route: another module has a type of this name
-std/page/routes: it is in none of the folders of the library
-std/page/screen: it begins without an example
-std/page/screen: it is in none of the folders of the library
-std/page/session.Session: another module has a type of this name
-std/page/session: another module ends with the same word
-std/page/session: it begins without an example
-std/page/session: it is in none of the folders of the library
-std/page/session: the file has more than 500 lines
-std/page/terminal: it begins without an example
-std/page/terminal: it is in none of the folders of the library
-std/page/tree: it begins without an example
-std/page/tree: it is in none of the folders of the library
-std/page/visit: it begins without an example
-std/page/visit: it is in none of the folders of the library
-std/page/visit: the file has more than 500 lines
-std/page: it is in none of the folders of the library
 std/proto.Field: another module has a type of this name
 std/proto.File: another module has a type of this name
-std/proto.Kind: another module has a type of this name
 std/proto.Message: another module has a type of this name
 std/proto.ProtoError: another module has a type of this name
 std/proto/json.from_json: a parameter hides the module
@@ -264,79 +182,26 @@ std/proto/special: it begins without an example
 std/proto/special: it is in none of the folders of the library
 std/proto/wire.Field: another module has a type of this name
 std/proto/wire.ProtoError: another module has a type of this name
-std/proto/wire: another module ends with the same word
 std/proto/wire: it begins without an example
 std/proto/wire: it is in none of the folders of the library
 std/proto: it begins without an example
 std/proto: it is in none of the folders of the library
-std/redis.Command: another module has a type of this name
-std/redis.Heard: another module has a type of this name
-std/redis.Listener: another module has a type of this name
-std/redis.Options: a setting is a parameter with a default value
-std/redis.Options: another module has a type of this name
-std/redis.Parts: another module has a type of this name
-std/redis.Redis.listen: a function has the name of this operation
-std/redis.connect_with: a setting is a parameter with a default value
-std/redis.options: a setting is a parameter with a default value
-std/redis/hashes: it begins without an example
-std/redis/hashes: it is in none of the folders of the library
-std/redis/lists: it begins without an example
-std/redis/lists: it is in none of the folders of the library
-std/redis/locks.alone: `ends` is a new word for a length of time
-std/redis/locks: it begins without an example
-std/redis/locks: it is in none of the folders of the library
-std/redis/memory: another module ends with the same word
-std/redis/memory: it begins without an example
-std/redis/memory: it is in none of the folders of the library
-std/redis/scores.between: a parameter hides the module
-std/redis/scores.get: a parameter hides the module
-std/redis/scores.increase: a parameter hides the module
-std/redis/scores.len: a parameter hides the module
-std/redis/scores.rank: a parameter hides the module
-std/redis/scores.remove: a parameter hides the module
-std/redis/scores.remove_between: a parameter hides the module
-std/redis/scores.set: a parameter hides the module
-std/redis/scores.top: a parameter hides the module
-std/redis/scores: it begins without an example
-std/redis/scores: it is in none of the folders of the library
-std/redis/sessions: it is in none of the folders of the library
-std/redis/sets.in_all: a parameter hides the module
-std/redis/sets.in_any: a parameter hides the module
-std/redis/sets: it begins without an example
-std/redis/sets: it is in none of the folders of the library
-std/redis/stock.Kept: another module has a type of this name
-std/redis/stock: it begins without an example
-std/redis/stock: it is in none of the folders of the library
-std/redis/stock: the file has more than 500 lines
-std/redis/stock_streams.Log: another module has a type of this name
-std/redis/stock_streams: it begins without an example
-std/redis/stock_streams: it is in none of the folders of the library
-std/redis/streams: it begins without an example
-std/redis/streams: it is in none of the folders of the library
-std/redis/values: it begins without an example
-std/redis/values: it is in none of the folders of the library
-std/redis/wire: another module ends with the same word
-std/redis/wire: it begins without an example
-std/redis/wire: it is in none of the folders of the library
-std/redis: it begins without an example
-std/redis: it is in none of the folders of the library
-std/redis: the file has more than 500 lines
 std/remote.Answer: another module has a type of this name
 std/remote.Call: another module has a type of this name
 std/remote.Caller: another module has a type of this name
 std/remote.Event: another module has a type of this name
-std/remote.Heard: another module has a type of this name
 std/remote.Load: another module has a type of this name
 std/remote.send_within: `limit` is a new word for a length of time
 std/remote: it begins without an example
 std/remote: it is in none of the folders of the library
 std/remote: the file has more than 500 lines
-std/session.Kept: another module has a type of this name
-std/session.Session: another module has a type of this name
 std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name
-std/session: another module ends with the same word
 std/session: it is in none of the folders of the library
-std/text/html.Html: another module has a type of this name
-std/text/html: another module ends with the same word
+std/system/files/file.File: another module has a type of this name
+std/system/processes/command.Command: another module has a type of this name
+std/system/settings/sources.Settings: another module has a type of this name
 std/time/duration.Duration: another module has a type of this name
+std/web/page/data.Load: another module has a type of this name
+std/web/page/inner/effects.Action: another module has a type of this name
+std/web/page/server: another module ends with the same word

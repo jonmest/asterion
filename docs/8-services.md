@@ -228,7 +228,7 @@ test "a name is only text" {
 
 A value is always text, whatever is in it, and an `Html` stays as it is, so a page is put together from pieces. A value goes into the text of an element or into an attribute between quotes. In other places, such as inside of `<script>`, no value is safe, and the template panics the first time it is used, so a test finds it. A script reads a value from an attribute such as `data-price="${price}"`.
 
-`http.html` takes nothing but an `Html`. A page that is text already, such as a file, is `html.trusted(text)`: write that only for text that nobody else can change. A page that does something in the browser is made with [`std/page`](6-pages.md).
+`http.html` takes nothing but an `Html`. A page that is text already, such as a file, is `html.trusted(text)`: write that only for text that nobody else can change. A page that does something in the browser is made with [`std/web/page`](6-pages.md).
 
 ### Around Routes
 `route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
@@ -468,24 +468,24 @@ A test asks a real server with `with postgres.in_test(tables())`, which gives it
 [`examples/notes_database`](../examples/notes_database) is a small service with SQLite, and [`examples/orders_database`](../examples/orders_database) one with PostgreSQL and Redis.
 
 ## Redis
-`std/redis` keeps values in Redis or Valkey, which all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done.
+`std/database/redis` keeps values in Redis or Valkey, which all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done.
 
 ```ml
+import std/database/redis with Redis, RedisError, cmd
+import std/database/redis/sorted_sets
 import std/system/env with Env
 import std/time with Duration
-import std/redis with Redis, RedisError, cmd
-import std/redis/scores
 
 type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
 
 fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
-  let visits = Redis.increase("visits:${name}")?
+  let visits = Redis.increment("visits:${name}")?
   Redis.set(
     "session:${session}",
     Visitor { name, visits },
-    ends: After(Duration.minutes(30)),
+    expires: After(Duration.minutes(30)),
   )?
-  let _ = scores.set("most_visits", name, visits.to_f64())?
+  let _is_new = sorted_sets.set("most_visits", name, visits.to_f64())?
   visits
 }
 
@@ -498,7 +498,34 @@ fn main() {
 }
 ```
 
-`ends` says when a value is gone by itself. `redis.cached(key, ends) { ... }` gives the value of a key, or makes it once and keeps it. Lists, sets, hashes, scores, streams, and locks have modules below `std/redis`, and `cmd` writes every other command. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with memory.keep` of `std/redis/memory` needs no server.
+`expires` says when a value is gone by itself. `cmd` writes every command that has no function. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with redis.in_memory` needs no server.
+
+**A cache:** `redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.connect` writes down when that happens, and which commands were slow or failed.
+
+**What a failure says:** After `NotConnected`, `TimedOut`, and `Rejected`, nothing was changed. After `ConnectionLost`, nobody knows, so `async.retry` does not try again by itself. A counter can then have counted.
+
+**Work for several programs** is in a stream, and not in a list, from which it is gone when a program takes it and stops. Everybody with the same group shares the entries, and one is done when the code for it has ended:
+
+```ml
+import std/async with Async
+import std/time with Clock
+import std/database/redis with Redis, RedisError
+import std/database/redis/streams
+
+type Letter = { to: String, text: String } deriving (Codec)
+
+fn send_all() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+  with entry = streams.consume("letters", "mail", set_aside: Some("letters-failed"))?
+  let letter: Letter = streams.decode(entry)?
+  print_line("to ${letter.to}: ${letter.text}")
+}
+```
+
+An entry can come twice, for example if the program stops after it sent the letter and before it said so. Code that fails for a reason that goes away is tried again, and what can never work goes to the stream `letters-failed`.
+
+**One program at a time:** `with number = locks.alone("nightly-report")?` of `std/database/redis/locks` lets the code after it run while no other program runs such code. A lock cannot be safe alone, because a machine that stood still can go on after its lock ended. So what the code writes to should keep the largest `number` that it saw, and refuse a smaller one.
+
+Lists, sets, hashes, and sorted sets have modules below `std/database/redis`, and `redis.publish` and `redis.listen` are for messages to whoever is there now. The client needs a server on its own or the address of a proxy. It does not speak to the servers of a cluster, and does not ask a Sentinel.
 
 ## DynamoDB
 `std/dynamo` asks DynamoDB, the database of AWS:
@@ -684,7 +711,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 }
 ```
 
-`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
+`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with redis.session_store` of `std/database/redis` is one in Redis, and for your own database you handle `SessionStore`.
 
 The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request, [])` does it without a field, where no proxy changes the headers.
 
@@ -823,6 +850,7 @@ let orders =
     with observed.logged(request)?
     with observed.measured(request)?
     with statements.traced
+    with redis.traced
     next()?
   })
 ```

@@ -67,6 +67,36 @@ fn a_file_is_served_with_its_type_and_a_hidden_one_is_not() {
     );
 }
 
+// [PKG-22]
+#[test]
+fn an_address_of_the_page_that_is_no_file_is_the_page() {
+    let folder = helpers::package("addresses");
+    let dev = helpers::start(&folder, &[]);
+    let open = |path: &str, accept: &str| {
+        let request = format!("GET {path} HTTP/1.1\r\naccept: {accept}\r\n\r\n");
+        helpers::ask(dev.port, &request)
+    };
+    let page = open("/notes/3?show=text", "text/html,*/*");
+    assert_eq!(page.status, "HTTP/1.1 200 OK");
+    let script = "src=\"/dist/main.js\"";
+    assert!(page.body.contains(script), "{}", page.body);
+    // What a page asks for itself, a file that is missing, and what is hidden are not there.
+    for (path, accept) in [
+        ("/notes/3", "*/*"),
+        ("/notes/a.png", "text/html"),
+        ("/.git/config", "text/html"),
+    ] {
+        assert_eq!(
+            open(path, accept).status,
+            "HTTP/1.1 404 Not Found",
+            "{path}"
+        );
+    }
+    fs::write(folder.join("index.html"), "<title>Own</title>").unwrap();
+    let own = open("/notes/3", "text/html");
+    assert!(own.body.contains("<title>Own</title>"), "{}", own.body);
+}
+
 #[cfg(unix)]
 // [PKG-22]
 #[test]

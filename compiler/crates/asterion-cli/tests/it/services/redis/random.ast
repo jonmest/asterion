@@ -1,0 +1,262 @@
+//! Sends the same commands, made at random, to a real server and to the one in memory, and compares the
+//! replies. The arguments are the address, whose database is emptied, the first seed, and how many seeds.
+
+import std/database/redis with Redis, RedisError, Reply, cmd
+import std/system/env with Env
+
+/// Numbers that look like chance, the same for the same seed.
+effect Chance { fn below(count: i64) -> i64 }
+
+fn from_seed[T, E](seed: i64, body: fn() -> T does (Chance, E)) -> T does E {
+  let mut state = seed * 7919 + 13
+  handle body() {
+    Chance.below(count) => {
+      state = (state * 1103515245 + 12345) % 2147483648
+      resume(state / 65536 % count)
+    }
+  }
+}
+
+fn one[T](items: Array[T]) -> T does Chance {
+  items[Chance.below(items.len().to_i64()).try_to_usize().unwrap_or(0)]
+}
+
+fn key() -> String does Chance {
+  one(["a", "b", "c", "dd", "key:1", "key:[2]"])
+}
+
+fn some_key() -> String does Chance { key() }
+
+fn value() -> String does Chance {
+  one([
+    "",
+    "1",
+    "-7",
+    "12",
+    "x",
+    "007",
+    "+3",
+    " 4",
+    "9223372036854775807",
+    "Å",
+    "two words",
+    "1.5",
+  ])
+}
+
+fn number() -> String does Chance {
+  one(["0", "1", "-1", "2", "5", "-3", "x", "", "9223372036854775807"])
+}
+
+/// Redis 6.2 writes 0.1 as 0.10000000000000001, so there is none.
+fn score() -> String does Chance {
+  one(["0", "1", "-2", "1.5", "inf", "-inf", "0.25", "1e3", "x", "3"])
+}
+
+fn bound() -> String does Chance {
+  one(["-inf", "+inf", "0", "1", "(1", "1.5", "(3", "x"])
+}
+
+fn id() -> String does Chance {
+  one(["1-1", "1-2", "2-0", "3", "5-5", "0-0", "7-1", "x"])
+}
+
+fn times[T](most: i64, make: fn() -> T does Chance) -> Array[T] does Chance {
+  (0..Chance.below(most) + 1).map(fn(_) make())
+}
+
+/// A command as its parts: words, and in a `${}` one part or several.
+fn line(text: Array[String], values: Array[Piece]) -> Array[String] {
+  text.enumerate().flat_map(fn(piece) {
+    let (index, text) = piece
+    let words = text.split(" ").filter(fn(word) !word.is_empty())
+    match values.get(index) {
+      Some(Piece(more)) => words.concat(more)
+      None => words
+    }
+  })
+}
+
+trait Words { fn words(self) -> Array[String] }
+
+impl Words for String { fn words(self) -> Array[String] { [self] } }
+
+impl Words for Array[String] { fn words(self) -> Array[String] { self } }
+
+type Piece = | Piece(Array[String])
+
+fn embed[T: Words](value: T) -> Piece { Piece(value.words()) }
+
+fn text_command() -> Array[String] does Chance {
+  let key = key()
+  match Chance.below(17) {
+    0 => line"get ${key}"
+    1 => line"set ${key} ${value()}"
+    2 => line"set ${key} ${value()} ${one(["nx", "xx", "get", "keepttl", "NX"])}"
+    3 => line"set ${key} ${value()} ${one(["ex", "px"])} ${one(["100000", "0", "-1", "x", "50000"])} ${times(1, fn() one(["nx", "get", "keepttl", "px"]))}"
+    4 => line"incr ${key}"
+    5 => line"incrby ${key} ${number()}"
+    6 => line"append ${key} ${value()}"
+    7 => line"strlen ${key}"
+    8 => line"mget ${times(3, some_key)}"
+    9 => line"getdel ${key}"
+    10 => line"unlink ${times(2, some_key)}"
+    11 => line"exists ${times(3, some_key)}"
+    12 => line"type ${key}"
+    13 => line"${one(["persist", "ttl", "decr"])} ${key}"
+    14 => line"expire ${key} ${one(["1000", "-1", "x", "50000"])}"
+    15 => line"${one(["get", "set", "incrby", "mget", "strlen", "del"])}"
+    _ => line"keys ${one(["*", "?", "key:*", "[a-b]", "[^a]", "key:\\[*", "d[d", "", "*d", "k*1"])}"
+  }
+}
+
+fn collection_command() -> Array[String] does Chance {
+  let key = key()
+  match Chance.below(20) {
+    0 => line"rpush ${key} ${times(3, value)}"
+    1 => line"lpush ${key} ${times(3, value)}"
+    2 => line"${one(["lpop", "rpop", "llen"])} ${key}"
+    3 => line"lrange ${key} ${number()} ${number()}"
+    4 => line"ltrim ${key} ${number()} ${number()}"
+    5 => line"sadd ${key} ${times(3, value)}"
+    6 => line"srem ${key} ${times(2, value)}"
+    7 => line"sismember ${key} ${value()}"
+    8 => line"${one(["smembers", "scard"])} ${key}"
+    9 => line"${one(["sinter", "sunion", "sdiff"])} ${times(3, some_key)}"
+    10 => line"hset ${key} ${times(2, fn() [value(), value()]).flatten()}"
+    11 => line"hset ${key} ${value()}"
+    12 => line"hget ${key} ${value()}"
+    13 => line"hmget ${key} ${times(2, value)}"
+    14 => line"${one(["hgetall", "hlen", "hkeys", "hvals"])} ${key}"
+    15 => line"hincrby ${key} ${value()} ${number()}"
+    16 => line"hdel ${key} ${times(2, value)}"
+    17 => line"hexists ${key} ${value()}"
+    _ => line"${one(["lpush", "hset", "sadd", "llen", "hget", "sinter"])} ${key}"
+  }
+}
+
+fn score_command() -> Array[String] does Chance {
+  let key = key()
+  match Chance.below(13) {
+    0 => line"zadd ${key} ${times(3, fn() [score(), value()]).flatten()}"
+    1 | 2 => line"zadd ${key} ${score()} ${value()}"
+    3 => line"zincrby ${key} ${score()} ${value()}"
+    4 => line"${one(["zscore", "zrank", "zrevrank"])} ${key} ${value()}"
+    5 => line"zcard ${key}"
+    6 => line"zrem ${key} ${times(2, value)}"
+    7 => line"zcount ${key} ${bound()} ${bound()}"
+    8 => line"zrangebyscore ${key} ${bound()} ${bound()} withscores limit ${one(["0", "1"])} ${one(["1", "2", "-1", "0"])}"
+    9 => line"zrangebyscore ${key} ${bound()} ${bound()}"
+    10 => line"zremrangebyscore ${key} ${bound()} ${bound()}"
+    _ => line"${one(["zrange", "zrevrange"])} ${key} ${number()} ${number()} withscores"
+  }
+}
+
+fn stream_command() -> Array[String] does Chance {
+  let key = one(["s", "t", "a"])
+  let group = one(["g", "h"])
+  let member = one(["m", "n"])
+
+  match Chance.below(16) {
+    0 | 1 | 2 => line"xadd ${key} ${id()} f ${value()}"
+    3 => line"xlen ${key}"
+    4 => line"xrange ${key} ${one(["-", "1-2", "(1-1", "2"])} ${one(["+", "2", "(3", "5-5"])} count ${one(["1", "2", "10"])}"
+    5 => line"xrevrange ${key} + -"
+    6 => line"xdel ${key} ${times(2, id)}"
+    7 => line"xgroup create ${key} ${group} ${one(["0", "$", "1-2"])} ${times(1, fn() "mkstream")}"
+    8 => line"xgroup create ${key} ${group} 0"
+    9 => line"xgroup destroy ${key} ${group}"
+    10 | 11 => line"xreadgroup group ${group} ${member} count ${one(["1", "2"])} streams ${key} >"
+    12 => line"xreadgroup group ${group} ${member} streams ${key} 0"
+    13 => line"xack ${key} ${group} ${times(2, id)}"
+    14 => line"xpending ${key} ${group}"
+    _ => line"xread count 2 streams ${key} ${id()}"
+  }
+}
+
+fn command() -> Array[String] does Chance {
+  match Chance.below(4) {
+    0 => text_command()
+    1 => collection_command()
+    2 => score_command()
+    _ => stream_command()
+  }
+}
+
+/// The replies as text. Sets and hashes come in no order.
+fn replies(commands: Array[Array[String]]) -> Array[String] does Redis, Fail[RedisError] {
+  commands.map(fn(words) {
+    let reply: Result[Reply, RedisError] = redis.ask(cmd"${words}")
+    let has_order = ![
+      "smembers",
+      "sinter",
+      "sunion",
+      "sdiff",
+      "hgetall",
+      "hkeys",
+      "hvals",
+      "keys",
+    ].contains(words[0])
+
+    match reply {
+      Ok(Several(items)) if !has_order => items.map(fn(item) item.debug()).sort().join(" ")
+      Err(Rejected { code, message }) => "${code} ${message}"
+      reply => reply.debug()
+    }
+  })
+}
+
+/// The same for several commands with nothing in between.
+fn together(groups: Array[Array[Array[String]]]) -> Array[String] does Redis {
+  groups.map(fn(commands) {
+    let commands = commands
+      .filter(
+        fn(words) ![
+          "smembers",
+          "sinter",
+          "sunion",
+          "sdiff",
+          "hgetall",
+          "hkeys",
+          "hvals",
+          "keys",
+        ].contains(words[0]),
+      )
+      .map(fn(words) cmd"${words}")
+
+    redis.transaction(commands).debug()
+  })
+}
+
+/// The one text that Redis 6.2 had in another form.
+fn as_now(text: String) -> String {
+  text.replace("time in 'set' command", "time in set")
+}
+
+fn main() {
+  let [address, first, count] = Env.args() else { panic("random <address> <seed> <count>") }
+  let (first, count) = (i64.parse(first)?, i64.parse(count)?)
+  let mut wrong = 0
+
+  with redis.connect(address)?
+  for seed in first..first + count {
+    let commands = from_seed(seed) { (0..120).map(fn(_) command()) }
+    let _: Unit = redis.ask(cmd"flushdb")?
+    let groups = from_seed(seed + 1000000) { (0..10).map(fn(_) (0..4).map(fn(_) command())) }
+    let real = replies(commands)?.concat(together(groups)).map(as_now)
+    let memory = redis.in_memory { replies(commands)?.concat(together(groups)) }?.map(as_now)
+    let commands = commands.concat(groups.map(fn(group) group.map(fn(words) words.debug())))
+
+    if real != memory {
+      wrong += 1
+      for (index, command) in commands.enumerate() {
+        if real[index] != memory[index] {
+          print_line("seed ${seed}, command ${index}: ${command.debug()}\n  real:   ${real[index]}\n  memory: ${memory[index]}")
+          break
+        }
+      }
+    }
+  }
+
+  print_line("${count} programs, ${wrong} differ")
+}

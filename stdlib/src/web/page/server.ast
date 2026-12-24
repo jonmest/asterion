@@ -1,0 +1,130 @@
+/// The pages of an app as routes of a service, which writes the first page of each address: people see
+/// it before its script runs, and search engines and previews read it.
+///
+/// ```ml
+/// import std/system/files with Files
+/// import std/http with Route
+/// import std/http/route
+/// import std/web/page with PageRoute, View, h1, text
+/// import std/web/page/server
+///
+/// fn hello() -> Unit does View { h1 { text("Hello") } }
+///
+/// fn app() -> Array[PageRoute] { [page.route("/", hello)] }
+///
+/// fn routes() -> Array[Route[(Files, http.HttpParts)]] {
+///   server.pages(app(), "page", fn(_) None)
+/// }
+/// ```
+
+import std/http with HttpError, HttpParts, Request, Response, Route
+import std/http/route
+import std/http/static
+import std/system/files with Files
+import std/text/html as safe
+import std/web/page/inner/answers with Answered
+import std/web/page/inner/first
+import std/web/page/inner/session with Session
+import std/web/page/inner/tree
+import std/web/page/routes with PageRoute
+
+/// A route for each page of `app`, and one for the files in `folder`, such as the script and the
+/// styles. A page is the file `index.html` of the folder with the first page in its element with the
+/// id `app`, which is empty in the file.
+///
+/// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
+/// `fn(request) Notes.receive(request, serving)`. Each has the cookies of whoever asked for the page,
+/// so it shows what that person may see. A call that gets `None` is left for the script.
+///
+/// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
+/// if the app has a page `*` for those.
+pub fn pages[E](
+  app: Array[PageRoute],
+  folder: String,
+  answer: kept fn(Request) -> Option[Response] does E,
+) -> Array[Route[(Files, HttpParts, E)]] {
+  let first = fn(request: Request) -> Response does Files, HttpParts, Fail[HttpError], E {
+    match Files.read_text("${folder}/index.html") {
+      Ok(index) => first_page(app, request, index, answer)
+      Err(_) => http.response(404, "there is no index.html: build the page first")
+    }
+  }
+
+  let rest = fn(request: Request) -> Response does Files, HttpParts, Fail[HttpError], E {
+    let file = static.page(folder, request)?
+    let is_page = request.header("accept").unwrap_or("").contains("text/html")
+    if file.status == 404 && is_page && routes.has_missing(app) {
+      first(request)?
+    } else {
+      file
+    }
+  }
+
+  routes.patterns(app).map(fn(path) route.get(path, first)).push(route.get("/*path", rest))
+}
+
+/// `index` with the first page of the address of `request` in it.
+fn first_page[E](
+  app: Array[PageRoute],
+  request: Request,
+  index: String,
+  answer: fn(Request) -> Option[Response] does E,
+) -> Response does E {
+  let mut used: Array[Answered] = []
+  let now = first.settled(session.start(app, request.url, ""), fn(call) {
+    // A page that is loaded changes nothing, so only a call that reads is answered.
+    if call.method != Get { return None }
+
+    let response = answer(sent_by(request, call))
+    let recorded = response.and_then(fn(response) answers.recorded(call, response))
+
+    match recorded {
+      Some(recorded) => {
+        used = used.push(recorded)
+        response
+      }
+      None => None
+    }
+  })
+
+  let status = if now.drawn.is_missing { 404 } else { 200 }
+
+  // It holds what this person may see at this moment, so nothing on the way keeps it.
+  http.response(status, filled(index, now, answers.script(used)))
+    .with_header("content-type", "text/html; charset=utf-8")
+    .with_header("cache-control", "no-store")
+}
+
+/// `call` with the headers of `page` that say who asks.
+fn sent_by(page: Request, call: Request) -> Request {
+  let who = page.headers.filter(fn(header) {
+    ["cookie", "authorization"].contains(header.name.to_lower())
+  })
+  who.fold(call, fn(call, header) call.with_header(header.name, header.value))
+}
+
+/// The page `index` with what `now` shows in its element with the id `app`, and with its title.
+fn filled(index: String, now: Session, script: String) -> String {
+  let Some((before, rest)) = index.split_once("id=\"app\"") else { return index }
+  let Some((start, end)) = rest.split_once(">") else { return index }
+  let Some((_, after)) = end.split_once("</") else { return index }
+  let Some((tag, after)) = after.split_once(">") else { return index }
+  let shown = tree.written(now.drawn.nodes)
+  "${titled(before, now.drawn.title)}id=\"app\"${start}>${shown}</${tag}>${script}${after}"
+}
+
+fn titled(head: String, title: Option[String]) -> String {
+  let Some(title) = title else { return head }
+  match (head.split_once("<title>"), head.split_once("</title>")) {
+    (Some((before, own)), Some((_, after))) => {
+      // The script needs that of the file for a page without one of its own.
+      let own = own
+        .split_once("</title>")
+        .map(fn(own) own.0)
+        .unwrap_or("")
+        .replace("\"", "&quot;")
+      "${before}<title data-own=\"${own}\">${safe.escaped(title)}</title>${after}"
+    }
+    _ => head
+  }
+}

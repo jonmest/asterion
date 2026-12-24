@@ -632,6 +632,9 @@ const $ = (() => {
         (value) => ({ tag: "Ok", _0: value }),
       ),
 
+    // The mark of a type parameter for effects that stands for none.
+    none: Symbol("no effects"),
+
     // Makes the handlers of a caller findable under `mark`, also after code inside has added its own.
     mark: (handlers = {}, mark) => {
       if (mark in handlers) return handlers;
@@ -1341,7 +1344,15 @@ const $ = (() => {
       code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
         ? { tag: "None" }
         : { tag: "Some", _0: String.fromCodePoint(code) },
-    byte_length: (text) => new TextEncoder().encode(text).length,
+    byte_length: (text) => {
+      let count = text.length;
+      for (let index = 0; index < text.length; index += 1) {
+        const code = text.charCodeAt(index);
+        // Two halves of a character outside of the first 65,536 have four bytes together.
+        if (code > 0x7f) count += code < 0x800 || (code >= 0xd800 && code <= 0xdfff) ? 1 : 2;
+      }
+      return count;
+    },
     text_chars: (text) => Array.from(text),
     text_from_chars: (characters) => characters.join(""),
     text_bytes: (text) => Array.from(new TextEncoder().encode(text)),
@@ -4257,151 +4268,480 @@ const $ = (() => {
   taskClosers.push(abortTaskStreams);
 
   // part: page needs: core
-  // The window of a browser with a page of `std/page`: its elements, which look like a value of the type
-  // `Html`, and what people do with them.
-  // The events of the page that `nextEvents` has not given yet.
+  // The window of a browser with a page of `std/web/page`. Elements look like a value of the type `Html`
+  // of its module `inner/tree`, and events like one of `Event` of `inner/effects`.
+
+  // What happened and `nextHappenings` has not given yet.
   let inbox = [];
-  // Resolves the promise of `nextEvents`, while the program waits for an event.
+  // Resolves the promise of `nextHappenings`, while the program waits for something.
   let wakePage = null;
 
-  // Whether the next `show` is the first, which takes over the elements that the server wrote.
-  let isFirst = true;
+  const post = (event) => {
+    inbox.push(event);
+    if (wakePage !== null) {
+      const resolve = wakePage;
+      wakePage = null;
+      resolve(takeInbox());
+    }
+  };
 
-  // Gives the element its attributes and events, and gives back the attributes that it should have.
-  const setAttributes = (node, html) => {
-    const wanted = new Map();
-    node.onclick = null;
-    node.oninput = null;
-    node.onchange = null;
-    node.onsubmit = null;
-    node.asterionKeys = new Map();
-    node.asterionLeft = [];
-    for (const attribute of html.attributes) {
-      if (attribute.tag === "Property") wanted.set(attribute.name, attribute.value);
-      else if (attribute.tag === "Flag" && attribute.is_on) wanted.set(attribute.name, "");
-      else if (attribute.tag === "OnClick") {
-        node.onclick = (event) => {
-          // The innermost element that hears a click is the one that it is for.
-          event.stopPropagation();
-          post(attribute._0);
-        };
-      } else if (attribute.tag === "OnInput") node.oninput = () => post(attribute._0(node.value));
-      else if (attribute.tag === "OnCheck") node.onchange = () => post(attribute._0(node.checked));
-      else if (attribute.tag === "OnSubmit") node.onsubmit = () => post(attribute._0);
-      else if (attribute.tag === "OnKey") node.asterionKeys.set(attribute.key, attribute.event);
-      else if (attribute.tag === "OnLeave") node.asterionLeft.push(attribute._0);
+  const takeInbox = () => {
+    const events = inbox;
+    inbox = [];
+    return events;
+  };
+
+  // What is there, or what comes next.
+  const nextHappenings = waiting(function* () {
+    if (inbox.length > 0) return takeInbox();
+    return yield new PromiseWait(new Promise((resolve) => {
+      wakePage = resolve;
+    }));
+  });
+
+  // Unlike a timer, a message comes at once, but after everything that is ready to run.
+  let soonPort = null;
+  const soon = [];
+  const postSoon = (event) => {
+    if (soonPort === null) {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => post(soon.shift());
+      soonPort = channel.port2;
     }
-    for (const name of node.getAttributeNames()) {
-      if (!wanted.has(name)) node.removeAttribute(name);
+    soon.push(event);
+    soonPort.postMessage(null);
+  };
+
+  const container = () => document.getElementById("app");
+
+  // Each node of the page has the element that it shows (`asterionHtml`), and an element the nodes of
+  // its children (`asterionNodes`). Other scripts may have put nodes of their own between them.
+  const attributeOf = (node, tag) =>
+    node.asterionHtml?.attributes?.find((attribute) => attribute.tag === tag);
+
+  const isField = (node) => ["INPUT", "TEXTAREA", "SELECT"].includes(node.nodeName);
+
+  // What a field shows is a property of it. Its attributes only say what it began with.
+  const isShown = (node, attribute) =>
+    isField(node) && (attribute.name === "value" || attribute.name === "checked");
+
+  const slowlySetAttributes = (node, old, wanted) => {
+    const before = new Map();
+    for (const { tag, name, value } of old) if (tag === "Property") before.set(name, value);
+    for (const attribute of wanted) {
+      if (attribute.tag !== "Property" || isShown(node, attribute)) continue;
+      const { name, value } = attribute;
+      if (before.get(name) !== value) node.setAttribute(name, value);
+      before.delete(name);
     }
-    for (const [name, value] of wanted) {
-      if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+    for (const name of before.keys()) if (!isShown(node, { name })) node.removeAttribute(name);
+  };
+
+  const setAttributes = (node, old, wanted) => {
+    if (old.length !== wanted.length) return slowlySetAttributes(node, old, wanted);
+    for (let index = 0; index < wanted.length; index += 1) {
+      const attribute = wanted[index];
+      const before = old[index];
+      if (before.tag !== attribute.tag || before.name !== attribute.name) {
+        return slowlySetAttributes(node, old, wanted);
+      }
+      if (attribute.tag === "Property" && attribute.value !== before.value && !isShown(node, attribute)) {
+        node.setAttribute(attribute.name, attribute.value);
+      }
     }
-    return wanted;
   };
 
   // What a choice of the server shows before anybody chooses.
   const firstChoice = (node) =>
     ([...node.options].find((option) => option.defaultSelected) ?? node.options[0])?.value;
 
-  // After a person used a field, its attributes no longer say what it shows; its properties do. What
-  // people typed, ticked, or chose in a field of the server before the script ran is kept, and the page
-  // hears it as if it had happened now. The options of a choice are there already.
-  const setValue = (node, wanted, adopting) => {
+  // Makes a field show what the page says. What people typed, ticked, or chose in a field of the
+  // server before the script ran is kept, and the page hears it as if it had happened now.
+  const setShown = (node, html, adopting) => {
+    if (node.type === "file") return;
+    const property = (name) =>
+      html.attributes.find((attribute) => attribute.tag === "Property" && attribute.name === name);
     if (node.type === "checkbox" || node.type === "radio") {
-      const checked = wanted.has("checked");
+      const checked = property("checked") !== undefined;
       if (node.checked === checked) return;
-      if (adopting && node.checked !== node.defaultChecked && node.onchange !== null) node.onchange();
+      const heard = attributeOf(node, "OnCheck");
+      if (adopting && node.checked !== node.defaultChecked && heard) post(heard._0(node.checked));
       else node.checked = checked;
       return;
     }
-    if (!wanted.has("value") || node.value === wanted.get("value")) return;
+    const value = property("value")?.value;
+    if (value === undefined || node.value === value) return;
     const first = node.nodeName === "SELECT" ? firstChoice(node) : node.defaultValue;
-    if (adopting && node.value !== first && node.oninput !== null) node.oninput();
-    else node.value = wanted.get("value");
+    const heard = attributeOf(node, "OnInput");
+    if (adopting && node.value !== first && heard) post(heard._0(node.value));
+    else setText(node, value);
+  };
+
+  // Another text moves the cursor to the end. If a person types into the field and the page writes it
+  // in another way, as in capital letters, the cursor stays before what it was before.
+  const setText = (node, value) => {
+    const isOpen = node === document.activeElement && isTyped(node) && node.selectionEnd !== null;
+    const after = isOpen ? node.value.length - node.selectionEnd : 0;
+    node.value = value;
+    if (after > 0) {
+      const cursor = Math.max(0, value.length - after);
+      node.setSelectionRange(cursor, cursor);
+    }
   };
 
   const nameOf = (html) => (html.tag === "Text" ? "#text" : html.name);
+  const keyOf = (html) => (html.tag === "Text" || html.key.tag === "None" ? null : html.key._0);
+  const isSame = (one, other) => nameOf(one) === nameOf(other) && keyOf(one) === keyOf(other);
 
-  // The key of an element (`page.key`), or null.
-  const keyOf = (html) => {
-    if (html.tag === "Text") return null;
-    const key = html.attributes.find((attribute) => attribute.tag === "Key");
-    return key === undefined ? null : key._0;
+  const spaces = { svg: "http://www.w3.org/2000/svg", math: "http://www.w3.org/1998/Math/MathML" };
+
+  // A picture of lines and a formula have elements of their own kind.
+  const newNode = (html, parent) => {
+    if (html.tag === "Text") return document.createTextNode("");
+    const around = parent.nodeName === "foreignObject" ? null : parent.namespaceURI;
+    const space = spaces[html.name] ?? (Object.values(spaces).includes(around) ? around : null);
+    return space === null ? document.createElement(html.name) : document.createElementNS(space, html.name);
   };
 
-  // An element that the server wrote has no key: when the page takes it over, it is the one at the
-  // same place, as the same view wrote it.
-  const fitsNode = (node, name, key, adopting) =>
-    node !== undefined &&
-    node.nodeName.toLowerCase() === name &&
-    ((node.asterionKey ?? null) === key || (adopting && node.asterionKey === undefined));
+  // An element as the server wrote it.
+  const readNode = (node) => ({
+    tag: "Element",
+    name: node.localName,
+    key: { tag: "None" },
+    attributes: [...node.attributes].map(({ name, value }) => ({ tag: "Property", name, value })),
+  });
 
-  // Puts `node` before `next`. Moving an element takes the focus from what is inside it, so the
-  // focus and the selected part of a field are given back.
-  const placeNode = (parent, node, next) => {
+  // Makes `node` show `html`. `adopting` is true for a node that the server wrote.
+  const show = (node, html, adopting) => {
+    const old = node.asterionHtml;
+    node.asterionHtml = html;
+    if (html.tag === "Text") {
+      if (node.data !== html._0) node.data = html._0;
+      return;
+    }
+    setAttributes(node, old?.attributes ?? (adopting ? readNode(node).attributes : []), html.attributes);
+    showChildren(node, html.children, adopting);
+    if (isField(node)) setShown(node, html, adopting);
+  };
+
+  // Puts `node` before `next`. Moving an element takes the focus from what is inside of it, unless the
+  // browser can move it whole, so the focus and the selected part of a field are given back.
+  const putBefore = (parent, node, next) => {
+    if (node.parentNode === parent && parent.isConnected && parent.moveBefore !== undefined) {
+      parent.moveBefore(node, next);
+      return;
+    }
     const active = document.activeElement;
     const isInside = active !== null && node.contains(active);
-    const selection = isInside && "selectionStart" in active
-      ? [active.selectionStart, active.selectionEnd]
-      : null;
-    parent.insertBefore(node, next ?? null);
+    const selection = isInside && isTyped(active) ? [active.selectionStart, active.selectionEnd] : null;
+    parent.insertBefore(node, next);
     if (isInside && document.activeElement !== active) {
-      active.focus();
-      if (selection !== null) active.setSelectionRange(selection[0], selection[1]);
+      active.focus({ preventScroll: true });
+      // A field for something like a number has no cursor that can be moved.
+      if (selection !== null && selection[0] !== null) active.setSelectionRange(...selection);
     }
+  };
+
+  const remove = (node) => {
+    // A dialog that closes gives the focus back to where it was.
+    for (const dialog of [node, ...(node.querySelectorAll?.("dialog") ?? [])]) {
+      if (dialog.nodeName === "DIALOG" && dialog.open) dialog.close();
+    }
+    node.remove();
+  };
+
+  // The positions of the longest part of `order` that only grows: these nodes stay where they are.
+  const staying = (order) => {
+    const ends = [];
+    const before = new Array(order.length);
+    order.forEach((value, index) => {
+      if (value < 0) return;
+      let [low, high] = [0, ends.length];
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (order[ends[middle]] < value) low = middle + 1;
+        else high = middle;
+      }
+      before[index] = low > 0 ? ends[low - 1] : -1;
+      ends[low] = index;
+    });
+    const found = new Set();
+    for (let index = ends.at(-1) ?? -1; index >= 0; index = before[index]) found.add(index);
+    return found;
+  };
+
+  // The names by which nodes that changed their place are found again: the key, or for one without a
+  // key, which one of its kind it is.
+  const namesIn = (all) => {
+    const counts = new Map();
+    return all.map((html) => {
+      const key = keyOf(html);
+      if (key !== null) return `${html.name} ${key}`;
+      const name = nameOf(html);
+      const count = (counts.get(name) ?? 0) + 1;
+      counts.set(name, count);
+      return ` ${name} ${count}`;
+    });
   };
 
   // Makes the children of `parent` look like `wanted`. A child with a key keeps its node wherever it
-  // moves; one without a key keeps the node at its place if the node fits. So a field keeps the focus
-  // and what people typed into it. `adopting` is true for the first time, when the children are
-  // those that the server wrote.
-  const draw = (parent, wanted, adopting) => {
-    const wantedKeys = new Set(wanted.map(keyOf).filter((key) => key !== null));
-    const keyed = new Map();
-    // The nodes of items that are gone are removed first, so that the others need not move.
-    for (const node of [...parent.childNodes]) {
-      if (node.asterionKey === undefined) continue;
-      if (wantedKeys.has(node.asterionKey)) keyed.set(node.asterionKey, node);
-      else node.remove();
+  // moves, so a field keeps the focus and what people typed into it.
+  const showChildren = (parent, wanted, adopting) => {
+    if (adopting) return adoptChildren(parent, wanted);
+    const old = parent.asterionNodes ?? [];
+    const nodes = new Array(wanted.length);
+    let start = 0;
+    while (start < wanted.length && start < old.length && isSame(old[start].asterionHtml, wanted[start])) {
+      nodes[start] = old[start];
+      start += 1;
     }
-    wanted.forEach((html, index) => {
-      const old = parent.childNodes[index];
-      const name = nameOf(html);
-      const key = keyOf(html);
-      let node = key === null ? old : keyed.get(key) ?? (adopting ? old : undefined);
-      if (!fitsNode(node, name, key, adopting)) {
-        if (key !== null && node !== undefined) node.remove();
-        node = html.tag === "Text" ? document.createTextNode("") : document.createElement(name);
-        if (key !== null) node.asterionKey = key;
-        parent.insertBefore(node, parent.childNodes[index] ?? null);
-      } else if (node !== old) {
-        placeNode(parent, node, old);
-      } else if (key !== null) {
-        node.asterionKey = key;
+    let [oldEnd, end] = [old.length, wanted.length];
+    while (oldEnd > start && end > start && isSame(old[oldEnd - 1].asterionHtml, wanted[end - 1])) {
+      oldEnd -= 1;
+      end -= 1;
+      nodes[end] = old[oldEnd];
+    }
+    if (oldEnd > start || end > start) {
+      const left = old.slice(start, oldEnd);
+      const names = namesIn(left.map((node) => node.asterionHtml));
+      const known = new Map(names.map((name, index) => [name, index]));
+      const order = namesIn(wanted.slice(start, end)).map((name) => {
+        const found = known.get(name) ?? -1;
+        known.delete(name);
+        return found;
+      });
+      for (const index of known.values()) remove(left[index]);
+      const stays = staying(order);
+      let next = nodes[end] ?? afterLast(parent, old);
+      for (let index = order.length - 1; index >= 0; index -= 1) {
+        const html = wanted[start + index];
+        const isOld = order[index] >= 0;
+        const node = isOld ? left[order[index]] : newNode(html, parent);
+        if (!isOld) {
+          // All of it is there before it is seen.
+          show(node, html, false);
+          parent.insertBefore(node, next);
+        } else if (!stays.has(index)) putBefore(parent, node, next);
+        nodes[start + index] = node;
+        next = node;
       }
-      if (html.tag === "Text") {
-        if (node.data !== html._0) node.data = html._0;
-        return;
-      }
-      const attributes = setAttributes(node, html);
-      draw(node, html.children, adopting);
-      setValue(node, attributes, adopting);
+    }
+    parent.asterionNodes = nodes;
+    nodes.forEach((node, index) => {
+      if (node.asterionHtml !== wanted[index]) show(node, wanted[index], false);
     });
-    while (parent.childNodes.length > wanted.length) parent.lastChild.remove();
+  };
+
+  // What stands after the last node of the page in `parent`, which another script may have put there.
+  const afterLast = (parent, old) => {
+    const last = old.findLast((node) => node.parentNode === parent);
+    return last === undefined ? null : last.nextSibling;
+  };
+
+  // The nodes that the server wrote stay if they fit what the page draws at the same place.
+  const adoptChildren = (parent, wanted) => {
+    const there = [...parent.childNodes];
+    parent.asterionNodes = wanted.map((html, index) => {
+      const old = there[index];
+      const fits = old !== undefined && (old.localName ?? old.nodeName) === nameOf(html);
+      const node = fits ? old : newNode(html, parent);
+      if (!fits) {
+        if (old === undefined) parent.append(node);
+        else old.replaceWith(node);
+      }
+      show(node, html, fits);
+      return node;
+    });
+    for (const extra of there.slice(wanted.length)) extra.remove();
   };
 
   // Whether the page is being drawn, when elements that go away lose the focus.
   let isDrawing = false;
+  let isFirst = true;
+  // The title of `index.html`, for a page without one of its own.
+  let ownTitle = "";
+  // The field or button that is to get the focus once the page shows it.
+  let wantedFocus = null;
 
-  const container = () => document.getElementById("app");
-
-  const showPage = (view) => {
-    if (isFirst) listen();
+  const showScreen = ({ nodes, title, orders }) => {
+    if (isFirst) {
+      if (container() === null) {
+        panic("index.html has no element with the id `app` before the script of the page, which draws it there");
+      }
+      ownTitle = document.querySelector("title")?.dataset.own ?? document.title;
+      listen();
+    }
     isDrawing = true;
-    draw(container(), view, isFirst);
+    showChildren(container(), nodes, isFirst);
+    for (const dialog of container().querySelectorAll("dialog:not([open])")) dialog.showModal();
     isDrawing = false;
     isFirst = false;
+    const wantedTitle = title.tag === "Some" ? title._0 : ownTitle;
+    // The same title written again is another one for programs that read the page aloud.
+    if (document.title !== wantedTitle) document.title = wantedTitle;
+    for (const order of orders) {
+      try {
+        obey[order.tag](order);
+      } catch (error) {
+        // An address that is none, or a browser that has enough of new addresses. The page goes on.
+        console.warn(`the browser refused what the page asked for: ${error.message}`);
+      }
+    }
+    if (wantedFocus !== null && wantedFocus()) wantedFocus = null;
+    scrollBack();
+  };
+
+  // What the page orders besides showing elements, by the variants of `Order` of `inner/session`.
+  const obey = {
+    Rename: ({ _0: address }) => {
+      globalThis.history.replaceState(entryState(), "", address);
+      shownAddress = pageAddress();
+    },
+    Arrive: ({ address, entry: name }) => {
+      atEntry = name;
+      atPlace = name;
+      globalThis.history.pushState(entryState(), "", address);
+      shownAddress = pageAddress();
+      wantedScroll = null;
+      const target = placeOf(globalThis.location.hash.slice(1));
+      if (target === null) globalThis.scrollTo(0, 0);
+      else target.scrollIntoView();
+      tellArrival();
+    },
+    Return: () => {
+      wantedScroll = scrolled.get(atPlace) ?? [0, 0];
+      tellArrival();
+    },
+    Leave: ({ _0: address }) => globalThis.location.assign(address),
+    Store: ({ name, content }) => store(name, content),
+    Focus: ({ _0: label }) => {
+      wantedFocus = () => focusOn(label);
+    },
+    FocusField: ({ _0: place }) => {
+      const field = [...container().querySelectorAll("input, textarea, select")].find(
+        (node) => attributeOf(node, "FieldOf")?._0 === place,
+      );
+      if (field !== undefined) giveFocus(field);
+    },
+    Copy: ({ _0: content }) => {
+      const failed = () => console.warn("the browser does not let the page use the clipboard");
+      if (navigator.clipboard === undefined) failed();
+      else navigator.clipboard.writeText(content).catch(failed);
+    },
+    Download: ({ name, bytes }) => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+      link.download = name;
+      link.click();
+      globalThis.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    },
+  };
+
+  // The element that the last part of an address names, as a browser finds it: by the text as it is, or
+  // with its percent signs decoded.
+  const placeOf = (name) => {
+    if (name === "") return null;
+    const found = document.getElementById(name);
+    if (found !== null) return found;
+    try {
+      return document.getElementById(decodeURIComponent(name));
+    } catch {
+      return null;
+    }
+  };
+
+  // After another page of the app appeared, the focus is on its heading, so that people who do not see
+  // it hear where they are, and the next Tab begins there. Where a browser loads a page, it does that.
+  const tellArrival = () => {
+    const heading = container().querySelector("h1") ?? container();
+    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  };
+
+  // The names of the entry of the history that is shown: `atEntry` is that of its page, and `atPlace`
+  // another one for each link to a place on the page, which has an entry of its own in the browser.
+  let atEntry = "";
+  let atPlace = "";
+  let shownAddress = "";
+  const entryState = () => ({ asterion: atEntry, place: atPlace });
+
+  // Where people were on the pages of the history, by `atPlace`, and where they were on the one that
+  // they come back to.
+  const SCROLLED = "asterion-scrolled";
+  let scrolled = new Map();
+  let wantedScroll = null;
+
+  // The page can be too short until its data is there.
+  const scrollBack = () => {
+    if (wantedScroll === null) return;
+    const [x, y] = wantedScroll;
+    globalThis.scrollTo(x, y);
+    if (Math.abs(globalThis.scrollY - y) < 2) wantedScroll = null;
+  };
+
+  const readScrolled = () => {
+    try {
+      return new Map(JSON.parse(globalThis.sessionStorage.getItem(SCROLLED) ?? "[]"));
+    } catch {
+      return new Map();
+    }
+  };
+
+  // The path and the query of the address, and the name of the entry of the history.
+  const pageAddress = () => globalThis.location.pathname + globalThis.location.search;
+
+  const startHistory = () => {
+    const known = globalThis.history.state;
+    // Entries of one visit are sorted by their names in the order in which they were made.
+    atEntry = known?.asterion ?? `${Date.now().toString(36)}-00000000`;
+    atPlace = known?.place ?? atEntry;
+    shownAddress = pageAddress();
+    globalThis.history.replaceState(entryState(), "");
+    globalThis.history.scrollRestoration = "manual";
+    scrolled = readScrolled();
+    wantedScroll = scrolled.get(atPlace) ?? null;
+    return [shownAddress, atEntry];
+  };
+
+  const listenToHistory = () => {
+    globalThis.addEventListener("scroll", () => {
+      scrolled.delete(atPlace);
+      scrolled.set(atPlace, [globalThis.scrollX, globalThis.scrollY]);
+    }, { passive: true });
+    // A person who goes on is where that person wants to be.
+    for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+      globalThis.addEventListener(name, () => {
+        wantedScroll = null;
+        wantedFocus = null;
+      }, { passive: true, capture: true });
+    }
+    globalThis.addEventListener("popstate", ({ state }) => {
+      if (state?.asterion === undefined) {
+        // A link to a place on this page, which the browser went to.
+        atPlace = `${atEntry}#${Date.now().toString(36)}`;
+        globalThis.history.replaceState(entryState(), "");
+        return;
+      }
+      const isShown = state.asterion === atEntry && pageAddress() === shownAddress;
+      atEntry = state.asterion;
+      atPlace = state.place;
+      shownAddress = pageAddress();
+      if (isShown) {
+        wantedScroll = scrolled.get(atPlace) ?? [0, 0];
+        scrollBack();
+      } else post({ tag: "Back", address: shownAddress, entry: atEntry });
+    });
+    globalThis.addEventListener("pagehide", () => {
+      globalThis.history.scrollRestoration = "auto";
+      try {
+        globalThis.sessionStorage.setItem(SCROLLED, JSON.stringify([...scrolled].slice(-50)));
+      } catch {
+        // Only the place on the page is lost.
+      }
+    });
+    globalThis.addEventListener("pageshow", () => {
+      globalThis.history.scrollRestoration = "manual";
+    });
   };
 
   // The elements from `node` up to the container of the page, or none if it is outside.
@@ -4412,7 +4752,7 @@ const $ = (() => {
     return node === null ? [] : found;
   };
 
-  // The name of a key, as `std/page/keys` has them. Shift is a part of the name of a letter: `k` and `K`.
+  // The name of a key, as `inner/keys` has them. Shift is a part of the name of a letter: `k` and `K`.
   const nameOfKey = (event) =>
     (event.ctrlKey ? "Control+" : "") + (event.altKey ? "Alt+" : "") +
     (event.shiftKey && [...event.key].length > 1 ? "Shift+" : "") + (event.metaKey ? "Meta+" : "") +
@@ -4420,44 +4760,101 @@ const $ = (() => {
 
   const isTyped = (node) =>
     node.nodeName === "TEXTAREA" ||
-    (node.nodeName === "INPUT" && !["checkbox", "radio", "submit", "button"].includes(node.type));
+    (node.nodeName === "INPUT" && !["checkbox", "radio", "submit", "button", "file"].includes(node.type));
+
+  // A click with a key held or with another button opens a link in another tab, and so do some links.
+  const isForPage = (event, link) =>
+    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+    !link.hasAttribute("download") && [null, "", "_self"].includes(link.getAttribute("target"));
+
+  // Passes a click on to the innermost element that hears one.
+  const hearClick = (event) => {
+    if (event.defaultPrevented) return;
+    for (const node of upFrom(event.target)) {
+      const heard = attributeOf(node, "OnClick");
+      const isLink = node.localName === "a" && node.hasAttribute("href");
+      // What an address becomes that is code. The browser would show an empty page.
+      if (isLink && node.getAttribute("href") === "about:invalid") event.preventDefault();
+      if (heard !== undefined) {
+        if (isLink && !isForPage(event, node)) return;
+        if (isLink) event.preventDefault();
+        post(heard._0);
+        return;
+      }
+      // It does something of its own, which is not the matter of the elements around it.
+      if (isLink || isField(node) || ["BUTTON", "LABEL", "SUMMARY"].includes(node.nodeName)) return;
+    }
+  };
+
+  const hearKey = (event) => {
+    if (event.isComposing) return;
+    const name = nameOfKey(event);
+    const around = upFrom(event.target);
+    if (around.length > 0 && isTyped(event.target) && [...name].length === 1) return;
+    const hearing = around.length > 0 ? around : [...container().children];
+    for (const node of hearing) {
+      const heard = node.asterionHtml?.attributes?.find(({ tag, key }) => tag === "OnKey" && key === name);
+      if (heard === undefined) continue;
+      event.preventDefault();
+      post(heard.event);
+      return;
+    }
+  };
+
+  // The files that people chose, by their number.
+  const chosenFiles = [];
+
+  const hearChange = ({ target }) => {
+    const ticked = attributeOf(target, "OnCheck");
+    if (ticked !== undefined) post(ticked._0(target.checked));
+    const chosen = attributeOf(target, "OnFiles");
+    if (chosen === undefined) return;
+    post(chosen._0([...target.files].map((file) => ({
+      number: chosenFiles.push(file) - 1,
+      name: file.name,
+      media_type: file.type,
+      size: BigInt(file.size),
+    }))));
+  };
 
   const listen = () => {
-    document.addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
-      const name = nameOfKey(event);
-      const around = upFrom(event.target);
-      if (around.length > 0 && isTyped(event.target) && [...name].length === 1) return;
-      const hearing = around.length > 0 ? around : [...container().children];
-      const found = hearing.find((node) => node.asterionKeys?.has(name));
-      if (found === undefined) return;
-      event.preventDefault();
-      post(found.asterionKeys.get(name));
+    listenToHistory();
+    const hear = (name, heard, options) => document.addEventListener(name, heard, options);
+    hear("click", hearClick);
+    hear("keydown", hearKey);
+    hear("change", hearChange);
+    hear("input", ({ target }) => {
+      const heard = attributeOf(target, "OnInput");
+      if (heard !== undefined) post(heard._0(target.value));
     });
-    document.addEventListener("focusout", (event) => {
+    hear("focusout", (event) => {
       // The focus comes back when a person comes back to the window.
       if (isDrawing || !document.hasFocus()) return;
       for (const node of upFrom(event.target)) {
-        if (!node.contains(event.relatedTarget)) for (const left of node.asterionLeft ?? []) post(left);
+        const left = attributeOf(node, "OnLeave");
+        if (left !== undefined && !node.contains(event.relatedTarget)) post(left._0);
       }
-    });
-    document.addEventListener("click", (event) => {
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (link === null || link.onclick === null) return;
-      if (isPlain(event)) event.preventDefault();
-      else event.stopPropagation();
-    }, true);
-    globalThis.addEventListener("popstate", () => post({ tag: "Back" }));
-    globalThis.addEventListener("storage", ({ key, newValue, storageArea }) => {
-      if (key === null || storageArea !== storage()) return;
-      const text = newValue === null ? { tag: "None" } : { tag: "Some", _0: newValue };
-      post({ tag: "Kept", name: key, text });
     });
     // Only a form that says where it goes leaves the page.
-    document.addEventListener("submit", (event) => {
-      if (upFrom(event.target).length > 0 && !event.target.hasAttribute("action")) {
+    hear("submit", (event) => {
+      if (upFrom(event.target).length === 0) return;
+      const heard = attributeOf(event.target, "OnSubmit");
+      if (heard !== undefined) post(heard._0);
+      if (!event.target.hasAttribute("action")) event.preventDefault();
+    });
+    // A dialog goes when the page no longer draws it. These two events do not go up to the document.
+    for (const name of ["cancel", "close"]) {
+      hear(name, (event) => {
+        const heard = attributeOf(event.target, "OnClose");
+        if (heard === undefined || isDrawing) return;
         event.preventDefault();
-      }
+        post(heard._0);
+      }, { capture: true });
+    }
+    globalThis.addEventListener("storage", ({ key, newValue, storageArea }) => {
+      if (key === null || storageArea !== storage()) return;
+      const content = newValue === null ? { tag: "None" } : { tag: "Some", _0: newValue };
+      post({ tag: "Kept", name: key, content });
     });
   };
 
@@ -4468,7 +4865,7 @@ const $ = (() => {
     return [...node.childNodes].map(words).join("");
   };
 
-  // What people call a field or a button, the best name first, as `std/page/find` does it.
+  // What people call a field or a button, the best name first, as `inner/find` does it.
   const namesOf = (node) => {
     const own = node.nodeName === "BUTTON" ? node.textContent : [...(node.labels ?? [])].map(words)[0];
     const given = ["aria-label", "placeholder", "name"].map((name) => node.getAttribute(name));
@@ -4481,7 +4878,7 @@ const $ = (() => {
     try {
       if (isTyped(node)) node.setSelectionRange(node.value.length, node.value.length);
     } catch {
-      // A field for something like a number has no cursor that can be moved.
+      // A field for something like a day has no cursor that can be moved.
     }
   };
 
@@ -4493,41 +4890,14 @@ const $ = (() => {
     const best = Math.min(...kinds.filter((kind) => kind >= 0));
     const named = all.filter((_, index) => kinds[index] === best);
     if (named.length === 0) return false;
-    for (let around = document.activeElement; around !== null; around = around.parentElement) {
-      const near = named.find((node) => around.contains(node));
-      if (near === undefined) continue;
-      giveFocus(near);
-      return true;
-    }
-    giveFocus(named[0]);
+    let around = document.activeElement;
+    while (around !== null && !named.some((node) => around.contains(node))) around = around.parentElement;
+    giveFocus(named.find((node) => around?.contains(node)) ?? named[0]);
     return true;
   };
 
-  const takeInbox = () => {
-    const events = inbox;
-    inbox = [];
-    return events;
-  };
-
-  // The events that are there, or the next ones.
-  const nextEvents = waiting(function* () {
-    if (inbox.length > 0) return takeInbox();
-    return yield new PromiseWait(new Promise((resolve) => {
-      wakePage = resolve;
-    }));
-  });
-
-  const post = (event) => {
-    inbox.push(event);
-    if (wakePage !== null) {
-      const resolve = wakePage;
-      wakePage = null;
-      resolve(takeInbox());
-    }
-  };
-
-  // The answers that the server wrote into the page for its first calls, as `std/page/answers`
-  // writes them, or null before the first call of `takeAnswer`.
+  // The answers that the server wrote into the page for its first calls, as `inner/answers` writes
+  // them, or null before the first call of `takeAnswer`.
   let firstAnswers = null;
 
   const readAnswers = () => {
@@ -4566,6 +4936,12 @@ const $ = (() => {
     return { tag: "Some", _0: { status: Number(found.status), headers, body: bytes } };
   };
 
+  const bytesOfFile = waiting(function* (number) {
+    const read = chosenFiles[number].arrayBuffer().catch(() => null);
+    const buffer = yield new PromiseWait(read);
+    return buffer === null ? { tag: "None" } : { tag: "Some", _0: Array.from(new Uint8Array(buffer)) };
+  });
+
   // What the browser keeps for this server, or null if a person or a setting forbids it.
   const storage = () => {
     try {
@@ -4575,23 +4951,15 @@ const $ = (() => {
     }
   };
 
-  const store = (name, text) => {
+  const store = (name, content) => {
     try {
-      if (text.tag === "None") storage()?.removeItem(name);
-      else storage()?.setItem(name, text._0);
+      if (content.tag === "None") storage()?.removeItem(name);
+      else storage()?.setItem(name, content._0);
     } catch (error) {
       // The storage is full. The page still has the value.
       console.warn(`the browser does not keep \`${name}\`: ${error.message}`);
     }
   };
-
-  const pageAddress = () => globalThis.location.pathname + globalThis.location.search;
-
-  // A click on a link of `components.link` is handled by the page, which goes to the address without
-  // loading again. A click with a key held, or with another button, is left to the browser, which
-  // may open the address in another tab, as it does for every link.
-  const isPlain = (event) =>
-    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
   // Covers a page whose program has ended with a panic, because nothing on it works any more.
   showEnd = () => {
@@ -4606,21 +4974,21 @@ const $ = (() => {
     button.textContent = "Load the page again";
     button.onclick = () => globalThis.location.reload();
     cover.append(text, button);
-    document.body.append(cover);
+    // A script in the head can end before there is a body.
+    (document.body ?? document.documentElement).append(cover);
     button.focus();
   };
 
   Object.assign(system, {
     Browser: {
-      show: showPage,
-      next: nextEvents,
-      post,
-      focus: focusOn,
-      address: pageAddress,
-      go: (to, isNew) => globalThis.history[isNew ? "pushState" : "replaceState"](null, "", to),
+      address: startHistory,
       stored: () => Object.entries(storage() ?? {}),
-      store,
+      show: showScreen,
+      next: nextHappenings,
+      post,
+      post_soon: postSoon,
       answer: takeAnswer,
+      bytes_of: bytesOfFile,
     },
   });
 

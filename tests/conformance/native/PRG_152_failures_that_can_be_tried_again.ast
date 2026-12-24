@@ -4,6 +4,8 @@ import std/async with CanRetry
 import std/async/rate with TooMany
 import std/aws with AwsError
 import std/database with DatabaseError
+import std/database/redis with RedisError
+import std/database/redis/locks with LockError
 import std/dynamo with DynamoError
 import std/encoding with DecodeError
 import std/encoding/json
@@ -19,8 +21,6 @@ import std/objects with ObjectError
 import std/observe/inspect with InspectError
 import std/proto with Message
 import std/proto/known
-import std/redis with RedisError
-import std/redis/locks with LockError
 import std/remote with CallProblem
 import std/system/env with EnvError
 import std/system/files with FileError, FileProblem
@@ -81,7 +81,7 @@ test "Redis, and a lock in it" {
     "again",
     "again",
     "later",
-    "later",
+    "again",
     "later",
     "no",
     "no",

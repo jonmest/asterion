@@ -1,14 +1,12 @@
-/// Tests of the parts of the page, with answers made by hand: `visit.halfway` presses a button and
+/// Tests of the parts of the page, with answers made by hand: `click_until_call` presses a button and
 /// runs its code until it waits for an answer that the test did not give, so a test sees the page
 /// between a press and the answer, and the call that it waits for.
 
 import std/http with HttpError, Response
-import std/page/visit with Visit
-import std/remote with CallProblem, Problem
+import std/web/page/visit with Visit
 
 import app
-import draft
-import notes_shared with NoteInput, NoteProblem, NoteView
+import notes_shared with NoteInput, NoteView
 import pretend_test with call_of, down, invalid, json_answer, pretend_api, refused, saved, took
 
 fn note(id: i32, title: String, text: String) -> NoteView {
@@ -17,161 +15,104 @@ fn note(id: i32, title: String, text: String) -> NoteView {
 
 /// The input that a page sends, with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
-  match draft.checked(draft.Draft { title, text }) {
-    Ok(input) => input
-    Err(errors) => panic(errors.debug())
+  NoteInput {
+    title: notes_shared.title(title).expect("a title"),
+    text: notes_shared.note_text(text).expect("a text"),
   }
 }
 
-/// The list page with the notes of `saved`, after `title` and `text` were typed into the form.
+/// The list page after `title` and `text` were typed into the form.
 fn typed(title: String, text: String) -> Visit {
   pretend_api(saved()) {
-    visit.open(app.app(), "/").type_into("Title", title).type_into("Text", text)
+    visit.open(app.app()).type_into("Title", title).type_into("Text", text)
   }
 }
 
-/// The form for a new note as the page shows it, without its button.
-fn form_of(page: Visit) -> draft.Form {
-  page.state_in("/").unwrap_or(draft.filled("", ""))
+/// The page after its code ended with `answers`.
+fn done(page: Visit, label: String, answers: Array[Result[Response, HttpError]]) -> Visit {
+  let (after, call) = page.click_until_call(label, answers: answers)
+  assert(call == None)
+  after
 }
 
-/// The answers to `Add` after which the code of the button ends.
-fn added(answers: Array[Result[Response, HttpError]]) -> Visit {
-  let half = typed("Tea", "green").halfway("Add", answers)
-  assert(half.waiting == None)
-  half.visit
-}
-
-test "adding sends the draft, Add waits while it is on its way, and the note empties the form" {
+test "adding sends the note, Add waits while it is on its way, and then the form is empty" {
   let page = typed("Shopping", "tea")
-  let waiting = page.halfway("Add", [])
-  assert(call_of(waiting.waiting) == Add { input: input("Shopping", "tea") })
-  assert(waiting.visit.written().contains("aria-busy=\"true\">Add</button>"))
-  let done = page.halfway("Add", [took(note(3, "Shopping", "tea"))])
-  assert(done.waiting == None)
-  assert(form_of(done.visit) == draft.filled("", ""))
-  assert(done.visit.written().contains("<button class=\"main\" type=\"submit\">Add</button>"))
-  // The list and the stats are loaded again once the code has ended.
-  assert(done.visit.changes().contains("reload /#1") && done.visit.changes().contains("reload /#2"))
+  let (waiting, call) = page.click_until_call("Add")
+  assert(call_of(call) == Add { input: input("Shopping", "tea") })
+  assert(waiting.html().contains("aria-busy=\"true\">Add</button>"))
+  let after = done(page, "Add", [took(note(3, "Shopping", "tea"))])
+  assert(after.html().contains("name=\"title\" value>"))
+  assert(after.html().contains("<button class=\"main\" type=\"submit\">Add</button>"))
 }
 
-test "a draft with two wrong fields shows each reason beside its field, and sends nothing" {
-  let wrong = typed(" ", "a".repeat(2001)).halfway("Add", [])
-  assert(wrong.waiting == None)
-
-  let both = draft.DraftErrors {
-    title: Some("a note needs a title"),
-    text: Some("a text has at most 2,000 characters"),
-    other: None,
-  }
-  assert(form_of(wrong.visit).errors == both)
-
-  assert(
-    wrong.visit
-      .written()
-      .contains("<span>Title</span><input name=\"title\" value=\" \"></input></label><p class=\"error\">a note needs a title</p>"),
-  )
-
+test "two wrong fields show each reason beside them, and send nothing" {
+  let wrong = done(typed(" ", "a".repeat(2001)), "Add", [])
+  assert(wrong.shows("a note needs a title") && wrong.shows("a text has at most 2,000 characters"))
   // Fixing one field takes its reason away as it is typed; the other one stays.
-  let titled = pretend_api(saved()) { wrong.visit.type_into("Title", "Tea") }
-  assert(form_of(titled).errors == { both with title: None })
-
-  let fixed = pretend_api(saved()) { titled.type_into("Text", "green") }
-  assert(form_of(fixed).errors == draft.no_errors())
-  assert(call_of(fixed.halfway("Add", []).waiting) == Add { input: input("Tea", "green") })
-
-  // A field that showed no reason is not checked while it is typed.
-  assert(form_of(typed(" ", "")).errors == draft.no_errors())
+  pretend_api(saved()) {
+    let titled = wrong.type_into("Title", "Tea")
+    assert(!titled.shows("a note needs") && titled.shows("a text has at most"))
+    assert(!titled.type_into("Text", "green").html().contains("problem"))
+  }
 }
 
-test "a refused new note shows the service's reason next to the form and keeps the draft" {
+test "a refused note shows the reason of the service, and what was typed stays" {
   // A service with a stricter check than the page's, as after an update of the service.
-  let stricter = added([invalid("input\",\"title", "a title has at most 2 characters")])
-  assert(form_of(stricter).errors.title == Some("a title has at most 2 characters"))
-  assert(form_of(stricter).draft == draft.Draft { title: "Tea", text: "green" })
-  assert(stricter.written().contains("<button class=\"main\" type=\"submit\">Add</button>"))
+  let page = typed("Tea", "green")
+  let stricter = done(page, "Add", [invalid("input\",\"title", "a title has at most 2 characters")])
+  assert(stricter.shows("a title has at most 2 characters"))
+  assert(stricter.html().contains("aria-invalid=\"true\" value=\"Tea\""))
 
-  let again = stricter.halfway("Add", [])
-  assert(form_of(again.visit).errors == draft.no_errors())
-  assert(added([down("/api/notes/add")]).shows("cannot be reached"))
-  assert(added([json_answer(500, "")]).shows("The notes service failed: the service answered 500."))
-
-  assert(
-    added([invalid("input", "not a note")])
-      .shows("The notes service refused the note: not a note."),
-  )
+  let (again, _) = stricter.click_until_call("Add")
+  assert(!again.html().contains("problem"))
+  assert(done(page, "Add", [down("/api/notes/add")]).shows("The service cannot be reached"))
+  assert(done(page, "Add", [json_answer(500, "")]).shows("The service failed with status 500."))
+  assert(done(page, "Add", [invalid("input", "not a note")]).shows("not a note"))
 }
 
 test "a page that is older than the service asks to be loaded again" {
   let older = json_answer(409, "{}").map(fn(response) response.with_header("api-version", "3"))
-  assert(added([older]).shows("The notes service was updated. Load the page again to use it."))
+  let page = done(typed("Tea", "green"), "Add", [older])
+  assert(page.shows("The service was updated. Load the page again."))
 }
 
 test "editing changes the note in place, and Cancel leaves it" {
-  let editing = pretend_api(saved()) {
-    visit.open(app.app(), "/").click_in("1", "Edit").type_in("1", "Title", "Groceries")
+  pretend_api(saved()) {
+    let editing = visit.open(app.app())
+      .click("Edit", in_row: "1")
+      .type_into("Title", "Groceries", in_row: "1")
+    assert(editing.html().contains("value=\"Groceries\""))
+
+    let (_, call) = editing.click_until_call("Save")
+    assert(call_of(call) == Change { id: 1, input: input("Groceries", "tea, milk") })
+    assert(!done(editing, "Save", [took(note(1, "Groceries", "tea, milk"))]).shows("Cancel"))
+
+    for cancelled in [editing.click("Cancel"), editing.press("Escape")] {
+      assert(!cancelled.shows("Cancel") && cancelled.shows("tea, milk"))
+      // The form was closed, so editing again starts from the note.
+      let again = cancelled.click("Edit", in_row: "1")
+      assert(again.html().contains("value=\"Shopping\""))
+    }
   }
-  assert(editing.shows("Cancel") && editing.written().contains("value=\"Groceries\""))
-
-  let saving = editing.halfway("Save", [])
-  assert(call_of(saving.waiting) == Change { id: 1, input: input("Groceries", "tea, milk") })
-
-  let done = editing.halfway("Save", [took(note(1, "Groceries", "tea, milk"))])
-  assert(done.waiting == None && !done.visit.shows("Cancel"))
-
-  let cancelled = pretend_api(saved()) { editing.click_in("1", "Cancel") }
-  assert(!cancelled.shows("Cancel") && cancelled.shows("tea, milk"))
-
-  // The form was closed, so editing again starts from the note.
-  let again = pretend_api(saved()) { cancelled.click_in("1", "Edit") }
-  assert(again.written().contains("value=\"Shopping\""))
 }
 
-test "a change with a wrong field stays in the form with the reason, and a refused one too" {
-  let editing = pretend_api(saved()) { visit.open(app.app(), "/").click_in("1", "Edit") }
-  let blank = pretend_api(saved()) { editing.type_in("1", "Title", "") }
-  let checked = blank.halfway("Save", [])
-  assert(checked.waiting == None && checked.visit.shows("a note needs a title"))
-  let gone = editing.halfway("Save", [refused(NoNote { id: 1 })])
-  assert(gone.visit.shows("there is no note 1") && gone.visit.shows("Cancel"))
-  let long = editing.halfway("Save", [invalid("input\",\"text", "too long")])
-  assert(long.visit.written().contains("</textarea></label><p class=\"error\">too long</p>"))
+test "a change that is wrong or refused stays in the form with the reason" {
+  let editing = pretend_api(saved()) { visit.open(app.app()).click("Edit", in_row: "1") }
+  let blank = pretend_api(saved()) { editing.type_into("Title", "", in_row: "1") }
+  assert(done(blank, "Save", []).shows("a note needs a title"))
+  let gone = done(editing, "Save", [refused(NoNote { id: 1 })])
+  assert(gone.shows("there is no note 1") && gone.shows("Cancel"))
+  assert(done(editing, "Save", [invalid("input\",\"text", "too long")]).shows("too long"))
 }
 
-test "deleting asks first, then sends the call and reloads" {
-  let asking = pretend_api(saved()) { visit.open(app.app(), "/").click_in("1", "Delete") }
-  assert(asking.shows("Delete this note?"))
+test "deleting asks first, and says why it did not work" {
+  let asking = pretend_api(saved()) { visit.open(app.app()).click("Delete", in_row: "1") }
+  assert(asking.shows("Delete \"Shopping\"?") && !asking.shows("Delete \"Holiday\"?"))
+  assert(!pretend_api(saved()) { asking.click("Keep it") }.shows("Delete \""))
 
-  // Only the one note asks.
-  assert(
-    !asking.written().contains("<li class=\"row\"><h2>Holiday</h2><p>book the train</p><p>Delete"),
-  )
-
-  let left = pretend_api(saved()) { asking.click_in("1", "Keep it") }
-  assert(!left.shows("Delete this note?"))
-
-  let deleting = asking.halfway("Yes, delete", [])
-  assert(call_of(deleting.waiting) == Remove { id: 1 })
-  assert(!deleting.visit.shows("Delete this note?"))
-
-  let deleted = asking.halfway("Yes, delete", [took(note(1, "Shopping", "tea, milk"))])
-  assert(deleted.waiting == None && deleted.visit.changes().contains("reload /#1"))
-}
-
-test "a delete that fails says why in the row of the note" {
-  let asking = pretend_api(saved()) { visit.open(app.app(), "/").click_in("1", "Delete") }
-  let failed = asking.halfway("Yes, delete", [refused(NoNote { id: 1 })])
-  assert(failed.waiting == None)
-  assert(failed.visit.written().contains("<p class=\"error\">there is no note 1</p></li></ul>"))
-}
-
-test "problems are told in words for people" {
-  assert(draft.describe(Failed(NoteProblem.NoNote { id: 3 })) == "there is no note 3")
-  assert(
-    draft.on_the_way(Unreadable("x"))
-      == "The notes service sent an answer that the page cannot read: x.",
-  )
-  let problem: Problem[NoteProblem] = OnTheWay(CallProblem.Unreachable("`u`: down"))
-  assert(draft.describe(problem) == "The notes service cannot be reached (`u`: down).")
-  assert(draft.on_the_way(Denied("sign in first")) == "sign in first")
+  let (_, call) = asking.click_until_call("Yes, delete")
+  assert(call_of(call) == Remove { id: 1 })
+  assert(!done(asking, "Yes, delete", [took(note(1, "Shopping", ""))]).shows("Delete \""))
+  let failed = done(asking, "Yes, delete", [refused(NoNote { id: 1 })])
+  assert(failed.shows("Delete \"Shopping\"?") && failed.shows("there is no note 1"))
 }

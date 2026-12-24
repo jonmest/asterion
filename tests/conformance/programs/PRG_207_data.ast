@@ -1,0 +1,216 @@
+/// Data of a service: what the page shows while it is on its way, when it cannot be had, and while
+/// others change it.
+
+import std/http with Http, Request, Response
+import std/remote with Api, Feed, Versioned
+import std/testing
+import std/time with Duration
+import std/web/page with
+  Changes, PageRoute, View, button, changes, each, field, li, live, load, load_from, p, route, show,
+  state, text, ul
+import std/web/page/visit
+
+type Note = { id: i32, title: String } deriving (Eq, Debug, Codec)
+
+type Change =
+  | Put(Note)
+  | Gone(i32)
+  | Unknown
+  deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn list(words: String) -> Versioned[Array[Note]]
+  fn one(id: i32) -> Note
+  fn changes() -> Feed[Versioned[Change]]
+} deriving (Remote(list, one))
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// A service with two notes that counts how often each list was asked for.
+fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  let mut count = 0
+  let answer = fn(request: Request) {
+    remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "nothing here"))
+  }
+
+  handle http.answered(answer, body) {
+    Notes.list(words) => {
+      count += 1
+      let all = [
+        Note { id: 1, title: "Tea ${count}" },
+        Note { id: 2, title: "Cake ${count}" },
+      ]
+      resume(Versioned { version: 4, value: all.filter(fn(note) note.title.contains(words)) })
+    }
+    Notes.one(id) => resume(Note { id, title: "Note ${id}" })
+    Notes.changes() => panic("a test says itself what the page hears")
+  }
+}
+
+fn down[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  http.answered(fn(_) http.response(503, "down"), body)
+}
+
+/// The note that is chosen, loaded from its own address.
+fn one_note(keeps: Bool) -> Unit does View {
+  let number = state(1)
+  let id = number.get()
+  let note = load(Notes.exchange) { Notes.one(id) }
+  button("Next") { number.update(fn(old) old + 1) }
+  button("Again") { note.reload() }
+  show(note, keeps: keeps, body: fn(note) { p { text("shown ${note.title};") } })
+
+  let state = match note.get() {
+    Loaded(note) => note.title
+    Loading { before } => "waits, before ${before.map(fn(note) note.title).debug()}"
+    Failed { before, .. } => "failed, before ${before.map(fn(note) note.title).debug()}"
+  }
+
+  p { text("[${state}]") }
+}
+
+fn app(view: kept fn() -> Unit does View) -> Array[PageRoute] {
+  [route("/", view)]
+}
+
+test "the answer to an earlier request is not shown as that to this one" {
+  let page = served { visit.open(app(fn() one_note(false))) }
+  assert(page.shows("shown Note 1;") && page.shows("[Note 1]"))
+  let (next, _) = page.click_until_call("Next")
+  assert(next.shows("Loading...") && !next.shows("shown"))
+  assert(next.shows("[waits, before Some(\"Note 1\")]"))
+  assert(served { page.click("Next") }.shows("shown Note 2;"))
+
+  let kept = served { visit.open(app(fn() one_note(true))) }
+  let (next, _) = kept.click_until_call("Next")
+  assert(next.shows("shown Note 1;") && !next.shows("Loading..."))
+}
+
+test "a load that fails says why and tries again, and keeps what was there" {
+  let page = served { visit.open(app(fn() one_note(false))) }
+  let lost = down { page.click("Again") }
+  assert(lost.shows("The service failed with status 503.") && lost.shows("shown Note 1;"))
+  assert(lost.shows("[failed, before Some(\"Note 1\")]"))
+
+  let back = served { lost.click("Try again") }
+  assert(back.shows("[Note 1]") && !back.shows("503"))
+
+  let never = down { visit.open(app(fn() one_note(false))) }
+  assert(never.html().contains("<p class=\"problem\" role=\"alert\">The service failed"))
+  assert(never.shows("[failed, before None]"))
+
+  // The answer to another note is not kept below the reason.
+  assert(!down { page.click("Next") }.shows("shown"))
+}
+
+fn news() -> Changes[Change] {
+  changes(Notes.listen) { Notes.changes() }
+}
+
+fn after(notes: Array[Note], change: Change) -> Option[Array[Note]] {
+  match change {
+    Put(note) => Some(notes.filter(fn(other) other.id != note.id).push(note))
+    Gone(id) => Some(notes.filter(fn(note) note.id != id))
+    Unknown => None
+  }
+}
+
+fn list() -> Unit does View {
+  let words = state("")
+  let wanted = words.get()
+  field("Search", words)
+  let notes = live(Notes.exchange, news(), after) { Notes.list(wanted) }
+  show(notes, fn(notes) {
+    ul {
+      each(notes, fn(note) note.id, fn(note) li { text("${note.title};") })
+    }
+  })
+}
+
+test "changes are put into the list, and one that only the service knows loads it again" {
+  served {
+    let page = visit.open(app(list))
+    assert(page.text().ends_with("Tea 1;Cake 1;"))
+    let more = page.hears(news(), Put(Note { id: 3, title: "Milk" })).hears(news(), Gone(1))
+    assert(more.text().ends_with("Cake 1;Milk;"))
+    assert(more.hears(news(), Unknown).text().ends_with("Tea 2;Cake 2;"))
+  }
+}
+
+test "the page says that it does not hear the changes, and loads again when it does" {
+  served {
+    let page = visit.open(app(list))
+    let deaf = page.hears_end(news())
+
+    assert(
+      deaf
+        .html()
+        .contains("<p class=\"notice\" role=\"status\">Live updates start again in a moment.</p>"),
+    )
+
+    assert(deaf.shows("Tea 1;"))
+
+    let twice = testing.assert_panics { deaf.hears(news(), Gone(1)) }
+    assert(twice.starts_with("the page does not listen to these changes now"))
+
+    let back = deaf.wait(Duration.minutes(1))
+    assert(!back.shows("Live updates") && back.shows("Tea 2;"))
+
+    assert(
+      page.hears_end(news(), problem: Some(OtherVersion { caller: "1", service: "2" }))
+        .shows("The service was updated."),
+    )
+  }
+}
+
+test "an answer for a search that was typed before the last one is not shown" {
+  served {
+    let page = visit.open(app(list)).type_into("Search", "Cake")
+    assert(page.text().ends_with("Cake 2;") && !page.shows("Tea"))
+    // A change goes into the list of the search.
+    assert(page.hears(news(), Put(Note { id: 9, title: "Cake 9" })).shows("Cake 9;"))
+  }
+}
+
+test "a load of another service reads its JSON, and depends on its headers" {
+  let view = fn() {
+    let token = state("a")
+    let request =
+      http.request(Get, "https://a.example/me").with_header("authorization", token.get())
+    let me: page.Data[Note] = load_from(request)
+    button("Sign in") { token.set("b") }
+    show(me, fn(me) { p { text("I am ${me.title}") } })
+  }
+
+  let service = fn(request: Request) -> Response {
+    let who = request.header("authorization").unwrap_or("nobody")
+    if who == "c" { return http.response(200, "[]") }
+    http.response(200, "{\"id\":1,\"title\":\"${who}\"}")
+  }
+
+  http.answered(service) {
+    let page = visit.open(app(view))
+    assert(page.shows("I am a") && page.click("Sign in").shows("I am b"))
+  }
+
+  let odd = http.answered(fn(_) http.response(200, "[]")) { visit.open(app(view)) }
+  assert(odd.shows("The answer of the service cannot be read: "))
+}
+
+test "a page whose loads never end fails its test" {
+  let endless = fn() {
+    let count = state(0)
+    let _ = count
+    let note = load(Notes.exchange) { Notes.one(1) }
+    if let Loaded(_) = note.get() { each([1], fn(id) id, fn(_) more(1)) }
+  }
+  let message = testing.assert_panics { served { visit.open(app(endless)) } }
+  assert(message.starts_with("the page wants more than 64 loads in a row"))
+}
+
+fn more(id: i32) -> Unit does View {
+  let note = load(Notes.exchange) { Notes.one(id) }
+  if let Loaded(_) = note.get() {
+    each([1], fn(id) id, fn(_) more(id + 1))
+  }
+}

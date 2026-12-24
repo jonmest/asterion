@@ -27,6 +27,7 @@ pub const BETWEEN: &[Between] = &[
     between("std/system/args/uuids", [paths::ARGS, paths::UUID]),
     between("std/system/encoded", [paths::ENCODING, paths::UUID]),
     between("std/system/files/retry", [paths::ASYNC, paths::FILES]),
+    between("std/system/html_uuid", [paths::HTML, paths::UUID]),
     between(
         "std/system/processes/retry",
         [paths::ASYNC, paths::PROCESSES],

@@ -1,0 +1,90 @@
+/// Tests that use a page as a person does.
+
+import std/async with Async
+import std/http
+import std/testing
+import std/time with Clock, Duration
+import std/web/page with View, button, each, field, li, p, route, start, state, text, ul
+import std/web/page/visit with Visit
+
+fn rows() -> Unit does View {
+  let last = state("none")
+  let words = state("")
+  field("Search", words)
+
+  ul {
+    each(
+      ["Tea", "Cake"],
+      fn(name) name,
+      fn(name) li {
+        text(name)
+        button("Take") { last.set(name) }
+      },
+    )
+  }
+
+  p { text("took ${last.get()}") }
+}
+
+fn opened() -> Visit {
+  visit.without_calls { visit.open([route("/", rows)]) }
+}
+
+test "a button is found by its label, and in a row by the key of the row" {
+  visit.without_calls {
+    let page = opened()
+    assert(page.click("Take", in_row: "Cake").shows("took Cake"))
+    let several = testing.assert_panics { page.click("Take") }
+    assert(several.contains("`Take` 2 times") && several.contains("one of Tea, Cake"))
+    let other = testing.assert_panics { page.click("Take", in_row: "Milk") }
+    assert(other.contains("`Milk`") && other.contains("`Tea`"))
+  }
+}
+
+test "a step that a person cannot do fails with what there is" {
+  visit.without_calls {
+    let page = opened()
+    let button = testing.assert_panics { page.click("Give") }
+    assert(button.starts_with("the page has no button or link `Give`: it has `Take`"))
+    let field = testing.assert_panics { page.type_into("Name", "x") }
+    assert(field.contains("`Name`") && field.contains("`Search`"))
+  }
+}
+
+test "each step gives another page, and the one before it stays" {
+  visit.without_calls {
+    let page = opened()
+    let after = page.click("Take", in_row: "Tea")
+    assert(after.shows("took Tea") && page.shows("took none"))
+  }
+}
+
+test "waiting takes no time, and the clock of a test is the same in every run" {
+  let view = fn() {
+    let shown = state("nothing")
+    button("Wait") {
+      Async.sleep(Duration.hours(2))
+      shown.set("${Clock.now()}")
+      start {
+        Async.sleep(Duration.hours(1))
+        shown.set("later")
+      }
+    }
+    p { text(shown.get()) }
+  }
+
+  visit.without_calls {
+    let page = visit.open([route("/", view)]).click("Wait")
+    assert(page.shows("2026-01-01T14:00:00"))
+    assert(!page.wait(Duration.minutes(59)).shows("later"))
+    assert(page.wait(Duration.hours(1)).shows("later"))
+  }
+}
+
+test "a page that calls a service in a test without calls says which" {
+  let view = fn() button("Ask") { let _ = http.get("/api/tea") }
+  let problem = testing.assert_panics {
+    visit.without_calls { visit.open([route("/", view)]).click("Ask") }
+  }
+  assert(problem == "the page asked for `/api/tea`")
+}

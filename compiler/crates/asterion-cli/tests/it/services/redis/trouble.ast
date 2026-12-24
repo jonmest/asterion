@@ -1,0 +1,110 @@
+//! What a program is told when a server says nothing, closes the connection, or sends something wrong. The
+//! first word after each command tells the server of the test what to do.
+
+import std/async with CanRetry
+import std/database/redis with Redis, RedisError, Reply, TopicEvent, cmd
+import std/system/env with Env
+import std/time with Duration
+
+fn show(name: String, result: Result[Reply, RedisError]) -> Unit does Console {
+  print_line(match result {
+    Ok(Data(bytes)) => "${name}: ${String.from_bytes(bytes).unwrap_or("")}"
+    Ok(reply) => "${name}: ${reply.debug()}"
+    Err(error) => "${name}: ${error.debug()}, again: ${error.can_retry()}"
+  })
+}
+
+fn connections() -> i64 does Redis, Fail[RedisError] {
+  redis.ask(cmd"get connections")?
+}
+
+fn main() {
+  let url = Env.args()[0]
+  with redis.connect(
+    url,
+    connections: 3,
+    wait: Duration.seconds(2),
+    within: Duration.millis(400),
+    most_bytes: 100000,
+  )?
+
+  show("a value", redis.ask(cmd"get value"))
+
+  // Reading changed nothing, and nobody knows what became of the others.
+  show("reading, no answer", redis.ask(cmd"get mute"))
+  show("counting, no answer", redis.ask(cmd"incr mute"))
+  show("reading, closed", redis.ask(cmd"get cut"))
+  show("counting, closed", redis.ask(cmd"incr cut"))
+  show("reading, half an answer", redis.ask(cmd"get half"))
+
+  let heard: Result[Option[Array[TopicEvent]], RedisError] = redis.listen([Named("cut")]).to_array()
+  print_line("listening, closed: ${heard.debug()}")
+
+  // Somebody who stops waiting in the middle of a message gets no part of it as another one later.
+  let split = redis.listen([Named("split")])
+  for _ in 0..4 {
+    let next: Option[Result[Option[TopicEvent], RedisError]] =
+      async.timeout(Duration.millis(300)) { attempt { split.next()? } }
+    print_line("listening, half a message: ${next.debug()}")
+  }
+
+  split.close()?
+
+  // A connection that was used before may have been closed since then.
+  show("before", redis.ask(cmd"get value"))
+  show("reading, closed once", redis.ask(cmd"get once"))
+  show("before", redis.ask(cmd"get value"))
+  show("counting, closed once", redis.ask(cmd"incr once"))
+
+  show("too large", redis.ask(cmd"get large"))
+
+  // The server may not have come to the last one.
+  let two = redis.ask_all([cmd"get value", cmd"incr large"])
+  print_line("two, too large: ${two.debug()}")
+  show("no reply", redis.ask(cmd"get wrong"))
+  show("too deep", redis.ask(cmd"get deep"))
+  show("of a cluster", redis.ask(cmd"get moved"))
+
+  // Redis 6.2 has the reason why a script failed at the end of another one.
+  show("a script after a failover", redis.ask(cmd"eval script"))
+  show("a script with a wrong type", redis.ask(cmd"eval typed"))
+  show("a script with a mistake", redis.ask(cmd"eval lua"))
+
+  show(
+    "waiting at a failover",
+    redis.ask(cmd"blpop moment", wait: Duration.seconds(1)),
+  )
+
+  show("a secret", redis.ask(cmd"nosuch unknown ${"4111"}"))
+
+  // After a server that only reads, the next command goes over a new connection.
+  let _ = connections()?
+  let before = connections()?
+  show("after a failover", redis.ask(cmd"set readonly 1"))
+  print_line("${connections()? - before} more")
+
+  // Tasks that are cancelled at any moment give their places back: three commands are on their way at the
+  // same time, and the server answers none of them before it has all.
+  for round in 0..30 {
+    let _ = async.map((0..60).to_array(), at_once: 60, change: fn(number) {
+      async.timeout(Duration.millis((number * 7 + round) % 23)) {
+        let _: Result[Reply, RedisError] = redis.ask(cmd"get slow")
+      }
+    })
+  }
+
+  // On a busy machine, one of the three can be too late. If a place was lost, one always is.
+  let mut round = 0
+  let mut has_met = false
+
+  while !has_met && round < 20 {
+    let met = async.map([1, 2, 3], at_once: 3, change: fn(_) {
+      let reply: Result[String, RedisError] = redis.ask(cmd"get meet")
+      reply.is_ok()
+    })
+    has_met = met == [true, true, true]
+    round += 1
+  }
+
+  print_line("three at once: ${has_met}")
+}

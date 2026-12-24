@@ -67,7 +67,7 @@ pub mod paths {
         ARRAY = "std/core/array";
         ASYNC = "std/async";
         ASYNC_SCOPE = "std/async/scope";
-        BROWSER = "std/page/browser";
+        BROWSER = "std/web/page/browser";
         CHAR = "std/core/char";
         COMPARE = "std/core/compare";
         CONSOLE = "std/core/output";
@@ -93,6 +93,7 @@ pub mod paths {
         GRPC_DETAILS = "std/grpc/details";
         GRPC_HEALTH = "std/grpc/health";
         GRPC_REFLECTION = "std/grpc/reflection";
+        HTML = "std/text/html";
         HTTP = "std/http";
         INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
@@ -130,7 +131,7 @@ pub mod paths {
         TESTING_COMPARED = "std/testing/compared";
         TIME = "std/time";
         UUID = "std/system/uuid";
-        VISIT = "std/page/visit";
+        VISIT = "std/web/page/visit";
         ZIP = "std/system/zip";
     }
 }

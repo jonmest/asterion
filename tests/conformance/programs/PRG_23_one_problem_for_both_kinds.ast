@@ -46,5 +46,5 @@ test "a problem is told with the text of its part" {
   let refused: Problem[NoteProblem] = Failed(NoteProblem { reason: "a note needs a title" })
   assert(refused.display() == "a note needs a title")
   let lost: Problem[Never] = OnTheWay(CallProblem.Denied("sign in first"))
-  assert(lost.display() == "the service refused the call: sign in first")
+  assert(lost.display() == "sign in first")
 }
