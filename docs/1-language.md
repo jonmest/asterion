@@ -198,7 +198,7 @@ Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 "key = value".split_once(" = ")   // Some(("key", "value"))
 " to  be ".words()   // ["to", "be"]
 ["to", "be"].join(" ")   // "to be"
-"7".pad_start(3, '0')   // "007"
+"7".pad_start(3, fill: '0')   // "007"
 "Ada".strip_prefix("A")   // Some("da")
 ```
 
@@ -280,7 +280,7 @@ items[0]   // 3
 items.get(9)   // None
 items.push(5)   // [3, 1, 2, 5]
 items.sort()   // [1, 2, 3]
-items.sort_by_key(fn(item) -item)   // [3, 2, 1]
+items.sort_by(fn(item) -item)   // [3, 2, 1]
 items.find(fn(item) item < 3)   // Some(1)
 items.fold(0, fn(sum, item) sum + item)   // 6
 items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
@@ -328,7 +328,7 @@ A range can go backwards or in steps, and be mapped:
 `std/regex` finds and changes text with regular expressions, which the compiler checks:
 
 ```ml
-import std/regex
+import std/text/regex
 
 regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text)   // ["1999", "2026"]
 regex"\s+".replace("to   be", fn(_) " ")   // "to be"
@@ -469,6 +469,7 @@ A function that only calculates is called **pure**. Everything else says after `
 You can declare effects of your own. This one says what can be asked for, and not how it is done:
 
 ```ml
+
 type Order = { id: i32, total: i32 } deriving (Eq, Debug)
 
 effect Store {
@@ -868,7 +869,7 @@ For a file that does not fit into the memory, `json.decode_stream` and `csv.deco
 ```ml
 import std/env with Env
 import std/files with Files
-import std/secret with Secret
+import std/core/secret with Secret
 import std/settings with SettingsError
 
 type Config = {

@@ -13,7 +13,6 @@
 /// `clearing_room.memory`. The engine does not know the difference.
 
 import std/async with Async, Channel, Publisher
-import std/map with Map
 import std/remote with Feed, Versioned
 import std/time with Clock, Duration
 
@@ -27,8 +26,6 @@ import exchange_api with
 import journal with BookFile, EngineFile, EngineJournal, SeenFile
 
 /// What a client id already got back from `submit`, so a retry does not place a second order.
-type Seen = { client_id: ClientId, result: Result[OrderView, OrderProblem] } deriving (Eq, Debug)
-
 /// A request to the engine task.
 type Msg =
   | SubmitOrder { input: OrderInput, reply: Channel[Result[OrderView, OrderProblem]] }
@@ -200,7 +197,7 @@ fn snapshot_of(
   books: local Map[Symbol, book.Book],
   orders: local Map[i32, OrderView],
   trades: local Array[TradeView],
-  seen: local List[Seen],
+  seen: local Map[ClientId, Result[OrderView, OrderProblem]],
   next_order_id: i32,
   next_trade_id: i32,
   release_pending: local Array[i32],
@@ -240,7 +237,7 @@ fn serve(
 
   let mut orders: Map[i32, OrderView] = Map.new()
   let mut trades: Array[TradeView] = []
-  let mut seen: List[Seen] = []
+  let mut seen: Map[ClientId, Result[OrderView, OrderProblem]] = Map.new()
   let mut next_order_id = 1
   let mut next_trade_id = 1
   let mut release_pending: Array[i32] = []
@@ -258,14 +255,14 @@ fn serve(
       orders = restored_orders
       trades = saved.trades
 
-      seen = saved.seen.to_list().map(fn(entry) Seen {
-        client_id: entry.client_id,
-        result: match (entry.order, entry.problem) {
+      seen = Map.from_array(saved.seen.map(fn(entry) {
+        let result = match (entry.order, entry.problem) {
           (Some(order), _) => Ok(order)
           (_, Some(problem)) => Err(problem)
           (None, None) => Err(ClearingUnavailable("a saved client id has no result"))
-        },
-      })
+        }
+        (entry.client_id, result)
+      }))
 
       next_order_id = saved.next_order_id
       next_trade_id = saved.next_trade_id
@@ -320,7 +317,7 @@ fn serve(
             ) {
               Err(problem) => {
                 if !is_retryable(problem) {
-                  seen = [Seen { client_id: input.client_id, result: Err(problem) }, ..seen]
+                  seen = seen.insert(input.client_id, Err(problem))
                 }
                 answer_on(reply, Err(problem))
               }
@@ -340,13 +337,7 @@ fn serve(
                   next_trade_id = plan.next_trade_id
                   trades = trades.concat(plan.trades)
 
-                  seen = [
-                    Seen {
-                      client_id: input.client_id,
-                      result: Ok(plan.order),
-                    },
-                    ..seen
-                  ]
+                  seen = seen.insert(input.client_id, Ok(plan.order))
 
                   if plan.order.status == OrderStatus.Filled {
                     release_pending = release_pending.push(plan.order.id)
@@ -408,7 +399,7 @@ fn serve(
                 Err(problem) => {
                   let mapped = hold_problem(problem)
                   if !is_retryable(mapped) {
-                    seen = [Seen { client_id: input.client_id, result: Err(mapped) }, ..seen]
+                    seen = seen.insert(input.client_id, Err(mapped))
                   }
                   answer_on(reply, Err(mapped))
                 }
@@ -466,7 +457,7 @@ fn serve(
         let newest = orders
           .to_array()
           .map(fn(pair) pair.1)
-          .sort_by(fn(a, b) Ord.compare(b.id, a.id))
+          .sort_by(fn(order) order.id, descending: true)
           .take(200)
         answer_on(reply, Versioned { version, value: newest })
       }

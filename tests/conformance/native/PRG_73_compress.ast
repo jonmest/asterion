@@ -1,5 +1,6 @@
 //! Bytes that are packed and unpacked, at once and in parts.
 
+import std/core/list with List
 import std/core/stream with Stream, Writer
 import std/encoding/compress with CompressError, CompressLevel, Format
 

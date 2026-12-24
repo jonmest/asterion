@@ -1,6 +1,6 @@
 /// A tag that is the name of an imported module is the function of that name in the module.
 
-import std/regex
+import std/text/regex
 import std/time with Date, Time, date
 
 test "the tag of a module needs no name of its own in the import" {

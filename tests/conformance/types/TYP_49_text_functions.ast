@@ -38,13 +38,12 @@ test "removing space around text" {
 test "changing text" {
   assert("a-b-c".replace("-", "+") == "a+b+c" && "aaa".replace("aa", "b") == "ba")
   assert("abc".replace("x", "y") == "abc" && "abc".replace("b", "") == "ac")
-  assert(", ".join(["a", "b", "c"]) == "a, b, c" && ", ".join([]) == "" && "-".join(["a"]) == "a")
+  assert(["a", "b", "c"].join(", ") == "a, b, c" && [].join(", ") == "" && ["a"].join("-") == "a")
   assert("ab".repeat(3) == "ababab" && "ab".repeat(0) == "" && "".repeat(5) == "")
-  assert("añ😀".reverse() == "😀ña")
 }
 
 // panics: text cannot be replaced at an empty part
-// |   types/TYP_49_text_functions.ast:49 in test "replacing an empty part is a bug"
+// |   types/TYP_49_text_functions.ast:48 in test "replacing an empty part is a bug"
 test "replacing an empty part is a bug" {
   let _ = "abc".replace("", "x")
 }

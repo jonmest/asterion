@@ -40,7 +40,7 @@ pub fn place(
     let lines = order.lines.map(fn(line) sql"(${id}, ${line.item}, ${line.quantity})")
     Database.execute(sql"insert into order_lines (order_id, item, quantity) values ${lines}")?
     // In the order of the items, so that two orders never wait for each other.
-    for line in order.lines.sort_by_key(fn(line) line.item) {
+    for line in order.lines.sort_by(fn(line) line.item) {
       Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
     }
     id

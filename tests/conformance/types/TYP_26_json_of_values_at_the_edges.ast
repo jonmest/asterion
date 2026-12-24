@@ -1,8 +1,6 @@
 import std/core/decimal with Decimal
 import std/encoding with Decode, Encode, Number, Value
 import std/encoding/json
-import std/map with Map
-import std/set with Set
 
 fn text[T: Encode](value: T) -> String { json.encode(value) }
 

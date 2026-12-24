@@ -200,7 +200,7 @@ test "deferred code that waits on a cancelled task is a panic that is caught" {
 test "a panic of the function that orders an array is caught" {
   let words = ["one", "two", "three"].map(fn(word) "${word}!")
   let message = assert_panics {
-    words.sort_by(fn(left, right) {
+    words.sort_with(fn(left, right) {
       if left == "two!" || right == "two!" { panic("no order") }
       left.compare(right)
     })

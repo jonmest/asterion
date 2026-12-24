@@ -88,6 +88,8 @@ fn verified(
 
 fn agreed(kind: Kind, private: Array[u8], public: Array[u8]) -> Result[String, String] {
   let private = keys.private_from_bytes(kind, private)
-  let both = private.zip(keys.public_from_bytes(kind, public))
-  shown(both.and_then(fn(both) agreement.shared_secret(both.0, both.1)))
+  let public = keys.public_from_bytes(kind, public)
+  shown(private.and_then(fn(private) {
+    public.and_then(fn(public) agreement.shared_secret(private, public))
+  }))
 }

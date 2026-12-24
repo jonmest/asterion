@@ -135,13 +135,13 @@ test "reverse, take, skip, zip, and enumerate on arrays" {
 
 test "sort and sort_by on arrays are stable and keep the original" {
   let empty: Array[i32] = []
-  assert(empty.sort() == [] && empty.sort_by(fn(a, b) Ord.compare(b, a)) == [])
+  assert(empty.sort() == [] && empty.sort_with(fn(a, b) Ord.compare(b, a)) == [])
   assert([5].sort() == [5])
 
   let numbers = [3, 1, 4, 1, 5, 9, 2, 6]
   assert(numbers.sort() == [1, 1, 2, 3, 4, 5, 6, 9])
   assert(numbers == [3, 1, 4, 1, 5, 9, 2, 6])
-  assert(numbers.sort_by(fn(a, b) Ord.compare(b, a)) == [9, 6, 5, 4, 3, 2, 1, 1])
+  assert(numbers.sort_with(fn(a, b) Ord.compare(b, a)) == [9, 6, 5, 4, 3, 2, 1, 1])
 
   let tagged = [
     Tagged { key: 2, name: "a" },
@@ -154,7 +154,7 @@ test "sort and sort_by on arrays are stable and keep the original" {
   let sorted = tagged.sort()
   assert(sorted.map(fn(item) item.name) == ["b", "d", "a", "c", "e"])
 
-  let descending = tagged.sort_by(fn(a, b) Ord.compare(b.key, a.key))
+  let descending = tagged.sort_with(fn(a, b) Ord.compare(b.key, a.key))
   assert(descending.map(fn(item) item.name) == ["a", "c", "e", "b", "d"])
 }
 
@@ -349,14 +349,14 @@ test "partition on arrays splits elements and keeps their order" {
 
 test "sort_by_key on arrays is stable and keeps the original" {
   let empty: Array[i32] = []
-  assert(empty.sort_by_key(fn(x) x) == [])
-  assert([5].sort_by_key(fn(x) x) == [5])
+  assert(empty.sort_by(fn(x) x) == [])
+  assert([5].sort_by(fn(x) x) == [5])
 
   let numbers = [3, 1, 4, 1, 5, 9, 2, 6]
-  assert(numbers.sort_by_key(fn(x) x) == [1, 1, 2, 3, 4, 5, 6, 9])
-  assert(numbers.sort_by_key(fn(x) -x) == [9, 6, 5, 4, 3, 2, 1, 1])
+  assert(numbers.sort_by(fn(x) x) == [1, 1, 2, 3, 4, 5, 6, 9])
+  assert(numbers.sort_by(fn(x) -x) == [9, 6, 5, 4, 3, 2, 1, 1])
   assert(numbers == [3, 1, 4, 1, 5, 9, 2, 6])
-  assert(["bb", "a", "cc"].sort_by_key(fn(text) text) == ["a", "bb", "cc"])
+  assert(["bb", "a", "cc"].sort_by(fn(text) text) == ["a", "bb", "cc"])
 
   let tagged = [
     Tagged { key: 2, name: "a" },
@@ -366,10 +366,10 @@ test "sort_by_key on arrays is stable and keeps the original" {
     Tagged { key: 2, name: "e" },
   ]
 
-  let sorted = tagged.sort_by_key(fn(item) item.key)
+  let sorted = tagged.sort_by(fn(item) item.key)
   assert(sorted.map(fn(item) item.name) == ["b", "d", "a", "c", "e"])
 
-  let descending = tagged.sort_by_key(fn(item) -item.key)
+  let descending = tagged.sort_by(fn(item) -item.key)
   assert(descending.map(fn(item) item.name) == ["a", "c", "e", "b", "d"])
 }
 

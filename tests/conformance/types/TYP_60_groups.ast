@@ -105,10 +105,10 @@ test "elements before and after the first one that does not fit" {
 }
 
 test "lists have the same groups" {
-  let items = [3, 1, 4, 1, 5].to_list()
+  let items = [3, 1, 4, 1, 5].from_array()
   assert(
     items.group_by(fn(number) number % 2).to_array()
-      == [(0, [4].to_list()), (1, [3, 1, 1, 5].to_list())],
+      == [(0, [4].from_array()), (1, [3, 1, 1, 5].from_array())],
   )
 
   assert(items.count_by(fn(number) number % 2).to_array() == [(0, 1), (1, 4)])

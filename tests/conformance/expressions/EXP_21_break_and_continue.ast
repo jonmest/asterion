@@ -1,3 +1,5 @@
+import std/core/list with List
+
 fn odd_numbers(until: i32) -> List[i32] {
   let mut found: List[i32] = []
   let mut number = 0

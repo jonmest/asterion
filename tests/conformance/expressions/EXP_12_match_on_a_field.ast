@@ -9,7 +9,7 @@ type Cell = { value: Value, kind: String }
 fn shown(cell: Cell) -> String {
   match cell.value {
     Whole(number) => "${cell.kind} ${number + 1}"
-    Digits(digits) => "${cell.kind} ${digits.reverse()}"
+    Digits(digits) => "${cell.kind} ${String.from_chars(digits.chars().reverse())}"
     Nothing => cell.kind
   }
 }

@@ -4,7 +4,6 @@ import std/encoding/toml
 import std/encoding/yaml
 import std/http/fields
 import std/log
-import std/map with Map
 
 type Status as "snake_case" =
   | Open

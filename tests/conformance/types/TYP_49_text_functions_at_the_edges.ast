@@ -1,6 +1,6 @@
 test "a part is found only at whole characters" {
   assert("a😀b".contains("😀") && "a😀b".split("😀") == ["a", "b"])
-  assert("😀😀".replace("😀", "ab") == "abab" && "a😀".reverse() == "😀a")
+  assert("😀😀".replace("😀", "ab") == "abab")
   assert("ñ😀".starts_with("ñ") && "ñ😀".ends_with("😀") && !"😀".contains("ñ"))
   assert("a😀b😀c".split_once("😀") == Some(("a", "b😀c")))
 }
@@ -31,31 +31,30 @@ test "lines keep what is not a line end" {
 }
 
 test "joining and repeating" {
-  assert("".join(["a", "b"]) == "ab" && "-".join(["", ""]) == "-" && "ab".repeat(0) == "")
+  assert(["a", "b"].join("") == "ab" && ["", ""].join("-") == "-" && "ab".repeat(0) == "")
   assert("ab".repeat(3) == "ababab" && "".repeat(5) == "" && "😀".repeat(2) == "😀😀")
-  assert("".reverse() == "" && "abc".reverse() == "cba")
 }
 
 test "long text is counted and cut at whole characters" {
   let text = "😀a".repeat(100000)
-  assert(text.char_count() == 200000)
+  assert(text.char_len() == 200000)
   assert(text.take(3) == "😀a😀" && text.take(0) == "" && text.take(200000) == text)
   let rest = text.skip(3)
-  assert(rest.char_count() == 199997 && rest.take(2) == "a😀")
+  assert(rest.char_len() == 199997 && rest.take(2) == "a😀")
   assert(rest.skip(199996) == "a" && text.skip(199998) == "😀a")
   assert(text.skip(200000) == "" && text.skip(200001) == "")
-  assert(text.pad_start(200001, 'é') == "é${text}")
-  assert(text.pad_end(200000, 'é') == text)
+  assert(text.pad_start(200001, fill: 'é') == "é${text}")
+  assert(text.pad_end(200000, fill: 'é') == text)
 }
 
 // panics: text cannot be replaced at an empty part
-// |   types/TYP_49_text_functions_at_the_edges.ast:54 in test "replacing an empty part is a bug"
+// |   types/TYP_49_text_functions_at_the_edges.ast:53 in test "replacing an empty part is a bug"
 test "replacing an empty part is a bug" {
   let _ = "abc".replace("", "x")
 }
 
 // panics: text cannot be split at an empty separator
-// |   types/TYP_49_text_functions_at_the_edges.ast:60 in test "splitting once at an empty separator is a bug"
+// |   types/TYP_49_text_functions_at_the_edges.ast:59 in test "splitting once at an empty separator is a bug"
 test "splitting once at an empty separator is a bug" {
   let _ = "abc".split_once("")
 }

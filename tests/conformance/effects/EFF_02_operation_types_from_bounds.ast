@@ -3,6 +3,7 @@
 // bound fixes, and nothing more.
 
 import std/async with Async
+import std/core/list with List
 import std/time with Duration
 
 effect Numbers {

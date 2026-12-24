@@ -1,4 +1,5 @@
 import std/core/decimal with Decimal
+import std/core/list with List
 import std/testing with assert_panics
 import std/time with Duration
 
@@ -10,7 +11,7 @@ test "the sum of nothing is zero, and the product one" {
 }
 
 test "arrays, lists, sets, and ranges" {
-  assert([1, 2, 3, 4].product() == 24 && [4, 2, 6].to_list().sum() == 12)
+  assert([1, 2, 3, 4].product() == 24 && List.from_array([4, 2, 6]).sum() == 12)
   assert((1..=10).sum() == 55 && (1..=5).product() == 120 && (5..5).sum() == 0)
   assert(Set.from_array(["b", "a"]).min() == Some("a") && (3..7).max() == Some(6))
 }

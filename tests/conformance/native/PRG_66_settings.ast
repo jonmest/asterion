@@ -1,12 +1,11 @@
 //! Filling a record from default values, files, environment variables, and the command line.
 
 import std/core/decimal with Decimal
+import std/core/secret with Secret
 import std/encoding with Decode, DecodeError, Value
 import std/encoding/yaml
 import std/env with Env, EnvError
 import std/files with FileError
-import std/map with Map
-import std/secret with Secret
 import std/settings with SettingsError, Sources
 import std/time with Date
 
