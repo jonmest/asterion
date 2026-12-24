@@ -741,10 +741,7 @@ fn exchange(
   replies
 }
 
-fn write(
-  connection: Connection,
-  commands: Array[Command],
-) -> Unit does Tcp, Fail[RedisError] {
+fn write(connection: Connection, commands: Array[Command]) -> Unit does Tcp, Fail[RedisError] {
   let bytes = wire.written(commands.map(fn(command) command.parts()))
   match connection.write(bytes) {
     Ok(()) => ()

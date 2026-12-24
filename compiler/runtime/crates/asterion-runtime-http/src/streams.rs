@@ -62,8 +62,16 @@ enum Of {
     /// Of a request of a server, so it ends with its request function. A body, but not a connection,
     /// knows whether its client went away.
     Request(Option<Arc<Gone>>),
-    /// Of an answer to the client, with what closes the connection of a body, and how long it may take.
-    Client(Option<Leaving>, Limit),
+    /// Of an answer to the client.
+    Client(OfClient),
+}
+
+/// What the client knows of the body of an answer.
+pub(crate) struct OfClient {
+    /// What closes its connection, if it has one of its own.
+    pub(crate) leaving: Option<Leaving>,
+    /// How long it may take.
+    pub(crate) limit: Limit,
 }
 
 /// A stream that is open.
@@ -82,8 +90,8 @@ impl Drop for Open {
             // The writer of a connection closes it.
             Body::Request(_) | Body::Connection(_) => false,
         };
-        if let Of::Client(leaving, _) = &mut self.of
-            && let Some(leaving) = leaving.take_if(|_| is_cut)
+        if let Of::Client(of) = &mut self.of
+            && let Some(leaving) = of.leaving.take_if(|_| is_cut)
         {
             leaving.leave();
         }
@@ -115,23 +123,16 @@ pub(super) fn keep_connection(number: u64, url: &str, came: Came) {
 
 /// Keeps what comes from a connection of the client as the open stream `number`.
 pub(super) fn keep_client_connection(number: u64, about: About, came: Came) {
-    let of = Of::Client(None, Limit::None);
-    insert(number, about, Body::Connection(came), of);
+    let of = OfClient {
+        leaving: None,
+        limit: Limit::None,
+    };
+    insert(number, about, Body::Connection(came), Of::Client(of));
 }
 
 /// Keeps the answer `body` of the client as the open stream `number`.
-pub(super) fn keep_answer(
-    number: u64,
-    about: About,
-    body: AnswerBody,
-    (leaving, limit): (Option<Leaving>, Limit),
-) {
-    insert(
-        number,
-        about,
-        Body::Answer(body),
-        Of::Client(leaving, limit),
-    );
+pub(super) fn keep_answer(number: u64, about: About, body: AnswerBody, of: OfClient) {
+    insert(number, about, Body::Answer(body), Of::Client(of));
 }
 
 /// Keeps a body as the open stream `number`.
@@ -186,7 +187,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
                     Err(HttpProblem::client_gone())
                 })
             }
-            Of::Client(leaving, limit) => {
+            Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
                 if reading.ended
                     && let Some(leaving) = leaving

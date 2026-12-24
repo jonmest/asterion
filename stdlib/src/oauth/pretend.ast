@@ -21,6 +21,7 @@ import std/crypto/token with SigningKey
 import std/encoding with Number, Value
 import std/encoding/base64
 import std/net/http with Http, Request, Response
+import std/net/http/headers with kind_of
 import std/net/http/sending with exchange, only_here
 import std/net/urls with Url
 import std/oauth with Addresses, App, OAuth
@@ -137,8 +138,7 @@ fn returned(started: Response, chosen: (String, String)) -> Request does Http {
     Request.new(Get, path)
   } else {
     Request.new(Post, place.path_text())
-      .with_body(answer.body, "application/octet-stream")
-      .with_header("content-type", "application/x-www-form-urlencoded")
+      .with_body(answer.body, "application/x-www-form-urlencoded")
       .with_header("origin", origin_of(link))
   }
 
@@ -243,6 +243,8 @@ fn answer_to(there: Pretend, request: Request) -> Response does Work {
     http.json(key_set.write([("pretend", public)]))
   } else if is_at(place.user) || address == "${place.user.unwrap_or("")}/emails" {
     user(there, request, is_list: !is_at(place.user))
+  } else if kind_of(request.headers) != "application/x-www-form-urlencoded" {
+    problem(400, "invalid_request")
   } else if !proves(there, request, body) {
     problem(401, "invalid_client")
   } else if is_at(place.tokens) {

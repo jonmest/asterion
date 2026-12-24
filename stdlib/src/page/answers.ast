@@ -72,16 +72,19 @@ fn is_for(answered: Answered, request: Request) -> Bool {
 pub fn take(answers: Array[Answered], request: Request) -> (Option[Response], Array[Answered]) {
   match answers.position(fn(answered) is_for(answered, request)) {
     None => (None, answers)
+
     Some(position) => {
       let found = answers[position]
       let headers =
         found.answer_headers.map(fn(field) Header { name: field.name, value: field.value })
+
       let response = Response {
         status: found.status,
         headers,
         body: found.answer.to_bytes(),
         url: "",
       }
+
       let rest = answers.take(position).concat(answers.skip(position + 1))
       (Some(response), rest)
     }

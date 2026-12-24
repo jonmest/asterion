@@ -41,8 +41,8 @@ test "what would mislead somebody is refused, and it is said why" {
       "a.example",
       "/books",
       "mailto:ada@a.example",
-    "https:\\\\a.example",
-    "https:/a.example",
+      "https:\\\\a.example",
+      "https:/a.example",
       "https://",
       "file:///etc/passwd",
       "https://a.example:99999/",
@@ -55,8 +55,8 @@ test "what would mislead somebody is refused, and it is said why" {
     ])
       == [
         Some(NoScheme),
-    Some(NoScheme),
-    Some(NoScheme),
+        Some(NoScheme),
+        Some(NoScheme),
         Some(NoScheme),
         Some(NoScheme),
         Some(NoHost),

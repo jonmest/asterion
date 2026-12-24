@@ -348,6 +348,7 @@ fn made(url: local Url) -> Url does Fail[UrlError] {
 /// The path after following its steps of dots, of which each can be a `%` code.
 fn followed(path: String) -> String {
   let steps = path.skip(1).split("/")
+
   // The last step that was taken comes first.
   let mut taken: List[String] = []
 

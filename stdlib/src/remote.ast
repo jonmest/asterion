@@ -968,6 +968,8 @@ fn sent[C: Encode + Call](
   within: Duration,
   call: C,
 ) -> Answer does Http, Fail[CallProblem] {
+  // The time between two parts of a stream is another one: the service says every 15 seconds that it is there.
+  let within = if call.gives_stream() { within.max(waiting_time()) } else { within }
   let ways: Ways = { usual_ways() with within }
   let request = request(api, address, call)
   let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
@@ -984,8 +986,8 @@ fn sent[C: Encode + Call](
 pub fn waiting_time() -> Duration { Duration.seconds(30) }
 
 /// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
-/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
+/// `Unreachable`. For an operation that gives a `Feed`, the limit is for the start of the answer, not
+/// for its values.
 pub fn send_within[C: Encode + Call](
   api: Api,
   address: String,

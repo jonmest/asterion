@@ -8,8 +8,8 @@
 
 import std/encoding with Value
 import std/encoding/json
-import std/net/urls
 import std/map with Map
+import std/net/urls
 import std/page/components
 import std/page/data
 import std/page/parts with Got, Parts, Slot, State, Stream, Updates, Wanted

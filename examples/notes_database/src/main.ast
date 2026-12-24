@@ -78,10 +78,7 @@ fn answered(request: Request) -> Response does Database, Clock {
 
 fn posted(text: String) -> Response does Database, Clock {
   answered(
-    Request.new(Post, "/notes").with_body(text.to_bytes(), "text/plain; charset=utf-8").with_header(
-      "content-type",
-      "application/json",
-    ),
+    Request.new(Post, "/notes").with_body(text.to_bytes(), "application/json"),
   )
 }
 

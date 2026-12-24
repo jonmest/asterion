@@ -32,11 +32,15 @@ fn shown(url: Result[Url, UrlError]) -> Result[String, String] {
     Ok(url) => Ok(values.written(Object([
       ("scheme", Text(url.scheme())),
       ("host", Text(url.host())),
-      ("port", url.port().map(fn(port) Value.Text("${port}")).unwrap_or(Null)),
+      (
+        "port",
+        url.port().map(fn(port) Value.Text("${port}")).unwrap_or(Null),
+      ),
       ("path", List(url.path().map(Value.Text))),
       ("query", pairs(url.query())),
       ("fragment", url.fragment().map(Value.Text).unwrap_or(Null)),
     ])))
+
     Err(problem) => Err("${problem}")
   }
 }

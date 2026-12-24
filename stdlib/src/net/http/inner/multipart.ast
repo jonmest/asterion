@@ -111,7 +111,9 @@ pub(pkg) fn next_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
 
   if let AtTheEnd = state.place { return None }
 
-  while state.bytes.len() < state.at + 2 { state = with_more(form, state)? }
+  while state.bytes.len() < state.at + 2 {
+    state = with_more(form, state)?
+  }
 
   // Two `-` after a boundary are the end.
   if state.bytes[state.at] == 45 && state.bytes[state.at + 1] == 45 {
@@ -213,9 +215,11 @@ fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
   let more = form.more
   let came = more()?
   if came.is_empty() { Fail.raise(broken("it ends too soon")) }
+
   if came.len() > state.left {
     Fail.raise(too_large("it has more than ${form.limits.whole} bytes"))
   }
+
   { state with
     bytes: state.bytes.skip(state.at).concat(came),
     at: 0,

@@ -86,8 +86,7 @@ fn order(request: Request) -> Result[Order, (u16, Array[(String, String)])] {
 
 fn json(text: String) -> Request {
   Request.new(Post, "/")
-    .with_body(text.to_bytes(), "text/plain; charset=utf-8")
-    .with_header("content-type", "application/json; charset=utf-8")
+    .with_body(text.to_bytes(), "application/json; charset=utf-8")
 }
 
 test "a body in JSON is read into a record, with every mistake at its place" {

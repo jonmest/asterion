@@ -354,7 +354,11 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
         }
 
         let of_message = kind.unwrap_or(found.kind)
-        whole = if whole.is_empty() { found.content } else { whole.concat(found.content) }
+        whole = if whole.is_empty() {
+          found.content
+        } else {
+          whole.concat(found.content)
+        }
 
         if !found.is_last {
           kind = Some(of_message)

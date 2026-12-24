@@ -315,9 +315,8 @@ pub fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clo
 
     OAuth.read(address, token) => resume(
       attempt {
-        let request =
-          Request.new(Get, address)
-.with_header("authorization", "Bearer ${token}")
+        let request = Request.new(Get, address)
+          .with_header("authorization", "Bearer ${token}")
         json_of(address, asked(request)?)?
       },
     )
@@ -567,10 +566,10 @@ fn send_now(
   form: Array[(String, String)],
 ) -> Answer does Http, Async, Clock, Random, Fail[OAuthError] {
   let (headers, more) = proof_of(app, address)
-  let request =
-    Request.new(Post, address)
-.with_header("content-type", "application/x-www-form-urlencoded")
-.with_body(urls.encode_query(form.concat(more)).to_bytes(), "text/plain; charset=utf-8")
+  let request = Request.new(Post, address).with_body(
+    urls.encode_query(form.concat(more)).to_bytes(),
+    "application/x-www-form-urlencoded",
+  )
 
   let request = { request with headers: request.headers.concat(headers) }
   let (at, asked_at) = (Clock.now(), Clock.elapsed())

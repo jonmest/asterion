@@ -81,7 +81,7 @@ fn to(path: String, location: String) -> String {
 }
 
 fn asked(method: Method, url: String) -> Request {
-  Request.new(method, url).with_body("hello".to_bytes(), "text/plain; charset=utf-8").with_header("content-type", "text/plain")
+  Request.new(method, url).with_body("hello".to_bytes(), "text/plain")
     .with_header("authorization", "secret").with_header("cookie", "c=1")
 }
 "#;

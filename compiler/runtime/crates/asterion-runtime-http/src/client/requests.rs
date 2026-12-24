@@ -28,7 +28,7 @@ use super::tls::{self, Identity};
 use crate::io::upgraded::{self, Carried};
 use crate::problems::{About, HttpProblem};
 use crate::shapes::{self, Call, Header, Trust};
-use crate::streams;
+use crate::streams::{self, OfClient};
 use crate::writers::{self, Client};
 
 /// How much of the body of an answer that points elsewhere is read, so that its connection can be
@@ -318,8 +318,11 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
         streams::keep_client_connection(number, about, came);
         return results::ok_object(shapes::incoming(number, status, &headers));
     }
-    let leaving = response.extensions().get().cloned();
+    let of = OfClient {
+        leaving: response.extensions().get().cloned(),
+        limit,
+    };
     let body = AnswerBody::new(response.into_body(), encodings);
-    streams::keep_answer(number, about, body, (leaving, limit));
+    streams::keep_answer(number, about, body, of);
     results::ok_object(shapes::incoming(number, status, &headers))
 }

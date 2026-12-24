@@ -1,9 +1,11 @@
 //! The client against servers of this machine: kept connections, a proxy, certificates, and trying again.
 
 import std/async with Async, Channel
-import std/net/http with Client, Http, HttpError, HttpServer, Route, Tls
+import std/core/stream with Stream
+import std/net/http with Client, Http, HttpError, HttpServer, HttpStream, Route, Tls
 import std/net/tcp with Connection, Tcp, TcpError
 import std/random with Random
+import std/remote with Api, Feed
 import std/time with Clock, Duration
 
 fn main() {
@@ -15,6 +17,7 @@ fn main() {
   proxy_only_opens_the_way_for_https()?
   server_with_a_root_of_ones_own()?
   answer_that_never_ends_is_given_up()?
+  limit_of_a_call_is_not_for_the_values_of_a_stream()?
   print_line("all of it holds")
 }
 
@@ -195,4 +198,33 @@ fn answer_that_never_ends_is_given_up() -> Unit does Tcp, Async, Clock, Http, Fa
 
   let small = Client.new("http://${address}", most_bytes: 1000)
   assert(small.get("/").is_err())
+}
+
+effect Ticks {
+  fn ticks() -> Feed[i32]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/ticks", version: "1" } }
+
+fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
+  does HttpServer, HttpStream, Http, Async, Fail[HttpError], Fail[remote.CallProblem]
+{
+  let ticks = fn() Feed.new(Stream.unfold(
+    0,
+    fn(count) {
+      if count == 2 { return None }
+      Async.sleep(Duration.millis(400))
+      Some((count, count + 1))
+    },
+    fn(_) (),
+  ))
+
+  let serve = fn() HttpServer.serve("127.0.0.1:0", [remote.route_in_parts(api(), fn(call) {
+    handle Ticks.serve(call) { Ticks.ticks() => resume(ticks()) }
+  })])?
+
+  with url = http.served(serve)?
+  let short = fn(call) remote.send_within(api(), url, Duration.millis(200), call)?
+  let found = Ticks.through(short) { Ticks.ticks().values().to_array()? }
+  assert(found == Ok(Some([0, 1])))
 }

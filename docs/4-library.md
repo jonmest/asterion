@@ -7804,7 +7804,8 @@ fn add_header(response: Response, name: String, value: String) -> Response
 /// Also known as `set_cookie`.
 fn with_cookie(response: Response, cookie: Cookie) -> Response
 
-/// The answer that lets the browser forget a cookie of every path of this host.
+/// The answer that lets the browser forget a cookie of this host with the path `/`, which `Cookie.new` gives it. One with
+/// another path or a domain needs the same in a cookie that `lives` for no time.
 ///
 /// Also known as `delete_cookie`, `clear_cookie`.
 fn without_cookie(response: Response, name: String) -> Response
@@ -12082,8 +12083,8 @@ fn send[C: Encode + Call](
 fn waiting_time() -> Duration
 
 /// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
-/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
+/// `Unreachable`. For an operation that gives a `Feed`, the limit is for the start of the answer, not
+/// for its values.
 fn send_within[C: Encode + Call](
   api: Api,
   address: String,
