@@ -1,6 +1,7 @@
 //! What code becomes in Core.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use asterion_core::{
     Body, Definition, EffectDeclaration, Entry, Expr, FieldType, FunctionType, Program,
@@ -330,9 +331,11 @@ pub fn name(around: Around[i32]) -> String { around.name }
 fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {
     let mut program = types.to_owned();
     for (position, (signature, step, _)) in functions.iter().enumerate() {
-        program.push_str(&format!(
-            "fn f{position}{signature} {{\n  let mut value = start\n  for _ in 0..9 {{ {step} }}\n  value\n}}\n"
-        ));
+        writeln!(
+            program,
+            "fn f{position}{signature} {{\n  let mut value = start\n  for _ in 0..9 {{ {step} }}\n  value\n}}"
+        )
+        .unwrap();
     }
     let declarations = declarations(&core(&program));
     for (position, (_, step, owned)) in functions.iter().enumerate() {
