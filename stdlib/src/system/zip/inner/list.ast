@@ -1,5 +1,6 @@
 /// The list of a zip file, which stands at its end: APPNOTE.TXT 4.3.12 to 4.3.16.
 
+import std/encoding/compress
 import std/map with Map
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/numbers with length, number
@@ -58,7 +59,12 @@ pub(pkg) fn read_list[E](
 
   let (list, places) = found.ok_or(wrong.unwrap_or(lost))?
   let moved = list - end.list
-  let places = places.map(fn(place) { place with start: place.start + moved })
+
+  let places = places.map(fn(place) {
+    let start = place.start.try_add(moved).ok_or(lost_place(place))?
+    { place with start }
+  })?
+
   refuse_overlaps(places, list)?
   places
 }
@@ -129,6 +135,10 @@ fn end_of[E](size: u64, read_at: fn(u64, usize) -> Array[u8] does E) -> End does
   Fail.raise(ZipError.NotZip("its end is broken"))
 }
 
+fn lost_place(place: Place) -> ZipError {
+  ZipError.Damaged { name: place.entry.name, reason: "it is not where the list says" }
+}
+
 /// Two files in the same bytes are how a few bytes become many: each one alone is within a limit.
 fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] {
   let ordered = places.sort_by_key(fn(place) place.start)
@@ -137,7 +147,7 @@ fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] 
     let end = place.start
       .try_add(30 + place.written.len().to_u64())
       .and_then(fn(end) end.try_add(place.entry.packed_size))
-      .ok_or(ZipError.Damaged { name, reason: "it is not where the list says" })?
+      .ok_or(lost_place(place))?
     let next = ordered.get(position + 1).map(fn(next) next.start).unwrap_or(list)
     if end > next {
       Fail.raise(ZipError.Damaged { name, reason: "its bytes are not its own" })
@@ -167,14 +177,15 @@ fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
     }
 
     let written = list.slice(at + 46, name_end)
-    let name = name_of(written)
+    let extra = list.slice(name_end, extra_end)
+    let name = name_of(written, extra)?
     if !is_inside(name) { Fail.raise(ZipError.BadName(name)) }
 
     // `a` and `a/` are one place on a disk.
     let place = name.strip_suffix("/").unwrap_or(name)
     if names.contains(place) { Fail.raise(ZipError.Repeated(name)) }
     names = names.insert(place, ())
-    places = places.push(place_of(list, at, written, name, list.slice(name_end, extra_end)))
+    places = places.push(place_of(list, at, written, name, extra))
     at = next
   }
 
@@ -257,21 +268,53 @@ fn time_of(date: u64, time: u64) -> Option[Time] {
   Time.parse(text).ok()
 }
 
-/// A name in UTF-8, or in the letters of old programs.
-fn name_of(bytes: Array[u8]) -> String {
-  let old = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}"
-  match String.from_bytes(bytes) {
-    Some(name) => name
-
-    None => {
-      let letters = old.chars()
-      String.from_chars(bytes.map(fn(byte) {
-        if byte < 128 {
-          Char.from_code(byte.to_u32()).unwrap_or('_')
-        } else {
-          letters[byte.to_usize() - 128]
-        }
-      }))
+/// The name of a file. Old programs write one in their own letters, and that in UTF-8 in the extra
+/// part. If both are UTF-8 and differ, each program would see another one of them.
+fn name_of(written: Array[u8], extra: local Array[u8]) -> String does Fail[ZipError] {
+  let second = second_name(written, extra)
+  match (String.from_bytes(written), second) {
+    // Info-ZIP writes `#U4e2d` for a letter that its system does not have.
+    (Some(name), Some(second)) if second != name && !name.contains("#U") => {
+      Fail.raise(ZipError.Damaged { name, reason: "it has a second name, `${second}`" })
     }
+    (_, Some(second)) => second
+    (Some(name), None) => name
+    (None, None) => in_old_letters(written)
   }
+}
+
+/// The name in UTF-8 in the extra part of a file, if it belongs to the name that stands before it:
+/// APPNOTE.TXT 4.6.9.
+fn second_name(written: Array[u8], extra: local Array[u8]) -> Option[String] {
+  let mut from: usize = 0
+  while from + 9 <= extra.len() {
+    let end = from + 4 + length(extra, from + 2)
+    let is_name = number(extra, from, 2) == 28789 && number(extra, from + 4, 1) == 1
+
+    if is_name && end <= extra.len() && end >= from + 9 {
+      let check = compress.crc32(written).to_u64()
+      return if number(extra, from + 5, 4) == check {
+        String.from_bytes(extra.slice(from + 9, end))
+      } else {
+        None
+      }
+    }
+
+    from = end
+  }
+
+  None
+}
+
+/// A name in the letters of DOS, code page 437.
+fn in_old_letters(bytes: Array[u8]) -> String {
+  let old = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}"
+  let letters = old.chars()
+  String.from_chars(bytes.map(fn(byte) {
+    if byte < 128 {
+      Char.from_code(byte.to_u32()).unwrap_or('_')
+    } else {
+      letters[byte.to_usize() - 128]
+    }
+  }))
 }

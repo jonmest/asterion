@@ -15,7 +15,8 @@ use super::paths::{self, Place};
 use super::permissions::Access;
 use super::problems::{self, Failed, FileProblem};
 use super::tree::{self, Folder, Identity, Named, text_array};
-use super::{names, opened, replacing};
+use super::replacing::{self, Moment};
+use super::{names, opened};
 use crate::results;
 
 /// How many folders inside each other are copied. Every one of them is open, and the stack of a
@@ -68,7 +69,7 @@ fn copy_one(source: &Place, target: &Place, dates: Dates) -> Result<(), Failed> 
     if dates == Dates::Kept {
         set_times(&copy, &old).map_err(failed)?;
     }
-    replacing.keep(&copy).map_err(failed)
+    replacing.keep(&copy, Moment::Lasting).map_err(failed)
 }
 
 fn set_times(copy: &File, old: &Metadata) -> io::Result<()> {

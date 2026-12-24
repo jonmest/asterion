@@ -151,9 +151,11 @@ fn fill[E](archive: TarWriter[E], size: u64) -> Unit does E {
   write_bytes(archive, zeros(((512 - size % 512) % 512).to_usize()))
 }
 
-fn zeros(count: usize) -> Array[u8] {
-  (0..count).to_array().map(fn(_) 0)
-}
+/// As many zeros as stand at the end.
+let most_zeros: Array[u8] = (0..1024).to_array().map(fn(_) 0)
+
+/// At most 1024 zeros.
+fn zeros(count: usize) -> Array[u8] { most_zeros.take(count) }
 
 /// Writes what stands before the bytes of a file. What does not fit into its fields, such as a long
 /// name, comes before that in a head of its own, which every `tar` since 2001 reads.
@@ -255,12 +257,15 @@ fn block_of(
     [sign],
     field(target, 100),
     [117, 115, 116, 97, 114, 0, 48, 48],
-    zeros(247),
   ].flatten()
 
-  let sum = before.concat(after).fold(256, fn(sum: u64, byte) sum + byte.to_u64())
-  let digits = "${base_8(sum)}".pad_start(6, '0').to_bytes()
-  [before, digits, [0, 32], after].flatten()
+  let mut sum: u64 = 256
+  for part in [before, after] {
+    for byte in part { sum += byte.to_u64() }
+  }
+
+  let digits = base_8(sum).pad_start(6, '0').to_bytes()
+  [before, digits, [0, 32], after, zeros(247)].flatten()
 }
 
 /// The first bytes of a text, and zeros to its end.

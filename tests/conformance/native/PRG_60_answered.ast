@@ -155,3 +155,14 @@ test "the texts of ends" {
   assert(texts[1] == "was ended by the signal SIGINT")
   assert(texts[4] == "was ended by the signal 31")
 }
+
+// The message of a program in other letters was empty before.
+test "errors that are no UTF-8 are still shown" {
+  let exit = Exit.Code(1)
+  let errors = "no caf".to_bytes().concat([233, 10])
+  with processes.answered(fn(_) Ok(Finished { exit, output: [], errors }))
+  let failed = Processes.run(Command.new("old", []))
+  assert(
+    failed.map_err(fn(error) "${error}") == Err("`old` ended with the exit code 1: no caf\u{fffd}"),
+  )
+}

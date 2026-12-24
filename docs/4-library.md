@@ -11586,8 +11586,9 @@ pub effect Files {
 
   /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the whole old
   /// file or the whole new one. It gets the permissions of the old one, unless its mode is
-  /// `Private`. A link stays, and the file that it leads to is replaced.
-  fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
+  /// `Private`. A link stays, and the file that it leads to is replaced. With `is_lasting`, its
+  /// content is on the disk before, where it survives a power failure.
+  fn keep_file(file: local OpenFile, is_lasting: Bool) -> Unit does Fail[FileError]
 
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close_file(file: OpenFile) -> Unit
@@ -12413,7 +12414,8 @@ pub type ProcessProblem =
   /// The folder to start in is not there.
   | NoFolder(String)
 
-  /// It did not end with the exit code 0. `errors` is what it wrote to its error output.
+  /// It did not end with the exit code 0. `errors` is what it wrote to its error output,
+  /// with `U+FFFD` for bytes that are no UTF-8.
   | Failed { exit: Exit, errors: String }
 
   /// It wrote more bytes than `most_bytes` of its command.

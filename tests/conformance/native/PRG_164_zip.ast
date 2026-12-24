@@ -278,3 +278,40 @@ test "a limit holds for all files together, before one is written" {
   let written: Result[Unit, ZipError] = archive.extract("out", most_bytes: 100)?
   assert(written == Err(TooLarge { most_bytes: 100 }) && Files.exists("out") == Ok(false))
 }
+
+test "a second name in UTF-8" {
+  // `caf\x82` in the letters of old programs, which is `café` in both.
+  let same = bytes([
+    "504b0304140000000000000021000000000000000000000000000400000063616682504b01022d002d000000",
+    "00000000210000000000000000000000000004000e0000000000000000000000000000006361668275700a00",
+    "01cb08d371636166c3a9504b0506000000000100010040000000220000000000",
+  ])
+  assert(names(zip.open(same)?) == ["café"])
+
+  // `good.txt`, whose second name is `evil.sh`.
+  let other = bytes([
+    "504b03041400000000000000210000000000000000000000000008000000676f6f642e747874504b01022d00",
+    "2d000000000000002100000000000000000000000000080010000000000000000000000000000000676f6f64",
+    "2e74787475700c00019f7879f46576696c2e7368504b0506000000000100010046000000260000000000",
+  ])
+  assert(problem(fn() zip.open(other)?) == "`good.txt` is broken: it has a second name, `evil.sh`")
+
+  // The same, but the second name belongs to a name that was there before.
+  let old = bytes([
+    "504b03041400000000000000210000000000000000000000000008000000676f6f642e747874504b01022d00",
+    "2d000000000000002100000000000000000000000000080010000000000000000000000000000000676f6f64",
+    "2e74787475700c0001070000006576696c2e7368504b0506000000000100010046000000260000000000",
+  ])
+
+  assert(names(zip.open(old)?) == ["good.txt"])
+}
+
+test "a file that is further behind than a number can say" {
+  // It begins at 2^64 - 1, and six bytes stand before the whole zip file.
+  let far = bytes([
+    "4245464f5245504b0304140000000000000021000000000000000000000000000100000061504b01022d002d",
+    "00000000000000210000000000000000000000000001000c0000000000000000000000ffffffff6101000800",
+    "ffffffffffffffff504b050600000000010001003b0000001f0000000000",
+  ])
+  assert(problem(fn() zip.open(far)?) == "`a` is broken: it is not where the list says")
+}

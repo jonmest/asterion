@@ -106,10 +106,10 @@ pub(pkg) fn checked[T, E](
       },
     )
 
-    Files.keep_file(file) => resume(
+    Files.keep_file(file, is_lasting) => resume(
       attempt {
         change_of("keep", file)?
-        Files.keep_file(file)?
+        Files.keep_file(file, is_lasting)?
       },
     )
 

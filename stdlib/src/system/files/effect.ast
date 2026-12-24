@@ -90,8 +90,9 @@ pub(pkg) effect Files {
 
   /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the whole old
   /// file or the whole new one. It gets the permissions of the old one, unless its mode is
-  /// `Private`. A link stays, and the file that it leads to is replaced.
-  fn keep_file(file: local OpenFile) -> Unit does Fail[FileError]
+  /// `Private`. A link stays, and the file that it leads to is replaced. With `is_lasting`, its
+  /// content is on the disk before, where it survives a power failure.
+  fn keep_file(file: local OpenFile, is_lasting: Bool) -> Unit does Fail[FileError]
 
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close_file(file: OpenFile) -> Unit

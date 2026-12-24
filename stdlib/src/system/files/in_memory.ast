@@ -91,7 +91,7 @@ fn kept_in_memory[T, E](
 
     Files.unlock_file(file) => resume(done(Ok(state.unlock(number_of_file(file)))))
     Files.file_info(file) => resume(Ok(state.file_info(number_of_file(file))))
-    Files.keep_file(file) => resume(done(state.keep(number_of_file(file))))
+    Files.keep_file(file, _) => resume(done(state.keep(number_of_file(file))))
 
     Files.close_file(file) => {
       state = state.close(number_of_file(file))

@@ -1,5 +1,6 @@
 /// How a program ended, and why one could not be run: types of `std/system/processes`.
 
+import std/core/stream/text_lines with text
 import std/time with Duration
 
 /// How a program ended.
@@ -29,7 +30,8 @@ pub(pkg) type ProcessProblem =
   /// The folder to start in is not there.
   | NoFolder(String)
 
-  /// It did not end with the exit code 0. `errors` is what it wrote to its error output.
+  /// It did not end with the exit code 0. `errors` is what it wrote to its error output,
+  /// with `U+FFFD` for bytes that are no UTF-8.
   | Failed { exit: Exit, errors: String }
 
   /// It wrote more bytes than `most_bytes` of its command.
@@ -94,8 +96,10 @@ impl Display for ProcessError {
 
 /// The failure of a program that ended like this.
 pub(pkg) fn failure(program: String, finished: Finished) -> ProcessError {
-  let errors = String.from_bytes(finished.errors).unwrap_or("")
-  ProcessError { program, problem: Failed { exit: finished.exit, errors } }
+  ProcessError {
+    program,
+    problem: Failed { exit: finished.exit, errors: text(finished.errors) },
+  }
 }
 
 /// Which program of a pipe failed last: its position. One that was ended because the next one reads

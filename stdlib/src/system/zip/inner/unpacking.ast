@@ -27,14 +27,18 @@ pub(pkg) fn place_for(folder: String, name: String) -> Option[String] does Files
 }
 
 /// Writes a file, or replaces the one that is there, so that a failure on the way leaves no half of
-/// one.
+/// one. It does not wait for the disk, as `files.write` does, because that takes most of the time
+/// for many small files, and an archive can be unpacked again.
 pub(pkg) fn write_file[E](
   path: String,
   permissions: u32,
   changed: Option[Time],
   bytes: Stream[Array[u8], E],
 ) -> Unit does Files, Fail[FileError], E {
-  files.write(path, fn(file) { for part in bytes { file.write(part)? } })?
+  let file = Files.replace_file(path, false)?
+  defer Files.close_file(file)
+  for part in bytes { Files.write_part(file, part)? }
+  Files.keep_file(file, false)?
   Files.set_permissions(path, permissions)?
   Files.set_dates(path, changed:)?
 }

@@ -244,7 +244,7 @@ pub(pkg) fn extract[E](
   most_bytes: usize = 1073741824,
 ) -> Unit does Files, Fail[TarError], Fail[FileError], E {
   let mut left = most_bytes.to_u64()
-  let mut links: Array[(String, String)] = []
+  let mut links: Map[String, String] = Map.new()
   let mut folders: Array[(String, TarEntry)] = []
   Files.create_folder(folder)?
 
@@ -254,6 +254,9 @@ pub(pkg) fn extract[E](
       if !is_inside(shown(name)) { Fail.raise(TarError.BadName(name)) }
 
       let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
+
+      // Of two with one name, the last one counts.
+      links = links.remove(name)
 
       match entry.kind {
         PlainFile => {
@@ -269,10 +272,8 @@ pub(pkg) fn extract[E](
         }
 
         Link(to) => {
-          if !stays_inside(name, to) {
-            Fail.raise(TarError.Unsupported { name, reason: "it is a link out of the folder" })
-          }
-          links = links.push((name, to))
+          if !stays_inside(name, to) { Fail.raise(leads_out(name)) }
+          links = links.insert(name, to)
         }
 
         HardLink(to) => {
@@ -297,8 +298,17 @@ pub(pkg) fn extract[E](
     }
   }
 
+  let root = Files.real_path(folder)?
   for (name, to) in links {
     let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
+
+    // The folder of a link can be a link itself, and then `..` starts somewhere else.
+    let place = Files.real_path(paths.parent(path).unwrap_or(folder))?
+    let below = paths.relative(place, root).unwrap_or(place)
+    if !stays_inside(paths.join(below, "link"), to) {
+      Fail.raise(leads_out(name))
+    }
+
     make_room(path)?
     Files.create_link(path, to)?
   }
@@ -312,6 +322,10 @@ pub(pkg) fn extract[E](
 
 /// A name in which bytes that are no UTF-8 are only characters, for `is_inside`.
 fn shown(name: String) -> String { name.replace("\u{0}", "x") }
+
+fn leads_out(name: String) -> TarError {
+  TarError.Unsupported { name, reason: "it is a link out of the folder" }
+}
 
 /// Whether a link with this name leads to something below the folder that it is unpacked into. A
 /// `..` can only stand at the start: after another name, which can be a link itself, nobody knows

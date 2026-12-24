@@ -41,8 +41,8 @@ macro_rules! with_effect_functions {
             fn ast_files_unlock(file) -> Pair = FilesUnlock;
             /// `Files.file_info(file)`.
             fn ast_files_file_info(file) -> Pair = FilesFileInfo;
-            /// `Files.keep(file)`.
-            fn ast_files_keep(file) -> Pair = FilesKeep;
+            /// `Files.keep_file(file, is_lasting)`.
+            fn ast_files_keep(file, is_lasting) -> Pair = FilesKeep;
             /// `Files.close(file)`.
             fn ast_files_close(file) -> Pair = FilesClose;
             /// `Files.info(path)`.

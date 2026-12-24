@@ -143,7 +143,7 @@ pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
     Random.bytes(count) => {
       let mut bytes: Array[u8] = []
       while bytes.len() < count {
-        state = state.wrapping_add(11400714819323198485)
+        state = state.wrapping_add(0x9e3779b97f4a7c15)
         let number = mixed(state)
         for place in 0..(count - bytes.len()).min(8) {
           bytes = bytes.push(number.shift_right(place * 8).bit_and(255).to_u8())
@@ -155,9 +155,8 @@ pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
 }
 
 /// A number that looks random for each number: the last step of `SplitMix64`.
-fn mixed(state: u64) -> u64 {
-  let mut number = state
-  number = number.bit_xor(number.shift_right(30)).wrapping_mul(13787848793156543929)
-  number = number.bit_xor(number.shift_right(27)).wrapping_mul(10723151780598845931)
-  number.bit_xor(number.shift_right(31))
+pub(pkg) fn mixed(number: u64) -> u64 {
+  let first = number.bit_xor(number.shift_right(30)).wrapping_mul(0xbf58476d1ce4e5b9)
+  let second = first.bit_xor(first.shift_right(27)).wrapping_mul(0x94d049bb133111eb)
+  second.bit_xor(second.shift_right(31))
 }

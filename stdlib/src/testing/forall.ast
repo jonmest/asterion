@@ -1,5 +1,6 @@
 /// Tests with many inputs that the computer makes up: `testing.forall`.
 
+import std/system/random with mixed
 import std/testing/arbitrary with Arbitrary, Choices
 
 extern "intrinsic" {
@@ -216,11 +217,4 @@ fn random_choice(seed: u64, number: usize, place: usize, most: u64) -> u64 {
       if small <= most { small } else { random % (most + 1) }
     }
   }
-}
-
-/// Mixes the bits of a number, as SplitMix64 does.
-fn mixed(number: u64) -> u64 {
-  let first = number.bit_xor(number.shift_right(30)).wrapping_mul(0xbf58476d1ce4e5b9)
-  let second = first.bit_xor(first.shift_right(27)).wrapping_mul(0x94d049bb133111eb)
-  second.bit_xor(second.shift_right(31))
 }

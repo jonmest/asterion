@@ -24,7 +24,7 @@ pub(pkg) fn replace(path: String, private: Bool) -> File does Files, Fail[FileEr
 /// Puts a file of `replace` at its path.
 pub(pkg) fn keep(file: local File) -> Unit does Files, Fail[FileError] {
   let File(file) = file
-  Files.keep_file(file)?
+  Files.keep_file(file, true)?
 }
 
 /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the

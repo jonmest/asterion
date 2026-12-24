@@ -183,3 +183,87 @@ test "many small files" {
   }
   assert(count == 5000)
 }
+
+/// `tar` with other bytes from `at` on, and the check of its first head as it has to be then.
+fn with_bytes(tar: Array[u8], at: usize, bytes: Array[u8]) -> Array[u8] {
+  let changed = tar.take(at).concat(bytes).concat(tar.skip(at + bytes.len()))
+  let sum = changed
+    .take(512)
+    .enumerate()
+    .fold(0, fn(sum: u32, item) {
+      sum + (if item.0 >= 148 && item.0 < 156 { 32 } else { item.1.to_u32() })
+    })
+
+  let digits = [4096, 512, 64, 8, 1].map(fn(power: u32) (sum / power % 8 + 48).to_u8())
+  changed
+    .take(148)
+    .push(48)
+    .concat(digits)
+    .concat([0, 32])
+    .concat(changed.skip(156))
+}
+
+// The largest size and what fills its last block were one number together.
+test "sizes that no file has" {
+  let whole = tar.pack([("a", "tea".to_bytes())])?
+  let largest = [128, 0, 0, 0].concat([255, 255, 255, 255, 255, 255, 255, 255])
+
+  // A file, a label, and a longer name.
+  for kind in "0VL".to_bytes() {
+    let broken = with_bytes(with_bytes(whole, 156, [kind]), 124, largest)
+    assert(read(broken).is_err())
+    with files.in_memory
+    let written: Result[Unit, TarError] = tar.extract(in_parts(broken), "out")?
+    assert(written.is_err())
+  }
+}
+
+test "every byte of a head can be wrong" {
+  let whole = tar.pack([("a", "tea".to_bytes()), ("b", [])])?
+  for position in 0..512 {
+    for value in [0, 47, 57, 120, 128, 255] {
+      let _ = read(with_bytes(whole, position, [value]))
+    }
+  }
+}
+
+test "a link below another link stays in the folder as well" {
+  with files.in_memory([("one/top/a.txt", ""), ("two/x/y/way/b.txt", "")])
+  Files.create_folder("one/x/y")?
+  Files.create_link("one/x/y/way", to: "../../top")?
+
+  // From `x/y/way`, this leads to `secret`. From `top`, where the link gets, it leads out.
+  Files.remove("two/x/y/way/b.txt")?
+  Files.create_link("two/x/y/way/link", to: "../../../secret")?
+
+  let packed = fn(folder: String) {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+    archive.add_folder("", folder)?
+  }
+
+  let first: Array[u8] = packed("one")?
+  let second: Array[u8] = packed("two")?
+  tar.extract(in_parts(first), "out")?
+
+  let written: Result[Unit, TarError] = tar.extract(in_parts(second), "out")?
+  let reason = "it is a link out of the folder"
+  assert(written == Err(Unsupported { name: "x/y/way/link", reason }))
+  assert(Files.list("out/top") == Ok(["a.txt"]))
+}
+
+test "of a link and a file with one name, the last one counts" {
+  with files.in_memory([("folder/b", "")])
+  Files.create_link("folder/a", to: "b")?
+
+  let packed: Array[u8] = {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+    archive.add_folder("", "folder")?
+    archive.add("a", "a file".to_bytes())?
+  }
+
+  tar.extract(in_parts(packed), "out")?
+  assert(Files.link_info("out/a")?.kind == PlainFile)
+  assert(Files.read_text("out/a") == Ok("a file"))
+}

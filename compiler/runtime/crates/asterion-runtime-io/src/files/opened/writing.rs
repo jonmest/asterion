@@ -12,6 +12,7 @@ use asterion_runtime_values::bytes;
 use super::file::{Mode, OpenFile, at_once, with_file};
 use crate::files::names;
 use crate::files::problems::Failed;
+use crate::files::replacing::Moment;
 use crate::results;
 
 /// How many bytes wait at most before they are written together.
@@ -155,10 +156,15 @@ fn sync_folder(path: &str) -> io::Result<()> {
     }
 }
 
-/// `Files.keep(file)`: the file takes its place. If that fails, the new file is gone.
+/// `Files.keep_file(file, is_lasting)`: the file takes its place. If that fails, the new file is gone.
 #[must_use]
-pub fn keep(file: u64) -> Pair {
-    let work = |file: &mut OpenFile| {
+pub fn keep(file: u64, is_lasting: u64) -> Pair {
+    let moment = if is_lasting == 0 {
+        Moment::AtOnce
+    } else {
+        Moment::Lasting
+    };
+    let work = move |file: &mut OpenFile| {
         if file.mode != Mode::Replace || file.is_kept {
             return Err(file.wrong_mode("keep"));
         }
@@ -166,7 +172,7 @@ pub fn keep(file: u64) -> Pair {
         file.is_kept = true;
         match file.replacing.take() {
             Some(replacing) => replacing
-                .keep(&file.file)
+                .keep(&file.file, moment)
                 .map_err(|error| file.failed("replace", &error)),
             None => Ok(()),
         }

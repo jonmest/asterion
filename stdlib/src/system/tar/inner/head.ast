@@ -20,24 +20,24 @@ pub(pkg) let block: usize = 512
 
 /// Reads a head. `None` for a block of zeros, which stands at the end.
 pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
-  if bytes.all(fn(byte) byte == 0) { return None }
+  // The sum is of all bytes, with spaces where it stands itself.
+  let mut sum = 0
+  let mut large = 0
 
-  // The sum is of all bytes, with spaces where it stands itself. Old programs took bytes from 128
-  // on for negative ones.
-  let counted = bytes.enumerate().fold(
-    (0, 0),
-    fn(sums: (i64, i64), item: (usize, u8)) {
-      let (place, byte) = item
-      let value = if place >= 148 && place < 156 { 32 } else { byte.to_i64() }
-      (
-        sums.0 + value,
-        sums.1 + (if value > 127 { value - 256 } else { value }),
-      )
-    },
-  )
+  for byte in bytes {
+    sum += byte.to_i64()
+    if byte > 127 { large += 1 }
+  }
 
+  if sum == 0 { return None }
+  for byte in bytes.slice(148, 156) {
+    sum += 32 - byte.to_i64()
+    if byte > 127 { large -= 1 }
+  }
+
+  // Old programs took bytes from 128 on for negative ones.
   let said = number(bytes, 148, 8)?.try_to_i64()
-  if said != Some(counted.0) && said != Some(counted.1) {
+  if said != Some(sum) && said != Some(sum - large * 256) {
     Fail.raise(TarError.NotTar("the check of a file in it is wrong"))
   }
 

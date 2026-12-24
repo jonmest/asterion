@@ -19,19 +19,31 @@ pub(super) struct Replacing {
     /// Where it belongs, which is no link.
     path: PathBuf,
     access: Access,
+    is_kept: bool,
+}
+
+/// When a file gets its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Moment {
+    /// As soon as its content is on the disk, where it survives a power failure.
+    Lasting,
+    /// Now, for one of many files that can all be written again.
+    AtOnce,
 }
 
 impl Drop for Replacing {
     fn drop(&mut self) {
-        // Without a file, it was kept, or somebody else removed it.
-        fs::remove_file(&self.new).ok();
+        if !self.is_kept {
+            // Without a file, somebody else removed it.
+            fs::remove_file(&self.new).ok();
+        }
     }
 }
 
 impl Replacing {
     /// Puts the file at its path, with the owner and the permissions of the one that is there, or
-    /// those of a new file. A private one stays private. Its content is on the disk before.
-    pub(super) fn keep(self, file: &File) -> io::Result<()> {
+    /// those of a new file. A private one stays private.
+    pub(super) fn keep(mut self, file: &File, moment: Moment) -> io::Result<()> {
         let old = match fs::metadata(&self.path) {
             Ok(old) => Some(old),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -47,8 +59,12 @@ impl Replacing {
             (Access::Like(mode), None) => permissions::of_new_file(mode & PERMISSIONS),
         };
         permissions::set(file, mode)?;
-        save_content(file)?;
-        fs::rename(&self.new, &self.path)
+        if moment == Moment::Lasting {
+            save_content(file)?;
+        }
+        fs::rename(&self.new, &self.path)?;
+        self.is_kept = true;
+        Ok(())
     }
 }
 
@@ -71,7 +87,13 @@ pub(super) fn open(path: &Path, access: Access) -> io::Result<(File, Option<Repl
     let mut options = OpenOptions::new();
     let options = options.write(true).create_new(true).mode(PRIVATE);
     let file = options.open(&new)?;
-    Ok((file, Some(Replacing { new, path, access })))
+    let replacing = Replacing {
+        new,
+        path,
+        access,
+        is_kept: false,
+    };
+    Ok((file, Some(replacing)))
 }
 
 /// Where a file belongs that is not there yet: at `path`, or where a link at `path` leads to.

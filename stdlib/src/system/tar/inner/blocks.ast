@@ -93,10 +93,14 @@ pub(pkg) fn begin[E](blocks: Blocks[E], size: u64) -> u64 {
 pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
   let position = blocks.state.take()
   blocks.state.put({ position with left: 0, filling: 0, file: position.file + 1 })
-  let mut left = position.left + position.filling
-  while left > 0 {
-    let part = some(blocks, left).ok_or(TarError.NotTar("it ends in the middle"))?
-    left -= part.len().to_u64()
+
+  // One after the other: together they can be more than a number can say.
+  for size in [position.left, position.filling] {
+    let mut left = size
+    while left > 0 {
+      let part = some(blocks, left).ok_or(TarError.NotTar("it ends in the middle"))?
+      left -= part.len().to_u64()
+    }
   }
 }
 
