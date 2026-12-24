@@ -15,6 +15,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/async/scope", include_str!("../../../../../stdlib/src/async/scope.ast")),
     ("std/async/simulate", include_str!("../../../../../stdlib/src/async/simulate.ast")),
     ("std/async/together", include_str!("../../../../../stdlib/src/async/together.ast")),
+    ("std/async/waiting", include_str!("../../../../../stdlib/src/async/waiting.ast")),
     ("std/aws", include_str!("../../../../../stdlib/src/aws.ast")),
     ("std/compress/zip", include_str!("../../../../../stdlib/src/compress/zip.ast")),
     ("std/console", include_str!("../../../../../stdlib/src/console.ast")),

@@ -171,3 +171,12 @@ fn d(items: Array[String]) -> i32 { items.map(number)?.unwrap_or([]).len().try_t
 => main:3 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:4 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:5 error[EFF-18] `items.map(number)`: the `Result` of `items.map` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+
+type Kept[X] = { problem: Option[X] }
+fn look[X](kept: Kept[X]) -> i32 does Fail[X] { match kept.problem { Some(problem) => Fail.raise(problem), None => 3 } }
+fn show() -> i32 {
+  let kept = Kept { problem: None }
+  let number = look(kept)
+  number + 1
+}
+=> main:5 error[EFF-19] `look(kept)`: `look` can fail, so this is a `Result`, and the `i32` in it is needed (nothing says yet what can go wrong, so it has to be in a type. If nothing can, that is `Never`, as in `let prices: Cache[String, i32, Never] = ...`, and then this is no `Result`) [line 6: needed as `i32` here]

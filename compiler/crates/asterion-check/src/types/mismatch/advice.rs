@@ -248,6 +248,9 @@ impl Checker<'_, '_> {
         if name == "Option" {
             "`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it \
              out, and `value.unwrap_or(other)` gives another one if there is none"
+        } else if name == "Result" {
+            "`value.is_ok()` says whether it went well, and `if let Ok(value) = ...` also takes the \
+             value out"
         } else if has_elements {
             "`!value.is_empty()` says whether something is in it"
         } else {

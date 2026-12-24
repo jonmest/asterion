@@ -1,6 +1,6 @@
 /// Tests of code that waits.
 
-import std/async/scope with Async
+import std/async/waiting with Async
 import std/time with Clock, Duration, Time, Zone
 
 extern "intrinsic" {
