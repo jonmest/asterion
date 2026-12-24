@@ -30,7 +30,7 @@ pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
   async.scope(fn(tasks) {
     let began = tasks.channel(1)
     let listener = tasks.spawn {
-      for heard in redis.listen([Named("here:Ada"), Like("away:*")]).take(3)? {
+      for heard in Redis.listen([Named("here:Ada"), Like("away:*")]).take(3)? {
         match heard {
           Listening => { let _ = began.send_now(()) }
           Message { topic, content } => {
@@ -43,9 +43,9 @@ pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
 
     let _ = began.receive()
     let heard = [
-      redis.publish("here:Ada", "typing")?,
-      redis.publish("here:Ben", "typing")?,
-      redis.publish("away:Ben", "since 5 minutes")?,
+      Redis.publish("here:Ada", "typing")?,
+      Redis.publish("here:Ben", "typing")?,
+      Redis.publish("away:Ben", "since 5 minutes")?,
     ]
 
     listener.wait()

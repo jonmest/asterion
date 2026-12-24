@@ -108,7 +108,7 @@ fn refused(problem: OrderError) -> Refusal {
 fn find(request: Request) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
   let id: i64 = request.part("id")?
   let found: Option[Order] =
-    redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
+    Redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
   http.json(200, found.ok_or(http.refusal(404, "there is no order ${id}"))?)
 }
 
