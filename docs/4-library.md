@@ -4563,7 +4563,7 @@ fn connect[T, E](
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis
+/// import std/database/redis with Redis
 ///
 /// test "each visit counts" {
 ///   with async.simulate
@@ -4860,7 +4860,7 @@ fn transaction(
 /// what `Redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
-/// import std/database/redis
+/// import std/database/redis with Redis
 /// import std/env with Env
 /// import std/observe/log
 ///

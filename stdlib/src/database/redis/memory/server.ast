@@ -29,7 +29,7 @@ type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis
+/// import std/database/redis with Redis
 ///
 /// test "each visit counts" {
 ///   with async.simulate
