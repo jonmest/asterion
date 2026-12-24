@@ -1,5 +1,6 @@
 /// Forms for a record: what is typed, why it is refused, and what a service says about it.
 
+import std/core/decimal with Decimal
 import std/http with Http, Request
 import std/remote with Api
 import std/testing
@@ -148,6 +149,39 @@ test "a person reads what is wrong with a number, and spaces around it are no mi
 
     let (_, call) = page.type_into("Stars", " 4 ").click_until_call("Add")
     assert(call.is_some())
+  }
+}
+
+type Offer = { price: Decimal, day: Date, minutes: Option[u8] } deriving (Eq, Debug, Codec)
+
+fn offer_form() -> Unit does View {
+  let offer: Draft[Offer] = draft()
+  form(fn() { let _ = offer.read() }) {
+    field("Price", offer.field("price"), kind: Number)
+    field("Day", offer.field("day"), kind: Date)
+    field("Minutes", offer.field("minutes"), kind: Number)
+    submit("Add")
+  }
+}
+
+test "an amount and a day say in words for people what is wrong with them" {
+  visit.without_calls {
+    let page = visit.open([route("/", offer_form)])
+    let empty = page.click("Add")
+    assert(empty.text() == "PriceThis is needed.DayThis is needed.MinutesAdd")
+
+    let wrong = page.type_into("Price", "1,5").type_into("Day", "31.1.").type_into("Minutes", "256")
+    assert(
+      wrong.click("Add").text()
+        == "PriceThis is not a number.Day`31.1.` is not a date such as `2027-01-31`MinutesThis number is too large.Add",
+    )
+
+    let right = wrong
+      .type_into("Price", "1.50")
+      .type_into("Day", "2027-01-31")
+      .type_into("Minutes", "")
+
+    assert(right.click("Add").text() == "PriceDayMinutesAdd")
   }
 }
 

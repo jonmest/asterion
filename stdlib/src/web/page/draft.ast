@@ -198,6 +198,14 @@ fn texts_for(field: (String, Shape), texts: Array[(String, String)]) -> Array[(S
   }
 }
 
+/// Whether only the library says how the text has to look.
+fn is_formed(shape: Shape) -> Bool {
+  match shape {
+    FormedText => true
+    _ => false
+  }
+}
+
 fn is_number(shape: Shape) -> Bool {
   match shape {
     Numeric => true
@@ -206,8 +214,8 @@ fn is_number(shape: Shape) -> Bool {
   }
 }
 
-/// What a person reads about a mistake. A check says it itself; otherwise the text is not one of the
-/// type.
+/// What a person reads about a mistake. A check says it itself, also about an empty text, which only
+/// a field with a form of its own, such as a date, has nothing better to say of.
 fn reason(mistake: Mistake, field: (String, Shape), texts: Array[(String, String)]) -> String {
   let (name, shape) = field
   let text = texts
@@ -215,14 +223,15 @@ fn reason(mistake: Mistake, field: (String, Shape), texts: Array[(String, String
     .map(fn(text) text.1.trim())
     .unwrap_or("")
 
-  if mistake.by_check {
-    mistake.problem
-  } else if text.is_empty() {
-    "This is needed."
-  } else if is_number(shape) {
-    reason_of_number(text)
-  } else {
-    mistake.problem
+  let expected =
+    mistake.problem.strip_prefix("expected ").and_then(fn(rest) rest.split_once(", found "))
+
+  match expected {
+    _ if text.is_empty() && (!mistake.by_check || is_formed(shape)) => "This is needed."
+    _ if mistake.by_check => mistake.problem
+    _ if is_number(shape) => reason_of_number(text)
+    Some((wanted, _)) => "This is not ${wanted}."
+    None => mistake.problem
   }
 }
 
