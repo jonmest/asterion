@@ -46,7 +46,7 @@ fn k(x: i32, y: i64) -> Bool { x == y && 1 }
 fn l() -> String { -"a" }
 fn m[T](x: T) -> T { x + x }
 => main:1 error[TYP-23] `"a"`: this should be `i32`, but is `String` [line 1: this is `i32`]
-=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String`
+=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)
 => main:4 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
 => main:5 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
 => main:6 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)

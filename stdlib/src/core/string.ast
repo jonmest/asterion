@@ -309,6 +309,7 @@ fn replace_at(
 }
 
 /// The text `count` times, one after the other.
+/// also: times, mul
 pub fn repeat(text: local String, count: usize) -> String {
   text_repeat(text, count)
 }

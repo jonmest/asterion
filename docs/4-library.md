@@ -2922,6 +2922,8 @@ fn skip(text: local String, count: usize) -> String
 fn replace(text: local String, part: local String, new: local String) -> String
 
 /// The text `count` times, one after the other.
+///
+/// Also known as `times`, `mul`.
 fn repeat(text: local String, count: usize) -> String
 
 /// The text with `fill` before it, so that it has at least `count` characters.

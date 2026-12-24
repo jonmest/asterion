@@ -2,7 +2,9 @@
 //! prelude declares `List`.
 
 use asterion_diag::Report;
-use asterion_resolve::{BinaryOperator, Expr, ExprId, Pattern, PatternId, Primitive};
+use asterion_resolve::{
+    BinaryOperator, Expr, ExprId, Pattern, PatternId, Primitive, UnaryOperator,
+};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -96,6 +98,21 @@ impl Checker<'_, '_> {
                 ..
             }
         );
+        let is_negative = matches!(
+            self.body.expressions[position].content,
+            Expr::Unary {
+                operator: UnaryOperator::Negate,
+                ..
+            }
+        );
+        if is_negative && let Ty::Array(_) = self.unifier.get(array) {
+            let message = "a position is counted from the start, so it is never below 0";
+            let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
+            let advice =
+                "the last element is `items.last()`, and `items.take_last(count)` gives several";
+            let error = self.report(report.note(advice));
+            return self.poison(error);
+        }
         let want = Want { ty, because };
         let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if self.text(owner.name) == "Map");
         self.expr(position, Some(want).filter(|_| !is_range && !is_map));

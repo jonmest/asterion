@@ -273,6 +273,9 @@ fn others(items: Array[i32], option: Option[i32]) -> Unit {
   let _ = option.map_or(0, fn(value) value + 1)
   let _ = option.contains(1)
 }
+fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
+  [numbers.join(", "), [1, 2].join(" "), options.join(" "), [fn() 1].join(" ")]
+}
 => main:3 error[EXP-39] `map.max_by(fn((_, value)) value)`: there is no function `max_by` for the type `Map` (an array has it: `value.to_array().max_by(fn(...) ...)`)
 => main:4 error[EXP-39] `set.enumerate()`: there is no function `enumerate` for the type `Set` (an array has it: `value.to_array().enumerate()`)
 => main:5 error[EXP-39] `set.each_slice(2)`: there is no function `each_slice` for the type `Set` (an array has it: `value.to_array().chunks(size)`)
@@ -290,3 +293,26 @@ fn others(items: Array[i32], option: Option[i32]) -> Unit {
 => main:18 error[EXP-39] `items.split_at(1)`: there is no function `split_at` for the type `Array[i32]` (the two parts are `items.take(count)` and `items.skip(count)`)
 => main:19 error[EXP-39] `option.map_or(0, fn(value) value + 1)`: there is no function `map_or` for the type `Option` (the changed value or a default is `value.map(change).unwrap_or(default)`)
 => main:20 error[EXP-39] `option.contains(1)`: there is no function `contains` for the type `Option` (compare the option: `value == Some(other)`, or ask `value.filter(condition).is_some()`)
+=> main:23 error[TYP-15] `numbers`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
+=> main:23 error[TYP-15] `[1, 2]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
+=> main:23 error[TYP-15] `options`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `Option[i32]` {expected `Array[String]`, actual `Array[Option[i32]]`} (the texts of the elements are `items.map(fn(item) item.debug())`)
+=> main:23 error[TYP-15] `[fn() 1]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `fn() -> i32` {expected `Array[String]`, actual `Array[fn() -> i32]`}
+
+fn made() -> Unit {
+  let _ = Map()
+  let _ = Set([1, 2])
+}
+fn parts(items: Array[i32], text: String) -> Unit {
+  let _ = items[-1]
+  let _ = [0, ..items]
+  let _ = items.sort(fn(a, b) b - a)
+  let _ = items.first() > 1
+  let _ = text * 3
+}
+=> main:2 error[MOD-14] `Map`: only the module that declares `Map` can create or open it (write `Map.new(...)` or `Map.from_array(...)`)
+=> main:3 error[MOD-14] `Set`: only the module that declares `Set` can create or open it (write `Set.new(...)` or `Set.from_array(...)`)
+=> main:6 error[EXP-42] `-1`: a position is counted from the start, so it is never below 0 (the last element is `items.last()`, and `items.take_last(count)` gives several)
+=> main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` adds the elements of a list; those of an array come with `[1].concat(items)`)
+=> main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value before the dot, but gets 1 (`sort_by(key)` sorts by what a function gives for each element, and `sort_with(compare)` by a comparison of two)
+=> main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 9: this is `Option[i32]`]
+=> main:10 error[TYP-23] `text * 3`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)

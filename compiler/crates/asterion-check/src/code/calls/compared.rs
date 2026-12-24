@@ -86,7 +86,15 @@ impl Checker<'_, '_> {
         if let Some(note) = last.and_then(closures::last_argument_note) {
             report = report.note(note);
         }
-        if let Some(name) = self.name_with_default(callable, arguments) {
+        let is_function = arguments.last().is_some_and(|last| {
+            matches!(self.body.expressions[last.value].content, Expr::Closure(_))
+        });
+        if is_function && callable.name.is_some_and(|name| self.text(name) == "sort") {
+            report = report.note(
+                "`sort_by(key)` sorts by what a function gives for each element, and \
+                 `sort_with(compare)` by a comparison of two",
+            );
+        } else if let Some(name) = self.name_with_default(callable, arguments) {
             report = report.note(format!(
                 "a parameter with a default value is given by its name, as in `{name}: ...`"
             ));

@@ -184,3 +184,15 @@ fn others(items: Array[i32], option: Option[i32]) -> Unit {
 fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
   [numbers.join(", "), [1, 2].join(" "), options.join(" "), [fn() 1].join(" ")]
 }
+----
+fn made() -> Unit {
+  let _ = Map()
+  let _ = Set([1, 2])
+}
+fn parts(items: Array[i32], text: String) -> Unit {
+  let _ = items[-1]
+  let _ = [0, ..items]
+  let _ = items.sort(fn(a, b) b - a)
+  let _ = items.first() > 1
+  let _ = text * 3
+}
