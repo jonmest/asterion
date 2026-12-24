@@ -41,7 +41,8 @@ const SHOWS_A_PART: &str = "observed";
 fn last_words(modules: &[Module]) -> Vec<Finding> {
     let mut known: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let imported = modules.iter().filter(|module| module.is_for_all());
-    for module in imported.filter(|module| module.last_word() != SHOWS_A_PART) {
+    let compared = imported.filter(|module| module.last_word() != SHOWS_A_PART);
+    for module in compared {
         known
             .entry(module.last_word())
             .or_default()

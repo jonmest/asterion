@@ -72,6 +72,8 @@ The first programs only cancelled other tasks. When tasks also cancelled themsel
 - On JavaScript, its `run_now` said that a lock had no place, where the native target stopped it.
 - Deferred code stopped it on its way, any on the native target, and only such that waits on JavaScript. Now it goes on to its next operation. Only a task that was cancelled while its deferred code ran stops where that code ends (`[EFF-36]`), because nothing in there could stop it.
 
+One mistake needs real cores, because a simulation takes turns: on the native target, a task that was cancelled by another core at the moment at which it opened a scope or a time limit went on. The scope around it then waited for it, also after its own time was up, and so did the end of the whole program. Random programs that run at the same time found it once they also started tasks inside of `async.first`.
+
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.
 - Each type of failure that takes part in `async.retry` has one more line.

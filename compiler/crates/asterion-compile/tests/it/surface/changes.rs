@@ -35,7 +35,7 @@ fn all_need(number: Number, changes_to_code: &[(&str, &str)]) {
 
 // [PKG-14]
 #[test]
-fn removing_or_changing_a_public_function_or_value_needs_the_first_number() {
+fn removing_or_changing_a_public_declaration_needs_the_first_number() {
     all_need(
         Number::First,
         &[
@@ -58,16 +58,6 @@ fn removing_or_changing_a_public_function_or_value_needs_the_first_number() {
             ("pub let limit = 1", "pub let limit = 1.0"),
             ("pub let limit = 1", "pub let limit: i64 = 1"),
             ("pub let limit: i32 = 1", "pub let limit = 1u8"),
-        ],
-    );
-}
-
-// [PKG-14]
-#[test]
-fn removing_or_changing_a_public_type_or_trait_needs_the_first_number() {
-    all_need(
-        Number::First,
-        &[
             ("pub type A = { a: i32 }", "pub type A = { a: i64 }"),
             ("pub type A = | B | C", "pub type A = | B"),
             (
