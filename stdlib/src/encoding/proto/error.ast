@@ -1,5 +1,6 @@
 /// The type `EncodeError` of `std/encoding/proto`.
 
+import std/async with CanRetry
 import std/encoding/error with text_of
 
 /// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
@@ -22,6 +23,9 @@ impl Display for EncodeError {
     }
   }
 }
+
+/// The same message has no JSON at every try.
+impl CanRetry for EncodeError {}
 
 /// Fails at the place of the value that is being written.
 pub(pkg) fn refuse(problem: String) -> Never does Fail[EncodeError] {

@@ -284,8 +284,10 @@ mod tests {
     // [EFF-32]
     #[test]
     fn blocks_that_another_thread_freed_come_back_in_batches_and_never_twice() {
+        // Other tests run at the same time, and take batches of the sizes that objects have.
+        const SIZE: usize = 640;
         let made: Vec<usize> = (0..1000)
-            .map(|_| allocate(48).expose_provenance())
+            .map(|_| allocate(SIZE).expose_provenance())
             .collect();
         let freeing = made.clone();
         thread::spawn(move || {
@@ -296,7 +298,7 @@ mod tests {
         .join()
         .unwrap();
         let again: BTreeSet<usize> = (0..1000)
-            .map(|_| allocate(48).expose_provenance())
+            .map(|_| allocate(SIZE).expose_provenance())
             .collect();
         assert_eq!(again.len(), 1000);
         assert!(again.intersection(&made.iter().copied().collect()).count() > 900);

@@ -80,7 +80,8 @@ impl Problem {
     }
 
     /// The problem of a message that was not sent. `why` says why its server cannot be reached. Without
-    /// it, `Client::send` asks what is wrong with the topic.
+    /// it, `Client::send` asks what is wrong with the topic. It is never `NotConnected`, which says that
+    /// sending again is safe: the messages before this one may have been kept.
     pub(crate) fn of_sending(
         sent: &Sent<'_>,
         error: &KafkaError,
@@ -96,9 +97,9 @@ impl Problem {
             };
         }
         let problem = Problem::about(topic, error);
-        let Problem::TimedOut(_) = problem else {
+        if !matches!(problem, Problem::TimedOut(_) | Problem::NotConnected(_)) {
             return problem;
-        };
+        }
         let kept = match fate {
             Fate::MayBeKept => "the message may have been kept",
             Fate::NotKept => "the message was not kept",
@@ -258,6 +259,16 @@ mod tests {
         assert_eq!(
             of(late, 5, Fate::MayBeKept, None),
             Problem::TimedOut("the message may have been kept".to_owned())
+        );
+        // [PRG-152]
+        assert_eq!(
+            of(
+                RDKafkaErrorCode::BrokerTransportFailure,
+                5,
+                Fate::NotKept,
+                None
+            ),
+            Problem::TimedOut("the message was not kept".to_owned())
         );
         let large = |size| {
             let refused = of(

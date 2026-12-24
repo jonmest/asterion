@@ -140,6 +140,7 @@ expressions/EXP_30_rounds.ast
 expressions/EXP_30_tail_calls.ast
 expressions/EXP_32_defer.ast
 expressions/EXP_33_every_way_out.ast
+expressions/EXP_33_loops_in_deferred_code.ast
 expressions/EXP_33_stopped_blocks.ast
 expressions/EXP_34_defer_order.ast
 expressions/EXP_35_handlers_of_deferred_code.ast

@@ -14,6 +14,7 @@ import std/files with FileError, FileProblem
 import std/http with Header, HttpError, HttpProblem, Response
 import std/http/events with EventError
 import std/http/socket with SocketError
+import std/inspect with InspectError
 import std/kafka with KafkaError
 import std/net with NetError, NetProblem
 import std/net/grpc with Code, Status
@@ -23,7 +24,8 @@ import std/objects with ObjectError
 import std/process with ProcessError, ProcessProblem
 import std/redis with RedisError
 import std/redis/locks with LockError
-import std/time with Duration
+import std/time with Duration, Time
+import std/uuid with Uuid
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.
@@ -191,7 +193,7 @@ test "connections, calls, and logins" {
   ])
 
   let headers = [Header { name: "retry-after", value: "7" }]
-  let problem: HttpProblem = Unexpected(Response { status: 503, headers, body: [] })
+  let problem: HttpProblem = Unexpected(Response { status: 429, headers, body: [] })
   let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
 
   let logins: Array[OAuthError] = [
@@ -244,5 +246,10 @@ test "what is wrong stays wrong" {
   assert(says(i32.parse("x").err().to_array()) == ["no"])
   assert(says(["no"]) == ["no"])
   assert(says([async.Closed.Closed]) == ["no"])
+  assert(says(Time.parse("x").err().to_array()) == ["no"])
+  assert(says(Uuid.parse("x").err().to_array()) == ["no"])
+  let nobody = { Any.empty() with type_url: "a/Nobody" }
+  assert(says(proto.encode_json(nobody).err().to_array()) == ["no"])
+  assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

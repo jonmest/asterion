@@ -158,7 +158,7 @@ pub(super) fn after_answer(
         Err(HttpProblem::Refused(message) | HttpProblem::NameNotFound(message)) => {
             Err(elsewhere(message))
         }
-        Ok(response) if matches!(response.status().as_u16(), 408 | 425 | 429 | 503) => {
+        Ok(response) if matches!(response.status().as_u16(), 408 | 425 | 429) => {
             Err(elsewhere(format!("status {}", response.status().as_u16())))
         }
         answered => answered,
