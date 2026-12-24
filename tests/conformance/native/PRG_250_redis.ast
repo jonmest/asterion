@@ -2,8 +2,8 @@ import std/async with Async, CanRetry
 import std/database/redis with Redis, RedisError, cmd
 import std/database/redis/lists
 import std/database/redis/locks with LockError
-import std/session with Kept, SessionStore
 import std/time with Clock, Duration, Time
+import std/web/sessions with SessionStore, StoredSession
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
@@ -103,8 +103,8 @@ test "a lock is kept while its code runs, and lost when the server forgets it" {
 test "sessions are kept until they end, change, and are deleted together" {
   let record = fn(person: String, used: i64, ends: i64) {
     let (started, used) = (Time.from_unix_millis(0), Time.from_unix_millis(used))
-    Kept {
-      person,
+    StoredSession {
+      person: Some(person),
       value: "1",
       started,
       used,
@@ -115,25 +115,35 @@ test "sessions are kept until they end, change, and are deleted together" {
   let ended: Result[Unit, RedisError] = attempt {
     with async.simulate
     with redis.in_memory
-    with redis.session_store?
+    with sessions.in_redis
 
-    SessionStore.add("a", record("Ada", 0, 1000))
-    SessionStore.add("b", record("Ada", 0, 5000))
-    SessionStore.add("c", record("Bo", 0, 9000))
-    SessionStore.change("a", "2")
-    SessionStore.renew("a", Time.from_unix_millis(10), Time.from_unix_millis(3000))
-    assert(SessionStore.find("a") == Some({ record("Ada", 10, 3000) with value: "2" }))
+    SessionStore.add("a", record("Ada", 0, 1000)).expect("no failure")
+    SessionStore.add("b", record("Ada", 0, 5000)).expect("no failure")
+    SessionStore.add("c", record("Bo", 0, 9000)).expect("no failure")
+    assert(SessionStore.change("a", "1", "2") == Ok(true))
+
+    let renewed = SessionStore.renew("a", Time.from_unix_millis(10), Time.from_unix_millis(3000))
+    assert(renewed == Ok(()))
+
+    assert(
+      SessionStore.find("a").expect("no failure")
+        == Some({ record("Ada", 10, 3000) with value: "2" }),
+    )
+
     Async.sleep(Duration.millis(4000))
 
     // One that has ended does not come back.
-    SessionStore.change("a", "3")
-    SessionStore.renew("a", Time.from_unix_millis(4000), Time.from_unix_millis(8000))
-    assert(SessionStore.find("a") == None)
-    assert(SessionStore.find("b") == Some(record("Ada", 0, 5000)))
-    SessionStore.delete_all("Ada")
-    assert(SessionStore.find("b") == None && SessionStore.find("c").is_some())
-    SessionStore.delete("c")
-    assert(SessionStore.find("c") == None)
+    assert(SessionStore.change("a", "2", "3") == Ok(false))
+
+    let renewed = SessionStore.renew("a", Time.from_unix_millis(4000), Time.from_unix_millis(8000))
+    assert(renewed == Ok(()))
+    assert(SessionStore.find("a") == Ok(None))
+    assert(SessionStore.find("b") == Ok(Some(record("Ada", 0, 5000))))
+    assert(SessionStore.remove_all("Ada") == Ok(()))
+    assert(SessionStore.find("b") == Ok(None))
+    assert(SessionStore.find("c").expect("no failure").is_some())
+    assert(SessionStore.remove("c") == Ok(()))
+    assert(SessionStore.find("c") == Ok(None))
     Async.sleep(Duration.millis(5000))
     for key in Redis.keys("*")? { panic("${key} is left") }
   }

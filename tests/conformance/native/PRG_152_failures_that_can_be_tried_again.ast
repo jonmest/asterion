@@ -19,7 +19,6 @@ import std/net/kafka with KafkaError
 import std/net/remote with CallProblem
 import std/net/tcp with TcpError, TcpProblem
 import std/net/urls with Url
-import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError
 import std/system/env with EnvError
@@ -28,6 +27,8 @@ import std/system/processes with ProcessError, ProcessProblem
 import std/system/uuid with Uuid
 import std/text/regex with Regex
 import std/time with Duration, Time
+import std/web/oauth with OAuthError
+import std/web/sessions with SessionError
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.
@@ -208,9 +209,13 @@ test "connections, calls, and logins" {
     Refused("invalid_grant", "no"),
     Cancelled,
     TooLate,
+    // Keycloak says it of a wrong secret, which only the service can change.
+    Refused("unauthorized_client", "no"),
+    TooLongAgo,
   ]
 
-  assert(says(logins) == ["again", "later", "no", "no", "no"])
+  assert(says(logins) == ["again", "later", "no", "no", "no", "later", "no"])
+  assert(says([SessionError.NoStore("no")]) == ["later"])
   assert(logins[0].retry_after() == Some(Duration.seconds(7)))
 }
 

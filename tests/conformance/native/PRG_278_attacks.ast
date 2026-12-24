@@ -3,61 +3,91 @@
 
 import std/async with Async, CanRetry
 import std/core/list with List
+import std/core/secret with Secret
 import std/crypto with Key
 import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
 import std/encoding with Value
 import std/encoding/base64
-import std/net/http with Http, HttpError, Request, Response
-import std/oauth with App, OAuth, OAuthError
-import std/oauth/pretend with Pretend
-import std/oauth/providers
-import std/oauth/sign_in with SignIn, SignedIn
+import std/net/http with Http, HttpStream, Request, Response
+import std/net/urls
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with Returned, SignIn
 
-/// Lets time pass.
-effect Later { fn pass(time: Duration) -> Unit }
+/// What the test sees and changes.
+effect World {
+  /// Lets time pass.
+  fn pass(time: Duration) -> Unit
+  /// Who came last, or why nobody did.
+  fn note(found: Result[Returned, OAuthError]) -> Unit
+  fn last() -> Result[Returned, OAuthError]
+  /// Lets the provider give this answer at a path from now on.
+  fn swap(path: String, answer: Response) -> Unit
+  fn swapped(path: String) -> Option[Response]
+}
 
-effect World = OAuth, Http, Clock, Random, Later, Async, Fail[OAuthError]
+effect All = OAuth, Http, HttpStream, Clock, Random, World, Async
 
 fn key() -> Key {
   Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
 }
 
 fn id_app() -> App {
-  oauth.app(providers.openid("https://id.test"), "board", "secret")
+  app_at(Provider.openid("https://id.test"))
+}
+
+fn app_at(provider: Provider) -> App {
+  App.new(provider, "board", secret: Some(Secret.new("secret")))
 }
 
 fn plan() -> SignIn {
-  sign_in.at(id_app(), "https://board.test/in/back", key())
+  SignIn.new(id_app(), "https://board.test/in/back", key())
 }
 
 fn there() -> Pretend {
-  pretend.provider(id_app(), "https://board.test/in/back", [
+  Pretend.new(id_app(), ["https://board.test/in/back"], [
     pretend.person("7", "Ada", "ada@board.test"),
     pretend.person("8", "Bo", "bo@board.test"),
   ])
 }
 
 /// Runs `body` with the provider, random bytes that count up, and a clock that only `pass` moves.
-fn world[T](body: fn() -> T does World) -> T {
+fn world[T](body: fn() -> T does All) -> T {
   let mut now = Time.from_unix_millis(1800000000000)
   let mut next: u8 = 0
+  let mut last: Result[Returned, OAuthError] = Err(TooLate)
+  let mut answers: Map[String, Response] = Map.new()
 
-  let run: Result[T, OAuthError] = async.simulate {
-    handle (attempt {
-      with pretend.connect(there())
-      body()?
+  async.simulate {
+    handle ({
+      with pretend.in_memory([there()], instead: Some(fn(request) World.swapped(request.path())))
+      body()
     }) {
       Clock.now() => resume(now)
       Clock.elapsed() => resume(Duration.zero())
       Clock.zone() => resume(Ok(Zone.utc()))
 
-      Later.pass(time) => {
+      World.pass(time) => {
         now = now.plus(time)
         resume(())
       }
+
+      World.note(found) => {
+        last = found
+        resume(())
+      }
+
+      World.last() => resume(last)
+
+      World.swap(path, answer) => {
+        answers = answers.insert(path, answer)
+        resume(())
+      }
+
+      World.swapped(path) => resume(answers.get(path))
 
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
@@ -69,56 +99,46 @@ fn world[T](body: fn() -> T does World) -> T {
       }
     }
   }
-
-  run.expect("the test itself did not work")
 }
 
-fn started(plan: SignIn) -> Response does World {
-  sign_in.start(plan, Request.new(Get, "/in"), "/orders")?
-}
-
-type Came = { found: Result[SignedIn, OAuthError], answer: Response }
-
-/// What a request that comes back leads to.
-fn came(plan: SignIn, back: Request) -> Came does OAuth, Clock, Random {
-  let mut found: Result[SignedIn, OAuthError] = Err(TooLate)
-  let answer = sign_in.finish(plan, back, fn(result) {
-    found = result
+/// The answer of the two routes of a sign-in. Who comes is noted.
+fn answered(plan: SignIn, request: Request) -> Response does All {
+  let routes = sign_in.routes(plan, "/in", fn(_, found) {
+    World.note(found)
     http.empty()
   })
-  Came { found, answer }
+  http.answer(routes, request).expect("no failure")
+}
+
+fn started_for(plan: SignIn, to: String) -> Response does All {
+  answered(plan, Request.new(Get, "/in?${urls.encode_query([("to", to)])}"))
+}
+
+fn started(plan: SignIn) -> Response does All {
+  started_for(plan, "/orders")
+}
+
+/// Why nobody is sent to the provider.
+fn not_started(plan: SignIn) -> Option[OAuthError] does All {
+  let _ = started(plan)
+  World.last().err()
+}
+
+type Came = { found: Result[Returned, OAuthError], answer: Response }
+
+/// What a request that comes back leads to.
+fn came(plan: SignIn, back: Request) -> Came does All {
+  let answer = answered(plan, back)
+  Came { found: World.last(), answer }
 }
 
 fn who(came: Came) -> Result[String, OAuthError] {
   came.found.map(fn(found) found.person.subject)
 }
 
-/// Runs `body` with another JSON in place of each answer that has tokens.
-fn swapped[T, E](change: fn(Value) -> Value, body: fn() -> T does (OAuth, E)) -> T does OAuth, E {
-  handle body() {
-    OAuth.addresses(provider) => resume(OAuth.addresses(provider))
-    OAuth.keys(provider, id) => resume(OAuth.keys(provider, id))
-    OAuth.read(address, token) => resume(OAuth.read(address, token).map(change))
-    OAuth.send(app, address, form, keep) => {
-      let answer = OAuth.send(app, address, form, keep)
-      resume(answer.map(fn(answer) { answer with json: change(answer.json) }))
-    }
-  }
-}
-
-/// The JSON with another value in the field `name`, if it has one.
-fn with_field(object: Value, name: String, value: Value) -> Value {
-  match object {
-    Object(fields) => {
-      Value.Object(fields.map(fn(field) if field.0 == name { (name, value) } else { field }))
-    }
-    other => other
-  }
-}
-
 test "a link to come back with works once, and in one browser" {
   world {
-    let start = started(plan())?
+    let start = started(plan())
     let back = pretend.agree(start, "7")
     let first = came(plan(), back)
     assert(who(first) == Ok("7"))
@@ -131,44 +151,47 @@ test "a link to come back with works once, and in one browser" {
     assert(who(came(plan(), back)) == Err(Refused("invalid_grant", "")))
 
     // In the browser of somebody else, the link of an attacker does nothing.
-    let other = pretend.agree(started(plan())?, "8").with_header("cookie", "a=b")
+    let other = pretend.agree(started(plan()), "8").with_header("cookie", "a=b")
     assert(who(came(plan(), other)) == Err(NotStarted))
 
-    let own = pretend.with_cookies_of(other, started(plan())?)
+    let own = pretend.with_cookies_of(other, started(plan()))
     assert(who(came(plan(), own)) == Err(NotStarted))
   }
 }
 
 test "a sign-in whose code was used is not one that can be tried again" {
   world {
-    let start = started(plan())?
+    let start = started(plan())
     let back = pretend.agree(start, "7")
 
-    let away = HttpError {
-      url: "https://id.test/keys",
-      problem: NotConnected("no"),
-      repeatable: true,
-    }
-
     // The keys to check the ID token come after the code was sent.
-    let came = handle came(plan(), back) {
-      OAuth.addresses(provider) => resume(OAuth.addresses(provider))
-      OAuth.keys(_, _) => resume(Err(NoAnswer(away)))
-      OAuth.read(address, token) => resume(OAuth.read(address, token))
-      OAuth.send(app, address, form, keep) => resume(OAuth.send(app, address, form, keep))
-    }
+    World.swap("/pretend/keys", http.empty(status: 503))
 
-    let Err(problem) = came.found else { panic("nobody can be signed in without the keys") }
-    assert(away.can_retry())
+    let Err(problem) = came(plan(), back).found else {
+      panic("nobody can be signed in without the keys")
+    }
     assert(!problem.can_retry() && problem.is_temporary())
+
+    // Before the code was used, the same can be tried again.
+    let other = SignIn.new(
+      app_at(Provider.openid("https://away.test")),
+      "https://board.test/in/back",
+      key(),
+    )
+
+    assert(not_started(other).map(fn(problem) problem.is_temporary()) == Some(false))
+    World.swap("/.well-known/openid-configuration", http.empty(status: 503))
+
+    let problem = not_started(other).expect("nobody is sent there")
+    assert(problem.can_retry() && problem.is_temporary())
   }
 }
 
 test "a code of one attempt is worth nothing in another one" {
   world {
     let code = fn(request: Request) request.query("code").expect("a code")
-    let ours = pretend.agree(started(plan())?, "7")
-    let theirs = pretend.agree(started(plan())?, "8")
+    let ours = pretend.agree(started(plan()), "7")
+    let theirs = pretend.agree(started(plan()), "8")
     let mixed = { ours with url: ours.url.replace(code(ours), code(theirs)) }
     // The verifier of PKCE is another one.
     assert(who(came(plan(), mixed)) == Err(Refused("invalid_grant", "")))
@@ -177,21 +200,22 @@ test "a code of one attempt is worth nothing in another one" {
 
 test "the cookie is only for this host, this sign-in, and ten minutes" {
   world {
-    let start = started(plan())?
+    let start = started(plan())
     let line = start.header("set-cookie").expect("a cookie")
     assert(line.starts_with("__Host-oauth-"))
     assert(line.ends_with("Path=/; Max-Age=600; SameSite=Lax; Secure; HttpOnly"))
 
     let back = pretend.agree(start, "7")
-    let elsewhere = sign_in.at(id_app(), "https://board.test/other/back", key())
-    assert(who(came(elsewhere, back)) == Err(NotStarted))
+    let elsewhere = SignIn.new(id_app(), "https://board.test/other/back", key())
+    let other = { back with url: back.url.replace("/in/back", "/other/back") }
+    assert(who(came(elsewhere, other)) == Err(NotStarted))
 
-    let own_key = { plan() with key: Key.new() }
+    let own_key = SignIn.new(id_app(), "https://board.test/in/back", Key.new())
     assert(who(came(own_key, back)) == Err(NotStarted))
 
     let changed = back.with_header("cookie", "${back.header("cookie").unwrap_or("")}A")
     assert(who(came(plan(), changed)) == Err(NotStarted))
-    Later.pass(Duration.minutes(10))
+    World.pass(Duration.minutes(10))
     assert(who(came(plan(), back)) == Err(NotStarted))
   }
 }
@@ -202,7 +226,7 @@ test "four tabs can sign in at the same time, and the oldest of five is over" {
     let mut backs: List[Request] = []
 
     for _ in 0..5 {
-      let start = sign_in.start(plan(), browser, "/")?
+      let start = answered(plan(), browser)
       browser = pretend.with_cookies_of(browser, start)
       backs = [pretend.agree(start, "7"), ..backs]
     }
@@ -224,7 +248,7 @@ test "four tabs can sign in at the same time, and the oldest of five is over" {
 
 test "the answer of another provider is not taken" {
   world {
-    let back = pretend.agree(started(plan())?, "7")
+    let back = pretend.agree(started(plan()), "7")
     let from = fn(issuer: String) {
       { back with url: back.url.replace("iss=https%3A%2F%2Fid.test", issuer) }
     }
@@ -237,30 +261,26 @@ test "the answer of another provider is not taken" {
 
 test "a provider that says that it is another one is not asked for anything" {
   world {
-    let evil = { providers.openid("https://evil.test") with issuer: "https://id.test/" }
+    let at =
+      fn(provider: Provider) SignIn.new(app_at(provider), "https://board.test/in/back", key())
 
     // It tells `https://id.test`, which is not the same text.
-    let found = sign_in.start({ plan() with app: { id_app() with provider: evil } }, back(), "/")
-    assert(found.err() == Some(WrongIssuer("https://id.test/", "https://id.test")))
+    let found = not_started(at(Provider.openid("https://id.test/")))
+    assert(found == Some(WrongIssuer("https://id.test/", "https://id.test")))
 
-    let open = providers.openid("http://id.test")
-    let found = sign_in.start({ plan() with app: { id_app() with provider: open } }, back(), "/")
     let address = "http://id.test/.well-known/openid-configuration"
-    assert(found.err() == Some(NotSecure(address)))
+    assert(not_started(at(Provider.openid("http://id.test"))) == Some(NotSecure(address)))
 
     // A code that comes back without `https` could be read by others.
-    let plain = sign_in.at(id_app(), "http://board.test/in/back", key())
-    let found = sign_in.start(plan: plain, request: back(), to: "/")
-    assert(found.err() == Some(NotSecure("http://board.test/in/back")))
+    let plain = SignIn.new(id_app(), "http://board.test/in/back", key())
+    assert(not_started(plain) == Some(NotSecure("http://board.test/in/back")))
   }
 }
 
-fn back() -> Request { Request.new(Get, "/in") }
-
 test "nobody is sent back to an address that the provider does not have in its list" {
   world {
-    let evil = sign_in.at(id_app(), "https://evil.test/in/back", key())
-    let link = started(evil)?.header("location").expect("a link")
+    let evil = SignIn.new(id_app(), "https://evil.test/in/back", key())
+    let link = started(evil).header("location").expect("a link")
     let refused = Http.get("${link}&person=7").map_err(fn(error) error.status())
     assert(refused.map(fn(answer) answer.status) == Err(Some(400)))
   }
@@ -268,7 +288,7 @@ test "nobody is sent back to an address that the provider does not have in its l
 
 test "who says no is not signed in" {
   world {
-    assert(who(came(plan(), pretend.decline(started(plan())?))) == Err(Cancelled))
+    assert(who(came(plan(), pretend.decline(started(plan())))) == Err(Cancelled))
   }
 }
 
@@ -285,10 +305,10 @@ test "a link leads only to a path of this service" {
 
   world {
     for to in bad.push("/${"a".repeat(400)}") {
-      let back = pretend.agree(sign_in.start(plan(), Request.new(Get, "/in"), to)?, "7")
+      let back = pretend.agree(started_for(plan(), to), "7")
       assert(came(plan(), back).found.map(fn(found) found.to) == Ok("/"))
     }
-    let back = pretend.agree(started(plan())?, "7")
+    let back = pretend.agree(started(plan()), "7")
     assert(came(plan(), back).found.map(fn(found) found.to) == Ok("/orders"))
   }
 }
@@ -307,11 +327,20 @@ fn good(start: Response) -> Claims does Clock {
 /// Who comes back when the ID token is the one that `make` makes of good claims.
 fn with_token(
   make: fn(Claims) -> String does (Clock, Random),
-) -> Result[String, OAuthError] does World {
-  let start = started(plan())?
+) -> Result[String, OAuthError] does All {
+  let start = started(plan())
   let text = make(good(start))
   let back = pretend.agree(start, "8")
-  with swapped(fn(answer) with_field(answer, "id_token", Value.Text(text)))
+
+  let answer = [
+    ("access_token", Value.Text("a")),
+    ("token_type", Value.Text("Bearer")),
+    ("id_token", Value.Text(text)),
+  ]
+  World.swap("/pretend/tokens", http.json(Value.Object(answer)))
+
+  // The app is asked who has the token as well.
+  World.swap("/pretend/user", http.json(Value.Object([("sub", Value.Text("8"))])))
   who(came(plan(), back))
 }
 
@@ -341,7 +370,7 @@ fn signed_with(claims: Claims, key: PrivateKey) -> String does Random {
 
 test "an ID token has to be right in everything" {
   world {
-    assert(with_token(signed)? == Ok("8"))
+    assert(with_token(signed) == Ok("8"))
 
     let refused = [
       // One of an earlier sign-in, or of somebody else.
@@ -374,12 +403,12 @@ test "an ID token has to be right in everything" {
     ]
 
     for (name, change) in refused {
-      if with_token(fn(claims) signed(change(claims)))?.is_ok() {
+      if with_token(fn(claims) signed(change(claims))).is_ok() {
         panic(name)
       }
     }
 
-    assert(with_token(fn(claims) signed({ claims with more: [] }))? == Err(WrongPerson))
+    assert(with_token(fn(claims) signed({ claims with more: [] })) == Err(WrongPerson))
   }
 }
 
@@ -390,7 +419,7 @@ test "an ID token has to be signed with a key of the provider" {
       let body = signed(claims).split(".")[1]
       "${part("{\"alg\":\"none\"}")}.${body}."
     }
-    assert(with_token(unsigned)? == Err(BadToken(NotGenuine)))
+    assert(with_token(unsigned) == Err(BadToken(NotGenuine)))
 
     // The public key as if it were a secret that both sides have.
     let shared = fn(claims: Claims) {
@@ -399,20 +428,20 @@ test "an ID token has to be signed with a key of the provider" {
         "${part("{\"alg\":\"HS256\",\"kid\":\"pretend\"}")}.${signed(claims).split(".")[1]}"
       "${text}.${base64.encode_url(crypto.hmac(Sha256, public, text.to_bytes()))}"
     }
-    assert(with_token(shared)? == Err(BadToken(NotGenuine)))
+    assert(with_token(shared) == Err(BadToken(NotGenuine)))
 
     let other = PrivateKey.new(P256)
-    assert(with_token(fn(claims) signed_with(claims, other))? == Err(BadToken(NotGenuine)))
+    assert(with_token(fn(claims) signed_with(claims, other)) == Err(BadToken(NotGenuine)))
 
-    let missing = with_token(fn(_) "no token")?
+    let missing = with_token(fn(_) "no token")
     assert(missing == Err(BadToken(NotGenuine)))
   }
 }
 
 test "what the provider says about somebody else is not taken" {
   world {
-    let back = pretend.agree(started(plan())?, "8")
-    with swapped(fn(answer) with_field(answer, "sub", Value.Text("7")))
+    let back = pretend.agree(started(plan()), "8")
+    World.swap("/pretend/user", http.json(Value.Object([("sub", Value.Text("7"))])))
     assert(who(came(plan(), back)) == Err(WrongPerson))
   }
 }

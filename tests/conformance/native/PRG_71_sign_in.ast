@@ -2,22 +2,26 @@
 // what a real one checks.
 
 import std/async with Async
+import std/core/secret with Secret
 import std/crypto with Key
 import std/crypto/keys with PrivateKey
 import std/net/http with HttpError, Request, Response, Route
-import std/oauth with App, OAuth
-import std/oauth/pretend with Pretend
-import std/oauth/providers
-import std/oauth/sign_in with SignIn
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
 
 fn key() -> Key {
   Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
 }
 
+fn app_of(provider: Provider, secret: String) -> App {
+  App.new(provider, "board", secret: Some(Secret.new(secret)))
+}
+
 fn plan(app: App) -> SignIn {
-  sign_in.at(app, "https://board.test/in/back", key())
+  SignIn.new(app, "https://board.test/in/back", key())
 }
 
 /// Answers with who came, or with why nobody did.
@@ -55,7 +59,7 @@ fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
 }
 
 fn there(app: App) -> Pretend {
-  pretend.provider(app, "https://board.test/in/back", [
+  Pretend.new(app, ["https://board.test/in/back"], [
     pretend.person("7", "Ada", "ada@board.test"),
     { pretend.person("8", "Bo", "bo@board.test") with has_checked_email: false },
   ])
@@ -64,7 +68,7 @@ fn there(app: App) -> Pretend {
 fn signed_in(app: App, subject: String, path: String) -> String {
   let answer: Result[Response, HttpError] = still {
     attempt {
-      with pretend.connect(there(app))
+      with pretend.in_memory([there(app)])
       let routes = routes(plan(app))
       let started = http.answer(routes, Request.new(Get, path))?
       http.answer(routes, pretend.agree(started, subject))?
@@ -82,23 +86,48 @@ test "somebody signs in at each provider" {
   let pem = PrivateKey.from_bytes(P256, apple_key).expect("a key").to_pem()
   let apple_key = PrivateKey.from_pem(pem)?
 
+  let id = "https://id.test"
+  let answers = Provider.new(
+    id,
+    start: "${id}/start",
+    tokens: "${id}/tokens",
+    user: Some("${id}/user"),
+  )
+
   let apps = [
-    oauth.app(providers.google(), "board", "a secret: with + signs"),
-    oauth.app(providers.microsoft("common"), "board", "s"),
-    providers.apple_app("board", "TEAM", apple_key, "KEY").expect("an app"),
-    oauth.app(providers.keycloak("https://id.test/", "shop"), "board", "s"),
-    oauth.app(providers.auth0("shop.auth0.test"), "board", "s"),
-    oauth.app(providers.openid("https://id.test"), "board", "s"),
-    oauth.app(providers.github(), "board", "s"),
-    oauth.public_app(providers.openid("https://id.test"), "board"),
+    (
+      "https://accounts.google.com",
+      app_of(Provider.google(), "a secret: with + signs"),
+    ),
+    (
+      "https://login.microsoftonline.com/common/v2.0",
+      app_of(Provider.microsoft("common"), "s"),
+    ),
+    (
+      "https://appleid.apple.com",
+      App.apple_app("board", "TEAM", apple_key, "KEY").expect("an app"),
+    ),
+    (
+      "https://id.test/realms/shop",
+      app_of(Provider.keycloak("https://id.test/", "shop"), "s"),
+    ),
+    (
+      "https://shop.auth0.test/",
+      app_of(Provider.auth0("shop.auth0.test"), "s"),
+    ),
+    (id, app_of(Provider.openid(id), "s")),
+    ("https://github.com/login/oauth", app_of(Provider.github(), "s")),
+    (id, App.new(Provider.openid(id), "board")),
+    // One without OpenID Connect.
+    (id, app_of(answers, "s")),
   ]
 
-  for app in apps {
-    let who = "7@${app.provider.issuer}, Ada, ada@board.test checked, /orders?page=2, true"
+  for (issuer, app) in apps {
+    let who = "7@${issuer}, Ada, ada@board.test checked, /orders?page=2, true"
     assert(signed_in(app, "7", "/in?to=%2Forders%3Fpage%3D2") == who)
   }
 
-  let github = signed_in(apps[6], "8", "/in")
+  let github = signed_in(apps[6].1, "8", "/in")
   assert(github == "8@https://github.com/login/oauth, Bo, bo@board.test not checked, /, true")
 }
 
@@ -108,7 +137,7 @@ test "a provider that is away is a failure that the program sees" {
       with http.answered(fn(_) http.empty(status: 503))
       with oauth.connect
       http.answer(
-        routes(plan(oauth.app(providers.google(), "board", "s"))),
+        routes(plan(app_of(Provider.google(), "s"))),
         Request.new(Get, "/in"),
       )?
     }

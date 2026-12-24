@@ -19,16 +19,16 @@ import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route,
 import std/net/http/observed
 import std/net/http/static
 import std/net/remote with Versioned
-import std/oauth with OAuth
 import std/observe/log with Log
-import std/session with Session
 import std/system/env with Env
 import std/system/files with Files
 import std/system/random with Random
 import std/time with Clock
+import std/web/oauth with OAuth
+import std/web/sessions with Session, SessionSettings, SessionStore
 
 import board_api with Change, api
-import elsewhere with Provider
+import elsewhere with Elsewhere
 import routes
 import store with Store, Stored
 
@@ -53,8 +53,8 @@ fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
 }
 
 /// What a route of the board can do.
-effect App =
-  Store, Log, Clock, Random, Files, Http, HttpStream, Async, OAuth, Session[Unit], Provider
+effect App = Store, Log, Clock, Random, Files, Http, HttpStream, Async, OAuth, Session[Unit],
+  SessionStore, Elsewhere
 
 fn main() {
   with log.to_standard_error
@@ -65,19 +65,20 @@ fn main() {
   // It seals what a browser keeps while somebody signs in at the provider, so a new one for each
   // start is enough.
   let key = Key.new()
-  let plan = elsewhere.plan(key)
+  let entrance = elsewhere.entrance(key)
   let start = store.read(data)?
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
 
   with store.holding(start, fn(stored) save(data, stored)?, changes)
+  with store.keeping_sessions
   with oauth.connect
-  with elsewhere.named(plan)
+  with elsewhere.named(entrance.map(fn(entrance) entrance.name))
 
   let tls = keys()
   let scheme = if tls == None { "http" } else { "https" }
-  let is_open = plan.map(fn(plan) plan.back.starts_with("https://")).unwrap_or(false)
-  let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
+  let is_open = Env.var("BOARD_URL").unwrap_or("").starts_with("https://")
+  let settings = SessionSettings.new(key, https_only: is_open || scheme == "https")
   Console.print_line("the board is at ${scheme}://${address}")
 
   // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
@@ -88,11 +89,10 @@ fn main() {
     static.files("/", folder),
   ]
 
-  let board = own.concat(elsewhere.routes(plan))
+  let board = own.concat(elsewhere.routes(entrance.map(fn(entrance) entrance.plan)))
   let board = Route.around_all(board, fn(request, next) {
-    with store.sessions?
-    with session.stored(sessions, request)
     with observed.logged(request)
+    with sessions.in_store(settings, request)
     next()?
   })
 

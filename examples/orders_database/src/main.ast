@@ -13,9 +13,9 @@ import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/metrics with Counter, Metrics
 import std/observe/trace with Trace
-import std/session with Session
 import std/system/random with Random
 import std/time with Clock, Duration, Time
+import std/web/sessions with Session, SessionSettings, SessionStore
 
 import config
 import orders with NewOrder, Order, OrderError
@@ -23,11 +23,11 @@ import tables
 
 let orders_placed: Counter = Counter.new("orders_placed_total", "Orders that were placed.")
 
-effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
+effect App = Database, Redis, SessionStore, Random, Log, Metrics, Trace, Clock
 
 /// The orders, with an entry in the log, a measurement, and a span for every request, and what
 /// Prometheus reads.
-fn service(settings: session.Settings) -> Array[Route[App]] {
+fn service(settings: SessionSettings) -> Array[Route[App]] {
   let orders = Route.around_all(orders_routes(settings), fn(request, next) {
     with observed.traced(request)
     with observed.logged(request)
@@ -40,7 +40,7 @@ fn service(settings: session.Settings) -> Array[Route[App]] {
   orders.push(Route.get("/metrics", fn(_) http.text(Metrics.text())))
 }
 
-fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
+fn orders_routes(settings: SessionSettings) -> Array[Route[App]] {
   let all = [
     Route.post("/sessions", sign_in),
     Route.post("/orders", place),
@@ -49,8 +49,7 @@ fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
 
   Route.around(all, fn(request, next) {
     with asking_redis?
-    with redis.session_store?
-    with session.stored(settings, request)
+    with sessions.in_store(settings, request)
     next()?
   })
 }
@@ -72,7 +71,7 @@ type Visitor = { customer: String } deriving (Codec)
 /// `std/crypto/passwords` keeps them.
 fn sign_in(request: Request) -> Response does Session[Unit], Fail[Refusal] {
   let visitor: Visitor = request.read_json()?
-  Session.start(visitor.customer, ())
+  Session.start(visitor.customer)
   http.empty()
 }
 
@@ -121,7 +120,7 @@ fn traced[T, E](
 
 fn main() {
   let config = config.load()?
-  let settings = { session.settings(config.session_key) with is_secure: config.is_secure }
+  let settings = SessionSettings.new(config.session_key, https_only: config.is_secure)
 
   with log.to_standard_error
   with metrics.in_memory
@@ -130,6 +129,7 @@ fn main() {
   with redis.connect(config.redis_url.reveal())?
   with redis.logged
   with redis.measured
+  with sessions.in_redis
 
   with statements.logged
   Database.migrate(tables.migrations())?
@@ -160,6 +160,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
   let key = Key.from_bytes(Array.repeat(7, 32)).expect("a key has 32 bytes")
   let run = fn() {
     with redis.in_memory
+    with sessions.in_redis
     with driver.answered(small_database)
     with metrics.in_memory
     with trace.ignored
@@ -170,7 +171,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
         .with_header("content-type", "application/json")
         .with_header("cookie", cookie)
 
-      let response = match http.answer(orders_routes(session.settings(key)), request) {
+      let response = match http.answer(orders_routes(SessionSettings.new(key)), request) {
         Ok(response) => response
         Err(error) => panic("${error}")
       }

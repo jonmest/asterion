@@ -6,9 +6,9 @@ import std/crypto with Key
 import std/encoding/hex
 import std/net/http with Http, HttpError, HttpStream, Request, Response
 import std/net/remote with Problem
-import std/session with SessionStore
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
+import std/web/sessions with SessionSettings, SessionStore
 
 import board_api with Board, Name, Password
 import elsewhere
@@ -59,10 +59,10 @@ fn called[T, X](
   let request = request.with_header("cookie", cookie)
 
   let response = {
-    with store.sessions?
+    with store.keeping_sessions
     with elsewhere.named(None)
-    with session.stored(session.settings(key()), request)
-    routes.answer(request)?.expect("an answer")
+    with sessions.in_store(SessionSettings.new(key()), request)
+    routes.answer(request).expect("no failure").expect("an answer")
   }
 
   let set = response.header("set-cookie").map(fn(set) {
@@ -151,7 +151,7 @@ test "a stream of changes ends when its session ends" {
     let made = account("", "Ada", "correct horse")?
     let token = made.cookie.strip_prefix("__Host-session=").unwrap_or("")
     let channel = Store.subscribe(hashed(token))
-    store.sessions(fn() SessionStore.delete(hashed(token)))?
+    assert(store.keeping_sessions(fn() SessionStore.remove(hashed(token))) == Ok(()))
     let next = async.timeout(Duration.millis(1), fn() channel.receive())
     assert(next == Some(None))
   }?

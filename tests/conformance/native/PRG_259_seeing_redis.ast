@@ -3,8 +3,8 @@ import std/database/redis with Answers, Redis, RedisCommand, RedisError, Reply, 
 import std/observe/log with LogEntry
 import std/observe/metrics with Metrics
 import std/observe/trace
-import std/session with Kept, SessionStore
 import std/time with Duration, Time
+import std/web/sessions with SessionError, SessionStore, StoredSession
 
 /// Runs `body` with a server that takes the milliseconds that its commands name, as in `get 200`, after
 /// a wait of 30 for a connection, and that refuses `incr` and loses the connection at `set`.
@@ -116,23 +116,23 @@ test "around the answer to a request, each question is a part of its span" {
 test "whoever is signed out everywhere is not signed in under a session that began meanwhile" {
   let now = Time.from_unix_millis(1798104600250)
   let ends = now.plus(Duration.hours(1))
-  let record = Kept { person: "Ada", value: "", started: now, used: now, ends }
+  let record = StoredSession { person: Some("Ada"), value: "", started: now, used: now, ends }
 
   with async.simulate(now)
   with redis.in_memory
 
-  // The last command of `delete_all` finds a session that was not there when it began.
+  // The last command of `remove_all` finds a session that was not there when it began.
   let add_and_delete = fn() {
-    redis.session_store {
-      SessionStore.add("first", record)
-      SessionStore.delete_all("Ada")
+    sessions.in_redis {
+      SessionStore.add("first", record)?
+      SessionStore.remove_all("Ada")?
     }?
   }
 
-  let result: Result[Unit, RedisError] = handle add_and_delete() {
+  let result: Result[Unit, SessionError] = handle add_and_delete() {
     Redis.send_commands(commands, wait) => {
       if commands.any(fn(command) command.text().starts_with("zrem")) {
-        redis.session_store { SessionStore.add("second", record) }?
+        sessions.in_redis { SessionStore.add("second", record) }.expect("no failure")
       }
       resume(Redis.send_commands(commands, wait))
     }
@@ -142,8 +142,8 @@ test "whoever is signed out everywhere is not signed in under a session that beg
   }
   assert(result.is_ok())
 
-  with redis.session_store?
-  assert(SessionStore.find("first").is_none() && SessionStore.find("second").is_some())
-  SessionStore.delete_all("Ada")
-  assert(SessionStore.find("second").is_none())
+  with sessions.in_redis
+  assert(SessionStore.find("first") == Ok(None) && SessionStore.find("second") == Ok(Some(record)))
+  assert(SessionStore.remove_all("Ada") == Ok(()))
+  assert(SessionStore.find("second") == Ok(None))
 }

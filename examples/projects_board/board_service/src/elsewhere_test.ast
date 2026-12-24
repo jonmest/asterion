@@ -1,24 +1,34 @@
 /// Tests of signing in at a provider, which runs in the test.
 
 import std/async
+import std/core/secret with Secret
 import std/crypto with Key
 import std/net/http with Http, Request, Response, Route
-import std/oauth with OAuth
-import std/oauth/pretend
-import std/oauth/providers
-import std/oauth/sign_in with SignIn
 import std/observe/log
-import std/session with Session
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+import std/web/sessions with Session, SessionSettings
 
 import elsewhere
 import store with Store
 
+fn app() -> App {
+  App.new(
+    Provider.openid("https://id.test"),
+    "board",
+    secret: Some(Secret.new("secret")),
+  )
+}
+
+fn key() -> Key {
+  Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
+}
+
 fn plan() -> SignIn {
-  let app = oauth.app(providers.openid("https://id.test"), "board", "secret")
-  let key = Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
-  sign_in.at(app, "https://board.test/sign-in/back", key)
+  SignIn.new(app(), "https://board.test/sign-in/back", key())
 }
 
 /// The answer of the service: its sign-in, and `/me`, which says who is signed in.
@@ -28,16 +38,12 @@ fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
   })
 
   let (answered, _) = log.collected {
-    attempt {
-      with store.sessions?
-      with session.stored(session.settings(plan().key), request)
-      let answered = http.answer(elsewhere.routes(Some(plan())).push(me), request)
-      answered.map_err(fn(error) "${error}")?
-    }
+    with store.keeping_sessions
+    with sessions.in_store(SessionSettings.new(key()), request)
+    let answered = http.answer(elsewhere.routes(Some(plan())).push(me), request)
+    answered.expect("no failure")
   }
-
-  let answered: Result[Response, String] = answered
-  answered.expect("no failure")
+  answered
 }
 
 /// Where the browser is after the sign-in, and who `/me` says it is.
@@ -53,9 +59,9 @@ fn visit(
 }
 
 test "somebody from a provider gets an account, and has the same one the next time" {
-  let there = pretend.provider(
-    plan().app,
-    "https://board.test/sign-in/back",
+  let there = Pretend.new(
+    app(),
+    ["https://board.test/sign-in/back"],
     [pretend.person("7", "Ada", "ada@id.test")],
   )
 
@@ -65,7 +71,7 @@ test "somebody from a provider gets an account, and has the same one the next ti
       with store.holding(store.nothing(), fn(_) (), scope.publisher())
 
       handle {
-        with pretend.connect(there)
+        with pretend.in_memory([there])
         assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))
         assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))
         assert(Store.now().value.accounts.len() == 1)

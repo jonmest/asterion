@@ -2,10 +2,10 @@
 
 import std/crypto with Key
 import std/net/http with HttpStream, Request, Response, Route
-import std/oauth/pretend with with_cookies_of
-import std/session with Kept, Session, SessionStore, Settings
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
+import std/web/oauth/pretend with with_cookies_of
+import std/web/sessions with Session, SessionSettings, SessionStore, StoredSession
 
 /// The time, which a test moves on, and when somebody was signed out everywhere.
 effect World {
@@ -51,36 +51,44 @@ fn key(text: String) -> Key {
   Key.from_bytes(crypto.digest(Sha256, text.to_bytes())).expect("32")
 }
 
-fn settings() -> Settings { session.settings(key("board")) }
+fn settings() -> SessionSettings { settings_with(key("board")) }
+
+fn settings_with(key: Key) -> SessionSettings {
+  SessionSettings.new(key, idle: Duration.days(14), longest: Duration.days(90))
+}
 
 type Theme = { name: String } deriving (Eq, Debug, Codec)
 
 fn pages() -> Array[Route[(Session[Theme], HttpStream)]] {
   [
     Route.post("/in/:who", fn(request) {
-      Session.start(request.param("who")?, Theme { name: "light" })
+      Session.start(request.param("who")?)
+      Session.keep(Theme { name: "light" })
       http.empty()
     }),
     Route.post("/theme/:name", fn(request) {
-      Session.change(Theme { name: request.param("name")? })
+      Session.keep(Theme { name: request.param("name")? })
       http.empty()
     }),
     Route.post("/out", fn(_) {
       Session.stop()
       http.empty()
     }),
-    Route.get("/me", fn(_) http.text(shown(Session.current()))),
+    Route.get("/me", fn(_) http.text(shown())),
     Route.get("/parts", fn(_) http.stream_answer("text/plain", fn(out) out.write_text("parts"))),
     Route.get("/form", fn(_) http.text(Session.form_token())),
     Route.post("/form", fn(request) {
-      session.check_form(request)?
+      sessions.check_form(request)?
       http.empty()
     }),
   ]
 }
 
-fn shown(found: Option[session.SignedIn[Theme]]) -> String {
-  found.map(fn(found) "${found.person} ${found.value.name}").unwrap_or("nobody")
+fn shown() -> String does Session[Theme] {
+  match (Session.current(), Session.data()) {
+    (Some(found), Some(theme)) => "${found.person} ${theme.name}"
+    _ => "nobody"
+  }
 }
 
 /// A browser: its cookies, as the header has them, and the last answer.
@@ -107,19 +115,20 @@ fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
   http.answer(pages(), request).map_err(fn(error) "${error}")?
 }
 
+/// The answer with the session in a cookie, unless the route fails.
+fn served_in_cookie(
+  settings: SessionSettings,
+  request: Request,
+) -> Response does Clock, Random, World, Fail[String] {
+  sessions.in_cookie(settings, request, since: Some(fn(_) World.ended())) { answer(request)? }?
+}
+
 fn by_cookie(request: Request) -> Response does Clock, Random, World {
-  let served: Result[Response, String] = session.sealed_since(
-    settings(),
-    request,
-    fn(_) World.ended(),
-  ) {
-    answer(request)?
-  }
-  served.expect("no failure")
+  served_in_cookie(settings(), request).expect("no failure")
 }
 
 fn by_store(request: Request) -> Response does SessionStore, Clock, Random {
-  let served: Result[Response, String] = session.stored(settings(), request) { answer(request)? }
+  let served: Result[Response, String] = sessions.in_store(settings(), request) { answer(request)? }
   served.expect("no failure")
 }
 
@@ -168,7 +177,7 @@ fn check_both[E](
 test "somebody signs in, changes something, and signs out" {
   world { check_both(by_cookie) }
   world {
-    with session.in_memory(10)
+    with sessions.in_memory(10)
     check_both(by_store)
   }
 }
@@ -207,7 +216,7 @@ fn check_times[E](
 test "a session goes on while it is used, and not longer than its longest time" {
   world { check_times(by_cookie) }
   world {
-    with session.in_memory(10)
+    with sessions.in_memory(10)
     check_times(by_store)
   }
 }
@@ -223,10 +232,10 @@ test "a person is signed out everywhere" {
   }
 
   world {
-    with session.in_memory(10)
+    with sessions.in_memory(10)
     let one = new_browser().go(post("/in/ada"), by_store)
     let two = new_browser().go(post("/in/bo"), by_store)
-    SessionStore.delete_all("ada")
+    assert(SessionStore.remove_all("ada") == Ok(()))
     assert(text(one.go(get("/me"), by_store)) == "nobody")
     assert(text(two.go(get("/me"), by_store)) == "bo light")
     // A copy of the cookie is worth nothing after signing out.
@@ -237,8 +246,8 @@ test "a person is signed out everywhere" {
 
 test "the store has no text that signs anybody in, and has room for only so many" {
   world {
-    let mut seen: Array[(String, Kept)] = []
-    with session.in_memory(2)
+    let mut seen: Array[(String, StoredSession)] = []
+    with sessions.in_memory(2)
 
     let watched = fn(request: Request) handle by_store(request) {
       SessionStore.add(id, record) => {
@@ -246,10 +255,10 @@ test "the store has no text that signs anybody in, and has room for only so many
         resume(SessionStore.add(id, record))
       }
       SessionStore.find(id) => resume(SessionStore.find(id))
-      SessionStore.change(id, value) => resume(SessionStore.change(id, value))
+      SessionStore.change(id, before, after) => resume(SessionStore.change(id, before, after))
       SessionStore.renew(id, used, ends) => resume(SessionStore.renew(id, used, ends))
-      SessionStore.delete(id) => resume(SessionStore.delete(id))
-      SessionStore.delete_all(person) => resume(SessionStore.delete_all(person))
+      SessionStore.remove(id) => resume(SessionStore.remove(id))
+      SessionStore.remove_all(person) => resume(SessionStore.remove_all(person))
     }
 
     let one = new_browser().go(post("/in/ada"), watched)
@@ -301,24 +310,40 @@ type FormOf = { form_token: String, more: String } deriving (Encode)
 test "a key can be changed, and a value can be too long for a cookie" {
   world {
     let request = post("/in/ada")
-    let served = fn(settings: Settings, request: Request) {
-      session.sealed(settings, request) { answer(request)? }
+    let served = fn(settings: SessionSettings, request: Request) {
+      served_in_cookie(settings, request).expect("no failure")
     }
 
-    let first = served(settings(), request).expect("no failure")
-    let new = { settings() with key: key("new"), older_keys: [key("board")] }
+    let first = served(settings(), request)
+    let old = key("board").to_text()
+    let both = Key.parse("${key("new").to_text()},${old}").expect("two keys")
     let me = with_cookies_of(get("/me"), first)
-    let read = served(new, me).expect("no failure")
+    let read = served(settings_with(both), me)
     assert(String.from_bytes(read.body) == Some("ada light"))
 
-    let other = served({ new with older_keys: [] }, me).expect("no failure")
+    let other = served(settings_with(key("new")), me)
     assert(String.from_bytes(other.body) == Some("nobody"))
 
     let long = with_cookies_of(post("/theme/${"a".repeat(3000)}"), first)
-    assert(served(settings(), long).is_err())
+    let refused = served(settings(), long)
+    assert(refused.status == 500 && refused.header("set-cookie") == None)
+    assert(refused.cause.unwrap_or("").ends_with(" bytes, and there is room for 3900"))
 
     // Without `https` the cookie has its plain name.
-    let plain = served({ settings() with is_secure: false }, request).expect("no failure")
+    let plain = SessionSettings.new(key("board"), https_only: false)
+    let plain = served(plain, request)
     assert(plain.header("set-cookie").map(fn(line) line.starts_with("session=")) == Some(true))
+  }
+}
+
+test "a form that was open while the key was changed still counts" {
+  world {
+    let page = new_browser().go(get("/form"), by_cookie)
+    let form = post("/form").with_form(FormOf { form_token: text(page), more: "a" })
+    let both = Key.parse("${key("new").to_text()},${key("board").to_text()}").expect("two keys")
+    let later = page.go(form, fn(request) {
+      served_in_cookie(settings_with(both), request).expect("no failure")
+    })
+    assert(later.answer.status == 204)
   }
 }

@@ -4,9 +4,9 @@ import std/async with Async
 import std/crypto with Key
 import std/net/http with Http, HttpError, HttpStream, Request, Response
 import std/net/remote with Problem
-import std/session
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
+import std/web/sessions with SessionSettings
 
 import board_api with Board, Name, Password, Title
 import elsewhere
@@ -61,10 +61,10 @@ fn called[T, X](
   let request = request.with_header("cookie", cookie)
 
   let response = {
-    with store.sessions?
+    with store.keeping_sessions
     with elsewhere.named(None)
-    with session.stored(session.settings(key()), request)
-    routes.answer(request)?.expect("an answer")
+    with sessions.in_store(SessionSettings.new(key()), request)
+    routes.answer(request).expect("no failure").expect("an answer")
   }
 
   let set = response.header("set-cookie").map(fn(set) {

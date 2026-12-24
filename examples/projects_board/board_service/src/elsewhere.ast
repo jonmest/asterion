@@ -1,42 +1,45 @@
 /// Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
 
+import std/core/secret with Secret
 import std/crypto with Key
 import std/net/http with Route
-import std/oauth with OAuth
-import std/oauth/providers
-import std/oauth/sign_in with Person, SignIn
 import std/observe/log with Log
-import std/session with Session
 import std/system/env with Env
 import std/system/random with Random
 import std/time with Clock
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/sign_in with Person, SignIn
+import std/web/sessions with Session
 
 import store with Store
 
 /// Which provider people can sign in at, besides with a password. `named` handles it.
-pub effect Provider {
+pub effect Elsewhere {
   /// Its name for people.
   fn name() -> Option[String]
 }
 
+/// Signing in at one provider, whose name people see.
+pub type Entrance = { name: String, plan: SignIn }
+
 /// The provider that the environment names, if it names one.
-pub fn plan(key: Key) -> Option[SignIn] does Env {
+pub fn entrance(key: Key) -> Option[Entrance] does Env {
   let set = fn(name: String) Env.var(name).ok()
   match (set("BOARD_PROVIDER"), set("BOARD_PROVIDER_ID"), set("BOARD_URL")) {
     (Some(issuer), Some(id), Some(url)) => {
-      let provider = providers.openid(issuer)
-      let named = { provider with name: set("BOARD_PROVIDER_NAME").unwrap_or("another account") }
-      let app = oauth.app(named, id, set("BOARD_PROVIDER_SECRET").unwrap_or(""))
-      Some(sign_in.at(app, "${url}/sign-in/back", key))
+      let secret = set("BOARD_PROVIDER_SECRET").map(fn(secret) Secret.new(secret))
+      let app = App.new(Provider.openid(issuer), id, secret:)
+      let name = set("BOARD_PROVIDER_NAME").unwrap_or("another account")
+      Some(Entrance { name, plan: SignIn.new(app, "${url}/sign-in/back", key) })
     }
     _ => None
   }
 }
 
 /// Runs `body` with the name of the provider.
-pub fn named[T, E](plan: Option[SignIn], body: fn() -> T does (Provider, E)) -> T does E {
+pub fn named[T, E](name: Option[String], body: fn() -> T does (Elsewhere, E)) -> T does E {
   handle body() {
-    Provider.name() => resume(plan.map(fn(plan) plan.app.provider.name))
+    Elsewhere.name() => resume(name)
   }
 }
 
@@ -49,7 +52,7 @@ pub fn routes[E](
     Ok({ person, .. }) => {
       let wanted = name_for(person)
       let name = Store.change(fn(stored) store.for_person(stored, person.key(), wanted))?
-      Session.start(name, ())
+      Session.start(name)
       http.redirect("/")
     }
 

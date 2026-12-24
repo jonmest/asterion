@@ -669,14 +669,14 @@ If somebody changed the file or cut its end off, `restore` fails, and the old `o
 `crypto.digest(Sha256, bytes)`, `crypto.hmac(Sha256, key, bytes)`, and `crypto.is_same` are for what others ask for, such as the signature of a webhook. `std/crypto/keys` signs with a pair of keys, and reads and writes the files of OpenSSL.
 
 ## Signing In
-`std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
+`std/web/sessions` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
 
 ```ml
 import std/time with Clock
 import std/crypto with Key
 import std/net/http with Request, Response, Route
 import std/system/random with Random
-import std/session with Session
+import std/web/sessions with Session, SessionSettings
 
 fn me(_request: Request) -> Response does Session[Unit] {
   match Session.current() {
@@ -691,40 +691,51 @@ fn leave(_request: Request) -> Response does Session[Unit] {
 }
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+  let settings = SessionSettings.new(key)
   [Route.get("/me", me), Route.post("/leave", leave)]
   |> Route.around(fn(request, next) {
-    with session.sealed(session.settings(key), request)?
+    with sessions.in_cookie(settings, request)
     next()?
   })
 }
 ```
 
-`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with redis.session_store` of `std/database/redis` is one in Redis, and for your own database you handle `SessionStore`.
+`Session.start(person)` signs somebody in, after a password was right. `Session.keep(value)` keeps something with the session, also for a visitor who is not signed in, such as a basket, and `Session.data()` gives it back. A session ends after 7 days without a request, and after 30 days in all, unless `SessionSettings.new` says something else.
 
-The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request)` does it without a field, where no proxy changes the headers.
+`in_cookie` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys), which `openssl rand -base64 32` makes. `sessions.in_store` keeps sessions in a store, so that one is over at once when somebody signs out, `SessionStore.remove_all(person)` signs a person out everywhere, and two tabs that put something into the basket at the same time lose nothing. Which store it is stands in `main`, and the routes stay as they are:
 
-`std/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
+| In `main` | Where they are |
+|---|---|
+| `with sessions.in_database` | A table, which `sessions.migration()` makes |
+| `with sessions.in_redis` | Redis or Valkey |
+| `with sessions.in_memory` | This process, for a test and for a service with one machine |
+
+A store that does not answer ends one request with the status 503, and not the service.
+
+The route of a form begins with `sessions.check_form(request)?`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request)` does it without a field, where no proxy changes the headers.
+
+`std/web/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
 
 ```ml
+import std/core/secret with Secret
 import std/time with Clock
 import std/crypto with Key
 import std/net/http with Route
-import std/oauth with OAuth
-import std/oauth/providers
-import std/oauth/sign_in
 import std/system/random with Random
-import std/session with Session
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/sign_in with SignIn
+import std/web/sessions with Session
 
 fn routes(
   id: String,
-  secret: String,
+  secret: Secret[String],
   key: Key,
 ) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
-  let app = oauth.app(providers.google(), id, secret)
-  let google = sign_in.at(app, "https://shop.example.com/in/back", key)
+  let app = App.new(Provider.google(), id, secret: Some(secret))
+  let google = SignIn.new(app, "https://shop.example.com/in/back", key)
   sign_in.routes(google, "/in", fn(_, found) match found {
     Ok(found) => {
-      Session.start(found.person.key(), ())
+      Session.start(found.person.key())
       http.redirect(found.to)
     }
     Err(Cancelled) => http.redirect("/")
@@ -733,37 +744,36 @@ fn routes(
 }
 ```
 
-A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, `with pretend.connect(there)` of `std/oauth/pretend` is the provider.
+A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, `with pretend.in_memory([there])` of `std/web/oauth/pretend` is the provider.
 
 ## Tokens
-An API for other programs puts `api.checked` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
+An API for other programs puts `bearer.required` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
 
 ```ml
 import std/net/http with Refusal, Request, Response, Route
 import std/time with Clock
-import std/oauth with OAuth
-import std/oauth/api with Bearer
-import std/oauth/providers
+import std/web/oauth with OAuth, Provider
+import std/web/oauth/bearer with Bearer, Guard
 
 fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
-  api.needs("orders:write")?
+  bearer.needs("orders:write")?
   http.text("for ${Bearer.access().subject.unwrap_or("nobody")}", status: 201)
 }
 
 fn orders() -> Array[Route[(OAuth, Clock)]] {
-  let guard = api.guard(
-    providers.openid("https://id.example.com"),
-    "https://orders.example.com",
-  )
+  let provider = Provider.openid("https://id.example.com")
+  let guard = Guard.new(provider, "https://orders.example.com")
   [Route.post("/orders", place)]
   |> Route.around(fn(request, next) {
-    with api.checked(guard, request)?
+    with bearer.required(guard, request)?
     next()?
   })
 }
 ```
 
-The other side gets its tokens with `std/oauth/access`: `with access.to(access.service(app, address, ["orders:read"]))` puts one on every request to that address, and gets a new one before it ends. A program for the command line uses `access.on_device`, which shows a code and waits until the person agreed in a browser.
+The other side gets its tokens with `std/web/oauth/tokens`: `with tokens.sent_to(TokenService.new(app, address, scopes: ["orders:read"]))` puts one on every request to that address, and gets a new one before it ends. A program for the command line uses `tokens.on_device`, which shows a code and waits until the person agreed in a browser.
+
+What a provider gave for a person is `found.tokens`. `tokens.renewed(app)?` gives them back, or new ones if they end soon. They are secrets, so `tokens.seal(key)` makes the text to keep in a session of a store or in a table, and `Tokens.open(text, key)` reads it.
 
 `std/crypto/jwt` makes and checks signed tokens (JWT) without a provider:
 

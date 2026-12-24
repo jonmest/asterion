@@ -10,9 +10,9 @@ import std/database/redis/sets
 import std/database/redis/sorted_sets
 import std/database/redis/streams
 import std/encoding with Value
-import std/session with Kept, SessionStore
 import std/system/env with Env
 import std/time with Clock, Duration, Time
+import std/web/sessions with SessionError, SessionStore, StoredSession
 
 type User = { name: String, visits: i64 } deriving (Eq, Debug, Codec)
 
@@ -288,28 +288,38 @@ fn locking() -> Unit does Work {
 /// Two sessions of a person. The list of them lives as long as the one that ends last, whichever was
 /// noted last.
 fn signed_in() -> Unit does Work {
+  let done: Result[Unit, SessionError] = sessions.in_redis(two_sessions)?
+  done.map_err(fn(error) RedisError.NotConnected("${error}"))?
+}
+
+fn two_sessions() -> Unit does Work, SessionStore, Fail[SessionError] {
   let now = Clock.now()
   let record = fn(seconds: i64) {
     let ends = now.plus(Duration.seconds(seconds))
-    Kept { person: "Ada", value: "1", started: now, used: now, ends }
+    StoredSession { person: Some("Ada"), value: "1", started: now, used: now, ends }
   }
 
-  let value = fn(found: Option[Kept]) found.map(fn(found) found.value).debug()
-  with redis.session_store?
-  SessionStore.add("one", record(1000))
-  SessionStore.add("two", record(500))
-  SessionStore.change("one", "2")
-  SessionStore.change("none", "2")
-  SessionStore.renew("two", now, now.plus(Duration.seconds(700)))
-  SessionStore.renew("none", now, now.plus(Duration.seconds(700)))
+  let value = fn(found: Option[StoredSession]) found.map(fn(found) found.value).debug()
+  SessionStore.add("one", record(1000))?
+  SessionStore.add("two", record(500))?
+
+  let changed = SessionStore.change("one", "1", "2")?
+  let not_changed = SessionStore.change("one", "1", "3")? || SessionStore.change("none", "1", "2")?
+
+  if !changed || not_changed {
+    print_line("a change that should not be")
+  }
+
+  SessionStore.renew("two", now, now.plus(Duration.seconds(700)))?
+  SessionStore.renew("none", now, now.plus(Duration.seconds(700)))?
 
   let left = Redis.time_left("sessions:Ada")?.map(fn(left) left.to_millis() > 900000)
-  let (one, two) = (value(SessionStore.find("one")), value(SessionStore.find("two")))
-  print_line("${one} ${two} ${value(SessionStore.find("none"))} ${left.debug()}")
-  SessionStore.renew("two", Time.from_unix_millis(0), Time.from_unix_millis(1))
-  print_line(value(SessionStore.find("two")))
-  SessionStore.delete_all("Ada")
-  print_line("${value(SessionStore.find("one"))} ${Redis.contains("sessions:Ada")?}")
+  let (one, two) = (value(SessionStore.find("one")?), value(SessionStore.find("two")?))
+  print_line("${one} ${two} ${value(SessionStore.find("none")?)} ${left.debug()}")
+  SessionStore.renew("two", Time.from_unix_millis(0), Time.from_unix_millis(1))?
+  print_line(value(SessionStore.find("two")?))
+  SessionStore.remove_all("Ada")?
+  print_line("${value(SessionStore.find("one")?)} ${Redis.contains("sessions:Ada")?}")
 }
 
 fn work() -> Unit does Work {
