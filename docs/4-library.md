@@ -7202,7 +7202,6 @@ or another service with `listen`.
 ```ml
 import std/async with Async, Publisher
 import std/net/http with HttpStream, Route
-import std/net/http/events
 import std/net/http/events with Event
 
 fn routes(news: Publisher[String]) -> Array[Route[(HttpStream, Async)]] {
@@ -8413,7 +8412,6 @@ fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request 
 Connections to other programs (TCP), also with TLS: for a protocol that the library does not have.
 
 ```ml
-import std/async with Async
 import std/net/tcp with Connection, Tcp, TcpError
 
 fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
