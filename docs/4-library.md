@@ -7660,6 +7660,31 @@ fn answer[E](
 fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventError])]
 ```
 
+## `std/net/http/health`
+Two addresses at which a load balancer or Kubernetes asks how a service is.
+
+```ml
+import std/database with Database, sql
+import std/net/http with HttpServer, Route
+import std/net/http/health
+
+fn routes() -> Array[Route[Database]] {
+  health.routes(fn() {
+    let _ = database.execute(sql"select 1")?
+  }).concat([Route.get("/", fn(_) http.text("hello"))])
+}
+```
+
+```ml
+/// `/health/live` answers 200 as long as the service answers at all: what gets no answer there is started again.
+/// `/health/ready` answers 200 if `check` returns, and 503 if it fails: requests go elsewhere until it works. `check`
+/// asks for what the requests need, such as the database, and not for what the service does without. Nobody outside
+/// sees why it failed. A service that is asked to stop takes no more connections, so it is not ready either.
+///
+/// Also known as `liveness`, `readiness`, `healthz`, `probe`.
+fn routes[X, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
+```
+
 ## `std/net/http`
 Services, and clients of services.
 

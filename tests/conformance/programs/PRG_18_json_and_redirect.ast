@@ -1,4 +1,4 @@
-// The JSON and redirect helpers of `std/http` make answers with the headers that they need.
+// The JSON and redirect helpers of `std/net/http` make answers with the headers that they need.
 
 import std/net/http
 

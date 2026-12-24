@@ -95,16 +95,14 @@ test "a test block gets no hints" {
 const ZERO: &str =
     "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
-const REQUEST: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+const REQUEST: &str = r#"import std/net/http with HttpServer, Request, Response, Route
 
 fn answer(request: Request) -> Response {
-  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
-  http.response(200, "${120 / count} ${count / 2}")
+  let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
+  http.text("${120 / count} ${count / 2}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)])? }
+fn main() { HttpServer.serve("127.0.0.1:8080", [Route.all(answer)])? }
 "#;
 
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }
@@ -687,29 +685,29 @@ fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     let wanted = [
-        "Import `Route` from `std/http`",
+        "Import `Route` from `std/net/http`",
         "Import `Route` from `std/page/routes`",
     ];
     assert_eq!(titles, wanted);
-    assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
+    assert_eq!(changed, format!("import std/net/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
     assert!(
-        changed.starts_with("/// About this module.\n\nimport std/http with Route\n\n/// About f.")
+        changed.starts_with("/// About this module.\n\nimport std/net/http with Route\n\n/// About f.")
     );
     let code =
         "import std/clock\nimport std/json with Json\n\nfn f(a: Route, b: Json) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/clock\nimport std/http with Route\nimport std/json with Json\n\n";
+    let start = "import std/clock\nimport std/json with Json\nimport std/net/http with Route\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/http with Route\n\nimport app\n\n";
+    let start = "import std/net/http with Route\n\nimport app\n\n";
     assert!(changed.starts_with(start), "{changed}");
-    let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
+    let code = "import std/net/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    let line = "import std/http as web with Request, Route";
+    let line = "import std/net/http as web with Request, Route";
     assert_eq!(titles, wanted);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
@@ -724,7 +722,7 @@ fn an_import_that_is_wrong_can_be_changed() {
         (
             "import std/web with Route\n",
             "import std",
-            "import std/http with Route\n",
+            "import std/net/http with Route\n",
         ),
         (
             "import std/jsn as j\n",
@@ -734,12 +732,12 @@ fn an_import_that_is_wrong_can_be_changed() {
         (
             "import std/clock with Route, Time\n",
             "Route",
-            "import std/clock with Time\nimport std/http with Route\n",
+            "import std/clock with Time\nimport std/net/http with Route\n",
         ),
         (
             "import std/clock with Route\n",
             "Route",
-            "import std/http with Route\n",
+            "import std/net/http with Route\n",
         ),
         (
             "import std/compress with Gzip\n",

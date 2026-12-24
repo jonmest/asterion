@@ -65,7 +65,7 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
 - **`streams.rs` and `writers.rs`.** Bodies that the program reads in parts, and bodies in parts
   that it writes. A part waits until the other side took the one before.
 - **`outgoing.rs`.** The bodies that a server or the client sends.
-- **`shapes.rs`.** The values of `std/http` that the runtime library reads and makes.
+- **`shapes.rs`.** The values of `std/net/http` that the runtime library reads and makes.
 - **`problems.rs`.** What went wrong with a request or a server, as `HttpProblem` says, with the
   messages of Node.
 - **`io.rs`.** Connections of Tokio, over TCP or TLS, as hyper reads and writes them.

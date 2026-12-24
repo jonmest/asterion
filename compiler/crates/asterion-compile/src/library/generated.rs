@@ -87,6 +87,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/net/http/cookies", include_str!("../../../../../stdlib/src/net/http/cookies.ast")),
     ("std/net/http/events", include_str!("../../../../../stdlib/src/net/http/events.ast")),
     ("std/net/http/headers", include_str!("../../../../../stdlib/src/net/http/headers.ast")),
+    ("std/net/http/health", include_str!("../../../../../stdlib/src/net/http/health.ast")),
     ("std/net/http/inner/conditions", include_str!("../../../../../stdlib/src/net/http/inner/conditions.ast")),
     ("std/net/http/inner/dates", include_str!("../../../../../stdlib/src/net/http/inner/dates.ast")),
     ("std/net/http/inner/event_reading", include_str!("../../../../../stdlib/src/net/http/inner/event_reading.ast")),

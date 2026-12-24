@@ -1,4 +1,4 @@
-//! What files, connections, listeners, and the servers and bodies of `std/http` hold in a program:
+//! What files, connections, listeners, and the servers and bodies of `std/net/http` hold in a program:
 //! a number of the type `i32`, and a `Held` of the library that keeps the number in use. When the
 //! last reference to a `Held` goes, what has the number is closed if the program did not close it,
 //! and the number may be given again. So a value never means another file or connection than the

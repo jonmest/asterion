@@ -873,7 +873,7 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
     assert_snapshot!(problems_with_advice(
         "//! file: main\n\
          import std/web with Route\n\
-         import std/http/server with serve\n\
+         import std/net/http/server with serve\n\
          import std/clock with Request, sleep, Json, print_line, Some, Nowhere\n\
          import std/json with Null, encode\n\
          import std/jsn as j with Decode\n\
@@ -881,7 +881,7 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
          import std/compress with Gzip\n\
          fn f() -> Unit {}\n\
          //! file: uses\n\
-         import std/http with Request\n\
+         import std/net/http with Request\n\
          fn a(request: Request) -> Route { request }\n\
          fn b() -> Unit { sleep(1) }\n\
          fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\

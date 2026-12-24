@@ -1,0 +1,28 @@
+//! Programs that are both sides of their connections. Each checks what it sees, and says at its end that all of it
+//! holds.
+
+use super::serving::programs::Run;
+
+/// Runs a program of `programs/`.
+fn holds(name: &str, source: &str) {
+    let Run { printed, problems } = Run::of(name, source);
+    assert_eq!(printed, "all of it holds\n", "{problems}");
+}
+
+// [PRG-17], [PRG-182]
+#[test]
+fn connections_carry_lines_and_bytes_and_have_limits() {
+    holds("network_tcp", include_str!("programs/tcp.ast"));
+}
+
+// [PRG-19], [PRG-62], [PRG-183], [PRG-184], [PRG-185], [PRG-191]
+#[test]
+fn a_service_keeps_its_limits_whatever_a_client_sends() {
+    holds("network_service", include_str!("programs/service.ast"));
+}
+
+// [PRG-186], [PRG-187]
+#[test]
+fn a_client_keeps_connections_and_goes_through_proxies() {
+    holds("network_client", include_str!("programs/client.ast"));
+}

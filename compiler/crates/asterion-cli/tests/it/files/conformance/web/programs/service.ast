@@ -1,0 +1,184 @@
+//! A service on this machine and what clients send it: limits, slow parts, streams, and proxies.
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/files with FileError, Files
+import std/net/http with Client, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route
+import std/net/http/around
+import std/net/http/events with Event
+import std/net/http/upload
+import std/net/tcp with Connection, Tcp, TcpError
+import std/random with Random
+import std/core/stream with Stream
+
+effect Here = Async, Clock, Files, HttpStream, Random
+
+fn main() {
+  let serve = fn() HttpServer.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1"])?
+  with url = http.served(serve)?
+  let address = url.replace("http://", "")
+  form_can_come_in_small_parts_that_cut_everywhere(address)?
+  form_that_ends_too_soon_leaves_no_file(address)?
+  body_can_be_as_large_as_the_route_says_and_no_larger(address)?
+  head_has_a_limit(address)?
+  address_of_a_proxy_that_is_known_counts(address)?
+  request_that_takes_too_long_is_ended(url)?
+  events_come_one_by_one_and_a_break_is_no_end(url)?
+  large_file_goes_through_in_parts(url)?
+  print_line("all of it holds")
+}
+
+type About = { title: String } deriving (Decode)
+
+fn routes() -> Array[Route[Here]] {
+  [
+    Route.post("/photos", fn(request) {
+      let form: upload.SavedForm[About] = upload.save(request, "photos", most_file_bytes: 1000)?
+      let sizes = form.files.map(fn(file) "${file.name} ${file.size}").join(", ")
+      http.text("${form.fields.title}: ${sizes}")
+    }).streamed(),
+    Route.post("/small", fn(request) http.text("${request.body.len()}")).at_most(10),
+    Route.get("/who", fn(request) http.text(request.client_address().unwrap_or("nobody"))),
+    Route.get("/long", fn(request) {
+      with around.timeout(Duration.millis(50))
+      Async.sleep(Duration.seconds(60))
+      http.text("too late")
+    }),
+    Route.get("/news", fn(_) events.answer(Stream.from([Event.text("one"), Event.text("two\nlines")]))),
+    Route.get("/broken-news", fn(_) http.stream_answer("text/event-stream", fn(out) {
+      out.write_text("data: one\n\ndata: tw")
+      Fail.raise("the source broke")
+    })?),
+    Route.post("/count", fn(request) {
+      let mut size: usize = 0
+      for part in request.body_stream()? { size += part.len() }
+      http.text("${size}")
+    }).streamed(),
+    Route.get("/much", fn(_) http.stream_answer("application/octet-stream", fn(out) {
+      let part = "x".repeat(65536).to_bytes()
+      for _ in 0..320 { out.write(part) }
+    })),
+  ]
+}
+
+/// Sends `parts` with a short wait after each, and gives the status and all of the answer.
+fn told(address: String, parts: Array[Array[u8]]) -> (String, String) does Tcp, Async, Fail[TcpError] {
+  with connection = tcp.connected(address)?
+  for part in parts {
+    // The server may have refused it already.
+    if connection.write(part).is_err() { break }
+    Async.sleep(Duration.millis(1))
+  }
+  let status = connection.read_line()?.unwrap_or("nothing").split(" ").get(1).unwrap_or("none")
+  let mut rest: Array[String] = []
+  while let Ok(Some(line)) = connection.read_line() { rest = rest.push(line) }
+  (status, rest.join("\n"))
+}
+
+/// A request that ends its connection.
+fn asking(line: String, headers: Array[String], body: Array[u8]) -> Array[u8] {
+  let head = ["${line} HTTP/1.1", "host: here", "connection: close"].concat(headers)
+  "${head.join("\r\n")}\r\n\r\n".to_bytes().concat(body)
+}
+
+let form: String = [
+  "--mark",
+  "content-disposition: form-data; name=\"title\"",
+  "",
+  "Trées",
+  "--mark",
+  "content-disposition: form-data; name=\"photo\"; filename=\"a.png\"",
+  "content-type: image/png",
+  "",
+  "\r\n--mar\r--mark-\r\n-",
+  "--mark--",
+  "",
+].join("\r\n")
+
+fn in_parts(bytes: Array[u8], size: usize) -> Array[Array[u8]] {
+  let mut parts: Array[Array[u8]] = []
+  let mut left = bytes
+  while !left.is_empty() {
+    parts = parts.push(left.take(size))
+    left = left.skip(size)
+  }
+  parts
+}
+
+fn form_can_come_in_small_parts_that_cut_everywhere(address: String) -> Unit does Tcp, Async, Fail[TcpError] {
+  let head = [
+    "content-type: multipart/form-data; boundary=mark",
+    "content-length: ${form.byte_len()}",
+  ]
+  let bytes = asking("POST /photos", head, form.to_bytes())
+  for size in [3, 7, 64] {
+    let (status, text) = told(address, in_parts(bytes, size))?
+    assert(status == "200")
+    assert(text.ends_with("Trées: a.png 18"))
+  }
+}
+
+fn form_that_ends_too_soon_leaves_no_file(address: String) -> Unit does Tcp, Async, Files, Fail[TcpError], Fail[FileError] {
+  let before = files.list("photos")?.len()
+  let cut = form.to_bytes().take(form.byte_len() - 12)
+  let head = ["content-type: multipart/form-data; boundary=mark", "content-length: ${cut.len()}"]
+  let (status, _) = told(address, [asking("POST /photos", head, cut)])?
+  assert(status == "400")
+  let large = form.replace("--mar\r", "x".repeat(1200)).to_bytes()
+  let head = ["content-type: multipart/form-data; boundary=mark", "content-length: ${large.len()}"]
+  let (status, _) = told(address, [asking("POST /photos", head, large)])?
+  assert(status == "413")
+  assert(files.list("photos")?.len() == before)
+}
+
+fn body_can_be_as_large_as_the_route_says_and_no_larger(address: String) -> Unit does Tcp, Async, Fail[TcpError] {
+  let send = fn(count: usize) {
+    let body = "x".repeat(count).to_bytes()
+    told(address, [asking("POST /small", ["content-length: ${count}"], body)])?
+  }
+  assert(send(10)?.0 == "200")
+  assert(send(11)?.0 == "413")
+  // The length is not known before.
+  let chunks = "6\r\nabcdef\r\n6\r\nabcdef\r\n0\r\n\r\n".to_bytes()
+  let (status, _) = told(address, [asking("POST /small", ["transfer-encoding: chunked"], chunks)])?
+  assert(status == "413")
+}
+
+fn head_has_a_limit(address: String) -> Unit does Tcp, Async, Fail[TcpError] {
+  let many = (0..200).to_array().map(fn(number) "x-${number}: 1")
+  assert(told(address, [asking("GET /who", many, [])])?.0 == "431")
+  let large = ["x-large: ${"x".repeat(100000)}"]
+  assert(told(address, [asking("GET /who", large, [])])?.0 == "431")
+}
+
+fn address_of_a_proxy_that_is_known_counts(address: String) -> Unit does Tcp, Async, Fail[TcpError] {
+  let who = fn(lines: Array[String]) told(address, [asking("GET /who", lines, [])])?.1
+  // What the client itself wrote is before what the proxy added.
+  assert(who(["x-forwarded-for: 6.6.6.6, 192.0.2.7"])?.ends_with("\n192.0.2.7"))
+  assert(who([])?.contains("\n127.0.0.1"))
+  assert(!who(["x-forwarded-for: nonsense"])?.contains("nonsense"))
+}
+
+fn request_that_takes_too_long_is_ended(url: String) -> Unit does Http, Fail[HttpError] {
+  let error = Http.get("${url}/long").err()
+  assert(error.and_then(fn(error) error.status()) == Some(503))
+}
+
+fn events_come_one_by_one_and_a_break_is_no_end(url: String) -> Unit does Http, Fail[events.EventError] {
+  let texts = fn(path: String) events.listen(Client.new(url), path).map(fn(event) event.data)
+  assert(texts("/news").to_array()? == ["one", "two\nlines"])
+  let news = texts("/broken-news")
+  assert(news.next()? == Some("one"))
+  assert(news.next() == Err(Cut))
+}
+
+fn large_file_goes_through_in_parts(url: String) -> Unit does Http, Fail[HttpError] {
+  let client = Client.new(url)
+  let mut size: usize = 0
+  for part in client.open(Request.new(Get, "/much"))?.body? { size += part.len() }
+  assert(size == 320 * 65536)
+  let answer = client.send_stream(Request.new(Post, "/count"), fn(out) {
+    for _ in 0..100 { out.write("x".repeat(30000).to_bytes())? }
+  })?
+  assert(answer.read_text()? == "3000000")
+}

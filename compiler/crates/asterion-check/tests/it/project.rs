@@ -24,7 +24,7 @@ pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude
 
 /// The modules of the library that the programs of the tests use, beyond those of the folders `core` and
 /// `async`.
-const MODULES: [&str; 36] = [
+const MODULES: [&str; 33] = [
     "std/array",
     "std/char",
     "std/clock",
@@ -37,9 +37,6 @@ const MODULES: [&str; 36] = [
     "std/f32",
     "std/f64",
     "std/html",
-    "std/http",
-    "std/http/fields",
-    "std/http/form",
     "std/i16",
     "std/i32",
     "std/i64",

@@ -1,0 +1,36 @@
+// A service says at two addresses whether it lives and whether it is ready.
+
+import std/net/http with Http, Route
+import std/net/http/health
+
+effect Store { fn is_there() -> Bool }
+
+fn check() -> Unit does Store, Fail[String] {
+  if !Store.is_there() { Fail.raise("the disk of SECRET is full") }
+}
+
+fn asked(is_there: Bool, path: String) -> (u16, String, Option[String]) {
+  let routes: Array[Route[Store]] = health.routes(check)
+  let answer = handle http.answer(routes, http.Request.new(Get, path)) { Store.is_there() => resume(is_there) }
+  match answer {
+    Ok(answer) => (answer.status, answer.read_text().unwrap_or(""), answer.header("cache-control"))
+    Err(error) => panic("${error}")
+  }
+}
+
+test "a service that answers lives, also if it is not ready" {
+  assert(asked(true, "/health/live") == (200, "alive", Some("no-store")))
+  assert(asked(false, "/health/live") == (200, "alive", Some("no-store")))
+}
+
+test "it is ready while its check returns, and nobody outside sees why it does not" {
+  assert(asked(true, "/health/ready") == (200, "ready", Some("no-store")))
+  let (status, text, cache) = asked(false, "/health/ready")
+  assert((status, cache) == (503, Some("no-store")))
+  assert(text.contains("the service is not ready") && !text.contains("SECRET"))
+}
+
+test "a check that cannot fail is always ready" {
+  with http.answered(fn(request) http.answer(health.routes(fn() ()), request)?)
+  assert(Http.get("http://a.test/health/ready")?.status == 200)
+}

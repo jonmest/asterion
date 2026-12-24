@@ -84,7 +84,7 @@ pub fn none() -> usize { list.len([1].to_list()) }
     let changed = chosen(&World::file(text), "Request");
     let main = changed.module("shop", "main");
     assert!(
-        main.contains("import std/http with Http, Request, Response\n"),
+        main.contains("import std/net/http with Http, Request, Response\n"),
         "{main}"
     );
 }
@@ -108,8 +108,8 @@ pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 #[test]
 fn imports_stay_as_the_formatter_leaves_them() {
     for imports in [
-        "import std/http/route\n\n",
-        "import std/async with Async\nimport std/http\n\nimport prices\n\n",
+        "import std/net/http/events\n\n",
+        "import std/async with Async\nimport std/net/http\n\nimport prices\n\n",
         "import prices\n\n",
         "",
     ] {

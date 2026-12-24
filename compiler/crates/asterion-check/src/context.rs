@@ -201,7 +201,7 @@ impl<'program> Context<'program> {
         self.effect_item(names::CONSOLE)
     }
 
-    /// The standard effect `Http` from `std/http`, if loaded (PRG-16).
+    /// The standard effect `Http` from `std/net/http`, if loaded (PRG-16).
     #[must_use]
     pub fn http_effect(&self) -> Option<ItemId> {
         self.effect_item(names::HTTP)

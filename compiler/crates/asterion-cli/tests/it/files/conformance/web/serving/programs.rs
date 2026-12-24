@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::process::ExitStatusExt;
+use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 
 use crate::files::conformance::same;
@@ -62,9 +63,8 @@ impl Drop for Serving {
     }
 }
 
-/// Builds `source`, with the folder of the certificates in place of `CERTS`, starts it, and waits
-/// for its first line. A client trusts the root of the tests.
-pub(in crate::files::conformance::web) fn serving(name: &str, source: &str) -> Serving {
+/// Builds `source`, with the folder of the certificates in place of `CERTS`, and gives the folder of its package.
+fn built(name: &str, source: &str) -> PathBuf {
     let certificates = tls::certificates();
     let source = source.replace("CERTS", certificates.to_str().unwrap());
     let place = same::package(name, &source);
@@ -78,7 +78,34 @@ pub(in crate::files::conformance::web) fn serving(name: &str, source: &str) -> S
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
-    let root = certificates.join("root.pem");
+    place
+}
+
+/// What a program wrote until its end.
+pub(in crate::files::conformance::web) struct Run {
+    pub(in crate::files::conformance::web) printed: String,
+    pub(in crate::files::conformance::web) problems: String,
+}
+
+impl Run {
+    /// Builds `source` as [`serving`] does, and runs it in an empty folder.
+    pub(in crate::files::conformance::web) fn of(name: &str, source: &str) -> Self {
+        let place = built(name, source);
+        let output = Command::new(place.join("dist").join(name))
+            .current_dir(place.join("work"))
+            .output()
+            .unwrap();
+        Self {
+            printed: String::from_utf8_lossy(&output.stdout).into_owned(),
+            problems: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+}
+
+/// Builds `source`, starts it, and waits for its first line. A client trusts the root of the tests.
+pub(in crate::files::conformance::web) fn serving(name: &str, source: &str) -> Serving {
+    let place = built(name, source);
+    let root = tls::certificates().join("root.pem");
     let mut process = Command::new(place.join("dist").join(name))
         .current_dir(place.join("work"))
         .env("SSL_CERT_FILE", root)

@@ -422,7 +422,7 @@ fn an_import_has_a_short_name_in_the_menu() {
     assert_eq!(
         titles(&world),
         [
-            "Import `Route` from `std/http`",
+            "Import `Route` from `std/net/http`",
             "Import `Route` from `std/page/routes`"
         ]
     );

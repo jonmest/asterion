@@ -1,15 +1,13 @@
-import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 fn answer(request: Request) -> Response {
-  let text = http.query(request, "count").unwrap_or("1")
+  let text = request.query("count").unwrap_or("1")
   let count = i32.parse(text).unwrap_or(1)
-  http.response(200, "${100 / count}")
+  http.text("${100 / count}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
 import std/env with Env
@@ -40,15 +38,13 @@ fn main() -> Unit does Console, Env {
   print_line("${1000u32 % columns}")
 }
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer
-import std/http/route
+import std/net/http with HttpServer, Route
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", fn(request) {
-    let separator = http.query(request, "by").unwrap_or(",")
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
+    let separator = request.query("by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
-    http.response(200, "${parts.len()}")
+    http.text("${parts.len()}")
   })])?
 }
 ----
@@ -75,43 +71,39 @@ fn main() -> Unit does Console, Env, Random {
   print_line("${100 / arguments.len()}")
 }
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 fn average(total: i32, count: i32) -> i32 { total / count }
 
 fn count_of(request: Request) -> i32 {
-  i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
+  i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
 }
 
 fn answer(request: Request) -> Response {
   let count = count_of(request)
-  http.response(200, "${average(100, count)}")
+  http.text("${average(100, count)}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", fn(request) answer(request))])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
 }
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
 
 type Page = { size: usize, number: usize }
 
 fn answer(request: Request) -> Response {
-  let size = usize.parse(http.query(request, "size").unwrap_or("10")).unwrap_or(10)
+  let size = usize.parse(request.query("size").unwrap_or("10")).unwrap_or(10)
   let page = Page { size: size + 1, number: 1 }
   let (first, _) = (page, 0)
-  http.response(200, "${1000 / first.size} ${1000 / page.number} ${7 / request.body.len()}")
+  http.text("${1000 / first.size} ${1000 / page.number} ${7 / request.body.len()}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.get("/", answer)])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api
 
 effect Shop {
@@ -127,17 +119,17 @@ fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
 }
 
 pub fn answer(request: Request) -> Response {
-  Shop.receive(request, serving).unwrap_or(http.response(404, "not found"))
+  Shop.receive(request, serving).unwrap_or(http.text("not found", status: 404))
 }
 
 fn main() -> Unit {}
 ----
-import std/http with Http, HttpError
-import std/net with Connection, Net, NetError
+import std/net/http with Http, HttpError
+import std/net/tcp with Connection, Tcp, TcpError
 import std/random with Random
 
-pub fn talk(connection: local Connection) -> Unit does Console, Net, Random, Fail[NetError] {
-  let line = net.read_line(connection)?.unwrap_or("-")
+pub fn talk(connection: local Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
+  let line = connection.read_line()?.unwrap_or("-")
   print_line("a-b".replace(line, "+"))
   print_line(random.text(4, line))
   let (left, right) = ("a-b".split_once(line).unwrap_or(("", "")), 0)
@@ -145,8 +137,8 @@ pub fn talk(connection: local Connection) -> Unit does Console, Net, Random, Fai
 }
 
 pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
-  let response = http.get(url)?
-  let text = response.text()?
+  let response = Http.get(url)?
+  let text = response.read_text()?
   let width = usize.parse(text).unwrap_or(4)
   print_line("ab".pad_start(width, ' '))
   print_line("${[1, 2, 3].set(width, 0).len()} ${8.shift_right(width)}")
@@ -154,15 +146,13 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 
 fn main() -> Unit {}
 ----
-import std/async with Async
-import std/http with HttpError, HttpServer, Refusal, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Refusal, Request, Response, Route
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
-  let count: i32 = request.part("count")?
-  http.response(200, "${100 / count}")
+  let count: i32 = request.param("count")?
+  http.text("${100 / count}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", [route.post("/:count", answer)])?
+fn main() {
+  HttpServer.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
 }
