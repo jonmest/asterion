@@ -17,6 +17,13 @@ pub(pkg) fn take[S](state: State[S]) -> S {
   })
 }
 
+/// Runs `body` while nobody else can `take` the value or do the same.
+pub(pkg) fn alone[S, T, E](state: State[S], body: fn() -> T does E) -> T does E {
+  let value = state.take()
+  defer state.put(value)
+  body()
+}
+
 /// Puts a value back that `take` gave.
 pub(pkg) fn put[S](state: State[S], value: S) -> Unit {
   let State(cell) = state

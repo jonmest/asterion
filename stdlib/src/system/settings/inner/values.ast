@@ -107,27 +107,41 @@ pub(pkg) fn merged(old: Value, new: Value) -> Value {
   }
 }
 
-/// `origins` with `source` for each part of `value` that is not an object with fields.
+/// Where the value at each place came from: the names of the fields that lead to it, and the source.
+pub(pkg) type Origins = Map[Array[String], String]
+
+/// `origins` with `source` for each part of `value`, which comes on top of `old`. What several
+/// sources make together, such as a record with a field from each of two files, has none.
 pub(pkg) fn origins_of(
   value: Value,
+  old: Option[Value],
   source: String,
   at: Array[String],
-  origins: Map[String, String],
-) -> Map[String, String] {
+  origins: Origins,
+) -> Origins {
   match value {
-    Object(fields) if !fields.is_empty() => fields.fold(origins, fn(origins, field) {
-      origins_of(field.1, source, at.push(field.0), origins)
-    })
-    _ => origins.insert(at.join("."), source)
+    Object(fields) => {
+      let is_shared = old.map(has_fields).unwrap_or(false) && origins.get(at) != Some(source)
+      let own = if is_shared { origins.remove(at) } else { origins.insert(at, source) }
+      fields.fold(own, fn(origins, field) {
+        let (name, value) = field
+        origins_of(value, old.and_then(fn(old) old.field(name)), source, at.push(name), origins)
+      })
+    }
+    _ => origins.insert(at, source)
+  }
+}
+
+fn has_fields(value: local Value) -> Bool {
+  match value {
+    Object(fields) => !fields.is_empty()
+    _ => false
   }
 }
 
 /// The source of the value at `at`, or of the one around it.
-pub(pkg) fn origin_of(origins: Map[String, String], at: Array[String]) -> String {
+pub(pkg) fn origin_of(origins: Origins, at: Array[String]) -> String {
   let mut at = at
-  while !at.is_empty() {
-    if let Some(source) = origins.get(at.join(".")) { return source }
-    at = at.take(at.len() - 1)
-  }
-  "settings"
+  while !at.is_empty() && !origins.contains(at) { at = at.take(at.len() - 1) }
+  origins.get(at).unwrap_or("settings")
 }

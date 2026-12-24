@@ -322,3 +322,33 @@ test "a default of a record inside, and one with a wrong name or value" {
   assert(said(sources.default("pool.sise", 4)).contains("did you mean `size`"))
   assert(said(sources.default("pool.size", "many")).starts_with("defaults: pool.size:"))
 }
+
+opaque type Range = { low: u32, high: u32 } deriving (Decode(in_order), Debug)
+
+fn in_order(range: Range) -> Range does Fail[String] {
+  if range.low > range.high { Fail.raise("`low` is larger than `high`") }
+  range
+}
+
+type Limits = { sizes: Range, names: Option[Array[String]] } deriving (Decode, Debug)
+
+test "a value of another kind has the source that it came from" {
+  let first = "names = 5\nsizes = 3\n"
+  let second = "sizes: { low: 4, high: 0 }\nnames: { a: 4 }"
+  let sources: Settings[Limits] = Settings.new().text("a.toml", first).text("b.yaml", second)
+  let expected = [
+    "b.yaml: line 1, column 8: sizes: `low` is larger than `high`",
+    "b.yaml: line 2, column 8: names: expected a list, found an object",
+  ]
+  assert(said(sources) == expected.join("\n"))
+}
+
+test "a record that two sources make together has none of them" {
+  let first = "sizes: { low: 1, high: 3 }"
+  let sources: Settings[Limits] = Settings.new().text("a.yaml", first)
+  let both = sources.text("b.yaml", "sizes: { high: 0 }")
+  assert(said(both) == "settings: sizes: `low` is larger than `high`")
+
+  let alone: Settings[Limits] = Settings.new().text("c.yaml", "sizes: { low: 2, high: 1 }")
+  assert(said(alone) == "c.yaml: line 1, column 8: sizes: `low` is larger than `high`")
+}
