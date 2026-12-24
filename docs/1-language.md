@@ -1542,6 +1542,36 @@ When the stock service is stopped, an order gets 503, and the order service goes
 {"problem":"the service cannot be reached: `http://127.0.0.1:8090/api/stock/reserve`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:8090)"}
 ```
 
+A service that answers people asks `Caller` who calls, which has the request with its headers and cookies. `Caller.sign_in()` ends the call with `SignedOut`, so that the page shows its form for signing in, and `Caller.deny(reason)` with `Denied`:
+
+```ml
+import std/async
+import std/net/remote with Api, CallProblem, Caller
+
+effect Cart {
+  fn count() -> i32
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/cart", version: "1" } }
+
+/// What the service does: `http.serve(address, [Cart.route(serving)])`.
+fn serving[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {
+  let Some(person) = Caller.request().cookie("session") else { Caller.sign_in() }
+  handle body() {
+    Cart.count() => resume(if person == "ada" { 3 } else { 0 })
+  }
+}
+
+test "who is not signed in has no cart" {
+  let answer: Result[i32, CallProblem] = async.simulate {
+    with Cart.answered(serving)
+    with Cart.at("http://shop")?
+    Cart.count()
+  }
+  assert(answer == Err(SignedOut))
+}
+```
+
 ## 9. Traits
 A **trait** is a list of functions that a type offers. Other languages call it an interface. `Display` is one that you have seen. You need your own only for code that works with several types that have something in common:
 
