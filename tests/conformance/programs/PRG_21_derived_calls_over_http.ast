@@ -144,7 +144,7 @@ test "the answer of the service becomes the result, or the problem on the way" {
 
   assert(
     remote.read(api, down).err()
-      == Some(Unreachable("`/api/notes/count` cannot be reached: refused")),
+      == Some(Unreachable("`/api/notes/count`: refused")),
   )
 
   assert(remote.read(api, answer(200, "{")).is_err())

@@ -36,7 +36,7 @@ test "the request is the call, and each thing that the page hears becomes a mess
 
   assert(
     heard(Broken(down))
-      == Heard(Lost(Unreachable("`/api/notes/changes` cannot be reached: refused"))),
+      == Heard(Lost(Unreachable("`/api/notes/changes`: refused"))),
   )
 
   match heard(Data("{\"name\":1}")) {

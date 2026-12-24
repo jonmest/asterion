@@ -835,14 +835,16 @@ A label is for something with few values. If it gets more than 2000, the rest is
 
 <!-- from: examples/orders_database/src/main.ast -->
 ```ml
-let orders = Route.around_all(orders_routes(settings), fn(request, next) {
-  with observed.traced(request)
-  with observed.logged(request)?
-  with observed.measured(request)?
-  with statements.traced
-  with redis.traced
-  next()?
-})
+let orders =
+  orders_routes(settings)
+  |> Route.around_all(fn(request, next) {
+    with observed.traced(request)
+    with observed.logged(request)?
+    with observed.measured(request)?
+    with statements.traced
+    with redis.traced
+    next()?
+  })
 ```
 
 All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.

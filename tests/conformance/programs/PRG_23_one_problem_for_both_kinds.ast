@@ -40,7 +40,7 @@ test "an operation that can fail and one that cannot are called the same way" {
 
   assert(
     added(down())
-      == Added(Err(OnTheWay(Unreachable("`/api/notes/add` cannot be reached: refused")))),
+      == Added(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))),
   )
 
   let (_, counted) = remote.exchange(api(), Notes.through, fn() Notes.count(), Counted)
@@ -48,7 +48,7 @@ test "an operation that can fail and one that cannot are called the same way" {
 
   assert(
     counted(down())
-      == Counted(Err(OnTheWay(Unreachable("`/api/notes/add` cannot be reached: refused")))),
+      == Counted(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))),
   )
 }
 

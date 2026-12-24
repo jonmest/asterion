@@ -2,6 +2,7 @@
 
 import std/async
 import std/net/http with Http, HttpError, Request, Response
+import std/net/http/sending with exchange, usual_ways
 import std/random
 import std/time with Clock, Duration, Time
 import std/web/page/inner/flow with Flow, Now, Story
@@ -57,7 +58,7 @@ pub(pkg) type Pretended = {
 pub(pkg) fn ran(page: Pretended, story: kept Story) -> Pretended does Http {
   let beside = begun(story, None, page.time, page.seed)
   let next = { page with seed: page.seed + 1 }
-  went_on(next, beside, None, story, fn(request) Some(Http.send(request))).0
+  went_on(next, beside, None, story, fn(request) Some(exchange(request, usual_ways()))).0
 }
 
 /// Ends the code at a call without an answer.
@@ -103,7 +104,7 @@ pub(pkg) fn waited(page: Pretended, limit: Duration) -> Pretended does Http {
   let mut after = { page with beside: [] }
 
   for beside in page.beside {
-    let answer = fn(request: Request) Some(Http.send(request))
+    let answer = fn(request: Request) Some(exchange(request, usual_ways()))
     let (next, left) = went_on(after, beside, Some(end), beside.story, answer)
     after = next
     if let Some(left) = left {
