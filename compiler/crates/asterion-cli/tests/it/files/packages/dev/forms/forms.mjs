@@ -192,7 +192,13 @@ try {
   const entries = await more.run("return history.length");
   await more.press_button("Here");
   await more.press_button("Here");
-  // A key is heard also while nothing has the focus, but not when it is typed into a field of others.
+  // A key is heard while the focus is on the heading, where it is after a page appeared, and while nothing has
+  // it, but not when it is typed into a field of others.
+  await until(async () => (await more.focused()) === "More", "the focus on the heading");
+  await more.press("n");
+  await more.shows("after 100");
+  await more.press_button("Add");
+  await more.shows("after 101");
   await more.run("document.activeElement.blur()");
   await more.press("n");
   await more.shows("after 100");

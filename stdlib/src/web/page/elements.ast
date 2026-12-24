@@ -324,9 +324,9 @@ pub(pkg) fn heard[T](at: String, run: Handler[T]) -> fn(T) -> Event {
 }
 
 /// The code that runs when a person presses `key` while the focus is inside of the element that is
-/// open: `on_key("Escape") { is_editing.set(false) }`. It also runs while the focus is nowhere, unless
-/// the element is in an item of `each` or in `keyed`. A key has the name that browsers
-/// give it, such as `Enter`, `Escape`, `ArrowDown`, `F2`, or `k`, with `Control+`, `Alt+`, `Shift+`,
+/// open: `on_key("Escape") { is_editing.set(false) }`. It also runs while the focus is nowhere, as after
+/// another page appeared, unless the element is in an item of `each` or in `keyed`. A key has the name
+/// that browsers give it, such as `Enter`, `Escape`, `ArrowDown`, `F2`, or `k`, with `Control+`, `Alt+`, `Shift+`,
 /// and `Meta+` before it for those that are held, in this order: `Control+Enter`. Of several elements
 /// with the same key, the innermost one runs its code. A letter that a person types into a field is
 /// only text.

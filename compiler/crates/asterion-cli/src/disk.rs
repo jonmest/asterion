@@ -478,14 +478,18 @@ pub(crate) fn variable(name: &str) -> Option<OsString> {
     env::var_os(name)
 }
 
-/// The running `asterion`.
+/// The running `asterion`, for this process to start again. Its name does not do: when somebody installs
+/// another version, that is another file, and the one that runs has no name any more.
 pub(crate) fn self_path() -> io::Result<PathBuf> {
+    if cfg!(target_os = "linux") {
+        return Ok(PathBuf::from("/proc/self/exe"));
+    }
     env::current_exe()
 }
 
 /// A file named `name` in the folder of the running `asterion`.
 pub(crate) fn next_to_self(name: &str) -> io::Result<PathBuf> {
-    Ok(self_path()?
+    Ok(env::current_exe()?
         .parent()
         .map_or_else(PathBuf::new, Path::to_owned)
         .join(name))

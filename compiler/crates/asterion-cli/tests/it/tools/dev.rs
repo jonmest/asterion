@@ -1,6 +1,7 @@
 //! `asterion dev` for a native program (CMD-08). The runtime library of the native target has to be
 //! next to `asterion`: `just runtime`.
 
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::ExitStatusExt;
@@ -127,6 +128,42 @@ fn the_same_program_goes_on() {
     assert_eq!(answer(port), "one");
     let status = end_by(&mut watch, "TERM");
     assert_eq!(status.signal(), Some(15));
+}
+
+/// Copies `asterion` and what it needs beside it to `to`, in place of files that are there, as an installation
+/// does.
+fn install(to: &Path) {
+    let from = Path::new(env!("CARGO_BIN_EXE_asterion"));
+    for name in ["asterion", "asterion-start", "asterion-start-plain"] {
+        let new = to.join("new");
+        fs::copy(from.with_file_name(name), &new).unwrap();
+        fs::rename(&new, to.join(name)).unwrap();
+    }
+}
+
+// [CMD-08], [CMD-02]
+#[test]
+fn another_version_can_be_installed_while_asterion_waits_for_a_change() {
+    let main =
+        |word: &str| format!("fn main() {{ print_line(\"{word}\") }}\n\ntest \"{word}\" {{}}\n");
+    let installed = folder::empty("dev_installed");
+    install(&installed);
+    for (name, passed) in [
+        ("dev_again", ["dev", "."].as_slice()),
+        ("watch_again", &["test", "--watch", "."]),
+    ] {
+        let folder = watch::package(name, &[("main.ast", &main("first"))]);
+        let mut command = Command::new(installed.join("asterion"));
+        let watch = Watch::of(command.args(passed).current_dir(&folder));
+        watch.until(WAITS);
+        install(&installed);
+        folder::write(&folder.join("src/main.ast"), &main("second"));
+        let lines = watch.until(WAITS);
+        assert!(
+            lines.iter().any(|line| line.contains("second")),
+            "{lines:#?}"
+        );
+    }
 }
 
 // [CMD-08]

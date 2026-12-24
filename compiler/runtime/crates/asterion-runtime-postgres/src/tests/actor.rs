@@ -225,6 +225,12 @@ impl Client {
         self.heard.lock().unwrap().push(text.to_owned());
     }
 
+    /// How often the server heard this, on all connections.
+    pub(super) fn count(&self, text: &str) -> usize {
+        let heard = self.heard.lock().unwrap();
+        heard.iter().filter(|heard| *heard == text).count()
+    }
+
     /// Whether the client wants a connection, and not only that a statement is stopped.
     fn is_welcome(&mut self) -> io::Result<bool> {
         let is_stop = self.content()?.starts_with(&STOP);
