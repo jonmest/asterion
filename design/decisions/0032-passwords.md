@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 
-**Status:** Accepted. Decision 0041 replaced PBKDF2 with Argon2id for new hashes, and took the JavaScript away.
+**Status:** Accepted. Decision 0041 replaced PBKDF2 with Argon2id for new hashes, and took the JavaScript away. Decision 0084 calls the module `std/crypto/passwords`, and no longer reads the first form of a hash.
 
 ## Context
 A service with accounts keeps something of each password. The standard library had random bytes and nothing to make a safe text of a password with, and a function written in Asterion would be slower than the one of whoever tries passwords.

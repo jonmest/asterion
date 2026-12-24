@@ -2,11 +2,11 @@
 
 import std/async with Async, CanRetry
 import std/core/cell with Cell
-import std/log with Level
 import std/net/kafka/error with KafkaError
 import std/net/kafka/message with KafkaHeader, Message
 import std/net/kafka/operations with Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaStart
 import std/net/kafka/received with KafkaPlace, Received
+import std/observe/log with LogLevel
 import std/time with Duration, duration
 
 /// The pauses between two tries.
@@ -354,7 +354,7 @@ fn say_well(work: Work, messages: Array[Received], tries: usize) -> Unit does Ka
   })
 }
 
-type Said = { level: Level, about: String, text: String }
+type Said = { level: LogLevel, about: String, text: String }
 
 fn say(work: Work, place: KafkaPlace, said: Said) -> Unit does Kafka {
   let { level, about, text } = said

@@ -1,0 +1,185 @@
+/// The type `TokenKey` of `std/crypto/jwt`. Its functions are called with the type before the dot, as
+/// `TokenKey.shared(..)`, without another import.
+
+import std/crypto/digest with Hash, is_same
+import std/crypto/jwt/key_set with SetKey
+import std/crypto/key with KeyError
+import std/crypto/keys/kind with KeyKind, Scheme
+import std/crypto/keys/private with PrivateKey
+import std/crypto/keys/public with PublicKey
+import std/encoding with Value
+import std/random with Random
+
+extern "intrinsic" {
+  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
+}
+
+/// A key for the tokens of one issuer. It has one algorithm, in which the token has no say, and takes
+/// only tokens that name its issuer (`iss`), so that no issuer can speak for another one when a program
+/// has the keys of several.
+///
+/// To change a key, `jwt.check` takes the old one beside the new one until the last token of the old
+/// one has ended.
+/// also: SigningKey, CheckingKey, Jwk
+pub(pkg) opaque type TokenKey = {
+  /// The algorithm as tokens name it, such as `ES256`.
+  name: String,
+  content: Content,
+  /// `None` takes the tokens of any issuer.
+  issuer: Option[String],
+  id: Option[String],
+}
+
+type Content =
+  /// Both sides have it, so who checks can sign as well.
+  | Shared(Hash, Array[u8])
+  | Signing(Scheme, PrivateKey)
+  | Checking(Scheme, PublicKey)
+
+/// The algorithm, and never the key itself.
+impl Debug for TokenKey {
+  fn debug(self) -> String { "TokenKey(${self.name}, ***)" }
+}
+
+/// A key from a secret that both sides have (HS256, HS384, or HS512). It fails if the secret is shorter
+/// than the digest, because who has one token could then try secrets until one fits. `id` is the name
+/// that its tokens have for it (`kid`). Panics for `Sha1`.
+/// also: hs256, from_secret
+pub fn shared(
+  secret: local Array[u8],
+  issuer: String,
+  id: Option[String] = None,
+  hash: Hash = Sha256,
+) -> TokenKey does Fail[KeyError] {
+  let least = digest.length(hash)
+  if secret.len() < least {
+    Fail.raise(TooShort { bytes: secret.len(), least })
+  }
+
+  if hash == Sha1 { panic("tokens are not signed with SHA-1") }
+  TokenKey {
+    name: "HS${least * 8}",
+    content: Shared(hash, crypto_hide(secret)),
+    issuer: Some(issuer),
+    id,
+  }
+}
+
+/// A key that signs and checks: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`, and RS256 for
+/// `Rsa`, or what `scheme` says instead for `Rsa`. `id` is the name that its tokens have for it (`kid`),
+/// so that others know which of several keys to check with. Panics for a scheme of another kind of key.
+pub fn signing(
+  key: PrivateKey,
+  issuer: String,
+  id: Option[String] = None,
+  scheme: Option[Scheme] = None,
+) -> TokenKey {
+  let (name, scheme) = algorithm(key.kind(), scheme)
+  TokenKey { name, content: Signing(scheme, key), issuer: Some(issuer), id }
+}
+
+/// A key that only checks, with the parameters of `signing`. With an `id`, it takes no token that names
+/// another one.
+pub fn checking(
+  key: PublicKey,
+  issuer: String,
+  id: Option[String] = None,
+  scheme: Option[Scheme] = None,
+) -> TokenKey {
+  let (name, scheme) = algorithm(key.kind(), scheme)
+  TokenKey { name, content: Checking(scheme, key), issuer: Some(issuer), id }
+}
+
+/// The scheme of a kind of key, and its name in tokens.
+fn algorithm(kind: KeyKind, scheme: Option[Scheme]) -> (String, Scheme) {
+  let scheme = scheme.unwrap_or(match kind {
+    P256 | P384 => EcDsaFixed
+    Ed25519 | Rsa => kind.usual()
+  })
+  match name_of(kind, scheme) {
+    Some(name) => (name, scheme)
+    None => panic("tokens are not signed with `${scheme.debug()}` and a key of the kind `${kind.debug()}`")
+  }
+}
+
+fn name_of(kind: KeyKind, scheme: Scheme) -> Option[String] {
+  match (kind, scheme) {
+    (Ed25519, EdDsa) => Some("EdDSA")
+    (P256, EcDsaFixed) => Some("ES256")
+    (P384, EcDsaFixed) => Some("ES384")
+    (Rsa, RsaPkcs1(hash)) if hash != Sha1 => Some("RS${digest.length(hash) * 8}")
+    (Rsa, RsaPss(hash)) if hash != Sha1 => Some("PS${digest.length(hash) * 8}")
+    _ => None
+  }
+}
+
+/// The keys that an issuer publishes to check its tokens with (JSON Web Key Set, RFC 7517).
+///
+/// What is no such key is left out: keys that are not for signatures or not for the algorithm that
+/// they name, those of a kind that this module does not know, and all after the first hundred. So the
+/// result can be empty. A key that says itself which issuer it is for, as those of Microsoft do, checks
+/// only the tokens of that one.
+/// also: jwks, key_set
+pub fn from_json(set: Value, issuer: String) -> Array[TokenKey] {
+  from_set(set, Some(issuer))
+}
+
+/// The same, also for keys that check the tokens of any issuer, which `std/oauth` compares itself.
+pub(pkg) fn from_set(set: Value, issuer: Option[String]) -> Array[TokenKey] {
+  key_set.read(set).map(fn(found) {
+    let (name, scheme) = algorithm(found.key.kind(), found.scheme)
+    let content = Checking(scheme, found.key)
+    TokenKey { name, content, issuer: found.issuer.or(issuer), id: found.id }
+  })
+}
+
+/// The public halves of these keys as such a set, for others who check the tokens that this program
+/// signs. A secret that both sides have is left out.
+pub fn to_json(keys: Array[TokenKey]) -> Value {
+  key_set.write(keys.filter_map(fn(key) {
+    let public = match key.content {
+      Shared(_, _) => return None
+      Signing(_, private) => private.public_key()
+      Checking(_, public) => public
+    }
+    Some((
+      key.name,
+      SetKey { key: public, id: key.id, issuer: None, scheme: None },
+    ))
+  }))
+}
+
+/// The algorithm as tokens name it.
+pub(pkg) fn algorithm_name(key: local TokenKey) -> String { key.name }
+
+/// The name that its tokens have for it.
+pub(pkg) fn id(key: local TokenKey) -> Option[String] { key.id }
+
+/// The one whose tokens it takes. `None` is any.
+pub(pkg) fn issuer(key: local TokenKey) -> Option[String] {
+  key.issuer
+}
+
+/// The signature of `bytes`. Panics if the key only checks.
+pub(pkg) fn made(key: local TokenKey, bytes: local Array[u8]) -> Array[u8] does Random {
+  match key.content {
+    Shared(hash, secret) => digest.hmac(hash, secret, bytes)
+    Signing(scheme, private) => private.sign(bytes, scheme: Some(scheme))
+    Checking(_, _) => panic("this key only checks tokens: sign with one of `TokenKey.signing`")
+  }
+}
+
+/// Whether the key made the signature.
+pub(pkg) fn is_signed(
+  key: local TokenKey,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+) -> Bool {
+  match key.content {
+    Shared(hash, secret) => is_same(digest.hmac(hash, secret, bytes), signature)
+    Signing(scheme, private) => {
+      private.public_key().verify(bytes, signature, scheme: Some(scheme))
+    }
+    Checking(scheme, public) => public.verify(bytes, signature, scheme: Some(scheme))
+  }
+}

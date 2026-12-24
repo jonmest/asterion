@@ -1,10 +1,10 @@
 /// What programs do with Kafka, as an effect. Programs call the functions of `std/net/kafka`, which
 /// perform it, and `connect` and `collected` handle it.
 
-import std/log with Level
 import std/net/kafka/error with KafkaError
 import std/net/kafka/message with Message
 import std/net/kafka/received with KafkaPlace, Received
+import std/observe/log with LogLevel
 import std/time with Duration, Time
 
 /// Where a group begins that the servers do not know, and where `read` and `follow` begin.
@@ -56,7 +56,7 @@ pub(pkg) fn reader_number(reader: KafkaReader) -> i64 {
 
 /// Something that a person should hear of. The same `about` is said once a minute at most.
 pub(pkg) type KafkaNotice = {
-  level: Level,
+  level: LogLevel,
   about: String,
   text: String,
   /// The group, the topic, and the place of the message that it is about, or empty texts.

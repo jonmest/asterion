@@ -1,7 +1,7 @@
 import std/async with Async
-import std/log with Entry
-import std/metrics with Metrics
 import std/net/kafka with Kafka, KafkaError, Received
+import std/observe/log with LogEntry
+import std/observe/metrics with Metrics
 import std/time with Clock, duration
 
 fn given() -> Array[kafka.Message] {
@@ -36,7 +36,7 @@ test "what happens is in the log" {
   assert(texts.any(fn(text) text.contains("went well after")))
   assert(texts.all(fn(text) text.starts_with("kafka: ")))
 
-  let of = fn(entry: Entry) entry.fields.map(fn(field) field.name())
+  let of = fn(entry: LogEntry) entry.fields.map(fn(field) field.name())
   assert(entries.all(fn(entry) of(entry) == ["group", "topic", "message"]))
 }
 

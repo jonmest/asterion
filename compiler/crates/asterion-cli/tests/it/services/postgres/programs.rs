@@ -133,18 +133,18 @@ import std/time with Duration
 import std/database with Database, DatabaseError, sql
 import std/database/postgres with Postgres
 import std/env with Env, EnvError
-import std/inspect with Inspect
+import std/observe/inspect with Inspect
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
   let url = Env.var("DATABASE_URL")?
   postgres.connect(url, connections: 1, within: Duration.millis(500), body: fn() {
-    print_line(Inspect.numbers().databases.debug())
+    print_line(Inspect.usage().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
         scope.spawn(fn() { let _ = Database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
-      print_line(Inspect.numbers().databases.debug())
+      print_line(Inspect.usage().databases.debug())
       for line in Inspect.tasks().split("\n") {
         if line.contains("database") { print_line(line) }
       }
@@ -167,7 +167,7 @@ fn a_program_sees_how_much_of_its_connections_it_uses() {
         let address = url.split(['@', '?']).nth(1).unwrap();
         let numbers = |busy, waiting| {
             format!(
-                "[DatabaseNumbers {{ address: \"{address}\", connections: 1, busy: {busy}, \
+                "[DatabaseUsage {{ address: \"{address}\", connections: 1, busy: {busy}, \
                  waiting: {waiting}, most: 1 }}]\n"
             )
         };

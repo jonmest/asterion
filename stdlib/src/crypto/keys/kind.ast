@@ -1,0 +1,69 @@
+/// The kinds of keys, and the ways to sign with them.
+
+import std/crypto/digest with Hash
+
+/// What a pair of keys is made with.
+pub(pkg) type KeyKind =
+  /// The one to choose if nobody else has a say: small, fast, and with one way to sign.
+  | Ed25519
+
+  /// ECDSA on the curve P-256 of NIST, for others who ask for it.
+  | P256
+
+  /// The same on the larger curve P-384.
+  | P384
+
+  /// Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can check.
+  | Rsa
+  deriving (Eq, Debug)
+
+/// How a signature is made, and how it is written.
+pub(pkg) type Scheme =
+  /// The one for `Ed25519`.
+  | EdDsa
+
+  /// The two numbers of ECDSA one after the other, as in tokens and in WebCrypto: with SHA-256 for
+  /// `P256`, and with SHA-384 for `P384`.
+  | EcDsaFixed
+
+  /// The same numbers as DER, as in certificates, in OpenSSL, and in most libraries.
+  | EcDsaDer
+
+  /// RSA with the padding of PKCS#1 version 1.5, which most formats have.
+  | RsaPkcs1(Hash)
+
+  /// RSA with the padding PSS, whose salt is as long as the digest.
+  | RsaPss(Hash)
+  deriving (Eq, Debug)
+
+/// The name that the runtime library knows a kind by.
+pub(pkg) fn name(kind: KeyKind) -> String {
+  match kind {
+    Ed25519 => "ed25519"
+    P256 => "p256"
+    P384 => "p384"
+    Rsa => "rsa"
+  }
+}
+
+/// The way of a kind if the program names none.
+pub(pkg) fn usual(kind: KeyKind) -> Scheme {
+  match kind {
+    Ed25519 => EdDsa
+    P256 | P384 => EcDsaDer
+    Rsa => RsaPkcs1(Sha256)
+  }
+}
+
+/// The name that the runtime library knows a scheme by, if it is one for this kind of key. SHA-1 is
+/// for none.
+pub(pkg) fn algorithm(kind: KeyKind, scheme: Scheme) -> Option[String] {
+  match (kind, scheme) {
+    (Ed25519, EdDsa) => Some("ed25519")
+    (P256 | P384, EcDsaFixed) => Some(name(kind))
+    (P256 | P384, EcDsaDer) => Some("${name(kind)}-der")
+    (Rsa, RsaPkcs1(hash)) if hash != Sha1 => Some("rsa-pkcs1-${digest.name(hash)}")
+    (Rsa, RsaPss(hash)) if hash != Sha1 => Some("rsa-pss-${digest.name(hash)}")
+    _ => None
+  }
+}

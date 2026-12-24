@@ -90,7 +90,7 @@ pub mod paths {
         GRPC_HEALTH = "std/grpc/health";
         GRPC_REFLECTION = "std/grpc/reflection";
         HTTP = "std/http";
-        INSPECT = "std/inspect";
+        INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
         JSON_READ = "std/encoding/json/read";

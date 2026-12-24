@@ -1,0 +1,196 @@
+/// The type `Key` of `std/crypto`. Its functions are called with the type or a value before the dot,
+/// as `Key.new()` and `key.seal(..)`, without another import.
+
+import std/async/retry with CanRetry
+import std/core/stream with Stream
+import std/crypto/sealing
+import std/encoding with Decode, DecodeError, Shape, Shaped, Value
+import std/encoding/base64
+import std/encoding/inner/reading with checked
+import std/random with Random
+
+/// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no
+/// `Encode`, and its memory is overwritten when it is freed.
+///
+/// Changing it needs no other code. The text of a key can have several with a `,` between them: the
+/// first one seals, and each of them opens. So a new key goes in front, and the old one goes when
+/// nothing that it sealed is left.
+pub(pkg) opaque type Key = {
+  secret: Array[u8],
+  /// Those that only open.
+  older: Array[Array[u8]],
+}
+
+/// Never the key itself.
+impl Debug for Key {
+  fn debug(self) -> String { "Key(***)" }
+}
+
+/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
+/// all of the key.
+pub(pkg) type KeyError =
+  /// It does not have the form of a key, for this reason.
+  | NotAKey(String)
+
+  /// It has this many bytes, and a `Key` has 32.
+  | WrongLength(usize)
+
+  /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
+  | TooShort { bytes: usize, least: usize }
+
+  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
+  /// Which of these it is cannot be known.
+  | WrongKey
+  deriving (Eq, Debug)
+
+impl CanRetry for KeyError {}
+
+impl Display for KeyError {
+  fn display(self) -> String {
+    let counted = fn(count: usize) if count == 1 { "1 byte" } else { "${count} bytes" }
+    match self {
+      NotAKey(reason) => reason
+      WrongLength(count) => "this is ${counted(count)}, and a key has 32"
+      TooShort { bytes, least } => {
+        "this is ${counted(bytes)}, and a secret for this needs at least ${least}"
+      }
+      WrongKey => "another key sealed this, or it was changed or cut off"
+    }
+  }
+}
+
+/// A new random key.
+/// also: generate, random, new_key
+pub fn new() -> Key does Random {
+  Key {
+    secret: sealing.hidden(Random.bytes(sealing.key_length)),
+    older: [],
+  }
+}
+
+/// The key in a text of `to_text` or of `openssl rand -base64 32`, or several with a `,` between
+/// them, of which the first one seals and all open. Both forms of base64 are read, with and without
+/// `=` at the end.
+/// also: from_text, from_base64
+pub fn parse(text: local String) -> Key does Fail[KeyError] {
+  let all = text.split(",").map(fn(one) bytes_of(one)?)?
+  Key { secret: all[0], older: all.skip(1) }
+}
+
+/// The 32 bytes of one key in a text.
+fn bytes_of(text: local String) -> Array[u8] does Fail[KeyError] {
+  let bytes =
+    base64.decode(text.trim()).ok_or(NotAKey("this is not base64: a key is 32 bytes in base64"))?
+  if bytes.len() != sealing.key_length {
+    Fail.raise(WrongLength(bytes.len()))
+  }
+  sealing.hidden(bytes)
+}
+
+/// The key as text for `parse`, to keep in a file or a variable of the environment. Whoever sees it
+/// can open everything, so the file is one that only the user can read.
+pub fn to_text(key: local Key) -> String {
+  [key.secret]
+    .concat(key.older)
+    .map(fn(secret) base64.encode_url(secret))
+    .join(",")
+}
+
+/// Text as `parse` reads it, so a setting can be a key.
+impl Decode for Key {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(text) parse(text)?)?
+  }
+}
+
+impl Shaped for Key {
+  fn shape() -> Shape { FormedText }
+}
+
+/// A key from its 32 bytes, or `None` if there are more or fewer.
+pub fn from_bytes(bytes: local Array[u8]) -> Option[Key] {
+  if bytes.len() == sealing.key_length {
+    Some(Key { secret: sealing.hidden(bytes), older: [] })
+  } else {
+    None
+  }
+}
+
+/// The 32 bytes of the key that seals.
+pub fn to_bytes(key: local Key) -> Array[u8] {
+  sealing.hidden(key.secret)
+}
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+/// also: hkdf, subkey
+pub fn derive(key: local Key, purpose: local String) -> Key {
+  let made = fn(secret) sealing.derived(secret, [], purpose)
+  Key { secret: made(key.secret), older: key.older.map(made) }
+}
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time, and are 29 bytes longer.
+///
+/// `bound` says what they belong to. It is not hidden and not in the result, but `open` needs the
+/// same: with the number of a customer there, nobody can put what belongs to one customer in the place
+/// of what belongs to another one.
+///
+/// A key is good for four thousand million calls, and one of `derive` for as many again.
+/// also: encrypt
+pub fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random {
+  sealing.sealed(key.secret, Random.bytes(sealing.nonce_length), bytes, bound)
+}
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+/// also: decrypt, unseal
+pub fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]] {
+  match sealing.opened(key.secret, sealed, bound) {
+    Some(bytes) => Some(bytes)
+    None => key.older.find_map(fn(secret) sealing.opened(secret, sealed, bound))
+  }
+}
+
+/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
+/// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
+/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
+/// languages have.
+///
+/// ```ml
+/// import std/crypto with Key
+/// import std/files with FileError, Files
+/// import std/random with Random
+///
+/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+///   let file = Files.open("orders.sealed", Replace)?
+///   defer Files.close(file)
+///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
+///   Files.keep(file)?
+/// }
+/// ```
+pub fn seal_stream[E](
+  key: Key,
+  bytes: Stream[Array[u8], E],
+  bound: String = "",
+) -> Stream[Array[u8], (Random, E)] {
+  sealing.sealed_stream(key.secret, bytes, bound)
+}
+
+/// The bytes that `seal_stream` hid, in parts. Each part is genuine, but only the end of the stream
+/// shows that nothing is missing: a program that writes them into a file keeps the file only then.
+pub fn open_stream[E](
+  key: Key,
+  sealed: Stream[Array[u8], E],
+  bound: String = "",
+) -> Stream[Array[u8], (Fail[KeyError], E)] {
+  sealing.opened_stream([key.secret].concat(key.older), sealed, bound).map_err(fn(_) WrongKey)
+}

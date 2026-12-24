@@ -9,13 +9,13 @@ use super::server::{Fault, Server};
 /// Five messages at once, each of which the server keeps after half a second.
 const FIVE: &str = r#"import std/async with Async
 import std/env with Env
-import std/log
-import std/metrics
+import std/observe/log
+import std/observe/metrics
 import std/net/kafka
 import std/time with Clock, duration
 
 fn main() {
-  with log.to_standard_error(Error, JsonLines)
+  with log.to_standard_error(least: Error)
   with metrics.in_memory
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   with kafka.logged

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 
-**Status:** Accepted.
+**Status:** Accepted. Decision 0084 has one level in place of two, took out agreeing on a secret and hiding bytes with a chosen algorithm, and has other names.
 
 ## Context
 A service seals cookies, checks the signatures of others, makes tokens, and keeps passwords. The library had SHA-256, HMAC, and PBKDF2, so programs would have written the rest themselves, as `examples/projects_board` did with SHA-256.

@@ -10,13 +10,13 @@ import std/database with Database, sql
 import std/database/observed
 import std/database/postgres
 import std/env with Env
-import std/log
-import std/metrics
+import std/observe/log
+import std/observe/metrics
+import std/observe/trace
 import std/time with Clock, duration
-import std/trace
 
 fn main() {
-  with log.to_standard_error(Error, JsonLines)
+  with log.to_standard_error(least: Error, style: JsonLines)
   with trace.ignored
   with metrics.in_memory
   let url = Env.var("DATABASE_URL")?

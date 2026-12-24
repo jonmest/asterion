@@ -308,8 +308,8 @@ impl<'core> Context<'core> {
     }
 }
 
-/// Whether the program can make a profile: whether code that it reaches performs `processor` or
-/// `memory` of `Inspect` (PRG-56, PRG-57).
+/// Whether the program can make a profile: whether code that it reaches performs `cpu_profile`
+/// or `memory_profile` of `Inspect` (PRG-56, PRG-57).
 fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
     let bodies = core.functions.iter().map(|function| &function.body);
     let mut all = bodies.chain(core.tests.iter().map(|test| &test.body));
@@ -325,7 +325,7 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
                 matches!(effect, Ty::Effect { id, name, .. }
                     if name == "Inspect" && standard.contains(&id.file))
             };
-            ["processor", "memory"].contains(&operation.as_str())
+            ["cpu_profile", "memory_profile"].contains(&operation.as_str())
                 && effects.row.parts().any(is_inspect)
         })
     })

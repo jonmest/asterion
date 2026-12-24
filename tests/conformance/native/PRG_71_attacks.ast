@@ -4,9 +4,8 @@
 import std/async with Async
 import std/core/list with List
 import std/crypto with Key
-import std/crypto/digest
-import std/crypto/keys
-import std/crypto/token with Claims
+import std/crypto/jwt with Claims, TokenKey
+import std/crypto/keys with PrivateKey
 import std/encoding with Value
 import std/encoding/base64
 import std/http with Http, Request, Response
@@ -23,7 +22,7 @@ effect Later { fn pass(time: Duration) -> Unit }
 effect World = OAuth, Http, Clock, Random, Later, Async, Fail[OAuthError]
 
 fn key() -> Key {
-  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+  Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
 }
 
 fn id_app() -> App {
@@ -162,7 +161,7 @@ test "the cookie is only for this host, this sign-in, and ten minutes" {
     let elsewhere = sign_in.at(id_app(), "https://board.test/other/back", key())
     assert(who(came(elsewhere, back)) == Err(NotStarted))
 
-    let own_key = { plan() with key: crypto.new_key() }
+    let own_key = { plan() with key: Key.new() }
     assert(who(came(own_key, back)) == Err(NotStarted))
 
     let changed = back |> http.with_header("cookie", "${back.header("cookie").unwrap_or("")}A")
@@ -274,9 +273,9 @@ test "a link leads only to a path of this service" {
 fn good(start: Response) -> Claims does Clock {
   let link = start.header("location").unwrap_or("")
   let nonce = http.request(Get, link).query("nonce").expect("a nonce")
-  { token.claims("8", Clock.now().plus(Duration.minutes(5))) with
+  let claims = Claims.new("8", "board", Duration.minutes(5))
+  { claims with
     issuer: Some("https://id.test"),
-    audience: ["board"],
     more: [("nonce", Value.Text(nonce))],
   }
 }
@@ -292,8 +291,28 @@ fn with_token(
   who(came(plan(), back))
 }
 
+/// The key that the provider signs with, for whatever issuer the claims name.
+fn own_key() -> PrivateKey {
+  let bytes = crypto.digest(Sha256, "the key of a provider for tests".to_bytes())
+  PrivateKey.from_bytes(P256, bytes).expect("a key")
+}
+
 fn signed(claims: Claims) -> String does Random {
-  token.sign(claims, pretend.signing_key())
+  signed_with(claims, own_key())
+}
+
+fn signed_with(claims: Claims, key: PrivateKey) -> String does Random {
+  let made = jwt.sign(
+    claims,
+    TokenKey.signing(key, claims.issuer.unwrap_or(""), id: Some("pretend")),
+  )
+  if claims.issuer.is_some() { return made }
+
+  // `sign` writes an issuer. Somebody who makes a token by hand does not.
+  let [head, body, _] = made.split(".") else { return panic("three parts") }
+  let text = base64.decode(body).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
+  let start = "${head}.${base64.encode_url(text.replace("\"iss\":\"\",", "").to_bytes())}"
+  "${start}.${base64.encode_url(key.sign(start.to_bytes(), scheme: Some(EcDsaFixed)))}"
 }
 
 test "an ID token has to be right in everything" {
@@ -351,17 +370,15 @@ test "an ID token has to be signed with a key of the provider" {
 
     // The public key as if it were a secret that both sides have.
     let shared = fn(claims: Claims) {
-      let own =
-        keys.private_from_bytes(P256, crypto.sha256("the key of a provider for tests".to_bytes()))
-      let public = keys.public_to_pem(keys.public_key(own.expect("a key"))).to_bytes()
+      let public = own_key().public_key().to_pem().to_bytes()
       let text =
         "${part("{\"alg\":\"HS256\",\"kid\":\"pretend\"}")}.${signed(claims).split(".")[1]}"
-      "${text}.${base64.encode_url(digest.hmac_sha256(public, text.to_bytes()))}"
+      "${text}.${base64.encode_url(crypto.hmac(Sha256, public, text.to_bytes()))}"
     }
     assert(with_token(shared)? == Err(BadToken(NotGenuine)))
 
-    let other = token.signing_key(keys.new_p256()).expect("a key").named("pretend")
-    assert(with_token(fn(claims) token.sign(claims, other))? == Err(BadToken(NotGenuine)))
+    let other = PrivateKey.new(P256)
+    assert(with_token(fn(claims) signed_with(claims, other))? == Err(BadToken(NotGenuine)))
 
     let missing = with_token(fn(_) "no token")?
     assert(missing == Err(BadToken(NotGenuine)))
