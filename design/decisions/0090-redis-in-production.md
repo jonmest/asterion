@@ -55,6 +55,8 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 - **A server that changes its role wakes those who wait** with `UNBLOCKED`. That is no reason to give up, and the connection is closed as after `READONLY`.
 - **A task can stop in the middle of a message** that it listens for, as with a time limit around `next`. The rest of the message would have been read as the next one, and whoever published it could have chosen what it says. Now the connection ends.
 - **Redis 6.2 waits for ever** if `blpop` is asked to wait for one millisecond, so the shortest wait is two.
+- **A clause that calls a closure takes turns** (`[EFF-33]`). `logged` and `measured` gave what they saw to a function, so one task that listened stopped all questions of the program. What they see goes to an effect now, and a test asks five times at once while another task listens.
+- **The server in memory knew the time to wait from `wait`,** and a real one knows it from the command. A program that forgot the time in `blpop` passed its tests. Now both do the same.
 
 ## What it costs
 - About 3,900 lines of Asterion without comments, instead of 2,100. The server in memory has 1,400 of them, and streams and the pool most of the others.
