@@ -25,7 +25,10 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `compile_with_coverage(library, packages, packed)` does the same, with code that notes where the
   program was (CMD-03). `code/scans/coverage.rs` says which places these are, and `Program::points` where
   each of them is.
-- `analyze(library, packages)` does the same and also fills an `Index` with the type and
+- `check_with(library, packages, packed)` finds only the problems, for `asterion check`. Nobody runs the
+  program, so the standard library goes through no steps for it but the signatures that it uses, and what
+  its loops and handlers call if they change arrays, because a warning depends on that (EXP-07).
+- `analyze(library, packages)` does the same as `check_with` and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
 - `Library::of(sources)` is the library in other files than those that the compiler brings, and
@@ -60,10 +63,9 @@ All return a `Compilation`:
 2. **Resolve names.** Module scopes, signatures, and bodies are built in rounds. Changes in one
    body do not change another body or any signature.
 3. **Check the program.** Signatures and bodies are checked. What the checker finds out about the
-   standard library alone holds for the program unless it has a trait function with the same name as
-   one in a standard-library trait, or adds an implementation that could change a trait search. In
-   those cases all of the standard library is checked again together with the program
-   (`project/library/reuse.rs`).
+   standard library alone holds for the program unless it adds an implementation that could change a
+   trait search, which is an error. Then all of the standard library is checked again together with the
+   program (`project/library/reuse.rs`).
 4. **Run whole-program checks.** `endless_types`, `circular_values`, `main`, and the shapes of
    foreign calls run over all declarations of the program together. Those of the standard library are
    only among them if its code can call back into the program with types of its own.

@@ -68,7 +68,8 @@ pub(crate) fn lex(text: &str) -> Lexed {
         unclosed: Vec::new(),
         cursor: Cursor::new(text),
         modes: Vec::new(),
-        tokens: Vec::new(),
+        // A token has about four letters.
+        tokens: Vec::with_capacity(text.len() / 4),
         errors: Vec::new(),
     };
     while !lexer.cursor.rest().is_empty() {
@@ -190,7 +191,10 @@ impl Lexer<'_> {
         if start == TextSize::new(0) && self.cursor.eat("\u{feff}") {
             return SyntaxKind::ByteOrderMark;
         }
-        let found = PUNCTUATION.iter().find(|(text, _)| self.cursor.eat(text));
+        let mut possible = PUNCTUATION
+            .iter()
+            .filter(|(text, _)| text.starts_with(first));
+        let found = possible.find(|(text, _)| self.cursor.eat(text));
         let Some(&(_, kind)) = found else {
             self.cursor.next();
             if first.is_alphanumeric() {

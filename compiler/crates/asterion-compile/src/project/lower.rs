@@ -1,17 +1,18 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Foreign, Function, InPlace, Point, Program, Start, Test};
+use asterion_core::{Foreign, Function, InPlace, Point, Program, Reach, Start, Test};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
-use asterion_span::{Anchor, ItemId, NodeId, UnorderedMap};
+use asterion_span::{Anchor, FileId, ItemId, NodeId, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
 use crate::code::scans::known;
 use crate::code::types::Translation;
 use crate::code::{traits, types};
+use crate::compilation::Wanted;
 use crate::project::checking::{FindChecked, Known};
 use crate::project::declared;
 use crate::project::library::reuse::Reuse;
@@ -43,13 +44,24 @@ impl Project<'_> {
         let lowered = self.lower(whole.known, whole.own, whole.checked, &mut own);
         found.extend(lowered.found);
         own.main = main;
+        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
+        let needed = self.needed_for_problems(&own, &is_test_file);
+        if needed.as_ref().is_some_and(Vec::is_empty) {
+            return own;
+        }
         let program = match whole.reuse {
-            Reuse::Checked => behind_library(own, whole.library, context, found),
+            Reuse::Checked => {
+                let library = whole.library;
+                let reach = match needed {
+                    Some(starts) => own.reach_of_some(&starts, library),
+                    None => own.reach_of(library),
+                };
+                behind_library(own, library, &reach, context, found)
+            }
             Reuse::Again => self.behind_checked_library(whole, own, context, found),
         };
         // The steps below take longer than all others together if they look at the whole library.
         let changed = with_steps_for_all(program);
-        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
         found.push(copies::warnings(
             self,
             &changed,
@@ -57,6 +69,27 @@ impl Project<'_> {
             &is_test_file,
         ));
         changed.program
+    }
+
+    /// The functions about which the steps on Core can say something, if nobody runs the program: those
+    /// that can change an array again and again. Nobody then needs what the others call. `None` if
+    /// somebody needs all of it, also to ask which foreign code of its dependencies it reaches.
+    fn needed_for_problems(
+        &self,
+        own: &Program,
+        is_test_file: &dyn Fn(FileId) -> bool,
+    ) -> Option<Vec<ItemId>> {
+        let has_foreign = own.foreign.iter().any(|foreign| foreign.package > 0);
+        if !self.wanted.is_only_read() || has_foreign {
+            return None;
+        }
+        let functions = own.functions.iter();
+        let functions = functions.filter(|function| function.body.can_repeat_changes());
+        let items = functions.map(|function| function.id);
+        let items = items.filter(|item| {
+            self.file(item.file).package == PackageId::PROGRAM && !is_test_file(item.file)
+        });
+        Some(items.collect())
     }
 
     /// The program after what it reaches of the standard library, which was checked again with it.
@@ -175,7 +208,7 @@ impl Project<'_> {
     /// other packages does not.
     fn is_covered(&self, declaration: &Resolved<'_>) -> bool {
         let file = self.file(declaration.item.file);
-        self.has_coverage
+        self.wanted == Wanted::Coverage
             && file.package == PackageId::PROGRAM
             && !file.is_test()
             && declaration.signature.kind != SignatureKind::Test
@@ -327,6 +360,7 @@ impl Project<'_> {
 fn behind_library(
     own: Program,
     library: &Prepared,
+    reach: &Reach,
     context: &Context<'_>,
     found: &mut Vec<Diagnostics>,
 ) -> Program {
@@ -336,7 +370,7 @@ fn behind_library(
     let of_library: Vec<_> = of_library.collect();
     let implementations = of_library.into_iter().chain(&own.implementations);
     let known = known::find(implementations, context);
-    let core = library.core_for(&own.reach_of(library));
+    let core = library.core_for(reach);
     found.extend(core.found);
     Program {
         known,

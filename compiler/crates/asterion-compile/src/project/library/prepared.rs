@@ -13,11 +13,11 @@ use asterion_core::{Function, Implementation, LibraryCode};
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
     Body, Declaration, EffectNames, Item, ItemKind, ItemTree, ModuleScope, Modules, Names,
-    Signature, SignatureKind,
+    Signature,
 };
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap, UnorderedSet};
+use asterion_span::{FileId, ItemId, SymbolTable, UnorderedMap, UnorderedSet};
 
-use crate::compilation;
+use crate::compilation::{self, Wanted};
 use crate::files::File;
 use crate::project::checking::Known;
 use crate::project::library::LibraryFiles;
@@ -42,8 +42,6 @@ pub(crate) struct Prepared {
     places: UnorderedMap<ItemId, Place>,
     pub(super) effect_names: EffectNames,
     pub(super) implementations: Implementations,
-    /// The names of the functions of its traits.
-    pub(crate) trait_functions: UnorderedSet<Symbol>,
     pub(super) described: OnceCell<Described>,
     pub(super) everything: OnceCell<Found>,
 }
@@ -133,7 +131,6 @@ impl Prepared {
             places,
             effect_names: EffectNames::default(),
             implementations: Implementations::default(),
-            trait_functions: UnorderedSet::default(),
             described: OnceCell::new(),
             everything: OnceCell::new(),
         };
@@ -143,7 +140,6 @@ impl Prepared {
         prepared.scope_problems = problems;
         prepared.effect_names = prepared.read_effect_names();
         prepared.implementations = Implementations::new(prepared.headers());
-        prepared.trait_functions = prepared.read_trait_functions();
         prepared
     }
 
@@ -156,7 +152,7 @@ impl Prepared {
             packages: Vec::new(),
             packed: &compilation::no_files,
             left_out: &[],
-            has_coverage: false,
+            wanted: Wanted::Program,
             looked_at: LookedAt::Program,
         }
     }
@@ -216,18 +212,6 @@ impl Prepared {
         });
         let read: Vec<(ItemId, Signature)> = read.collect();
         EffectNames::new(read.iter().map(|(item, signature)| (*item, signature)))
-    }
-
-    fn read_trait_functions(&self) -> UnorderedSet<Symbol> {
-        let mut names = UnorderedSet::default();
-        for (_, signature) in self.headers() {
-            if let SignatureKind::Trait(declared) = &signature.kind {
-                for member in &declared.members {
-                    names.insert(member.name);
-                }
-            }
-        }
-        names
     }
 
     /// Its declarations, in the order of the files.

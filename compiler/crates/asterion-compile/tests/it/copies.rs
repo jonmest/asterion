@@ -10,6 +10,9 @@ use crate::program;
 fn warnings(text: &str) -> String {
     let compilation = program::compile(text);
     assert!(compilation.program.is_some());
+    // The warnings need what the loops call, also if nobody runs the program.
+    let checked = program::all_problems(&program::check(text));
+    assert_eq!(checked, program::all_problems(&compilation));
     let line_of = |location: Location| {
         let span = match location {
             Location::Text(span) => span,

@@ -62,7 +62,7 @@ impl Project<'_> {
             signatures: &find,
             implementations: &implementations(library, &names.files, &own),
         };
-        let reuse = self.reuse(known, &own, library);
+        let reuse = self.reuse(known, &own);
         let library_needed = self.looks_at_library(known, &own, reuse);
         let all = library_needed.then(|| library.declarations(&names.files));
         let declarations = [all.unwrap_or_default(), own.clone()].concat();
@@ -149,9 +149,9 @@ impl Project<'_> {
     }
 
     /// Whether what the checker found out about the standard library holds with `own`.
-    fn reuse(&self, known: Known<'_>, own: &[Resolved<'_>], library: &Prepared) -> Reuse {
+    fn reuse(&self, known: Known<'_>, own: &[Resolved<'_>]) -> Reuse {
         match self.looked_at {
-            LookedAt::Program => reuse::decide(known, own, &library.trait_functions),
+            LookedAt::Program => reuse::decide(known, own),
             LookedAt::Library(_) => Reuse::Checked,
         }
     }
