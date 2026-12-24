@@ -118,7 +118,7 @@ fn stops_cleanup() -> i32 does Ask {
 }
 
 // panics: a handler stopped the code of a `defer`
-// |   expressions/EXP_33_every_way_out.ast:104 in test "a handler cannot stop deferred code"
+// |   expressions/EXP_33_every_way_out.ast:123 in test "a handler cannot stop deferred code"
 test "a handler cannot stop deferred code" {
   let _ = handle stops_cleanup() { Ask.ask() => 0 }
 }
