@@ -924,6 +924,53 @@ fn what_other_languages_do_with_collections_is_answered() {
     }
 }
 
+// [EXP-17], [EXP-18], [EXP-19], [EXP-45], [TYP-15], [TYP-20]
+#[test]
+fn a_change_that_is_lost_at_the_end_of_a_block_says_what_to_write() {
+    for (code, answer) in [
+        (
+            "let mut found = [1]\n  for item in [2] { found.push(item) }",
+            "a new array; write `found = found.push(...)`",
+        ),
+        (
+            "let mut seen = Set.from_array([1])\n  if seen.is_empty() { seen.insert(2) }",
+            "a new `Set`; write `seen = seen.insert(...)`",
+        ),
+        (
+            "let mut text = \"a\"\n  while text != \"\" { text.skip(1) }",
+            "a new text; write `text = text.skip(...)`",
+        ),
+        (
+            "let mut pair = Pair { all: [1] }\n  for item in [2] { pair.all.push(item) }",
+            "a new array; write `pair.all = pair.all.push(...)`",
+        ),
+        (
+            "let _ = if Map.from_array([(1, 2)]).get(1) { 1 } else { 2 }",
+            "`value.is_some()` says whether there is a value",
+        ),
+        (
+            "let _ = if \"a\" { 1 } else { 2 }",
+            "`!value.is_empty()` says whether something is in it",
+        ),
+        (
+            "for _ in [1].len() { () }",
+            "the numbers of a range, as in `0..count`",
+        ),
+        ("let _: Option[i32] = 1", "write `Some(...)` around it"),
+        (
+            "for i, item in [1] { let _ = item + i }",
+            "`for (position, item) in items.enumerate()`",
+        ),
+        ("let _ = 1 in [1]", "write `items.contains(value)`"),
+    ] {
+        let program =
+            format!("type Pair = {{ all: Array[i32] }}\nfn f() -> Unit {{\n  {code}\n  ()\n}}\n");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(answer), "{}", problems[0]);
+    }
+}
+
 // [EFF-18]
 #[test]
 fn a_question_mark_on_an_option_says_to_use_ok_or() {

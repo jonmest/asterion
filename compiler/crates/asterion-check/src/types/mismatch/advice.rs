@@ -83,6 +83,11 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.advice_for_made_result(want, node) {
             return Some(advice.to_owned());
         }
+        if self.unifier.is(want, Primitive::Unit)
+            && let Some(advice) = self.advice_for_lost_change(found, node)
+        {
+            return Some(advice);
+        }
         // Code that has no value, such as that of a `defer`, has no use for the value inside.
         if self.wraps(found, want)
             && !self.unifier.is(want, Primitive::Unit)
@@ -128,9 +133,10 @@ impl Checker<'_, '_> {
                           `fn(_) ...` always gives the same";
             return Some(advice.to_owned());
         }
+        let is_open_number = self.unifier.kind(found).is_some() && self.is_number(found);
         if let Ty::Named(item, arguments) = self.unifier.get(want)
             && let [first, ..] = arguments[..]
-            && same(first, found)
+            && (same(first, found) || is_open_number && self.is_number(first))
         {
             let wrap = match self.text(item.name).as_str() {
                 "Option" => "Some",
@@ -140,6 +146,15 @@ impl Checker<'_, '_> {
             return Some(format!("write `{wrap}(...)` around it"));
         }
         None
+    }
+
+    /// What to write for a call such as `items.push(1)` at the end of a block that has no value.
+    // [EXP-45]
+    fn advice_for_lost_change(&self, found: TyId, node: NodeId) -> Option<String> {
+        let expressions = self.body.expressions.iter();
+        expressions
+            .filter(|(_, expr)| expr.node == node)
+            .find_map(|(value, _)| self.change_advice(value, found))
     }
 
     /// How to write a text or a query, where a character or a text stands in its place.
@@ -212,6 +227,23 @@ impl Checker<'_, '_> {
             "Ok" => Some("a function that can fail gives the value itself, without `Ok(...)`"),
             "Err" => Some("a function fails with `Fail.raise(...)`, and not with a value"),
             _ => None,
+        }
+    }
+
+    /// How to ask something about a value of the type `ty`, which stands where a `Bool` is needed.
+    pub(super) fn advice_for_condition(&self, ty: TyId) -> &'static str {
+        const IS_EMPTY: &str = "`!value.is_empty()` says whether something is in it";
+        match self.unifier.get(ty) {
+            Ty::Primitive(Primitive::String) | Ty::Array(_) => IS_EMPTY,
+            Ty::Named(item, _) => match self.text(item.name).as_str() {
+                "Option" => {
+                    "`value.is_some()` says whether there is a value, `if let Some(value) = ...` \
+                     takes it out, and `value.unwrap_or(other)` gives another one if there is none"
+                }
+                "Map" | "Set" | "List" | "Queue" => IS_EMPTY,
+                _ => "write a comparison, as in `value == 1`",
+            },
+            _ => "write a comparison, as in `value == 1`",
         }
     }
 
