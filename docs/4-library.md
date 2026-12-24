@@ -11263,8 +11263,9 @@ orders.count(labels: ["bread"], by: 2.0)
 assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
 ```
 
-A metric stands at the top level of a module, so that all of it can count. A service answers `GET /metrics` with `Metrics.text()`. A name ends with its unit, which is one
-without a prefix, such as `_seconds` and `_bytes`, and that of a counter with `_total` after it.
+A metric stands at the top level of a module, so that all of it can count. A service answers
+`GET /metrics` with `Metrics.text()`. A name ends with its unit, which is one without a prefix, such
+as `_seconds` and `_bytes`, and that of a counter with `_total` after it.
 
 Numbers are not sent anywhere: Prometheus asks for them, and so can a collector of OpenTelemetry.
 
