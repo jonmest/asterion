@@ -7,7 +7,7 @@
 
 import std/char with from_code
 import std/console with Console
-import std/net/http with HttpServer, Method, Refusal, Request, Response, Route, RouteError
+import std/net/http with HttpError, HttpServer, Method, Refusal, Request, Response, Route
 
 /// A URL that a link may lead to, checked when the JSON is read.
 pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
@@ -123,11 +123,11 @@ fn main() {
   in_memory { HttpServer.serve("127.0.0.1:8083", routes())? }?
 }
 
-fn ask(method: Method, path: String) -> Response does Links, Fail[RouteError] {
+fn ask(method: Method, path: String) -> Response does Links, Fail[HttpError] {
   http.answer(routes(), Request.new(method, path))?
 }
 
-fn post(url: String) -> Response does Links, Fail[RouteError] {
+fn post(url: String) -> Response does Links, Fail[HttpError] {
   let body = Map.from_array([("url", url)])
   http.answer(routes(), Request.new(Post, "/links").with_json(body))?
 }
@@ -165,7 +165,8 @@ test "bad input, unknown codes, and wrong methods are refused" {
   with in_memory
   assert(post("ftp://example.com")?.status == 422)
 
-  let broken = Request.new(Post, "/links").with_body("{\"url\":".to_bytes(), "text/plain; charset=utf-8")
+  let broken =
+    Request.new(Post, "/links").with_body("{\"url\":".to_bytes(), "text/plain; charset=utf-8")
   assert(http.answer(routes(), broken)?.status == 415)
 
   let wrong = ask(Get, "/links/1")?

@@ -24,7 +24,11 @@ fn route(request: Request) -> Response does Shop {
 }
 
 fn post(path: String, body: String) -> (Response, Array[String]) {
-  let request = Request.new(Post, "/api/borders/${path}").with_body(body.to_bytes(), "text/plain; charset=utf-8")
+  let request = Request.new(Post, "/api/borders/${path}").with_body(
+    body.to_bytes(),
+    "text/plain; charset=utf-8",
+  )
+
   let mut reached: Array[String] = []
 
   let response = handle route(request) {

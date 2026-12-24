@@ -71,7 +71,8 @@ test "the service answers a read with GET, without a copy on the way, and with P
   assert(response.status == 200 && text(response) == "[\"tea\",\"5\"]")
   assert(response.header("cache-control") == Some("no-store"))
   assert(reached == ["find"])
-  let posted = Request.new(Post, "/api/notes/count").with_body("{}".to_bytes(), "text/plain; charset=utf-8")
+  let posted =
+    Request.new(Post, "/api/notes/count").with_body("{}".to_bytes(), "text/plain; charset=utf-8")
   let (response, _) = route(posted)
   assert(response.status == 200 && text(response) == "2")
   assert(response.header("cache-control") == None)
@@ -109,7 +110,10 @@ test "a read whose URL would be longer than 8,000 bytes is sent with POST" {
 }
 
 test "a value in the query is JSON, with + for a space, and one that is not is 400" {
-  let request = Request.new(Get, "/api/notes/find?limit=1&filter=%7B%22words%22:[%22green+tea%22]%7D")
+  let request = Request.new(
+    Get,
+    "/api/notes/find?limit=1&filter=%7B%22words%22:[%22green+tea%22]%7D",
+  )
 
   let (response, _) = route(request)
   assert(text(response) == "[\"green tea\",\"1\"]")

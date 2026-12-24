@@ -75,8 +75,7 @@ test "a 200 or 422 answer that does not fit the operation is Unreadable" {
   )
 
   assert(
-    count_with(http.text("\"text\""))
-      == Err(Unreadable("expected a whole number, found a string")),
+    count_with(http.text("\"text\"")) == Err(Unreadable("expected a whole number, found a string")),
   )
 
   assert(amount_with(http.text("0")) == Err(Unreadable("the quantity must be 1 to 99")))

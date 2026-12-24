@@ -1,9 +1,9 @@
 // A form with files is read in parts, with limits for each part, all of them, and their number, and
 // the client writes one.
 
-import std/files with FileError, Files
-import std/net/http with HttpStream, Refusal, Request, Response, Route
-import std/net/http/upload with FormPart, SavedForm
+import std/files with FileError
+import std/net/http with Refusal, Request
+import std/net/http/upload with SavedForm
 import std/random with Random
 
 type Seen = (String, Option[String], Option[String], usize)
@@ -27,6 +27,7 @@ fn read(
       seen = seen.push((name, file, kind, size))
     }
   }
+
   ended.map(fn(_) seen).map_err(fn(refusal) (refusal.status, refusal.message))
 }
 
@@ -60,7 +61,9 @@ test "what the program does not read is left out" {
   let names: Result[Array[String], Refusal] = attempt {
     with http.without_server
     let mut names: Array[String] = []
-    for (part, _) in upload.parts(fixed(photos))? { names = names.push(part.name) }
+    for (part, _) in upload.parts(fixed(photos))? {
+      names = names.push(part.name)
+    }
     names
   }
   assert(names == Ok(["title", "photo", "empty"]))
@@ -123,11 +126,14 @@ fn saved(request: Request) -> (Result[SavedForm[Photo], u16], Array[(String, usi
           upload.save(request, "photos")?
         }?
       }
+
       let form = form.expect("the files can be written")
       let there = files.list("photos").unwrap_or([]).filter(fn(name) name != "other")
+
       let sizes = there.map(fn(name) {
         (name, files.read_bytes("photos/${name}").unwrap_or([]).len())
       })
+
       (form.map_err(fn(refusal) refusal.status), sizes)
     }
   }
@@ -146,6 +152,7 @@ test "the files of a form are saved under names that nobody can guess" {
 test "a form that is refused leaves no file" {
   let start = "--x\nContent-Disposition: form-data; name=photo; filename=a.png\n\n"
   let title = "--x\nContent-Disposition: form-data; name=title\n\n"
+
   for (body, status) in [
     // It breaks off in the middle of the file.
     ("${start}abc", 400_u16),

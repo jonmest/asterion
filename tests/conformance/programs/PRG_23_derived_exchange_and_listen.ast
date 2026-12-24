@@ -37,7 +37,10 @@ test "exchange gives the request and the answer of remote.exchange with the api 
     repeatable: false,
   })
 
-  assert(answered(down) == Added(Err(OnTheWay(Unreachable("`/api/notes/add` cannot be reached: refused")))))
+  assert(
+    answered(down)
+      == Added(Err(OnTheWay(Unreachable("`/api/notes/add` cannot be reached: refused")))),
+  )
 }
 
 test "listen gives the request and the messages of remote.listen with the api of the module" {

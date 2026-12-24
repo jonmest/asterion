@@ -47,7 +47,10 @@ test "a stream with the same request is the same stream, whatever its function" 
   assert(wanted_urls(twice) == ["/a"])
 
   let changed = Wanted {
-    request: Request.new(Post, "/a").with_body("{\"query\":\"tea\"}".to_bytes(), "text/plain; charset=utf-8"),
+    request: Request.new(Post, "/a").with_body(
+      "{\"query\":\"tea\"}".to_bytes(),
+      "text/plain; charset=utf-8",
+    ),
     heard: shown,
   }
 

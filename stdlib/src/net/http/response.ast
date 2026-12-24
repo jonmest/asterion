@@ -108,6 +108,10 @@ pub(pkg) type HttpProblem =
   /// Another server listens at the address.
   | InUse
   | Other(String)
+
+  /// The function of a route failed, with this text. `next` of `Route.around` and `http.answer` fail with it. The client
+  /// gets a 500 without it, and the log all of it.
+  | Failed(String)
   deriving (Eq, Debug)
 
 /// The status of the answer, if the failure is about it: `Err(error) if error.status() == Some(404) => None`.
@@ -146,6 +150,7 @@ impl Display for HttpError {
       NotAllowed => "${url} cannot be used here"
       InUse => "${url} is already in use"
       Other(reason) => "${url}: ${reason}"
+      Failed(reason) => reason
     }
   }
 }

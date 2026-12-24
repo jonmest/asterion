@@ -219,6 +219,7 @@ test "events and sockets that broke" {
     Closed,
     Wrong("no"),
   ]
+
   assert(says(sockets) == ["again", "later", "no"])
 }
 

@@ -3,10 +3,10 @@
 
 import std/async with Async, Channel, Publisher
 import std/core/stream with Stream
-import std/time with Duration
 import std/encoding with Encode
 import std/net/http with Http
 import std/remote with Answer, Api, CallProblem, Feed
+import std/time with Duration
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -109,12 +109,14 @@ test "over HTTP, the answer opens a stream of events, one line of JSON for each 
             other => heard = heard.push(other.debug())
           })
         }
+
         news.subscribers()
       }
     })
   }
 
   assert(heard == ["text/event-stream", "{\"title\":\"tea\"}"])
+
   // Whoever goes away ends the subscription.
   assert(left == 0)
 }

@@ -31,7 +31,9 @@ fn small_route(request: Request) -> Response {
 }
 
 fn post(route: fn(Request) -> Response, body: String) -> Response {
-  route(Request.new(Post, "/api/shop/count").with_body(body.to_bytes(), "text/plain; charset=utf-8"))
+  route(
+    Request.new(Post, "/api/shop/count").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+  )
 }
 
 fn text(response: Response) -> String {

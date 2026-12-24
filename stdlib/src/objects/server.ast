@@ -251,11 +251,7 @@ fn list(options: Options, search: Search) -> Page does Client, Fail[ObjectError]
   let is_encoded = element(xml, "EncodingType") == Some("url")
 
   let key_of = fn(text: String) {
-    if is_encoded {
-      urls.decode(text.replace("+", "%20"))
-    } else {
-      text
-    }
+    if is_encoded { urls.decode(text.replace("+", "%20")) } else { text }
   }
 
   let items = elements(xml, "Contents").map(fn(entry) Item {

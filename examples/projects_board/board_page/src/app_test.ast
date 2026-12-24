@@ -45,7 +45,10 @@ fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does
 }
 
 fn route(request: Request) -> Response does Board {
-  remote.answer(board_api.api(), request, Board.serve).unwrap_or(http.text("not found", status: 404))
+  remote.answer(board_api.api(), request, Board.serve).unwrap_or(http.text(
+    "not found",
+    status: 404,
+  ))
 }
 
 test "a person signs in, and sees the projects" {

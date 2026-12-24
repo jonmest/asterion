@@ -18,9 +18,12 @@ fn answers() -> Array[Route[HttpStream]] {
     }),
     Route.get("/kept", fn(_) http.text(long()).with_header("cache-control", "no-transform")),
     Route.get("/same", fn(_) http.empty(status: 304).with_header("etag", "\"1\"")),
-    Route.get("/parts", fn(_) http.stream_answer("text/csv", fn(out) {
-      for _ in 0..200 { out.write_text("a line of text\n") }
-    })),
+    Route.get(
+      "/parts",
+      fn(_) http.stream_answer("text/csv", fn(out) {
+        for _ in 0..200 { out.write_text("a line of text\n") }
+      }),
+    ),
   ]
 
   Route.around_all(routes, fn(request, next) {
@@ -33,11 +36,7 @@ fn ask(path: String, headers: Array[(String, String)]) -> Response {
   asked(Get, path, headers)
 }
 
-fn asked(
-  method: Method,
-  path: String,
-  headers: Array[(String, String)],
-) -> Response {
+fn asked(method: Method, path: String, headers: Array[(String, String)]) -> Response {
   let mut request = Request.new(method, path)
   for (name, value) in headers {
     request = request.with_header(name, value)

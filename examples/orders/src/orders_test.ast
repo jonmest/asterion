@@ -106,7 +106,10 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
 
   // The stock service refuses the call, with the request-id that it got as the reason.
   let seen = fn(request: Request) -> Response {
-    http.text("{\"problem\": \"${remote.request_id(request).unwrap_or("none")}\"}", status: 502)
+    http.text(
+      "{\"problem\": \"${remote.request_id(request).unwrap_or("none")}\"}",
+      status: 502,
+    )
   }
 
   let response = async.simulate {

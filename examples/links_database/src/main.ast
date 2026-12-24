@@ -1,7 +1,7 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
 import std/dynamo with Answer, Dynamo, DynamoError, key
-import std/net/http with HttpServer, Refusal, Request, Response, Route, RouteError
+import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
 import std/net/urls
 import std/time with Clock, Time
 
@@ -76,7 +76,7 @@ fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
 }
 
 /// What the service answers at the start of 1970.
-fn answered(request: Request) -> Response does Fail[RouteError] {
+fn answered(request: Request) -> Response does Fail[HttpError] {
   with time.clock_at(Time.from_unix_millis(0))
   dynamo.answered(small_table, fn() http.answer(routes(), request)?)?
 }

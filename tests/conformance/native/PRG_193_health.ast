@@ -1,7 +1,6 @@
 // A service says at two addresses whether it lives and whether it is ready.
 
 import std/net/http with Http, Route
-import std/net/http/health
 
 effect Store { fn is_there() -> Bool }
 
@@ -10,10 +9,16 @@ fn check() -> Unit does Store, Fail[String] {
 }
 
 fn asked(is_there: Bool, path: String) -> (u16, String, Option[String]) {
-  let routes: Array[Route[Store]] = health.routes(check)
-  let answer = handle http.answer(routes, http.Request.new(Get, path)) { Store.is_there() => resume(is_there) }
+  let routes: Array[Route[Store]] = http.health(check)
+  let answer =
+    handle http.answer(routes, http.Request.new(Get, path)) { Store.is_there() => resume(is_there) }
+
   match answer {
-    Ok(answer) => (answer.status, answer.read_text().unwrap_or(""), answer.header("cache-control"))
+    Ok(answer) => (
+      answer.status,
+      answer.read_text().unwrap_or(""),
+      answer.header("cache-control"),
+    )
     Err(error) => panic("${error}")
   }
 }
@@ -31,6 +36,6 @@ test "it is ready while its check returns, and nobody outside sees why it does n
 }
 
 test "a check that cannot fail is always ready" {
-  with http.answered(fn(request) http.answer(health.routes(fn() ()), request)?)
+  with http.answered(fn(request) http.answer(http.health(fn() ()), request)?)
   assert(Http.get("http://a.test/health/ready")?.status == 200)
 }

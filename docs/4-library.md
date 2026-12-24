@@ -7253,31 +7253,6 @@ fn answer[E](
 fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventError])]
 ```
 
-## `std/net/http/health`
-Two addresses at which a load balancer or Kubernetes asks how a service is.
-
-```ml
-import std/database with Database, sql
-import std/net/http with HttpServer, Route
-import std/net/http/health
-
-fn routes() -> Array[Route[Database]] {
-  health.routes(fn() {
-    let _ = database.execute(sql"select 1")?
-  }).concat([Route.get("/", fn(_) http.text("hello"))])
-}
-```
-
-```ml
-/// `/health/live` answers 200 as long as the service answers at all: what gets no answer there is started again.
-/// `/health/ready` answers 200 if `check` returns, and 503 if it fails: requests go elsewhere until it works. `check`
-/// asks for what the requests need, such as the database, and not for what the service does without. Nobody outside
-/// sees why it failed. A service that is asked to stop takes no more connections, so it is not ready either.
-///
-/// Also known as `liveness`, `readiness`, `healthz`, `probe`.
-fn routes[X, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
-```
-
 ## `std/net/http`
 Services, and clients of services.
 
@@ -7388,6 +7363,10 @@ pub type HttpProblem =
   /// Another server listens at the address.
   | InUse
   | Other(String)
+
+  /// The function of a route failed, with this text. `next` of `Route.around` and `http.answer` fail with it. The client
+  /// gets a 500 without it, and the log all of it.
+  | Failed(String)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -7546,10 +7525,6 @@ fn stream_answer[E](
 - `HttpSettings`, an opaque type. How a server listens. Lengths of time are in milliseconds.
 
 ```ml
-/// What a route failed with, as text. The client gets a 500 without it, and the log all of it.
-pub type RouteError = { message: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
 /// Whether a server asks its clients for certificates. The path is that of a PEM file with the roots that
 /// the certificates must lead to.
 ///
@@ -7579,6 +7554,25 @@ pub effect HttpServer {
 ```
 
 ```ml
+/// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
+/// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
+/// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
+/// service can do without. Nobody outside sees why it failed.
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/net/http with Route
+///
+/// fn routes() -> Array[Route[Database]] {
+///   http.health(fn() {
+///     let _ = database.execute(sql"select 1")?
+///   }).concat([Route.get("/", fn(_) http.text("hello"))])
+/// }
+/// ```
+///
+/// Also known as `liveness`, `readiness`, `healthz`, `probe`.
+fn health[X, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
+
 /// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
 /// routes with `HttpStream`, `with http.without_server` comes before it.
 ///
@@ -7597,7 +7591,7 @@ pub effect HttpServer {
 fn answer[E](
   routes: Array[Route[E]],
   request: Request,
-) -> Response does Fail[RouteError], E
+) -> Response does Fail[HttpError], E
 
 /// For a program that tests a service with a network: runs `body` with the URL of the server that `serve` starts, such
 /// as `http://127.0.0.1:40123`, and stops it then. The server listens at a free port of this machine, whatever
@@ -7933,7 +7927,7 @@ fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
 /// Also known as `middleware`, `layer`, `use`.
 fn around[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
-  wrap: kept fn(Request, fn() -> Response does (Fail[RouteError], E)) -> Response does (
+  wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
     Fail[Y],
@@ -7946,7 +7940,7 @@ fn around[X: Display, Y: Display, Z: Display, E, F](
 /// own, which are 404, 405, and those to `Options`.
 fn around_all[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
-  wrap: kept fn(Request, fn() -> Response does (Fail[RouteError], E)) -> Response does (
+  wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
     Fail[Y],
@@ -8412,26 +8406,6 @@ fn file(name: String, file: String, kind: String, content: Array[u8]) -> (FormPa
 fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request does Random
 ```
 
-## `std/net/inner/fields`
-Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
-A type needs only `deriving (Decode)`, the same as for JSON.
-
-A text says nothing of its type, so the shape of the type says what each one stands for.
-
-```ml
-/// Reads a record from names and texts. A name that comes several times is a list, and a list that
-/// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
-/// `false`, `off`, `no`, and `0`, and also when it does not come, as a box in a form that is not
-/// ticked. An empty text is `None` for a number that may be missing. The failure has every mistake.
-fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError]
-
-/// Reads one value from a text in the same way, as a part of a path.
-fn read_one[T: Decode](text: String) -> T does Fail[DecodeError]
-
-/// The names and texts that `read` reads the same value from. `None` is left out.
-fn write[T: Encode](value: T) -> Array[(String, String)]
-```
-
 ## `std/net/tcp`
 Connections to other programs (TCP), also with TLS: for a protocol that the library does not have.
 
@@ -8455,7 +8429,7 @@ Works only in native programs.
 
 - `Listener`, an opaque type. What takes connections at an address.
 - `Connection`, an opaque type. A connection to another program. Several tasks can share it: one reads, and others write. Also known as `Socket`, `Stream`.
-- `Open`, an opaque type. What the system knows of a connection.
+- `TcpOpen`, an opaque type. What the system knows of a connection.
 
 ```ml
 /// Why something with a connection did not work.
@@ -8500,20 +8474,20 @@ pub effect Tcp {
   fn listen(address: String) -> Listener does Fail[TcpError]
 
   /// Waits for the next connection.
-  fn accept_next(listener: local Listener) -> Open does Fail[TcpError]
+  fn accept_next(listener: local Listener) -> TcpOpen does Fail[TcpError]
 
   /// Opens a connection, for at most `millis`.
-  fn open_plain(address: String, millis: u64) -> Open does Fail[TcpError]
+  fn open_plain(address: String, millis: u64) -> TcpOpen does Fail[TcpError]
 
   /// The same with TLS: the certificate of the server has to be for the host in the address.
-  fn open_tls(address: String, millis: u64) -> Open does Fail[TcpError]
+  fn open_tls(address: String, millis: u64) -> TcpOpen does Fail[TcpError]
 
   /// The next bytes, at most `count`, and none if the other side has ended.
-  fn read_some(open: local Open, count: usize) -> Array[u8] does Fail[TcpError]
+  fn read_some(open: local TcpOpen, count: usize) -> Array[u8] does Fail[TcpError]
 
   /// Writes all bytes, and returns when the system has taken them.
-  fn write_all(open: local Open, bytes: Array[u8]) -> Unit does Fail[TcpError]
-  fn close_open(open: Open) -> Unit
+  fn write_all(open: local TcpOpen, bytes: Array[u8]) -> Unit does Fail[TcpError]
+  fn close_open(open: TcpOpen) -> Unit
   fn stop(listener: Listener) -> Unit
 }
 ```

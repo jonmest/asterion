@@ -99,11 +99,10 @@ test "a first page sends no call that changes something" {
 
 // [PRG-22]
 test "a call of the first page carries the cookie and the authorization of the page's request" {
-  let page_request =
-    Request.new(Get, "/")
-.with_header("Cookie", "who=ada")
-.with_header("accept", "text/html")
-.with_header("authorization", "Bearer 7")
+  let page_request = Request.new(Get, "/")
+    .with_header("Cookie", "who=ada")
+    .with_header("accept", "text/html")
+    .with_header("authorization", "Bearer 7")
 
   let call = Request.new(Get, "/api/count?n=1").with_header("api-version", "1")
   let sent = render.sent_by(page_request, call)

@@ -103,14 +103,17 @@ fn scripted[T](
 
   with async.simulate(Time.from_unix_millis(0))
   with scope = async.scope
+
   let scripts: Channel[Array[String]] = scope.channel(9)
   for parts in script { let _ = scripts.send_now(parts) }
+
   let written: Channel[String] = scope.channel(100)
   let note = fn(line: String) { let _ = written.send_now(line) }
 
   let result = {
     with tcp.answered(fn(connection) {
       note("open ${connection.peer()}")
+
       let parts = scripts.receive().unwrap_or([])
       for part in parts {
         // A part with `~` belongs to the one before it.
@@ -122,13 +125,16 @@ fn scripted[T](
         if part.is_empty() { break }
         connection.write_text(part.replace("~", ""))?
       }
+
       if !parts.contains("") { let _ = connection.read()? }
       note("close")
     })
+
     redis.connect_with(options, body)
   }
 
   written.close()
+
   let mut lines: Array[String] = []
   while let Some(line) = written.receive() { lines = lines.push(line) }
   (result, lines)

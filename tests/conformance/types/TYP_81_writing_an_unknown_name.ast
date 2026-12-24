@@ -2,10 +2,10 @@ import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/net/http with Request
-import std/net/urls
 import std/log
 import std/map with Map
+import std/net/http with Request
+import std/net/urls
 
 type Status as "snake_case" =
   | Open

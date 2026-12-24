@@ -2,7 +2,7 @@
 // routes perform, such as who is signed in.
 
 import std/async with Async
-import std/net/http with HttpStream, Method, Refusal, Request, Response, Route, RouteError
+import std/net/http with HttpError, HttpStream, Method, Refusal, Request, Response, Route
 import std/net/http/around
 import std/time with Duration
 
@@ -12,7 +12,10 @@ fn mine() -> Array[Route[(Session, HttpStream)]] {
   [
     Route.get("/me", fn(_) http.text("you are ${Session.name()}")),
     Route.post("/me", fn(_) http.empty()),
-    Route.get("/parts", fn(_) http.stream_answer("text/plain", fn(out) out.write_text(Session.name()))),
+    Route.get(
+      "/parts",
+      fn(_) http.stream_answer("text/plain", fn(out) out.write_text(Session.name())),
+    ),
   ]
 }
 
@@ -23,7 +26,7 @@ fn signed_in() -> Array[Route[HttpStream]] {
   })
 }
 
-fn ask(routes: Array[Route[HttpStream]], request: Request) -> Response does Fail[RouteError] {
+fn ask(routes: Array[Route[HttpStream]], request: Request) -> Response does Fail[HttpError] {
   with http.without_server
   http.answer(routes, request)?
 }
@@ -51,8 +54,9 @@ test "around_all is around the answers that a server gives on its own as well" {
   }
 }
 
-fn open_to(origins: Array[String], request: Request) -> Response does Fail[RouteError] {
-  let routes = Route.around_all(signed_in(), fn(request, next) around.cors(request, origins, body: next)?)
+fn open_to(origins: Array[String], request: Request) -> Response does Fail[HttpError] {
+  let routes =
+    Route.around_all(signed_in(), fn(request, next) around.cors(request, origins, body: next)?)
   ask(routes, request)?
 }
 
@@ -60,8 +64,8 @@ test "pages of the named sites may read the answers, and others not" {
   let cors = ["https://a.example"]
   let from = fn(origin: String, method: Method) {
     Request.new(method, "/me")
-.with_header("origin", origin)
-.with_header("access-control-request-method", "POST")
+      .with_header("origin", origin)
+      .with_header("access-control-request-method", "POST")
   }
 
   let first = open_to(cors, from("https://a.example", Options))?

@@ -1,9 +1,9 @@
 import std/encoding with Decode, DecodeError
 import std/encoding/csv
 import std/encoding/json
+import std/map with Map
 import std/net/http with Request
 import std/net/urls
-import std/map with Map
 
 type User as "camelCase" = {
   user_id: u32,

@@ -20,8 +20,8 @@ import std/env with Env
 import std/files with Files
 import std/log with Log
 import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route, Tls
-import std/net/http/static
 import std/net/http/observed
+import std/net/http/static
 import std/oauth with OAuth
 import std/random with Random
 import std/remote with Versioned
@@ -83,7 +83,12 @@ fn main() {
 
   // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
   let calls = "${api().path}/*call"
-  let own = [Route.get(calls, answer), Route.post(calls, answer), static.files("/", folder)]
+  let own = [
+    Route.get(calls, answer),
+    Route.post(calls, answer),
+    static.files("/", folder),
+  ]
+
   let board = own.concat(elsewhere.routes(plan))
   let board = Route.around_all(board, fn(request, next) {
     with store.sessions?
@@ -91,5 +96,6 @@ fn main() {
     with observed.logged(request)
     next()?
   })
+
   HttpServer.serve(address, board, tls:)?
 }

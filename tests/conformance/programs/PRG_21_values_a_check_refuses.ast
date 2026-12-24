@@ -36,7 +36,9 @@ fn route(request: Request) -> Response {
 }
 
 fn post(body: String) -> Response {
-  route(Request.new(Post, "/api/shop/place").with_body(body.to_bytes(), "text/plain; charset=utf-8"))
+  route(
+    Request.new(Post, "/api/shop/place").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+  )
 }
 
 fn text(response: Response) -> String {
@@ -79,7 +81,10 @@ test "a call of the wrong form is still refused without data" {
     message: "order.items[0].count: expected a whole number, found a string",
   }))
 
-  let older = http.text("{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}", status: 400)
+  let older = http.text(
+    "{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}",
+    status: 400,
+  )
 
   assert(remote.read(api(), Ok(older)).err() == Some(Refused {
     status: 400,

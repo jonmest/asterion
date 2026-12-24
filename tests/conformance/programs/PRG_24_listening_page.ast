@@ -33,7 +33,11 @@ test "the request is the call, and each thing that the page hears becomes a mess
     problem: NotConnected("refused"),
     repeatable: false,
   }
-  assert(heard(Broken(down)) == Heard(Lost(Unreachable("`/api/notes/changes` cannot be reached: refused"))))
+
+  assert(
+    heard(Broken(down))
+      == Heard(Lost(Unreachable("`/api/notes/changes` cannot be reached: refused"))),
+  )
 
   match heard(Data("{\"name\":1}")) {
     Heard(Lost(Unreadable(_))) => ()
@@ -109,6 +113,7 @@ test "follow gives a refusal whole, and a request that fails as broken" {
 
   let mut events: Array[String] = []
   let down = HttpError { url: "", problem: NotConnected("refused"), repeatable: false }
+
   http.answered(fn(_) Fail.raise(down)) {
     remote.follow(Request.new(Post, "/api/notes/changes"), fn(event) {
       events = events.push(shown(event))

@@ -153,13 +153,12 @@ fn machine[T, E](body: fn() -> T does (Http, E)) -> (T, i32) does E {
     } else if has_token && request.url == "${folder}role" {
       asked = asked + 1
       let end = Time.from_unix_millis(asked.to_i64() * 3600000)
-      http.text(
-        "{\"AccessKeyId\":\"key ${asked}\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${end}\"}",
-      )
+      http.text("{\"AccessKeyId\":\"key ${asked}\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${end}\"}")
     } else {
       http.empty(status: 401)
     }
   }
+
   let value = http.answered(service, body)
   (value, asked)
 }

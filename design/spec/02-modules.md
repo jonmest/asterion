@@ -103,7 +103,7 @@
 - **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import, without the names that this module does not have, and say which these are. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
   ```text
   error[MOD-08]: there is no module `std/http`
-    it is `std/net/http` now: write `import std/net/http with Request`
+    `Request` is in `std/net/http` now: write `import std/net/http with Request`
   ```
 - **[MOD-20]** The one system effect in the prelude is `Console` (`[PRG-11]`), because nearly every program writes text. It is still not an ambient global: a function that uses it, also through `print_line`, names it in its effects (`[EFF-06]`), so its signature says what it can do to the outside world, and so do the lists of `[PKG-12]`. `main` can leave that to its code (`[PRG-78]`). No other I/O, clock, randomness, or environment effect SHALL be in the prelude or be an ambient global: code that reads files or the clock says so with an import at the top.
 

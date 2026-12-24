@@ -11,7 +11,7 @@ import std/encoding/json
 /// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
 /// `false`, `off`, `no`, and `0`, and also when it does not come, as a box in a form that is not
 /// ticked. An empty text is `None` for a number that may be missing. The failure has every mistake.
-pub fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError] {
+pub(pkg) fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError] {
   let given = pairs.group_by(fn(pair) pair.0)
   let words = fn(name: String) given.get(name).unwrap_or([]).map(fn(pair) pair.1)
 
@@ -39,7 +39,7 @@ pub fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeErro
 }
 
 /// Reads one value from a text in the same way, as a part of a path.
-pub fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
+pub(pkg) fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
   let value = one(text, T.shape())
   T.decode(value).map_err(fn(error) worded(error, fn(_) [text]))?
 }
@@ -85,7 +85,7 @@ fn one(word: String, shape: Shape) -> Value {
 }
 
 /// The names and texts that `read` reads the same value from. `None` is left out.
-pub fn write[T: Encode](value: T) -> Array[(String, String)] {
+pub(pkg) fn write[T: Encode](value: T) -> Array[(String, String)] {
   match value.encode() {
     Object(fields) => fields.flat_map(fn(field) {
       let (name, value) = field

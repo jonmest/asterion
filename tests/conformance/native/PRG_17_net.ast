@@ -1,7 +1,6 @@
 //! What a failure of a connection says. What needs a network is tested by programs.
 
 import std/net/tcp with TcpError, TcpProblem
-import std/time with Duration
 
 test "TcpError shows its address and problem" {
   let shown = fn(problem) TcpError { address: "127.0.0.1:80", problem }.display()

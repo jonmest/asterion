@@ -44,6 +44,7 @@ fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
     Route.post("/orders", place),
     Route.get("/orders/:id", find),
   ]
+
   Route.around(all, fn(request, next) {
     with asking_redis?
     with sessions.keep?
@@ -199,8 +200,14 @@ fn text(response: Response) -> String {
 
 /// The answer to an order of Ada, and what the service wrote into its log.
 fn ordered(order: String) -> (Response, Array[Entry]) {
-  let sign_in = Request.new(Post, "/sessions").with_body("{\"customer\":\"Ada\"}".to_bytes(), "text/plain; charset=utf-8")
-  let (responses, entries) = answered([sign_in, Request.new(Post, "/orders").with_body(order.to_bytes(), "text/plain; charset=utf-8")])
+  let sign_in = Request.new(Post, "/sessions").with_body(
+    "{\"customer\":\"Ada\"}".to_bytes(),
+    "text/plain; charset=utf-8",
+  )
+  let (responses, entries) = answered([
+    sign_in,
+    Request.new(Post, "/orders").with_body(order.to_bytes(), "text/plain; charset=utf-8"),
+  ])
   (responses[1], entries)
 }
 
@@ -217,7 +224,8 @@ test "an order is placed with its number, or refused with the reason" {
 }
 
 test "nobody places an order without signing in" {
-  let order = Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "text/plain; charset=utf-8")
+  let order =
+    Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "text/plain; charset=utf-8")
   let guessed = order.with_header("cookie", "__Host-session=guessed")
   assert(answered([order, guessed]).0.map(fn(response) response.status) == [401, 401])
 }

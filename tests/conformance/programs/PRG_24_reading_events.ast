@@ -85,7 +85,10 @@ test "a comment, letters of more than one byte, other fields, and either end of 
 }
 
 test "many events, and one that is longer than one read" {
-  let many = (0..5000).to_array().map(fn(n) "data: {\"title\":\"${n}\"}\n\n").join("")
+  let many = (0..5000)
+    .to_array()
+    .map(fn(n) "data: {\"title\":\"${n}\"}\n\n")
+    .join("")
   let (got, _) = read(many.to_bytes(), titles)
   assert(got.len() == 5000 && got.last() == Some("4999"))
 

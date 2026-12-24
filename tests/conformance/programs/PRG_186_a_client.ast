@@ -29,7 +29,9 @@ fn asking[T, E](body: fn() -> T does (Http, E)) -> T does E {
   body()
 }
 
-fn shop() -> Client { Client.new("https://shop.example/api/").with_bearer("abc") }
+fn shop() -> Client {
+  Client.new("https://shop.example/api/").with_bearer("abc")
+}
 
 fn problem_of(result: Result[Response, HttpError]) -> Option[HttpProblem] {
   match result {
@@ -55,19 +57,24 @@ test "a failure has the status and what the service said" {
   let text = missing.map_err(fn(error) "${error}").map(fn(_) "")
   assert(text.is_err())
   let Err(text) = text else { return () }
-  assert(text.starts_with("`https://shop.example/api/books/9` answered with status 404: {\"title\""))
+  assert(
+    text.starts_with("`https://shop.example/api/books/9` answered with status 404: {\"title\""),
+  )
 }
 
 test "every header of the client is sent, and one of the request counts more" {
   let client = Client.new("https://a.test", headers: [Header { name: "x-one", value: "client" }])
     .with_header("x-two", "2")
     .with_basic("ada", "s:cret")
+
   with http.answered(fn(request) {
     let of = fn(name: String) request.header(name).unwrap_or("-")
     http.text([of("x-one"), of("x-two"), of("authorization"), of("accept")].join("|"))
   })
+
   let plain = client.get("/")?.read_text()?
   assert(plain == "client|2|Basic YWRhOnM6Y3JldA==|application/json, */*;q=0.5")
+
   let own = Request.new(Get, "/").with_header("X-One", "own").with_header("accept", "text/csv")
   assert(client.send(own)?.read_text()?.starts_with("own|2|"))
   assert(client.send(own)?.read_text()?.ends_with("|text/csv"))
@@ -115,6 +122,7 @@ test "a body that is larger than the limit is refused" {
 test "a body is written and read in parts" {
   with http.answered(fn(request) http.bytes(request.body, "text/plain"))
   let client = Client.new("https://a.test")
+
   let echoed = client.send_stream(Request.new(Post, "/"), fn(out) {
     for number in 0..3 { out.write_text("line ${number}\n")? }
   })?
@@ -122,6 +130,7 @@ test "a body is written and read in parts" {
 
   let download = client.open(Request.new(Post, "/").with_body([1, 2, 3], "a/b"))?
   assert(download.status == 200 && download.header("content-type") == Some("text/plain"))
+
   let mut size: usize = 0
   for part in download.body? { size += part.len() }
   assert(size == 3)

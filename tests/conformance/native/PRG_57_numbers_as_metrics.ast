@@ -3,7 +3,6 @@
 
 import std/inspect with DatabaseNumbers, Inspect, InspectError, Numbers
 import std/metrics with Metrics
-import std/net/http with Response
 import std/time with Duration
 
 let some: Numbers = Numbers {

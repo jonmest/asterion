@@ -5,7 +5,7 @@
 
 import std/async with Async
 import std/core/stream with Stream
-import std/net/http with HttpServer, HttpStream, Request, Response, Route, RouteError
+import std/net/http with HttpError, HttpServer, HttpStream, Request, Response, Route
 import std/net/http/events with Event
 import std/net/http/static
 import std/time with Duration
@@ -38,10 +38,14 @@ pub fn small[E]() -> Array[Route[(Counter, E)]] {
 
 /// Sends an event each second until the client goes away, which cancels the task.
 fn ticks(_request: Request) -> Response does Async, HttpStream {
-  let seconds: Stream[Event, Async] = Stream.unfold(0, fn(second) {
-    if second > 0 { Async.sleep(Duration.seconds(1)) }
-    Some((events.json(second), second + 1))
-  }, fn(_) ())
+  let seconds: Stream[Event, Async] = Stream.unfold(
+    0,
+    fn(second) {
+      if second > 0 { Async.sleep(Duration.seconds(1)) }
+      Some((events.json(second), second + 1))
+    },
+    fn(_) (),
+  )
   events.answer(seconds)
 }
 
@@ -53,7 +57,7 @@ fn main() {
   counting { HttpServer.serve("127.0.0.1:8081", routes)? }?
 }
 
-fn ask(path: String) -> Response does Counter, Fail[RouteError] {
+fn ask(path: String) -> Response does Counter, Fail[HttpError] {
   http.answer(small(), Request.new(Get, path))?
 }
 

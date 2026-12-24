@@ -57,7 +57,10 @@ test "comments, unknown fields, and an event without its end" {
 }
 
 test "a name and a number cannot bring lines of their own" {
-  let bad = { events.text("a\rb") with name: Some("x\ndata: evil"), id: Some("1\r\n\r\n") }
+  let bad = { events.text("a\rb") with
+    name: Some("x\ndata: evil"),
+    id: Some("1\r\n\r\n"),
+  }
   let text = text_of(fn() events.answer(Stream.from_items([bad])))
   assert(text == ":\n\nevent: x data: evil\nid: 1    \ndata: a\ndata: b\n\n")
 }

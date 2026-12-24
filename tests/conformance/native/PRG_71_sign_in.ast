@@ -4,7 +4,7 @@
 import std/async with Async
 import std/crypto with Key
 import std/crypto/keys
-import std/net/http with Request, Response, Route, RouteError
+import std/net/http with HttpError, Request, Response, Route
 import std/oauth with App, OAuth
 import std/oauth/pretend with Pretend
 import std/oauth/providers
@@ -62,7 +62,7 @@ fn there(app: App) -> Pretend {
 }
 
 fn signed_in(app: App, subject: String, path: String) -> String {
-  let answer: Result[Response, RouteError] = still {
+  let answer: Result[Response, HttpError] = still {
     attempt {
       with pretend.connect(there(app))
       let routes = routes(plan(app))
@@ -104,7 +104,7 @@ test "somebody signs in at each provider" {
 }
 
 test "a provider that is away is a failure that the program sees" {
-  let answer: Result[Response, RouteError] = still {
+  let answer: Result[Response, HttpError] = still {
     attempt {
       with http.answered(fn(_) http.empty(status: 503))
       with oauth.connect

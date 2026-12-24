@@ -8,7 +8,7 @@ import std/net/http/open with HttpOpen
 import std/net/http/refusals with answer_of, refusal
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
-import std/net/http/route with Route, RouteError, answered_by, chosen, limit, list, reads_itself
+import std/net/http/route with Route, answered_by, chosen, limit, list, reads_itself
 import std/net/http/sending with Tls
 import std/time with Duration, duration
 
@@ -167,7 +167,7 @@ fn serve_on[E](
       let request = HttpServer.next_request(server)?
       tasks.spawn {
         let answered = http_call_handler(request, fn(request) {
-          served_by(routes, proxies, request).map_err(fn(error) error.message)
+          served_by(routes, proxies, request).map_err(fn(error) "${error}")
         })
         if let (Some(response), Some(arrival)) = (answered, request.arrival) {
           send(request, arrival, response)
@@ -201,7 +201,7 @@ fn served_by[E](
   routes: Array[Route[E]],
   proxies: Proxies,
   request: Request,
-) -> Response does HttpServer, Fail[RouteError], E {
+) -> Response does HttpServer, Fail[HttpError], E {
   let Some(arrival) = request.arrival else { return answer(routes, request)? }
   let { route, request } = chosen(routes, request)
   let address = person_at(proxies, arrival.address(), request.header_values("x-forwarded-for"))
@@ -248,7 +248,7 @@ fn too_large(most: usize) -> Response {
 pub(pkg) fn answer[E](
   routes: Array[Route[E]],
   request: Request,
-) -> Response does Fail[RouteError], E {
+) -> Response does Fail[HttpError], E {
   let { route, request } = chosen(routes, request)
   match limit(route) {
     Some(most) if request.body.len() > most => too_large(most)

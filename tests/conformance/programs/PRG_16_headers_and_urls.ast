@@ -93,9 +93,16 @@ test "the text of a failure starts with words of the language and keeps the syst
   let url = "http://127.0.0.1:9"
   let text = fn(problem) HttpError { url, problem, repeatable: false }.display()
 
-  assert(text(NotConnected("it refused the connection")) == "`${url}` cannot be reached: it refused the connection")
+  assert(
+    text(NotConnected("it refused the connection"))
+      == "`${url}` cannot be reached: it refused the connection",
+  )
+
   assert(text(TimedOut) == "`${url}` did not answer in time")
-  assert(text(ConnectionLost("it closed it")) == "the connection to `${url}` was lost: it closed it")
+  assert(
+    text(ConnectionLost("it closed it")) == "the connection to `${url}` was lost: it closed it",
+  )
+
   assert(text(Other("Failed to fetch")) == "`${url}`: Failed to fetch")
 }
 

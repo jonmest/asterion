@@ -2,7 +2,6 @@
 //! function (`[PRG-188]`).
 
 import std/net/http with Header, Http, HttpError, HttpProblem, Request, Response
-import std/time with Duration
 
 /// Sends back what came, and has a few answers that are of no use.
 fn service(request: Request) -> Response {
@@ -66,8 +65,10 @@ test "a status from 400 on is a failure with the whole answer" {
     }
     other => panic("${other.debug()}")
   }
+
   let missing = Http.get("https://a.test/missing")
   assert(missing.map_err(fn(error) error.status()) == Err(Some(404)))
+
   let text = "`https://a.test/missing` answered with status 404: not here"
   assert(missing.map_err(fn(error) "${error}") == Err(text))
 }
@@ -96,7 +97,9 @@ test "a server that nobody reaches is a failure" {
   let down = HttpError { url: "", problem: NotConnected("it refused"), repeatable: false }
   with http.answered(fn(_) Fail.raise(down))
   let failed = Http.get("https://a.test/")
-  assert(failed.map_err(fn(error) "${error}") == Err("`https://a.test/` cannot be reached: it refused"))
+  assert(
+    failed.map_err(fn(error) "${error}") == Err("`https://a.test/` cannot be reached: it refused"),
+  )
   // A request that got nowhere can be sent again, and so can one that changes nothing.
   assert(failed.map_err(fn(error) error.repeatable) == Err(true))
   let changing = Http.post("https://a.test/", 1)

@@ -47,7 +47,9 @@ pub import std/net/http/open with HttpOpen
 pub import std/net/http/streaming with stream_answer
 
 /// Servers
-pub import std/net/http/route with Route, RouteError
+pub import std/net/http/route with Route
+
+pub import std/net/http/health with health
 
 pub import std/net/http/serving with ClientCertificates, HttpServer, HttpSettings, answer, served
 

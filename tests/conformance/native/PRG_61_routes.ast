@@ -1,7 +1,7 @@
 // Routes are values: an array says which function answers which requests, and `http.answer` asks it
 // without a server. What no route answers gets 404 or 405, and `Head` and `Options` need no route.
 
-import std/net/http with Method, Refusal, Request, Response, Route, RouteError
+import std/net/http with HttpError, Method, Refusal, Request, Response, Route
 import std/testing with assert_panics
 
 effect Orders { fn find(id: i64) -> Option[String] }
@@ -40,7 +40,7 @@ fn in_memory[T, E](body: fn() -> T does (Orders, E)) -> T does E {
 }
 
 /// The status and the text of the answer to `method` at `url`.
-fn asked(method: Method, url: String) -> (u16, String) does Fail[RouteError] {
+fn asked(method: Method, url: String) -> (u16, String) does Fail[HttpError] {
   let answer = in_memory { http.answer(orders(), Request.new(method, url))? }?
   (answer.status, String.from_bytes(answer.body).unwrap_or("?"))
 }
@@ -106,11 +106,17 @@ test "two routes for the same requests, and paths that are none, are mistakes of
 
 test "a body that is too large does not reach the function" {
   let small = [Route.post("/", said("taken")).at_most(3)]
-  let send = fn(text: String) http.answer(small, Request.new(Post, "/").with_body(text.to_bytes(), "text/plain; charset=utf-8"))?.status
+  let send = fn(text: String) http.answer(
+    small,
+    Request.new(Post, "/").with_body(text.to_bytes(), "text/plain; charset=utf-8"),
+  )?.status
   assert(send("abc")? == 200 && send("abcd")? == 413)
 }
 
 test "a failure of a function goes on as its text" {
   let broken: Array[Route[()]] = [Route.get("/", fn(_) { Fail.raise(7) })]
-  assert(http.answer(broken, Request.new(Get, "/")) == Err(RouteError { message: "7" }))
+  assert(
+    http.answer(broken, Request.new(Get, "/"))
+      == Err(HttpError { url: "", problem: Failed("7"), repeatable: false }),
+  )
 }

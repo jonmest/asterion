@@ -74,14 +74,20 @@ fn in_the_shop[T, E](body: fn() -> T does (OrderApi, E)) -> T does E {
 /// `open` for a page that people use: each answer takes 800 milliseconds, as over a slow network.
 pub fn open_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
   with in_the_shop
-  http.answered(fn(request) {
-    Async.sleep(Duration.millis(800))
-    answer(request)
-  }, body)
+  http.answered(
+    fn(request) {
+      Async.sleep(Duration.millis(800))
+      answer(request)
+    },
+    body,
+  )
 }
 
 fn answer(request: Request) -> Response does OrderApi {
-  remote.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.text("not found", status: 404))
+  remote.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.text(
+    "not found",
+    status: 404,
+  ))
 }
 
 test "money is shown with two decimals" {

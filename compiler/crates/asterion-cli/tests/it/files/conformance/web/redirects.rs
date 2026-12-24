@@ -177,12 +177,12 @@ fn a_request_that_a_server_took_is_not_sent_again_for_what_another_one_says() {
     let taken = [
         "elsewhere: false true",
         "elsewhere: false true",
-        "elsewhere: false true",
+        "503: false true",
         "500: false true",
     ];
     let expected = [
         &["refused: true true", "429: true true", "503: false true"][..],
-        &["503: true true", "200 GET"],
+        &["503: false true", "200 GET"],
         &taken,
         &["200 POST"],
         &taken,

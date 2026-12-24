@@ -1,9 +1,9 @@
 //! A service that is tested without a network: its routes, and a client against them.
 
 import std/async with Async
-import std/time with Duration
-import std/net/http with Client, Http, HttpError, HttpStream, Request, Response, Route, RouteError
+import std/net/http with Client, HttpError, HttpStream, Request, Route
 import std/net/tcp with Connection, Tcp, TcpError
+import std/time with Duration
 
 effect Stock { fn left(item: String) -> Option[i32] }
 
@@ -13,10 +13,13 @@ fn routes() -> Array[Route[(Stock, HttpStream)]] {
       let item: String = request.param("item")?
       http.json(Stock.left(item).ok_or(http.refusal(404, "nobody knows `${item}`"))?)
     }),
-    Route.get("/all", fn(_) http.stream_answer("text/csv", fn(out) {
-      out.write_text("tea,3\n")
-      out.write_text("cake,0\n")
-    })),
+    Route.get(
+      "/all",
+      fn(_) http.stream_answer("text/csv", fn(out) {
+        out.write_text("tea,3\n")
+        out.write_text("cake,0\n")
+      }),
+    ),
     Route.post("/count", fn(request) {
       let mut size: usize = 0
       for part in request.body_stream()? { size += part.len() }
@@ -27,18 +30,26 @@ fn routes() -> Array[Route[(Stock, HttpStream)]] {
 }
 
 fn with_stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {
-  handle body() { Stock.left(item) => resume(if item == "tea" { Some(3) } else { None }) }
+  handle body() {
+    Stock.left(item) => resume(if item == "tea" { Some(3) } else { None })
+  }
 }
 
 test "routes answer without a server" {
   with with_stock
   with http.without_server
+
   let ask = fn(url: String) http.answer(routes(), Request.new(Get, url))
   assert(ask("/stock/tea")?.read_text()? == "3")
   assert(ask("/stock/pie")?.status == 404)
   assert(ask("/all")?.read_text()? == "tea,3\ncake,0\n")
+
   // What goes wrong is not hidden behind a status here.
-  assert(ask("/broken") == Err(RouteError { message: "the disk is full" }))
+  assert(
+    ask("/broken")
+      == Err(HttpError { url: "", problem: Failed("the disk is full"), repeatable: false }),
+  )
+
   let counted = Request.new(Post, "/count").with_body([1, 2, 3], "a/b")
   assert(http.answer(routes(), counted)?.read_text()? == "3")
 }
@@ -92,9 +103,12 @@ test "a side that is gone is noticed, and nothing hangs" {
     let first = connection.read()?
     let second = connection.read()?
     let mut written: Result[Unit, TcpError] = Ok(())
-    for _ in 0..100 { if written.is_ok() { written = connection.write_text("x") } }
+    for _ in 0..100 {
+      if written.is_ok() { written = connection.write_text("x") }
+    }
     (first.len(), second.len(), written.map_err(fn(error) error.problem))
   }
+
   assert(seen == Ok((3, 0, Err(Closed))))
 }
 

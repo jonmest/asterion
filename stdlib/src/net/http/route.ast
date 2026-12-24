@@ -4,7 +4,7 @@ import std/net/http/headers with Header, Method
 import std/net/http/inner/matching with Steps, reader_of, steps_of, text_of
 import std/net/http/refusals with Refusal, answer_of
 import std/net/http/request with Request
-import std/net/http/response with Response
+import std/net/http/response with HttpError, Response
 
 /// One kind of request that a server answers, and the function that answers it. An array of them is all
 /// that a server is.
@@ -24,14 +24,7 @@ pub(pkg) opaque type Route[E] = {
   steps: Option[Steps],
   most_bytes: Option[usize],
   is_streamed: Bool,
-  answer: fn(Request) -> Response does (Fail[RouteError], E),
-}
-
-/// What a route failed with, as text. The client gets a 500 without it, and the log all of it.
-pub(pkg) type RouteError = { message: String } deriving (Eq, Debug)
-
-impl Display for RouteError {
-  fn display(self) -> String { self.message }
+  answer: fn(Request) -> Response does (Fail[HttpError], E),
 }
 
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and each other
@@ -146,7 +139,7 @@ pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
 /// also: middleware, layer, use
 pub fn around[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
-  wrap: kept fn(Request, fn() -> Response does (Fail[RouteError], E)) -> Response does (
+  wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
     Fail[Y],
@@ -165,7 +158,7 @@ pub fn around[X: Display, Y: Display, Z: Display, E, F](
 /// own, which are 404, 405, and those to `Options`.
 pub fn around_all[X: Display, Y: Display, Z: Display, E, F](
   routes: Array[Route[E]],
-  wrap: kept fn(Request, fn() -> Response does (Fail[RouteError], E)) -> Response does (
+  wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
     Fail[X],
     Fail[Y],
@@ -192,15 +185,20 @@ pub(pkg) fn for_the_rest[E]() -> Route[E] {
 /// The function of a route: `answer`, whose refusals are answers and whose other failures are texts.
 fn answering[X: Display, Y: Display, Z: Display, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
-) -> fn(Request) -> Response does (Fail[RouteError], E) {
+) -> fn(Request) -> Response does (Fail[HttpError], E) {
   fn(request) {
     handle answer(request)? {
       Fail[Refusal].raise(refusal) => answer_of(refusal)
-      Fail[X].raise(problem) => Fail.raise(RouteError { message: "${problem}" })
-      Fail[Y].raise(problem) => Fail.raise(RouteError { message: "${problem}" })
-      Fail[Z].raise(problem) => Fail.raise(RouteError { message: "${problem}" })
+      Fail[X].raise(problem) => failed("${problem}")
+      Fail[Y].raise(problem) => failed("${problem}")
+      Fail[Z].raise(problem) => failed("${problem}")
     }
   }
+}
+
+/// A failure of the function of a route, whose text the log gets and nobody else.
+fn failed(message: String) -> Never does Fail[HttpError] {
+  Fail.raise(HttpError { url: "", problem: Failed(message), repeatable: false })
 }
 
 /// What a server answers: the method and the path of each route, as in `GET /orders/:id`, in order. A test
@@ -305,7 +303,7 @@ pub(pkg) fn reads_itself[E](route: Route[E]) -> Bool {
 }
 
 /// Runs the function of the route.
-pub(pkg) fn answered_by[E](route: Route[E], request: Request) -> Response does Fail[RouteError], E {
+pub(pkg) fn answered_by[E](route: Route[E], request: Request) -> Response does Fail[HttpError], E {
   let Route { answer, .. } = route
   answer(request)?
 }

@@ -30,10 +30,10 @@ pub opaque type Listener = { number: i32, address: String, held: Held }
 
 /// A connection to another program. Several tasks can share it: one reads, and others write.
 /// also: Socket, Stream
-pub opaque type Connection = { open: Open, unread: Cell[Unread] }
+pub opaque type Connection = { open: TcpOpen, unread: Cell[Unread] }
 
 /// What the system knows of a connection.
-pub opaque type Open = { number: i32, peer: String, held: Held }
+pub opaque type TcpOpen = { number: i32, peer: String, held: Held }
 
 /// What keeps a listener or a connection in use. The runtime library puts a value of its own here, and
 /// closes what it stands for when the last reference to it goes.
@@ -109,20 +109,20 @@ pub effect Tcp {
   fn listen(address: String) -> Listener does Fail[TcpError]
 
   /// Waits for the next connection.
-  fn accept_next(listener: local Listener) -> Open does Fail[TcpError]
+  fn accept_next(listener: local Listener) -> TcpOpen does Fail[TcpError]
 
   /// Opens a connection, for at most `millis`.
-  fn open_plain(address: String, millis: u64) -> Open does Fail[TcpError]
+  fn open_plain(address: String, millis: u64) -> TcpOpen does Fail[TcpError]
 
   /// The same with TLS: the certificate of the server has to be for the host in the address.
-  fn open_tls(address: String, millis: u64) -> Open does Fail[TcpError]
+  fn open_tls(address: String, millis: u64) -> TcpOpen does Fail[TcpError]
 
   /// The next bytes, at most `count`, and none if the other side has ended.
-  fn read_some(open: local Open, count: usize) -> Array[u8] does Fail[TcpError]
+  fn read_some(open: local TcpOpen, count: usize) -> Array[u8] does Fail[TcpError]
 
   /// Writes all bytes, and returns when the system has taken them.
-  fn write_all(open: local Open, bytes: Array[u8]) -> Unit does Fail[TcpError]
-  fn close_open(open: Open) -> Unit
+  fn write_all(open: local TcpOpen, bytes: Array[u8]) -> Unit does Fail[TcpError]
+  fn close_open(open: TcpOpen) -> Unit
   fn stop(listener: Listener) -> Unit
 }
 
@@ -217,7 +217,7 @@ pub fn answered[T, X: Display, E](
   body: fn() -> T does (Tcp, Async, E),
 ) -> T does Async, E {
   let ends = Cell { value: Ends { all: [], count: 0 } }
-  let treat = fn(open: Open) {
+  let treat = fn(open: TcpOpen) {
     treated(with_buffer(open), handler)
     Tcp.close_open(open)
   }
@@ -240,7 +240,7 @@ fn shut(end: End) -> Unit does Async {
   end.outgoing.close()
 }
 
-fn end_of(ends: Cell[Ends], open: local Open) -> End does Fail[TcpError] {
+fn end_of(ends: Cell[Ends], open: local TcpOpen) -> End does Fail[TcpError] {
   let number = open.number
   let found = ends.now().all.find(fn(end) end.number == number)
   found.ok_or(TcpError { address: open.peer, problem: Closed })?
@@ -250,7 +250,7 @@ fn end_of(ends: Cell[Ends], open: local Open) -> End does Fail[TcpError] {
 fn in_memory[T, E](
   tasks: local Scope[(Async, E)],
   ends: Cell[Ends],
-  treat: kept fn(Open) -> Unit does (Tcp, Async, E),
+  treat: kept fn(TcpOpen) -> Unit does (Tcp, Async, E),
   body: fn() -> T does (Tcp, Async, E),
 ) -> T does Async, E {
   let mut own: Array[i32] = []
@@ -273,7 +273,7 @@ fn in_memory[T, E](
     })
     own = own.push(number)
 
-    let open = fn(number: i32) Open { number, peer: address, held: Held { number: 0 } }
+    let open = fn(number: i32) TcpOpen { number, peer: address, held: Held { number: 0 } }
     let taken = open(number + 1)
 
     tasks.spawn {
@@ -283,7 +283,7 @@ fn in_memory[T, E](
     open(number)
   }
 
-  let read = fn(open: local Open, count: usize) {
+  let read = fn(open: local TcpOpen, count: usize) {
     let end = end_of(ends, open)?
     let bytes = if end.left.is_empty() {
       end.incoming.receive().unwrap_or([])
@@ -294,7 +294,7 @@ fn in_memory[T, E](
     bytes.take(count)
   }
 
-  let write = fn(open: local Open, bytes: Array[u8]) {
+  let write = fn(open: local TcpOpen, bytes: Array[u8]) {
     let closed = TcpError { address: open.peer, problem: Closed }
     end_of(ends, open)?.outgoing.send(bytes).map_err(fn(_) closed)?
   }
@@ -374,7 +374,7 @@ pub fn close(connection: Connection) -> Unit does Tcp {
   Tcp.close_open(connection.open)
 }
 
-fn with_buffer(open: Open) -> Connection {
+fn with_buffer(open: TcpOpen) -> Connection {
   Connection { open, unread: Cell { value: Unread { part: [], at: 0 } } }
 }
 

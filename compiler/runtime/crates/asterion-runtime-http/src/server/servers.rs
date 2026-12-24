@@ -52,7 +52,7 @@ struct Server {
 
 /// The most bytes of the head of a request of HTTP/1.1, with its first line. A longer one gets 431, or 414 if it is
 /// the URL.
-const MOST_OF_HEAD: usize = 64 * 1024;
+pub(super) const MOST_OF_HEAD: usize = 64 * 1024;
 
 /// The same for the headers of a request of HTTP/2.
 #[cfg(feature = "tls")]

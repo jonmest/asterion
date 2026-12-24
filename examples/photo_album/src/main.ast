@@ -6,10 +6,9 @@
 /// a server.
 
 import std/async with Async
-import std/encoding
 import std/env with Env
 import std/html with Html
-import std/net/http with HttpServer, Refusal, Request, Response, Route, RouteError
+import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links
@@ -131,7 +130,7 @@ fn in_test[T, E](body: fn() -> T does (Objects, Random, E)) -> T does E {
   handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
 }
 
-fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[RouteError] {
+fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[HttpError] {
   http.answer(
     routes(),
     Request.new(Post, "/photos").with_json(Photo { kind, size }),

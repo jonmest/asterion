@@ -75,8 +75,9 @@ pub(pkg) fn answered[T, X, E](
 
     match given {
       Ok(Ok(response)) => Ok(made(keep(None, response.body), response.status, response.headers))
+      // As a server answers it.
+      Ok(Err({ problem: Failed(_), .. })) | Err(_) => Ok(made(keep(None, []), 500, []))
       Ok(Err(error)) => Err(failed(request, error.problem))
-      Err(_) => Ok(made(keep(None, []), 500, []))
     }
   }
 

@@ -7,7 +7,7 @@ import std/crypto/key_set
 import std/crypto/keys with PrivateKey
 import std/crypto/token
 import std/encoding with Number, Value
-import std/net/http with Http, HttpStream, Route
+import std/net/http with Http, Route
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Service, Tokens
 import std/oauth/api

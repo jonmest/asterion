@@ -36,6 +36,7 @@ fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
       http.text(body, status:)
     }
   }
+
   http.answered(answer, body)
 }
 
@@ -206,7 +207,9 @@ test "a request that is not a call is refused before the code of the service run
 test "the service refuses a title or a text that does not fit, with the place of each" {
   service_alone {
     let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
-      routes.route(Request.new(Post, "/api/notes/add").with_body(body.to_bytes(), "text/plain; charset=utf-8"))
+      routes.route(
+        Request.new(Post, "/api/notes/add").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+      )
     }
 
     let blank = add("{\"input\":{\"title\":\" \",\"text\":\"x\"}}")

@@ -3,7 +3,7 @@
 import std/encoding with Encode
 import std/env with Env
 import std/kafka with KafkaError, Message, Messages
-import std/net/http with HttpServer, Refusal, Request, Response, Route, RouteError
+import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
 import std/random with Random
 import std/uuid
 
@@ -34,7 +34,7 @@ fn main() {
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
-fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[RouteError] {
+fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError] {
   let (answered, messages) = kafka.in_memory([], fn() {
     handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
       Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])

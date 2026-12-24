@@ -14,6 +14,7 @@ use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ending::gone::{Gone, Watch};
+use super::servers::MOST_OF_HEAD;
 use crate::io::upgraded::Running;
 use crate::outgoing::{Broken, Outgoing};
 use crate::shapes;
@@ -110,11 +111,27 @@ const fn bad(reason: &'static str) -> Refusal {
     }
 }
 
+/// How many bytes the head of a request has, as far as the program sees it.
+fn size_of<B>(request: &Request<B>) -> usize {
+    let headers = request.headers().iter();
+    let headers: usize = headers
+        .map(|(name, value)| name.as_str().len() + value.len() + ": \r\n".len())
+        .sum();
+    headers + request.uri().path_and_query().map_or(0, |path| path.as_str().len())
+}
+
 /// What is wrong with the head of a request of HTTP/1 that hyper takes. Another program on the way could read the
 /// same bytes as another request, or for another server.
 fn wrong<B>(request: &Request<B>) -> Option<Refusal> {
     if request.version() == Version::HTTP_2 {
         return None;
+    }
+    // hyper reads in large parts, so it takes up to twice as much.
+    if size_of(request) > MOST_OF_HEAD {
+        return Some(Refusal {
+            status: StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+            reason: "the headers are too large",
+        });
     }
     let uri = request.uri();
     let is_path = uri.path().starts_with('/');
@@ -252,6 +269,9 @@ mod tests {
         assert_eq!(refused("GET", "/", &[("host", "a"), ("host", "a")]), bad);
         assert_eq!(refused("GET", "/", &[("host", "a@b")]), bad);
         assert_eq!(refused("GET", "/", &[("host", "a/b")]), bad);
+        let large = "x".repeat(65536);
+        let too_large = Some(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+        assert_eq!(refused("GET", "/", &[("host", "a"), ("x", &large)]), too_large);
         let encoded = |values: &[&str]| {
             let mut headers = vec![("host", "a")];
             headers.extend(values.iter().map(|value| ("transfer-encoding", *value)));

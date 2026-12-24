@@ -14,58 +14,56 @@ What programs use that talk to others: web servers, databases, messages, account
 A page with a service behind it is in [Start](0-start.md), and part 8 of [the language](1-language.md) has more about it.
 
 ## Asking a Server
-`Http.get` sends a request and gives the response:
+`Http.get` sends a request and gives the answer:
 
 ```ml
 import std/net/http with Http, HttpError
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
-  let response = Http.get(url)?
-  if response.is_ok() {
-    response.read_text()?
-  } else {
-    "no title (${response.status})"
-  }
+  let title = Http.get(url)
+  if title.err().and_then(fn(error) error.status()) == Some(404) { return "no title" }
+  title?.read_text()?
 }
 
 test "a missing book has no title" {
-  let found = http.answered(fn(_) http.empty(status: 404)) { title("https://example.com/books/2") }
-  assert(found == Ok("no title (404)"))
+  with http.answered(fn(_) http.empty(status: 404))
+  assert(title("https://example.com/books/2") == Ok("no title"))
 }
 ```
 
-A server that says 404 has answered, so this is no failure. `Http.get` fails when the request fails or the answer is not whole. In a test, `http.answered` answers with a function.
+A status from 400 on is a failure, and `error.status()` says which one it is. So nobody reads the text of an error as if it was the book. A request has 30 seconds, and an answer at most 16 MiB. In a test, `http.answered` answers with a function, or with [the routes of a service](#answering-requests).
 
-A **client** is for asking one server many times. It keeps the address, the headers, and a time limit, and reads and writes JSON. Here a status such as 404 is a failure, `Unexpected`, with the whole answer:
+A **client** is for asking one service many times. It keeps the address, the headers, and the limits:
 
 ```ml
-import std/async with Async
 import std/net/http with Client, Http, HttpError
+import std/net/urls
 
-type Book = { id: u32, title: String } deriving (Codec)
+type Book = { id: String, title: String } deriving (Codec)
 type NewBook = { title: String } deriving (Codec)
 
-fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
+fn rename(id: String, title: String) -> Book does Http, Fail[HttpError] {
   let shop = Client.new("https://shop.example.com/api").with_bearer("the token")
-  shop.put("/books/${id}", NewBook { title })?
+  shop.put("/books/${urls.encode(id)}", NewBook { title })?.read_json()?
 }
 ```
 
-`url.path(["books", title])` of `std/http/url` puts a text from outside into an address, and fails with `BadUrl` for one that would lead elsewhere: an empty one, `.`, and `..`.
+`urls.encode` puts a text from outside into an address as one step. A client refuses a path with a step `..`, and it never sends its headers to another address, also if an answer points there. `Client.new` has more to change, such as `within`, `most_bytes`, and `proxy`; the proxies of the environment (`https_proxy`) are used without a word. `client.open(request)` gives an answer that is too large for the memory in parts.
+
+`Url` of `std/net/urls` reads an address. `url.host()` is the server that a browser goes to, so a program can compare it with those that it allows.
 
 ## Trying Again
 A service that is asked over a network does not always answer. `async.retry` runs a block again if that helps:
 
 <!-- with
-import std/http with Http, HttpError
-import std/http/client
+import std/net/http with Client, Http, HttpError
 import std/async with Async
 type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
 fn book(id: u32) -> Book does Http, Async, Fail[HttpError] {
   let shop = Client.new("https://shop.example.com/api")
-  async.retry(tries: 3) { shop.get("/books/${id}")? }?
+  async.retry(tries: 3) { shop.get("/books/${id}")? }?.read_json()?
 }
 ```
 
@@ -93,7 +91,7 @@ A failure of your own needs one line, which says that another try does not help,
 <!-- with
 import std/async with Async
 import std/time with Clock
-import std/http with Refusal, Request, Response
+import std/net/http with Refusal, Request, Response
 -->
 ```ml
 import std/async/rate with Rate
@@ -113,15 +111,14 @@ The program makes `logins` once where it starts, with `Rate.new(most: 5, each: D
 <!-- with
 import std/async with Async
 import std/time with Clock, Duration
-import std/http with Http, HttpError
-import std/http/client with Client
+import std/net/http with Client, Http, HttpError
 type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
 import std/async/cache with Cache
 
 fn book(books: Cache[u32, Book, HttpError], shop: Client, id: u32) -> Book does Http, Async, Clock, Fail[HttpError] {
-  books.get(id) { shop.get("/books/${id}")? }?
+  books.get(id) { shop.get("/books/${id}")?.read_json()? }?
 }
 
 fn main() {
@@ -165,7 +162,7 @@ fn routes() -> Array[Route[Orders]] {
 }
 ```
 
-`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, `read_form`, and `read_headers` read a record. What does not fit is answered with status 422 and every mistake:
+`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, and `read_form` read a record. What does not fit is answered with status 422, or 400 for a query, and every mistake:
 
 ```json
 {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
@@ -174,6 +171,8 @@ fn routes() -> Array[Route[Orders]] {
 ```
 
 A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, and there can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
+
+What comes from outside has limits without a setting: 2 MiB for a body, which `Route.post(..).at_most(bytes)` changes, 64 KiB for the headers, and times after which a client that sends too slowly is cut off. Behind a proxy, tell `HttpServer.serve` its address, as in `proxies: ["10.0.0.0/8"]`. Then `request.client_address()` is that of the person, and nobody else can write one.
 
 A test asks the routes without a server:
 
@@ -243,13 +242,13 @@ fn service() -> Array[Route[()]] {
   })
   signed_in |> Route.around_all(fn(request, next) {
     with around.secure_headers
-    with around.cors(request, around.for_pages_of(["https://shop.example.com"]))
+    with around.cors(request, ["https://shop.example.com"])
     next()?
   })
 }
 ```
 
-`Route.around_all` is also around 404 and 405. `around.timeout` is a time limit, and `around.compressed(request)` sends text in fewer bytes. `Route.group("/api", routes)` puts a path in front, and `static.files("/", folder)` answers with files.
+`Route.around_all` is also around 404 and 405. `around.timeout` is a time limit, `around.compressed(request)` sends text in fewer bytes, `around.cached` lets browsers keep answers, and `around.rate_limit` refuses too many requests of one person. `Route.group("/api", routes)` puts a path in front, and `static.files("/", folder)` answers with files.
 
 ## Keeping Data
 What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
@@ -323,7 +322,9 @@ test "a failed save is a failure of the one who saves" {
 
 **It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `HttpServer.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
 
-**A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and an empty body. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
+**Kubernetes and load balancers** ask how it is. `http.health(check)` gives two routes, which answer `/health/live` as long as the program answers at all, and `/health/ready` if `check` returns, which asks the database, for example. Put these routes beside the others.
+
+**A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and nothing about why. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
 
 ```text
 panic in the request GET /share/0: division by zero
@@ -784,7 +785,7 @@ fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
 }
 
 fn file(bytes: Array[u8]) -> Response {
-  Response { status: 200, headers: [], body: bytes }
+  http.bytes(bytes, "application/octet-stream")
 }
 ```
 
@@ -902,48 +903,58 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 `proto.encode` and `proto.decode` are for messages alone, and `std/proto/json` has the JSON that other languages expect.
 
 ## Large Bodies, Events, and Web Sockets
-A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. `std/http/events` sends **events**, which a page reads with `EventSource`. This sends one each second until the client goes away, which stops the function:
+A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. A form with files, for example, needs one line, and a route that is `streamed`:
 
 ```ml
-import std/async with Async
-import std/net/http with HttpError, HttpStream, Request, Response
-import std/net/http/events
-import std/time with Duration
+import std/files with FileError, Files
+import std/net/http with HttpStream, Refusal, Request, Response, Route
+import std/net/http/upload with SavedForm
+import std/random with Random
 
-fn ticks(_request: Request) -> Response does Async, HttpStream, Fail[HttpError] {
-  let mut second = 0
-  events.response(fn(send) {
-    while true {
-      send(events.json(second))?
-      Async.sleep(Duration.seconds(1))
-      second += 1
-    }
-  })?
+type About = { album: String } deriving (Decode)
+
+fn add(request: Request) -> Response does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+  let form: SavedForm[About] = upload.save(request, "photos")?
+  http.json(form.files.map(fn(file) "${file.name}: ${file.size}"), status: 201)
+}
+
+fn photos() -> Route[(HttpStream, Files, Random)] { Route.post("/photos", add).streamed() }
+```
+
+Each file is in the folder then, under a new name that nobody can guess. Its `name` is what the sender called it, and only for showing. There are limits for the number and the size of the files, which `save` has as parameters.
+
+`http.stream_answer` sends an answer in parts, and `request.body_stream()` reads any body in parts:
+
+```ml
+import std/net/http with HttpStream, Refusal, Request, Response
+
+fn size(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let mut size: usize = 0
+  for part in request.body_stream()? { size += part.len() }
+  http.text("${size} bytes")
+}
+
+fn numbers(_request: Request) -> Response does HttpStream {
+  with out = http.stream_answer("text/csv")
+  for number in 1..=1000 { out.write_text("${number}\n") }
 }
 ```
 
-`http.response_stream` writes any body in parts. A body of a request has at most 2 MiB, unless the route says `.at_most(bytes)`. With `.streamed()`, the function reads it itself, for example a form with files:
+`std/net/http/events` sends **events**, which a page reads with `EventSource`, and another service with `events.listen`. This sends one each second until the client goes away, which stops the function:
 
 ```ml
-import std/net/http with HttpError, HttpStream, Refusal, Request, Response, Route
+import std/async with Async
+import std/core/stream with Stream
+import std/net/http with HttpStream, Request, Response
+import std/net/http/events
+import std/net/http/events with Event
+import std/time with Duration
 
-fn upload(request: Request) -> Response does HttpStream, Fail[HttpError], Fail[Refusal] {
-  let mut sizes: Array[String] = []
-  http.each_part(request, form.limits(), fn(part, next) {
-    let mut size = 0
-    let mut bytes = next()?
-    while !bytes.is_empty() {
-      size += bytes.len()
-      bytes = next()?
-    }
-    sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
-  })?
-
-  http.json(sizes)
-}
-
-fn photos() -> Route[HttpStream] {
-  Route.post("/photos", upload).streamed()
+fn ticks(_request: Request) -> Response does Async, HttpStream {
+  events.answer(Stream.unfold(0, fn(second) {
+    Async.sleep(Duration.seconds(1))
+    Some((Event.json(second), second + 1))
+  }, fn(_) ()))
 }
 ```
 
@@ -951,30 +962,24 @@ On a **web socket**, both sides send messages whenever they want. `socket.accept
 
 ```ml
 import std/async with Async
-import std/net/http with HttpStream, Refusal, Request, Response
+import std/net/http with Http, HttpStream, Refusal, Request, Response
 import std/net/http/socket
-
-fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
-  socket.accept(request, socket.settings(), fn(chat) {
-    while let Some(message) = chat.next()? { chat.send(message)? }
-  })?
-}
-```
-
-The client is a `with`, and the socket is closed at the end of the block:
-
-```ml
-import std/async with Async
-import std/net/http with HttpStream
-import std/net/http/socket with SocketError
+import std/net/http/socket with SocketError, SocketMessage
 import std/random with Random
 
-fn greet(address: String) -> Option[Message] does HttpStream, Async, Random, Fail[SocketError] {
+fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
+  with chat = socket.accept(request)?
+  for message in chat.messages()? { chat.send(message)? }
+}
+
+fn greet(address: String) -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
   with chat = socket.connect(address)?
-  chat.send(Text("hello"))?
-  chat.next()?
+  chat.send_text("hello")?
+  chat.messages().next()?
 }
 ```
+
+The socket is closed at the end of the block.
 
 `std/encoding/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
 
@@ -982,18 +987,36 @@ fn greet(address: String) -> Option[Message] does HttpStream, Async, Random, Fai
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:
 
 ```ml
-import std/net/http with Route
+import std/net/http with HttpServer, Route, Tls
 
 fn main() {
-  let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
+  let keys = Tls { certificate: "server.pem", key: "server-key.pem" }
   let hello = Route.get("/", fn(_) http.text("hello over TLS"))
-  HttpServer.serve("0.0.0.0:8443", http.settings().with_keys(keys), [hello])?
+  HttpServer.serve("0.0.0.0:8443", [hello], tls: Some(keys))?
 }
 ```
 
-`http.settings()` has more to change: `connections`, how many are open at once, which is 10000, and `clients`, which asks callers for certificates. `request.certificate_name()` is then the name of the program that calls, and `http.with_certificate(keys, ...)` sends one. [`examples/https_server`](../examples/https_server) makes certificates for a try.
+With `clients: Required("roots.pem")`, a server takes only callers with a certificate, and `request.certificate_name()` is the name in it. `Client.new(address, certificate: Some(keys))` shows one, and `roots: Some("roots.pem")` is for a service whose certificate the system does not know. [`examples/https_server`](../examples/https_server) makes certificates for a try.
 
 Whoever records an encrypted connection today may have a quantum computer later. So servers and clients agree on their keys in a way that holds against one (`X25519MLKEM768`), if the other side can do it too, as browsers can. There is nothing to set.
 
 ## Connections Without HTTP
-`std/net` carries bytes from one program to another. `net.serve` calls a function with each connection in a task of its own, and goes on when one fails, `Net.read_line` and `Net.write_text` read and write lines, and `Net.close` ends a connection. `Net.connect_tls` opens an encrypted one. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.
+`std/net/tcp` carries bytes from one program to another:
+
+```ml
+import std/async with Async
+import std/net/tcp with Connection, Tcp, TcpError
+
+fn repeat(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
+  while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
+}
+
+fn main() {
+  with address = tcp.served(repeat)?
+  with connection = tcp.connected(address)?
+  connection.write_text("hello\n")?
+  assert(connection.read_line()? == Some("hello"))
+}
+```
+
+`tcp.serve(address, repeat)` is the same for a program that serves others. It calls the function with each connection in a task of its own, closes the connection after it, and goes on when one fails. `tcp.connected(address, tls: true)` opens an encrypted connection. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.

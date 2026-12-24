@@ -85,8 +85,9 @@ fn order(request: Request) -> Result[Order, (u16, Array[(String, String)])] {
 }
 
 fn json(text: String) -> Request {
-  Request.new(Post, "/").with_body(text.to_bytes(), "text/plain; charset=utf-8")
-.with_header("content-type", "application/json; charset=utf-8")
+  Request.new(Post, "/")
+    .with_body(text.to_bytes(), "text/plain; charset=utf-8")
+    .with_header("content-type", "application/json; charset=utf-8")
 }
 
 test "a body in JSON is read into a record, with every mistake at its place" {
@@ -110,7 +111,12 @@ test "a body in JSON is read into a record, with every mistake at its place" {
 
 test "a body that is no JSON is 400, and one of another kind 415" {
   assert(order(json("{")).map_err(fn(told) told.0) == Err(400))
-  assert(order(Request.new(Post, "/").with_body("{}".to_bytes(), "text/plain; charset=utf-8")).map_err(fn(told) told.0) == Err(415))
+  assert(
+    order(Request.new(Post, "/").with_body("{}".to_bytes(), "text/plain; charset=utf-8")).map_err(
+      fn(told) told.0,
+    )
+      == Err(415),
+  )
 }
 
 test "a form is read like a query" {

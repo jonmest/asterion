@@ -40,7 +40,11 @@ fn route(request: Request) -> Response does Shop {
 }
 
 fn post(path: String, body: String) -> Response {
-  let request = Request.new(Post, "/api/borders/${path}").with_body(body.to_bytes(), "text/plain; charset=utf-8")
+  let request = Request.new(Post, "/api/borders/${path}").with_body(
+    body.to_bytes(),
+    "text/plain; charset=utf-8",
+  )
+
   handle route(request) {
     Shop.small(_) => panic("small was reached")
     Shop.whole(_) => panic("whole was reached")
