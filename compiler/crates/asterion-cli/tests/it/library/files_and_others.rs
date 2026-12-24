@@ -42,7 +42,6 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
     for changes in changes? {
       for change in changes { print_line(\"${change.kind.debug()} ${change.path}\") }
       if changes.any(fn(change) change.path == \"in/last\") { break }
-      print_line(\"--\")
     }
   }
   scope.spawn {
@@ -60,14 +59,13 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
     let (executable, place) = built("watching", main);
     let ran = run(&executable, &place, &[]);
     assert_eq!(ran.errors, "");
+    // How many changes come at once depends on how busy the machine is, but not their order.
     let expected = "true
 Created in/a
 Created in/a/b
 Created in/a/b/1
---
 Removed in/a/b/1
 Created in/a/b/2
---
 Created in/last
 ";
     assert_eq!(ran.output, expected);
