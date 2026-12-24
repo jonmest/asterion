@@ -50,6 +50,10 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 
 - **Four programs took one lock in turns for 40 seconds,** each through a network of its own that was cut, silent, slow, or refused. A second server saw at each moment who was inside: never two, and each number was larger than the one before.
 - **The failure of reading a value had the value in it,** as in ``there is no variant `secret` ``. Its text now has the names of the fields and what the type wants. The key of a map is a value, so it is left out too.
+- **A transaction loses what it should move.** Setting an entry aside was `xadd` and `xack` in one transaction. When the name of `set_aside` was a key of another type, the server refused the first and did the second, and the entry was nowhere. Now the second is only asked for after the first.
+- **Redis 6.2 hides why a script was refused:** `ERR Error running script (call to f_..): @user_script:1: WRONGTYPE ..`. So locks and groups did not see that a server only reads. The client takes the reason out.
+- **A server that changes its role wakes those who wait** with `UNBLOCKED`. That is no reason to give up, and the connection is closed as after `READONLY`.
+- **A task can stop in the middle of a message** that it listens for, as with a time limit around `next`. The rest of the message would have been read as the next one, and whoever published it could have chosen what it says. Now the connection ends.
 - **Redis 6.2 waits for ever** if `blpop` is asked to wait for one millisecond, so the shortest wait is two.
 
 ## What it costs
