@@ -4736,8 +4736,10 @@ const $ = (() => {
 
   // After another page of the app appeared, the focus is on its heading, so that people who do not see
   // it hear where they are, and the next Tab begins there. Where a browser loads a page, it does that.
+  let arrival = null;
   const tellArrival = () => {
     const heading = container().querySelector("h1") ?? container();
+    arrival = heading;
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
     heading.focus({ preventScroll: true });
   };
@@ -4897,7 +4899,8 @@ const $ = (() => {
     const name = nameOfKey(event);
     const { target } = event;
     if ((isTyped(target) || target.isContentEditable) && [...name].length === 1) return;
-    const isNowhere = target === document.body || target === document.documentElement;
+    // On the heading of a page that appeared, the focus is where no person put it.
+    const isNowhere = [document.body, document.documentElement, arrival].includes(target);
     for (const node of isNowhere ? hearingAlways() : upFrom(target)) {
       const heard = attributesOf(node).find(({ tag, key }) => tag === "OnKey" && key === name);
       if (heard === undefined) continue;
