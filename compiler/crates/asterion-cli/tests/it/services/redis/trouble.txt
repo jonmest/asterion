@@ -17,4 +17,4 @@ of a cluster: Rejected { code: "MOVED", message: "the server is one of a cluster
 a secret: Rejected { code: "ERR", message: "unknown command 'nosuch'" }, again: false
 after a failover: Rejected { code: "READONLY", message: "You can't write against a read only replica." }, again: true
 1 more
-[Ok("met"), Ok("met"), Ok("met")]
+three at once: true

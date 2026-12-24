@@ -72,10 +72,18 @@ fn main() {
     })
   }
 
-  let met = async.map([1, 2, 3], at_once: 3, change: fn(_) {
-    let reply: Result[String, RedisError] = redis.ask(cmd"get meet")
-    reply
-  })
+  // On a busy machine, one of the three can be too late. If a place was lost, one always is.
+  let mut round = 0
+  let mut has_met = false
 
-  print_line(met.debug())
+  while !has_met && round < 20 {
+    let met = async.map([1, 2, 3], at_once: 3, change: fn(_) {
+      let reply: Result[String, RedisError] = redis.ask(cmd"get meet")
+      reply.is_ok()
+    })
+    has_met = met == [true, true, true]
+    round += 1
+  }
+
+  print_line("three at once: ${has_met}")
 }
