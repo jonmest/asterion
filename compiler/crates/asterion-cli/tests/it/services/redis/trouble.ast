@@ -2,7 +2,7 @@
 //! first word after each command tells the server of the test what to do.
 
 import std/async with CanRetry
-import std/database/redis with Redis, RedisError, Reply, cmd
+import std/database/redis with Redis, RedisError, Reply, TopicEvent, cmd
 import std/env with Env
 import std/time with Duration
 
@@ -36,6 +36,9 @@ fn main() {
   show("reading, closed", redis.ask(cmd"get cut"))
   show("counting, closed", redis.ask(cmd"incr cut"))
   show("reading, half an answer", redis.ask(cmd"get half"))
+
+  let heard: Result[Array[TopicEvent], RedisError] = redis.listen([Named("cut")]).to_array()
+  print_line("listening, closed: ${heard.debug()}")
 
   // A connection that was used before may have been closed since then.
   show("before", redis.ask(cmd"get value"))

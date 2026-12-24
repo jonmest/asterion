@@ -4,6 +4,7 @@ counting, no answer: ConnectionLost("no reply came within 400ms"), again: false
 reading, closed: NotConnected("the server closed the connection"), again: true
 counting, closed: ConnectionLost("the server closed the connection"), again: false
 reading, half an answer: NotConnected("the server closed the connection"), again: true
+listening, closed: Err(NotConnected("the server closed the connection"))
 before: ok
 reading, closed once: ok
 before: ok
