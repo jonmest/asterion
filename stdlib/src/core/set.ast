@@ -65,13 +65,15 @@ pub fn contains[T: Ord](set: local Set[T], item: local T) -> Bool {
 /// The set with `item`. If it is there already, the set is the same.
 /// also: add, push, put
 pub fn insert[T: Ord](set: local Set[T], item: T) -> Set[T] {
-  map_put(set, map_find(set, item, Ord.compare), item, ())
+  let place = map_find(set, item, Ord.compare)
+  map_put(set, place, item, ())
 }
 
 /// The set without `item`, or the same set if the item is not there.
 /// also: delete, discard, erase
 pub fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T] {
-  map_without(set, map_find(set, item, Ord.compare))
+  let place = map_find(set, item, Ord.compare)
+  map_without(set, place)
 }
 
 /// The smallest element, or `None` if there is none.

@@ -187,7 +187,8 @@ pub(pkg) fn entry[K: Ord, V](map: local Map[K, V], key: local K) -> Option[(K, V
 /// assert(Map.new().insert("tea", 3).insert("tea", 4).to_array() == [("tea", 4)])
 /// ```
 pub fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V] {
-  map_put(map, map_find(map, key, Ord.compare), key, value)
+  let place = map_find(map, key, Ord.compare)
+  map_put(map, place, key, value)
 }
 
 /// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already.
@@ -235,7 +236,8 @@ pub fn update[K: Ord, V, E](
 /// The map without `key`, or the same map if the key is not there.
 /// also: delete, pop, erase, without
 pub fn remove[K: Ord, V](map: local Map[K, V], key: local K) -> Map[K, V] {
-  map_without(map, map_find(map, key, Ord.compare))
+  let place = map_find(map, key, Ord.compare)
+  map_without(map, place)
 }
 
 /// The entry with the smallest key, or `None` if there is none.

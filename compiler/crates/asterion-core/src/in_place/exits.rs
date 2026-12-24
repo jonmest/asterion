@@ -139,7 +139,7 @@ pub(super) fn is_constant(body: &Body, mut expr: ExprId) -> bool {
 }
 
 /// Whether the change of an array in place by a built-in function never panics.
-fn cannot_fail(function: BuiltIn) -> bool {
+pub(super) fn cannot_fail(function: BuiltIn) -> bool {
     matches!(
         function,
         BuiltIn::ArrayPushOwned

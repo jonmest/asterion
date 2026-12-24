@@ -3,8 +3,10 @@
 //! `items = if c { items.push(x) } else { items }` means `if c { items = items.push(x) }`, and the rest of
 //! this pass only knows the second form.
 
+use crate::in_place::inlined;
 use crate::in_place::tree::Tree;
-use crate::tree::{Body, Expr, ExprId, Literal, Step, VariableId};
+use crate::pattern::Pattern;
+use crate::tree::{Body, Expr, ExprId, Field, Literal, Step, VariableId};
 
 /// Moves an assignment to the ends of the branches and blocks that make its value, if `is_change` says
 /// that one of them is a change of the variable.
@@ -69,8 +71,28 @@ fn block(body: &Body, id: ExprId) -> Option<(&[Step], ExprId)> {
     let Expr::Block { steps, value } = &body.expressions[id] else {
         return None;
     };
-    let is_record = steps.len() == 1 && matches!(body.expressions[*value], Expr::Create { .. });
-    (!is_record).then_some((steps, *value))
+    new_record(body, id).is_none().then_some((steps, *value))
+}
+
+/// The fields of the record that `R { count: 1 }` or `{ state with count: 1 }` makes. The second is a block
+/// that keeps the old record in a variable first.
+pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
+    let mut record = id;
+    if let Expr::Block { steps, value } = &body.expressions[id]
+        && let [kept] = steps.as_ref()
+        && matches!(body.patterns[kept.pattern], Pattern::Variable(_, None))
+        && inlined::is_read(body, kept.value)
+    {
+        record = *value;
+    }
+    match &body.expressions[record] {
+        Expr::Create {
+            variant: None,
+            fields,
+            ..
+        } => Some(fields),
+        _ => None,
+    }
 }
 
 /// The code that makes a value, and gives it to the variable at its ends.

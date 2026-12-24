@@ -521,7 +521,7 @@ fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] do
 
 /// The elements that are in one of the sets or in both.
 ///
-/// Also known as `merge`, `plus`, `add`, `bit_or`.
+/// Also known as `merge`, `plus`, `add`, `extend`, `bit_or`.
 fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
 
 /// The elements that are in both sets.

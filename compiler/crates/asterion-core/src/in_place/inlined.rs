@@ -100,11 +100,8 @@ impl Changers {
             let first = parts.first().map(|first| root(body, *first));
             return first == Some(&Expr::Variable(variable));
         }
-        if let Expr::Create { fields, .. } = expr {
+        if let Some(fields) = branches::new_record(body, value) {
             return fields.iter().any(|field| changes(field.value));
-        }
-        if let Expr::Block { value, .. } = expr {
-            return changes(*value);
         }
         let is_changer =
             matches!(expr, Expr::Call { used, .. } if self.functions.get(&used.function).is_some());
@@ -159,14 +156,7 @@ impl Changers {
             let receiver = *arguments.get(position)?;
             return (used.member.is_none() && is_read(body, receiver)).then_some(value);
         }
-        let Expr::Create {
-            variant: None,
-            fields,
-            ..
-        } = expr
-        else {
-            return None;
-        };
+        let fields = branches::new_record(body, value)?;
         let changed = fields.iter().find(|field| !is_read(body, field.value))?;
         self.call_in(body, library, changed.value)
     }
@@ -228,16 +218,14 @@ impl Changers {
 fn append_texts(body: &mut Body) {
     let ids: Vec<ExprId> = body.expressions.iter().map(|(id, _)| id).collect();
     for id in ids {
-        let Expr::Assign { variable, value } = body.expressions[id] else {
-            continue;
-        };
-        let values = if let Expr::Create { fields, .. } = &body.expressions[value] {
-            fields.iter().map(|field| field.value).collect()
-        } else {
-            vec![value]
-        };
-        for value in values {
-            append_text(body, variable, value);
+        if let Expr::Assign { variable, value } = body.expressions[id] {
+            let mut left = vec![value];
+            while let Some(value) = left.pop() {
+                match branches::new_record(body, value) {
+                    Some(fields) => left.extend(fields.iter().map(|field| field.value)),
+                    None => append_text(body, variable, value),
+                }
+            }
         }
     }
 }
@@ -275,7 +263,7 @@ fn root(body: &Body, mut expr: ExprId) -> &Expr {
 }
 
 /// Whether an expression only reads a variable, or a field of one.
-fn is_read(body: &Body, expr: ExprId) -> bool {
+pub(super) fn is_read(body: &Body, expr: ExprId) -> bool {
     matches!(root(body, expr), Expr::Variable(_) | Expr::Literal(_))
 }
 

@@ -255,12 +255,12 @@ fn shared() -> Array[i32] {
     ));
 }
 
-// [TYP-90], [TYP-91], [TYP-92]
+// [TYP-90], [TYP-91]
 #[test]
 fn what_the_library_promises_to_change_in_place_changes_in_place() {
     let array = "Array[i32]";
     let map = "Map[i32, i32]";
-    for (ty, step, owned) in [
+    let steps = [
         (array, "push(1)", "array_push_owned"),
         (array, "set(0, 1)", "array_with_owned"),
         (array, "insert(0, 1)", "array_insert_owned"),
@@ -274,11 +274,71 @@ fn what_the_library_promises_to_change_in_place_changes_in_place() {
         (map, "remove(1)", "map_without_owned"),
         ("Set[i32]", "insert(1)", "map_put_owned"),
         ("Set[i32]", "remove(1)", "map_without_owned"),
+    ];
+    let functions = steps.map(|(ty, step, owned)| {
+        let body = format!("value = value.{step}");
+        (format!("(start: {ty}) -> {ty}"), body, owned)
+    });
+    assert_each_changes_in_place("", &functions);
+}
+
+// [TYP-91], [TYP-92]
+#[test]
+fn a_field_of_a_record_changes_in_place_however_the_step_is_written() {
+    let mut functions = Vec::new();
+    for (kind, change, owned) in [
+        ("Array[i32]", ".push(1)", "array_push_owned"),
+        ("Map[i32, i32]", ".insert(1, 2)", "map_put_owned"),
+        ("Set[i32]", ".remove(1)", "map_without_owned"),
+        ("String", "", "text_append_owned"),
     ] {
-        let text = core(&format!(
-            "fn f(start: {ty}) -> {ty} {{\n  let mut value = start\n  for _ in 0..9 {{ value = value.{step} }}\n  value\n}}\n"
+        let new = |place: &str| match change {
+            "" => format!("\"${{{place}}}a\""),
+            _ => format!("{place}{change}"),
+        };
+        let (one, inner) = (new("value.held"), new("value.state.held"));
+        for step in [
+            format!("value.held = {one}"),
+            format!("value = {{ value with held: {one} }}"),
+            format!("value = {{ value with held: {one}, count: value.count + 1 }}"),
+            format!("value = State {{ held: {one}, count: 1 }}"),
+            format!(
+                "value = if value.count > 3 {{ {{ value with held: {one} }} }} else {{ value }}"
+            ),
+        ] {
+            let state = format!("State[{kind}]");
+            functions.push((format!("(start: {state}) -> {state}"), step, owned));
+        }
+        for step in [
+            format!("value.state.held = {inner}"),
+            format!("value = {{ value with state: {{ value.state with held: {inner} }} }}"),
+        ] {
+            let around = format!("Around[{kind}]");
+            functions.push((format!("(start: {around}) -> {around}"), step, owned));
+        }
+    }
+    let types = "pub type State[T] = { held: T, count: i32 }
+pub type Around[T] = { state: State[T], name: String }
+pub fn name(around: Around[i32]) -> String { around.name }
+";
+    assert_each_changes_in_place(types, &functions);
+}
+
+/// Checks for functions, each with its parameter `start`, a step that changes `value` in a loop, and the
+/// built-in function that makes the change in place, that this one is in its code.
+fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {
+    let mut program = types.to_owned();
+    for (position, (signature, step, _)) in functions.iter().enumerate() {
+        program.push_str(&format!(
+            "fn f{position}{signature} {{\n  let mut value = start\n  for _ in 0..9 {{ {step} }}\n  value\n}}\n"
         ));
-        assert!(text.contains(&format!("= {owned}(")), "{step}: {text}");
+    }
+    let declarations = declarations(&core(&program));
+    for (position, (_, step, owned)) in functions.iter().enumerate() {
+        let start = format!("fn f{position}(");
+        let found = declarations.iter().find(|text| text.starts_with(&start));
+        let text = found.unwrap();
+        assert!(text.contains(&format!("{owned}(")), "{step}: {text}");
     }
 }
 

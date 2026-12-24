@@ -2,6 +2,6 @@
 source: crates/asterion-compile/tests/it/copies.rs
 expression: "warnings(include_str!(\"../cases/copies/in_variant.ast\"))"
 ---
-main.ast:8 warning[EXP-07] each step of this loop copies `node`, because the array is inside a variant
+main.ast:7 warning[EXP-07] each step of this loop copies `node`, because the array is inside a variant
   main.ast:6: the loop repeats the change
   note: keep the array in its own `mut` variable, or use a `List`
