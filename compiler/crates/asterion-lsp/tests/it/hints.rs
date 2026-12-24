@@ -722,7 +722,7 @@ fn an_import_that_is_wrong_can_be_changed() {
     let end = "\nfn main() -> Unit {}\n";
     for (before, part, after) in [
         (
-            "import std/web with Route\n",
+            "import std/sky with Route\n",
             "import std",
             "import std/http with Route\n",
         ),

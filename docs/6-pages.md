@@ -890,10 +890,11 @@ fn go(address: String) -> Unit does Action
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/web/page with View, on_appear, p, state, text
+/// import std/time with Clock, Duration, Time
+/// import std/web/page with State, View, on_appear, p, state, text
 ///
 /// fn clock() -> Unit does View {
-///   let now: page.State[Option[Time]] = state(None)
+///   let now: State[Option[Time]] = state(None)
 ///   on_appear {
 ///     while true {
 ///       now.set(Some(Clock.now()))
@@ -912,7 +913,7 @@ fn on_appear(at: String = caller, run: Run) -> Unit does View
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/time with Clock, Duration, Time
+/// import std/time with Duration
 /// import std/web/page with View, button, notice, start, state
 ///
 /// fn save_part() -> Unit does View {

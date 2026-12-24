@@ -890,7 +890,7 @@ fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
 fn a_name_that_another_module_has_names_the_import_to_write() {
     assert_snapshot!(problems_with_advice(
         "//! file: main\n\
-         import std/web with Route\n\
+         import std/sky with Route\n\
          import std/http/server with serve\n\
          import std/time with Request, sleep, Shape, print_line, Some, Nowhere\n\
          import std/encoding with Null, encode\n\
