@@ -1,6 +1,6 @@
 /// `task.cancel()` stops one task, and the others of its scope go on.
 
-import std/async with Async, Channel, Task
+import std/async with Async, Channel, Lock, Task
 import std/testing with assert_panics
 import std/time with Duration
 
@@ -93,6 +93,47 @@ test "a task can stop itself" {
   }
 
   assert(lines == [])
+}
+
+test "a task that stopped itself does not learn that a lock has no place" {
+  let after = async.simulate {
+    with tasks = async.scope
+    let lock = Lock.new()
+    tasks.spawn { lock.run { Async.sleep(Duration.seconds(1)) } }
+
+    let mine: Channel[Task[Unit]] = tasks.channel(1)
+    let after: Channel[String] = tasks.channel(1)
+
+    let task: Task[Unit] = tasks.spawn {
+      if let Some(me) = mine.receive() { me.cancel() }
+      let ran = lock.run_now { () }
+      let _ = after.send_now("${ran.is_some()}")
+    }
+
+    let _ = mine.send_now(task)
+    Async.sleep(Duration.millis(1))
+    after.close()
+    after.receive()
+  }
+
+  assert(after == None)
+}
+
+test "a task that stopped itself still panics, also with deferred code that waits" {
+  let message = assert_panics {
+    async.simulate {
+      with tasks = async.scope
+      let mine: Channel[Task[Unit]] = tasks.channel(1)
+      let task: Task[Unit] = tasks.spawn {
+        defer Async.sleep(Duration.seconds(1))
+        if let Some(me) = mine.receive() { me.cancel() }
+        panic("nobody may lose this")
+      }
+      let _ = mine.send_now(task)
+    }
+  }
+
+  assert(message.contains("nobody may lose this"))
 }
 
 test "waiting for a task that was cancelled is a panic" {
