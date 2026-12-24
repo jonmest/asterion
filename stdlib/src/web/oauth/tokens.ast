@@ -30,7 +30,7 @@ import std/net/urls with Url
 import std/system/random with Random
 import std/time with Clock, Duration, Time, duration
 import std/web/oauth with App, OAuth, OAuthError
-import std/web/oauth/asking with Answer, Keep, is_secure, not_secure, offered
+import std/web/oauth/asking with Answer, Keep, is_secure, not_secure, offered, seconds_in
 import std/web/oauth/error with shown
 import std/web/oauth/provider with Addresses
 
@@ -101,18 +101,17 @@ pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail
   }
 
   let access = text("access_token").ok_or(Unreadable("it has no `access_token`"))?
+  if access.to_bytes().any(fn(byte) byte < 32 || byte > 126) {
+    Fail.raise(Unreadable("its token cannot stand in a header"))
+  }
+
   if text("token_type").unwrap_or("bearer").to_lower() != "bearer" {
     Fail.raise(Unreadable("its token is not of the type `Bearer`"))
   }
 
-  let ends = match Value.field(answer.json, "expires_in") {
-    Some(Number(seconds)) if seconds.to_f64() >= 0.0 && seconds.to_f64() < 3155760000.0 => seconds
-      .to_f64()
-      .floor()
-      .try_to_i64()
-      .map(fn(whole) answer.at.plus(Duration.seconds(whole)))
-    _ => None
-  }
+  let ends = seconds_in(answer.json, "expires_in").map(fn(seconds) {
+    answer.at.plus(Duration.seconds(seconds))
+  })
 
   // GitHub puts commas between them.
   let given = text("scope").map(fn(text) {
@@ -317,7 +316,13 @@ pub fn on_device[E](
   }
 
   let needed = fn(name: String) text(name).ok_or(OAuthError.Unreadable("it has no `${name}`"))?
-  let lasts = Duration.seconds(seconds_of(answer.json, "expires_in", 600, 3600))
+
+  // Not less than one, so that nobody asks without a pause.
+  let seconds = fn(name: String, usual: i64, most: i64) {
+    seconds_in(answer.json, name).unwrap_or(usual).max(1).min(most)
+  }
+
+  let lasts = Duration.seconds(seconds("expires_in", 600, 3600))
 
   show(DeviceCode {
     code: shown(needed("user_code")?),
@@ -331,7 +336,7 @@ pub fn on_device[E](
     ("device_code", needed("device_code")?),
   ]
 
-  let mut wait = seconds_of(answer.json, "interval", 5, 60)
+  let mut wait = seconds("interval", 5, 60)
   while Clock.elapsed() - answer.asked_at < lasts {
     Async.sleep(Duration.seconds(wait))
     match OAuth.send(app, address, form, Not) {
@@ -346,18 +351,4 @@ pub fn on_device[E](
   }
 
   Fail.raise(TooLate)
-}
-
-/// Whole seconds in an answer, from 1 to `most`, or `usual` if it says nothing.
-fn seconds_of(answer: Value, name: String, usual: i64, most: i64) -> i64 {
-  match Value.field(answer, name) {
-    Some(Number(given)) => given
-      .to_f64()
-      .max(1.0)
-      .min(most.to_f64())
-      .floor()
-      .try_to_i64()
-      .unwrap_or(usual)
-    _ => usual
-  }
 }

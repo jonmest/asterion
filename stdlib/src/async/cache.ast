@@ -91,17 +91,9 @@ pub fn get_if[K: Ord, V, X, E](
   is_good: fn(V) -> Bool,
   make: fn(Option[V]) -> V does (Async, Fail[X], E),
 ) -> V does Async, Clock, Fail[X], E {
-  let now = Clock.elapsed()
-  if let Some(kept) = cache.fresh(cache.state.now(), key, now) {
-    let value = kept.value.value
-    if is_good(value) {
-      if !kept.is_used {
-        cache.state.change(fn(state) ({ state with kept: state.kept.use(key) }, ()))
-      }
-      return value
-    }
-  }
+  if let Some(value) = cache.kept(key, is_good) { return value }
 
+  let now = Clock.elapsed()
   let lock = Lock.new()
   let found = cache.state.change(fn(state) cache.joined(state, key, now, is_good, lock))
 
@@ -128,6 +120,21 @@ pub fn get_if[K: Ord, V, X, E](
     Some(value) => value
     None => cache.get_if(key, is_good, make)?
   }
+}
+
+/// The value under `key` if it is there and `is_good`. It waits for nobody.
+pub(pkg) fn kept[K: Ord, V, X](
+  cache: Cache[K, V, X],
+  key: K,
+  is_good: fn(V) -> Bool,
+) -> Option[V] does Async, Clock {
+  let found = cache.fresh(cache.state.now(), key, Clock.elapsed())
+  let Some(kept) = found.filter(fn(kept) is_good(kept.value.value)) else { return None }
+
+  if !kept.is_used {
+    cache.state.change(fn(state) ({ state with kept: state.kept.use(key) }, ()))
+  }
+  Some(kept.value.value)
 }
 
 /// Removes the value under `key`, because it is not right any more. One that is made at this moment

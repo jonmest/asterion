@@ -29,9 +29,12 @@ The two old modules did the right checks, but not everything around them was rig
 - **The effect `OAuth` has one operation,** and what goes through it is opaque. The four of before showed programs the insides, and a test that handled them by hand did not notice when they changed. A test that wants a wrong answer gives it to `instead` of `pretend.in_memory`, as the network would.
 - **What is old is renewed behind the requests.** A task of `connect` does it, so nobody waits, and a provider that is away is not noticed for hours: its keys count for a day and its addresses for seven. The first request of all still waits.
 - **A key that nobody knows is asked for at once, at most every 10 seconds.** Keycloak signs with a new key from the moment when it has it. A longer pause refuses good tokens for as long, and a shorter one lets anybody who makes up names of keys send more requests to the provider.
-- **Tokens are renewed once for all tasks,** also a minute later: `renewed` keeps the answer under a digest of what was asked. Many providers take each `refresh` only once and end everything at the second use, because one of the two is a thief. Between two machines only a lock can do this, and the text of `renewed` says which one.
+- **Tokens are renewed once for all tasks,** also a minute later: `renewed` keeps the answer under a digest of what was asked. Many providers take each `refresh` only once and end everything at the second use, because one of the two is a thief. So the question also goes on if the request that asked is cancelled: somebody who loads a page again while the provider answers would otherwise be signed out. Between two machines only a lock can do this, and the text of `renewed` says which one.
 - **`Tokens.seal` is the only way to make a text of tokens.** They have no `Encode`, so nobody writes them into a table as they are.
 - **A cookie for each sign-in has a random secret now,** and `state`, the nonce, and the verifier come from there. Before, they were made of the key of the service, so changing the key ended all sign-ins that were open. The address to come back to and the issuer are bound to it.
+- **Each sign-in has a cookie of its own.** With one cookie for all of them, the answer that comes last says which ones are open, and a browser that opens again with five tabs could finish only one of the five.
+- **`Guard.asking` wants the name of the API in the answer,** though RFC 7662 lets a provider leave it out. Keycloak calls a token good for everybody who asks, so a token for any other service of the realm would open the API (RFC 9700, 4.9.1).
+- **`has_checked_email` is `false` for Microsoft in the code,** not only in the text: an organization can put claims of its own into its tokens.
 - **`more` cannot change what the sign-in itself asks for,** and `max_age` is compared with what the provider says, because one that ignores it would let everybody in.
 - **`pushed` sends the start to the provider first** (RFC 9126). It is off, because Google, Microsoft, GitHub, and Apple do not have it, and it is on by itself where a provider wants it.
 - **A signed token of an app is for the issuer,** and not for the address where it goes (`aud`): with the address, a provider that is not honest could let us sign one for another provider. Microsoft takes only the address.
@@ -76,6 +79,10 @@ The two old modules did the right checks, but not everything around them was rig
 - **A test could not have two apps at one provider,** as a shop and the API that asks about its tokens. Now `pretend` finds the app by who asks, and a code of one app is worth nothing for the other.
 - **The function that `sign_in.routes` gets could not use `Random` or `Clock`,** though the routes have both: the effects of the function and of the routes were compared letter by letter.
 - **`sent_to` gave a token to a neighbour of the service.** It compared the text of the addresses, but `/api/../admin` is sent as `/admin`. A program that puts a text of a person into a path could have been made to send its token there. Now the two are compared in the form that is sent.
+- **A token whose provider does not say when it ends was asked for again with each request.** Now it counts for five minutes. A number that is written as a text, as some providers do, is read.
+- **A `refresh` was sent twice if the new token was over at once,** because what is no longer fresh was asked for again behind the request.
+- **Somebody who signed in while they were signed out everywhere could get a session in Redis that no later `remove_all` found.** Now the session and its entry in the list of the person are written together.
+- **A refused sign-in left no word in the log** if the answer was 403, and an issuer that is written wrongly in the program was such a 403. Now each refusal has its reason as the `cause`, and that mistake is a 502.
 - **A second `state` or `code` in an address was left out without a word.** RFC 6749 forbids it, and it is refused.
 - **Asking for a session, for a token, or for an API takes as long for five tasks as for one** (`[EFF-33]`), also over a real network: `sign_in/slow.ast`, and a table in Postgres whose every insert takes 0.3 seconds.
 
@@ -88,7 +95,7 @@ The two old modules did the right checks, but not everything around them was rig
 Being a provider for people. Tokens that belong to a key (DPoP, certificates). Being told by the provider that somebody signed out there (back-channel logout): it needs a list of sessions by the name that the provider has for each. A start through a port of this machine for a program on a desktop (RFC 8252), for which there is `on_device`. Encrypted ID tokens, and those that are signed with the secret of the app.
 
 ## Checked with
-Keycloak 26.4 for accounts. Postgres 18, SQLite, Redis 6.2 and 8 for sessions. Google, Microsoft, GitHub, Apple, and Auth0 were not tried: what we know of them is from their documentation, and `pretend` plays them so.
+Keycloak 26.4 for accounts. Postgres 18, SQLite, Redis 6.2 and 8, and Valkey 9 for sessions. Google, Microsoft, GitHub, Apple, and Auth0 were not tried: what we know of them is from their documentation, and `pretend` plays them so.
 
 ## Reconsider if
 - A provider that people use signs ID tokens only with a shared secret, or wants PKCE for `on_device`.

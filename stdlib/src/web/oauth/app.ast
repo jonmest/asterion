@@ -42,12 +42,16 @@ pub fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None
 
 /// The app that signs with its own key in place of a secret, whose public half the provider has: nobody can take it
 /// from the provider, and it is never sent. `key` is `TokenKey.signing(key, id)` of `std/crypto/jwt`, with the id of the
-/// app as the issuer and with the name that the provider knows the key by. Panics for another issuer.
+/// app as the issuer and with the name that the provider knows the key by. Panics for another issuer, and for a key that
+/// only checks tokens.
 /// also: private_key_jwt
 pub fn with_key(app: App, key: TokenKey) -> App {
   let App(registered) = app
   if key.issuer() != Some(registered.id) {
     panic("the key of an app signs for the app: its issuer is `${registered.id}`")
+  }
+  if !key.can_sign() {
+    panic("the key of an app has to sign: make it with `TokenKey.signing`")
   }
   App({ registered with proof: Signed(key) })
 }

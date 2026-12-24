@@ -194,3 +194,29 @@ test "signing out goes to the provider and comes back" {
     ])
   }
 }
+
+test "a provider that does not say for whom a token is does not open an API" {
+  let answer = fn(names: Array[(String, Value)]) {
+    fn(request: Request) if request.path() == "/pretend/introspect" {
+      Some(http.json(Value.Object(
+        [("active", Value.Boolean(true)), ("sub", Value.Text("7"))].concat(names),
+      )))
+    } else {
+      None
+    }
+  }
+
+  let status = fn(names: Array[(String, Value)]) {
+    with random.seeded(7)
+    with async.simulate(Time.from_unix_seconds(1800000000))
+    with pretend.in_memory([there()], instead: Some(answer(names)))
+    asked_with(Guard.asking(app(), name()), "a token").status
+  }
+
+  let ours = Value.Text(name())
+  assert(status([("aud", ours)]) == 200)
+  assert(status([("aud", Value.List([Value.Text("account"), ours]))]) == 200)
+  assert(status([("aud", Value.Text("https://other.test"))]) == 401)
+  assert(status([("aud", Value.List([]))]) == 401)
+  assert(status([]) == 401)
+}

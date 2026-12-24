@@ -14198,7 +14198,8 @@ fn github() -> Provider
 
 /// Accounts of Apple. It says the name of a person only the first time that they sign in, and `App.apple_app` makes
 /// its app. Its browser comes back with a form, so if `around.same_site` is around the routes,
-/// `https://appleid.apple.com` has to be in its list.
+/// `https://appleid.apple.com` has to be in its list. With such a form, browsers send no cookie of a session, so what a
+/// visitor kept there does not go along when they sign in.
 fn apple() -> Provider
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
@@ -14233,7 +14234,8 @@ fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None) ->
 
 /// The app that signs with its own key in place of a secret, whose public half the provider has: nobody can take it
 /// from the provider, and it is never sent. `key` is `TokenKey.signing(key, id)` of `std/crypto/jwt`, with the id of the
-/// app as the issuer and with the name that the provider knows the key by. Panics for another issuer.
+/// app as the issuer and with the name that the provider knows the key by. Panics for another issuer, and for a key that
+/// only checks tokens.
 ///
 /// Also known as `private_key_jwt`.
 fn with_key(app: App, key: TokenKey) -> App
@@ -14259,7 +14261,8 @@ pub type OAuthError =
   /// The browser came back without having started here, or too late, or twice.
   | NotStarted
 
-  /// Another provider answered than the one that was asked: this one was expected, and that one came.
+  /// The browser came back from another provider than the one that it was sent to: this one was expected, and that one
+  /// came.
   | WrongIssuer(String, String)
 
   /// The provider refused, with a code such as `invalid_grant` and its words.
@@ -14301,7 +14304,7 @@ pub effect OAuth {
 ```ml
 /// Runs `body`, which can ask providers. It stands in `main`, around the whole program, so that all share what it keeps:
 /// addresses, keys, and tokens, at most 10,000 answers. A request takes at most 10 seconds, and its answer has at most
-/// 1 MiB. Tasks that ask the same at the same time share one request.
+/// 1 MiB. Tasks that ask the same at the same time share one request, which goes on if one of them is cancelled.
 ///
 /// What is old is renewed behind the requests that use it, so none of them waits for a provider that is slow, and one
 /// that is away is not noticed for hours.
@@ -14384,7 +14387,8 @@ pub effect Bearer {
 fn new(provider: Provider, audience: String, leeway: Duration = duration"60s") -> Guard
 
 /// Checks tokens by asking the provider about each as `app` (RFC 7662), for tokens that only it can read, or whose end
-/// has to count soon. It is asked about the same token again after `keeps`.
+/// has to count soon. It is asked about the same token again after `keeps`. Its answer has to name `audience`, as a token
+/// of `new` has to.
 ///
 /// Also known as `introspection`.
 fn asking(app: App, audience: String, keeps: Duration = duration"30s") -> Guard
@@ -14549,6 +14553,7 @@ Works only in native programs.
 /// - `scopes` are asked for besides those that say who somebody is.
 /// - `more` are names and values for the start, such as `("prompt", "select_account")`, or `("max_age", "300")` for
 ///   something that only who signed in at the provider a moment ago may do. That is checked when the browser comes back.
+///   Panics if `max_age` is no whole number, because then nothing would be checked.
 /// - `renewing` asks for tokens that `tokens.renewed` renews while the person is away.
 /// - `lives` is how long a person has time.
 /// - `pushed` sends the start to the provider before the browser goes there (RFC 9126), so that nobody at the browser
@@ -14633,8 +14638,9 @@ fn check(
 /// Also known as `user_info`, `me`.
 fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError]
 
-/// What the browser of somebody gets for a failed sign-in. The words of the provider are not in it. Those of one that is
-/// away or that does not take this app go to the log of the service, as `Refusal.with_cause` says.
+/// What the browser of somebody gets for a failed sign-in: 502 if nobody can sign in at the moment, and otherwise 403, or
+/// 400 for `NotStarted`. Nothing in it is from the provider: what went wrong is for the log of the service, as
+/// `Refusal.with_cause` says.
 fn refusal(error: OAuthError) -> Refusal
 
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders` leads to the provider,
@@ -14853,6 +14859,9 @@ fn in_cookie[T: Encode + Decode, E](
 /// the end of the service. If a session has more than 64 KiB, it gets 500. `observed.logged` around this writes why.
 ///
 /// What a request keeps in a session that another one ended meanwhile is gone with it.
+///
+/// With `in_database`, code in `Database.transaction` does nothing with `Session`: the store needs a connection of its own,
+/// and in SQLite it waits for the end of that transaction, which waits for it, until the request gets 503.
 fn in_store[T: Encode + Decode, E](
   settings: SessionSettings,
   request: Request,
@@ -14957,7 +14966,7 @@ fn in_redis[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, E
 
 ```ml
 /// Sessions that end when nobody used them for `idle`, and `longest` after somebody signed in, however often
-/// they are used. Panics if one of the two is no time at all.
+/// they are used. Panics if one of the two is no time at all, or if no cookie can have the name.
 ///
 /// - `key` is the secret of the service, as `Key.parse` reads it. With an old one behind a new one in its text,
 ///   everybody stays signed in while it is changed.

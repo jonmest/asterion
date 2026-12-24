@@ -315,3 +315,14 @@ test "the tokens of a person are renewed once for all tasks" {
     assert(!all[0].debug().contains("next"))
   }
 }
+
+test "an answer is not lost when the request that asked for it is cancelled" {
+  world {
+    World.pass(Duration.seconds(30))
+    // The browser goes away while the provider answers, which takes the old text only once.
+    let gone = async.timeout(Duration.millis(50), fn() old_tokens().renewed(app()))
+    assert(gone.is_none())
+    assert(old_tokens().renewed(app())?.refresh == Some(Secret.new("next")))
+    assert(World.notes() == ["told", "tokens grant_type=refresh_token&refresh_token=first"])
+  }
+}

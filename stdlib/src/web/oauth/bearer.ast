@@ -59,7 +59,8 @@ pub fn new(provider: Provider, audience: String, leeway: Duration = duration"60s
 }
 
 /// Checks tokens by asking the provider about each as `app` (RFC 7662), for tokens that only it can read, or whose end
-/// has to count soon. It is asked about the same token again after `keeps`.
+/// has to count soon. It is asked about the same token again after `keeps`. Its answer has to name `audience`, as a token
+/// of `new` has to.
 /// also: introspection
 pub fn asking(app: App, audience: String, keeps: Duration = duration"30s") -> Guard {
   let { provider, .. } = app.content()
@@ -218,11 +219,11 @@ fn by_asking(
     Fail.raise(BadToken(NotGenuine))
   }
 
-  // A provider that names no audience says with its answer that the token is for who asks.
+  // Keycloak names no audience for a token that is for no API, and every service of the same realm can get one.
   let is_ours = match claim_of(said, "aud") {
-    None => true
     Some(List(all)) => all.contains(Value.Text(guard.audience))
     Some(one) => one == Value.Text(guard.audience)
+    None => false
   }
   if !is_ours { Fail.raise(BadToken(WrongAudience)) }
 

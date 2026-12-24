@@ -4,21 +4,21 @@ import std/async with Async, Channel
 import std/async/cache with Cache
 import std/crypto with digest
 import std/crypto/jwt with TokenKey
-import std/encoding with Value
 import std/encoding/hex
 import std/net/http with Http
 import std/net/urls
 import std/system/random with Random
 import std/time with Clock, Duration, duration
 import std/web/oauth/app with App
-import std/web/oauth/asking with Answer, Found, Keep, OAuth, Question, answered, content, offered
+import std/web/oauth/asking with
+  Answer, Found, Keep, OAuth, Question, answered, content, offered, seconds_in
 import std/web/oauth/error with OAuthError
 import std/web/oauth/inner/requests with read_json, read_with, send_form, told_by
 import std/web/oauth/provider with Addresses, Provider
 
 /// Runs `body`, which can ask providers. It stands in `main`, around the whole program, so that all share what it keeps:
 /// addresses, keys, and tokens, at most 10,000 answers. A request takes at most 10 seconds, and its answer has at most
-/// 1 MiB. Tasks that ask the same at the same time share one request.
+/// 1 MiB. Tasks that ask the same at the same time share one request, which goes on if one of them is cancelled.
 ///
 /// What is old is renewed behind the requests that use it, so none of them waits for a provider that is slow, and one
 /// that is away is not noticed for hours.
@@ -72,7 +72,7 @@ type Desk = {
   facts: Cache[String, Held, OAuthError],
   /// Which ones were renewed a moment ago.
   begun: Cache[String, Unit, Never],
-  /// What is renewed behind the requests.
+  /// What does not end with the request that needs it.
   jobs: Channel[fn() -> Unit does Asking],
 }
 
@@ -102,13 +102,19 @@ fn after(time: Duration, life: Duration) -> Duration {
 fn kept(
   desk: Desk,
   name: String,
-  fits: fn(Held) -> Bool,
+  fits: kept fn(Held) -> Bool,
   make: kept fn(Option[Held]) -> Held does (Asking, Fail[OAuthError]),
 ) -> Held does Asking, Fail[OAuthError] {
   let now = Clock.elapsed()
-  let held = desk.facts.get_if(name, fn(held) now < held.good && fits(held), make)?
+  let is_good = fn(held: Held) now < held.good && fits(held)
 
-  if Clock.elapsed() >= held.fresh {
+  let held = match desk.facts.kept(name, is_good) {
+    Some(held) => held
+    None => to_the_end(desk, fn() desk.facts.get_if(name, is_good, make)?)?
+  }
+
+  // What is over as soon as it is no longer fresh is not renewed for nobody.
+  if held.fresh < held.good && Clock.elapsed() >= held.fresh {
     desk.begun.get(name) {
       let asked = held.asked
       let _ = desk.jobs.send_now(fn() {
@@ -118,6 +124,16 @@ fn kept(
   }
 
   held
+}
+
+/// What `ask` gives, which goes on if whoever waits for it is cancelled, as a request is whose browser went away. What
+/// was sent may work only once, so its answer must not be lost.
+fn to_the_end(
+  desk: Desk,
+  ask: kept fn() -> Held does (Asking, Fail[OAuthError]),
+) -> Held does Asking, Fail[OAuthError] {
+  let found = desk.jobs.ask(fn(answer) fn() { let _ = answer.send_now(ask()) })
+  found.expect("the jobs run as long as the program that asks")?
 }
 
 /// How long what a provider says of itself counts.
@@ -240,7 +256,11 @@ fn sent(
   let held = kept(desk, name, fits, fn(_) {
     let answer = send_form(app, address, form)?
     let now = Clock.elapsed()
-    let (fresh, good) = lives_of(answer, keep)
+
+    let (fresh, good) = match keep {
+      For(time) => (time, time)
+      _ => lives_of(answer)
+    }
 
     Held {
       fact: Answered(answer),
@@ -258,35 +278,15 @@ fn sent(
   }
 }
 
-/// How long after its question an answer is fresh, and how long it is good.
+/// How many seconds a token counts whose provider does not say it. Few live for less.
+let usual: i64 = 300
+
+/// How long after its question an answer with a token is fresh, and how long it is good.
 ///
 /// A token is renewed when a fifth of its life is left, or a minute if that is less, and is given until a tenth of that
 /// is left, because a request takes time.
-fn lives_of(answer: Answer, keep: Keep) -> (Duration, Duration) {
-  let life = match Value.field(answer.json, "expires_in") {
-    Some(Number(seconds)) => Some(seconds.to_f64().max(0.0).min(86400.0))
-    _ => None
-  }
-
-  let in_time = fn(seconds: f64) {
-    let millis = (seconds * 1000.0).floor().try_to_i64().unwrap_or(0)
-    Duration.millis(millis)
-  }
-
-  match (keep, life) {
-    (For(most), Some(life)) => {
-      let life = in_time(life)
-      let life = if life < most { life } else { most }
-      (life, life)
-    }
-
-    (For(most), None) => (most, most)
-
-    (_, Some(life)) => {
-      let early = (life / 5.0).min(60.0)
-      (in_time(life - early), in_time(life - early / 10.0))
-    }
-
-    (_, None) => (Duration.zero(), Duration.zero())
-  }
+fn lives_of(answer: Answer) -> (Duration, Duration) {
+  let life = seconds_in(answer.json, "expires_in").unwrap_or(usual).min(86400) * 1000
+  let early = (life / 5).min(60000)
+  (Duration.millis(life - early), Duration.millis(life - early / 10))
 }

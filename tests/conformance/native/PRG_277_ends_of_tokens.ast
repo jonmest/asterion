@@ -1,0 +1,118 @@
+// How long a token is given again, for each way in which a provider says when it ends, or does not say it.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/encoding with Value
+import std/net/http with Request, Response
+import std/system/random with Random
+import std/time with Clock, Duration, Time
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/tokens with TokenService, Tokens
+
+/// How often the provider was asked for a token.
+effect Asked {
+  fn one_more() -> i32
+  fn count() -> i32
+}
+
+fn app() -> App {
+  App.new(
+    Provider.openid("https://id.test"),
+    "shop",
+    secret: Some(Secret.new("s")),
+  )
+}
+
+/// Runs `body` with a provider whose tokens have `ends` in the field `expires_in`.
+fn world[T](
+  ends: Option[Value],
+  body: fn() -> T does (OAuth, Asked, Clock, Async, Fail[OAuthError]),
+) -> Result[T, OAuthError] does Random {
+  let mut count = 0
+
+  let answer = fn(request: Request) -> Option[Response] does Asked {
+    if request.path() != "/pretend/tokens" { return None }
+    let token = ("access_token", Value.Text("a ${Asked.one_more()}"))
+    let end = ends.map(fn(ends) [("expires_in", ends)]).unwrap_or([])
+    Some(http.json(Value.Object([token].concat(end))))
+  }
+
+  handle (async.simulate(Time.from_unix_seconds(1800000000)) {
+    attempt {
+      with pretend.in_memory([Pretend.new(app(), [], [])], instead: Some(answer))
+      body()?
+    }
+  }) {
+    Asked.one_more() => {
+      count += 1
+      resume(count)
+    }
+    Asked.count() => resume(count)
+  }
+}
+
+test "a token is kept as long as its provider says, and for five minutes if it says nothing" {
+  with random.seeded(7)
+  let lives = fn(ends: Option[Value]) {
+    world(ends) {
+      let service = TokenService.new(app(), "https://parcels.test")
+      let first = service.token()?
+      let mut seconds = 0
+      while service.token()? == first && seconds < 2000 {
+        Async.sleep(Duration.seconds(10))
+        seconds += 10
+      }
+      seconds
+    }?
+  }
+
+  // The next one comes a minute before the end, and the request that asks for it still gets the old one.
+  assert(lives(Some(1000.encode()))? == 950)
+  assert(lives(Some(Value.Text("1000")))? == 950)
+  assert(lives(None)? == 250)
+  assert(lives(Some(Value.Text("never")))? == 250)
+  assert(lives(Some((-1).encode()))? == 250)
+}
+
+fn old() -> Tokens does Clock {
+  Tokens {
+    access: Secret.new("old"),
+    ends: Some(Clock.now()),
+    refresh: Some(Secret.new("once")),
+    id: None,
+    scopes: [],
+  }
+}
+
+test "a text to renew with is sent once, also if the new token is over at once" {
+  with random.seeded(7)
+  for ends in [0, 1, 300] {
+    world(Some(ends.encode())) {
+      let first = old()
+      let second = first.renewed(app())?
+      Async.sleep(Duration.seconds(20))
+      assert(first.renewed(app())? == second)
+      Async.sleep(Duration.seconds(20))
+      assert(Asked.count() == 1)
+    }?
+  }
+}
+
+test "a token that no header can have is none" {
+  with random.seeded(7)
+  let answer = fn(_: Request) {
+    Some(http.json(Value.Object([("access_token", Value.Text("a\r\nx-role: admin"))])))
+  }
+
+  with async.simulate(Time.from_unix_seconds(1800000000))
+  let provider = Provider.new(
+    "id",
+    start: "https://id.test/start",
+    tokens: "https://id.test/tokens",
+  )
+
+  let service = TokenService.new(App.new(provider, "shop"), "https://parcels.test")
+  with pretend.in_memory([], instead: Some(answer))
+  assert(service.token() == Err(Unreadable("its token cannot stand in a header")))
+}

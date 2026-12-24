@@ -24,6 +24,14 @@ fn value(form: Form, name: String) -> String {
   form.find(fn(pair) pair.0 == name).map(fn(pair) pair.1).unwrap_or("")
 }
 
+fn query_of(request: Request) -> Form {
+  urls.decode_query(request.url.split_once("?").unwrap_or(("", "")).1)
+}
+
+fn form_of(request: Request) -> Form {
+  urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
+}
+
 fn is_told_at(address: String, issuer: String) -> Bool {
   let issuer = issuer.strip_suffix("/").unwrap_or(issuer)
   address == "${issuer}/.well-known/openid-configuration"
@@ -35,8 +43,8 @@ pub(pkg) fn chosen(all: Array[Known], request: Request) -> Option[Known] does Wo
   if there.len() < 2 { return there.first() }
 
   let sent = request.header("authorization").unwrap_or("")
-  let query = urls.decode_query(request.url.split_once("?").unwrap_or(("", "")).1)
-  let form = urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
+  let query = query_of(request)
+  let form = form_of(request)
 
   let holder = sent
     .strip_prefix("Bearer ")
@@ -85,7 +93,7 @@ fn is_there(there: Known, request: Request) -> Bool {
 /// The answer of the provider.
 pub(pkg) fn answer_to(there: Known, request: Request) -> Response does Work {
   let address = request.url.split("?")[0]
-  let query = urls.decode_query(request.url.split_once("?").unwrap_or(("", "")).1)
+  let query = query_of(request)
   let place = addresses_of(there)
   let is_at = fn(one: Option[String]) one == Some(address)
 
@@ -108,7 +116,7 @@ pub(pkg) fn answer_to(there: Known, request: Request) -> Response does Work {
 
 /// The answer to a form, which only the app may send.
 fn answer_to_app(there: Known, request: Request, address: String) -> Response does Work {
-  let form = urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
+  let form = form_of(request)
   let place = addresses_of(there)
   let is_at = fn(one: Option[String]) one == Some(address)
   let names = form.map(fn(pair) pair.0)
