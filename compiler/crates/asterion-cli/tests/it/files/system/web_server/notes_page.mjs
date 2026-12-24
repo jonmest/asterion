@@ -344,7 +344,13 @@ async function main() {
   check(log.some((line) => /^GET \/api\/notes\/list 200 \d+ms list request [0-9a-f]{16}$/.test(line)), `the log names the call and its request-id:\n${service.out}`);
   step(`the log of the service: ${log.find((line) => line.startsWith("GET /api/notes/list"))}`);
   // A stopped service gives these on purpose: the stream breaks, and listening again is refused.
-  const expected = [/ERR_CONNECTION_REFUSED/, /ERR_INCOMPLETE_CHUNKED_ENCODING/, /ERR_EMPTY_RESPONSE/];
+  // The page writes each into the console with its address, which it does not show to a person.
+  const noted = /^console: .*`\/api\/notes\/changes/;
+  for (const tab of [a, b]) {
+    check(tab.problems.some((problem) => noted.test(problem)), `the console of ${tab.name} names the address: ${tab.problems.join("\n")}`);
+    check(!(await tab.text()).includes("/api/notes"), `${tab.name} shows no address`);
+  }
+  const expected = [noted, /ERR_CONNECTION_REFUSED/, /ERR_INCOMPLETE_CHUNKED_ENCODING/, /ERR_EMPTY_RESPONSE/];
   for (const tab of [a, b, c, d]) {
     const unexpected = tab.problems.filter((problem) => !expected.some((pattern) => pattern.test(problem)));
     check(unexpected.length === 0, `the console of ${tab.name}: ${unexpected.join("\n")}`);

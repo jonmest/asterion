@@ -9,17 +9,17 @@ import std/database/redis/command with cmd
 import std/database/redis/driver with Subscription, Topic, TopicEvent, subscription
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
-import std/net with Connection, Net
+import std/net/tcp with Connection, Tcp
 import std/time with Clock, duration
 
 /// Opens a connection and subscribes to the topics.
 pub(pkg) fn subscribe(
   pool: local Pool,
   topics: Array[Topic],
-) -> Subscription does Net, Async, Clock, Fail[RedisError] {
+) -> Subscription does Tcp, Async, Clock, Fail[RedisError] {
   let connection = opening.opened(pool.target, pool.wait)?.connection
   let mut is_ready = false
-  defer if !is_ready { Net.close(connection) }
+  defer if !is_ready { connection.close() }
 
   let commands = topics.map(fn(topic) {
     match topic {
@@ -50,10 +50,10 @@ pub(pkg) fn subscribe(
 /// Waits until the server has said of each of `count` topics that it sends what is published there, and
 /// gives what is left after that. Messages of the first ones can come in between.
 fn confirmed(
-  connection: local Connection,
+  connection: Connection,
   count: usize,
   most_bytes: usize,
-) -> Rest does Net, Fail[RedisError] {
+) -> Rest does Tcp, Fail[RedisError] {
   let mut left = count
   let mut rest = no_rest
 
@@ -77,7 +77,7 @@ pub(pkg) fn next_messages(
   pool: local Pool,
   connection: Connection,
   rest: Cell[Option[Rest]],
-) -> Array[TopicEvent] does Net, Async, Fail[RedisError] {
+) -> Array[TopicEvent] does Tcp, Async, Fail[RedisError] {
   // What comes next would be the end of a message, and be read as something else.
   let start = rest.now().ok_or(ConnectionLost("a task stopped in the middle of a message"))?
 

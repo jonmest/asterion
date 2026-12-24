@@ -28,12 +28,14 @@ use tokio::time;
 use super::answers::{self, Waiting};
 use super::arrived::{self, Arrival, Arrived, Peer};
 use super::ending::finishing::{Finishing, Open};
+use super::limits::busy::{self, Requests};
+use super::limits::patience::Patient;
 use super::open_files;
 use super::secure::{self, Keys};
 use crate::io::Io;
 use crate::io::upgraded::Running;
 use crate::problems::{self, HttpProblem};
-use crate::shapes::{self, Settings};
+use crate::shapes::{self, Came, Settings};
 use crate::streams;
 use crate::timer;
 
@@ -48,12 +50,16 @@ struct Server {
     taking: Mutex<Option<JoinHandle<Option<()>>>>,
 }
 
-/// How long a connection may wait for the head of a request, between requests and before the
-/// first one: then it is closed, as on JavaScript. The same time holds between the requests of HTTP/2 (`idle.rs`).
-pub(super) const WAITING_FOR_A_HEAD: Duration = Duration::from_secs(5);
+/// The most bytes of the head of a request of HTTP/1.1, with its first line. A longer one gets 431, or 414 if it is
+/// the URL.
+pub(super) const MOST_OF_HEAD: usize = 64 * 1024;
 
-/// How many connections a server has open at once, unless its settings say another number.
-const MOST_CONNECTIONS: usize = 10_000;
+/// The same for the headers of a request of HTTP/2.
+#[cfg(feature = "tls")]
+pub(super) const MOST_OF_HEAD_HTTP2: u32 = 64 * 1024;
+
+/// How many headers a request may have. One with more gets 431.
+const MOST_HEADERS: usize = 100;
 
 /// How long the server waits before it takes connections again after the system refused one, as
 /// when the program has as many files open as it may.
@@ -62,64 +68,41 @@ const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
 /// The servers that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
 
-/// `HttpServer.listen(address)`.
+/// `HttpServer.listen_at(address, settings)`. Reads the keys, if there are any, before.
 #[must_use]
-pub fn listen(address: u64) -> Pair {
-    let settings = Settings {
-        connections: MOST_CONNECTIONS,
-        tls: None,
-    };
-    listen_settings(address, &settings)
-}
-
-/// `HttpSetup.listen(address, settings)`.
-#[must_use]
-pub fn listen_setup(address: u64, settings: u64) -> Pair {
-    listen_settings(address, &shapes::settings(settings))
-}
-
-/// Listens at an address with these settings. Reads the keys, if there are any, before.
-fn listen_settings(address: u64, settings: &Settings) -> Pair {
+pub fn listen(address: u64, settings: u64) -> Pair {
     let address = text::string(address);
+    let settings = shapes::settings(settings);
     let keys = match settings.tls.as_ref().map(secure::keys).transpose() {
         Ok(keys) => keys.map(Arc::new),
         Err(problem) => {
             return results::answer(Waited::Done(()), |()| problem.failure_at(&address));
         }
     };
-    let setup = Setup {
-        connections: settings.connections,
-        keys,
+    let Some(parsed) = addresses::parse(&address) else {
+        return results::answer(Waited::Done(()), |()| {
+            HttpProblem::BadUrl.failure_at(&address)
+        });
     };
-    listen_with(&address, setup)
+    let waited = reactor::wait(Work::Request, async move {
+        let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
+        bound.map_err(|error| problems::of_listening(&error))
+    });
+    let setup = Setup { settings, keys };
+    results::answer(waited, |bound| match bound {
+        Ok(listener) => results::ok_object(listening(listener, &address, setup)),
+        Err(problem) => problem.failure_at(&address),
+    })
 }
 
 /// How a server listens.
 struct Setup {
-    connections: usize,
+    settings: Settings,
     /// The keys of a server that speaks TLS.
     keys: Option<Arc<Keys>>,
 }
 
-/// Listens at `address`.
-fn listen_with(address: &str, setup: Setup) -> Pair {
-    let Some(parsed) = addresses::parse(address) else {
-        return results::answer(Waited::Done(()), |()| {
-            HttpProblem::BadUrl.failure_at(address)
-        });
-    };
-    let target = address.to_owned();
-    let waited = reactor::wait(Work::Request, async move {
-        let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
-        bound.map_err(|error| problems::of_listening(&error, &target))
-    });
-    results::answer(waited, |bound| match bound {
-        Ok(listener) => results::ok_object(listening(listener, address, setup)),
-        Err(problem) => problem.failure_at(address),
-    })
-}
-
-/// Keeps a server that listens, starts to take its connections, and gives back its `Server`.
+/// Keeps a server that listens, starts to take its connections, and gives back what the program has of it.
 fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
     open_files::allow_more();
     let address = listener
@@ -130,7 +113,10 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
         address: address.clone(),
         queue: Lock::new(queue),
         stopped: Stopper::new(),
-        finishing: Arc::new(Finishing::new()),
+        finishing: Arc::new(Finishing::new(
+            setup.settings.idle,
+            setup.settings.ends_within,
+        )),
         taking: Mutex::new(None),
     });
     let arrival = Arc::new(Arrival { queue: sender });
@@ -149,7 +135,7 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
 /// Takes the connections of a listener, each into a task of Tokio, until the server stops. While
 /// as many are open as may be, it takes no more: they wait in the system until one closes.
 async fn take(listener: TcpListener, setup: Setup, arrival: Arc<Arrival>, server: Arc<Server>) {
-    let most = setup.connections.clamp(1, Semaphore::MAX_PERMITS);
+    let most = setup.settings.most.clamp(1, Semaphore::MAX_PERMITS);
     let places = Arc::new(Semaphore::new(most));
     loop {
         let Ok(place) = Arc::clone(&places).acquire_owned().await else {
@@ -213,13 +199,19 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let of_connection = Arc::clone(&peer);
+    let requests = Requests::none();
+    let of_service = Arc::clone(&requests);
     let service = service_fn(move |request| {
-        arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival))
+        let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
+        busy::counted(&of_service, answer)
     });
     let connection = http1::Builder::new()
         .timer(timer::Tokio)
-        .header_read_timeout(WAITING_FOR_A_HEAD)
-        .serve_connection(Io(stream), service)
+        // From the end of the answer before, so it is the time without a request as well.
+        .header_read_timeout(finishing.idle())
+        .max_buf_size(MOST_OF_HEAD)
+        .max_headers(MOST_HEADERS)
+        .serve_connection(Io(Patient::new(stream, Some(requests))), service)
         .with_upgrades();
     async move {
         let mut connection = pin!(connection);
@@ -232,7 +224,7 @@ where
     }
 }
 
-/// `HttpServer.next(server)`: waits for the next request.
+/// `HttpServer.next_request(server)`: waits for the next request.
 #[must_use]
 pub fn next(server: u64) -> Pair {
     let Some(found) = server_of(server) else {
@@ -245,7 +237,9 @@ pub fn next(server: u64) -> Pair {
         .ok()
         .and_then(|mut queue| queue.try_recv().ok());
     if let Some(arrived) = arrived {
-        return results::answer(Waited::Done(()), |()| results::ok_object(asked(arrived)));
+        return results::answer(Waited::Done(()), |()| {
+            results::ok_object(request_of(arrived))
+        });
     }
     let address = found.address.clone();
     let waited = reactor::wait(Work::Request, async move {
@@ -260,21 +254,25 @@ pub fn next(server: u64) -> Pair {
         race::unless(taking, stopped).await
     });
     results::answer(waited, |arrived| match arrived {
-        Some(arrived) => results::ok_object(asked(arrived)),
-        None => HttpProblem::NoAnswer(STOPPED.to_owned()).failure_at(&address),
+        Some(arrived) => results::ok_object(request_of(arrived)),
+        None => HttpProblem::Other(STOPPED.to_owned()).failure_at(&address),
     })
 }
 
-/// The `Asked` of a request that arrived, which then waits for its answer.
-fn asked(arrived: Arrived) -> u64 {
+/// The `Request` of a request that arrived, which then waits for its answer.
+fn request_of(arrived: Arrived) -> u64 {
     let number = handles::number(Handle::Asked);
     let gone = Arc::clone(&arrived.gone);
+    let came = Came {
+        method: arrived.request.method,
+        url: &arrived.in_parts.url,
+        headers: arrived.request.take(),
+    };
+    let request = shapes::arrived_request(number, &came, &arrived.peer);
     streams::keep_request(number, &arrived.in_parts.url, arrived.in_parts.body, gone);
-    let request = arrived.request.take();
-    let asked = shapes::asked(number, request, &arrived.peer);
     let waiting = Waiting::new(arrived.answer, arrived.gone, arrived.peer, arrived.upgrade);
     answers::waits(number, waiting);
-    asked
+    request
 }
 
 /// The ends of the servers that listen.
@@ -288,14 +286,14 @@ pub(super) fn finishing() -> Vec<Arc<Finishing>> {
 /// The message of the panic for the use of a server that was stopped.
 const STOPPED: &str = "the server was stopped";
 
-/// The server of a `Server`, or `None` for one that was stopped.
+/// The server of an `HttpOpen`, or `None` for one that was stopped.
 fn server_of(server: u64) -> Option<Arc<Server>> {
     let number = objects::field(server, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.get(&number).map(Arc::clone)
 }
 
-/// Stops the server `number` if it listens, when the last reference to its `Server` went.
+/// Stops the server `number` if it listens, when the last reference to it went.
 pub(crate) fn unused(number: u64) {
     let removed = OPEN
         .lock()
@@ -306,7 +304,7 @@ pub(crate) fn unused(number: u64) {
     }
 }
 
-/// `HttpServer.stop(server)`: stops listening and ends its connections. Stopping a server that
+/// `HttpServer.stop_server(server)`: stops listening and ends its connections. Stopping a server that
 /// was stopped is a panic.
 #[must_use]
 pub fn stop(server: u64) -> Pair {

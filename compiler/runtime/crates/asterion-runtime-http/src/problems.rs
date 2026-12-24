@@ -1,25 +1,24 @@
-//! What went wrong with a request or a server, as `HttpProblem` says, with the messages of Node.
+//! What went wrong with a request or a server, as `HttpProblem` of `std/net/http` says.
 
 use std::error::Error;
 use std::io;
-use std::net::SocketAddr;
 
-use asterion_runtime_io::{addresses, results};
+use asterion_runtime_io::results;
 use asterion_runtime_values::{text, values};
 
-use crate::shapes::Request;
+use crate::shapes::Call;
 
-/// A variant of `HttpProblem`, in the order of its declaration.
+/// What a request or a server can fail with: the variants of `HttpProblem` that this crate makes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum HttpProblem {
+    /// There was no connection, so the server got nothing.
+    NotConnected(String),
+    ConnectionLost(String),
+    TimedOut,
     BadUrl,
-    Refused(String),
-    NameNotFound(String),
-    TimedOut(String),
-    Closed(String),
-    NoAnswer(String),
-    InUse,
     NotAllowed,
+    InUse,
+    Other(String),
 }
 
 /// What a problem is about: an address, and whether sending the request again does no more than
@@ -33,7 +32,7 @@ pub(super) struct About {
 impl About {
     /// A request of the client. It can be sent again if its method says so (RFC 9110, 9.2.2), or if it
     /// has a key by which the server knows it again.
-    pub(super) fn request(request: &Request) -> About {
+    pub(super) fn call(request: &Call) -> About {
         let mut names = request.headers.iter().map(|header| header.name.as_str());
         About {
             url: request.url.clone(),
@@ -52,30 +51,30 @@ impl About {
 }
 
 impl HttpProblem {
-    /// The `HttpProblem` value.
+    /// The `HttpProblem` value. The numbers are those of the declaration in `std/net/http/response`.
     pub(super) fn object(&self) -> u64 {
         match self {
-            HttpProblem::BadUrl => results::problem(0, None),
-            HttpProblem::Refused(message) => results::problem(1, Some(message)),
-            HttpProblem::NameNotFound(message) => results::problem(2, Some(message)),
-            HttpProblem::TimedOut(message) => results::problem(3, Some(message)),
-            HttpProblem::Closed(message) => results::problem(4, Some(message)),
-            HttpProblem::NoAnswer(message) => results::problem(5, Some(message)),
-            HttpProblem::InUse => results::problem(7, None),
+            HttpProblem::NotConnected(message) => results::problem(0, Some(message)),
+            HttpProblem::ConnectionLost(message) => results::problem(1, Some(message)),
+            HttpProblem::TimedOut => results::problem(2, None),
+            HttpProblem::BadUrl => results::problem(4, None),
             HttpProblem::NotAllowed => results::problem(8, None),
+            HttpProblem::InUse => results::problem(9, None),
+            HttpProblem::Other(message) => results::problem(10, Some(message)),
         }
     }
 
-    /// The message of the system in the problem, if it has one.
+    /// Why, in words, for gRPC.
     #[cfg(feature = "tls")]
     pub(super) fn message(&self) -> &str {
         match self {
-            HttpProblem::Refused(message)
-            | HttpProblem::NameNotFound(message)
-            | HttpProblem::TimedOut(message)
-            | HttpProblem::Closed(message)
-            | HttpProblem::NoAnswer(message) => message,
-            HttpProblem::BadUrl | HttpProblem::InUse | HttpProblem::NotAllowed => "",
+            HttpProblem::NotConnected(message)
+            | HttpProblem::ConnectionLost(message)
+            | HttpProblem::Other(message) => message,
+            HttpProblem::TimedOut => "it did not answer in time",
+            HttpProblem::BadUrl => "this is not an address",
+            HttpProblem::NotAllowed => "this address cannot be used here",
+            HttpProblem::InUse => "the address is already in use",
         }
     }
 
@@ -96,34 +95,38 @@ impl HttpProblem {
 
     /// The problem of a client that went away while its request was answered.
     pub(super) fn client_gone() -> HttpProblem {
-        HttpProblem::Closed("the client went away".to_owned())
+        HttpProblem::ConnectionLost("the client went away".to_owned())
     }
 }
 
 /// The problem of a server that could not listen.
-pub(super) fn of_listening(error: &io::Error, address: &str) -> HttpProblem {
+pub(super) fn of_listening(error: &io::Error) -> HttpProblem {
     match error.raw_os_error() {
         Some(libc::EADDRINUSE) => HttpProblem::InUse,
         Some(libc::EACCES | libc::EPERM) => HttpProblem::NotAllowed,
         Some(libc::EINVAL | libc::EADDRNOTAVAIL) | None => HttpProblem::BadUrl,
-        Some(_) => HttpProblem::NoAnswer(format!("listen {error} {address}")),
+        Some(_) => HttpProblem::Other(error.to_string()),
     }
 }
 
-/// The problem of a connection to `address` that could not be made, as `fetch` of Node says it.
-pub(super) fn of_connecting(error: &io::Error, address: SocketAddr) -> HttpProblem {
-    let address = addresses::text(address);
-    match error.raw_os_error() {
-        Some(libc::ECONNREFUSED) => HttpProblem::Refused(format!("connect ECONNREFUSED {address}")),
-        Some(libc::ETIMEDOUT) => HttpProblem::TimedOut(format!("connect ETIMEDOUT {address}")),
-        Some(libc::ECONNRESET) => HttpProblem::Closed(format!("read ECONNRESET {address}")),
-        _ => HttpProblem::NoAnswer(format!("no answer came ({error})")),
-    }
+/// The problem of a connection that could not be made.
+pub(super) fn of_connecting(error: &io::Error) -> HttpProblem {
+    let reason = match error.raw_os_error() {
+        Some(libc::ECONNREFUSED) => "nobody listens there".to_owned(),
+        Some(libc::ETIMEDOUT) => "it does not answer".to_owned(),
+        _ => error.to_string(),
+    };
+    HttpProblem::NotConnected(reason)
 }
 
 /// The problem of a name of a server that was not found.
-pub(super) fn name_not_found(host: &str) -> HttpProblem {
-    HttpProblem::NameNotFound(format!("getaddrinfo ENOTFOUND {host}"))
+pub(super) fn name_not_found() -> HttpProblem {
+    HttpProblem::NotConnected("there is no server with this name".to_owned())
+}
+
+/// The problem of a connection that the other side ended too early.
+pub(super) fn other_side_closed() -> HttpProblem {
+    HttpProblem::ConnectionLost("the other side closed it".to_owned())
 }
 
 /// The words before the name of an alert of TLS in a message of rustls.
@@ -150,12 +153,12 @@ pub(super) fn of_alert(error: &(dyn Error + 'static)) -> Option<HttpProblem> {
         if let Some((_, alert)) = text.split_once(ALERT) {
             if alert == "CertificateRequired" {
                 let message = "no answer came (the server asks for a certificate of the client)";
-                return Some(HttpProblem::NoAnswer(message.to_owned()));
+                return Some(HttpProblem::Other(message.to_owned()));
             }
             let message =
                 "no answer came (the server did not accept the certificate of the client)";
             let refused = REFUSALS.contains(&alert);
-            return refused.then(|| HttpProblem::NoAnswer(message.to_owned()));
+            return refused.then(|| HttpProblem::Other(message.to_owned()));
         }
         cause = error.source();
     }
@@ -185,18 +188,18 @@ pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
     }
     if error.is_incomplete_message() || error.is_closed() || error.is_canceled() || is_reset(error)
     {
-        return HttpProblem::Closed("other side closed".to_owned());
+        return other_side_closed();
     }
     if error.is_timeout() {
-        return HttpProblem::TimedOut(error.to_string());
+        return HttpProblem::TimedOut;
     }
-    HttpProblem::NoAnswer(format!("no answer came ({error})"))
+    HttpProblem::Other(format!("no answer came ({error})"))
 }
 
 /// The problem of a body that broke off before it ended.
 pub(super) fn of_body(error: &hyper::Error) -> HttpProblem {
     if error.to_string() == "error reading a body from connection" {
-        return HttpProblem::Closed("other side closed".to_owned());
+        return other_side_closed();
     }
     of_hyper(error)
 }
@@ -208,10 +211,10 @@ mod tests {
     use super::{HttpProblem, of_listening};
 
     #[test]
-    fn errors_of_listening_are_the_problems_of_javascript() {
+    fn errors_of_listening_are_problems() {
         let used = io::Error::from_raw_os_error(libc::EADDRINUSE);
-        assert_eq!(of_listening(&used, "a:1"), HttpProblem::InUse);
+        assert_eq!(of_listening(&used), HttpProblem::InUse);
         let refused = io::Error::from_raw_os_error(libc::EACCES);
-        assert_eq!(of_listening(&refused, "a:1"), HttpProblem::NotAllowed);
+        assert_eq!(of_listening(&refused), HttpProblem::NotAllowed);
     }
 }

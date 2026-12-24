@@ -1,7 +1,7 @@
 // What the failure of a request says about trying again: whether it was done, and how long to wait.
 
 import std/async with CanRetry
-import std/http with Header, HttpError, HttpProblem, Response
+import std/net/http with Header, HttpError, HttpProblem, Response
 import std/time with Duration
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
@@ -20,26 +20,25 @@ fn http_error(problem: HttpProblem, repeatable: Bool) -> HttpError {
 }
 
 fn answered(status: u16, headers: Array[Header] = []) -> HttpProblem {
-  Unexpected(Response { status, headers, body: [] })
+  Status(Response { status, headers, body: [], url: "" })
 }
 
 test "a request that the server did not take" {
   let problems = [
-    Refused("no"),
-    NameNotFound("no"),
+    NotConnected("no"),
     answered(408),
     answered(425),
     answered(429),
   ]
   let failures = problems.map(fn(problem) http_error(problem, false))
-  assert(says(failures) == ["again", "again", "again", "again", "again"])
+  assert(says(failures) == problems.map(fn(_) "again"))
 }
 
 test "a request that the server may have taken" {
   let problems = [
-    TimedOut("no"),
-    Closed("no"),
-    NoAnswer("no"),
+    TimedOut,
+    ConnectionLost("no"),
+    Other("no"),
     answered(502),
     answered(503),
     // As Varnish answers when it loses the server that works on the request.

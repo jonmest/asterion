@@ -3,7 +3,7 @@
 import std/async with Async
 import std/encoding with Value
 import std/encoding/json
-import std/http with Header, Http, HttpError, Request
+import std/net/http with Header, Http, HttpError, Request
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/trace with Trace
@@ -50,22 +50,18 @@ fn sent(
   let mut asked: Array[Request] = []
   let ((), entries) = simulated {
     log.collected {
-      handle observed.traces_sent(url, "orders", part:, headers:, body:) {
-        Http.open(request) => {
-          asked = asked.push(request)
-          let given = answer(request)
-          resume(given.map(fn(status) http.stream(1, status, [])))
-        }
-        Http.read(_, _) => resume(Ok([]))
-        Http.close(_) => resume(())
+      let collector = fn(request: Request) {
+        asked = asked.push(request)
+        http.empty(status: answer(request)?)
       }
+      http.answered(collector) { observed.traces_sent(url, "orders", part:, headers:, body:) }
     }
   }
 
   for request in asked {
     assert(request.method == Post && request.url == url)
-    assert(http.header(request, "x-key") == Some("abc"))
-    assert(http.header(request, "content-type") == Some("application/json"))
+    assert(request.header("x-key") == Some("abc"))
+    assert(request.header("content-type") == Some("application/json"))
   }
 
   let bodies = asked.map(fn(request) {
@@ -138,13 +134,13 @@ test "spans go together once a second, at most a thousand in one request" {
 
 fn asking(flags: String) -> Request {
   let caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-${flags}"
-  http.request(Get, "/").with_header("traceparent", caller).with_header("tracestate", "congo=1")
+  Request.new(Get, "/").with_header("traceparent", caller).with_header("tracestate", "congo=1")
 }
 
 test "the caller decides whether its trace is kept, whatever part is kept here" {
   for part in [0.0, 1.0] {
     let answered = fn(flags: String) sent(fn(_) Ok(200), part:) {
-      let _ = observed.traced(asking(flags)) { http.response(200, "") }
+      let _ = observed.traced(asking(flags)) { http.text("") }
     }
     assert(answered("00").0 == [])
     let (bodies, _) = answered("01")
@@ -173,7 +169,7 @@ test "a part of the traces is kept, and the others say so" {
 }
 
 fn away() -> Result[u16, HttpError] {
-  Err(HttpError { url, problem: Refused("no"), repeatable: false })
+  Err(HttpError { url, problem: NotConnected("no"), repeatable: false })
 }
 
 test "spans wait for a collector that is away, and the log says it once" {
@@ -184,8 +180,9 @@ test "spans wait for a collector that is away, and the log says it once" {
       match count {
         1 => away()
         2 => {
-          Async.sleep(Duration.seconds(60))
-          Ok(200)
+          // As a client gives up a collector that takes too long.
+          Async.sleep(Duration.seconds(5))
+          Err(HttpError { url, problem: TimedOut, repeatable: false })
         }
         3 => Ok(503)
         _ => Ok(200)

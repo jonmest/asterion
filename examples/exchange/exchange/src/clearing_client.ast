@@ -6,7 +6,7 @@
 /// unsettled for the next message to retry.
 
 import std/async with Async
-import std/http with Http
+import std/net/http with Http
 import std/remote with CallProblem
 
 import clearing_api with Clearing, ClearingProblem

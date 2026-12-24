@@ -19,8 +19,8 @@ import std/core/list with List
 import std/database with Database, FromRow, sql
 import std/database/sqlite
 import std/files with Files
-import std/http with HttpParts, HttpServer, Refusal, Request, Route
-import std/http/route
+import std/net/http with HttpServer, HttpStream, Refusal, Request, Route
+import std/net/tcp
 
 effect Notes {
   fn note(text: String) -> Unit
@@ -29,84 +29,84 @@ effect Notes {
 type Note = { text: String }
   deriving (FromRow)
 
-effect Held = Async, Database, Files, HttpParts, Notes
+effect Held = Async, Database, Files, HttpStream, Notes
 
-fn divided(request: Request) -> i32 does Fail[Refusal] { 100 / request.part("by")? }
+fn divided(request: Request) -> i32 does Fail[Refusal] { 100 / request.param("by")? }
 
 fn plain() -> Route[Held] {
-  route.get("/plain/:by", fn(request) http.json(200, divided(request)?))
+  Route.get("/plain/:by", fn(request) http.json(divided(request)?))
 }
 
 fn sorted() -> Route[Held] {
-  route.get("/sorted/:by", fn(request) {
-    let by: i32 = request.part("by")?
-    http.json(200, [3, 1, 2].sort_with(fn(left, right) (left / by).compare(right / by)).len())
+  Route.get("/sorted/:by", fn(request) {
+    let by: i32 = request.param("by")?
+    http.json([3, 1, 2].sort_with(fn(left, right) (left / by).compare(right / by)).len())
   })
 }
 
 fn locked(lock: Lock) -> Route[Held] {
-  route.get("/locked/:by", fn(request) lock.run { http.json(200, divided(request)?) }?)
+  Route.get("/locked/:by", fn(request) lock.run { http.json(divided(request)?) }?)
 }
 
 fn limited(places: Lock) -> Route[Held] {
-  route.get("/limited/:by", fn(request) {
+  Route.get("/limited/:by", fn(request) {
     let ran = places.run_now { divided(request)? }?
     match ran {
-      Some(count) => http.json(200, count)
-      None => http.json(503, "full")
+      Some(count) => http.json(count)
+      None => http.json("full", status: 503)
     }
   })
 }
 
 fn kept() -> Route[Held] {
-  route.get("/kept/:by", fn(request) {
+  Route.get("/kept/:by", fn(request) {
     let count = database.transaction {
       let _ = Database.execute(sql"insert into notes (text) values (${request.url})")?
       divided(request)?
     }?
-    http.json(200, count)
+    http.json(count)
   })
 }
 
 fn count() -> Route[Held] {
-  route.get("/count", fn(_) {
+  Route.get("/count", fn(_) {
     let notes: Array[Note] = Database.query(sql"select text from notes")?
-    http.json(200, notes.len())
+    http.json(notes.len())
   })
 }
 
 fn begun() -> Route[Held] {
-  route.get("/begun/:by", fn(request) {
+  Route.get("/begun/:by", fn(request) {
     defer Notes.note("stopped sending")
-    http.response_stream(200, [], fn(out) {
-      out.write_text("one")?
-      out.write_text("${divided(request)?}")?
+    http.stream_answer("text/plain", fn(out) {
+      out.write_text("one")
+      out.write_text("${divided(request)?}")
     })?
   })
 }
 
 fn closed() -> Route[Held] {
-  route.get("/closed/:by", fn(request) {
+  Route.get("/closed/:by", fn(request) {
     let file = Files.open("/dev/null", Read)?
     if divided(request)? < 100 { Files.close(file) }
     Files.close(file)
-    http.empty(204)
+    http.empty()
   })
 }
 
 /// The deferred code in the middle panics as well.
 fn deferred() -> Route[Held] {
-  route.get("/deferred/:by", fn(request) {
+  Route.get("/deferred/:by", fn(request) {
     let text = "x".repeat(1000)
     defer Notes.note("last ${text.byte_len()}")
     defer Notes.note("never ${1000 / (text.byte_len() - 1000)}")
     defer Notes.note("first")
-    http.json(200, text.byte_len() + divided(request)?.try_to_usize().unwrap_or(0))
+    http.json(text.byte_len() + divided(request)?.try_to_usize().unwrap_or(0))
   })
 }
 
 fn tasks() -> Route[Held] {
-  route.get("/tasks/:by", fn(request) {
+  Route.get("/tasks/:by", fn(request) {
     let steps = request.url.split("/")
     let count = async.timeout(Duration.seconds(60), fn() {
       async.scope(fn(scope) {
@@ -122,20 +122,20 @@ fn tasks() -> Route[Held] {
         count
       })?
     })?
-    http.json(200, count)
+    http.json(count)
   })
 }
 
 /// Handlers of the request itself: one runs its clause where the operation is, and the other goes on
 /// after `resume`.
 fn handled() -> Route[Held] {
-  route.get("/handled/:by", fn(request) {
+  Route.get("/handled/:by", fn(request) {
     let mut asked = 0
-    let count = handle http.json(200, Notes.note("asked")) {
+    let count = handle http.json(Notes.note("asked")) {
       Notes.note(_) => {
         asked += divided(request)?
         let after = resume(())
-        after.with_header("asked", "${asked / request.part("by")?}")
+        after.with_header("asked", "${asked / request.param("by")?}")
       }
     }
     count
@@ -143,9 +143,7 @@ fn handled() -> Route[Held] {
 }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   let lock = Lock.new()
   with sqlite.in_memory
   let _ = Database.execute(sql"create table notes (text text not null) strict")?
@@ -163,14 +161,14 @@ fn main() {
       deferred(),
       tasks(),
       handled(),
-      route.get("/end", fn(_) {
+      Route.get("/end", fn(_) {
         let _ = is_over.send(())?
-        http.empty(204)
+        http.empty()
       }),
     ]
     let server = scope.spawn(fn() {
       let mut notes: List[String] = []
-      handle http.serve(address, routes)? {
+      handle HttpServer.serve(address, routes)? {
         Notes.note(text) => {
           notes = [text, ..notes]
           StandardError.print_line("- ${text}")
@@ -189,8 +187,8 @@ fn main() {
 /// Routes that go through a stream whose end is written to the standard error.
 const STREAMING: &str = r#"import std/console with StandardError
 import std/core/stream with Stream
-import std/http with HttpServer, Refusal, Request
-import std/http/route
+import std/net/http with HttpServer, Refusal, Request, Route
+import std/net/tcp
 
 fn numbers() -> Stream[i32, StandardError] {
   Stream.unfold(
@@ -202,7 +200,7 @@ fn numbers() -> Stream[i32, StandardError] {
 
 /// The first number that `by` divides 100 into.
 fn found(request: Request) -> i32 does StandardError, Fail[Refusal] {
-  let by: i32 = request.part("by")?
+  let by: i32 = request.param("by")?
   for number in numbers() {
     if number == 100 / by { return number }
   }
@@ -210,18 +208,16 @@ fn found(request: Request) -> i32 does StandardError, Fail[Refusal] {
 }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [route.get("/found/:by", fn(request) http.json(200, found(request)?))])?
+  HttpServer.serve(address, [Route.get("/found/:by", fn(request) http.json(found(request)?))])?
 }
 "#;
 
 /// A server that ends when a request is as bad as its path says.
 const ENDING: &str = r#"import std/console with StandardError
-import std/http with HttpServer
-import std/http/route
+import std/net/http with HttpServer, Route
+import std/net/tcp
 
 effect Stock {
   fn take(count: i32) -> i32
@@ -232,16 +228,14 @@ fn deep(count: i64) -> i64 { 1 + deep(count + 1) }
 fn halves(count: i32) -> i32 { 100 / count }
 
 fn main() {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let mut left = 10
-  handle http.serve(address, [
-    route.get("/take/:count", fn(request) http.json(200, Stock.take(request.part("count")?))),
-    route.get("/deep", fn(_) {
+  handle HttpServer.serve(address, [
+    Route.get("/take/:count", fn(request) http.json(Stock.take(request.param("count")?))),
+    Route.get("/deep", fn(_) {
       defer StandardError.print_line("never written")
-      http.json(200, deep(0))
+      http.json(deep(0))
     }),
   ])? {
     Stock.take(count) => {
@@ -371,7 +365,12 @@ fn told(errors: &str) -> Vec<&str> {
 fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
     let (running, mut client) = Running::start("system_web_panics", HOLDING);
     let first = client.get("/plain/0?token=secret");
-    assert_eq!((first.status, first.body.as_slice()), (500, &b""[..]));
+    assert_eq!(first.status, 500);
+    let body = String::from_utf8(first.body).unwrap();
+    assert!(
+        body.contains("the server could not answer this request"),
+        "{body}"
+    );
     let kinds = [
         "sorted", "locked", "limited", "kept", "closed", "deferred", "tasks", "handled",
     ];
@@ -436,9 +435,9 @@ fn a_panic_in_a_handler_around_the_server_ends_the_program() {
         errors,
         "panic in the request GET /take/5: division by zero\n  \
          src/main.ast:11 in halves\n  \
-         src/main.ast:28 in a handler in main\n  \
-         src/main.ast:20 in a function in main\n  \
-         src/main.ast:19 in main\n\
+         src/main.ast:26 in a handler in main\n  \
+         src/main.ast:18 in a function in main\n  \
+         src/main.ast:17 in main\n\
          the program ends, because the panic was in a handler that all requests use: \
          what it keeps may be half changed\n"
     );

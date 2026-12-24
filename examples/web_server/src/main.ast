@@ -4,9 +4,10 @@
 /// `http://127.0.0.1:8081/hello?name=Ada` or `http://127.0.0.1:8081/files/index.html`.
 
 import std/async with Async
-import std/http with HttpError, HttpParts, Request, Response, Route
-import std/http/events
-import std/http/route
+import std/core/stream with Stream
+import std/net/http with HttpError, HttpServer, HttpStream, Request, Response, Route
+import std/net/http/events with Event
+import std/net/http/static
 import std/time with Duration
 
 /// A number that the server remembers between requests.
@@ -28,46 +29,47 @@ pub fn counting[T, E](body: fn() -> T does (Counter, E)) -> T does E {
 /// The greeting and the counter. The effects of the other routes are open, so a test needs none.
 pub fn small[E]() -> Array[Route[(Counter, E)]] {
   [
-    route.get("/hello", fn(request) {
-      http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+    Route.get("/hello", fn(request) {
+      http.text("hello ${request.query("name").unwrap_or("world")}")
     }),
-    route.get("/count", fn(_) http.response(200, "count ${Counter.next()}")),
+    Route.get("/count", fn(_) http.text("count ${Counter.next()}")),
   ]
 }
 
 /// Sends an event each second until the client goes away, which cancels the task.
-fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
-  let mut second = 0
-  events.response(fn(send) {
-    while true {
-      send(events.json(second))?
-      Async.sleep(Duration.seconds(1))
-      second += 1
-    }
-  })?
+fn ticks(_request: Request) -> Response does Async, HttpStream {
+  let seconds: Stream[Event, Async] = Stream.unfold(
+    0,
+    fn(second) {
+      if second > 0 { Async.sleep(Duration.seconds(1)) }
+      Some((events.json(second), second + 1))
+    },
+    fn(_) (),
+  )
+  events.answer(seconds)
 }
 
 fn main() {
   let routes = small().concat([
-    route.get("/events", ticks),
-    route.files("/files", "examples/web_server/public"),
+    Route.get("/events", ticks),
+    static.files("/files", "examples/web_server/public"),
   ])
-  counting { http.serve("127.0.0.1:8081", routes)? }?
+  counting { HttpServer.serve("127.0.0.1:8081", routes)? }?
 }
 
-fn ask(path: String) -> Response does Counter, Fail[String] {
-  http.answer(small(), http.request(Get, path))?
+fn ask(path: String) -> Response does Counter, Fail[HttpError] {
+  http.answer(small(), Request.new(Get, path))?
 }
 
 test "the routes answer without a server" {
   with counting
-  assert(ask("/hello?name=Ada%20Lovelace")?.text()? == "hello Ada Lovelace")
-  assert(ask("/hello")?.text()? == "hello world")
+  assert(ask("/hello?name=Ada%20Lovelace")?.read_text()? == "hello Ada Lovelace")
+  assert(ask("/hello")?.read_text()? == "hello world")
   assert(ask("/missing")?.status == 404)
 }
 
 test "the handler keeps the counter between requests" {
-  let first = counting { ask("/count")?.text()? }?
-  let next = counting { (ask("/count")?.text()?, ask("/count")?.text()?) }?
+  let first = counting { ask("/count")?.read_text()? }?
+  let next = counting { (ask("/count")?.read_text()?, ask("/count")?.read_text()?) }?
   assert(first == "count 1" && next == ("count 1", "count 2"))
 }

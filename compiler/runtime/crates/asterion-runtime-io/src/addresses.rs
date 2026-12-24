@@ -25,6 +25,11 @@ pub fn parse(text: &str) -> Option<Address> {
         }
         (host, port)
     };
+    // No host has such characters, and the system would ask the network for it.
+    let is_wrong = |byte: u8| !byte.is_ascii_graphic() || b"/\\?#@\"<>".contains(&byte);
+    if host.bytes().any(is_wrong) {
+        return None;
+    }
     if host.is_empty() || port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }

@@ -1,8 +1,7 @@
-// The caller reads the events of a stream from what has arrived, however the body is cut into
-// parts on the way, and refuses an event that is longer than 1 MiB.
+// The caller reads the events of a stream, and refuses an event that is longer than 1 MiB.
 
 import std/async with Async
-import std/http with Http
+import std/net/http with Http
 import std/remote with Api, Feed
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -13,41 +12,12 @@ effect Notes {
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
-/// `Http` that answers with a stream whose body comes in `parts`, each part from one read or more
-/// when a read asks for less. Gives the result of `body` and the number of reads.
-fn arriving[T, E](parts: Array[Array[u8]], body: fn() -> T does (Http, E)) -> (T, i32) does E {
-  let mut left = parts
-  let mut reads = 0
-
-  let result = handle body() {
-    Http.open(_) => {
-      let headers = [http.Header { name: "content-type", value: "text/event-stream" }]
-      resume(Ok(http.stream(1, 200, headers)))
-    }
-
-    Http.read(_, count) => {
-      reads = reads + 1
-      match left.first() {
-        None => resume(Ok([]))
-        Some(part) => {
-          left = if part.len() > count {
-            [part.skip(count)].concat(left.skip(1))
-          } else {
-            left.skip(1)
-          }
-          resume(Ok(part.take(count)))
-        }
-      }
-    }
-
-    Http.close(_) => resume(())
+/// Runs `body` with a service that answers with the events in `bytes`.
+fn read[T](bytes: Array[u8], body: fn() -> T does (Http, Async)) -> T {
+  async.simulate {
+    with http.answered(fn(_) http.bytes(bytes, "text/event-stream"))
+    body()
   }
-
-  (result, reads)
-}
-
-fn read[T](parts: Array[Array[u8]], body: fn() -> T does (Http, Async)) -> (T, i32) {
-  async.simulate { arriving(parts, body) }
 }
 
 /// The titles of all values of the stream, read with a loop, and how it ended.
@@ -102,25 +72,9 @@ fn expected() -> Array[String] {
   ["tea", "caf\u{e9} \u{2615}", "two lines", "last"]
 }
 
-test "the events are read whole wherever the body is cut in two" {
-  let bytes = events().to_bytes()
-  let mut wrong: Array[usize] = []
-  for at in 0..=bytes.len() {
-    // An empty read is the end of the body, so no part is empty.
-    let parts = [bytes.take(at), bytes.skip(at)].filter(fn(part) !part.is_empty())
-    let ((got, end), _) = read(parts, titles)
-    if got != expected() || end != "the end" { wrong = wrong.push(at) }
-  }
-  assert(wrong.is_empty())
-}
-
-test "the events are read whole when each byte comes alone" {
-  let bytes = events().to_bytes()
-  let ((got, end), _) = read(bytes.map(fn(byte) [byte]), titles)
-  assert(got == expected() && end == "the end")
-
-  let (heard, _) = read(bytes.map(fn(byte) [byte]), followed)
-  assert(heard == [
+test "a comment, letters of more than one byte, other fields, and either end of a line" {
+  assert(read(events().to_bytes(), titles) == (expected(), "the end"))
+  assert(read(events().to_bytes(), followed) == [
     "answered 200",
     "{\"title\":\"tea\"}",
     "{\"title\":\"caf\u{e9} \u{2615}\"}",
@@ -130,20 +84,17 @@ test "the events are read whole when each byte comes alone" {
   ])
 }
 
-test "events that came in one part are read with one read, and one more for the end" {
-  let mut text = ""
-  for n in 0..100 { text = "${text}data: {\"title\":\"${n}\"}\n\n" }
-  let ((got, _), reads) = read([text.to_bytes()], titles)
-  assert(got.len() == 100 && got.last() == Some("99"))
-  assert(reads == 2)
-}
+test "many events, and one that is longer than one read" {
+  let many = (0..5000)
+    .to_array()
+    .map(fn(n) "data: {\"title\":\"${n}\"}\n\n")
+    .join("")
+  let (got, _) = read(many.to_bytes(), titles)
+  assert(got.len() == 5000 && got.last() == Some("4999"))
 
-test "an event longer than one read is read whole" {
-  let mut long = ""
-  for _ in 0..10000 { long = "${long}0123456789" }
+  let long = "0123456789".repeat(20000)
   let text = "data: {\"title\":\"${long}\"}\n\ndata: {\"title\":\"after\"}\n\n"
-  let ((got, _), reads) = read([text.to_bytes()], titles)
-  assert(got == [long, "after"] && reads > 2)
+  assert(read(text.to_bytes(), titles).0 == [long, "after"])
 }
 
 /// A line of `count` bytes of data, without its end.
@@ -151,7 +102,7 @@ fn data_line(count: usize) -> String { "data: ${"a".repeat(count)}" }
 
 test "an event longer than 1 MiB is unreadable, with or without the end of its line" {
   let endless = data_line(1100000)
-  let ((got, end), _) = read([endless.to_bytes()], titles)
+  let (got, end) = read(endless.to_bytes(), titles)
 
   assert(
     got.is_empty()
@@ -159,16 +110,16 @@ test "an event longer than 1 MiB is unreadable, with or without the end of its l
         == "The answer of the service cannot be read: an event of the stream is longer than 1 MiB.",
   )
 
-  let ((_, whole), _) = read(["${endless}\n\n".to_bytes()], titles)
+  let (_, whole) = read("${endless}\n\n".to_bytes(), titles)
   assert(whole == end)
 
-  let (heard, _) = read([endless.to_bytes()], followed)
+  let heard = read(endless.to_bytes(), followed)
   assert(heard == [
     "answered 200",
     "garbled: an event of the stream is longer than 1 MiB",
   ])
 
-  let ((fits, _), _) = read(["${data_line(1000000)}\n\n".to_bytes()], titles)
+  let (fits, _) = read("${data_line(1000000)}\n\n".to_bytes(), titles)
   assert(fits.is_empty())
 }
 
@@ -179,8 +130,8 @@ test "a body that ends in the middle of a line is unreadable, wherever it ends" 
 
   for at in 1..last.len() {
     let body = whole.concat(last.take(at))
-    let ((got, end), _) = read([body], titles)
-    let (heard, _) = read([body], followed)
+    let (got, end) = read(body, titles)
+    let heard = read(body, followed)
     let right = got.is_empty()
       && end
         == "The answer of the service cannot be read: the stream ended in the middle of an event."

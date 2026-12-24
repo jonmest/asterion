@@ -1,7 +1,7 @@
 // Requests that do not fit the API are answered 400 with `{"problem": ...}`, and never reach the
 // code of the service: [PRG-21], [TYP-39], [TYP-42], [MOD-21]. The handler panics if reached.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api
 
 type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
@@ -35,12 +35,16 @@ fn api() -> Api { Api { path: "/api/borders", version: "1" } }
 fn route(request: Request) -> Response does Shop {
   match remote.answer(api(), request, Shop.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
 fn post(path: String, body: String) -> Response {
-  let request = http.request(Post, "/api/borders/${path}").with_text(body)
+  let request = Request.new(Post, "/api/borders/${path}").with_body(
+    body.to_bytes(),
+    "text/plain; charset=utf-8",
+  )
+
   handle route(request) {
     Shop.small(_) => panic("small was reached")
     Shop.whole(_) => panic("whole was reached")

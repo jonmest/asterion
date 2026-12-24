@@ -1,0 +1,34 @@
+/// What the operations of `Http`, `HttpServer`, and `HttpStream` give and take.
+
+import std/net/http/headers as fields with Header
+
+/// Something that the runtime library holds open: a server, an answer that is read, or a body that is sent.
+/// Only the operations of the three effects have one.
+pub(pkg) opaque type HttpOpen = {
+  number: i32,
+  /// The status and the headers of an answer that is read.
+  status: u16,
+  headers: Array[Header],
+  /// The address of a server, with the port that the system chose.
+  address: String,
+  held: Held,
+}
+
+/// The runtime library puts a value of its own here, and closes what it stands for when the last reference to
+/// it goes.
+type Held = { number: i32 }
+
+/// One of a test, which nothing has to close.
+pub(pkg) fn made(number: i32, status: u16, headers: Array[Header]) -> HttpOpen {
+  HttpOpen { number, status, headers, address: "", held: Held { number } }
+}
+
+pub(pkg) fn number(open: local HttpOpen) -> i32 { open.number }
+
+pub(pkg) fn status(open: local HttpOpen) -> u16 { open.status }
+
+pub(pkg) fn headers(open: local HttpOpen) -> Array[Header] {
+  open.headers
+}
+
+pub(pkg) fn address(open: local HttpOpen) -> String { open.address }

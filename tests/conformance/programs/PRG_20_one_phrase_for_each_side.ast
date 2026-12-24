@@ -4,7 +4,7 @@
 // answered by the service.
 
 import std/async with Async
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api, CallProblem, Caller
 import std/time with Duration
 
@@ -31,7 +31,7 @@ fn shelf[T, E](count: i32, body: fn() -> T does (Stock, E)) -> T does E {
 
 /// The service, with `receive` and the handler of the service as a value.
 fn service(request: Request) -> Response {
-  Stock.receive(request, fn(call) shelf(5, call)).unwrap_or(http.response(404, "not found"))
+  Stock.receive(request, fn(call) shelf(5, call)).unwrap_or(http.text("not found", status: 404))
 }
 
 /// Code of the caller, which knows only the effect.
@@ -60,14 +60,14 @@ test "at is through with send_within, the api of the module, and the waiting tim
 }
 
 test "receive gives None for a request that is not a call of the API" {
-  let other = http.request(Get, "/index.html")
+  let other = Request.new(Get, "/index.html")
   assert(Stock.receive(other, fn(call) shelf(5, call)).is_none())
   assert(service(other).status == 404)
 }
 
 test "a problem on the way ends the code under at" {
   let down: Result[i32, CallProblem] = async.simulate {
-    http.answered(fn(_) http.response(502, "down")) {
+    http.answered(fn(_) http.text("down", status: 502)) {
       Stock.at("http://stock") { Stock.left("tea") }
     }
   }
@@ -82,9 +82,7 @@ test "at waits at most 30 seconds for an answer" {
   let late: Result[i32, CallProblem] = async.simulate {
     http.answered(slow) { Stock.at("http://stock") { Stock.left("tea") } }
   }
-  let url = "`http://stock/api/stock/left?item=%22tea%22`"
-  let ran_out = "the time to wait for an answer ran out (no answer within 30s)"
-  assert(late == Err(Unreachable("${url}: ${ran_out}")))
+  assert(late == Err(Unreachable("it did not answer in time")))
 }
 
 /// The real code of a service that asks who calls (PRG-22).
@@ -102,7 +100,7 @@ test "receive takes a handler that asks who calls, for each request" {
   let request = remote.request(api(), "", StockCall.Left { item: "tea" })
   let denied = Stock.receive(request, signed_in).map(fn(response) response.status)
   assert(denied == Some(403))
-  let signed = http.with_header(request, "user", "ada")
+  let signed = request.with_header("user", "ada")
   let answered = Stock.receive(signed, signed_in).map(fn(response) response.status)
   assert(answered == Some(200))
 }

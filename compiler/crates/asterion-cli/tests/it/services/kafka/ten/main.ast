@@ -11,8 +11,7 @@ import std/encoding/hex
 import std/encoding/json
 import std/env with Env
 import std/files with FileError, Files
-import std/http with Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with HttpError, Refusal, Request, Response, Route
 import std/net/kafka with Kafka, KafkaError
 import std/observe/log with LogEntry
 import std/observe/metrics with Metrics
@@ -29,7 +28,7 @@ fn for_a_while[E](body: fn() -> Unit does (Async, E)) -> Unit does (Async, E) {
 fn take(request: Request) -> Response does Kafka, Fail[Refusal], Fail[KafkaError] {
   let order: Order = request.read_json()?
   kafka.send(kafka.json("orders", order).with_key(order.customer))?
-  http.json(202, order)
+  http.json(order, status: 202)
 }
 
 // 2. A worker with a database. The number of the order is unique, so one that comes twice changes nothing.
@@ -135,21 +134,21 @@ fn sum_since(start: Time) -> i64 does Kafka, Fail[KafkaError], Fail[DecodeError]
 // 10. The same in production: a log, numbers, and an answer for the alarms.
 fn routes() -> Array[Route[(Kafka, Metrics)]] {
   [
-    route.post("/orders", take),
-    route.get("/metrics", fn(_) http.response(200, Metrics.text())),
-    route.get("/problems", fn(_) {
+    Route.post("/orders", take),
+    Route.get("/metrics", fn(_) http.text(Metrics.text())),
+    Route.get("/problems", fn(_) {
       let found = kafka.problems()
-      http.json(if found.is_empty() { 200 } else { 503 }, found)
+      http.json(found, status: if found.is_empty() { 200 } else { 503 })
     }),
   ]
 }
 
 /// The status and the text of an answer.
 fn ask(request: Request) -> (u16, String) does Kafka, Metrics {
-  let answered: Result[Response, String] = http.answer(routes(), request)
+  let answered: Result[Response, HttpError] = http.answer(routes(), request)
   match answered {
     Ok(response) => (response.status, String.from_bytes(response.body).unwrap_or("?"))
-    Err(problem) => (500, problem)
+    Err(problem) => (500, "${problem}")
   }
 }
 
@@ -168,7 +167,7 @@ fn work() -> Unit
 
   for id in 1..=20 {
     let order = Order { id, customer: "customer ${id % 5}", sum: id * 10 }
-    let (status, text) = ask(http.request(Post, "/orders").with_json(order))
+    let (status, text) = ask(Request.new(Post, "/orders").with_json(order))
     if status != 202 { print_line("1: ${status} ${text}") }
   }
 
@@ -234,7 +233,7 @@ fn work() -> Unit
 
   print_line("9: ${orders}, and ${kafka.read("orders", from: Newest).to_array()?.unwrap_or([]).len()} from now on")
 
-  let (_, page) = ask(http.request(Get, "/metrics"))
+  let (_, page) = ask(Request.new(Get, "/metrics"))
   for line in [
     "kafka_sent_total{topic=\"orders\"} 21",
     "kafka_handled_total{group=\"billing\",topic=\"orders\"} 20",
@@ -244,7 +243,7 @@ fn work() -> Unit
     print_line("10: ${line} ${page.split("\n").any(fn(one) one.starts_with(line))}")
   }
 
-  let (status, problems) = ask(http.request(Get, "/problems"))
+  let (status, problems) = ask(Request.new(Get, "/problems"))
   print_line("10: ${status} ${problems}")
 }
 

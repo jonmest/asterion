@@ -6,8 +6,7 @@ import std/crypto
 import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
 import std/encoding with Number, Value
-import std/http with Http, HttpParts, Route
-import std/http/route
+import std/net/http with Http, Route
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Service, Tokens
 import std/oauth/api
@@ -44,17 +43,17 @@ fn routes() -> Array[Route[All]] {
   ])
 
   [
-    route.get("/.well-known/oauth-authorization-server", fn(_) {
+    Route.get("/.well-known/oauth-authorization-server", fn(_) {
       World.note("told")
-      http.json(200, told)
+      http.json(told)
     }),
-    route.get("/keys", fn(_) {
+    Route.get("/keys", fn(_) {
       World.note("keys")
-      if World.is_away() { return http.empty(500) }
+      if World.is_away() { return http.empty(status: 500) }
       let name = World.key_name()
-      http.json(200, TokenKey.to_json([token_key(name)]))
+      http.json(TokenKey.to_json([token_key(name)]))
     }),
-    route.post("/tokens", fn(request) {
+    Route.post("/tokens", fn(request) {
       World.note("tokens ${String.from_bytes(request.body).unwrap_or("")}")
       Async.sleep(Duration.millis(100))
 
@@ -62,7 +61,7 @@ fn routes() -> Array[Route[All]] {
         World.pass(Duration.seconds(1))
       }
 
-      if World.is_away() { return http.empty(500) }
+      if World.is_away() { return http.empty(status: 500) }
 
       let fields = [
         (
@@ -74,21 +73,21 @@ fn routes() -> Array[Route[All]] {
         ("refresh_token", Value.Text("next")),
       ]
 
-      http.json(200, Value.Object(fields))
+      http.json(Value.Object(fields))
     }),
-    route.post("/revoke", fn(request) {
+    Route.post("/revoke", fn(request) {
       World.note("revoke ${String.from_bytes(request.body).unwrap_or("")}")
-      http.empty(200)
+      http.empty(status: 200)
     }),
-    route.get("/orders", fn(request) {
+    Route.get("/orders", fn(request) {
       let sent = request.header("authorization").unwrap_or("nobody")
       let is_right = sent.starts_with("Bearer ${World.key_name()} ")
-      http.response(if is_right { 200 } else { 401 }, sent)
+      http.text(sent, status: if is_right { 200 } else { 401 })
     }),
   ]
 }
 
-fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])) -> T {
+fn world[T](body: fn() -> T does (All, Http, OAuth, Fail[OAuthError])) -> T {
   let mut now = Time.from_unix_millis(0)
   let mut lines: Array[String] = []
   let mut key = "a"
@@ -217,7 +216,11 @@ test "tasks that wait for a provider that is away share its failure, and the nex
 }
 
 fn got(url: String) -> String does Http {
-  let answer = http.get(url).expect("an answer")
+  let answer = match Http.get(url) {
+    Ok(answer) => answer
+    Err({ problem: Status(answer), .. }) => answer
+    Err(error) => panic("${error}")
+  }
   "${answer.status} ${String.from_bytes(answer.body).unwrap_or("")}"
 }
 

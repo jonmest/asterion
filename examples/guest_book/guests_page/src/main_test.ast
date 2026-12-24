@@ -1,6 +1,6 @@
 /// The page as a person uses it, with a service that is only a handler in this process.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote
 import std/web/page/visit
 
@@ -8,7 +8,7 @@ import guests_api with Guests
 import main
 
 fn answer(request: Request) -> Response does Guests {
-  remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))
+  remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.text("", status: 404))
 }
 
 test "a person signs, and sees the name" {

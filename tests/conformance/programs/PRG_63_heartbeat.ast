@@ -1,0 +1,33 @@
+//! While nothing happens, events over time have a comment every 15 seconds, so that no proxy takes the connection for a
+//! dead one, and the server notices a client that is gone. The clock jumps from one wait to the next.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/net/http
+import std/net/http/events with Event
+import std/time with Duration
+
+/// The text of an answer whose events come after these pauses, in seconds.
+fn sent(pauses: Array[i64]) -> String {
+  async.simulate {
+    let next = fn(count: usize) {
+      let Some(pause) = pauses.get(count) else { return None }
+      Async.sleep(Duration.seconds(pause))
+      Some((Event.text("${count}"), count + 1))
+    }
+    with http.without_server
+    String.from_bytes(events.answer(Stream.unfold(0, next, fn(_) ())).body).unwrap_or("")
+  }
+}
+
+test "a quiet stream has a comment after 15 seconds, and again 15 seconds later" {
+  assert(sent([40]) == ":\n\n:\n\n:\n\ndata: 0\n\n")
+}
+
+test "a stream with an event every 10 seconds has none but the first" {
+  assert(sent([10, 10, 10]) == ":\n\ndata: 0\n\ndata: 1\n\ndata: 2\n\n")
+}
+
+test "the time counts from the last event on" {
+  assert(sent([10, 20]) == ":\n\ndata: 0\n\n:\n\ndata: 1\n\n")
+}
