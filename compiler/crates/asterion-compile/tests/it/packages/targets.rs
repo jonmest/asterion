@@ -227,8 +227,11 @@ fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
         found.any(|(_, text)| text.contains("\npub import "))
     };
     let index_of = |module: &str| {
-        let folders = module.match_indices('/').map(|(end, _)| &module[..end]);
-        folders.filter(is_index).last().unwrap_or(module).to_owned()
+        let mut folders = module
+            .match_indices('/')
+            .rev()
+            .filter_map(|(end, _)| module.get(..end));
+        folders.find(is_index).unwrap_or(module).to_owned()
     };
     for (module, text) in &modules {
         let module = &index_of(module);

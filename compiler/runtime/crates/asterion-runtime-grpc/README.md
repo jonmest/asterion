@@ -6,9 +6,9 @@ bytes, and `std/encoding/proto` reads them.
 
 ## What is in it
 
-- **`exports.rs`.** What `std/net/grpc` calls: the operations of `Grpc`, those of an open call, and
-  the function that answers a call, which a panic or a client that leaves ends alone.
-  **`shapes.rs`** has the values of the program that go in and out.
+- **`exports/`.** What `std/net/grpc` calls: `operations.rs` has the operations of `Grpc` and those of
+  an open call, and `answering.rs` calls the function of the program that answers a call, which a panic or a
+  client that leaves ends alone. **`shapes.rs`** has the values of the program that go in and out.
 - **`calls.rs`.** The calls that are open, on either side, by their numbers: what comes, what goes, and
   when the time is up.
 - **`frames.rs`.** The messages in a body. A message that is too long is refused when its length is
