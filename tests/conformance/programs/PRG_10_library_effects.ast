@@ -24,11 +24,12 @@ fn run_with_store[T, E](body: fn() -> T does (Store, E)) -> T does E {
 
 fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String]) does E {
   handle body() {
-    Console.write(text) => {
+    Console.write_line(text) => {
       let (result, rest) = resume(())
       (result, [text, ..rest])
     }
 
+    Console.write(_) => resume(())
     Console.write_bytes(_) => resume(())
     Console.write_error(_) => resume(())
     Console.terminal(_) => resume(None)
@@ -46,8 +47,8 @@ fn stopped_clock[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E
 test "library code using Console works with any handler installed by its caller" {
   let ((), first) = capture_console(fn() greet("Ada"))
   let ((), second) = capture_console(fn() greet("Bob"))
-  let expected_first: List[String] = ["hello, Ada\n"]
-  let expected_second: List[String] = ["hello, Bob\n"]
+  let expected_first: List[String] = ["hello, Ada"]
+  let expected_second: List[String] = ["hello, Bob"]
   assert(first == expected_first)
   assert(second == expected_second)
 }

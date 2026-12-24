@@ -17,6 +17,11 @@ fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) ->
       "${text}${rest}"
     }
 
+    Console.write_line(text) => {
+      let rest = resume(())
+      "${text}\n${rest}"
+    }
+
     Console.read_line() => {
       let line = lines.get(next)
       next = next + 1

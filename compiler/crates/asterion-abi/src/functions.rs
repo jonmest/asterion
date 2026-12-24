@@ -143,9 +143,11 @@ macro_rules! with_runtime_functions {
             /// Notes that the program came to the point with this number (CMD-03). Only a program
             /// that is compiled for its coverage calls it.
             fn ast_reached(point) -> Nothing = Reached;
-            /// Writes text to standard output. Like the next three, it gives back the stop signal if
+            /// Writes text to standard output. Like the next four, it gives back the stop signal if
             /// the program was asked to stop, also because the text is lost (PRG-11).
             fn ast_print(text) -> Pair = Print;
+            /// Writes text and a line break to standard output, in one piece.
+            fn ast_print_line(text) -> Pair = PrintLine;
             /// Writes an array of `u8` to standard output.
             fn ast_print_bytes(bytes) -> Pair = PrintBytes;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).

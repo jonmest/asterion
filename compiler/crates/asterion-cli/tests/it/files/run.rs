@@ -201,7 +201,8 @@ fn own_handlers_come_first() {
 
 fn main() -> Unit does Console {
   handle work() {
-    Console.write(text) => { Console.write(\"before\\n\"); Console.write(text); resume(()) }
+    Console.write_line(text) => { Console.write(\"before\\n\"); Console.write_line(text); resume(()) }
+    Console.write(_) => resume(())
     Console.write_bytes(_) => resume(())
     Console.write_error(_) => resume(())
     Console.read_line() => resume(None)

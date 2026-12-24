@@ -5,7 +5,7 @@ use asterion_runtime_inspect as inspect;
 
 use asterion_runtime_io::machine::{clock, env, input, random, terminal, zones};
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::console::{self, Ending};
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Request;
 use asterion_runtime_values::{bytes, text};
@@ -19,16 +19,20 @@ pub(crate) extern "C" fn ast_reached(point: u64) {
 }
 
 pub(crate) extern "C" fn ast_print(text: u64) -> Pair {
-    print(text::bytes(text))
+    print(text::bytes(text), Ending::Nothing)
+}
+
+pub(crate) extern "C" fn ast_print_line(text: u64) -> Pair {
+    print(text::bytes(text), Ending::Line)
 }
 
 pub(crate) extern "C" fn ast_print_bytes(array: u64) -> Pair {
-    print(&bytes::to_vec(array))
+    print(&bytes::to_vec(array), Ending::Nothing)
 }
 
 /// Writes to standard output. If it is lost, the program stops (PRG-11).
-fn print(bytes: &[u8]) -> Pair {
-    match console::print(bytes) {
+fn print(bytes: &[u8], ending: Ending) -> Pair {
+    match console::print(bytes, ending) {
         Ok(()) => {}
         Err(console::Lost::Closed) => stopping::ask(Request::Signal(libc::SIGPIPE)),
         Err(console::Lost::Failed) => stopping::ask(Request::LostOutput),

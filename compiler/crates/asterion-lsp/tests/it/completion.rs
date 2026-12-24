@@ -178,6 +178,7 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
         effect,
         [
             "write",
+            "write_line",
             "write_bytes",
             "write_error",
             "read_line",

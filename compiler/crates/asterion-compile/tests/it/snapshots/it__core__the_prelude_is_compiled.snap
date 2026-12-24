@@ -3911,7 +3911,7 @@ fn impl Debug for TextStyle.debug_parts(#0 self: TextStyle) DebugParts.Text { _0
   Cyan{} => "Cyan"
 } }
 fn print[T: Display](#0 value: T) does Console perform Console.write(display[T] by {#0}(#0))
-fn print_line[T: Display](#0 value: T) does Console perform Console.write(join(display[T] by {#0}(#0), "\n"))
+fn print_line[T: Display](#0 value: T) does Console perform Console.write_line(display[T] by {#0}(#0))
 fn print_error[T: Display](#0 value: T) does Console perform Console.write_error(join(display[T] by {#0}(#0), "\n"))
 fn read_all() does Console {
   let mut #0 bytes: Array[u8] = Array[u8].of()
@@ -37860,32 +37860,36 @@ fn collected[T, E](#0 input: String, #1 columns: Option[usize], #2 body: fn() ->
     #5 = skip[u8](#5, usize.add(#7, 1usize))
     Option[String].Some { _0: unwrap_or[String](strip_suffix(#8, "\r"), #8) }
   }
-  let #18 result: T = handle #2() with #11 {
+  let #19 result: T = handle #2() with #11 {
     #11 handler: Console
       write(#10 text: String) => {
-        let #19 others: Array[u8] = to_bytes(#10)
-        #3 = array_concat_owned(#3, #19)
-        resume(())
-      }
-      write_bytes(#12 bytes: Array[u8]) => {
-        let #20 others: Array[u8] = #12
+        let #20 others: Array[u8] = to_bytes(#10)
         #3 = array_concat_owned(#3, #20)
         resume(())
       }
-      write_error(#13 text: String) => {
-        #4 = text_append_owned(#4, #13)
+      write_line(#12 text: String) => {
+        #3 = array_concat_owned(#3, array_concat(to_bytes(#12), Array[u8].of(10u8)))
+        resume(())
+      }
+      write_bytes(#13 bytes: Array[u8]) => {
+        let #21 others: Array[u8] = #13
+        #3 = array_concat_owned(#3, #21)
+        resume(())
+      }
+      write_error(#14 text: String) => {
+        #4 = text_append_owned(#4, #14)
         resume(())
       }
       read_line() => resume(#9())
       read_secret() => resume(#9())
-      read_bytes(#14 count: usize) => {
-        let #15 part: Array[u8] = take[u8](#5, #14)
-        #5 = skip[u8](#5, #14)
-        resume(#15)
+      read_bytes(#15 count: usize) => {
+        let #16 part: Array[u8] = take[u8](#5, #15)
+        #5 = skip[u8](#5, #15)
+        resume(#16)
       }
-      terminal(#16 value: ConsolePart) => resume(map[usize, Terminal, ()](#1, fn(#17 columns: usize) Terminal { columns: #17, has_colors: true }))
+      terminal(#17 value: ConsolePart) => resume(map[usize, Terminal, ()](#1, fn(#18 columns: usize) Terminal { columns: #18, has_colors: true }))
   }
-  (#18, Written { output: text(array_share(#3)), errors: #4 })
+  (#19, Written { output: text(array_share(#3)), errors: #4 })
 }
 fn text(#0 path: String) #0
 fn bytes(#0 path: String) numbers_of(#0)
