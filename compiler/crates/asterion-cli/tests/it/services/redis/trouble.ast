@@ -37,7 +37,7 @@ fn main() {
   show("counting, closed", redis.ask(cmd"incr cut"))
   show("reading, half an answer", redis.ask(cmd"get half"))
 
-  let heard: Result[Array[TopicEvent], RedisError] = redis.listen([Named("cut")]).to_array()
+  let heard: Result[Option[Array[TopicEvent]], RedisError] = redis.listen([Named("cut")]).to_array()
   print_line("listening, closed: ${heard.debug()}")
 
   // A connection that was used before may have been closed since then.
