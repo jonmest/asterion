@@ -543,6 +543,14 @@ fn three_dots_are_read_as_two() {
     }
 }
 
+// [GRM-19]
+#[test]
+fn the_rest_of_an_array_before_other_elements_says_how_an_array_gets_one_more() {
+    let message = "`..` goes last: an array gets an element at its end with `items.push(item)`";
+    let expected = format!("1:8 GRM-19 {message}\n");
+    assert_eq!(errors(Entry::Fragment, "[..rest, 1]"), expected);
+}
+
 // [EXP-26], [MOD-22], [GRM-21]
 #[test]
 fn only_a_function_with_a_body_has_equals() {
