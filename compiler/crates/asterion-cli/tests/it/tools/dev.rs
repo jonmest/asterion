@@ -34,7 +34,8 @@ fn service(word: &str) -> String {
          fn main() {{\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         HttpServer.serve(Env.args().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n")
+         HttpServer.serve(Env.args().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
+    )
 }
 
 /// A port that was free a moment ago.

@@ -24,10 +24,10 @@ use tokio::time;
 #[cfg(feature = "tls")]
 use tokio_rustls::client::TlsStream;
 
-#[cfg(feature = "tls")]
-use super::refusals::Listening;
 use super::pool::Coming;
 use super::proxies;
+#[cfg(feature = "tls")]
+use super::refusals::Listening;
 use super::target::{Scheme, Target};
 use super::tls;
 #[cfg(feature = "tls")]
@@ -248,7 +248,9 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
     loop {
         if has_more {
             match addresses.next() {
-                Some(address) => drop(trying.spawn_on(TcpStream::connect(address), reactor::tokio().handle())),
+                Some(address) => {
+                    drop(trying.spawn_on(TcpStream::connect(address), reactor::tokio().handle()))
+                }
                 None => has_more = false,
             }
         }

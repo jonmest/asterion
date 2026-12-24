@@ -561,8 +561,7 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         "host: 127.0.0.1:PORT",
         "user-agent: asterion",
     ]);
-    let posted =
-        format!("{default}\ncontent-length: 2\ncontent-type: text/plain; charset=utf-8");
+    let posted = format!("{default}\ncontent-length: 2\ncontent-type: text/plain; charset=utf-8");
     let mut expected =
         format!("default:\n{default}\nupper host:\n{upper}\ncustom:\n{custom}\npost:\n");
     let posted_sorted = posted

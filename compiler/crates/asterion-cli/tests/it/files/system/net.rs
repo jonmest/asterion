@@ -385,7 +385,10 @@ fn main() {
     assert_eq!(printed, "one\nclosed\ntwo\n", "{errors}");
     let first = errors.lines().next().unwrap();
     assert!(first.starts_with("error: a connection failed: `127.0.0.1:"));
-    assert!(first.ends_with("sent a line that is not text in UTF-8"), "{errors}");
+    assert!(
+        first.ends_with("sent a line that is not text in UTF-8"),
+        "{errors}"
+    );
     assert_eq!(errors.lines().count(), 1, "{errors}");
 }
 

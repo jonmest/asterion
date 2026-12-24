@@ -13,9 +13,9 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::{client, server};
 
-use super::{connections, proxies};
 use super::target::{self, Scheme, Target};
 use super::tls::{self, Identity};
+use super::{connections, proxies};
 use crate::problems::HttpProblem;
 use crate::server::secure::{self, Keys};
 use crate::shapes::{self, Trust};

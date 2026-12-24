@@ -117,7 +117,11 @@ fn size_of<B>(request: &Request<B>) -> usize {
     let headers: usize = headers
         .map(|(name, value)| name.as_str().len() + value.len() + ": \r\n".len())
         .sum();
-    headers + request.uri().path_and_query().map_or(0, |path| path.as_str().len())
+    headers
+        + request
+            .uri()
+            .path_and_query()
+            .map_or(0, |path| path.as_str().len())
 }
 
 /// What is wrong with the head of a request of HTTP/1 that hyper takes. Another program on the way could read the
@@ -156,7 +160,10 @@ fn wrong<B>(request: &Request<B>) -> Option<Refusal> {
 
     let mut encodings = headers.get_all(TRANSFER_ENCODING).iter();
     let first = encodings.next()?;
-    let is_chunked = first.as_bytes().trim_ascii().eq_ignore_ascii_case(b"chunked");
+    let is_chunked = first
+        .as_bytes()
+        .trim_ascii()
+        .eq_ignore_ascii_case(b"chunked");
     let is_known = is_chunked && encodings.next().is_none();
     (!is_known).then_some(Refusal {
         status: StatusCode::NOT_IMPLEMENTED,
@@ -271,14 +278,23 @@ mod tests {
         assert_eq!(refused("GET", "/", &[("host", "a/b")]), bad);
         let large = "x".repeat(65536);
         let too_large = Some(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
-        assert_eq!(refused("GET", "/", &[("host", "a"), ("x", &large)]), too_large);
+        assert_eq!(
+            refused("GET", "/", &[("host", "a"), ("x", &large)]),
+            too_large
+        );
         let encoded = |values: &[&str]| {
             let mut headers = vec![("host", "a")];
             headers.extend(values.iter().map(|value| ("transfer-encoding", *value)));
             refused("POST", "/", &headers)
         };
         assert_eq!(encoded(&["Chunked"]), None);
-        assert_eq!(encoded(&["gzip, chunked"]), Some(StatusCode::NOT_IMPLEMENTED));
-        assert_eq!(encoded(&["chunked", "chunked"]), Some(StatusCode::NOT_IMPLEMENTED));
+        assert_eq!(
+            encoded(&["gzip, chunked"]),
+            Some(StatusCode::NOT_IMPLEMENTED)
+        );
+        assert_eq!(
+            encoded(&["chunked", "chunked"]),
+            Some(StatusCode::NOT_IMPLEMENTED)
+        );
     }
 }

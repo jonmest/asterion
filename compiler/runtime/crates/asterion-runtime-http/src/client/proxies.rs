@@ -57,7 +57,9 @@ impl Proxy {
 pub(super) fn of(target: &Target, named: Option<&str>) -> Result<Option<Arc<Proxy>>, HttpProblem> {
     if let Some(named) = named {
         let wrong = || HttpProblem::Other("the address of the proxy cannot be read".to_owned());
-        return Proxy::read(named).map(|proxy| Some(Arc::new(proxy))).ok_or_else(wrong);
+        return Proxy::read(named)
+            .map(|proxy| Some(Arc::new(proxy)))
+            .ok_or_else(wrong);
     }
     let environment = Environment::get();
     let proxy = match target.scheme {
@@ -107,7 +109,9 @@ impl Environment {
     fn leaves_out(&self, host: &str, port: u16) -> bool {
         let is_here = host == "localhost"
             || host.ends_with(".localhost")
-            || host.parse().is_ok_and(|address: std::net::IpAddr| address.is_loopback());
+            || host
+                .parse()
+                .is_ok_and(|address: std::net::IpAddr| address.is_loopback());
         is_here || self.without.iter().any(|entry| fits(entry, host, port))
     }
 }
@@ -153,7 +157,9 @@ pub(super) async fn tunnel(
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() >= MOST_OF_ANSWER {
-            return Err(HttpProblem::NotConnected("the proxy did not answer as one".to_owned()));
+            return Err(HttpProblem::NotConnected(
+                "the proxy did not answer as one".to_owned(),
+            ));
         }
         head.push(stream.read_u8().await.map_err(lost)?);
     }
@@ -177,7 +183,9 @@ fn decoded(text: &str) -> Vec<u8> {
         let code = code.and_then(|digits| str::from_utf8(digits).ok());
         let code = code.and_then(|digits| u8::from_str_radix(digits, 16).ok());
         out.push(code.unwrap_or(*first));
-        rest = after.get(if code.is_some() { 2 } else { 0 }..).unwrap_or_default();
+        rest = after
+            .get(if code.is_some() { 2 } else { 0 }..)
+            .unwrap_or_default();
     }
     out
 }
@@ -216,10 +224,16 @@ mod tests {
             login: Some(format!("Basic {}", base64(b"ada:s@t"))),
         };
         assert_eq!(read, Some(right));
-        assert_eq!(Proxy::read("proxy.test").map(|proxy| proxy.port), Some(1080));
+        assert_eq!(
+            Proxy::read("proxy.test").map(|proxy| proxy.port),
+            Some(1080)
+        );
         assert_eq!(Proxy::read("socks5://proxy.test"), None);
         assert_eq!(base64(b"ada:s@t"), "YWRhOnNAdA==");
-        assert_eq!((base64(b"a"), base64(b"ab"), base64(b"")), ("YQ==".into(), "YWI=".into(), String::new()));
+        assert_eq!(
+            (base64(b"a"), base64(b"ab"), base64(b"")),
+            ("YQ==".into(), "YWI=".into(), String::new())
+        );
     }
 
     // [PRG-187]

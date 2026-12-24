@@ -303,7 +303,10 @@ fn a_body_over_the_limit_of_the_program_gets_413_before_it_is_read() {
     assert_eq!(header(&head, "connection"), Some("close"));
     let mut body = String::new();
     reader.read_to_string(&mut body).unwrap();
-    assert!(body.contains("the body has more than 1000000 bytes"), "{body}");
+    assert!(
+        body.contains("the body has more than 1000000 bytes"),
+        "{body}"
+    );
     let (_, small) = upload(server.address, "/limited", 1000);
     assert_eq!(small, "1000 bytes");
     assert_eq!(server.stop(), "");

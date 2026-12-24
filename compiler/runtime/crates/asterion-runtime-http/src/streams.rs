@@ -126,7 +126,12 @@ pub(super) fn keep_answer(
     body: AnswerBody,
     (leaving, limit): (Option<Leaving>, Limit),
 ) {
-    insert(number, about, Body::Answer(body), Of::Client(leaving, limit));
+    insert(
+        number,
+        about,
+        Body::Answer(body),
+        Of::Client(leaving, limit),
+    );
 }
 
 /// Keeps a body as the open stream `number`.

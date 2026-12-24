@@ -73,7 +73,7 @@ fn signed_in(app: App, subject: String, path: String) -> String {
 
   match answer {
     Ok(answer) => String.from_bytes(answer.body).unwrap_or("")
-    Err(problem) => problem.message
+    Err(problem) => "${problem}"
   }
 }
 

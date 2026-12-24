@@ -120,7 +120,11 @@ const ROWS: &[Row] = &[
     row(CLIENT, "send", Does::Gives(Source::Answer)),
     row(CLIENT, "send_stream", Does::Gives(Source::Answer)),
     row(CLIENT, "open", Does::Gives(Source::Answer)),
-    row(HTTP, "HttpServer.next_request", Does::Gives(Source::Request)),
+    row(
+        HTTP,
+        "HttpServer.next_request",
+        Does::Gives(Source::Request),
+    ),
     row(ROUTE, "get", Does::Calls(1, Source::Request)),
     row(ROUTE, "post", Does::Calls(1, Source::Request)),
     row(ROUTE, "put", Does::Calls(1, Source::Request)),

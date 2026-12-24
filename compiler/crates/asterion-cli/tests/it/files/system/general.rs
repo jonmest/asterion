@@ -427,7 +427,9 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         let stdout = String::from_utf8(output.stdout).unwrap();
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines.len(), 3, "{stdout}");
-        let refused = format!("NotConnected `http://{address}/notes` cannot be reached: nobody listens there");
+        let refused = format!(
+            "NotConnected `http://{address}/notes` cannot be reached: nobody listens there"
+        );
         assert_eq!(lines[0], refused);
         assert_eq!(
             lines[1],

@@ -81,7 +81,9 @@ fn kept(peer: &str, halves: Halves) -> u64 {
 /// The failure for the use of a connection that was closed. Another task can have closed it, so it is no panic.
 fn closed(connection: u64) -> Pair {
     let peer = text::string(objects::field(connection, 1));
-    results::answer(reactor::Waited::Done(()), |()| NetProblem::Closed.failure(&peer))
+    results::answer(reactor::Waited::Done(()), |()| {
+        NetProblem::Closed.failure(&peer)
+    })
 }
 
 /// The open connection of an `Open`, or `None` for one that was closed.

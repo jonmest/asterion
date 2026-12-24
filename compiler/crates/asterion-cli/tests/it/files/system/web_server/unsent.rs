@@ -113,10 +113,7 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     let rest = errors.strip_prefix(&expected);
     let rest = rest.unwrap_or_else(|| panic!("{errors}"));
     // The panic says where in the program it is.
-    let lines: Vec<&str> = rest
-        .lines()
-        .filter(|line| !line.starts_with(' '))
-        .collect();
+    let lines: Vec<&str> = rest.lines().filter(|line| !line.starts_with(' ')).collect();
     let expected = [
         "panic in the request GET /not-begun: an answer cannot have such a status or such headers",
         "error: GET /begun: the disk is full",

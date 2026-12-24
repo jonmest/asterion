@@ -48,6 +48,8 @@ fn routes() -> Array[Route[Here]] {
     Route.get("/news", fn(_) events.answer(Stream.from_items([Event.text("one"), Event.text("two\nlines")]))),
     Route.get("/broken-news", fn(_) http.stream_answer("text/event-stream", fn(out) {
       out.write_text("data: one\n\ndata: tw")
+      // What is not sent yet when an answer breaks off is lost.
+      Async.sleep(Duration.millis(200))
       Fail.raise("the source broke")
     })?),
     Route.post("/count", fn(request) {
@@ -175,7 +177,11 @@ fn events_come_one_by_one_and_a_break_is_no_end(url: String) -> Unit does Http, 
   assert(texts("/news").to_array()?.unwrap_or([]) == ["one", "two\nlines"])
   let news = texts("/broken-news")
   assert(news.next()? == Some("one"))
-  assert(news.next() == Err(Cut))
+  let broken = news.next().err().and_then(fn(error) match error {
+    NoAnswer(error) => Some(error.problem)
+    _ => None
+  })
+  assert(broken == Some(ConnectionLost("the other side closed it")))
 }
 
 fn large_file_goes_through_in_parts(url: String) -> Unit does Http, Fail[HttpError] {

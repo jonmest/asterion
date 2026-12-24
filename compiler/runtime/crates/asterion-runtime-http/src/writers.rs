@@ -116,11 +116,7 @@ pub(super) fn for_client_connection(about: About) -> (mpsc::Receiver<Bytes>, Wri
 }
 
 /// Keeps the writer of a request of the client, whose server has to take each part in `patience`.
-pub(super) fn keep_client(
-    mut writer: Writer,
-    client: Client,
-    patience: Option<Duration>,
-) -> u64 {
+pub(super) fn keep_client(mut writer: Writer, client: Client, patience: Option<Duration>) -> u64 {
     writer.client = Some(client);
     writer.patience = patience;
     keep(writer)

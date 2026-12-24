@@ -891,10 +891,10 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
     assert_snapshot!(problems_with_advice(
         "//! file: main\n\
          import std/web with Route\n\
+         import std/net/http/server with serve\n\
+         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\n\
          import std/encoding with Null, encode\n\
          import std/encodng as j with Decode\n\
-         import std/net/http/server with serve\n\
-         import std/time with Nowhere\n\, Request, Shape, Some, print_line, sleep
          import json\n\
          import std/encoding/compress with Gzip\n\
          fn f() -> Unit {}\n\
@@ -941,7 +941,7 @@ fn what_follows_from_a_failed_import_is_not_reported() {
          impl Encode for B {{ fn encode(self) -> Json {{ Json.Null }} }}\n\
          fn a[T: Encode](b: B, c: T) -> Json {{ let _ = c.encode(); b.encode() }}\n\
          fn c(json: Json) -> i32 {{ match json {{ Json.Null => 1, Object(_) => 2, _ => 3 }} }}\n\
-         fn d() -> Json does Encode {{ parse(\"1\").read_text() }}\n\
+         fn d() -> Json does Encode {{ parse(\"1\").text() }}\n\
          fn e() -> Unit {{ match Gzip.pack(1) {{ Gzip => (), other => other.to_text() }} }}\n\
          fn f() -> clok.Time {{ handle clok.now() {{ clok.Clock.now() => resume(1) }} }}\n"
     );

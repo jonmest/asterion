@@ -366,7 +366,10 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
     let first = client.get("/plain/0?token=secret");
     assert_eq!(first.status, 500);
     let body = String::from_utf8(first.body).unwrap();
-    assert!(body.contains("the server could not answer this request"), "{body}");
+    assert!(
+        body.contains("the server could not answer this request"),
+        "{body}"
+    );
     let kinds = [
         "sorted", "locked", "limited", "kept", "closed", "deferred", "tasks", "handled",
     ];

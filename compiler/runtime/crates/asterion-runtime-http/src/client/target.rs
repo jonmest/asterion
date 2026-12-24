@@ -122,15 +122,23 @@ pub(super) fn place(text: &str, usual: u16) -> Option<Place> {
 /// A name in small letters, or an IPv4 address in its usual form. Other forms, such as `0x7f.1`, are the address of
 /// this machine for some programs and a name for others.
 fn name(text: &str) -> Option<String> {
-    let is_right = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=`{}\"".contains(&byte);
+    let is_right =
+        |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=`{}\"".contains(&byte);
     if text.is_empty() || !text.bytes().all(is_right) {
         return None;
     }
     let name = text.to_ascii_lowercase();
-    let last = name.trim_end_matches('.').rsplit('.').next().unwrap_or_default();
+    let last = name
+        .trim_end_matches('.')
+        .rsplit('.')
+        .next()
+        .unwrap_or_default();
     let is_number = last.bytes().all(|byte| byte.is_ascii_digit()) || last.starts_with("0x");
     if is_number {
-        return name.parse::<Ipv4Addr>().ok().map(|address| address.to_string());
+        return name
+            .parse::<Ipv4Addr>()
+            .ok()
+            .map(|address| address.to_string());
     }
     Some(name)
 }
@@ -192,14 +200,20 @@ mod tests {
         Some((host.0, host.1, host.2, found.authority, found.path))
     }
 
-    fn right(host: &str, port: u16, authority: &str, path: &str) -> Option<(String, u16, String, String)> {
+    fn right(
+        host: &str,
+        port: u16,
+        authority: &str,
+        path: &str,
+    ) -> Option<(String, u16, String, String)> {
         Some((host.to_owned(), port, authority.to_owned(), path.to_owned()))
     }
 
     // [PRG-16]
     #[test]
     fn urls_give_their_target() {
-        let without_scheme = |url: &str| read(url).map(|found| (found.1, found.2, found.3, found.4));
+        let without_scheme =
+            |url: &str| read(url).map(|found| (found.1, found.2, found.3, found.4));
         assert_eq!(
             without_scheme("http://[::1]:8080/a?b=1"),
             right("::1", 8080, "[::1]:8080", "/a?b=1")

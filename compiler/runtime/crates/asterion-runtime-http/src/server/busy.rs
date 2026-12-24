@@ -86,11 +86,7 @@ impl Requests {
 
     /// Whether a request is open.
     pub(super) fn is_busy(requests: &Shared) -> bool {
-        requests
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .open
-            > 0
+        requests.lock().unwrap_or_else(PoisonError::into_inner).open > 0
     }
 }
 

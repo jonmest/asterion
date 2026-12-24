@@ -85,11 +85,7 @@ fn a_request_for_one_address_is_not_sent_to_another() {
              Err(Rejected {{ code: \"\", message: \"status {status}\" }})\ntrue\n"
         )
     };
-    let expected = format!(
-        "{}{}",
-        each(302),
-        each(307)
-    );
+    let expected = format!("{}{}", each(302), each(307));
     assert_eq!(printed, expected);
 }
 

@@ -113,7 +113,10 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
         address: address.clone(),
         queue: Lock::new(queue),
         stopped: Stopper::new(),
-        finishing: Arc::new(Finishing::new(setup.settings.idle, setup.settings.ends_within)),
+        finishing: Arc::new(Finishing::new(
+            setup.settings.idle,
+            setup.settings.ends_within,
+        )),
         taking: Mutex::new(None),
     });
     let arrival = Arc::new(Arrival { queue: sender });
@@ -234,7 +237,9 @@ pub fn next(server: u64) -> Pair {
         .ok()
         .and_then(|mut queue| queue.try_recv().ok());
     if let Some(arrived) = arrived {
-        return results::answer(Waited::Done(()), |()| results::ok_object(request_of(arrived)));
+        return results::answer(Waited::Done(()), |()| {
+            results::ok_object(request_of(arrived))
+        });
     }
     let address = found.address.clone();
     let waited = reactor::wait(Work::Request, async move {

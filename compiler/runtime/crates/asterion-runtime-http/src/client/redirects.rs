@@ -10,7 +10,8 @@ use std::sync::atomic::AtomicBool;
 
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
-    ACCEPT_ENCODING, HOST, HeaderMap, HeaderName, HeaderValue, LOCATION, PROXY_AUTHORIZATION, USER_AGENT,
+    ACCEPT_ENCODING, HOST, HeaderMap, HeaderName, HeaderValue, LOCATION, PROXY_AUTHORIZATION,
+    USER_AGENT,
 };
 use hyper::{Method, Request, Response, Uri};
 
@@ -103,9 +104,9 @@ impl Asked {
     pub(super) fn request(&mut self) -> Result<Request<Outgoing>, HttpProblem> {
         let body = match &mut self.body {
             Sent::Whole(bytes) => Outgoing::Whole(bytes.clone()),
-            Sent::Parts(parts) => parts.take().ok_or_else(|| {
-                HttpProblem::Other("a body in parts cannot be sent twice".into())
-            })?,
+            Sent::Parts(parts) => parts
+                .take()
+                .ok_or_else(|| HttpProblem::Other("a body in parts cannot be sent twice".into()))?,
         };
         let mut request = Request::new(body);
         *request.method_mut() = self.method.clone();
