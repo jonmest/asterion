@@ -59,3 +59,46 @@ test "a limit ends the wait for a task that does not answer, and a late answer d
   })
   assert(found == (None, None, Some("Ada")))
 }
+
+test "nobody waits for an answer after the scope of the inbox" {
+  let found = async.simulate {
+    with outside = async.scope
+    let inboxes: Channel[Channel[Question]] = outside.channel(1)
+
+    let gone = outside.spawn {
+      with tasks = async.scope
+      let inbox: Channel[Question] = tasks.channel(1)
+      let _ = inboxes.send(inbox)
+      Async.sleep(Duration.seconds(1))
+    }
+
+    let inbox = inboxes.receive().expect("the inbox")
+
+    // The first question waits in the inbox, and the others wait for room in it.
+    let asked = async.map([1, 2, 3], at_once: 3, change: fn(_) inbox.ask(Name))
+    gone.wait()
+    (asked, inbox.ask(Name), Clock.elapsed())
+  }
+
+  assert(found == ([None, None, None], None, Duration.seconds(1)))
+}
+
+test "an answer that came before the end of the scope counts" {
+  let found = async.simulate {
+    with outside = async.scope
+    let inboxes: Channel[Channel[Question]] = outside.channel(1)
+
+    outside.spawn {
+      with tasks = async.scope
+      let inbox: Channel[Question] = tasks.channel(1)
+      let _ = inboxes.send(inbox)
+      if let Some(Name(answer)) = inbox.receive() {
+        let _ = answer.send_now("Bob")
+      }
+    }
+
+    inboxes.receive().expect("the inbox").ask(Name)
+  }
+
+  assert(found == Some("Bob"))
+}

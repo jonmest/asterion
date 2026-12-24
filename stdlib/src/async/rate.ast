@@ -35,9 +35,9 @@ type State = {
   lines: Map[String, Line],
 }
 
-/// When the last ones were taken, as `Clock.elapsed` counts. The oldest is at `oldest`, and the others follow it in a circle. They
-/// are in rows, because one more makes a new array: so a long row stays, and a limit of a million is
-/// nearly as fast as one of five.
+/// When the last ones were taken, as `Clock.elapsed` counts. The oldest is at `oldest`, and the others
+/// follow it in a circle. They are in rows, because one more makes a new array: so only a short row is
+/// copied, and a limit of a million is nearly as fast as one of five.
 type Times = { rows: Array[Array[Duration]], count: usize, oldest: usize }
 
 /// How many times are in a row.
@@ -50,7 +50,7 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 
 impl Display for TooMany {
   fn display(self) -> String {
-    "too many at once: the next one is free in ${self.wait}"
+    "too many for now: the next one may come in ${self.wait}"
   }
 }
 

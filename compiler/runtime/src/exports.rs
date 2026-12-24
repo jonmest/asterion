@@ -20,12 +20,12 @@ pub(crate) use arrays::{
     ast_array_take_owned, ast_array_with, ast_array_with_owned, ast_empty_place,
 };
 pub(crate) use asterion_runtime_tasks::{
-    ast_async_cancel, ast_async_chance, ast_async_channel, ast_async_check, ast_async_close,
-    ast_async_elapsed, ast_async_lock, ast_async_locked, ast_async_locked_now, ast_async_publish,
-    ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send, ast_async_simulate,
-    ast_async_sleep, ast_async_spawn, ast_async_subscribe, ast_async_subscribers,
-    ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter, ast_defer_leave,
-    ast_stop_replaced, ast_turn_give, ast_turn_new, ast_turn_take,
+    ast_async_answer, ast_async_cancel, ast_async_chance, ast_async_channel, ast_async_check,
+    ast_async_close, ast_async_elapsed, ast_async_lock, ast_async_locked, ast_async_locked_now,
+    ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
+    ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
+    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
+    ast_defer_leave, ast_stop_replaced, ast_turn_give, ast_turn_new, ast_turn_take,
 };
 pub(crate) use clients::{
     ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,

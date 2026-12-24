@@ -1953,12 +1953,13 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   let book: Book = async.retry(tries: 3) { shop.get("/books/7")? }?
   ```
+  - All of `body` runs again, so a block with two requests sends the first one twice if the second one failed. What must not be done twice stands in an `async.retry` of its own.
   - `tries` is how often `body` runs together, and 0 is a panic. The last failure goes on, and so does one for which `can_retry` is `false`, at once.
   - The pause between two tries begins with `first` and doubles up to `longest`. It is a wait of `Async.sleep_about` (`[EFF-57]`), so up to half of it is left to chance.
   - If the failure has a `retry_after`, that time passes before the pause. If it is longer than `longest`, the failure goes on at once: nobody is asked earlier than they said, and the program waits no longer than it said.
   - With `repeatable: true`, the program says that doing `body` twice does no more than doing it once, because the other side knows it again by a key. Then `is_temporary` decides in place of `can_retry`.
   - `body` can fail in up to three ways (`[EFF-51]`), each with a `CanRetry`.
-  - A task that is cancelled during a pause ends at once. A limit for all tries together is an `async.timeout` around it (`[EFF-46]`), and one for each try an `async.timeout` inside.
+  - A task that is cancelled during a pause ends at once. A limit for all tries together is an `async.timeout` around it (`[EFF-46]`). One for each try has to be a failure, as `within` of a client gives, because `body` that gives the `None` of an `async.timeout` has not failed: `async.timeout(...) { ... }.ok_or(TooSlow)?` makes one of it.
 - **[PRG-152]** **Which failures of the library can be tried again:** Everything else is `false`. What a login or a right refuses is temporary, because the work is not wrong.
 
   | Failure | `can_retry` | Why | Also `is_temporary` |
@@ -2021,7 +2022,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Once for all:** If there is no value, the first task that asks runs `make`, and those that ask meanwhile wait and get the same value. If `make` fails with an `X`, they get the same failure, and nothing is kept: whoever asks after that runs `make` again. To keep a failure as well, make it a value, as in `Cache[u32, Result[Book, HttpError], Never]`. If the task is cancelled, or `make` ends in another way, the next one that waits runs its own `make`.
   - **Full:** When there are more than `most` values, one goes that nobody used for a long time. Values whose time is over go little by little when others are added. `most` of 0 is a panic.
   - **Old values:** `remove` takes the value of a key away, and `clear` all of them. A value that is made at this moment goes to the tasks that asked for it already, and is not kept, because it can be from before the change. Whoever asks after `remove` gets a value that was made after it.
-  - Asking for a key inside of `make` for the same key would wait forever, and is a panic.
+  - Asking for a key inside of `make` for the same key would wait forever, and is a panic. Two `make` that ask for the keys of each other do wait forever, as two tasks do that each have a lock that the other one wants.
 - **[PRG-155]** **Values that know how long they are good:** `get_if` is `get` for values with an end of their own, such as a token:
   ```ml
   fn get_if[K: Ord, V, X, E](
