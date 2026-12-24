@@ -223,8 +223,7 @@ test "an order is placed with its number, or refused with the reason" {
 }
 
 test "nobody places an order without signing in" {
-  let order =
-    Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "application/json")
+  let order = Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "application/json")
   let guessed = order.with_header("cookie", "__Host-session=guessed")
   assert(answered([order, guessed]).0.map(fn(response) response.status) == [401, 401])
 }

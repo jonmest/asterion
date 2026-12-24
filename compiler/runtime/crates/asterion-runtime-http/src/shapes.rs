@@ -476,8 +476,7 @@ mod tests {
         };
         assert_eq!(accept(first, 1), accept(second, 0));
         assert_eq!(objects::field(first, 0), objects::field(second, 0));
-        objects::release(first);
-        objects::release(second);
+        // They are not let go: that ends a waiting request, which only the start program can.
     }
 
     // [PRG-18]
