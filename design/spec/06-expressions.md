@@ -26,7 +26,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-54]** **Assignment with an operator:** `a += b` means `a = a + b`, and `-=`, `*=`, `/=`, and `%=` mean the same with their operator. The place `a` is worked out once, so in `counts[next()] += 1`, `next` is called once. Everything else follows `[EXP-07]` and the operator (`[TYP-23]`): the variable is declared `mut`, other holders of the old value do not see the change, the old value of the place is read before `b` is evaluated, and `a` and `b` have one type, whose trait does the calculation. There is no `++`, `--`, `&&=`, or `||=`: the message says what to write instead.
   ```ml
   state.count += 1
-  counts[word.length()] += 1
+  counts[word.char_len()] += 1
   ```
 
 ## 3. Function Calls, Labeled Arguments & Pipelines

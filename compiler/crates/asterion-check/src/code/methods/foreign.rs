@@ -40,7 +40,7 @@ const ARRAYS: &[(&[&str], &str)] = &[
         "the mean of an array of `f64` is `items.sum() / items.len().to_f64()`",
     ),
     (
-        &["none", "reject"],
+        &["none", "reject", "filter_not", "remove_if"],
         "write the opposite: `!items.any(fn(item) ...)`, or `items.filter(fn(item) !...)`",
     ),
     (
@@ -50,6 +50,24 @@ const ARRAYS: &[(&[&str], &str)] = &[
     (
         &["to_set"],
         "a set of the elements is `Set.from_array(items)`",
+    ),
+    (
+        &["to_map"],
+        "a map of pairs is `Map.from_array(pairs)`, and `items.index_by(fn(item) ...)` finds each \
+         element by a key",
+    ),
+    (
+        &["unzip"],
+        "the first ones are `pairs.map(fn((one, _)) one)`, and the second ones \
+         `pairs.map(fn((_, other)) other)`",
+    ),
+    (
+        &["starts_with"],
+        "compare the first elements: `items.take(others.len()) == others`",
+    ),
+    (
+        &["binary_search"],
+        "a `Set` or a `Map` finds a value without looking at each one: `set.contains(item)`",
     ),
     (
         &["to_list"],
@@ -89,6 +107,11 @@ const MAPS: &[(&[&str], &str)] = &[
         "a map is always in the order of its keys, and `map.to_array().sort_by(fn((_, value)) value)` \
          is an array in the order of the values",
     ),
+    (
+        &["map_keys", "filter_keys", "filter_values", "invert"],
+        "an entry is a pair: `map.filter(fn((key, value)) ...)` gives a map, and \
+         `Map.from_array(map.map(fn((key, value)) ...))` one of other pairs",
+    ),
     (&["clear"], "an empty map is `Map.new()`"),
 ];
 
@@ -111,7 +134,14 @@ const SETS: &[(&[&str], &str)] = &[
 
 /// Ways to make an array.
 const NEW_ARRAYS: &[(&[&str], &str)] = &[(
-    &["new", "make", "init", "generate", "with_len"],
+    &[
+        "new",
+        "make",
+        "init",
+        "generate",
+        "with_len",
+        "with_capacity",
+    ],
     "an empty array is `[]`, `Array.repeat(item, count)` repeats one element, and \
      `(0..count).map(fn(position) ...)` makes each one",
 )];
@@ -128,6 +158,26 @@ const OPTIONS: &[(&[&str], &str)] = &[
     ),
 ];
 
+/// Functions of characters.
+const CHARACTERS: &[(&[&str], &str)] = &[
+    (
+        &["is_upper", "is_uppercase", "is_capital"],
+        "a capital letter has a small one: `letter.to_lower() != letter`",
+    ),
+    (
+        &["is_lower", "is_lowercase"],
+        "a small letter is one that stays: `letter.is_letter() && letter.to_lower() == letter`",
+    ),
+    (
+        &["is_alphanumeric", "isalnum"],
+        "ask twice: `character.is_letter() || character.is_digit()`",
+    ),
+    (
+        &["to_int", "to_i32", "to_u32"],
+        "`character.to_digit()` gives the value of a digit, and `character.code()` the number in Unicode",
+    ),
+];
+
 /// Functions of text.
 const TEXT: &[(&[&str], &str)] = &[
     (
@@ -135,7 +185,7 @@ const TEXT: &[(&[&str], &str)] = &[
         "a part of a text is `text.skip(from).take(count)`, counted in characters",
     ),
     (
-        &["index_of", "find"],
+        &["index_of", "find", "splitn"],
         "`text.contains(part)` says whether a part is there, and `text.split_once(part)` gives \
          what is before and after it",
     ),
@@ -169,8 +219,16 @@ const TEXT: &[(&[&str], &str)] = &[
         "compare the small letters: `one.to_lower() == other.to_lower()`",
     ),
     (
-        &["first", "last"],
+        &["first"],
         "the characters are an array: `text.chars().first()`, and `text.take(1)` is a text",
+    ),
+    (
+        &["last"],
+        "the characters are an array: `text.chars().last()`",
+    ),
+    (
+        &["new", "from", "with_capacity"],
+        "an empty text is `\"\"`, and that of a value is `\"${value}\"`",
     ),
     (
         &["match", "matches", "test"],
@@ -218,6 +276,8 @@ const TIME: &[(&[&str], &str)] = &[(
 pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
     let known: &[&[_]] = if owner == "String" {
         &[TEXT]
+    } else if owner == "Char" {
+        &[CHARACTERS]
     } else if owner == "Set" {
         &[ITEMS, SETS]
     } else if ["List", "Queue"].contains(&owner) {

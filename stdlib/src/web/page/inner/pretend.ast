@@ -58,13 +58,7 @@ pub(pkg) type Pretended = {
 pub(pkg) fn ran(page: Pretended, story: kept Story) -> Pretended does Http {
   let beside = begun(story, None, page.time, page.seed)
   let next = { page with seed: page.seed + 1 }
-  went_on(
-    next,
-    beside,
-    None,
-    story,
-    fn(request) Some(exchange(request, usual_ways())),
-  ).0
+  went_on(next, beside, None, story, fn(request) Some(exchange(request, usual_ways()))).0
 }
 
 /// Ends the code at a call without an answer.

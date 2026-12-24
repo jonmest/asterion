@@ -54,7 +54,7 @@ fn noted(name: String) -> Array[i32] does Redis, Fail[RedisError] {
 
 /// How many entries members began and are not done with.
 fn open_count() -> i64 does Redis, Fail[RedisError] {
-  let found: Array[redis.Reply] = redis.ask(cmd"xpending work all")?
+  let found: Array[redis.Reply] = Redis.ask(cmd"xpending work all")?
   match found.first() {
     Some(Count(count)) => count
     _ => -1
@@ -158,9 +158,9 @@ test "after ten entries that were set aside in a row, the fault is not theirs" {
 test "entries that a program left behind go to another one, but not for ever" {
   in_memory {
     add_all(1)?
-    let _: Unit = redis.ask(cmd"xgroup create work all 0")?
+    let _: Unit = Redis.ask(cmd"xgroup create work all 0")?
     // Members that crash: they get the entry and are never heard of again.
-    let _: redis.Reply = redis.ask(cmd"xreadgroup group all crashed streams work >")?
+    let _: redis.Reply = Redis.ask(cmd"xreadgroup group all crashed streams work >")?
 
     let _ = during(20) { streams.consume("work", "all", fn(entry) note("done", entry)?)? }?
     assert(noted("done")? == [])
@@ -203,7 +203,7 @@ test "somebody who follows a stream gets what was there and what comes" {
 test "an entry that cannot be set aside stays in the group" {
   in_memory {
     add_all(1)?
-    redis.set("aside", "no stream")?
+    Redis.set("aside", "no stream")?
     let ended: Result[Unit, RedisError] =
       streams.consume("work", "all", set_aside: Some("aside"), each: fn(_) Fail.raise("broken"))
     assert(ended.is_err() && open_count()? == 1)

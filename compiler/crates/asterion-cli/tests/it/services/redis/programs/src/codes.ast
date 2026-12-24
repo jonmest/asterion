@@ -5,18 +5,18 @@ import std/database/redis with Redis, RedisError
 import std/time with Duration
 
 fn send_code(person: String, code: String) -> Unit does Redis, Fail[RedisError] {
-  redis.set("code:${code}", person, expires: After(Duration.minutes(10)))?
+  Redis.set("code:${code}", person, expires: After(Duration.minutes(10)))?
 }
 
 fn sign_in(code: String) -> Option[String] does Redis, Fail[RedisError] {
-  redis.take("code:${code}")?
+  Redis.take("code:${code}")?
 }
 
 fn pay(key: String, cents: i64) -> String does Redis, Fail[RedisError] {
-  if redis.set_if_absent("payment:${key}", cents, expires: After(Duration.days(1)))? {
+  if Redis.set_if_absent("payment:${key}", cents, expires: After(Duration.days(1)))? {
     "took ${cents} cents"
   } else {
-    let before: Option[i64] = redis.get("payment:${key}")?
+    let before: Option[i64] = Redis.get("payment:${key}")?
     "took ${before.unwrap_or(0)} cents before"
   }
 }

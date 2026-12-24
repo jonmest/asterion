@@ -36,7 +36,7 @@ fn main() {
     redis.in_memory { run(address)? }?
   } else {
     redis.connect(address) {
-      let _: Unit = redis.ask(cmd"flushdb")?
+      let _: Unit = Redis.ask(cmd"flushdb")?
       run(address)?
     }?
   }

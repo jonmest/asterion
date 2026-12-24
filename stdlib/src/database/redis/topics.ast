@@ -39,7 +39,7 @@ type Line =
 /// import std/database/redis with Redis, RedisError
 ///
 /// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
-///   for heard in redis.listen([Named("news")])? {
+///   for heard in Redis.listen([Named("news")])? {
 ///     match heard {
 ///       Listening => print_line("listening")
 ///       Message { content, .. } => {
