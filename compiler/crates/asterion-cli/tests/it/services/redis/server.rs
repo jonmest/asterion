@@ -131,18 +131,7 @@ impl Server {
             "wrong" => "hello\r\n",
             "deep" => return Next::Answer("*1\r\n".repeat(1000)),
             "readonly" => "-READONLY You can't write against a read only replica.\r\n",
-            "script" => {
-                "-ERR Error running script (call to f_ee5b): @user_script:1: @user_script: 1: \
-                 -READONLY You can't write against a read only replica.\r\n"
-            }
-            "typed" => {
-                "-ERR Error running script (call to f_9cd9): @user_script:1: \
-                 WRONGTYPE Operation against a key holding the wrong kind of value\r\n"
-            }
-            "lua" => {
-                "-ERR Error running script (call to f_1): @user_script:1: user_script:1: \
-                 attempt to compare nil with number\r\n"
-            }
+            "script" | "typed" | "lua" => refusal_of_script(key),
             "moment" => {
                 "-UNBLOCKED force unblock from blocking operation, instance state changed\r\n"
             }
@@ -156,6 +145,25 @@ impl Server {
             _ => "$2\r\nok\r\n",
         };
         Next::Answer(reply.to_owned())
+    }
+}
+
+/// How Redis 6.2 says that a script failed: because the server only reads, because a value has another
+/// type, or for a mistake in the script.
+fn refusal_of_script(key: &str) -> &'static str {
+    match key {
+        "script" => {
+            "-ERR Error running script (call to f_ee5b): @user_script:1: @user_script: 1: \
+             -READONLY You can't write against a read only replica.\r\n"
+        }
+        "typed" => {
+            "-ERR Error running script (call to f_9cd9): @user_script:1: \
+             WRONGTYPE Operation against a key holding the wrong kind of value\r\n"
+        }
+        _ => {
+            "-ERR Error running script (call to f_1): @user_script:1: user_script:1: \
+             attempt to compare nil with number\r\n"
+        }
     }
 }
 
