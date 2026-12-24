@@ -41,6 +41,11 @@ test "a target shows none of its headers" {
   assert(target.debug() == "Target(\"https://example.com:443\")")
 }
 
+test "a target does not show a password in its URL" {
+  let target = Target.new("https://ada:secret@example.com:443")
+  assert(target.debug() == "Target(\"https://***@example.com:443\")")
+}
+
 /// A failure of a server that asks to be left alone for three and a half seconds: the message
 /// `google.rpc.RetryInfo`, as every language writes it.
 fn asked_to_wait(code: Code) -> Status {

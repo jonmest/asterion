@@ -140,6 +140,12 @@ impl Settings {
                            with `plaintext://` in front if the connections are not encrypted";
             return Err(Problem::NotConnected(message.to_owned()));
         }
+        // The client would look for a server with this name, and say it with the password.
+        if list.contains('@') {
+            let message = "the servers cannot have a name and a password in front, as a URL has; \
+                           `login` of `kafka.connect` takes them";
+            return Err(Problem::NotConnected(message.to_owned()));
+        }
         Ok(Settings {
             servers: list.to_owned(),
             is_encrypted: plain.is_none(),
@@ -414,6 +420,17 @@ mod tests {
                 matches!(settings(servers), Err(Problem::NotConnected(_))),
                 "{servers}"
             );
+        }
+    }
+
+    // [PRG-31]
+    #[test]
+    fn a_password_in_the_servers_is_a_failure_that_does_not_show_it() {
+        for servers in ["ada:secret@a:9092", "plaintext://ada:secret@a:9092,b:9092"] {
+            let Err(Problem::NotConnected(message)) = settings(servers) else {
+                panic!("{servers}");
+            };
+            assert!(message.contains("`login`") && !message.contains("secret"));
         }
     }
 

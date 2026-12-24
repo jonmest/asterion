@@ -194,6 +194,11 @@ fn servers_that_cannot_be_reached_are_a_failure_when_the_time_is_up() {
     assert_eq!(refused, expected);
     let wrong = run("https://127.0.0.1:1");
     assert!(wrong.contains("the servers cannot be read"), "{wrong}");
+    let secret = run("ada:secret@127.0.0.1:1");
+    assert!(
+        secret.contains("`login`") && !secret.contains("secret"),
+        "{secret}"
+    );
 }
 
 /// The executable of a program in a folder of its own.
