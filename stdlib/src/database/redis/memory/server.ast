@@ -1,6 +1,6 @@
 /// Handling `Redis` without a server.
 
-import std/async with Async, Channel
+import std/async with Async
 import std/database/redis/command with RedisCommand, only_reads, parts
 import std/database/redis/driver with Answers, Redis, Topic, TopicEvent, subscription
 import std/database/redis/error with RedisError
@@ -11,7 +11,8 @@ import std/database/redis/memory/scripted
 import std/database/redis/memory/sorted
 import std/database/redis/memory/store with Call, Kept, Store, as_text, ok, refuse, shown
 import std/database/redis/memory/streams
-import std/database/redis/memory/waiting with asked_time
+import std/database/redis/memory/waiting with
+  asked_time, for_ever, no_changes, ring, wait_for_change
 import std/database/redis/reply with Reply
 import std/time with Clock, Duration, Time, duration
 
@@ -42,14 +43,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
   let mut table: Map[Array[u8], Kept] = Map.new()
   let mut ears: Array[Ear] = []
   let mut last: usize = 0
-
-  // Each task that waits has a bell, which the next change rings.
-  let mut bells: Array[Channel[Unit]] = []
-  let ring = fn() {
-    let rung = bells
-    bells = []
-    for bell in rung { let _ = bell.send_now(()) }
-  }
+  let changes = no_changes()
 
   handle body() {
     Redis.send_commands(commands, wait) => {
@@ -59,6 +53,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
       let mut is_done = false
 
       while !is_done {
+        let seen = changes.now().count
         let (new_table, new_ears, answers) = run(table, ears, Clock.now(), commands)
         table = new_table
         ears = new_ears
@@ -68,13 +63,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
         is_done = left == duration"0s" || replies != [Nothing]
         if !is_done {
           let began = Clock.elapsed()
-          let is_rung = async.scope(fn(scope) {
-            let bell = async.channel(scope, 1)
-            bells = bells.push(bell)
-            async.timeout(left) { bell.receive() }
-          }).is_some()
-
-          left = if is_rung {
+          left = if wait_for_change(changes, seen, left) {
             left - (Clock.elapsed() - began).min(left)
           } else {
             duration"0s"
@@ -85,7 +74,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
       // What waited in vain changed nothing. If it rang, those who wait would wake each other for ever.
       if (asked == duration"0s" || replies != [Nothing])
         && !commands.all(fn(one) one.only_reads()) {
-        ring()
+        ring(changes)
       }
 
       let is_cut = asked > wait + within && replies == [Nothing]
@@ -107,12 +96,10 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
 
     Redis.next_messages(subscription) => {
       let mine = number(subscription.source())
+      let mut seen = changes.now().count
       while waiting_for(ears, mine).is_empty() {
-        let _ = async.scope(fn(scope) {
-          let bell = async.channel(scope, 1)
-          bells = bells.push(bell)
-          bell.receive()
-        })
+        let _ = wait_for_change(changes, seen, for_ever)
+        seen = changes.now().count
       }
 
       let heard = waiting_for(ears, mine)
@@ -123,7 +110,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
     Redis.unsubscribe(subscription) => {
       let mine = number(subscription.source())
       ears = ears.filter(fn(ear) ear.number != mine)
-      ring()
+      ring(changes)
       resume(())
     }
   }

@@ -280,9 +280,14 @@ impl Checker<'_, '_> {
         let Expr::Binary { left, .. } = self.body.expressions[id].content else {
             return None;
         };
-        let Expr::Current(mut place) = self.body.expressions[left].content else {
+        let Expr::Current(place) = self.body.expressions[left].content else {
             return None;
         };
+        self.written_place(place)
+    }
+
+    /// A variable or a field of one as it is written, such as `state.items`.
+    pub(crate) fn written_place(&self, mut place: ExprId) -> Option<String> {
         let mut fields = String::new();
         while let Expr::Field { value, name } = self.body.expressions[place].content {
             fields = format!(".{}{fields}", self.text(name));

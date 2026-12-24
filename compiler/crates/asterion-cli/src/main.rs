@@ -139,7 +139,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Session::new(), &mut text::errors())
+            build::image::build_app(&app, machine, &Session::at(path), &mut text::errors())
         }
         Err(error) => {
             writeln!(text::errors(), "{error}")?;
@@ -275,7 +275,7 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     // The programs of a workspace share the standard library.
-    let library = Session::new();
+    let library = Session::at(path);
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {

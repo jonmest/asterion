@@ -168,7 +168,10 @@ test "the answer of the service becomes the result, or the problem on the way" {
     repeatable: false,
   })
 
-  assert(remote.read(api, down).err() == Some(Unreachable("refused")))
+  assert(
+    remote.read(api, down).err()
+      == Some(Unreachable { address: "/api/notes/count", reason: "refused" }),
+  )
 
   assert(remote.read(api, answer(200, "{")).is_err())
 
@@ -190,7 +193,7 @@ test "the answer of the service becomes the result, or the problem on the way" {
   assert(remote.read(api, newer).err() == Some(OtherVersion { caller: "1", service: "2" }))
   assert(remote.read(api, answer(403, "")).err() == Some(Denied("the service answered 403")))
 
-  let broken = Ok(Response { status: 500, headers: [], body: [255], url: "" })
+  let broken = Ok(Response { status: 500, headers: [], body: [255], url: "", cause: None })
   assert(
     remote.read(api, broken).err()
       == Some(Refused { status: 500, message: "the service answered 500" }),
@@ -201,7 +204,7 @@ test "the answer of the service becomes the result, or the problem on the way" {
       == Some(Refused { status: 409, message: "the service answered 409" }),
   )
 
-  let bytes = Ok(Response { status: 200, headers: [], body: [255], url: "" })
+  let bytes = Ok(Response { status: 200, headers: [], body: [255], url: "", cause: None })
   assert(remote.read(api, bytes).err() == Some(Unreadable("the answer is not text in UTF-8")))
 }
 
