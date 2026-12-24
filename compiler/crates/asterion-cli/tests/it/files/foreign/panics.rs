@@ -101,7 +101,7 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     assert_eq!(outcome.code, Some(101));
     let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: in a field: foreign code went on after a panic\n  \
-                    src/main.ast:17 in test \"in a field\"\n0 of 1 tests passed\n";
+                    src/main.ast:15 in test \"in a field\"\n0 of 1 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
 

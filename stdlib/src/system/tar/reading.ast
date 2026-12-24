@@ -51,6 +51,7 @@ fn next_entry[E](
 ) -> Option[(TarEntry, Said)] does Fail[TarError], E {
   let mut for_all = for_all
   let mut said: Said = Map.new()
+  let mut long: Said = Map.new()
   blocks.leave()?
 
   while true {
@@ -66,10 +67,11 @@ fn next_entry[E](
     }
 
     match kind_of(head.kind) {
-      Records => said = with_records(said, records_of(blocks, head)?)?
+      // The last ones before a file count, as for other programs.
+      Records => said = with_records(Map.new(), records_of(blocks, head)?)?
       RecordsForAll => for_all = with_records(for_all, records_of(blocks, head)?)?
-      LongName => said = said.insert("path", until_zero(records_of(blocks, head)?))
-      LongTarget => said = said.insert("linkpath", until_zero(records_of(blocks, head)?))
+      LongName => long = long.insert("path", until_zero(records_of(blocks, head)?))
+      LongTarget => long = long.insert("linkpath", until_zero(records_of(blocks, head)?))
 
       Label => {
         let _ = blocks.begin(head.size)
@@ -77,8 +79,10 @@ fn next_entry[E](
       }
 
       Entry(kind) => {
-        let found =
-          fn(key: String) said.get(key).or(for_all.get(key)).filter(fn(value) !value.is_empty())
+        let found = fn(key: String) {
+          let value = long.get(key).or(said.get(key)).or(for_all.get(key))
+          value.filter(fn(value) !value.is_empty())
+        }
         return Some((entry_of(head, kind, found)?, for_all))
       }
 

@@ -43,7 +43,7 @@ fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
                  and the effects of the functions that it passes to foreign code";
     assert!(outcome.errors.contains(extra), "{}", outcome.errors);
     assert!(
-        outcome.errors.contains("main.ast:11:75"),
+        outcome.errors.contains("main.ast:10:75"),
         "{}",
         outcome.errors
     );

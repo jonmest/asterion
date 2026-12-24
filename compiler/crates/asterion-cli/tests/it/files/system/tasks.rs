@@ -228,7 +228,7 @@ fn main() -> Unit does Async, Console {
         body_panic,
         101,
         "waiting-defer\n",
-        "panic: body boom\n  src/main.ast:15 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: body boom\n  src/main.ast:14 in a function in main\n  src/main.ast:4 in main\n",
     );
 }
 

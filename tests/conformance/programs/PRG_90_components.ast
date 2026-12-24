@@ -123,7 +123,7 @@ test "a function with state that is drawn twice in one part is an error that say
   }
   assert(message.contains("is drawn inside `keyed(key) { ... }` with a key of its own"))
   assert(message.starts_with("the code at `"))
-  assert(message.contains("PRG_90_components.ast:38:15` made two states in `/`"))
+  assert(message.contains("PRG_90_components.ast:45:15` made two states in `/`"))
 }
 
 /// A call of `/x` that gives nothing.

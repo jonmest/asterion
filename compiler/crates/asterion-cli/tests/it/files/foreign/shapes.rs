@@ -308,13 +308,13 @@ fn functions_from_and_to_javascript_check_their_values() {
     let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a function from JavaScript returns the wrong value: the foreign \
                     function `adder` gave a function that returned a value that is not \
-                    `i32`\n  src/main.ast:19 in test \"a function from JavaScript \
+                    `i32`\n  src/main.ast:17 in test \"a function from JavaScript \
                     returns the wrong value\"\nfailed main: JavaScript calls a function in a record \
                     with the wrong value: the foreign function `call` called a function with a value that is not \
-                    a tuple, an array of 2 values\n  src/main.ast:22 in test \"JavaScript \
+                    a tuple, an array of 2 values\n  src/main.ast:20 in test \"JavaScript \
                     calls a function in a record with the wrong value\"\nfailed main: some of unit \
                     cannot cross: the foreign function `keep` was given `Some` of a value that JavaScript cannot \
-                    tell from `None`\n  src/main.ast:27 in test \"some of unit \
+                    tell from `None`\n  src/main.ast:25 in test \"some of unit \
                     cannot cross\"\n0 of 3 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }

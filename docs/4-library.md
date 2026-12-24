@@ -12870,7 +12870,6 @@ UUIDs: 128 bits that name something, such as the row of a table, so that nobody 
 names are taken.
 
 ```ml
-import std/time with Clock
 import std/encoding/json
 import std/system/random with Random
 import std/system/uuid with Uuid

@@ -2,7 +2,6 @@
 /// names are taken.
 ///
 /// ```ml
-/// import std/time with Clock
 /// import std/encoding/json
 /// import std/system/random with Random
 /// import std/system/uuid with Uuid
