@@ -14,6 +14,8 @@ pub(pkg) type Response = {
   body: Array[u8],
   /// The address that a client asked, for messages. A service leaves it empty.
   url: String,
+  /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 
 /// The value of the first header with `name`, without regard to case.
@@ -35,6 +37,12 @@ pub fn with_header(response: Response, name: String, value: String) -> Response 
 /// The answer with one more header, also if it has one with this name already, as for `set-cookie`.
 pub fn add_header(response: Response, name: String, value: String) -> Response {
   { response with headers: added(response.headers, name, value) }
+}
+
+/// The answer with the reason why there is no better one, for the people who run the service: the log of
+/// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
+pub fn with_cause(response: Response, cause: String) -> Response {
+  { response with cause: Some(cause) }
 }
 
 /// The answer that gives the browser this cookie.

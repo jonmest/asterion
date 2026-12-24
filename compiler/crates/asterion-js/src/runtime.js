@@ -2182,7 +2182,6 @@ const $ = (() => {
     state: "waiting",
     started: false,
     cancelRequested: false,
-    stopped: false,
     unwinding: false,
     deferDepth: 0,
     // Whether it was cancelled in deferred code, and stops where that ends.
@@ -2300,19 +2299,28 @@ const $ = (() => {
   const stopsNow = (task) =>
     task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0;
 
-  const cancelTask = (scheduler, task) => {
-    if (task.state === "done" || task.unwinding) return;
+  const cancelTask = (scheduler, task) => cancelAll(scheduler, [task]);
+
+  // Cancels tasks, the last one first, each with the tasks of the scope that it waits for. This is a
+  // loop, because scopes can be nested more deeply than there is room for calls.
+  const cancelAll = (scheduler, tasks) => {
+    while (tasks.length > 0) {
+      const child = cancelOne(scheduler, tasks.pop());
+      if (child !== null) for (const task of beginCancel(child)) tasks.push(task);
+    }
+  };
+
+  // Cancels a task alone, and gives back the scope that it waits for, which is cancelled next.
+  const cancelOne = (scheduler, task) => {
+    if (task.state === "done" || task.unwinding) return null;
     task.cancelRequested = true;
     if (task.deferDepth > 0) {
       task.stopsAfterDefers = true;
-      return;
+      return null;
     }
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
-      if (task.childScope !== null) {
-        cancelScope(scheduler, task.childScope);
-        return;
-      }
+      if (task.childScope !== null) return task.childScope;
       let finishLater = false;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
@@ -2323,7 +2331,7 @@ const $ = (() => {
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
-        return;
+        return null;
       }
       if (!(task.nextKind === "throw" && task.nextIsPanic)) {
         if (task.handed !== null) {
@@ -2336,26 +2344,51 @@ const $ = (() => {
         task.nextIsPanic = false;
       }
     }
+    return null;
   };
 
-  // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
-  // on (EFF-36).
-  const asyncCancel = (task) => {
-    task.stopped = true;
-    cancelTask(task.scheduler, task);
+  // Whether a scope around the task was cancelled, which reaches the task in a moment. Nothing cancels
+  // what runs in deferred code.
+  const isStoppedFromOutside = (task) => {
+    let around = task;
+    while (around !== null && around.scope !== null) {
+      if (around.deferDepth > 0) return false;
+      if (around.scope.cancelling) return true;
+      around = around.scope.parentTask;
+    }
+    return false;
   };
 
-  const cancelScope = (scheduler, scope) => {
-    if (scope.closed || scope.cancelling) return;
+  // What a task gets that waits for `ended`, which has no result: it stops if it is about to be
+  // cancelled as well. Otherwise it panics, because it would go on without a value, or end and nobody
+  // would learn why (EFF-36).
+  const withoutResult = (task, ended) => {
+    if (isStoppedFromOutside(task)) {
+      task.cancelRequested = true;
+      task.nextKind = "return";
+      return;
+    }
+    task.nextKind = "throw";
+    task.nextInput = new Panic(
+      `waited on a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
+    );
+    task.nextIsPanic = true;
+  };
+
+  const asyncCancel = (task) => cancelTask(task.scheduler, task);
+
+  const cancelScope = (scheduler, scope) => cancelAll(scheduler, beginCancel(scope));
+
+  // Notes that a scope is cancelled, and gives back the tasks to cancel in it, the last one first.
+  const beginCancel = (scope) => {
+    if (scope.closed || scope.cancelling) return [];
     scope.cancelling = true;
     if (scope.cancelTimer !== null) {
       const stop = scope.cancelTimer;
       scope.cancelTimer = null;
       stop();
     }
-    for (const task of [...scope.tasks]) {
-      cancelTask(scheduler, task);
-    }
+    return [...scope.tasks].reverse();
   };
 
   const finishScope = (scheduler, scope) => {
@@ -2452,10 +2485,9 @@ const $ = (() => {
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
           }
-        } else if (waiter.deferDepth === 0 && !waiter.unwinding && !task.stopped) {
-          cancelTask(scheduler, waiter);
         } else {
-          enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
+          enqueueNext(scheduler, waiter, undefined);
+          withoutResult(waiter, task);
         }
       }
     }
@@ -2473,11 +2505,15 @@ const $ = (() => {
 
   // Ends the tasks below `task` that have not ended, without the rest of their deferred code, so
   // that a panic goes on from the scopes that wait for them. Skips those that got the panic already.
-  const giveUpTasks = (scheduler, task) => {
-    if (task.childScope !== null) {
-      for (const child of [...task.childScope.tasks]) giveUpTasks(scheduler, child);
-    } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
-      finishTask(scheduler, task, "cancelled");
+  const giveUpTasks = (scheduler, first) => {
+    const left = [first];
+    while (left.length > 0) {
+      const task = left.pop();
+      if (task.childScope !== null) {
+        for (const child of [...task.childScope.tasks].reverse()) left.push(child);
+      } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
+        finishTask(scheduler, task, "cancelled");
+      }
     }
   };
 
@@ -2612,14 +2648,7 @@ const $ = (() => {
             return task;
           }
           task.state = "ready";
-          if (task.deferDepth > 0 || task.unwinding || target.stopped) {
-            task.nextKind = "throw";
-            task.nextInput = new Panic("waited on a task that was cancelled");
-            task.nextIsPanic = true;
-          } else {
-            task.cancelRequested = true;
-            task.nextKind = "return";
-          }
+          withoutResult(task, target);
           return task;
         }
         if (task.scope !== null) task.scope.suspended = true;
@@ -2686,15 +2715,18 @@ const $ = (() => {
   // is the task that opened it, and a task that waits for its scope has no line of its own.
   const waitLines = (scheduler) => {
     const lines = [];
-    const visit = (task, number) => {
+    const left = scheduler.rootTask === null ? [] : [{ task: scheduler.rootTask, number: 0 }];
+    while (left.length > 0) {
+      const { task, number } = left.pop();
       if (task.childScope !== null) {
-        const scope = task.childScope;
-        for (const child of scope.tasks) visit(child, child === scope.bodyTask ? number : child.number);
+        const { bodyTask, tasks } = task.childScope;
+        for (const child of [...tasks].reverse()) {
+          left.push({ task: child, number: child === bodyTask ? number : child.number });
+        }
       } else if (task.state === "waiting") {
         lines.push({ number, waitsFor: task.waitsFor });
       }
-    };
-    if (scheduler.rootTask !== null) visit(scheduler.rootTask, 0);
+    }
     lines.sort((left, right) => left.number - right.number);
     const first = scheduler.isSim ? "the body of `async.simulate`" : "`main`";
     const name = (number) => (number === 0 ? first : `task ${number}`);
@@ -3264,7 +3296,7 @@ const $ = (() => {
         channel.count += 1;
         channel.senders.delete(sender);
         wakeWith(channel, sender, true);
-      } else if (channel.closed && channel.count === 0 && channel.whenOver !== null) {
+      } else if (channel.closed && channel.count === 0) {
         channel.whenOver();
       }
       return { value: { tag: "Some", _0: value } };
@@ -3282,7 +3314,7 @@ const $ = (() => {
     if (channel.closed) return;
     channel.closed = true;
     if (channel.whenClosed !== null) channel.whenClosed();
-    if (channel.count === 0 && channel.whenOver !== null) channel.whenOver();
+    if (channel.count === 0) channel.whenOver();
     const receivers = [...channel.receivers.keys()];
     channel.receivers.clear();
     for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
@@ -3291,11 +3323,13 @@ const $ = (() => {
     for (const sender of senders) wakeWith(channel, sender, false);
   };
 
-  // A channel of no scope. Its owner says with `whenClosed` what happens when it is closed, and
-  // drops it with `dropChannel` when the owner ends.
-  const makeChannel = (scheduler, capacity) => {
+  const asyncChannel = (scope, capacity) => {
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const { scheduler } = scope;
     scheduler.channels = (scheduler.channels ?? 0) + 1;
-    return {
+    const finish = () => dropChannel(channel);
+    const channel = {
       scheduler,
       number: scheduler.channels,
       capacity,
@@ -3306,10 +3340,13 @@ const $ = (() => {
       closed: false,
       dropped: false,
       whenClosed: null,
-      // What runs when it is closed and empty.
-      whenOver: null,
-      scope: null,
+      // What runs when it is closed and empty: a scope can go on for long, and forgets it.
+      whenOver: () => scope.finishers.delete(finish),
+      scope,
     };
+    scope.finishers ??= new Set();
+    scope.finishers.add(finish);
+    return channel;
   };
 
   // Closes the channel and drops the values in it, as the end of its scope does.
@@ -3318,19 +3355,6 @@ const $ = (() => {
     channel.dropped = true;
     channel.values = makeQueue();
     channel.count = 0;
-  };
-
-  const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.scope = scope;
-    const finish = () => dropChannel(channel);
-    scope.finishers ??= new Set();
-    scope.finishers.add(finish);
-    // A scope can go on for long, and forgets a channel that is over.
-    channel.whenOver = () => scope.finishers.delete(finish);
-    return channel;
   };
 
   function* asyncSend(channel, value) {
@@ -3371,26 +3395,20 @@ const $ = (() => {
   const asyncAnswer = (channel) => (channel.scope.closed ? channel : asyncChannel(channel.scope, 1));
 
   // A publisher keeps the channels of its subscribers in the order in which they came. A channel
-  // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
-  // subscriber that leaves keeps nothing in the publisher or its scope. When the scope of the
-  // publisher ends, it drops the channels that are left.
+  // leaves the publisher and the scope as soon as it is closed, by its subscriber, by `publish`, or by
+  // the end of the scope, also if there are values in it that nobody receives any more. The scope does
+  // not know the publisher itself, which would stay in there.
   const asyncPublisher = (scope) => {
     if (scope.closed) panic("the scope has already ended");
-    const publisher = { scope, subscribers: new Set() };
-    scope.finishers ??= new Set();
-    scope.finishers.add(() => {
-      for (const channel of [...publisher.subscribers]) dropChannel(channel);
-    });
-    return publisher;
+    return { scope, subscribers: new Set() };
   };
 
   const asyncSubscribe = (publisher, capacity) => {
-    const { scope } = publisher;
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.scope = scope;
-    channel.whenClosed = () => publisher.subscribers.delete(channel);
+    const channel = asyncChannel(publisher.scope, capacity);
+    channel.whenClosed = () => {
+      publisher.subscribers.delete(channel);
+      channel.whenOver();
+    };
     publisher.subscribers.add(channel);
     return channel;
   };

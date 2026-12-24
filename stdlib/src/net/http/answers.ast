@@ -32,13 +32,16 @@ pub(pkg) fn html(page: Html, status: u16 = 200) -> Response {
 /// An answer with these bytes. `kind` is their `content-type`, such as `image/png`.
 /// also: blob, file
 pub(pkg) fn bytes(content: Array[u8], kind: String, status: u16 = 200) -> Response {
-  Response { status, headers: [], body: content, url: "" }.with_header("content-type", kind)
+  Response { status, headers: [], body: content, url: "", cause: None }.with_header(
+    "content-type",
+    kind,
+  )
 }
 
 /// An answer without a body, for something that is done.
 /// also: no_content
 pub(pkg) fn empty(status: u16 = 204) -> Response {
-  Response { status, headers: [], body: [], url: "" }
+  Response { status, headers: [], body: [], url: "", cause: None }
 }
 
 /// An answer that sends the browser to another address. 303 is right after a form, 302 and 307 for an address

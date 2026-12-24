@@ -132,7 +132,6 @@ pub type FileProblem =
   | Other(String)
   deriving (Eq, Debug)
 
-/// The text says what was tried, with which path, and why it failed.
 /// Another try a moment later frees no disk and gives no right, and part of what was written can be
 /// there already. Later it can work if somebody makes room or gives the right.
 impl CanRetry for FileError {
@@ -144,6 +143,7 @@ impl CanRetry for FileError {
   }
 }
 
+/// The text says what was tried, with which path, and why it failed.
 impl Display for FileError {
   fn display(self) -> String {
     let why = match self.problem {

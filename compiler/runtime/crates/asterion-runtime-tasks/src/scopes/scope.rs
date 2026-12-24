@@ -21,9 +21,8 @@ use super::super::cells::{Cell, NewTask, Origin, Thread};
 use super::super::scheduler::{self, Place, Timer, TimerKey};
 use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
-use super::super::{hand_fiber_to, hand_over, publishers, registry, suspend, with};
+use super::super::{hand_fiber_to, hand_over, registry, suspend, with};
 use super::ending::{Ending, reply};
-use super::panicked;
 use super::task::{self, Cancel, Closure, Code, Reason, State};
 
 /// How many parts the tasks of a scope are in.
@@ -64,7 +63,6 @@ pub(crate) struct Details {
     pub(super) failure: Option<Pair>,
     /// The channels that still have to be closed with it, in the order in which they were made.
     pub(crate) channels: BTreeSet<Id>,
-    pub(crate) publishers: Vec<Id>,
 }
 
 /// Whether a scope is the time of `async.timeout`.
@@ -158,7 +156,6 @@ impl Scope {
                 suspended: false,
                 failure: None,
                 channels: BTreeSet::new(),
-                publishers: Vec::new(),
             }),
         })
     }
@@ -291,7 +288,7 @@ fn wait_for(parent: &Cell, scope: &Scope) -> Option<Pair> {
 }
 
 /// Ends a scope whose body on the fiber of its parent ended with its value, when the body was its
-/// last task and it has no channels, publishers, failure, or timer: then nothing else can reach
+/// last task and it has no channels, failure, or timer: then nothing else can reach
 /// the scope, and the parent goes on without the table. Gives back what the parent gets, or the
 /// result of the body for the way under the table.
 fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Result<Pair, Pair> {
@@ -301,8 +298,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     {
         let details = scope.details();
         let timer = matches!(details.timeout, Timeout::Running(_) | Timeout::Up);
-        let shared = !details.channels.is_empty() || !details.publishers.is_empty();
-        if timer || shared || details.failure.is_some() {
+        if timer || !details.channels.is_empty() || details.failure.is_some() {
             return Err(ended);
         }
     }
@@ -432,14 +428,14 @@ fn add(running: &Running, opening: &Opening, new: NewScope) -> (Arc<Scope>, Arc<
     (opened, task)
 }
 
-/// All tasks of a scope ended: the task that opened it goes on.
-pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
+/// All tasks of a scope ended: the task that opened it goes on. If a panic ends that one as well, gives
+/// it back instead.
+pub(super) fn finish_scope(world: &mut World, ended: &Scope) -> Option<Arc<Cell>> {
     registry::remove_scope(ended.id);
-    let (channels, publishers, timeout, failure, result, suspended) = {
+    let (channels, timeout, failure, result, suspended) = {
         let mut details = ended.details();
         (
             mem::take(&mut details.channels),
-            mem::take(&mut details.publishers),
             details.timeout,
             details.failure.take(),
             details.result.take(),
@@ -449,21 +445,15 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     for channel in &channels {
         channels::drop_channel(world, *channel);
     }
-    for publisher in &publishers {
-        publishers::drop_publisher(world, *publisher);
-    }
     if let Timeout::Running(Some(key)) = timeout {
         scheduler::remove_timer(world, ended.origin.scheduler, key);
     }
     world.released.push(ended.handlers);
-    let Some(parent) = registry::task(ended.parent) else {
-        return;
-    };
+    let parent = registry::task(ended.parent)?;
     // A panic goes on also to a task that is cancelled, as it does on JavaScript (MOD-30).
     let panicked = failure.is_some_and(|failed| failed.status == PANICKED);
     if panicked && ended.caught == Caught::No {
-        panicked::end(world, &parent);
-        return;
+        return Some(parent);
     }
     let (cancel, signal) = {
         let mut hot = parent.hot();
@@ -481,4 +471,5 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     };
     let (reply, results) = reply(world, ended, ending);
     wake_cell(world, &parent, reply, results, place);
+    None
 }

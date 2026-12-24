@@ -54,7 +54,8 @@ pub fn spawn[T, E](
   async_spawn(scope, task)
 }
 
-/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
+/// Waits until `task` ends and gives its result. Panics if the task has none, because `cancel` stopped it
+/// or because it is of another scope that failed or was cancelled.
 /// also: await, join
 pub fn wait[T](task: Task[T]) -> T does Async { async_wait(task) }
 

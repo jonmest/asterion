@@ -111,6 +111,23 @@ fn tasks_that_are_cancelled_when_they_get_the_turn_of_a_handler_stop_after_it() 
 
 // [EFF-36]
 #[test]
+fn tasks_that_wait_for_each_other_when_all_are_cancelled_only_stop() {
+    same_in_every_run("waits_and_cancels");
+}
+
+// [EFF-36], [EFF-47]
+#[test]
+fn an_answer_that_comes_with_a_cancel_does_not_end_a_wait_of_deferred_code() {
+    let executable = build("answers_and_cancels");
+    for run in 0..5 {
+        let output = Command::new(&executable).output().unwrap();
+        let expected = (vec!["one at a time".to_owned()], Some(0));
+        assert_eq!(seen(&output), expected, "run {run}");
+    }
+}
+
+// [EFF-36]
+#[test]
 fn tasks_that_start_while_a_failure_on_another_core_cancels_their_scope_are_cancelled() {
     same_in_every_run("starts");
 }
