@@ -4,6 +4,7 @@
 //! question of HTTP/2 is for what stands between, such as a proxy, which answers for itself.
 
 use std::io;
+use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -11,7 +12,6 @@ use std::time::Duration;
 use asterion_runtime_io::race;
 use h2::{Ping, PingPong};
 use socket2::{SockRef, TcpKeepalive};
-use tokio::net::TcpStream;
 use tokio::time;
 
 /// How often a server asks whether a client is there.
@@ -36,7 +36,7 @@ const SILENT: Duration = Duration::from_secs(60);
 const UNUSED: u32 = 5;
 
 /// Has the system find out by itself whether the other side is there.
-pub(crate) fn watch(stream: &TcpStream) -> io::Result<()> {
+pub(crate) fn watch(stream: &impl AsFd) -> io::Result<()> {
     let socket = SockRef::from(stream);
     socket.set_tcp_keepalive(&TcpKeepalive::new().with_time(SILENT))?;
     socket.set_tcp_user_timeout(Some(UNANSWERED))
@@ -101,5 +101,26 @@ async fn unused(open: &Open) {
     while looks < UNUSED {
         time::sleep(LOOKING).await;
         looks = if open.count() == 0 { looks + 1 } else { 0 };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{TcpListener, TcpStream};
+
+    use socket2::SockRef;
+
+    use super::{SILENT, UNANSWERED, watch};
+
+    // [PRG-238]
+    #[test]
+    fn the_system_finds_out_that_the_other_side_is_gone() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        watch(&stream).unwrap();
+        let socket = SockRef::from(&stream);
+        assert_eq!(socket.tcp_user_timeout().unwrap(), Some(UNANSWERED));
+        assert!(socket.keepalive().unwrap());
+        assert_eq!(socket.tcp_keepalive_time().unwrap(), SILENT);
     }
 }

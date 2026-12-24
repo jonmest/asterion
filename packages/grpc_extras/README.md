@@ -4,7 +4,7 @@ What a few services with gRPC need besides `std/net/grpc`: the details of failur
 
 ```toml
 [dependencies]
-grpc_extras = { git = "https://github.com/JonCavallie/asterion", tag = "grpc_extras-0.1.0" }
+grpc_extras = { git = "https://github.com/jonmest/asterion", tag = "grpc_extras-0.1.0" }
 ```
 
 ## Details of a failure

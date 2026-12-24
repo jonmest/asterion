@@ -48,6 +48,8 @@ the rest is gone (DATA_LOSS)
 re: one
 re: two
 true
+50000
+50000
 the time for the call is up (DEADLINE_EXCEEDED)
 true
 a stream 0

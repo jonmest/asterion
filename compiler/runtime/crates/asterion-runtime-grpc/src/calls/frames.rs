@@ -2,7 +2,6 @@
 //! smaller, and its length.
 
 use bytes::{Buf, Bytes, BytesMut};
-use h2::RecvStream;
 
 use crate::status::{self, Status};
 
@@ -19,12 +18,20 @@ pub(crate) struct Message {
 
 /// The part of a body that came and that nobody took yet.
 #[derive(Debug, Default)]
-struct Waiting(BytesMut);
+pub(super) struct Waiting(BytesMut);
 
 impl Waiting {
+    pub(super) fn add(&mut self, part: &[u8]) {
+        self.0.extend_from_slice(part);
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
+    }
+
     /// Takes the next message, if it is here whole. A message longer than `most` is refused as soon
     /// as its length is known, so that it never fills the memory.
-    fn take(&mut self, most: usize) -> Result<Option<Message>, Status> {
+    pub(super) fn take(&mut self, most: usize) -> Result<Option<Message>, Status> {
         let Some((head, _)) = self.0.split_at_checked(HEAD) else {
             return Ok(None);
         };
@@ -50,46 +57,6 @@ impl Waiting {
             bytes: self.0.split_to(length).freeze(),
             is_small: flag == 1,
         }))
-    }
-}
-
-/// Reads the messages of a body. More of it comes only when the program asks, so that the other side
-/// waits when the program is slow.
-pub(crate) struct Reader {
-    pub(crate) body: RecvStream,
-    waiting: Waiting,
-    most: usize,
-}
-
-impl Reader {
-    pub(crate) fn new(body: RecvStream, most: usize) -> Reader {
-        Reader {
-            body,
-            waiting: Waiting::default(),
-            most,
-        }
-    }
-
-    /// The next message, or `None` at the end of the body.
-    pub(crate) async fn next(&mut self) -> Result<Option<Message>, Status> {
-        loop {
-            if let Some(message) = self.waiting.take(self.most)? {
-                return Ok(Some(message));
-            }
-            match self.body.data().await {
-                Some(Ok(part)) => {
-                    self.waiting.0.extend_from_slice(&part);
-                    // The sender may send as much again.
-                    self.body.flow_control().release_capacity(part.len()).ok();
-                }
-                Some(Err(error)) => return Err(Status::of_h2(&error)),
-                None if self.waiting.0.is_empty() => return Ok(None),
-                None => {
-                    let text = "the call ended in the middle of a message";
-                    return Err(Status::new(status::INTERNAL, text));
-                }
-            }
-        }
     }
 }
 

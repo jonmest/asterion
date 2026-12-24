@@ -9,17 +9,18 @@ bytes, and `std/encoding/proto` reads them.
 - **`exports/`.** What `std/net/grpc` calls: `operations.rs` has the operations of `Grpc` and those of
   an open call, and `answering.rs` calls the function of the program that answers a call, which a panic or a
   client that leaves ends alone. **`shapes.rs`** has the values of the program that go in and out.
-- **`calls.rs`.** The calls that are open, on either side, by their numbers: what comes, what goes, and
-  when the time is up.
-- **`frames.rs`.** The messages in a body. A message that is too long is refused when its length is
-  known.
-- **`sending.rs`.** The task that sends the body of a call. It waits for the program and for the other
-  side at the same time, so it knows at once when the other side leaves.
+- **`calls.rs`.** The calls that are open, on either side, by their numbers, and when their time is up.
+  - **`calls/coming.rs`.** The task that takes what comes on a call from the connection, and the
+    messages that wait until the program wants them. The other side gets room for more when it does.
+  - **`calls/frames.rs`.** The messages in a body. A message that is too long is refused when its
+    length is known.
+  - **`calls/sending.rs`.** The task that sends the body of a call. It waits for the program and for the
+    other side at the same time, so it knows at once when the other side leaves.
 - **`server.rs`.** Listening, connections, and calls that arrive.
 - **`client.rs`.** Connections to servers, which calls share. A call that finds its connection ended
   goes on another one, because nothing of it was sent.
-- **`alive.rs`.** Ends connections whose other side is gone, and those that nobody uses. New calls do
-  not go on one that may be gone.
+- **`alive.rs`.** Ends connections whose other side is gone, which the system or a question of HTTP/2
+  finds out, and those that nobody uses.
 - **`ending.rs`.** The end of the servers when the system asks the program to stop (PRG-237).
 - **`status.rs`**, **`times.rs`.** The headers that say how a call ended and how long it may take.
 

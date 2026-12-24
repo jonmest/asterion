@@ -4,12 +4,12 @@ import std/async with Async, CanRetry, Channel, Closed
 import std/core/stream with Stream
 import std/encoding/proto
 import std/encoding/proto/well_known with StringValue
-import std/time with Duration
 import std/env with Env
 import std/http with Header, Tls, TlsKeys
 import std/net/grpc with Grpc, GrpcCaller, Status, Target
-import std/net/grpc/stubs with Replied
 import std/net/grpc/health
+import std/net/grpc/stubs with Replied
+import std/time with Duration
 
 import letters with Count, Letter, Post
 
@@ -82,6 +82,7 @@ fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, GrpcCaller, As
           if request.text == "stop" {
             Fail.raise(Status.new(Aborted, "enough"))
           }
+          wait_for(request)
           count += 1
         }
         { Count.empty() with letters: count }
@@ -148,6 +149,21 @@ fn talk(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
   }
   turns.close()
   print_line("${answers.next()?.is_none()}")
+}
+
+/// Many small messages wait in both directions for a reader that is slow to begin.
+fn slow_readers(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  with letters.post_at(target)
+  let many = fn() Stream.from_items(0..50000).map(fn(number) {
+    if number == 0 { slow("wait", 300) } else { letter("a") }
+  })
+  print_line("${Post.collect(many())?.letters}")
+
+  let answers = Post.talk(many())
+  Async.sleep(Duration.millis(300))
+  let mut count = 0
+  for _ in answers? { count += 1 }
+  print_line("${count}")
 }
 
 fn limits(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
@@ -252,6 +268,7 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       wait_until_there(target)
       calls(target)?
       talk(target)?
+      slow_readers(target)?
       limits(url)?
       state(target)?
       burn(target)?
@@ -272,21 +289,28 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
 
     // At most two calls at once, so that a third one is refused.
     Some("serve") => {
-      grpc.serve(address, health.with_health([letters.post_service(carrying)]), most: 2)?
+      grpc.serve(
+        address,
+        health.with_health([letters.post_service(carrying)]),
+        most: 2,
+      )?
     }
 
     // Three calls at once that take a while each, on one connection.
     Some("slow") => {
       wait_until_there(Target.new(url))
+
       with letters.post_at(Target.new(url))
       let slow = { Letter.empty() with text: "slow", pause_millis: 1500 }
       print_line("sending")
+
       let ends = async.map([1, 2, 3], 3, fn(_) {
         let answered = Post.echo(slow)
         answered.map(fn(answer) answer.text).unwrap_or_else(fn(status) {
           "${status}, again: ${status.can_retry()}"
         })
       })
+
       print_line(ends.sort().join("\n"))
     }
 

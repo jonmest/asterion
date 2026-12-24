@@ -20,10 +20,10 @@ use tokio::task::JoinHandle;
 use tokio::time::{self, Instant};
 
 use crate::alive::{self, Busy, Open, Over};
-use crate::calls::{self, Around, Call, Coming, Side};
+use crate::calls::coming::{self, Reader};
+use crate::calls::sending::{self, Answer, Body, Part, State};
+use crate::calls::{Around, Call};
 use crate::ending::{self, Ending};
-use crate::frames::Reader;
-use crate::sending::{self, Answer, Body, Part, State};
 use crate::shapes::{Arrived, Settings};
 use crate::status::{self, Status};
 use crate::times;
@@ -187,6 +187,7 @@ async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, 
         .max_concurrent_streams(shared.most_calls)
         .initial_window_size(WINDOW)
         .initial_connection_window_size(CONNECTION_WINDOW)
+        .data_frame_budget(coming::budget(CONNECTION_WINDOW))
         .max_header_list_size(HEADERS);
     let greeting = time::timeout(PATIENCE, builder.handshake(stream));
     let greeting = race::unless(greeting, ending.asked.stopped()).await;
@@ -245,7 +246,7 @@ fn arrived(
 ) {
     let (busy, shared) = around;
     let (parts, body) = request.into_parts();
-    if parts.method != Method::POST || !calls::is_grpc(&parts.headers) {
+    if parts.method != Method::POST || !coming::is_grpc(&parts.headers) {
         let mut response = Response::new(());
         *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
         drop(answer.send_response(response, true));
@@ -286,8 +287,6 @@ fn arrived(
         busy,
         place: Some(place),
     };
-    let reader = Box::new(Reader::new(body, shared.most_bytes));
-    let coming = Coming::Messages(reader, HeaderMap::new(), Side::Request);
     let came = Came {
         arrived: Arrived {
             path: parts.uri.path().to_owned(),
@@ -297,7 +296,7 @@ fn arrived(
             client: peer.1.map(str::to_owned),
             is_small,
         },
-        call: Call::new(coming, sender, around),
+        call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
     };
     drop(shared.queue.send(came));
 }
