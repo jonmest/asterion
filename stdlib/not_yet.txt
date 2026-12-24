@@ -145,7 +145,6 @@ std/objects/folder: it is in none of the folders of the library
 std/objects/links.make: `lasting` is a new word for a length of time
 std/objects/links: it begins without an example
 std/objects/links: it is in none of the folders of the library
-std/objects/memory: another module ends with the same word
 std/objects/memory: it begins without an example
 std/objects/memory: it is in none of the folders of the library
 std/objects/requests.Client: another module has a type of this name
@@ -199,7 +198,6 @@ std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name
 std/session: it is in none of the folders of the library
 std/system/files/file.File: another module has a type of this name
-std/system/processes/command.Command: another module has a type of this name
 std/system/settings/sources.Settings: another module has a type of this name
 std/time/duration.Duration: another module has a type of this name
 std/web/page/data.Load: another module has a type of this name

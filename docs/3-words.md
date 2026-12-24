@@ -91,7 +91,8 @@ Every technical word we use, sorted by where you meet it.
 | **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/encoding/compress` makes and reads all of them |
 | **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/objects` uses them |
 | **CORS** | The rule of browsers that a page can send requests to another server only if that server allows the address of the page |
-| **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/compress/zip` reads and writes them |
+| **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/system/zip` reads and writes them |
+| **Tar file** | One file with many files in it, one after the other, with their folders, permissions, and links. It has no list and nothing is packed, so it is often in a `gzip` file: `.tar.gz`. `std/system/tar` reads and writes them |
 | **CRC-32** | A number of four bytes made of many bytes, which shows that they were changed by accident. It shows nothing about a change on purpose, for which a digest is there |
 | **Body** (of a request) | The data that a request or a response carries |
 | **In parts** | A body of HTTP that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` of `std/http` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
@@ -123,9 +124,11 @@ Every technical word we use, sorted by where you meet it.
 | **Time zone**, **offset** | The places whose clocks show the same time, and how far these clocks are ahead of UTC at a moment. In most of Europe the *offset* is one hour in winter and two in summer |
 | **IANA**, **TZif** | The organization that keeps the list of all time zones, their names, such as `Europe/Stockholm`, and every change of their clocks. *TZif* is the form of a file with the changes of one zone |
 | **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/observe/log` writes them |
-| **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
+| **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/system/args` reads them |
 | **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
-| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
+| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/system/processes` runs programs without one |
+| **Pipe** (of programs) | What `|` is in a shell: the output of one program is the input of the next one while both run |
+| **Completion** (in a shell) | What the Tab key offers for the rest of a word: options, commands, and files |
 | **Exit code** | The number with which a program ends. 0 means that all went well |
 | **Environment variable** | A name with a text that a program gets from whoever starts it, such as `SHOP_ADDRESS` |
 | **systemd** | The part of most Linux systems that starts services with the machine, and again after they ended |
@@ -134,7 +137,7 @@ Every technical word we use, sorted by where you meet it.
 | **Pattern** (of a path) | Text with signs that stand for others, such as `src/**/*.md`: `*` for any characters of a name, `**` for any folders |
 | **Named pipe**, **socket**, **device** | Things in a folder that are no files: two programs talk through a *named pipe*, a program answers others at a *socket*, and a *device* is a part of the machine, such as a disk |
 | **Watch** (a folder) | To wait for changes in it, as `Files.watch` does |
-| **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
+| **Packed file** | A file whose content is put into the program when it is built (`std/system/embed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
@@ -266,7 +269,7 @@ Every technical word we use, sorted by where you meet it.
 | **Root certificates** | The list of those whose signature makes the certificate of a server valid. A system has one, and a program needs it to use TLS |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
 | **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS, HTTP/2, the client of Postgres, gRPC, and compression, for a program that needs none of them, and `asterion-start-kafka` also has the client of Kafka. There is one of each for every kind of machine that native programs are built for |
-| **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/property` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
+| **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/testing` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
 | **ELF** | The form of the files with programs on Linux. Its header says which parts of the file go where in the memory |

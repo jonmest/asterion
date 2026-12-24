@@ -53,7 +53,6 @@
     | `std/http/route` | `native` |
     | `std/http/socket` | `native` |
     | `std/http/static` | `native` |
-    | `std/inspect` | `native` |
     | `std/net/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |
