@@ -4553,6 +4553,7 @@ const $ = (() => {
       nodes[end] = old[oldEnd];
     }
     if (oldEnd > start || end > start) {
+      bringBack(parent, old);
       const left = old.slice(start, oldEnd);
       const names = namesIn(left.map((node) => node.asterionHtml));
       const known = new Map(names.map((name, index) => [name, index]));
@@ -4579,8 +4580,24 @@ const $ = (() => {
     }
     parent.asterionNodes = nodes;
     nodes.forEach((node, index) => {
-      if (node.asterionHtml !== wanted[index]) show(node, wanted[index], false);
+      const html = wanted[index];
+      if (html.tag === "Text" && html._0 !== node.data && node.parentNode !== parent) bringBack(parent, nodes);
+      if (node.asterionHtml !== html) show(node, html, false);
     });
+  };
+
+  // A browser that translates a page puts elements `font` in place of its texts. Where the page changes
+  // something, they go and the texts come back, which the browser then translates again.
+  const bringBack = (parent, nodes) => {
+    if (nodes.every((node) => node.parentNode === parent)) return;
+    for (const node of [...parent.childNodes]) {
+      if (node.nodeName === "FONT" && node.asterionHtml === undefined) node.remove();
+    }
+    let next = afterLast(parent, nodes);
+    for (const node of nodes.toReversed()) {
+      if (node.parentNode !== parent) parent.insertBefore(node, next);
+      next = node;
+    }
   };
 
   // What stands after the last node of the page in `parent`, which another script may have put there.
@@ -4933,17 +4950,22 @@ const $ = (() => {
     });
   };
 
+  // The text of an element as the page says it, also where the browser shows a translation.
+  const said = (html) => (html.tag === "Text" ? html._0 : html.children.map(said).join(""));
+
   // The text of a label, without what is in the fields inside of it.
-  const words = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.data;
-    if (["SELECT", "TEXTAREA", "BUTTON"].includes(node.nodeName)) return "";
-    return [...node.childNodes].map(words).join("");
+  const words = (html) => {
+    if (html.tag === "Text") return html._0;
+    if (["select", "textarea", "button"].includes(html.name)) return "";
+    return html.children.map(words).join("");
   };
 
   // What people call a field or a button, the best name first, as `inner/find` does it.
   const namesOf = (node) => {
-    const own = node.nodeName === "BUTTON" ? node.textContent : [...(node.labels ?? [])].map(words)[0];
-    const given = ["aria-label", "placeholder", "name"].map((name) => node.getAttribute(name));
+    const label = node.labels?.[0]?.asterionHtml;
+    const own = node.nodeName === "BUTTON" ? said(node.asterionHtml) : label && words(label);
+    const given = ["aria-label", "placeholder", "name"].map((name) =>
+      attributesOf(node).find((one) => one.tag === "Property" && one.name === name)?.value);
     return [own, ...given].map((name) => name?.trim() ?? "");
   };
 
@@ -4960,7 +4982,8 @@ const $ = (() => {
   // Puts the focus on the field or the button `label` that is nearest to what has it now. Gives
   // whether there is one.
   const focusOn = (label) => {
-    const all = [...container().querySelectorAll("input, textarea, select, button")];
+    const all = [...container().querySelectorAll("input, textarea, select, button")]
+      .filter((node) => node.asterionHtml !== undefined);
     const kinds = all.map((node) => namesOf(node).indexOf(label));
     const best = Math.min(...kinds.filter((kind) => kind >= 0));
     const named = all.filter((_, index) => kinds[index] === best);
