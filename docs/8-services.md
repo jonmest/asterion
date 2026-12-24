@@ -239,7 +239,7 @@ fn mine() -> Array[Route[Caller]] {
 
 fn service() -> Array[Route[()]] {
   let signed_in = mine() |> Route.around(fn(request, next) {
-    let name = request.cookie("session").ok_or(http.refusal(401, "sign in first").with_header("www-authenticate", "Bearer"))?
+    let name = request.cookie("session").ok_or(http.refusal(401, "sign in first"))?
     handle next()? { Caller.name() => resume(name) }
   })
   signed_in |> Route.around_all(fn(request, next) {
@@ -432,16 +432,17 @@ test "an order moves to somebody else" {
 - `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
 
 ```ml
-import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 
 type Sale = { item: String, cents: i64 } deriving (FromRow)
 
 /// All sales together, of which about 1 MiB is in memory at a time.
 fn total() -> i64 does Database, Fail[DatabaseError] {
-  let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
-    Database.query_stream(sql"select item, cents from sales")
-  sales.fold(0, fn(sum, sale) sum + sale.cents)?
+  let mut cents = 0
+  for sale: Sale in Database.query_stream(sql"select item, cents from sales")? {
+    cents += sale.cents
+  }
+  cents
 }
 ```
 
