@@ -5,16 +5,22 @@ import std/system/files with FileError, Files
 import std/system/paths
 import std/system/tar/entry with TarError, TarKind
 import std/system/tar/inner/head with bytes_of
+import std/system/zip/inner/state with State
 import std/system/zip/inner/unpacking with is_inside
 import std/time with Time
 
 /// A tar file that is written, one file after the other. `tar.create` makes one. `E` is what
 /// writing its bytes needs.
 /// also: TarOutputStream
-pub(pkg) opaque type TarWriter[E] = { out: Writer[E] }
+pub(pkg) opaque type TarWriter[E] = { out: Writer[E], state: State[Written] }
+
+/// The name of a file that was not written whole. What came after it would be read as its bytes.
+type Written = { broken: Option[String] }
 
 /// Writes a tar file to `out`, without the whole of it in memory: `body` adds the files.
 /// `with archive = tar.create(file.writer())?`
+///
+/// If adding a file fails in the middle of its bytes, so does everything after it, also the end.
 ///
 /// It says nothing about the user of a file, so that two archives with the same files are the same.
 /// also: TarFile, make
@@ -22,7 +28,9 @@ pub(pkg) fn create[T, E](
   out: Writer[E],
   body: fn(TarWriter[E]) -> T does (Fail[TarError], E),
 ) -> T does Fail[TarError], E {
-  let result = body(TarWriter { out })?
+  let archive = TarWriter { out, state: State.new(Written { broken: None }) }
+  let result = body(archive)?
+  refuse_after(archive.state.take())?
   out.write(zeros(1024))
   result
 }
@@ -32,6 +40,28 @@ pub(pkg) fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[TarEr
   with out = Writer.in_memory
   with archive = create(out)?
   for (name, bytes) in files { archive.add(name, bytes)? }
+}
+
+/// Runs `body`, which writes something whole, and notes the name if it does not get to its end. Two
+/// tasks cannot do this at the same time, because their bytes would be mixed.
+fn whole[E](
+  archive: TarWriter[E],
+  name: String,
+  body: fn() -> Unit does (Fail[TarError], E),
+) -> Unit does Fail[TarError], E {
+  let before = archive.state.take()
+  let mut after = before
+  defer archive.state.put(after)
+  refuse_after(before)?
+  after = Written { broken: Some(name) }
+  body()?
+  after = before
+}
+
+fn refuse_after(written: Written) -> Unit does Fail[TarError] {
+  if let Some(name) = written.broken {
+    Fail.raise(TarError.Damaged { name, reason: "it was not written whole, so nothing can follow" })
+  }
 }
 
 /// Adds a file. A name that ends with `/` is a folder, which needs one only if nothing is in it.
@@ -46,7 +76,10 @@ pub fn add[E](
   let is_folder = name.ends_with("/") && bytes.is_empty()
   let permissions = if is_folder || is_executable { 0o755 } else { 0o644 }
   let kind = if is_folder { TarKind.Folder } else { TarKind.PlainFile }
-  write_head(archive, name, kind, bytes.len().to_u64(), permissions, changed)?
+  check_name(name, kind)?
+
+  with whole(archive, name)?
+  write_head(archive, name, kind, bytes.len().to_u64(), permissions, changed)
   write_bytes(archive, bytes)
   fill(archive, bytes.len().to_u64())
 }
@@ -62,7 +95,10 @@ pub fn add_stream[E](
   is_executable: Bool = false,
 ) -> Unit does Fail[TarError], E {
   let permissions = if is_executable { 0o755 } else { 0o644 }
-  write_head(archive, name, PlainFile, size, permissions, changed)?
+  check_name(name, PlainFile)?
+
+  with whole(archive, name)?
+  write_head(archive, name, PlainFile, size, permissions, changed)
   let mut left = size
   for part in bytes {
     left = left.try_sub(part.len().to_u64()).ok_or(other_size(name, size))?
@@ -82,6 +118,9 @@ pub fn add_file[E](
   defer file.close()
 
   let info = file.info()?
+  check_name(name, PlainFile)?
+
+  with whole(archive, name)?
   write_head(
     archive,
     name,
@@ -89,7 +128,7 @@ pub fn add_file[E](
     info.size,
     info.permissions,
     Some(info.changed),
-  )?
+  )
 
   let mut left = info.size
   while left > 0 {
@@ -121,18 +160,31 @@ pub fn add_folder[E](
 
       Folder => {
         let info = Files.info(entry.path)?
-        write_head(archive, name, Folder, 0, info.permissions, Some(info.changed))?
+        add_empty(archive, name, Folder, info.permissions, info.changed)?
       }
 
       Link => {
         let to = Files.read_link(entry.path)?
         let changed = Files.link_info(entry.path)?.changed
-        write_head(archive, name, TarKind.Link(to), 0, 0o777, Some(changed))?
+        add_empty(archive, name, TarKind.Link(to), 0o777, changed)?
       }
 
       Pipe | Socket | Device => Fail.raise(TarError.Unsupported { name, reason: "it is no file" })
     }
   }
+}
+
+/// Adds something that has no bytes.
+fn add_empty[E](
+  archive: TarWriter[E],
+  name: String,
+  kind: TarKind,
+  permissions: u32,
+  changed: Time,
+) -> Unit does Fail[TarError], E {
+  check_name(name, kind)?
+  with whole(archive, name)?
+  write_head(archive, name, kind, 0, permissions, Some(changed))
 }
 
 fn other_size(name: String, size: u64) -> TarError {
@@ -157,6 +209,17 @@ let most_zeros: Array[u8] = (0..1024).to_array().map(fn(_) 0)
 /// At most 1024 zeros.
 fn zeros(count: usize) -> Array[u8] { most_zeros.take(count) }
 
+fn check_name(name: String, kind: TarKind) -> Unit does Fail[TarError] {
+  if !is_inside(name.replace("\u{0}", "x")) {
+    Fail.raise(TarError.BadName(name))
+  }
+
+  // Whoever reads it takes such a name for that of a folder.
+  if kind == PlainFile && name.ends_with("/") {
+    Fail.raise(TarError.Unsupported { name, reason: "a folder has no bytes" })
+  }
+}
+
 /// Writes what stands before the bytes of a file. What does not fit into its fields, such as a long
 /// name, comes before that in a head of its own, which every `tar` since 2001 reads.
 fn write_head[E](
@@ -166,16 +229,7 @@ fn write_head[E](
   size: u64,
   permissions: u32,
   changed: Option[Time],
-) -> Unit does Fail[TarError], E {
-  if !is_inside(name.replace("\u{0}", "x")) {
-    Fail.raise(TarError.BadName(name))
-  }
-
-  // Whoever reads it takes such a name for that of a folder.
-  if kind == PlainFile && name.ends_with("/") {
-    Fail.raise(TarError.Unsupported { name, reason: "a folder has no bytes" })
-  }
-
+) -> Unit does E {
   let written = match kind {
     Folder if !name.ends_with("/") => bytes_of(name).push(47)
     _ => bytes_of(name)

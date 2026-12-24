@@ -1,10 +1,12 @@
 //! Zip files: those of this module, and those that `zipfile` of Python made.
 
+import std/async with Async
 import std/core/stream with Stream, Writer
 import std/encoding/hex
 import std/system/files with Files
 import std/system/zip with ZipArchive, ZipEntry, ZipError
-import std/time with Time
+import std/testing with assert_panics
+import std/time with Time, duration
 
 /// The bytes that hexadecimal digits stand for.
 fn bytes(lines: Array[String]) -> Array[u8] {
@@ -314,4 +316,41 @@ test "a file that is further behind than a number can say" {
     "ffffffffffffffff504b050600000000010001003b0000001f0000000000",
   ])
   assert(problem(fn() zip.open(far)?) == "`a` is broken: it is not where the list says")
+}
+
+test "a file that fails in its middle is left out" {
+  let packed: Result[Array[u8], ZipError] = attempt {
+    with out = Writer.in_memory
+    with archive = zip.create(out)?
+    archive.add("a", [97])?
+    let parts = Stream.from_items([1, 2]).map(fn(byte: u8) {
+      if byte == 2 { Fail.raise(ZipError.Missing("more")) }
+      [byte]
+    })
+    assert(archive.add_stream("log", parts) == Err(Missing("more")))
+    archive.add("b", [98])?
+  }
+  let archive = zip.open(packed?)?
+  assert(names(archive) == ["a", "b"] && archive.read("b") == Ok([98]))
+}
+
+test "two tasks do not mix the bytes of their files" {
+  let slow = fn() Stream.from_items([1, 2]).map(fn(byte: u8) {
+    Async.sleep(duration"1s")
+    [byte]
+  })
+
+  let message = assert_panics {
+    with async.simulate
+    let packed: Result[Array[u8], ZipError] = attempt {
+      with out = Writer.in_memory
+      with archive = zip.create(out)?
+      async.scope(fn(scope) {
+        scope.spawn { let _ = archive.add_stream("a", slow()) }
+        scope.spawn { let _ = archive.add_stream("b", slow()) }
+      })
+    }
+    packed
+  }
+  assert(message.contains("two tasks use one archive at the same time"))
 }

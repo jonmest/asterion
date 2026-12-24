@@ -1,11 +1,12 @@
 //! Tar files that this module writes and reads. The suite `tar` has those of other programs.
 
+import std/async with Async
 import std/core/stream with Stream, Writer
 import std/encoding/compress with CompressError
 import std/system/files with FileError, Files
 import std/system/tar with TarEntry, TarError
 import std/testing with assert_panics
-import std/time with Time
+import std/time with Time, duration
 
 /// A stream of bytes in parts that fit no block.
 fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {
@@ -272,4 +273,42 @@ test "of a link and a file with one name, the last one counts" {
   tar.extract(in_parts(packed), "out")?
   assert(Files.link_info("out/a")?.kind == PlainFile)
   assert(Files.read_text("out/a") == Ok("a file"))
+}
+
+// The next name was read as the rest of the bytes, and nobody said so.
+test "nothing comes after a file that is not whole" {
+  let parts = fn(count: usize) Stream.from_items([Array.repeat(97, count)])
+  let packed: Result[Array[u8], TarError] = attempt {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+
+    // A name that is refused has written nothing.
+    assert(archive.add("../a", []).is_err())
+    archive.add("a", [97])?
+    assert(archive.add_stream("log", 10, parts(4)).is_err())
+    assert(archive.add("b", [98]).is_err())
+  }
+  let reason = "it was not written whole, so nothing can follow"
+  assert(packed == Err(Damaged { name: "log", reason }))
+}
+
+test "two tasks do not mix the bytes of their files" {
+  let slow = fn() Stream.from_items([1, 2]).map(fn(byte: u8) {
+    Async.sleep(duration"1s")
+    [byte]
+  })
+
+  let message = assert_panics {
+    with async.simulate
+    let packed: Result[Array[u8], TarError] = attempt {
+      with out = Writer.in_memory
+      with archive = tar.create(out)?
+      async.scope(fn(scope) {
+        scope.spawn { let _ = archive.add_stream("a", 2, slow()) }
+        scope.spawn { let _ = archive.add_stream("b", 2, slow()) }
+      })
+    }
+    packed
+  }
+  assert(message.contains("two tasks use one archive at the same time"))
 }

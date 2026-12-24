@@ -13061,6 +13061,8 @@ fn join(folder: String, path: String) -> String
 /// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
 /// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
 /// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
+/// Each `{ }` with two texts doubles the work, so a pattern with many of them should not come from a
+/// stranger.
 /// `paths.matches("src/a/b.md", "src/**/*.md")`
 ///
 /// Also known as `glob`, `fnmatch`.
@@ -13722,6 +13724,8 @@ fn read[E](
 
 /// Writes a tar file to `out`, without the whole of it in memory: `body` adds the files.
 /// `with archive = tar.create(file.writer())?`
+///
+/// If adding a file fails in the middle of its bytes, so does everything after it, also the end.
 ///
 /// It says nothing about the user of a file, so that two archives with the same files are the same.
 ///

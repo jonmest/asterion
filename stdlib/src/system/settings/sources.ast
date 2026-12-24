@@ -10,7 +10,7 @@ import std/encoding/yaml
 import std/system/env as environment with Env
 import std/system/files with FileError, Files
 import std/system/settings/inner/values with
-  Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown, value_of,
+  Origins, Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown, value_of,
   with_records
 import std/system/settings/problem with SettingsError, SettingsProblem
 
@@ -22,7 +22,7 @@ pub(pkg) opaque type Settings[T] = {
   shape: Shape,
 
   /// Where the value at each place came from.
-  origins: Map[String, String],
+  origins: Origins,
 
   /// The line and the column of what is wrong in a file, with the file and the place as its name.
   lines: Map[(String, Array[String]), String],
@@ -240,7 +240,7 @@ fn with_layer[T](
 
       { settings with
         value: merged(settings.value, value),
-        origins: origins_of(value, source, [], settings.origins),
+        origins: origins_of(value, Some(settings.value), source, [], settings.origins),
         problems: settings.problems.concat(unknown),
       }
     }
@@ -265,7 +265,7 @@ fn given[T](settings: Settings[T], setting: Setting, text: String, source: Strin
       let layer = setting.at.reverse().fold(value, fn(inside, name) Object([(name, inside)]))
       { settings with
         value: merged(settings.value, layer),
-        origins: origins_of(layer, source, [], settings.origins),
+        origins: origins_of(layer, Some(settings.value), source, [], settings.origins),
       }
     }
 

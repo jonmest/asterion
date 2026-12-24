@@ -13,7 +13,15 @@ import std/time with Time, Zone
 /// A zip file that is written, one file after the other. `zip.create` makes one. `E` is what
 /// writing its bytes needs.
 /// also: ZipOutputStream
-pub(pkg) opaque type ZipWriter[E] = { out: Writer[E], state: State[Written] }
+pub(pkg) opaque type ZipWriter[E] = {
+  out: Writer[E],
+  state: State[Written],
+
+  /// Taken while a file is written, because the bytes of two would be mixed.
+  turn: State[Turn],
+}
+
+type Turn = Turn(Unit)
 
 /// What was written: how many bytes, the names, and the list, which comes at the end.
 type Written = { at: u64, names: Map[String, Unit], list: Array[Array[u8]] }
@@ -40,6 +48,7 @@ pub(pkg) fn create[T, E](
   let archive = ZipWriter {
     out,
     state: State.new(Written { at: 0, names: Map.new(), list: [] }),
+    turn: State.new(Turn(())),
   }
   let result = body(archive)?
 
@@ -77,6 +86,7 @@ pub fn add[E](
     return add_stream(archive, name, Stream.from_items([bytes]), changed:, is_executable:)?
   }
 
+  with archive.turn.alone
   let head = begin(archive, name, changed, is_executable)?
   let crc = compress.crc32(bytes)
 
@@ -98,6 +108,7 @@ pub fn add_stream[E](
   changed: Option[Time] = None,
   is_executable: Bool = false,
 ) -> Unit does Fail[ZipError], E {
+  with archive.turn.alone
   let packing = begin_stream(archive, name, changed, is_executable)?
   let packing = bytes.fold(packing, fn(packing, part) pack_part(archive, packing, part))
   end_stream(archive, packing)
@@ -112,6 +123,8 @@ pub fn add_file[E](
 ) -> Unit does Files, Fail[ZipError], Fail[FileError], E {
   let info = Files.info(path)?
   let is_executable = info.permissions.bit_and(0o111) != 0
+
+  with archive.turn.alone
   let mut packing = begin_stream(archive, name, Some(info.changed), is_executable)?
   for part in Files.parts(path)? {
     packing = pack_part(archive, packing, part)
