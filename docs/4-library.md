@@ -1723,7 +1723,7 @@ pub type ZipError =
   /// The files have more bytes than the limit.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -3576,7 +3576,7 @@ pub type CompressError =
   /// They would become more bytes than the limit.
   | TooLarge { most_bytes: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -4212,7 +4212,7 @@ pub type EncodeError = {
   path: Array[String],
   problem: String,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -7619,7 +7619,7 @@ pub type InspectError =
   /// The system does not give the timers for it.
   | NoTimer
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// How much of the machine a program uses.
 pub type Numbers = {
@@ -10346,7 +10346,7 @@ Protocol Buffers: messages as records, and as the bytes that programs in other l
 ```ml
 /// Why bytes or JSON are not the message that the program reads.
 pub type ProtoError = wire.ProtoError
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// A field of a message in its bytes.
 pub type Field = wire.Field
@@ -10787,7 +10787,7 @@ pub type ProtoError = {
   place: String,
   problem: String,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The value of a field in the form that it has in the bytes.
 pub type Wire =
@@ -13681,7 +13681,7 @@ UUIDs: 128 bits that name something, such as the row of a table.
 ```ml
 /// Text that is not a UUID.
 pub type UuidError = { text: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml

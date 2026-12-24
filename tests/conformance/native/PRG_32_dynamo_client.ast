@@ -226,6 +226,20 @@ test "a transaction has a token, and says which condition was not true" {
   assert(asked[0].1.contains("{\"ConditionCheck\":{\"TableName\":\"users\""))
 }
 
+// [PRG-152]
+test "a transaction that may have been done stays so, whatever the later answers say" {
+  let transact = fn() dynamo.transact_write([dynamo.delete("links", key("code", "a"))])?
+  let busy = failure("ThrottlingException")
+  let can_retry = fn(first: Array[Reply], then: Reply) {
+    let (answer, asked) = against(first.concat((0..1000).map(fn(_) then)), transact)
+    assert(asked.len() > 10)
+    answer.map_err(fn(error) (error.can_retry(), error.is_temporary()))
+  }
+  assert(can_retry([], busy) == Err((true, true)))
+  assert(can_retry([Says(500, "{}")], busy) == Err((false, true)))
+  assert(can_retry([busy], failure("TransactionInProgressException")) == Err((false, true)))
+}
+
 test "what a batch did not do is sent again, and the items come in the order of their keys" {
   let left = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"2\"}}]},\"UnprocessedKeys\":{\"links\":{\"Keys\":[{\"code\":{\"N\":\"1\"}}]}}}"
   let rest = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"1\"}}]},\"UnprocessedKeys\":{}}"
