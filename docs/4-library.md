@@ -8500,6 +8500,8 @@ A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` a
 routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
 sockets are in `static`, `upload`, `events`, and `socket` below this module.
 
+`HttpServer`, and `HttpStream` work only in native programs.
+
 ### Requests and answers
 
 - `Cookie`, an opaque type. A cookie that an answer sets. Traits: `Eq`, `Debug`.
@@ -9339,6 +9341,8 @@ fn service() -> Array[Route[App]] {
 }
 ```
 
+Works only in native programs.
+
 ```ml
 /// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
 /// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
@@ -9617,6 +9621,8 @@ fn echo() -> Route[(HttpStream, Async)] {
 }
 ```
 
+Works only in native programs.
+
 - `Socket`, an opaque type. A web socket that is open. Tasks can share it: one waits for messages, and others send some. Also known as `WebSocket`, `ws`.
 
 ```ml
@@ -9715,6 +9721,8 @@ fn routes() -> Array[Route[(Files, HttpStream)]] {
 }
 ```
 
+Works only in native programs.
+
 ```ml
 /// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
 /// ends with `/` is the file `index.html` there. A path that names no file, leaves the folder, has a step that starts
@@ -9750,6 +9758,8 @@ fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
   [Route.post("/photos", add).streamed()]
 }
 ```
+
+Works only in native programs.
 
 ```ml
 /// A form whose files are in a folder.
@@ -10402,6 +10412,8 @@ fn main() {
   assert(connection.read_line()? == Some("hello"))
 }
 ```
+
+Works only in native programs.
 
 - `Listener`, an opaque type. What takes connections at an address.
 - `Connection`, an opaque type. A connection to another program. Several tasks can share it: one reads, and others write. Also known as `Socket`, `Stream`.
