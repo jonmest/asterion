@@ -104,7 +104,16 @@ pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {
     }
     let has_parentheses = p.skip_loop_parenthesis();
     patterns::pattern(p);
-    if p.expect(SyntaxKind::InKw) {
+    let is_colon_for_in = p.skip_colon_for_in();
+    if !is_colon_for_in && p.at(SyntaxKind::Colon) {
+        if p.nth(1) == SyntaxKind::InKw {
+            p.bump();
+            p.expected("a type");
+        } else {
+            types::annotation(p);
+        }
+    }
+    if is_colon_for_in || p.expect(SyntaxKind::InKw) {
         p.in_header(expressions::any_expr);
     }
     if has_parentheses && p.at(SyntaxKind::RParen) {

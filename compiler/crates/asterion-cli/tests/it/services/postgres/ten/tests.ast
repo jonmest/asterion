@@ -6,7 +6,7 @@ import std/core/decimal with Decimal
 import std/core/stream with Stream
 import std/database with Database, DatabaseError, Migration, Query, sql
 import std/database/postgres
-import std/encoding with DecodeError, Value
+import std/encoding with Value
 import std/encoding/csv
 import std/time with Clock, Duration, Time, duration
 import std/uuid with Uuid
@@ -216,8 +216,7 @@ test "a large file goes into a table, all or nothing, and out again" {
 
   database.transaction {
     let parts = Stream.from_items([file.take(100000), file.skip(100000)])
-    let read: Stream[Sale, Fail[DecodeError]] = csv.decode_stream(parts)
-    for part in read.chunks(10000)? {
+    for part: Array[Sale] in csv.decode_stream(parts).chunks(10000)? {
       Database.insert_all("sales", part)?
     }
   }?
@@ -393,9 +392,8 @@ test "a stream has all rows as they were, also after the loop changed them" {
   )?
 
   database.transaction {
-    let rows: Stream[(i64, i64), (Database, Fail[DatabaseError])] =
-      Database.query_stream(sql"select id, cents from sales order by id")
-    for (id, cents) in rows? {
+    let rows = Database.query_stream(sql"select id, cents from sales order by id")
+    for (id, cents): (i64, i64) in rows? {
       if id % 500 == 1 {
         Database.execute(sql"update sales set cents = 0")?
       }

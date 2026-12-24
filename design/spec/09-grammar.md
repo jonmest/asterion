@@ -124,7 +124,7 @@ match       = "match" header "{" { pattern [ "if" expr ] "=>" body } "}" ;
 handle      = "handle" header "{" { clause } "}" ;
 clause      = effect_ref "." lower "(" list(pattern) ")" "=>" body
             | "return" pattern "=>" body ;
-for         = "for" pattern "in" header block ;
+for         = "for" pattern [ ":" type ] "in" header block ;
 while       = "while" ( "let" pattern "=" header | header ) block ;
 header      = expr ;
 ```

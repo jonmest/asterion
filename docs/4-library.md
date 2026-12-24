@@ -3783,16 +3783,15 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// They are all as they were when the first one was read.
 ///
 /// ```ml
-/// import std/core/stream with Stream
 /// import std/database with Database, DatabaseError, sql
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
 /// fn total() -> i64 does Database, Fail[DatabaseError] {
-///   let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
-///     Database.query_stream(sql"select item, cents from sales order by id")
-///   let mut cents: i64 = 0
-///   for sale in sales? { cents += sale.cents }
+///   let mut cents = 0
+///   for sale: Sale in Database.query_stream(sql"select item, cents from sales order by id")? {
+///     cents += sale.cents
+///   }
 ///   cents
 /// }
 /// ```
@@ -5176,8 +5175,7 @@ fn decode[T: Decode](
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -5373,8 +5371,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")

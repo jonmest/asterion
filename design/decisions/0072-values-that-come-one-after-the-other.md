@@ -12,6 +12,8 @@ The library had seven ways to give many values one after the other: a `Stream` i
 
 **One meaning of `for`** (`[EXP-60]`). `for value in stream? { ... }` passes on what goes wrong at any value. A function that gives a stream does not fail itself: a file is opened with the first value. So the `?` always stands at the loop, and what `[EXP-19]` said since decision 0071 is gone: there, the `?` was that of the call, and a failure of a later value went on without a mark. A missing `?` and one too many are errors that say what to write.
 
+**The type of a value stands in the loop** (`[EXP-19]`): `for sale: Sale in Database.query_stream(query)? { ... }`. A row, a line of JSON, and a message are read as what the program asks for, so something has to name it. Before, that was a `let` with the type of the whole stream, `Stream[Sale, (Database, Fail[DatabaseError])]`, whose effects the compiler knows anyway, or a second `let` in the loop. `let` can name a type after its pattern, and people try the same in a `for`. It works for everything that a loop goes through, and not only for streams. An annotation of an argument, as in `query_stream[Sale](query)`, stays out of the language (`[GRM-14]`).
+
 **The loop closes the stream, however it ends** (`[EXP-61]`). This is the reason why `for` knows the type: a function cannot do it for code with `break` and `return` in it.
 
 **A failure of closing goes on, unless something went wrong already.** After the last value, `break`, and `return`, closing is a step of the program like others, and the `?` at the loop is its mark. After a failure, a cancelled task, or a panic, only one thing can go on, and the first one says what went wrong. We looked at three other ways:

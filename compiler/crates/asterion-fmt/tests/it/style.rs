@@ -135,6 +135,14 @@ fn a_let_with_else_is_on_one_line_if_it_fits() {
     assert_eq!(tidy(several), several);
 }
 
+// [EXP-19]
+#[test]
+fn the_type_in_a_for_looks_like_that_of_a_let() {
+    let code = "fn f() -> Unit {\n for ( a,b ) :( i32,String )  in pairs{ g(a) }\n}\n";
+    let tidy = "fn f() -> Unit {\n  for (a, b): (i32, String) in pairs { g(a) }\n}\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+}
+
 #[test]
 fn code_with_errors_is_left_alone() {
     let result = asterion_fmt::format("fn f( -> Unit { }");

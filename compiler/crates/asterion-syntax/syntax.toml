@@ -151,7 +151,7 @@ HandleExpr = { body = "Expr", clauses = "ClauseList" }
 ClauseList = { clauses = "Clause*", return_clause = "ReturnClause" }
 Clause = { effect = "EffectRef", operation = "LowerIdent", params = "PatternList", body = "Expr", assignment = "Assignment" }
 ReturnClause = { pattern = "Pattern", body = "Expr", assignment = "Assignment" }
-ForExpr = { pattern = "Pattern", items = "Expr", body = "Block@2" }
+ForExpr = { pattern = "Pattern", annotation = "Type", items = "Expr", body = "Block@Expr" }
 WhileExpr = { condition = "Expr", let_condition = "LetCondition", body = "Block@1" }
 ClosureExpr = { params = "ClosureParamList", return_type = "Type", effects = "Row", body = "Expr", assignment = "Assignment" }
 ClosureParamList = { params = "ClosureParam*" }
