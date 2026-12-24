@@ -12,7 +12,7 @@
 //!   the change can change the variable. The changes are [`BuiltIn::ArrayPushOwned`] and the others
 //!   like it. If only the code of the block changes the variable, that means no change of it is
 //!   inside. If clauses change it, also no operation, `resume`, or call with effects. If closures
-//!   change it, also no call at all.
+//!   change it, also no call that can run one of them (`users`).
 //! - Every other read gives the array to someone else, so it goes through
 //!   [`BuiltIn::ArrayShare`], which takes the mark away. Reading an element or the length keeps
 //!   nothing, so it does not, as long as nothing can change the variable during the read.

@@ -236,6 +236,8 @@ pub(super) struct Code<'body> {
     pub(super) changes: UnorderedMap<VariableId, Vec<ExprId>>,
     /// The block that declares each variable in one of its steps.
     blocks: UnorderedMap<VariableId, ExprId>,
+    /// The value of each variable that a step gives one and that never changes.
+    pub(super) values: UnorderedMap<VariableId, ExprId>,
 }
 
 impl<'body> Code<'body> {
@@ -247,6 +249,7 @@ impl<'body> Code<'body> {
             reads: UnorderedMap::default(),
             changes: UnorderedMap::default(),
             blocks: UnorderedMap::default(),
+            values: UnorderedMap::default(),
         };
         for id in code.tree.all() {
             let (id, expr) = (*id, &body.expressions[*id]);
@@ -259,6 +262,9 @@ impl<'body> Code<'body> {
             if let Expr::Block { steps, .. } = expr {
                 for variable in tree::declared(body, steps) {
                     code.blocks.insert(variable, id);
+                }
+                for (variable, value) in kept(body, steps) {
+                    code.values.insert(variable, value);
                 }
             }
         }
@@ -324,6 +330,7 @@ impl<'body> Code<'body> {
         Some(Region {
             body: self.body,
             library: self.library,
+            values: &self.values,
             variable,
             changers,
         })
@@ -439,4 +446,14 @@ impl<'body> Code<'body> {
             self.library.only_reads(self.body, parent, read) && !region.may_change(parent, None)
         })
     }
+}
+
+/// The variables that steps declare and that never change, with their values.
+fn kept(body: &Body, steps: &[Step]) -> impl Iterator<Item = (VariableId, ExprId)> {
+    steps.iter().filter_map(|step| {
+        let Pattern::Variable(variable, None) = body.patterns[step.pattern] else {
+            return None;
+        };
+        (!body.variables[variable].is_mutable).then_some((variable, step.value))
+    })
 }
