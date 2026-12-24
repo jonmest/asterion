@@ -1,0 +1,43 @@
+// Tasks that wait for each other when the scope of all of them is cancelled. One that is cancelled before
+// it starts ends at once, and the one that waits for it is cancelled in the next moment: it stops, and
+// does not say that there is no result. The deferred code of such a task waits for another task, and gets
+// the result of that one.
+
+import std/async with Async, Task
+import std/time with Duration, duration
+
+/// Whether the deferred code got the right text.
+fn round(number: i64) -> Bool does Async {
+  with others = async.scope
+  let second: Task[String] = others.spawn {
+    Async.sleep(duration"3ms")
+    "second"
+  }
+
+  let _ = async.timeout(Duration.micros(40 + number % 60)) {
+    with tasks = async.scope
+    let mut last: Task[i64] = tasks.spawn { number }
+
+    for _ in 0..number % 9 {
+      let before = last
+      last = tasks.spawn { before.wait() + 1 }
+      tasks.spawn {
+        defer {
+          if second.wait() != "second" { panic("the result of another task") }
+        }
+        let _ = before.wait()
+      }
+    }
+
+    Async.sleep(duration"1h")
+  }
+
+  second.wait() == "second"
+}
+
+fn main() {
+  let right = async.map((0..64).to_array(), at_once: 64, change: fn(line) {
+    (0..60).to_array().all(fn(number) round((line * 7 + number).to_i64()))
+  })
+  print_line("${right.all(fn(right) right)}")
+}
