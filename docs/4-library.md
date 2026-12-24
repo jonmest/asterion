@@ -9226,7 +9226,7 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 ### Functions of `Client`
 
 ```ml
-/// A client for the service at `address`, such as `https://shop.example.com/api`.
+/// A client for the service at `address`, such as `https://shop.example.com/api`, without a query: paths come after it.
 ///
 /// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
 ///   answer may be.
@@ -9574,7 +9574,8 @@ fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics,
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
 /// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
 /// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
-/// of the address is left out, because it often has a secret.
+/// of the address is left out, because it often has a secret. A request whose body is written in parts gets
+/// the header, but no span of its own.
 ///
 /// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
 /// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.

@@ -26,7 +26,7 @@ impl Debug for Client {
   }
 }
 
-/// A client for the service at `address`, such as `https://shop.example.com/api`.
+/// A client for the service at `address`, such as `https://shop.example.com/api`, without a query: paths come after it.
 ///
 /// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
 ///   answer may be.
@@ -179,8 +179,11 @@ pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[Http
   let path = request.url
   let is_path = path.is_empty() || path.starts_with("/") || path.starts_with("?")
   let url = if is_path { "${client.address}${path}" } else { path }
-  let is_below =
-    url == client.address || ["/", "?"].any(fn(sign) url.starts_with("${client.address}${sign}"))
+
+  // A path after a query or a fragment would be a part of that.
+  let takes_paths = !client.address.contains("?") && !client.address.contains("#")
+  let is_below = url == client.address ||
+    takes_paths && ["/", "?"].any(fn(sign) url.starts_with("${client.address}${sign}"))
 
   let request = { request with url }
   let rest = url.strip_prefix(client.address).unwrap_or("")
