@@ -12,14 +12,13 @@
 
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::copies::{self, Inside};
 use crate::in_place::library::Library;
-use crate::in_place::tree;
+use crate::in_place::tree::{self, is_read, root};
 use crate::in_place::variables::Code;
 use crate::in_place::{branches, chains, exits};
 use crate::pattern::Pattern;
-use crate::tree::{Body, Effects, Expr, ExprId, Function, PatternId, Step, VariableId};
+use crate::tree::{Body, Expr, ExprId, Function, PatternId, Step, VariableId};
 use crate::ty::Ty;
 
 /// How often the pass looks for more calls: another field of the same record can have one, and a function
@@ -67,7 +66,7 @@ impl Changers {
         branches::into_branches(body, |body, variable, value| {
             self.is_change(body, library, variable, value)
         });
-        append_texts(body);
+        chains::append_texts(body);
         chains::join(body, library);
         for _ in 0..ROUNDS {
             let mut steps = UnorderedMap::default();
@@ -121,7 +120,7 @@ impl Changers {
             let Expr::Assign { variable, value } = &body.expressions[*assign] else {
                 continue;
             };
-            let Some(call) = self.call_in(body, library, *value) else {
+            let Some(call) = self.call_in(body, library, *variable, *value) else {
                 continue;
             };
             let is_alone = code
@@ -139,14 +138,22 @@ impl Changers {
         found
     }
 
-    /// The call that makes a new value, directly or as a field of a record. What the record has before it
-    /// is calculated after the steps of the function then, so it can only be read there.
-    fn call_in(&self, body: &Body, library: &Library, value: ExprId) -> Option<ExprId> {
+    /// The call that makes a new value of a variable, directly or as a field of a record. The steps of the
+    /// function come before all of the new value, so what is written before the call has to be the same after
+    /// its arguments have run. That is so for the variable, which nothing in the step changes, but not for
+    /// another one: `s = z.insert({ z = z.insert(1); 2 })` begins with the old `z`.
+    fn call_in(
+        &self,
+        body: &Body,
+        library: &Library,
+        variable: VariableId,
+        value: ExprId,
+    ) -> Option<ExprId> {
         // The first change of several, as in `items.skip_last(1).push(x)`.
         if let Some(changing) = library.changing(body, value)
             && !is_read(body, changing.array)
         {
-            return self.call_in(body, library, changing.array);
+            return self.call_in(body, library, variable, changing.array);
         }
         let expr = &body.expressions[value];
         if let Expr::Call {
@@ -155,15 +162,28 @@ impl Changers {
         {
             let position = self.functions.get(&used.function)?.changed;
             let receiver = *arguments.get(position)?;
-            return (used.member.is_none() && is_read(body, receiver)).then_some(value);
+            let is_own = root(body, receiver) == &Expr::Variable(variable);
+            return (used.member.is_none() && is_own).then_some(value);
         }
-        // The steps of the function come before the whole record, and so before the fields that are written
-        // before the call. Nobody can tell if those only read or change something that cannot fail.
+        let stays =
+            |read| root(body, read) == &Expr::Variable(variable) || exits::is_constant(body, read);
+        // A change of the variable that cannot fail can run later as well.
+        let can_wait = |field| {
+            library.changing(body, field).is_some_and(|changing| {
+                stays(changing.array) && exits::can_move(body, field, changing.owned)
+            })
+        };
         let fields = branches::new_record(body, value)?;
+        // In `{ state with .. }`, the old record is read first.
+        if let Expr::Block { steps, .. } = expr
+            && !steps.iter().all(|kept| stays(kept.value))
+        {
+            return None;
+        }
         let mut fields = fields.iter().map(|field| field.value);
         fields
-            .find(|field| !is_read(body, *field) && !is_ready(body, library, *field))
-            .and_then(|field| self.call_in(body, library, field))
+            .find(|field| !stays(*field) && !can_wait(*field))
+            .and_then(|field| self.call_in(body, library, variable, field))
     }
 
     /// Puts the value of the function that `found` calls into the step, and gives the steps of its code,
@@ -216,67 +236,6 @@ impl Changers {
         body.expressions[found.call] = body.expressions[value].clone();
         Some(steps)
     }
-}
-
-/// Writes a new value of a variable, or of a field of it, that is its old text with something after it as
-/// [`CollectionOperation::TextAppend`], which this pass knows (TYP-92).
-fn append_texts(body: &mut Body) {
-    let ids: Vec<ExprId> = body.expressions.iter().map(|(id, _)| id).collect();
-    for id in ids {
-        if let Expr::Assign { variable, value } = body.expressions[id] {
-            let mut left = vec![value];
-            while let Some(value) = left.pop() {
-                match branches::new_record(body, value) {
-                    Some(fields) => left.extend(fields.iter().map(|field| field.value)),
-                    None => append_text(body, variable, value),
-                }
-            }
-        }
-    }
-}
-
-fn append_text(body: &mut Body, variable: VariableId, id: ExprId) {
-    let Expr::Join(parts) = &body.expressions[id] else {
-        return;
-    };
-    let (Some((&first, more)), parts) = (parts.split_first(), parts.len()) else {
-        return;
-    };
-    if root(body, first) != &Expr::Variable(variable) || parts < 2 {
-        return;
-    }
-    let more = match *more {
-        [one] => one,
-        ref several => {
-            let several = Expr::Join(several.into());
-            body.expressions.alloc(several)
-        }
-    };
-    body.expressions[id] = Expr::BuiltIn {
-        function: BuiltIn::Collection(CollectionOperation::TextAppend),
-        arguments: [first, more].into(),
-        effects: Effects::none(),
-    };
-}
-
-/// What an expression reads a field of, or the expression itself if it reads none.
-fn root(body: &Body, mut expr: ExprId) -> &Expr {
-    while let Expr::Field { value, .. } = &body.expressions[expr] {
-        expr = *value;
-    }
-    &body.expressions[expr]
-}
-
-/// Whether an expression only reads a variable, or a field of one.
-pub(super) fn is_read(body: &Body, expr: ExprId) -> bool {
-    matches!(root(body, expr), Expr::Variable(_) | Expr::Literal(_))
-}
-
-/// Whether an expression only changes something that is read, in a way that cannot fail.
-fn is_ready(body: &Body, library: &Library, expr: ExprId) -> bool {
-    library.changing(body, expr).is_some_and(|changing| {
-        is_read(body, changing.array) && exits::can_move(body, expr, changing.owned)
-    })
 }
 
 /// The position of the parameter that the value of a function is a change of, if the function only

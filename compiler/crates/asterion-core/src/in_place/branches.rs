@@ -3,8 +3,7 @@
 //! `items = if c { items.push(x) } else { items }` means `if c { items = items.push(x) }`, and the rest of
 //! this pass only knows the second form.
 
-use crate::in_place::inlined;
-use crate::in_place::tree::Tree;
+use crate::in_place::tree::{Tree, is_read};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, Field, Literal, Step, VariableId};
 
@@ -81,7 +80,7 @@ pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
     if let Expr::Block { steps, value } = &body.expressions[id]
         && let [kept] = steps.as_ref()
         && matches!(body.patterns[kept.pattern], Pattern::Variable(_, None))
-        && inlined::is_read(body, kept.value)
+        && is_read(body, kept.value)
     {
         record = *value;
     }

@@ -214,3 +214,65 @@ test "a record stays as it was if another of its fields fails" {
   assert(seen.words.get("b") == Some(3) && seen.ids.len() == 3 && seen.text == "abb")
   assert(around.seen.text == "abb" && words.len() == 1)
 }
+
+test "what is read before the arguments run is what it was then" {
+  let mut one = Set.from_array([1])
+  let mut other = Set.from_array([5])
+
+  one = other.insert({
+    other = other.insert(7)
+    2
+  })
+
+  assert(one.to_array() == [2, 5] && other.to_array() == [5, 7])
+
+  let mut words = Map.from_array([(1, "a")])
+  let mut more = words
+
+  words = more.insert_with(
+    1,
+    {
+      more = more.remove(1)
+      "b"
+    },
+    fn(old, new) "${old}${new}",
+  )
+
+  assert(words.get(1) == Some("ab") && more.is_empty())
+
+  let mut seen = Seen { words: Map.new(), ids: Set.from_array([1]), text: "a", count: 1 }
+  let mut before = seen
+  let mut count = 1
+
+  seen = { before with
+    ids: seen.ids.insert({
+      before.text = "b"
+      2
+    }),
+  }
+
+  assert(seen.text == "a" && before.text == "b" && seen.ids.len() == 2)
+
+  seen = { seen with
+    count,
+    ids: seen.ids.insert({
+      count = 9
+      3
+    }),
+  }
+
+  assert(seen.count == 1 && count == 9 && seen.ids.len() == 3)
+
+  seen = Seen {
+    words: seen.words.insert("a", count),
+    ids: seen.ids,
+    text: before.text,
+    count: {
+      count = 3
+      before.text = "c"
+      count
+    },
+  }
+
+  assert(seen.words.get("a") == Some(9) && seen.text == "b" && seen.count == 3)
+}

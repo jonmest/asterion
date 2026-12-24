@@ -5,16 +5,18 @@
 //! - `items.push(x).push(y)` is `items.concat([x, y])`, wherever it is.
 //! - `items = items.take(n).push(x)` gives the variable two values, one after the other. What the second
 //!   change needs is calculated before the first one, so that nothing can fail in between.
+//! - `text = "${text}${more}"` is a change of the text that this pass knows.
 
 use std::mem;
 
 use asterion_span::UnorderedMap;
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, CollectionOperation};
+use crate::in_place::branches;
 use crate::in_place::exits;
 use crate::in_place::library::Library;
 use crate::in_place::refusals::Holds;
-use crate::in_place::tree::Tree;
+use crate::in_place::tree::{Tree, root};
 use crate::in_place::users::Region;
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
@@ -131,6 +133,47 @@ fn with_elements(
         Some(before) => body.expressions.alloc(concat(before, array)),
         None => array,
     }
+}
+
+/// Writes a new value of a variable, or of a field of it, that is its old text with something after it as
+/// [`CollectionOperation::TextAppend`], which this pass knows (TYP-92).
+pub(super) fn append_texts(body: &mut Body) {
+    let ids: Vec<ExprId> = body.expressions.iter().map(|(id, _)| id).collect();
+    for id in ids {
+        if let Expr::Assign { variable, value } = body.expressions[id] {
+            let mut left = vec![value];
+            while let Some(value) = left.pop() {
+                match branches::new_record(body, value) {
+                    Some(fields) => left.extend(fields.iter().map(|field| field.value)),
+                    None => append_text(body, variable, value),
+                }
+            }
+        }
+    }
+}
+
+fn append_text(body: &mut Body, variable: VariableId, id: ExprId) {
+    let Expr::Join(parts) = &body.expressions[id] else {
+        return;
+    };
+    let (Some((&first, more)), parts) = (parts.split_first(), parts.len()) else {
+        return;
+    };
+    if root(body, first) != &Expr::Variable(variable) || parts < 2 {
+        return;
+    }
+    let more = match *more {
+        [one] => one,
+        ref several => {
+            let several = Expr::Join(several.into());
+            body.expressions.alloc(several)
+        }
+    };
+    body.expressions[id] = Expr::BuiltIn {
+        function: BuiltIn::Collection(CollectionOperation::TextAppend),
+        arguments: [first, more].into(),
+        effects: Effects::none(),
+    };
 }
 
 /// Takes the changes of a step apart that `join` left, and gives the steps that come before each one.
