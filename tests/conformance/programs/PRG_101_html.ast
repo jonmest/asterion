@@ -115,6 +115,7 @@ test "a value where it would be a part of the language is a panic" {
   assert(where(fn() html"<!-- ${x} -->").contains("a comment"))
   assert(where(fn() html"<p").contains("ends in the name of a tag"))
   assert(where(fn() html"<script>").contains("ends in the element `script`"))
+  assert(where(fn() html"<script>let a = '</scripts>${x}'</script>").contains("the element `script`"))
 }
 
 test "a value can stand after a comment, a script, and an odd tag" {

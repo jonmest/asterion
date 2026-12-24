@@ -138,7 +138,7 @@ test "a call in the rest of the block is a tail call" {
 }
 
 // panics: no value
-// |   expressions/EXP_53_let_with_else.ast:145 in test "a panic"
+// |   expressions/EXP_53_let_with_else.ast:144 in test "a panic"
 test "a panic" {
   let nothing: Option[i32] = None
   let Some(_) = nothing else { panic("no value") }

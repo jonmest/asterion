@@ -36,15 +36,17 @@ A panic of code that the program wrote prints its message, and then the file and
 | `range.len()` of more numbers than a `usize` can say, which only a range of `i64` or `u64` can have | `18446744073709551615 does not fit \`usize\`` + place | None: ask for `first()` and `last()` |
 | `modulo(divisor)` of an integer type with `divisor == 0` | `division by zero` + place | `try_rem` gives `None` for the same divisor |
 | `items[i]` where `i` is not a position in the array | `there is no element at position 5 in an array with 3 elements` + place | `items.get(position) -> Option[T]`, `items.first()`, `items.last()` |
-| `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | `items.checked_set(position, item) -> Option[Array[T]]` |
-| `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |
-| `items.slice(from, to)` when `to` is larger than the length | `slice end 5 is larger than array length 3` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |
+| `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | Compare the position with `items.len()` first |
+| `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | Compare them first, or `items.take(to).skip(from)`, which gives fewer elements |
+| `items.slice(from, to)` when `to` is larger than the length | `slice end 5 is larger than array length 3` + place | Compare them first, or `items.take(to).skip(from)`, which gives fewer elements |
+| `items.insert(position, item)` or `items.remove(position)` where there is no such place | `there is no place 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
+| `push`, `concat`, `Array.repeat(item, count)`, and all others that make an array of more elements than the target can hold, about 268 million on the native target | `the array is too large` | Compare the count with a limit first |
 | `take`, `skip`, `zip`, `enumerate`, ranges, and `Map` or `Set` lookups | none: they stop at the length, give an empty array, or give `Option` | no check is needed |
-| `text.split(separator)` or `text.split_once(separator)` with an empty separator | `text cannot be split at an empty separator` + place | `text.checked_split(separator) -> Option[Array[String]]`, `text.checked_split_once(separator) -> Option[(String, String)]` (`checked_split_once` also gives `None` when the separator is not there) |
-| `text.replace(part, new)` with an empty `part`, or when the result is too long | `text cannot be replaced at an empty part` + place, or `the text is too long` | `text.checked_replace(part, new) -> Option[String]` |
-| `text.repeat(count)` when the result is too long for the target | `the text is too long` | `text.checked_repeat(count) -> Option[String]` |
-| `text.pad_start(count, fill: fill)` or `text.pad_end(count, fill: fill)` when the result is too long for the target | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
-| `text.join(separator, parts)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
+| `text.split(separator)`, `text.split_once(separator)`, or `text.split_last(separator)` with an empty separator | `text cannot be split at an empty separator` + place | Ask `separator.is_empty()` first |
+| `text.replace(part, new)` with an empty `part`, or when the result is too long | `text cannot be replaced at an empty part` + place, or `the text is too long` | Ask `part.is_empty()` first |
+| `text.repeat(count)` when the result is too long for the target | `the text is too long` | Compare the count with a limit first |
+| `text.pad_start(count, fill: fill)` or `text.pad_end(count, fill: fill)` when the result is too long for the target | `the text is too long` | Compare the count with a limit first |
+| `parts.join(separator)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
 | Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
 | `option.expect(message)` or `result.expect(message)` | `message`, for a `Result` with the error after it + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, or `match`. For `Result`: `?`, `unwrap_or`, `unwrap_or_else`, `ok_or`, `ok`, or `match` |
 | `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
@@ -101,9 +103,10 @@ import std/env with Env
 fn main() {
   let text = "a,b,c"
   let separator = Env.args().first().unwrap_or(",")
-  match text.checked_split(separator) {
-    Some(parts) => print_line(parts.debug())
-    None => print_line("the separator cannot be empty")
+  if separator.is_empty() {
+    print_line("the separator cannot be empty")
+  } else {
+    print_line(text.split(separator).debug())
   }
 }
 ```

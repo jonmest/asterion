@@ -81,7 +81,7 @@ test "Result collects failures without stopping later items" {
     }
   }
 
-  let expected: List[Result[Unit, MailError]] = [Ok(()), Err(Rejected("bad")), Ok(())]
+  let expected: Array[Result[Unit, MailError]] = [Ok(()), Err(Rejected("bad")), Ok(())]
   assert(results == expected)
 
   let expected_sent: List[String] = ["c@b.test", "a@b.test"]

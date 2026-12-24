@@ -17,9 +17,9 @@ test "the new text is taken as it is" {
   assert("aXbXc".replace("X", "XX") == "aXXbXXc" && "aaaa".replace("aa", "a") == "aa")
 }
 
-test "only spaces, tabs, and line ends are removed" {
+test "white space is removed" {
   let other = "\u{A0}a\u{2003}"
-  assert(other.trim() == other && other.trim().chars().len() == 3)
+  assert(other.trim() == "a" && other.trim().chars().len() == 1)
   assert(" \t\r\n a \n\r\t ".trim() == "a" && "".trim() == "" && "\n".trim_start() == "")
   assert(" a  b ".trim() == "a  b")
 }

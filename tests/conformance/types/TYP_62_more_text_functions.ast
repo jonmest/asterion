@@ -52,7 +52,7 @@ test "spaces, letters, and digits of a character" {
     ' '.is_whitespace() && '\t'.is_whitespace() && '\n'.is_whitespace() && '\r'.is_whitespace(),
   )
 
-  assert(!'\u{A0}'.is_whitespace() && !'\u{2003}'.is_whitespace() && !'a'.is_whitespace())
+  assert('\u{A0}'.is_whitespace() && '\u{2003}'.is_whitespace() && !'a'.is_whitespace())
   assert(
     'a'.is_ascii_letter()
       && 'z'.is_ascii_letter()

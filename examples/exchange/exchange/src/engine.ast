@@ -206,18 +206,10 @@ fn snapshot_of(
     books: books.to_array().map(fn(pair) BookFile { symbol: pair.0, book: pair.1 }),
     orders: orders.to_array().map(fn(pair) pair.1),
     trades: trades.map(fn(trade) trade),
-    seen: seen
-      .map(fn(entry) {
-        match entry.result {
-          Ok(order) => SeenFile { client_id: entry.client_id, order: Some(order), problem: None }
-          Err(problem) => SeenFile {
-            client_id: entry.client_id,
-            order: None,
-            problem: Some(problem),
-          }
-        }
-      })
-      .to_array(),
+    seen: seen.map(fn((client_id, result)) match result {
+      Ok(order) => SeenFile { client_id, order: Some(order), problem: None }
+      Err(problem) => SeenFile { client_id, order: None, problem: Some(problem) }
+    }),
     next_order_id,
     next_trade_id,
     release_pending: release_pending.map(fn(id) id),
@@ -298,11 +290,7 @@ fn serve(
       }
 
       SubmitOrder { input, reply } => {
-        let remembered = seen
-          .find(fn(entry) entry.client_id == input.client_id)
-          .map(fn(entry) entry.result)
-
-        match remembered {
+        match seen.get(input.client_id) {
           Some(result) => answer_on(reply, result)
 
           None => {
