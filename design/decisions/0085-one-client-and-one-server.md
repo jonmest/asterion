@@ -38,7 +38,7 @@ A request that two programs could read in two ways is refused before the program
 `x-forwarded-for` is a text that anybody can send. So it counts only if `serve` names the proxies, and then from its end: the last address that is not one of the proxies is the last that somebody saw who is believed. Taking the first address, as many programs do, lets everybody choose their own.
 
 ## Connections of the client
-An HTTP/1.1 connection comes back a moment after its answer was read, on another thread. A request in this moment opened a new connection, so a program that asked one thing after the other had many of them under load. Now the pool knows which connections come back, and waits 20 ms at most for one. Waiting is only right because the bytes of the answer are all here: the connection comes back, or is closed, without another word from the server.
+An HTTP/1.1 connection can take the next request a moment after its answer was read, when another thread has seen the end as well. The old library kept it only then, so a request in this moment opened a new one, and a program that asked one thing after the other had many of them under load. Now the connection is kept as soon as the program has read the answer to its end, and the next request waits up to 20 ms for the other thread. Waiting is only right because the bytes of the answer are all here: the connection is ready, or it is closed, without another word from the server.
 
 A `Post` takes no connection that was idle for more than 4 seconds. If the server closes it in the same moment, nobody knows whether the request was taken, and it cannot be sent again.
 

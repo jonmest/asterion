@@ -164,6 +164,6 @@ fn is_known(evidence: &Evidence) -> bool {
 }
 
 /// Whether a type has no type parameter in it.
-fn is_whole(ty: &Ty) -> bool {
+pub(crate) fn is_whole(ty: &Ty) -> bool {
     !matches!(ty, Ty::Parameter(_) | Ty::Associated(_)) && ty.parts().all(is_whole)
 }

@@ -27,3 +27,4 @@ mod within;
 
 pub(crate) use children::children_mut;
 pub(crate) use inside::Inside;
+pub(crate) use numbers::is_whole;
