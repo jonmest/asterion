@@ -1,0 +1,27 @@
+// Tasks that read a file until their time is up, and whose deferred code takes a lock. The answer for a
+// read, or that there is no such file, can come at the moment of the cancel. It must not end the wait for
+// the lock in its place.
+
+import std/async with Async, Channel, Lock
+import std/files with Files
+import std/time with Duration
+
+fn main() {
+  with tasks = async.scope
+  let inside: Channel[Unit] = tasks.channel(1)
+  let lock = Lock.new()
+  let _ = async.map((0..200).to_array(), at_once: 200, change: fn(line) {
+    for number in 0..20 {
+      let _ = async.timeout(Duration.micros((20 + (line * 13 + number * 7) % 400).to_i64())) {
+        defer {
+          with lock.run
+          if !inside.send_now(()) { panic("two tasks have the lock") }
+          Async.sleep(Duration.micros(5))
+          let _ = inside.receive()
+        }
+        while true { let _ = Files.read_text("main.ast") }
+      }
+    }
+  })
+  print_line("one at a time")
+}

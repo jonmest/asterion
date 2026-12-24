@@ -77,14 +77,6 @@ fn cancel_all(world: &mut World, tasks: Vec<Id>) {
     }
 }
 
-/// Cancels a task for the program, whose scope goes on without it (EFF-36).
-pub(crate) fn stop_task(world: &mut World, task: Id) {
-    if let Some(cell) = registry::task(task) {
-        cell.stop();
-    }
-    cancel_task(world, task);
-}
-
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
 pub(crate) fn cancel_task(world: &mut World, task: Id) {
@@ -117,24 +109,41 @@ fn cancel_one(world: &mut World, task: Id) -> Option<Arc<Scope>> {
     None
 }
 
-/// Gives the stop signal to a task that waits or is ready. A task that never started never does,
-/// and a value that a channel handed it goes back. Sends and receives do not lock the table, so a
-/// task that was ready can wait on a channel by now, and one that waited on a channel can have
-/// been handed a value.
+/// Gives the stop signal to a task that waits or is ready. Some wake a task without the table, so it can
+/// have gone on since its cancel was noted: then it stops at its next operation of `Async`, but not in
+/// deferred code, which it can have begun by now.
 fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
+    let state = {
+        let hot = cell.hot();
+        if hot.defers > 0 {
+            return;
+        }
+        hot.state
+    };
+    if let State::Waiting(reason) = state {
+        unhook(world, cell, reason);
+        let mut stops = false;
+        let woken = cell.wake_if(|hot| {
+            stops = matches!(hot.state, State::Waiting(_)) && hot.defers == 0;
+            stops.then(|| (cancelled(hot.fiber), Results::Numbers))
+        });
+        cells::schedule_in(world, woken.into_iter().collect());
+        if stops {
+            return;
+        }
+    }
+    stop_ready(world, cell);
+}
+
+/// Gives the stop signal to a task that is ready. A task that never started never does, and a value that
+/// a channel handed it goes back.
+fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
     let mut hot = cell.hot();
+    if hot.defers > 0 {
+        return;
+    }
     let signal = hot.fiber;
     match hot.state {
-        State::Waiting(reason) => {
-            drop(hot);
-            unhook(world, cell, reason);
-            let state = cell.hot().state;
-            if let State::Ready = state {
-                return stop_waiting(world, cell);
-            }
-            let woken = cell.wake(cancelled(signal));
-            cells::schedule_in(world, woken.into_iter().collect());
-        }
         State::Ready if signal == 0 => {
             // It is done at once, so that it does not start on another thread meanwhile.
             hot.state = State::Done;
@@ -160,7 +169,7 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
                 None => world.release(old.value, results),
             }
         }
-        State::Running | State::Done => {}
+        State::Waiting(_) | State::Running | State::Done => {}
     }
 }
 
@@ -204,7 +213,8 @@ pub(crate) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
     !stuck.is_empty()
 }
 
-/// Takes a task that is cancelled out of the line that it waits in.
+/// Takes a task that is cancelled out of the line that it waits in, unless it waits in deferred code by
+/// now.
 fn unhook(world: &mut World, task: &Cell, reason: Reason) {
     match reason {
         Reason::Timer(key) => scheduler::remove_timer(world, task.scheduler, key),
@@ -216,14 +226,17 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) {
         Reason::Scope | Reason::Turn => {}
         Reason::Lock(lock) => locks::unhook(world, lock, task.id),
         Reason::Outside(_) => {
-            let work = task.hot().outside.clone();
+            let work = {
+                let hot = task.hot();
+                hot.outside.clone().filter(|_| hot.defers == 0)
+            };
             if let Some(work) = work {
                 outside::unhook(&work);
             }
         }
         Reason::Send(channel) | Reason::Receive(channel) => {
             if let Some(found) = world.channels.get(&channel).cloned() {
-                found.unhook(task.id).finish_in(world);
+                found.unhook(task).finish_in(world);
             }
         }
     }

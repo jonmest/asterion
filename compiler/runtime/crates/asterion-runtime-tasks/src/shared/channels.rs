@@ -292,9 +292,14 @@ impl Channel {
     }
 
     /// Takes a task that is cancelled out of the lines: a sender sends nothing.
-    pub(crate) fn unhook(&self, task: Id) -> Then {
+    pub(crate) fn unhook(&self, task: &Cell) -> Then {
         let mut then = Then::default();
         let mut inner = self.inner();
+        // It got what it waited for, and waits here again in deferred code.
+        if task.hot().defers > 0 {
+            return then;
+        }
+        let task = task.id;
         // Those who are cancelled together stand at the front, one after the other.
         let mut receivers = inner.receivers.iter();
         if let Some(place) = receivers.position(|receiver| receiver.id == task) {

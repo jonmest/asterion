@@ -2,6 +2,7 @@
 
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 
 use super::super::{World, answer, cancelled, option};
 use super::scope::{Scope, Timeout};
@@ -32,7 +33,9 @@ pub(super) fn reply(world: &mut World, ended: &Scope, ending: Ending) -> (Pair, 
             return (answer(value), Results::Objects);
         }
         (None, false, Timeout::None) => {
-            let value = ending.result.unwrap_or(0);
+            let Some(value) = ending.result else {
+                failure::panic("a scope ended without the result of its body")
+            };
             return (answer(value), ended.results);
         }
     };

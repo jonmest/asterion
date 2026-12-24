@@ -12,6 +12,7 @@ use std::any::Any;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
@@ -195,13 +196,18 @@ fn deliver(cell: Arc<Cell>, slot: Arc<Slot>) -> Deliver {
             }
             shared.phase
         };
-        // A task that was cancelled may wait for something else by now.
         if phase == Phase::Cancelled {
             return;
         }
-        if let Some(woken) = cell.wake(answer(0)) {
-            cells::schedule(vec![woken]);
-        }
+        let woken = cell.wake_if(|hot| {
+            let for_this = hot
+                .outside
+                .as_ref()
+                .is_some_and(|on| Arc::ptr_eq(on, &slot));
+            let waits = matches!(hot.state, State::Waiting(_)) && for_this;
+            waits.then_some((answer(0), Results::Numbers))
+        });
+        cells::schedule(woken.into_iter().collect());
     })
 }
 
@@ -243,16 +249,20 @@ pub fn cancel_task(task: Id) {
 
 #[cfg(test)]
 mod tests {
+    use std::mem;
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
 
+    use asterion_runtime_fibers::fibers::{Caught, Results};
     use asterion_runtime_fibers::frames::Frame;
     use asterion_runtime_objects::pair::Pair;
 
+    use super::super::super::cells::{self, Cell, NewTask};
     use super::super::super::scheduler::run;
-    use super::super::super::scopes::Cancel;
+    use super::super::super::scopes::{Cancel, Code, Outcome as Ended, Reason, State};
+    use super::super::super::waking::wake_waiter;
     use super::super::super::{Clock, Target, current};
-    use super::{Outcome, Parked, Work, park};
+    use super::{Outcome, Parked, Phase, Shared, Slot, Work, deliver, park};
 
     /// Runs `body` as the first task of a scheduler of `main`, and gives back what it kept.
     fn in_main(body: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
@@ -323,5 +333,53 @@ mod tests {
             vec![shown(parked)]
         });
         assert_eq!(kept, ["stopped"]);
+    }
+
+    /// What the running task does if `wake` comes while it waits for `reason`.
+    fn after(reason: Reason, wake: impl FnOnce(&Arc<Cell>)) -> String {
+        let Some(running) = current(Target::Real) else {
+            return "no task".to_owned();
+        };
+        running.cell.waits(reason);
+        wake(&running.cell);
+        let state = mem::replace(&mut running.cell.hot().state, State::Running);
+        format!("{state:?}")
+    }
+
+    // A task is cancelled, and its deferred code waits for something else by the time at which the
+    // work or the other task says that it ended.
+    // [EFF-36]
+    #[test]
+    fn what_a_task_no_longer_waits_for_does_not_wake_it() {
+        let kept = in_main(|| {
+            let work = after(Reason::Turn, |cell| {
+                let slot = Arc::new(Slot(Mutex::new(Shared {
+                    result: None,
+                    abort: None,
+                    phase: Phase::Waits,
+                })));
+                deliver(Arc::clone(cell), slot)(outcome(7));
+            });
+            let task = |on: u64| {
+                after(Reason::Task(on), |cell| {
+                    let new = NewTask {
+                        scope: None,
+                        number: 1,
+                        code: Code::Ended,
+                        results: Results::Numbers,
+                        caught: Caught::No,
+                        held: true,
+                    };
+                    let ended = Cell::new(7, &cell.origin(), new);
+                    cells::schedule(
+                        wake_waiter(cell.id, &ended, Ended::Value(3))
+                            .into_iter()
+                            .collect(),
+                    );
+                })
+            };
+            vec![work, task(8), task(7)]
+        });
+        assert_eq!(kept, ["Waiting(Turn)", "Waiting(Task(8))", "Ready"]);
     }
 }

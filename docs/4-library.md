@@ -1407,7 +1407,8 @@ fn spawn[T, E](
 ### Functions of `Task`
 
 ```ml
-/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
+/// Waits until `task` ends and gives its result. Panics if the task has none, because `cancel` stopped it
+/// or because it is of another scope that failed or was cancelled.
 ///
 /// Also known as `await`, `join`.
 fn wait[T](task: Task[T]) -> T does Async
@@ -1595,6 +1596,9 @@ fn both[A, B, E](
 
 /// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
 /// the others. If one fails before that, the failure goes on. Panics if there is no body.
+///
+/// The others can have ended as well by then, and their results are lost. So two bodies that receive
+/// from two channels lose values: let tasks that have different things to say send them to one channel.
 ///
 /// Also known as `race`, `select`, `any`.
 fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
@@ -14026,7 +14030,7 @@ stops the program when it is made, and says that only the native target has it.
 ```ml
 /// Why a text is not a pattern.
 pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Types whose values can stand in a `${}` of `regex"..."`.
 pub trait ToRegex {

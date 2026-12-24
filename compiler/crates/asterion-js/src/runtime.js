@@ -2180,7 +2180,6 @@ const $ = (() => {
     state: "waiting",
     started: false,
     cancelRequested: false,
-    stopped: false,
     unwinding: false,
     deferDepth: 0,
     // Whether it was cancelled in deferred code, and stops where that ends.
@@ -2346,12 +2345,35 @@ const $ = (() => {
     return null;
   };
 
-  // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
-  // on (EFF-36).
-  const asyncCancel = (task) => {
-    task.stopped = true;
-    cancelTask(task.scheduler, task);
+  // Whether a scope around the task was cancelled, which reaches the task in a moment. Nothing cancels
+  // what runs in deferred code.
+  const isStoppedFromOutside = (task) => {
+    let around = task;
+    while (around !== null && around.scope !== null) {
+      if (around.deferDepth > 0) return false;
+      if (around.scope.cancelling) return true;
+      around = around.scope.parentTask;
+    }
+    return false;
   };
+
+  // What a task gets that waits for `ended`, which has no result: it stops if it is about to be
+  // cancelled as well. Otherwise it panics, because it would go on without a value, or end and nobody
+  // would learn why (EFF-36).
+  const withoutResult = (task, ended) => {
+    if (isStoppedFromOutside(task)) {
+      task.cancelRequested = true;
+      task.nextKind = "return";
+      return;
+    }
+    task.nextKind = "throw";
+    task.nextInput = new Panic(
+      `waited on a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
+    );
+    task.nextIsPanic = true;
+  };
+
+  const asyncCancel = (task) => cancelTask(task.scheduler, task);
 
   const cancelScope = (scheduler, scope) => cancelAll(scheduler, beginCancel(scope));
 
@@ -2461,10 +2483,9 @@ const $ = (() => {
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
           }
-        } else if (waiter.deferDepth === 0 && !waiter.unwinding && !task.stopped) {
-          cancelTask(scheduler, waiter);
         } else {
-          enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
+          enqueueNext(scheduler, waiter, undefined);
+          withoutResult(waiter, task);
         }
       }
     }
@@ -2625,14 +2646,7 @@ const $ = (() => {
             return task;
           }
           task.state = "ready";
-          if (task.deferDepth > 0 || task.unwinding || target.stopped) {
-            task.nextKind = "throw";
-            task.nextInput = new Panic("waited on a task that was cancelled");
-            task.nextIsPanic = true;
-          } else {
-            task.cancelRequested = true;
-            task.nextKind = "return";
-          }
+          withoutResult(task, target);
           return task;
         }
         if (task.scope !== null) task.scope.suspended = true;
