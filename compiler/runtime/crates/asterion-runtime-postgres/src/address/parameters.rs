@@ -76,13 +76,13 @@ pub(super) fn is_known(name: &str) -> bool {
 fn instead(name: &str) -> Option<&'static str> {
     Some(match name {
         "connection_limit" | "max_connections" | "pool_max_conns" | "pool_size" | "max" => {
-            "write `connections` in the options of the program"
+            "write `connections: 5` in the program, after the address"
         }
         "pool_timeout" | "pool_max_conn_lifetime" => {
-            "write `wait` in the options of the program for the time to wait for a connection"
+            "write `wait: duration\"5s\"` in the program for the time to wait for a connection"
         }
         "statement_timeout" | "socket_timeout" | "command_timeout" => {
-            "write `limit` in the options of the program for the time of a statement"
+            "write `within: duration\"30s\"` in the program for the time of a statement"
         }
         "schema" | "search_path" | "currentSchema" => {
             "write `options=-c%20search_path%3Dshop` for the schema `shop`"

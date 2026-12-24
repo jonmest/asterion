@@ -53,26 +53,56 @@ fn warnings_do_not_stop_the_program() {
     assert!(compilation.program.is_some());
 }
 
-// [PRG-28], [TYP-24]
+// [PRG-28], [PRG-217], [TYP-24]
 #[test]
-fn only_an_open_record_of_columns_can_derive_from_row() {
+fn a_row_is_a_record_of_columns_or_a_type_that_one_column_holds() {
+    let kinds = "a row is read as a record that is not `opaque`, whose fields are the columns, or \
+                 as a type that one column holds";
     for (code, message) in [
-        (
-            "type A = | B deriving (FromRow)",
-            "a row is read as a record that is not `opaque`",
-        ),
-        (
-            "opaque type A = { b: i32 } deriving (FromRow)",
-            "a row is read as a record that is not `opaque`",
-        ),
+        ("type A = | B(i32) deriving (FromRow)", kinds),
+        ("opaque type A = { b: i32 } deriving (FromRow)", kinds),
         (
             "type B = { c: i32 }\ntype A = { b: B } deriving (FromRow)",
-            "FromColumn",
+            "`B` does not implement `FromColumn`",
         ),
-        ("opaque type A = i32 deriving (FromRow)", "FromRow"),
+        (
+            "opaque type A = i32 deriving (FromRow)",
+            "`A` does not implement `FromColumn`",
+        ),
+        (
+            "type A = { b: Array[i32] } deriving (ToRow)",
+            "`Array[i32]` does not implement `ToSql`",
+        ),
     ] {
         let problems = problems(code);
         assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
+// [PRG-215]
+#[test]
+fn text_is_no_query_and_the_message_shows_one() {
+    let code = "import std/database with Query\n\n\
+                fn f(name: String) -> Query { \"select '${name}'\" }\n";
+    let problems = problems_with_advice(code);
+    assert!(
+        problems.contains("a query has `sql` before its text"),
+        "{problems}"
+    );
+}
+
+// [PRG-215]
+#[test]
+fn an_array_in_a_query_says_what_to_write_for_it() {
+    let code = "import std/database with Query, sql\n\n\
+                fn f(ids: Array[i64]) -> Query { sql\"select 1 where 1 in (${ids})\" }\n";
+    let problems = problems_with_advice(code);
+    for part in [
+        "`Array[i64]` does not implement `ToSql`",
+        "`Query.list(items)`, as in `where id in (${Query.list(ids)})`",
+        "`Query.array(items)`",
+    ] {
+        assert!(problems.contains(part), "{problems}");
     }
 }
 
@@ -818,7 +848,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             holds,
         ),
         (
-            "type A = B | Other(String, u8) as _ deriving (Codec, ToPart)",
+            "type A = B | Other(String, u8) as _ deriving (Codec, ToSql)",
             holds,
         ),
         (
@@ -839,7 +869,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             "which keeps it, or derive only `FromAttribute`",
         ),
         (
-            "type A = B | Other as _ deriving (ToPart)",
+            "type A = B | Other as _ deriving (ToSql)",
             "which keeps it, or derive only `FromColumn`",
         ),
         (
@@ -875,7 +905,7 @@ fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
     };
     for (of, takes) in [
         ("FromColumn", "a column is read as one value"),
-        ("ToPart", "a query takes one value"),
+        ("ToSql", "a query takes one value"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {

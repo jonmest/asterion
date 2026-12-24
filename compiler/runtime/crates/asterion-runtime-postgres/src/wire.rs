@@ -4,6 +4,6 @@ mod incoming;
 mod outgoing;
 mod server_error;
 
-pub(crate) use incoming::{Asks, Field, Incoming, MOST_BYTES, Status, Unreadable, next};
+pub(crate) use incoming::{Asks, Field, Incoming, Status, Unreadable, next};
 pub(crate) use outgoing::{Given, MOST_VALUES, Statement, Unwritable};
 pub(crate) use server_error::ServerError;

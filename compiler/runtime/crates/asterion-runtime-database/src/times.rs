@@ -46,6 +46,46 @@ pub fn hours_text(micros: i64) -> String {
     }
 }
 
+/// The text of an `interval` as Postgres writes it if nobody changes that: `1 mon 2 days 03:00:00`. Its
+/// parts are apart, because neither a month nor a day always has the same length.
+#[must_use]
+pub fn length_text(months: i32, days: i32, micros: i64) -> String {
+    let mut parts = Vec::new();
+    let mut is_negative = false;
+    let mut add = |count: i32, one: &str| {
+        if count != 0 {
+            // A part after a negative one says that it is not.
+            let sign = if is_negative && count > 0 { "+" } else { "" };
+            let end = if count == 1 { "" } else { "s" };
+            parts.push(format!("{sign}{count} {one}{end}"));
+            is_negative = count < 0;
+        }
+    };
+    add(months / 12, "year");
+    add(months % 12, "mon");
+    add(days, "day");
+    if micros != 0 || parts.is_empty() {
+        let sign = match (micros < 0, is_negative) {
+            (true, _) => "-",
+            (false, true) => "+",
+            (false, false) => "",
+        };
+        let whole = micros.unsigned_abs();
+        let seconds = whole / 1_000_000;
+        let rest = match whole % 1_000_000 {
+            0 => String::new(),
+            rest => format!(".{rest:06}").trim_end_matches('0').to_owned(),
+        };
+        parts.push(format!(
+            "{sign}{:02}:{:02}:{:02}{rest}",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        ));
+    }
+    parts.join(" ")
+}
+
 /// The year, month, and day of the Gregorian calendar, this many days after the start of 1970.
 /// The year begins in March here, so that the day that leap years add is its last one.
 fn date(days: i64) -> (i64, i64, i64) {
@@ -60,4 +100,20 @@ fn date(days: i64) -> (i64, i64, i64) {
     let month = if month < 10 { month + 3 } else { month - 9 };
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DAY, length_text};
+
+    // [PRG-216]
+    #[test]
+    fn lengths_of_time_are_written_as_postgres_does() {
+        assert_eq!(length_text(0, 0, 0), "00:00:00");
+        assert_eq!(length_text(14, 1, 0), "1 year 2 mons 1 day");
+        assert_eq!(length_text(-1, 3, 1_500_000), "-1 mons +3 days 00:00:01.5");
+        assert_eq!(length_text(0, -2, 1), "-2 days +00:00:00.000001");
+        assert_eq!(length_text(0, 0, -90 * 60_000_000), "-01:30:00");
+        assert_eq!(length_text(0, 0, 5 * DAY), "120:00:00");
+    }
 }

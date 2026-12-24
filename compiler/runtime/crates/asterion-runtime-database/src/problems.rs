@@ -8,9 +8,6 @@ use asterion_runtime_values::{text, values};
 /// The code of Postgres for something that it does not do.
 pub const UNSUPPORTED: &str = "0A000";
 
-/// The code of Postgres for something that is larger than a program can have.
-const TOO_LARGE: &str = "54000";
-
 /// The rule that a change broke: the variants of `Constraint`, in the order of its declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
@@ -89,15 +86,6 @@ impl Problem {
         ))
     }
 
-    /// The problem of something that the client of a database does not do yet.
-    #[must_use]
-    pub fn unfinished(what: &str) -> Problem {
-        Problem::Rejected {
-            code: UNSUPPORTED.to_owned(),
-            message: format!("{what} is not supported yet for this database"),
-        }
-    }
-
     /// The text of the problem.
     #[must_use]
     pub fn message(&self) -> &str {
@@ -142,22 +130,21 @@ impl Problem {
                     text::new(table),
                     text::new(message),
                 ];
-                values::fields(3, &made, 0b1111)
+                values::fields(4, &made, 0b1111)
             }
-            Problem::Conflict(message) => results::problem(4, Some(message)),
-            Problem::Rejected { code, message } => rejected(code, message),
+            Problem::Conflict(message) => results::problem(3, Some(message)),
+            Problem::Rejected { code, message } => {
+                values::fields(5, &[text::new(code), text::new(message)], 0b11)
+            }
             Problem::BadValue(message) => results::problem(6, Some(message)),
-            // `DatabaseError` has no variant of its own for this.
-            Problem::TooLarge { message, .. } => rejected(TOO_LARGE, message),
+            Problem::TooLarge { most_bytes, .. } => {
+                let most = u64::try_from(*most_bytes).unwrap_or(u64::MAX);
+                values::fields(10, &[most], 0)
+            }
             Problem::BadMigration { name, problem } => {
-                values::fields(10, &[text::new(name), text::new(problem)], 0b11)
+                values::fields(11, &[text::new(name), text::new(problem)], 0b11)
             }
         };
         results::err(made)
     }
-}
-
-/// A new `Rejected`.
-fn rejected(code: &str, message: &str) -> u64 {
-    values::fields(5, &[text::new(code), text::new(message)], 0b11)
 }

@@ -645,7 +645,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Ord, Debug, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Shaped, ToHtml, Arbitrary, FromReply
+// Traits: Eq, Ord, Debug, Arguments, FromColumn, ToSql, FromRow, ToAttribute, FromAttribute, Encode, Decode, Shaped, ToHtml, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -670,7 +670,7 @@ pub trait Display {
 pub trait Debug {
   fn debug(local self) -> String
 
-  /// The same value as data, for the JSON of a log (`std/observe/log`).
+  /// The same value as data, for the JSON of a log (`std/log`).
   fn debug_parts(local self) -> debug.DebugParts
 }
 
@@ -1949,7 +1949,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
@@ -2094,90 +2094,527 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 - `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
 - `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
-## `std/crypto/jwt`
-Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
-which only the holder of a key can make, and everybody can read.
-
-```ml
-import std/time with Clock, Duration
-import std/crypto/jwt with Claims, TokenKey
-import std/crypto/keys with PrivateKey
-import std/random with Random
-
-fn main() -> Unit does Clock, Random, Console {
-  let key = TokenKey.signing(PrivateKey.new(Ed25519), "https://board.example.com")
-  let token = jwt.sign(Claims.new("ada", "orders", Duration.hours(1)), key)
-  print_line("${jwt.check(token, [key], "orders").map(fn(claims) claims.subject).debug()}")
-  print_line("${jwt.check(token, [key], "photos").is_err()}")
-}
-```
-
-Encrypted tokens are not there: what nobody should read stays on the server, or is sealed with a
-`Key` of `std/crypto`. For the tokens of a provider of accounts, `std/oauth/api` asks for its keys.
+## `std/crypto`
+Cryptography where nothing is left to choose: hiding bytes, signing them, keys, and digests.
+The modules below it, such as `std/crypto/aead`, leave every choice to the program,
+for formats that others have set.
 
 Works only in native programs.
 
-### Functions of `Claims`
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
+- `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
+- `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
 
 ```ml
-/// Claims about `subject` for the service `audience`, from now until `lives` is over, to change with
-/// `with`. Whoever has the token can use it until then, and can read all of it, so it ends soon and
-/// holds no secret.
-fn new(subject: String, audience: String, lives: Duration) -> Claims does Clock
+/// Why a text is not a key. It has nothing of the text, which may be almost all of the key.
+pub type KeyError =
+  /// The text is not in base64.
+  | NotBase64
+
+  /// The text stands for another number of bytes than 32.
+  | WrongLength(usize)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
-### Functions of `TokenKey`
+```ml
+/// A new random key.
+fn new_key() -> Key does Random
+
+/// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
+/// of `Files.save_text(path, text, private: true)`.
+fn key_to_text(key: local Key) -> String
+
+/// The key in a text, such as one of `key_to_text` or of `openssl rand -base64 32`. Both forms of
+/// base64 are read, with and without `=` at the end.
+fn key_from_text(text: local String) -> Key does Fail[KeyError]
+
+/// The 32 bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// A key from its 32 bytes, or `None` if it has another length.
+fn key_from_bytes(bytes: local Array[u8]) -> Option[Key]
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+fn derive(key: local Key, purpose: local String) -> Key
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
+/// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
+/// one customer in the place of another one. A key is good for four thousand million calls. A handler
+/// of `Random` that gives the same bytes twice shows what was sealed, so use one only with keys for
+/// tests.
+fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]]
+
+/// A new random key for signatures.
+fn new_signing_key() -> SigningKey does Random
+
+/// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
+fn signing_key_to_text(key: local SigningKey) -> String
+
+/// The key that `signing_key_to_text` made a text of, read as `key_from_text` does.
+fn signing_key_from_text(text: local String) -> SigningKey does Fail[KeyError]
+
+/// The other half, to give to those who check the signatures.
+fn verifying_key(key: local SigningKey) -> VerifyingKey
+
+/// The key as text, to send to others.
+fn verifying_key_to_text(key: local VerifyingKey) -> String
+
+/// The key that `verifying_key_to_text` made a text of, read as `key_from_text` does.
+fn verifying_key_from_text(text: local String) -> VerifyingKey does Fail[KeyError]
+
+/// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
+fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
+
+/// Whether `signature` was made of `bytes` with the other half of `key`.
+fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool
+
+/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
+/// `std/crypto/password` is for.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+```
+
+## `std/crypto/aead`
+Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and
+the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+
+Works only in native programs.
+
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
 
 ```ml
-/// A key from a secret that both sides have (HS256, HS384, or HS512). It fails if the secret is shorter
-/// than the digest, because who has one token could then try secrets until one fits. `id` is the name
-/// that its tokens have for it (`kid`). Panics for `Sha1`.
-///
-/// Also known as `hs256`, `from_secret`.
-fn shared(
+/// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
+pub type Algorithm =
+  /// AES in the mode GCM with a key of 16 bytes.
+  | Aes128Gcm
+  /// AES in the mode GCM with a key of 32 bytes.
+  | Aes256Gcm
+  /// ChaCha20 with Poly1305 (RFC 8439), with a key of 32 bytes.
+  | ChaCha20Poly1305
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// How many bytes its key has.
+fn key_length(algorithm: Algorithm) -> usize
+
+/// A new random key.
+fn new_key(algorithm: Algorithm) -> Key does Random
+
+/// A key from its bytes, or `None` if the algorithm has keys of another length.
+fn key(algorithm: Algorithm, bytes: local Array[u8]) -> Option[Key]
+
+/// The bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
+/// and can be empty. `None` if `nonce`
+/// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
+/// out what was hidden and change it unseen. Count the nonces, or make them with `Random.bytes(12)`
+/// and use one key for at most four thousand million calls. The nonce is no secret, so it is sent
+/// along.
+fn seal(
+  key: local Key,
+  nonce: local Array[u8],
+  bytes: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+
+/// The bytes that `seal` hid, or `None` if the key, the nonce, or `bound` is another one, or if
+/// anything was changed.
+fn open(
+  key: local Key,
+  nonce: local Array[u8],
+  sealed: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+```
+
+## `std/crypto/agreement`
+Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF),
+with the keys of `std/crypto/keys`.
+
+Works only in native programs.
+
+```ml
+/// The secret that both sides get, each from its own private key and the public key of the other
+/// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
+/// of these kinds, or if `public` is not a point of the curve. The bytes are not random enough to
+/// be a key, so they go through `hkdf` first.
+fn shared_secret(private: local PrivateKey, public: local PublicKey) -> Option[Array[u8]]
+
+/// `length` bytes made of a secret with HKDF (RFC 5869): others for another `info`, which says what
+/// they are for, and for another `salt`, which can be empty. `None` for no bytes, for more than 255 times those of the digest, and for `Sha1`.
+/// It is fast, so the secret cannot be a password, which `std/crypto/password` has `key` for.
+fn hkdf(
+  hash: Hash,
   secret: local Array[u8],
-  issuer: String,
-  id: Option[String] = None,
-  hash: Hash = Sha256,
-) -> TokenKey does Fail[KeyError]
+  salt: local Array[u8],
+  info: local Array[u8],
+  length: usize,
+) -> Option[Array[u8]]
 
-/// A key that signs and checks: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`, and RS256 for
-/// `Rsa`, or what `scheme` says instead for `Rsa`. `id` is the name that its tokens have for it (`kid`),
-/// so that others know which of several keys to check with. Panics for a scheme of another kind of key.
-fn signing(
-  key: PrivateKey,
-  issuer: String,
-  id: Option[String] = None,
-  scheme: Option[Scheme] = None,
-) -> TokenKey
-
-/// A key that only checks, with the parameters of `signing`. With an `id`, it takes no token that names
-/// another one.
-fn checking(
-  key: PublicKey,
-  issuer: String,
-  id: Option[String] = None,
-  scheme: Option[Scheme] = None,
-) -> TokenKey
-
-/// The keys that an issuer publishes to check its tokens with (JSON Web Key Set, RFC 7517).
-///
-/// What is no such key is left out: keys that are not for signatures or not for the algorithm that
-/// they name, those of a kind that this module does not know, and all after the first hundred. So the
-/// result can be empty. A key that says itself which issuer it is for, as those of Microsoft do, checks
-/// only the tokens of that one.
-///
-/// Also known as `jwks`, `key_set`.
-fn from_json(set: Value, issuer: String) -> Array[TokenKey]
-
-/// The public halves of these keys as such a set, for others who check the tokens that this program
-/// signs. A secret that both sides have is left out.
-fn to_json(keys: Array[TokenKey]) -> Value
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step. The
+/// same pairs give the same key again for the same `info`, so it names the use and the direction, and
+/// has both public keys in an order that both sides know: several public keys can give one secret.
+fn agreed_key(
+  private: local PrivateKey,
+  public: local PublicKey,
+  info: local Array[u8],
+  length: usize = 32,
+) -> Option[Array[u8]]
 ```
 
-### More
+## `std/crypto/comparing`
+Comparing bytes with a secret. This part of `std/crypto` works in a page as well.
 
-- `TokenKey`, an opaque type. A key for the tokens of one issuer. It has one algorithm, in which the token has no say, and takes only tokens that name its issuer (`iss`), so that no issuer can speak for another one when a program has the keys of several. To change a key, `jwt.check` takes the old one beside the new one until the last token of the old one has ended. Also known as `SigningKey`, `CheckingKey`, `Jwk`. Traits: `Debug`.
+```ml
+import std/crypto/comparing
+
+assert(comparing.is_same([1, 2], [1, 2]))
+assert(!comparing.is_same([1, 2], [1, 3]))
+```
+
+```ml
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+///
+/// Also known as `constant_time_eq`, `timing_safe_equal`.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+```
+
+## `std/crypto/digest`
+Digests of bytes with an algorithm that the program chooses, and the same with a secret key
+(HMAC), at once or in parts.
+
+Works only in native programs.
+
+- `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
+
+```ml
+/// An algorithm for digests.
+pub type Hash =
+  /// 32 bytes. The usual one.
+  | Sha256
+  /// 48 bytes.
+  | Sha384
+  /// 64 bytes.
+  | Sha512
+  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
+  /// it does not show that a file is the right one.
+  | Sha1
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Its name, such as `sha256`.
+fn name(hash: Hash) -> String
+
+/// How many bytes its digests have.
+fn length(hash: Hash) -> usize
+
+/// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
+fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8]
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
+/// make it. Compare it with `is_same`.
+fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// A digest without bytes, for `add` and then `finish`.
+fn start(hash: Hash) -> Unfinished
+
+/// The same for the HMAC with the secret `key`.
+fn start_hmac(hash: Hash, key: local Array[u8]) -> Unfinished
+
+/// The digest with more bytes. `digest` stays as it is, so one start can have several ends.
+fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished
+
+/// The digest of all the bytes, the same as if they had come at once.
+fn finish(digest: local Unfinished) -> Array[u8]
+
+/// The 32 bytes that SHA-256 makes of `bytes`.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
+/// about the first ones.
+fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn encode(bytes: local Array[u8]) -> String
+```
+
+## `std/crypto/key_set`
+The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a
+provider of accounts has at an address. `std/oauth` asks for them and keeps them.
+
+Works only in native programs.
+
+```ml
+/// The keys of a set that check the tokens of `issuer`, or of any issuer with `None`. Each has the
+/// name that the set gives it, and the algorithm that it says, or for RSA RS256 if it says none.
+///
+/// What the set has besides these is left out: keys that are not for signatures, those of a kind that
+/// `std/crypto/token` does not know, and all after the first hundred. A key that says itself which
+/// issuer it is for, as those of Microsoft do, checks only the tokens of that one.
+fn read(set: Value, issuer: Option[String]) -> Array[CheckingKey]
+
+/// A set of these keys, each with its name (`kid`), for others who check the tokens that this program
+/// signs. The algorithm is the one that `token.signing_key` has for the kind. Keys that cannot sign
+/// are left out.
+fn write(all: Array[(String, PublicKey)]) -> Value
+```
+
+## `std/crypto/keys`
+Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making
+them, and reading and writing them as PEM, as DER, or as plain bytes.
+
+Works only in native programs.
+
+- `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
+- `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
+
+```ml
+/// What a pair of keys is for.
+pub type Kind =
+  /// Signatures. The usual one, small and fast.
+  | Ed25519
+
+  /// Agreeing on a secret. The usual one for that.
+  | X25519
+
+  /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
+  | P256
+
+  /// The same on the larger curve P-384.
+  | P384
+
+  /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
+  /// check.
+  | Rsa
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The kind of a private key.
+fn private_kind(key: local PrivateKey) -> Kind
+
+/// The kind of a public key.
+fn public_kind(key: local PublicKey) -> Kind
+
+/// The other half of a pair.
+fn public_key(key: local PrivateKey) -> PublicKey
+
+/// A new random pair of keys for signatures.
+fn new_ed25519() -> PrivateKey does Random
+
+/// A new random pair of keys for agreeing on a secret.
+fn new_x25519() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-256.
+fn new_p256() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-384.
+fn new_p384() -> PrivateKey does Random
+
+/// A private key from its plain bytes: 32 for `Ed25519`, `X25519`, and `P256`, 48 for `P384`, and
+/// the DER of PKCS#1 for `Rsa`. `None` if they are not a key of this kind.
+fn private_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PrivateKey]
+
+/// The plain bytes of a private key, as `private_from_bytes` reads them.
+fn private_to_bytes(key: local PrivateKey) -> Array[u8]
+
+/// A public key from its plain bytes: 32 for `Ed25519` and `X25519`, the point with the byte 4 in
+/// front for `P256` (65 bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if
+/// they do not have this form.
+fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey]
+
+/// The plain bytes of a public key, as `public_from_bytes` reads them.
+fn public_to_bytes(key: local PublicKey) -> Array[u8]
+
+/// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
+fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
+
+/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
+fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])]
+
+/// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
+/// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
+/// prints a new RSA key, which this module cannot make.
+fn private_from_pem(text: local String) -> Option[PrivateKey]
+
+/// A private key as PEM, with `PRIVATE KEY` (PKCS#8).
+fn private_to_pem(key: local PrivateKey) -> String
+
+/// A public key from PEM: `PUBLIC KEY` or `RSA PUBLIC KEY`.
+fn public_from_pem(text: local String) -> Option[PublicKey]
+
+/// A public key as PEM, with `PUBLIC KEY`.
+fn public_to_pem(key: local PublicKey) -> String
+
+/// A public key as DER (SubjectPublicKeyInfo).
+fn public_to_der(key: local PublicKey) -> Array[u8]
+
+/// A public key from DER: SubjectPublicKeyInfo, or PKCS#1 for RSA.
+fn public_from_der(bytes: local Array[u8]) -> Option[PublicKey]
+
+/// A private key as DER (PKCS#8).
+fn private_to_der(key: local PrivateKey) -> Array[u8]
+
+/// A private key from DER: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and `P384`.
+fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
+```
+
+## `std/crypto/password`
+What a service keeps of a password.
+
+Works only in native programs.
+
+```ml
+/// A function that makes a key of a password slowly, and how much work that is. The more work, the
+/// fewer passwords can someone try who has stolen the hashes.
+pub type Method =
+  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
+  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
+  | Argon2id { memory: u32, passes: u32, lanes: u32 }
+  /// PBKDF2 with HMAC, for systems that ask for it. OWASP says at least 600000 rounds with SHA-256
+  /// and 220000 with SHA-512.
+  | Pbkdf2 { hash: Hash, rounds: u32 }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The method that `hash` uses: Argon2id with 19 MiB and 2 passes, as OWASP says. A later version
+/// of the library can have a stronger one.
+fn usual() -> Method
+
+/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
+/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
+/// run meanwhile. An `é` can be one character or two, so the same password from another keyboard can
+/// be another text; the library takes it as it is.
+fn hash(password: local String) -> String does Random, Async
+
+/// The same with a method that the program chooses, or `None` if its numbers are too small or too
+/// large.
+fn hash_with(password: local String, method: Method) -> Option[String] does Random, Async
+
+/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same
+/// key, so the salt is kept, and is 16 random bytes for each password. `None` if the numbers of the
+/// method are too small or too large, for a salt below 8 bytes or a key below 4 bytes with
+/// Argon2id, and for no bytes or more than 1024. Other tasks run meanwhile.
+fn key(
+  password: local String,
+  salt: local Array[u8],
+  method: Method,
+  length: usize,
+) -> Option[Array[u8]] does Async
+
+/// Whether `stored` was made of `password`. It is an `Option` because the store has nothing for an
+/// unknown name: `None` is `false`, and takes as long as a text of `hash`, so that nobody can find out
+/// from the time which names exist. So does a text that cannot be read. A text with another method
+/// takes its own time, which gives its name away until `needs_new` replaced it. It reads what `hash`
+/// made in every version, and the texts of other systems for Argon2id and PBKDF2 in the usual form,
+/// `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
+///
+/// Also known as `verify`, `check`, `compare`.
+fn matches(password: local String, stored: local Option[String]) -> Bool does Async
+
+/// Whether `hash` should be made again, because it has less work than the usual method or another
+/// function, or cannot be read. A service asks this after `matches`, when it has the password, and
+/// then keeps a new hash.
+fn needs_new(hash: local String) -> Bool
+
+/// The same for a method that the program chooses. The work of Argon2id is its memory times its
+/// passes, and less than 7 MiB of memory is too little unless the method has less itself.
+fn needs_new_with(hash: local String, method: Method) -> Bool
+```
+
+## `std/crypto/signature`
+Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for
+formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
+
+Works only in native programs.
+
+```ml
+/// How a signature is made, and how it is written.
+pub type Scheme =
+  /// Ed25519, for a key of that kind.
+  | EdDsa
+  /// ECDSA, for a key of the kind `P256` with SHA-256, or `P384` with SHA-384.
+  | EcDsa(Form)
+  /// RSA with the padding of PKCS#1 version 1.5, which most old formats have.
+  | RsaPkcs1(Hash)
+  /// RSA with the padding PSS, whose salt is as long as the digest.
+  | RsaPss(Hash)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the two numbers of a signature of ECDSA are written.
+pub type Form =
+  /// One after the other, each with all of its bytes, as in tokens and in WebCrypto.
+  | Fixed
+  /// As DER, as in certificates and in OpenSSL.
+  | Der
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The signature of `bytes`, or `None` if the scheme is not one for this kind of key, or has SHA-1.
+/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
+/// because a bad one would give the key away.
+fn sign(
+  key: local PrivateKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+) -> Option[Array[u8]] does Random
+
+/// Whether `signature` was made of `bytes` with the other half of `key` and this scheme.
+fn verify(
+  key: local PublicKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+) -> Bool
+```
+
+## `std/crypto/token`
+Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
+which only the holder of a key can make.
+
+Works only in native programs.
+
+- `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
+- `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
 
 ```ml
 /// What a token says.
@@ -2185,7 +2622,7 @@ pub type Claims = {
   /// Who it is about (`sub`).
   subject: Option[String],
 
-  /// Who made it (`iss`). `sign` fills it in with the issuer of its key.
+  /// Who made it (`iss`).
   issuer: Option[String],
 
   /// Who it is for (`aud`).
@@ -2222,7 +2659,7 @@ pub type TokenError =
   /// It begins at this time.
   | NotYetValid(Time)
 
-  /// It has no end.
+  /// It has no end, which the rules ask for.
   | NoEnd
 
   /// It is for someone else.
@@ -2231,490 +2668,606 @@ pub type TokenError =
   /// The key belongs to another issuer than the token names.
   | WrongIssuer
 
-  /// It is for another use, such as `refresh+jwt`.
+  /// It is for another use than the rules say, such as `refresh+jwt`.
   | WrongKind
 
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
+
+/// What `check` asks of a token, besides its signature and its issuer, which the key has.
+pub type Rules = {
+  /// Who it must be for. `None` takes any audience, also tokens for other services.
+  audience: Option[String],
+
+  /// What it must be for (`typ`), in small or capital letters. `JWT` is also right for a token that
+  /// does not say it.
+  kind: String,
+
+  /// Whether its end and its beginning are compared with the clock.
+  times: Bool,
+
+  /// Whether it must have an end.
+  needs_end: Bool,
+
+  /// How much the clock of the issuer may differ. If fresh tokens are refused, this is what to
+  /// change, as to `Duration.seconds(60)`, and not `times`.
+  leeway: Duration,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
-/// What a token says, after everything about it was checked: that one of `keys` made it, with the
-/// algorithm of the key and for its issuer; that it is for `audience`, which is the name of this
-/// service, and of this `kind`, in small or capital letters; and that it has begun and not ended.
-///
-/// `needs_end: false` also takes tokens that never end. `leeway` is how much the clock of the issuer may
-/// differ.
-///
-/// Also known as `verify`, `decode`, `parse`.
+/// A key from a secret that both sides have, for the algorithms HS256, HS384, and HS512. `None` if
+/// the secret is shorter than the digest, because who has one token can then try secrets until one
+/// fits. `allow_short` takes it anyway, for a system that has such a secret.
+fn shared_key(
+  secret: local Array[u8],
+  hash: Hash = Sha256,
+  allow_short: Bool = false,
+) -> Option[SigningKey]
+
+/// A key from the private half of a pair: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`,
+/// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
+fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]
+
+/// A key to check the tokens of `issuer` with, from the public half of a pair, with the algorithms
+/// of `signing_key`. It takes only tokens that name this issuer (`iss`), so that no issuer can speak
+/// for another one when a program has the keys of several.
+fn checking_key(
+  key: PublicKey,
+  issuer: String,
+  rsa: Option[Scheme] = None,
+) -> Option[CheckingKey]
+
+/// The key that checks what `key` signs in the name of `issuer`. For a shared secret it is the same secret, which can sign
+/// as well, so only those get it who may.
+fn checking(key: SigningKey, issuer: String) -> CheckingKey
+
+/// The key for the tokens of any issuer, also for those that name none.
+fn of_any_issuer(key: CheckingKey) -> CheckingKey
+
+/// The key with a name, which its tokens then have (`kid`), so that others know which of several
+/// keys to check with.
+fn named(key: SigningKey, id: String) -> SigningKey
+
+/// The same for a key that checks. It takes no token that has another name.
+fn checking_named(key: CheckingKey, id: String) -> CheckingKey
+
+/// The name of a key that checks, if it has one.
+fn name_of_key(key: local CheckingKey) -> Option[String]
+
+/// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
+/// use it until then, and can read all of it, so it ends soon and holds no secret.
+fn claims(subject: String, expires: Time) -> Claims
+
+/// A token that says `claims`, signed with `key`. Its `kind` (`typ`) is for programs that make
+/// tokens for several uses, such as `refresh+jwt`: `check` takes only the kind that it was asked for.
+fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> String does Random
+
+/// The rules that ask for everything: this audience, the kind `JWT`, and an end that is not over. To
+/// ask for something else, change them with `with`.
+fn rules(audience: String) -> Rules
+
+/// What a token says, after its signature was checked with one of `keys`, and then the issuer of that
+/// key and the rules. The key says which algorithm it is, never the token.
 fn check(
   token: local String,
-  keys: local Array[TokenKey],
-  audience: local String,
-  kind: local String = "JWT",
-  needs_end: Bool = true,
-  leeway: Duration = duration"60s",
+  keys: local Array[CheckingKey],
+  rules: local Rules,
 ) -> Claims does Clock, Fail[TokenError]
 
-/// A token that says `claims`, signed with `key`, and with its issuer if they name none. Its `kind`
-/// (`typ`) is for programs that make tokens for several uses, such as `refresh+jwt`: `check` takes only
-/// the kind that it was asked for. Panics for a key that only checks, and for claims that name another
-/// issuer than the key.
-///
-/// Also known as `encode`, `issue`.
-fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> String does Random
+/// What a token says, without any check: anyone can have written it. It is for finding out which
+/// key to check with, or for looking at a token. `None` if it is not a token.
+fn read_without_checking(token: local String) -> Option[(Value, Claims)]
 ```
 
-## `std/crypto/keys`
-Pairs of keys for signatures: who has the private key signs, and everybody with the public one
-can check it. Both are read from and written to the files of OpenSSL.
+## `std/database/driver`
+What stands between `std/database` and a database: its values and answers, for a test that answers
+queries itself, for a type that reads a column in its own way, and for a client of another database.
+Programs that only ask a database do not need it.
 
 ```ml
-import std/crypto/keys with PrivateKey
-import std/random with Random
+import std/database with Database, DatabaseError, sql
+import std/database/driver
 
-fn main() -> Unit does Random, Console {
-  let key = PrivateKey.new(Ed25519)
-  let signature = key.sign("tea for two".to_bytes())
-  print_line(key.public_key().to_pem())
-  assert(key.public_key().verify("tea for two".to_bytes(), signature))
-  assert(!key.public_key().verify("tea for ten".to_bytes(), signature))
+fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
+  Database.query_one(sql"select available from stock where item = ${item}")?
 }
-```
 
-There is no way to agree on a secret with the key of somebody else (ECDH). To send something that
-only they can read, use a connection with TLS, which does it, or a tool such as `age`.
+let found = driver.answered(fn(query) {
+  assert(query.values() == [Text("tea")])
+  driver.rows(["available"], [[Integer(12)]])
+}) { stock("tea") }
+assert(found == Ok(12))
+```
 
 Works only in native programs.
 
-### Functions of `PrivateKey`
+### Functions of `Rows`
 
 ```ml
-/// A new random key. Panics for `Rsa`, which only other programs make:
-/// `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` prints one for `from_pem`.
-///
-/// Also known as `generate`, `random`.
-fn new(kind: KeyKind) -> PrivateKey does Random
+/// How many rows a statement changed, or how many a `select` found.
+fn count(rows: local Rows) -> usize
 
-/// What the key was made with.
-fn kind(key: local PrivateKey) -> KeyKind
-
-/// The other half of the pair, for those who check signatures.
-fn public_key(key: PrivateKey) -> PublicKey
-
-/// The signature of `bytes`, which shows that who has the key has seen them. Without `scheme`, it is
-/// `EdDsa` for `Ed25519`, `EcDsaDer` for `P256` and `P384`, and `RsaPkcs1(Sha256)` for `Rsa`, as most
-/// other programs have it. Panics for a scheme of another kind of key, and for one with `Sha1`.
-///
-/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
-/// because bytes that somebody can guess would give the key away.
-fn sign(
-  key: local PrivateKey,
-  bytes: local Array[u8],
-  scheme: Option[Scheme] = None,
-) -> Array[u8] does Random
-
-/// The key in a file with `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`, without a password.
-///
-/// Also known as `parse`, `load`.
-fn from_pem(text: local String) -> PrivateKey does Fail[KeyError]
-
-/// The key as a file with `PRIVATE KEY`, which OpenSSL and most others read.
-fn to_pem(key: local PrivateKey) -> String
-
-/// The key in the bytes of such a file: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and
-/// `P384`.
-fn from_der(bytes: local Array[u8]) -> PrivateKey does Fail[KeyError]
-
-/// The bytes of a file with the key (PKCS#8).
-fn to_der(key: local PrivateKey) -> Array[u8]
-
-/// A key from its plain bytes: 32 for `Ed25519` and `P256`, 48 for `P384`, and the DER of PKCS#1 for
-/// `Rsa`. `None` if they are not a key of this kind.
-fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PrivateKey]
-
-/// The plain bytes, as `from_bytes` reads them.
-fn to_bytes(key: local PrivateKey) -> Array[u8]
+/// How long the statement waited until a connection was free.
+fn waited(rows: local Rows) -> Duration
 ```
 
-### Functions of `PublicKey`
+### Functions of `Transaction`
 
 ```ml
-/// What the key was made with.
-fn kind(key: local PublicKey) -> KeyKind
+/// The number of a transaction, which the handler of `Database` gave it.
+fn number(transaction: local Transaction) -> i64
 
-/// Whether `signature` was made of `bytes` with the other half of `key`. Without `scheme` it is the
-/// one of `PrivateKey.sign`. A scheme for another kind of key is `false`.
-fn verify(
-  key: local PublicKey,
-  bytes: local Array[u8],
-  signature: local Array[u8],
-  scheme: Option[Scheme] = None,
-) -> Bool
+/// How long `begin` waited until a connection was free. A transaction inside another has that one's.
+fn waited(transaction: local Transaction) -> Duration
+```
 
-/// The key in a file with `PUBLIC KEY` or `RSA PUBLIC KEY`.
-///
-/// Also known as `parse`, `load`.
-fn from_pem(text: local String) -> PublicKey does Fail[KeyError]
+### Functions of `OpenRows`
 
-/// The key as a file with `PUBLIC KEY`, which OpenSSL and most others read.
-fn to_pem(key: local PublicKey) -> String
-
-/// The key in the bytes of such a file (SubjectPublicKeyInfo, or PKCS#1 for RSA).
-fn from_der(bytes: local Array[u8]) -> PublicKey does Fail[KeyError]
-
-/// The bytes of a file with the key (SubjectPublicKeyInfo).
-fn to_der(key: local PublicKey) -> Array[u8]
-
-/// A key from its plain bytes: 32 for `Ed25519`, the point with the byte 4 in front for `P256` (65
-/// bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if they do not have this
-/// form.
-fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PublicKey]
-
-/// The plain bytes, as `from_bytes` reads them.
-fn to_bytes(key: local PublicKey) -> Array[u8]
-
-/// An RSA key from its two numbers, the first byte first, as other formats have them.
-fn from_rsa(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
-
-/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
-fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])]
+```ml
+/// The number of a statement whose rows come in parts, which the handler of `Database` gave it.
+fn number_of(rows: local OpenRows) -> i64
 ```
 
 ### More
 
-- `PrivateKey`, an opaque type. The secret half of a pair of keys. It never shows itself: its `Debug` has only its kind, it has no `Encode`, and its memory is overwritten when it is freed. Also known as `SigningKey`, `KeyPair`. Traits: `Debug`.
-- `PublicKey`, an opaque type. The half of a pair of keys that everyone can have. It checks signatures. Also known as `VerifyingKey`. Traits: `Eq`, `Debug`.
+- `Rows`, an opaque type. The answer of a database to a statement. Traits: `Eq`, `Debug`.
+- `OpenRows`, an opaque type. A statement whose rows come in parts, for a handler of `Database`.
+- `Transaction`, an opaque type. A transaction that has begun, for a handler of `Database`.
 
 ```ml
-/// What a pair of keys is made with.
-pub type KeyKind =
-  /// The one to choose if nobody else has a say: small, fast, and with one way to sign.
-  | Ed25519
-
-  /// ECDSA on the curve P-256 of NIST, for others who ask for it.
-  | P256
-
-  /// The same on the larger curve P-384.
-  | P384
-
-  /// Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can check.
-  | Rsa
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How a signature is made, and how it is written.
-pub type Scheme =
-  /// The one for `Ed25519`.
-  | EdDsa
-
-  /// The two numbers of ECDSA one after the other, as in tokens and in WebCrypto: with SHA-256 for
-  /// `P256`, and with SHA-384 for `P384`.
-  | EcDsaFixed
-
-  /// The same numbers as DER, as in certificates, in OpenSSL, and in most libraries.
-  | EcDsaDer
-
-  /// RSA with the padding of PKCS#1 version 1.5, which most formats have.
-  | RsaPkcs1(Hash)
-
-  /// RSA with the padding PSS, whose salt is as long as the digest.
-  | RsaPss(Hash)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-## `std/crypto`
-Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
-secrets. `std/crypto/passwords` keeps passwords, `std/crypto/jwt` makes signed tokens, and
-`std/crypto/keys` signs with a pair of keys.
-
-```ml
-import std/crypto with Key
-import std/random with Random
-
-fn main() -> Unit does Random, Console {
-  let key = Key.new()
-  let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
-  assert(key.open(sealed, bound: "customer 7") == Some("a letter".to_bytes()))
-  assert(key.open(sealed, bound: "customer 8") == None)
-}
-```
-
-There is one way to hide bytes, and no other algorithm or nonce to choose. What a format of others
-asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
-`std/http`.
-
-Works only in native programs.
-
-### Functions of `Key`
-
-```ml
-/// A new random key.
-///
-/// Also known as `generate`, `random`, `new_key`.
-fn new() -> Key does Random
-
-/// The key in a text of `to_text` or of `openssl rand -base64 32`, or several with a `,` between
-/// them, of which the first one seals and all open. Both forms of base64 are read, with and without
-/// `=` at the end.
-///
-/// Also known as `from_text`, `from_base64`.
-fn parse(text: local String) -> Key does Fail[KeyError]
-
-/// The key as text for `parse`, to keep in a file or a variable of the environment. Whoever sees it
-/// can open everything, so the file is one that only the user can read.
-fn to_text(key: local Key) -> String
-
-/// A key from its 32 bytes, or `None` if there are more or fewer.
-fn from_bytes(bytes: local Array[u8]) -> Option[Key]
-
-/// The 32 bytes of the key that seals.
-fn to_bytes(key: local Key) -> Array[u8]
-
-/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
-/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
-///
-/// Also known as `hkdf`, `subkey`.
-fn derive(key: local Key, purpose: local String) -> Key
-
-/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
-/// the key. The same bytes look different each time, and are 29 bytes longer.
-///
-/// `bound` says what they belong to. It is not hidden and not in the result, but `open` needs the
-/// same: with the number of a customer there, nobody can put what belongs to one customer in the place
-/// of what belongs to another one.
-///
-/// A key is good for four thousand million calls, and one of `derive` for as many again.
-///
-/// Also known as `encrypt`.
-fn seal(
-  key: local Key,
-  bytes: local Array[u8],
-  bound: local String = "",
-) -> Array[u8] does Random
-
-/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
-/// changed.
-///
-/// Also known as `decrypt`, `unseal`.
-fn open(
-  key: local Key,
-  sealed: local Array[u8],
-  bound: local String = "",
-) -> Option[Array[u8]]
-
-/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
-/// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
-/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
-/// languages have.
+/// A value as it goes to a database and comes back. What stands here first is its type in Postgres,
+/// and then the one in SQLite, which has only five.
 ///
 /// ```ml
-/// import std/crypto with Key
-/// import std/files with FileError, Files
-/// import std/random with Random
+/// import std/database/driver with ColumnValue
 ///
-/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-///   let file = Files.open("orders.sealed", Replace)?
-///   defer Files.close(file)
-///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
-///   Files.keep(file)?
+/// /// What a value in a list of values looks like.
+/// fn shown(value: ColumnValue) -> String {
+///   match value {
+///     Null => "nothing"
+///     Text(text) => text
+///     Integer(number) => "${number}"
+///     other => other.debug()
+///   }
+/// }
+///
+/// assert(shown(Text("tea")) == "tea" && shown(Bool(true)) == "Bool(true)")
+/// ```
+pub type ColumnValue =
+  | Null
+
+  /// `bool`, or `integer` with 0 and 1.
+  | Bool(Bool)
+
+  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
+  | Integer(i64)
+
+  /// `float4` or `float8`, or `real`.
+  | Float(f64)
+
+  /// The digits of a `numeric`, or `text`.
+  | Decimal(String)
+
+  /// Text, the name in an enum, or the form in which Postgres writes a value of any other type, such
+  /// as `inet` or `infinity`.
+  | Text(String)
+
+  /// `bytea`, or `blob`.
+  | Bytes(Array[u8])
+
+  /// An array, or `text` with an array of JSON.
+  | List(Array[ColumnValue])
+
+  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
+  | Timestamp(Time)
+
+  /// `date`, or `text` such as `2026-12-24`.
+  | Date(Date)
+
+  /// `time`, or `text` such as `09:30:00.250`.
+  | TimeOfDay(TimeOfDay)
+
+  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
+  | LocalDateTime(LocalDateTime)
+
+  /// `uuid`, or `text`.
+  | Uuid(Uuid)
+
+  /// The text of a `json` or `jsonb`, or `text`.
+  | JsonText(String)
+
+  /// `interval`, or `integer` with its microseconds. Reading an `interval` gives `Text`, because one with
+  /// months has no fixed length.
+  | Duration(Duration)
+
+  /// A value whose form nobody knew, because somebody changed the type of the column a moment ago. The
+  /// next statement reads it.
+  | Unread
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToSql
+```
+
+```ml
+/// Makes the answer of a statement that changed `count` rows, for `driver.answered` or another handler of
+/// `Database`.
+fn changed(count: usize) -> Rows
+
+/// Makes an answer with rows, for `driver.answered` or another handler of `Database`: the names of the
+/// columns, and for each row a value for each of them.
+fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for a test that
+/// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an
+/// `insert` with `Query.rows`. `sqlite.in_memory` and `postgres.in_test` run the SQL, so they find
+/// mistakes in it.
+fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E
+
+/// Fails because the value of a cell is not `what`, which is a type or words such as `an array`, for a
+/// `FromColumn` by hand.
+///
+/// ```ml
+/// import std/database with ColumnCell, DatabaseError, FromColumn
+/// import std/database/driver
+///
+/// type Point = { x: f64, y: f64 }
+///
+/// /// From a `point` of Postgres, which comes as text such as `(1.5,2)`.
+/// impl FromColumn for Point {
+///   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+///     let Text(text) = cell.value() else { driver.expected("Point", cell) }
+///     let parts = text.replace("(", "").replace(")", "").split(",")
+///     match parts.map(fn(part) f64.parse(part).ok()) {
+///       [Some(x), Some(y)] => Point { x, y }
+///       _ => driver.expected("Point", cell)
+///     }
+///   }
 /// }
 /// ```
-fn seal_stream[E](
-  key: Key,
-  bytes: Stream[Array[u8], E],
-  bound: String = "",
-) -> Stream[Array[u8], (Random, E)]
+fn expected(
+  what: local String,
+  found: local ColumnCell,
+) -> Never does Fail[DatabaseError]
 
-/// The bytes that `seal_stream` hid, in parts. Each part is genuine, but only the end of the stream
-/// shows that nothing is missing: a program that writes them into a file keeps the file only then.
-fn open_stream[E](
-  key: Key,
-  sealed: Stream[Array[u8], E],
-  bound: String = "",
-) -> Stream[Array[u8], (Fail[KeyError], E)]
-```
+/// Makes a statement whose rows come in parts from a number, so a handler of `Database` can give one.
+fn open_rows_of(number: i64) -> OpenRows
 
-### More
-
-- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Debug`, `Decode`, `Shaped`.
-
-```ml
-/// What makes a digest.
-pub type Hash =
-  /// 32 bytes. The usual one.
-  | Sha256
-  /// 48 bytes.
-  | Sha384
-  /// 64 bytes.
-  | Sha512
-  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
-  /// it does not show that a file is the right one.
-  | Sha1
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
-/// all of the key.
-pub type KeyError =
-  /// It does not have the form of a key, for this reason.
-  | NotAKey(String)
-
-  /// It has this many bytes, and a `Key` has 32.
-  | WrongLength(usize)
-
-  /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
-  | TooShort { bytes: usize, least: usize }
-
-  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
-  /// Which of these it is cannot be known.
-  | WrongKey
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-```
-
-```ml
-/// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
-/// it is not for passwords, which `std/crypto/passwords` is for.
-///
-/// Also known as `sha256`, `sha512`, `sha1`, `checksum`.
-fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8]
-
-/// The digest of bytes that come in parts, such as those of a large file, of which only one part is
-/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
-fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E
-
-/// The HMAC of `bytes` with the secret `key`, which can have any length: a digest that only who has
-/// the key can make, as for the signature of a webhook. Compare it with `is_same`.
-///
-/// Also known as `hmac_sha256`, `mac`.
-fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
-
-/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
-/// so it is the way to compare what someone sent with a secret. It can say how long the secret is.
-///
-/// Also known as `constant_time_eq`, `timing_safe_equal`, `compare_digest`.
-fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
-```
-
-## `std/crypto/passwords`
-What a service keeps of a password, so that who steals it does not learn the password.
-
-```ml
-import std/async with Async
-import std/crypto/passwords
-import std/random with Random
-
-fn main() -> Unit does Random, Async, Console {
-  let kept = passwords.hash("correct horse")
-  assert(passwords.matches("correct horse", Some(kept)))
-  assert(!passwords.matches("battery staple", Some(kept)))
-  assert(!passwords.needs_new(kept))
-}
-```
-
-There is no bcrypt and no scrypt: `matches` is `false` for their texts. A service that has some asks
-for a new password.
-
-Works only in native programs.
-
-```ml
-/// A function that makes a key of a password slowly, and how much work that is. The more work, the
-/// fewer passwords can someone try who has stolen the hashes.
-pub type PasswordMethod =
-  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
-  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
-  | Argon2id { memory: u32, passes: u32, lanes: u32 }
-  /// PBKDF2 with HMAC, for systems that ask for it. OWASP says at least 600000 rounds with SHA-256
-  /// and 220000 with SHA-512.
-  | Pbkdf2 { hash: Hash, rounds: u32 }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
-/// run meanwhile.
-///
-/// Without `method`, it is Argon2id with 19 MiB and 2 passes. Panics for a method that is no work, or
-/// more than some seconds of it. An `é` can be one character or two, so the same password from another
-/// keyboard can be another text; the library takes it as it is.
-fn hash(
-  password: local String,
-  method: Option[PasswordMethod] = None,
-) -> String does Random, Async
-
-/// Whether `stored` was made of `password`. It is an `Option` because the store has nothing for an
-/// unknown name: `None` is `false`, and takes as long as a text of `hash`, so that nobody can find out
-/// from the time which names exist. So does a text that cannot be read. A text with another method
-/// takes its own time, which gives its name away until `needs_new` replaced it.
-///
-/// It reads what `hash` makes in every version, and the texts of other systems for Argon2id and PBKDF2
-/// in the usual form, `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
-///
-/// Also known as `verify`, `check`, `compare`.
-fn matches(password: local String, stored: local Option[String]) -> Bool does Async
-
-/// Whether `hash` should be made again, because it has less work than `method` or another function, or
-/// cannot be read. A service asks this after `matches`, when it has the password, and then keeps a new
-/// hash. The work of Argon2id is its memory times its passes, and less than 7 MiB of memory is too
-/// little unless the method has less itself.
-///
-/// Also known as `needs_rehash`.
-fn needs_new(hash: local String, method: Option[PasswordMethod] = None) -> Bool
-
-/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same key,
-/// so the salt is kept, and is 16 random bytes for each password. Other tasks run meanwhile.
-///
-/// Panics as `hash` does, for no bytes and for more than 1024, and with Argon2id for a salt below 8
-/// bytes and a key below 4 bytes.
-///
-/// Also known as `derive_key`, `argon2`, `pbkdf2`.
-fn key(
-  password: local String,
-  salt: local Array[u8],
-  length: usize,
-  method: Option[PasswordMethod] = None,
-) -> Array[u8] does Async
+/// Makes a transaction from a number, so a handler of `Database` can give one.
+fn transaction_of(number: i64) -> Transaction
 ```
 
 ## `std/database`
-Databases that speak SQL as an effect: queries whose values are always parameters, rows as
-records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+Databases that speak SQL: queries whose values never become a part of the SQL, rows as records,
+transactions, and migrations. `std/database/postgres` and `std/database/sqlite` connect to one.
+
+```ml
+import std/database with Database, DatabaseError, Migration, sql
+import std/database/sqlite
+
+type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)
+
+fn keep(text: String) -> Note does Database, Fail[DatabaseError] {
+  Database.query_one(sql"insert into notes (text) values (${text}) returning id, text")?
+}
+
+test "a note gets a number" {
+  with sqlite.in_memory
+  let sql = "create table notes (id integer primary key, text text not null)"
+  Database.migrate([Migration { name: "1-notes", sql }])?
+  assert(keep("'; drop table notes; --")? == Note { id: 1, text: "'; drop table notes; --" })
+  assert(Database.query_one(sql"select count(*) from notes") == Ok(1))
+}
+```
+
+| To | Write |
+|---|---|
+| Read rows, one row, or perhaps one | `Database.query`, `Database.query_one`, `Database.query_optional` |
+| Read more rows than fit into memory | `Database.query_stream` |
+| Change something, and hear how much | `Database.execute`, `Database.execute_count` |
+| Add many rows | `Database.insert_all`, or `Query.rows` with `on conflict` |
+| Put a query together | `Query.join`, `Query.list`, `Query.identifier` |
+| Keep several changes or none | `database.transaction` |
+| See what is slow, and why | `observed.logged` of `std/database/observed` |
 
 Works only in native programs.
 
-- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
-- `Rows`, an opaque type. The answer of the database to a statement. Traits: `Eq`, `Debug`.
-- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
-- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
+### Functions of `Database`
 
 ```ml
-/// What a `${}` of `sql` stands for: a value, or a piece of a query.
-pub type Part =
-  | Single(Value)
-  | Piece(Query)
-// Traits: Eq, Debug
+/// Runs a query and reads each row, as `FromRow` says. All rows are in memory: more than 256 MiB of them
+/// fail with `TooLarge`, so a table that grows needs a `limit`.
+///
+/// Also known as `all`, `fetch_all`, `query_all`, `select`, `find_many`.
+fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
 
-/// Types whose values can stand in a `${}` of `sql`. `deriving (ToPart)` writes it for an opaque type
-/// around another, and for a sum type whose variants all hold nothing, which is text.
-pub trait ToPart {
-  /// The part that `self` stands for.
-  fn to_part(self) -> Part
+/// Runs a query whose answer is one row, as `select count(*) ..` or `insert .. returning id`. Fails with
+/// `NoRow` or `ManyRows` if it is not.
+///
+/// Also known as `fetch_one`, `one`, `get_one`, `single`, `value`, `scalar`.
+fn query_one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
 
-  /// The part that an array of the type stands for: one value, which is an array of the database.
-  fn array_to_part(items: Array[Self]) -> Part
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if there are more.
+///
+/// Also known as `fetch_optional`, `maybe`, `first`, `query_row`, `find_unique`.
+fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// The rows of a query one after the other, for any number of them: about 1 MiB is in memory at a time.
+/// They are all as they were when the first one was read.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/database with Database, DatabaseError, sql
+///
+/// type Sale = { item: String, cents: i64 } deriving (FromRow)
+///
+/// fn total() -> i64 does Database, Fail[DatabaseError] {
+///   let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
+///     Database.query_stream(sql"select item, cents from sales order by id")
+///   let mut cents: i64 = 0
+///   for sale in sales? { cents += sale.cents }
+///   cents
+/// }
+/// ```
+///
+/// The stream has a connection from its first row to its end, also while the loop does something slow.
+/// Other statements in the loop take another connection. Inside of a transaction, they share that of the
+/// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
+/// Postgres does not.
+///
+/// Also known as `fetch`, `cursor`, `iterate`, `stream`.
+fn query_stream[T: FromRow](query: Query) -> Stream[T, (Database, Fail[DatabaseError])]
+
+/// Runs a statement whose answer does not matter, such as `insert` or `create table`.
+///
+/// Also known as `run`, `exec`.
+fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives how many rows it changed, as in
+/// `Database.execute_count(sql"delete from orders where id = ${id}")? == 1`.
+///
+/// Also known as `affected_rows`, `rows_affected`, `row_count`.
+fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError]
+
+/// Adds rows to a table, all or none, as fast as the database can: any number, in Postgres with `copy`.
+/// Without rows, it does nothing. A value or a rule that does not fit names the row, as in `in row 2 of
+/// 10000`. For rows that can be there already, `Query.rows` stands in an `insert .. on conflict`.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError
+///
+/// type Sale = { item: String, cents: i64 } deriving (ToRow)
+///
+/// fn keep(sales: Array[Sale]) -> Unit does Database, Fail[DatabaseError] {
+///   Database.insert_all("sales", sales)?
+/// }
+/// ```
+///
+/// Also known as `bulk_insert`, `copy`, `create_many`, `insert_many`.
+fn insert_all[T: ToRow](
+  table: String,
+  rows: Array[T],
+) -> Unit does Database, Fail[DatabaseError]
+
+/// Applies the migrations that the database does not have yet, one after the other. Each is a transaction
+/// of its own, so one that fails leaves nothing behind, and those before it stay. Programs that start at
+/// the same time share the work. The table `asterion_migrations` remembers what was applied.
+///
+/// Fails with `BadMigration` if a statement fails, or if one that was applied has changed since. The
+/// database may have more migrations than the list, after all of it, so the version before this one can
+/// be started again: let a migration only add, and remove what nobody uses in a later one.
+///
+/// `within` is the time for each of them, and for waiting for another program that migrates. A migration
+/// that waits for a table lets the others go first and tries again until then, because everybody else
+/// waits behind it.
+fn migrate(
+  migrations: Array[Migration],
+  within: Duration = duration"1h",
+) -> Unit does Database, Fail[DatabaseError]
+```
+
+### Functions of `ColumnCell`
+
+```ml
+/// The value in a cell.
+fn value(cell: local ColumnCell) -> ColumnValue
+
+/// The name of the type of a cell in the database, such as `int8`, or `INTEGER` in SQLite.
+fn kind(cell: local ColumnCell) -> String
+```
+
+### Functions of `Migration`
+
+```ml
+/// The migrations in the `.sql` files of a folder, in the order of the number that each name begins with,
+/// such as `0007-shops-by-name.sql`. Other files do not count. Fails with `BadMigration` if a name has no
+/// number, two have the same, or a file is no text.
+///
+/// ```ml
+/// import std/database with Migration
+///
+/// let files = [("10-index.sql", "create index names on shops (name)".to_bytes()),
+///   ("2-shops.sql", "create table shops (name text not null)".to_bytes())]
+/// let names = Migration.from_files(files)?.map(fn(migration) migration.name)
+/// assert(names == ["2-shops", "10-index"])
+/// ```
+fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fail[DatabaseError]
+```
+
+### Functions of `Query`
+
+```ml
+/// SQL that the program made or read, without values. Never make its text of something that came from
+/// outside: that is what `${}` in `sql` is for.
+///
+/// Also known as `raw`, `unsafe`.
+fn from_text(text: String) -> Query
+
+/// The pieces with `between` between them, as conditions that come and go in
+/// `Query.join(conditions, sql" and ")`.
+fn join(pieces: Array[Query], between: Query) -> Query
+
+/// The items for `in`, as in `sql"id in (${Query.list(ids)})"`, one value for each. Without items, `in`
+/// finds nothing. After `not in`, that would find nothing as well, although everything is meant, so the
+/// query fails with `BadValue`: leave the condition out then.
+fn list[T: ToSql](items: Array[T]) -> Query
+
+/// The items as one value, which is an array of Postgres, as in `sql"id = any(${Query.array(ids)})"` or
+/// `sql"id <> all(${Query.array(ids)})"`. It can have any number of items. SQLite has no arrays, and
+/// takes it as text with an array of JSON, as in `sql"id in (select value from json_each(${..}))"`.
+/// The items of an array of arrays are `Query.array(row)` themselves.
+fn array[T: ToSql](items: Array[T]) -> Query
+
+/// The name of a table or a column that is not known before, in quotes, so that any text is only a
+/// name. A dot stands between a schema and a table.
+///
+/// It is safe from statements in the name, but not from names that nobody should see: take a column to
+/// sort by from a list of your own.
+///
+/// Also known as `quote_ident`.
+fn identifier(name: local String) -> Query
+
+/// The columns and the values for `insert`, as in
+/// `sql"insert into events ${Query.rows(events)} on conflict do nothing"`. Without items, the statement
+/// adds nothing. One statement takes up to 65,535 values, and in SQLite 32,766;
+/// `Database.insert_all` adds any number of rows, but only as they are.
+fn rows[T: ToRow](items: Array[T]) -> Query
+
+/// The text of a query for logs, with `$1` for its first value.
+fn text(query: local Query) -> String
+
+/// The values of a query, in order, for a handler that answers it.
+fn values(query: local Query) -> Array[ColumnValue]
+```
+
+### Functions of `Row`
+
+```ml
+/// Reads the column with this name, for a `FromRow` by hand, as after a join whose rows are two records.
+/// Fails with `BadColumn` if there is none, or more than one.
+///
+/// ```ml
+/// import std/database with DatabaseError, FromRow, Row
+///
+/// type Customer = { id: i64, name: String }
+/// type Order = { id: i64, customer: Customer }
+///
+/// /// From `select orders.id, customers.id as customer_id, customers.name from orders join ..`.
+/// impl FromRow for Order {
+///   fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+///     let customer = Customer { id: row.column("customer_id")?, name: row.column("name")? }
+///     Order { id: row.column("id")?, customer }
+///   }
+/// }
+/// ```
+fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseError]
+```
+
+### More
+
+- `ColumnCell`, an opaque type. A value in a row, with its column. Traits: `Eq`, `Debug`.
+- `Query`, an opaque type. A statement of SQL and its values, which go to the database apart from its text. The tag `sql` makes one. In a log and in a failed test, `$1` stands for the first value, and no value is shown. ```ml import std/database with Query, sql fn search(city: Option[String], kinds: Array[String]) -> Query { let mut conditions = [sql"true"] if let Some(city) = city { conditions = conditions.push(sql"city = ${city}") } if !kinds.is_empty() { conditions = conditions.push(sql"kind in (${Query.list(kinds)})") } sql"select * from shops where ${Query.join(conditions, sql" and ")} limit 50" } let all = search(Some("Oslo"), ["tea", "books"]) assert(all.text() == "select * from shops where true and city = $1 and kind in ($2, $3) limit 50") ``` Also known as `Statement`, `Prepared`. Traits: `Eq`, `Debug`, `ToSql`.
+- `SqlPart`, an opaque type. What a `${}` of `sql` stands for.
+- `Row`, an opaque type. One row of an answer. Traits: `Debug`.
+
+```ml
+/// A database. `postgres.connect` and `sqlite.connect` give one to the code in their block, and
+/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs use the functions, such as
+/// `Database.query`, which perform the operations. Only a handler, as `driver.answered` is one, has to
+/// know these, and there may be more of them in another version.
+pub effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run_query(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+
+  /// Begins a statement whose rows come in parts.
+  fn open_rows(within: Option[Transaction], query: Query) -> OpenRows does Fail[DatabaseError]
+
+  /// The next part of the rows, or `None` after the last one.
+  fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
+
+  /// Ends a statement whose rows come in parts. It does not wait.
+  fn close_rows(rows: OpenRows) -> Unit
+
+  /// Adds rows to a table, each with a value for each column, all or none.
+  fn copy_rows(
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Unit does Fail[DatabaseError]
+
+  /// Applies the migrations that the database does not have yet, each within a time.
+  fn apply(migrations: Array[Migration], within: Duration) -> Unit does Fail[DatabaseError]
+
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Transaction does Fail[DatabaseError]
+
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does not
+  /// wait.
+  fn finish(transaction: Transaction) -> Unit
 }
 
-/// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
-pub type Column = { name: String, kind: String } deriving (Eq, Debug)
+/// How a transaction runs beside others. In SQLite, only one transaction that can change something runs
+/// at a time, so all of them are as `Serializable` there.
+pub type Isolation =
+  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it: each
+  /// statement sees what others have kept by then.
+  | Standard
+
+  /// The data as it was when the transaction began. If another one changed a row meanwhile that this
+  /// one changes too, that is a `Conflict`.
+  | RepeatableRead
+
+  /// As if the transactions ran one after the other. One for which that is not possible fails with
+  /// `Conflict`. It protects only if all that write the same tables use it.
+  | Serializable
+  deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// The rule that a change broke.
+/// Types whose values can be read from a column. `deriving (FromColumn)` writes it for a sum type whose
+/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
+/// `deriving (FromColumn(check))` for an opaque type around another.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+/// import std/database/driver
+///
+/// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
+///
+/// opaque type Email = String deriving (Eq, Debug, ToSql, FromColumn(email))
+///
+/// fn email(text: String) -> Email does Fail[String] {
+///   if text.contains("@") { Email(text) } else { Fail.raise("an address has an `@`") }
+/// }
+///
+/// let answer = driver.rows(["size", "email"], [[Text("Large"), Text("ada@example.com")]])
+/// let found: Result[(Size, Email), DatabaseError] = driver.answered(fn(_) answer) {
+///   Database.query_one(sql"select size, email from cups")?
+/// }
+/// assert(found == Ok((Large, Email("ada@example.com"))))
+/// ```
+pub trait FromColumn {
+  /// Reads a value of this type. `driver.expected` makes the failure for a cell that has none.
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError]
+
+  /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON. Only
+  /// `u8` has one of its own, for bytes.
+  fn array_from_column(cell: ColumnCell) -> Array[Self] does Fail[DatabaseError]
+}
+
+/// The kind of rule that a change broke.
 pub type Constraint =
   /// `unique` or `primary key`.
   | Unique
@@ -2725,20 +3278,25 @@ pub type Constraint =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Why the database did not do what was asked.
+/// Why the database did not do what was asked. The variant says whether something was kept.
 pub type DatabaseError =
-  /// No connection could be opened, or no file, with the reason.
+  /// Nothing was kept, and trying again can help: there was no connection, none was free in time, it
+  /// was lost before the end of the transaction, or the server only reads now.
   | NotConnected(String)
 
-  /// The connection was lost. Whether the last statement had an effect is not known.
+  /// Nobody knows whether it was kept: the answer to the end of a transaction, or to a statement on its
+  /// own, did not come. Ask with something that only this change can have made, such as a key that
+  /// the caller chose.
   | ConnectionLost(String)
 
-  /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
-  /// use the same file.
+  /// A limit stopped the statement, and nothing was kept.
   | TimedOut(String)
 
+  /// Another transaction was in the way, and nothing was kept. Do the whole transaction again.
+  | Conflict(String)
+
   /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
-  /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
+  /// `NotNull`. SQLite names no table for `Check`, and neither for `ForeignKey`.
   | Violated {
     constraint: Constraint,
     name: String,
@@ -2746,12 +3304,8 @@ pub type DatabaseError =
     message: String,
   }
 
-  /// Another transaction came in between, or two waited for each other. The same transaction can
-  /// succeed when it runs again.
-  | Conflict(String)
-
-  /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
-  /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
+  /// The database refused the statement, with the code of Postgres (SQLSTATE) or the name that SQLite
+  /// gives its code, such as `SQLITE_FULL`. A wrong password is one as well.
   | Rejected { code: String, message: String }
 
   /// A value does not fit the place in the statement where it stands.
@@ -2760,256 +3314,460 @@ pub type DatabaseError =
   /// A column cannot be read as the type of its field, or is not there.
   | BadColumn { column: String, problem: String }
 
-  /// `one` or `value` found no row.
+  /// `query_one` found no row.
   | NoRow
 
-  /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
-  | ManyRows(usize)
+  /// `query_one` or `query_optional` found several.
+  | ManyRows
 
-  /// The migrations that were applied are not the first ones of the list.
+  /// The rows take more memory than one answer may. `query_stream` reads any number of them, and `limit`
+  /// in the statement asks for fewer.
+  | TooLarge { most_bytes: usize }
+
+  /// The database does not fit the list of migrations, or a statement of one failed.
   | BadMigration { name: String, problem: String }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// How a transaction runs beside others. In SQLite only one transaction that can change something
-/// runs at a time, so the first three are the same there.
-pub type Isolation =
-  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
-  /// each statement sees what others have kept by then.
-  | AsSet
-
-  /// The data as it was when the transaction began.
-  | RepeatableRead
-
-  /// As if the transactions ran one after the other. A transaction for which that is not possible
-  /// fails with `Conflict`.
-  | Serializable
-
-  /// The data as it was when the transaction began, for several queries that belong together. It
-  /// can change nothing, and in SQLite it does not wait for those that do.
-  | ReadOnly
-
-  /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
-  /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
-  /// can be made anew under its old name.
-  | Migrating
-  deriving (Eq, Debug)
+/// A change of the tables. `sql` has any number of statements, as a file has them, and `name` is one
+/// that no other has.
+///
+/// With `-- no transaction` in the first line, the statements run one by one and each is kept at once,
+/// as `create index concurrently` of Postgres needs it, which does not stop those who write. If the
+/// second one fails, the first one stays, so they have to be such that all of them can run again.
+pub type Migration = { name: String, sql: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
-/// of this module, which perform them.
-pub effect Database {
-  /// Runs a statement inside a transaction, or on its own.
-  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
-
-  /// Begins a transaction, or a part of `within` that can be taken back alone.
-  fn begin(
-    within: Option[Transaction],
-    isolation: Isolation,
-  ) -> Transaction does Fail[DatabaseError]
-
-  /// Keeps the changes of a transaction.
-  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
-
-  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
-  /// not wait.
-  fn finish(transaction: Transaction) -> Unit
+/// Types whose values can be added to a table as a row. `deriving (ToRow)` writes it for a record: each
+/// field is the column with its name. A column that is not in the record gets what the table has for it,
+/// such as the next number.
+pub trait ToRow {
+  /// The names of the columns and their values.
+  fn to_row(self) -> Array[(String, SqlPart)]
 }
 
-/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
-/// is read from the column with its name.
+/// Types whose values can stand in a `${}` of `sql`: everything that a column can hold, an `Option`,
+/// whose `None` is `null`, and a `Query`, which becomes a piece of the new one. `deriving (ToSql)` writes
+/// it for an opaque type around another, and for a sum type whose variants all hold nothing, which is
+/// text.
+///
+/// An array is none of them, because it can mean several things: `Query.list(ids)` is for
+/// `id in (..)`, and `Query.array(ids)` is one value that is an array of Postgres. Only `Array[u8]` is
+/// always one value, which is bytes.
+pub trait ToSql {
+  /// The part that `self` stands for. By hand, it is that of another value, as in
+  /// `self.name.to_sql()`.
+  fn to_sql(self) -> SqlPart
+}
+
+/// Types that a whole row can be read as: a record with `deriving (FromRow)`, whose fields are the
+/// columns with their names, a tuple of two to six, by place, and everything that a column can hold, if
+/// the row has only one. An opaque type around another, and a sum type whose variants all hold nothing,
+/// derive `FromRow` next to `FromColumn` for that.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+///
+/// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
+///
+/// fn report() -> String does Database, Fail[DatabaseError] {
+///   let count: i64 = Database.query_one(sql"select count(*) from shops")?
+///   let cities: Array[(String, i64)] = Database.query(sql"select city, count(*) from shops where city is not null group by city order by city")?
+///   let newest: Option[Shop] = Database.query_optional(sql"select id, name, city from shops order by id desc limit 1")?
+///   "${count} shops in ${cities.len()} cities, the last one is ${newest.map(fn(shop) shop.name).unwrap_or("none")}"
+/// }
+/// ```
 pub trait FromRow {
-  /// Reads a value of this type.
+  /// Reads a value of this type. By hand, `row.column("name")` reads a column, for a row that is not
+  /// like the record.
   fn from_row(row: Row) -> Self does Fail[DatabaseError]
 }
-
-/// A change of the tables, with a name that no other one in its list has.
-pub type Migration = { name: String, statements: Array[Query] }
 ```
 
 ```ml
-/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
-/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
-/// new one, with its own values.
-fn sql(text: Array[String], parts: Array[Part]) -> Query
-
 /// Makes a part of what stands in a `${}` of `sql`.
-fn embed[T: ToPart](value: T) -> Part
+fn embed[T: ToSql](value: T) -> SqlPart
 
-/// The text of a query, with `$1` for its first value.
-fn text(query: local Query) -> String
+/// Makes a query, as in `sql"select name from users where id = ${id}"`. A value goes to the database apart
+/// from the text, whatever is in it, so it can never become a part of the statement. A `Query` in a `${}`
+/// becomes a piece of the new one, with its own values.
+fn sql(text: Array[String], parts: Array[SqlPart]) -> Query
 
-/// The values of a query, in order.
-fn values(query: local Query) -> Array[Value]
-
-/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
-fn join(pieces: Array[Query], between: Query) -> Query
-
-/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
-/// any text is only a name.
-fn name(name: local String) -> Query
-
-/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
-/// column.
-fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
-
-/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
-fn changed(count: usize) -> Rows
-
-/// Makes a transaction from a number, so an own handler of `Database` can return one.
-fn transaction_of(number: i64) -> Transaction
-
-/// The number of a transaction, which the handler of `Database` gave it.
-fn number(transaction: local Transaction) -> i64
-
-/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
-/// Transactions do nothing.
-fn answered[T, E](
-  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
-  body: fn() -> T does (Database, E),
-) -> T does E
-
-/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
-/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
-/// taken back.
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if it
+/// fails, panics, or is cancelled. Everything that asks the database in `body` belongs to it.
 ///
-/// Also known as `with_transaction`, `begin`.
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+///
+/// fn move(from: i64, to: i64, cents: i64) -> Unit does Database, Fail[DatabaseError] {
+///   database.transaction {
+///     Database.execute(sql"update accounts set cents = cents - ${cents} where id = ${from}")?
+///     Database.execute(sql"update accounts set cents = cents + ${cents} where id = ${to}")?
+///   }?
+/// }
+/// ```
+///
+/// Two that change the same rows in another order stop each other, and one of them fails with
+/// `Conflict`: do it again, or change rows in the same order everywhere. With `read_only`, `body` sees
+/// the data as it was at its start and changes nothing, and it never waits for those that do.
+///
+/// A transaction inside of another takes back only its own changes. After a statement failed, no other
+/// one of the same transaction runs, so put one that may fail into a transaction of its own.
+///
+/// Also known as `with_transaction`, `begin`, `atomic`.
 fn transaction[T, E](
+  isolation: Isolation = Standard,
+  read_only: Bool = false,
   body: fn() -> T does (Database, E),
 ) -> T does Database, Fail[DatabaseError], E
-
-/// `transaction` with a level. Only the outermost transaction can have one.
-fn transaction_at[T, E](
-  isolation: Isolation,
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
-fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
-
-/// Runs a query and reads each row of its answer.
-///
-/// Also known as `all`, `fetch_all`, `query_all`, `select`.
-fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
-///
-/// Also known as `fetch_one`, `query_one`, `get_one`, `single`.
-fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
-///
-/// Also known as `fetch_optional`, `query_optional`, `first`, `query_row`.
-fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer has one column, and reads it for each row.
-fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
-fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// The same as `value`, for an answer that can have no row, as in
-/// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
-fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError]
-
-/// Runs a statement whose answer does not matter, such as `create table` or `insert`.
-///
-/// Also known as `run`, `exec`.
-fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
-
-/// Runs a statement and gives the number of rows that it changed, as in
-/// `database.affected_rows(sql"delete from orders where id = ${id}") > 0`. For a `select`, it is the
-/// number of rows that were found.
-///
-/// Also known as `rows_affected`, `row_count`.
-fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError]
-
-/// Applies the migrations that the database does not have yet, in order and in one transaction,
-/// and gives their names. Programs that start at the same time wait for each other. The table
-/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
-/// the first ones of the list, or if a statement of one has changed since.
-fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
 ```
 
-## `std/database/types`
-The values of a database, and how a column is read as a type of the program.
+## `std/database/observed`
+What a program asks of its database, seen in the log, in numbers, and in traces. Each of the three
+stands after the line that connects.
+
+```ml
+import std/database with Database, sql
+import std/database/observed
+import std/database/postgres
+import std/env with Env
+import std/log
+import std/time with duration
+
+fn main() {
+  with log.to_standard_error(Info, ByTerminal)
+  with postgres.connect(Env.var("DATABASE_URL")?)?
+  with observed.logged(longest: duration"200ms")
+  let count: i64 = Database.query_one(sql"select count(*) from orders")?
+  print_line("${count}")
+}
+```
+
+| To see | Write |
+|---|---|
+| Which statement is slow, and why | `observed.logged` |
+| How long statements take, wait, and how many fail | `observed.measured` |
+| What a request asked, one after the other | `observed.traced` |
 
 Works only in native programs.
 
 ```ml
-/// A value of a database, as it goes there and comes back. What stands here first is its type in
-/// Postgres, and then the one in SQLite, which has only five.
-pub type Value =
-  | Null
+/// Runs `body`, and writes a warning into the log for everything in it that took longer than
+/// `longest`: a statement, with its text, its rows, how long it ran, and how long it waited until a
+/// connection was free; and a transaction or a stream that was open for longer, because it has a
+/// connection for itself and others wait for the rows that it changed. No value is in the log.
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/database/observed
+/// import std/database/postgres
+/// import std/env with Env
+/// import std/log
+/// import std/time with duration
+///
+/// fn main() {
+///   with log.to_standard_error(Info, ByTerminal)
+///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with observed.logged(longest: duration"200ms")
+///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   print_line("${count}")
+/// }
+/// ```
+fn logged[T, E](
+  longest: Duration = duration"500ms",
+  body: fn() -> T does (Database, E),
+) -> T does Database, Log, Clock, E
 
-  /// `bool`, or `integer` with 0 and 1.
-  | Flag(Bool)
+/// Runs `body`, and measures its database, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `database_statement_duration_seconds` | How long statements ran, by `statement`: `select`, `insert`, `update`, `delete`, or `other` |
+/// | `database_wait_duration_seconds` | How long they waited until a connection was free |
+/// | `database_transaction_duration_seconds` | How long transactions were open |
+/// | `database_failures_total` | What failed, by `statement` and `failure`, such as `Conflict` |
+fn measured[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Metrics, Clock, E
 
-  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
-  | Whole(i64)
+/// Runs `body` with a span for each statement, stream, and transaction in it, each a part of the span
+/// around it. It has the text of the statement in the field `db.query.text`, and never a value.
+fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database, Trace, E
+```
 
-  /// `float4` or `float8`, or `real`.
-  | Float(f64)
+## `std/database/postgres`
+Postgres: how a program connects to it. Everything else is in `std/database`.
 
-  /// The digits of a `numeric`, or `text`.
-  | Exact(String)
-  | Text(String)
+```ml
+import std/database with Database, sql
+import std/database/postgres
+import std/env with Env
 
-  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
-  | Moment(Time)
+fn main() {
+  with postgres.connect(Env.var("DATABASE_URL")?, connections: 20)?
+  let count: i64 = Database.query_one(sql"select count(*) from orders")?
+  print_line("${count} orders")
+}
+```
 
-  /// `uuid`, or `text`.
-  | Id(Uuid)
+Works only in native programs.
 
-  /// The text of a `json` or `jsonb`, or `text`.
-  | Document(String)
+- `PostgresPool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
+- `Notifications`, an opaque type. A connection that hears what others send to a channel.
 
-  /// `bytea`, or `blob`.
-  | Bytes(Array[u8])
+```ml
+/// The client of Postgres, which only the native target has. `connect`, `Postgres.listen`, and
+/// `in_test` perform its operations.
+pub effect Postgres {
+  /// Opens a first connection, so that a wrong address or password is a failure at once.
+  fn open(
+    url: String,
+    connections: usize,
+    wait: Duration,
+    within: Duration,
+  ) -> PostgresPool does Fail[DatabaseError]
 
-  /// An array, or `text` with an array of JSON.
-  | Items(Array[Value])
+  /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
+  fn run_query(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
 
-  /// A value of a type that this module does not read. A cast in the query makes it one that it
-  /// does, as in `day::text`.
-  | Unread
+  fn open_rows(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> OpenRows does Fail[DatabaseError]
 
-  /// `date`, or `text` such as `2026-12-24`.
-  | Day(Date)
+  fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
+  fn close_rows(rows: OpenRows) -> Unit
 
-  /// `time`, or `text` such as `09:30:00.250`.
-  | Hours(TimeOfDay)
+  fn copy_rows(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Unit does Fail[DatabaseError]
 
-  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
-  | Shown { date: Date, time: TimeOfDay }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
+  fn apply(
+    pool: local PostgresPool,
+    migrations: Array[Migration],
+    within: Duration,
+  ) -> Unit does Fail[DatabaseError]
 
-/// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
-/// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
-pub type Cell = { value: Value, kind: String } deriving (Eq, Debug)
-// Traits: Eq, Debug
+  fn begin(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Transaction does Fail[DatabaseError]
 
-/// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``. `deriving (FromColumn)` writes it for a sum type whose
-/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
-/// `deriving (FromColumn(check))` for an opaque type around another.
-pub trait FromColumn {
-  /// Reads a value of this type.
-  fn from_column(cell: Cell) -> Self does Fail[String]
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  fn finish(transaction: Transaction) -> Unit
 
-  /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON.
-  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String]
+  /// Closes the connections.
+  fn close(pool: PostgresPool) -> Unit
+
+  /// Opens a connection of its own that hears what others send to a channel.
+  fn start_listening(url: String, channel: String) -> Notifications does Fail[DatabaseError]
+
+  /// Waits for the next text, or for `None`, which says that the program has to look for itself.
+  fn next_notification(listening: Notifications) -> Option[String]
+
+  /// Closes the connection.
+  fn stop_listening(listening: Notifications) -> Unit
+
+  /// Makes a database with these migrations on the server for tests, and gives its name.
+  fn create_test_database(migrations: Array[Migration]) -> String does Fail[DatabaseError]
+
+  /// Connects to such a database.
+  fn open_test_database(name: String) -> PostgresPool does Fail[DatabaseError]
+
+  /// Removes such a database.
+  fn remove_test_database(name: String) -> Unit does Fail[DatabaseError]
 }
 ```
 
 ```ml
-/// Fails because a value cannot be read as the type `wanted`.
-fn unfit(cell: local Cell, wanted: local String) -> Never does Fail[String]
+/// Connects to a database, runs `body` with it, and closes the connections however `body` ends.
+///
+/// `url` is an address such as `postgres://ada:secret@db.example.com:5432/shop`, as `libpq` and every host
+/// write it. The connection is encrypted and the certificate of the server checked, unless the address
+/// says something else, as `?sslmode=disable` for a server on the same machine does.
+///
+/// At most `connections` are open at the same time. A statement waits up to `wait` for one that is free,
+/// or for a server that starts, and may take `within`. A server that goes away, a pooler such as
+/// PgBouncer between the two, and a password in the address that is changed later need no settings:
+/// statements that cannot be sent fail with `NotConnected`, and the next ones find a new connection.
+fn connect[T, E](
+  url: String,
+  connections: usize = 10,
+  wait: Duration = duration"5s",
+  within: Duration = duration"30s",
+  body: fn() -> T does (Database, E),
+) -> T does Postgres, Fail[DatabaseError], E
+
+/// The texts that others send to a channel with `notify`, or with `select pg_notify(${channel}, ${text})`
+/// in the transaction that makes the change: they come after its commit. `None` says "look for yourself":
+/// it comes first, after each new connection, and once a minute, because a text that is sent while the
+/// connection is lost never arrives.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+/// import std/database/postgres with Postgres
+///
+/// /// Does the jobs in a table, and waits for more.
+/// fn work(url: String) -> Unit does Postgres, Database, Fail[DatabaseError] {
+///   for _ in Postgres.listen(url, "jobs")? {
+///     while next_job()? {}
+///   }
+/// }
+///
+/// /// Does one job, if there is one. Other workers take others meanwhile.
+/// fn next_job() -> Bool does Database, Fail[DatabaseError] {
+///   let next = sql"select id from jobs order by id for update skip locked limit 1"
+///   Database.execute_count(sql"delete from jobs where id = (${next})")? == 1
+/// }
+/// ```
+///
+/// It has a connection of its own beside those of `connect`, and connects again for as long as it takes.
+/// It fails only if the first connection does, or if a pooler stands between, where nothing would ever
+/// arrive: use the address of the database itself then.
+///
+/// Also known as `subscribe`, `notify`.
+fn listen(
+  url: String,
+  channel: String,
+) -> Stream[Option[String], (Postgres, Fail[DatabaseError])]
+
+/// Runs `body` with a database of its own on a real server, which has the migrations and nothing else, and
+/// removes it afterwards. Only a test can call it. `body` also has the real `Async` and `Clock`, so
+/// tasks in it are at the database at the same time.
+///
+/// The variable `TEST_POSTGRES_URL` has the address of the server, and of a user who may make databases.
+/// Without it the test fails, and says how to start a server. The migrations are applied once, to a
+/// database that all others are copies of, so a test takes about two tenths of a second. If a test is
+/// stopped, a later one removes its database.
+///
+/// ```ml
+/// import std/database with Database, Migration, sql
+/// import std/database/postgres
+///
+/// test "two orders cannot take the last cup" {
+///   let stock = "create table stock (item text primary key, cups int check (cups >= 0))"
+///   with postgres.in_test([Migration { name: "1-stock", sql: stock }])
+///   Database.execute(sql"insert into stock values ('cup', 1)")?
+///   // ... `async.map` with two orders at the same time
+/// }
+/// ```
+fn in_test[T, E](
+  migrations: Array[Migration],
+  body: fn() -> T does (Database, Async, Clock, E),
+) -> T does E
+```
+
+## `std/database/sqlite`
+SQLite: a database that is one file, or only in memory, in the process of the program. Everything else
+is in `std/database`.
+
+```ml
+import std/database with Database, Migration, sql
+import std/database/sqlite
+
+fn main() {
+  with sqlite.connect("notes.db")?
+  let sql = "create table notes (id integer primary key, text text not null)"
+  Database.migrate([Migration { name: "1-notes", sql }])?
+  let count: i64 = Database.query_one(sql"select count(*) from notes")?
+  print_line("${count} notes")
+}
+```
+
+Works only in native programs.
+
+- `SqlitePool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
+
+```ml
+/// Files with a database, which only the native target has. `connect` performs its operations.
+pub effect Sqlite {
+  /// Opens the file, so that one that is no database is a failure at once.
+  fn open(
+    path: String,
+    readers: usize,
+    wait: Duration,
+    within: Duration,
+  ) -> SqlitePool does Fail[DatabaseError]
+
+  /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
+  fn run_query(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+
+  fn open_rows(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> OpenRows does Fail[DatabaseError]
+
+  fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
+  fn close_rows(rows: OpenRows) -> Unit
+
+  fn copy_rows(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Unit does Fail[DatabaseError]
+
+  fn apply(
+    pool: local SqlitePool,
+    migrations: Array[Migration],
+    within: Duration,
+  ) -> Unit does Fail[DatabaseError]
+
+  fn begin(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Transaction does Fail[DatabaseError]
+
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  fn finish(transaction: Transaction) -> Unit
+
+  /// Closes the file.
+  fn close(pool: SqlitePool) -> Unit
+}
+```
+
+```ml
+/// Opens the database in the file `path`, runs `body` with it, and closes the file however `body` ends.
+/// The file is made if it is not there, but its folder is not.
+///
+/// One statement or transaction that changes something runs at a time, and up to `readers` that only read
+/// run beside it. Others wait up to `wait`, also for another program that has the file open, and a
+/// statement may take `within`.
+fn connect[T, E](
+  path: String,
+  readers: usize = 4,
+  wait: Duration = duration"5s",
+  within: Duration = duration"30s",
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// Runs `body` with a new, empty database that is only in memory and gone afterwards, for tests that run
+/// real SQL. It has one connection, so what is outside of a transaction or a stream waits for its end;
+/// where no other task runs at the same time, as in a test, that is the failure `Conflict`.
+fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 ```
 
 ## `std/debug`
-The value that `Debug` shows as data, of which `std/observe/log` makes the JSON of a log.
+The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
 
 The type has the variants of `Value`, and is not `Value` itself, because every program has the
 prelude, and would have all of `std/encoding` with it.
@@ -3557,7 +4315,7 @@ fn unpack_stream[E](
 ) -> Stream[Array[u8], (Fail[CompressError], E)]
 
 /// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
-/// somebody changed on purpose: `crypto.digest` does. For bytes in parts, `before` is the CRC-32
+/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
 /// of those that came first.
 fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
 ```
@@ -3898,7 +4656,7 @@ pub type Value =
   /// also: object, dict, table
   | Object(Array[(String, Value)])
   deriving (Eq)
-// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
+// Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
 
 /// Types whose values can be written in every format (TYP-26).
 ///
@@ -6811,7 +7569,7 @@ fn is_from_another_site(request: Request, origins: Array[String]) -> Bool
 
 ## `std/http/around`
 What goes around the function of a route. Each is written with `with` before the answer, like
-those of `std/net/http/observed`:
+`log.request`, `metrics.request`, and `trace.request`:
 
 ```ml
 import std/async with Async
@@ -6819,16 +7577,14 @@ import std/time with Clock, Duration
 import std/http with Route
 import std/http/around
 import std/http/route
-import std/net/http/observed
-import std/observe/log with Log
-import std/random with Random
+import std/log with Log
 
-effect App = Async, Clock, Log, Random
+effect App = Async, Clock, Log
 
 fn service() -> Array[Route[App]] {
   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
   orders |> route.around_all(fn(request, next) {
-    with observed.logged(request)?
+    with log.request(request)
     with around.safe_headers
     with around.within(Duration.seconds(20))
     next()?
@@ -6895,7 +7651,7 @@ fn same_site[E](
 ) -> Response does Fail[Refusal], E
 
 /// The token in the header `authorization: Bearer <token>`, or a refusal with status 401 that asks for
-/// one. Who it belongs to is for the program to say, as with `std/crypto/jwt`.
+/// one. Who it belongs to is for the program to say, as with `std/crypto/token`.
 fn bearer(request: Request) -> String does Fail[Refusal]
 
 /// The refusal of somebody who did not say who they are, or not in a way that holds: status 401.
@@ -7508,6 +8264,88 @@ fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 fn with_query[T: Encode](url: Url, value: T) -> Url
 ```
 
+## `std/inspect`
+Looking into a program while it runs: what every task does, where the time of the processor goes,
+and which objects fill the memory.
+
+What these functions give shows the insides of a program: its functions, its files, and how much
+it has to do. A route that answers with it has to be closed to everybody but the people who run
+the program.
+
+Works only in native programs.
+
+```ml
+/// Looking into the program itself. Only a native program can.
+pub effect Inspect {
+  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
+  /// that do the same at the same place are written once.
+  fn tasks() -> String
+
+  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
+  /// is a file in the format of pprof.
+  fn processor(time: Duration) -> Array[u8] does Fail[InspectError]
+
+  /// A profile of the objects that live, by their types and by the code that made them, as a file
+  /// in the format of pprof. It is made from samples, so the numbers are estimates.
+  fn memory() -> Array[u8]
+
+  /// How much of the machine the program uses now.
+  fn numbers() -> Numbers
+}
+
+/// Why there is no profile of the processor.
+pub type InspectError =
+  /// Another one is being made. There can only be one at a time.
+  | Busy
+  /// The system does not give the timers for it.
+  | NoTimer
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// How much of the machine a program uses.
+pub type Numbers = {
+  /// The memory that the program has from the system, in bytes.
+  memory: i64,
+
+  /// The tasks that have not ended.
+  tasks: i64,
+
+  /// The threads that run tasks, and those of them that run one now.
+  threads: i64,
+  busy: i64,
+
+  /// Everything that counts for the limit of open files of the system, and the part of it that are
+  /// connections of the network, also those that wait for others.
+  files: i64,
+  connections: i64,
+
+  /// The databases that the program is connected to, except those in memory.
+  databases: Array[DatabaseNumbers],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much of the connections to a database a program uses.
+pub type DatabaseNumbers = {
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
+  address: String,
+  /// The connections that are open, and those of them that are used now.
+  connections: i64,
+  busy: i64,
+  /// The tasks that wait for a connection.
+  waiting: i64,
+  /// How many connections can be open.
+  most: i64,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
+/// `metrics.page()`, it puts them on the page.
+fn measure() -> Unit does Inspect, Metrics
+```
+
 ## `std/list`
 Linked lists.
 
@@ -7716,6 +8554,106 @@ fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 fn join(items: local List[String], separator: local String) -> String
 ```
 
+## `std/log`
+What a program says about its work: entries with a level, a message, and fields.
+
+- `Field`, an opaque type. A name and a value that belong to an entry. `field` makes one. Traits: `Eq`, `Debug`.
+
+```ml
+/// How much an entry matters. A later one matters more.
+pub type Level =
+  /// Only for somebody who looks for a mistake in the program.
+  | Debug
+  /// What the program did, as expected.
+  | Info
+  /// Something is wrong, and the program goes on with its work.
+  | Warning
+  /// Something could not be done.
+  | Error
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// One entry of a log.
+pub type Entry = { level: Level, message: String, fields: Array[Field] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Writing entries into a log, wherever its handler puts them.
+pub effect Log {
+  /// Writes one entry.
+  fn write(entry: Entry) -> Unit
+}
+
+/// How `to_standard_error` writes an entry.
+pub type Shape =
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
+  | Readable
+  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
+  | JsonLines
+  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
+  | ByTerminal
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A field with the name `name`. The value can be a whole record, and what its `Debug` hides, such
+/// as a `Secret`, is hidden in the log too. It becomes JSON only if the entry is written.
+fn field[T: Debug](name: String, value: T) -> Field
+
+/// The name of a field.
+fn name(field: local Field) -> String
+
+/// The value of a field as JSON.
+fn value(field: local Field) -> Value
+
+/// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
+/// `Debug` for an entry.
+///
+/// Also known as `debug`, `trace`, `verbose`.
+fn detail(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Info`.
+fn info(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Warning`.
+///
+/// Also known as `warn`.
+fn warning(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Error`.
+fn error(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
+/// that it starts.
+fn with_fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E
+
+/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
+/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
+/// name, the last one counts.
+fn to_standard_error[T, E](
+  least: Level,
+  shape: Shape,
+  body: fn() -> T does (Log, E),
+) -> T does StandardError, Clock, E
+
+/// Runs `body` and gives its result with the entries that it wrote, for a test.
+fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
+
+/// Answers a request with `body`, and writes one entry `request` about it with the fields
+/// `method`, `path`, `status`, and `millis`, the time that `body` took,
+/// with three digits after the point. Its level is `Error` from
+/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
+/// of `body` and this one have the field `request_id`.
+///
+/// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
+/// the text of the failure in the field `failure`. If `body` is stopped, as when the caller went
+/// away, the entry is `request stopped`, without a status.
+fn request[X: Display, E](
+  request: Request,
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
+) -> Response does Log, Clock, E
+```
+
 ## `std/map`
 Maps, which keep values by their keys.
 
@@ -7892,6 +8830,77 @@ fn keys[K, V](map: local Map[K, V]) -> Array[K]
 fn values[K, V](map: local Map[K, V]) -> Array[V]
 ```
 
+## `std/metrics`
+Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
+which Prometheus reads them.
+
+- `Counter`, an opaque type. A number that only grows, such as the orders since the program started. `counter` makes one.
+- `Gauge`, an opaque type. A number that goes up and down, such as the open connections. `gauge` makes one.
+- `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests. `histogram` makes one.
+- `Metric`, an opaque type. What is measured, as its page describes it. Traits: `Eq`.
+- `Change`, an opaque type. A change of a measurement.
+
+```ml
+/// The measurements of a program, wherever its handler keeps them.
+pub effect Metrics {
+  /// Changes the number of `metric` that has these values as its labels.
+  fn change(metric: Metric, labels: Array[String], change: Change) -> Unit
+  /// All measurements in the text format of Prometheus.
+  fn text() -> String
+}
+```
+
+```ml
+/// A counter. `name` consists of letters of English, digits, and `_`, does not start with a digit,
+/// and ends with `_total` by custom. `help` says what it counts, and `labels` are the names of its
+/// labels, in the order in which `count` gives their values. A label that has very many values,
+/// such as the ID of a user, fills the memory. Panics if a name is not allowed.
+fn counter(name: String, help: String, labels: Array[String]) -> Counter
+
+/// A gauge, with the parameters of `counter`. Panics if a name is not allowed.
+fn gauge(name: String, help: String, labels: Array[String]) -> Gauge
+
+/// A histogram, with the parameters of `counter` and the upper ends of its ranges, such as
+/// `[0.1, 0.5, 1.0]`. One more range has all larger values. Panics if a name is not allowed, or if
+/// the ends do not grow.
+fn histogram(name: String, help: String, labels: Array[String], ends: Array[f64]) -> Histogram
+
+/// Adds 1 to the number of `counter` with these values of its labels. Panics if there are more or
+/// fewer values than labels.
+fn count(counter: Counter, labels: Array[String]) -> Unit does Metrics
+
+/// Adds `amount` to the number of `counter`, as `count` adds 1. Panics if it is negative.
+fn add(counter: Counter, labels: Array[String], amount: f64) -> Unit does Metrics
+
+/// Sets the number of `gauge` with these values of its labels. Panics if there are more or fewer
+/// values than labels.
+fn set(gauge: Gauge, labels: Array[String], number: f64) -> Unit does Metrics
+
+/// Adds `amount`, which can be negative, to the number of `gauge`. Panics as `set` does.
+fn move_by(gauge: Gauge, labels: Array[String], amount: f64) -> Unit does Metrics
+
+/// Puts `number` into its range of `histogram`. Panics if there are more or fewer values than
+/// labels.
+fn observe(histogram: Histogram, labels: Array[String], number: f64) -> Unit does Metrics
+
+/// All measurements so far as the answer to a request of Prometheus. A measurement is there from
+/// its first change on.
+fn page() -> Response does Metrics
+
+/// Runs `body`, and keeps its measurements in memory as long as it runs. Panics if two metrics
+/// that are not the same have one name.
+fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E
+
+/// Answers a request with `body`, and measures it: the histogram `http_request_duration_seconds`
+/// with the labels `method` and `status`, whose `_count` is the number of requests, and the gauge
+/// `http_requests_running`. A failure of `body` counts as status 500 and goes on. A request that is
+/// stopped, as when the caller went away, is not in the histogram.
+fn request[X, E](
+  request: Request,
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
+) -> Response does Metrics, Clock, Fail[X], E
+```
+
 ## `std/net`
 Network connections (TCP).
 
@@ -7997,114 +9006,6 @@ fn write_text(
   connection: local Connection,
   text: local String,
 ) -> Unit does Net, Fail[NetError]
-```
-
-## `std/net/http/observed`
-What HTTP does, seen in logs, numbers, and traces.
-
-```ml
-import std/time with Clock
-import std/http with Route
-import std/http/route
-import std/net/http/observed
-import std/observe/log with Log
-import std/observe/metrics with Metrics
-import std/observe/trace with Trace
-import std/random with Random
-
-effect App = Clock, Log, Metrics, Random, Trace
-
-fn service() -> Array[Route[App]] {
-  let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
-  orders |> route.around_all(fn(request, next) {
-    with observed.traced(request)
-    with observed.logged(request)?
-    with observed.measured(request)?
-    next()?
-  })
-}
-```
-
-`traced` stands first, so that the entries of the other two have the trace. The names of numbers and
-spans are those of OpenTelemetry, so tools know them.
-
-### The requests of a service
-
-```ml
-/// Answers a request with `body`, and writes one entry `request` about it with the fields `method`,
-/// `path` without the query, `status`, and `millis`, the time that `body` took. Its level is `Error`
-/// from status 500 on, and `Info` otherwise.
-///
-/// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
-/// or else a new one with 16 hexadecimal digits.
-///
-/// If `body` fails, the entry has status 500 and the text of the failure in the field `failure`, and
-/// the failure goes on. If `body` is stopped, as when the caller went away, the entry is
-/// `request stopped`, without a status.
-///
-/// Also known as `access_log`, `logger`.
-fn logged[X: Display, E](
-  request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
-) -> Response does Log, Clock, Random, Fail[X], E
-
-/// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
-/// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
-/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as status 500
-/// and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
-fn measured[X, E](
-  request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
-) -> Response does Metrics, Clock, Fail[X], E
-
-/// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
-/// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
-/// belongs to a trace. The span has failed if `body` fails, or answers with a status from 500 on.
-fn traced[E](
-  request: Request,
-  body: fn() -> Response does (Trace, Log, E),
-) -> Response does Trace, Log, E
-```
-
-### The requests that the program sends
-
-```ml
-/// Runs `body`, and measures each request that it sends with `Http`: the histogram
-/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`,
-/// `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`: the
-/// status from 400 on, or the name of an `HttpProblem`.
-fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E
-
-/// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
-/// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
-/// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
-/// of the address is left out, because it often has a secret.
-fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
-```
-
-### Sending what `std/observe/trace` sees
-
-```ml
-/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
-/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
-/// `service` is the name of the program there, and `headers` go with each request, as for the key of a
-/// service that asks for one. The spans that are left are sent when `body` ends or is stopped.
-///
-/// `part` is how many of all traces are kept, from 0 to 1. Whoever starts a trace decides: the traces of
-/// a caller are kept if the caller keeps them, so all programs keep the same ones.
-///
-/// While the collector is away, 10000 spans wait for it, and it is asked less and less often, at least
-/// twice a minute. More spans are lost. The program goes on in any case: the log has a warning when it
-/// starts, and an entry with the number of the lost spans when it is over.
-///
-/// Also known as `exporter`, `otlp`, `opentelemetry`.
-fn traces_sent[T, E](
-  url: String,
-  service: String,
-  part: f64 = 1.0,
-  headers: Array[Header] = [],
-  body: fn() -> T does (Trace, Async, E),
-) -> T does Http, Async, Clock, Random, Log, E
 ```
 
 ## `std/net/kafka`
@@ -8373,7 +9274,7 @@ pub type KafkaMembership = {
 
 /// Something that a person should hear of. The same `about` is said once a minute at most.
 pub type KafkaNotice = {
-  level: LogLevel,
+  level: Level,
   about: String,
   text: String,
   /// The group, the topic, and the place of the message that it is about, or empty texts.
@@ -8502,7 +9403,7 @@ fn connect[T, E](
 /// fn bill_all() -> Unit does Kafka, Async, Database, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError] {
 ///   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
 ///   let order: Order = received.decode()?
-///   database.execute(
+///   Database.execute(
 ///     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
 ///   )?
 /// }
@@ -8549,11 +9450,11 @@ fn text(topic: String, value: local String) -> Message
 ///
 /// ```ml
 /// import std/env with Env
-/// import std/observe/log
+/// import std/log
 /// import std/net/kafka
 ///
 /// fn main() {
-///   with log.to_standard_error(style: JsonLines)
+///   with log.to_standard_error(Info, JsonLines)
 ///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
 ///   with kafka.logged
 ///   with received = kafka.consume("billing", ["orders"])?
@@ -8673,7 +9574,7 @@ they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign
 in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
 
 ```ml
-import std/crypto with Key
+import std/crypto
 import std/http
 import std/oauth
 import std/oauth/providers
@@ -8681,7 +9582,7 @@ import std/oauth/sign_in
 
 fn main() {
   let app = oauth.app(providers.google(), "id", "secret")
-  let google = sign_in.at(app, "https://shop.example.com/sign-in/back", Key.new())
+  let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
   with oauth.connect
   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
     Ok(found) => http.redirect(303, found.to)
@@ -8809,9 +9710,9 @@ pub type Proof =
   /// With a secret that both know.
   | Secret(String)
   /// With a short token that it signs (`private_key_jwt`, RFC 7523).
-  | Signed(TokenKey)
-  /// With such a token as Apple wants it: in place of a secret, from the team of the key.
-  | SignedForTeam(TokenKey)
+  | Signed(SigningKey)
+  /// With such a token as Apple wants it: in place of a secret, from the team with this id.
+  | SignedForTeam(String, SigningKey)
 // Traits: Debug
 
 /// Why something with a provider did not work.
@@ -8858,7 +9759,7 @@ pub effect OAuth {
 
   /// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`,
   /// it is asked again, at most once a minute.
-  fn keys(provider: Provider, id: Option[String]) -> Array[TokenKey] does Fail[OAuthError]
+  fn keys(provider: Provider, id: Option[String]) -> Array[CheckingKey] does Fail[OAuthError]
 
   /// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the
   /// answer, or the same answer again as `keep` says. All that ask the same at one time share one
@@ -8905,10 +9806,9 @@ fn app(provider: Provider, id: String, secret: String) -> App
 /// An app that people have on their machines, as for the command line, and that has no secret.
 fn public_app(provider: Provider, id: String) -> App
 
-/// An app that signs with its own key, whose public half the provider has: `TokenKey.signing(key, id)`
-/// of `std/crypto/jwt`, with the id of the app as the issuer, and with the name that the provider knows
-/// the key by. Panics for another issuer.
-fn app_with_key(provider: Provider, id: String, key: TokenKey) -> App
+/// An app that signs with its own key, whose public half the provider has. `token.named` gives the
+/// key the name that the provider knows it by.
+fn app_with_key(provider: Provider, id: String, key: SigningKey) -> App
 
 /// Runs `body`, which can ask providers. It stands around the whole program, so that all share what
 /// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
@@ -9125,14 +10025,12 @@ fn needs(scope: String) -> Unit does Bearer, Fail[Refusal]
 /// is not taken, because addresses are written down in many places.
 fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fail[Refusal]
 
-/// What a token of `provider` says, after `jwt.check` checked it with the keys of the provider. It is
-/// what `checked` and `sign_in` do, for a token that came another way.
+/// What a token of `provider` says, after its signature, its issuer, and `rules` were checked with
+/// the keys of the provider. It is what `checked` and `sign_in` do, for a token that came another way.
 fn check(
   provider: Provider,
   text: String,
-  audience: String,
-  kind: String = "JWT",
-  leeway: Duration = duration"60s",
+  rules: Rules,
 ) -> Claims does OAuth, Clock, Fail[OAuthError]
 ```
 
@@ -9202,8 +10100,8 @@ fn token_for(
   scopes: Array[String],
 ) -> String does Clock, Random
 
-/// The key of `there`, for tokens that a test makes itself.
-fn signing_key(there: Pretend) -> TokenKey
+/// The key of the provider, for tokens that a test makes itself.
+fn signing_key() -> SigningKey
 ```
 
 ## `std/oauth/providers`
@@ -9238,7 +10136,7 @@ fn github() -> Provider
 fn apple() -> Provider
 
 /// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file
-/// that Apple gives once, read with `PrivateKey.from_pem`, and its id. `None` if it is a key of
+/// that Apple gives once, read with `keys.private_from_pem`, and its id. `None` if it is a key of
 /// another kind than Apple has.
 fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App]
 
@@ -9344,7 +10242,7 @@ pub type SignedIn = {
 ```ml
 /// Signing in with `app`, whose browser comes back to the address `back`, such as
 /// `https://shop.example.com/sign-in/google/back`, within 10 minutes. The provider has to have the
-/// same address in its list. `key` is the secret of the service, as `Key.parse` reads it.
+/// same address in its list. `key` is the secret of the service, as `crypto.key_from_text` reads it.
 fn at(app: App, back: String, key: Key) -> SignIn
 
 /// The same with tokens that can be renewed while the person is away, as `access.renewed` does.
@@ -9888,475 +10786,6 @@ fn keep[T, E](
 ) -> T does Http, Async, Clock, Random, E
 ```
 
-## `std/observe/inspect`
-Looking into a program while it runs: what every task does, where the time of the processor goes,
-and which objects fill the memory.
-
-```ml
-import std/console with Console
-import std/observe/inspect with Inspect
-
-fn main() -> Unit does Inspect, Console {
-  let usage = Inspect.usage()
-  print_line("${usage.tasks} task, and ${usage.memory / 1048576} MiB of memory")
-  print(Inspect.tasks())
-}
-```
-
-What it gives shows the insides of a program: its functions, its files, and how much it has to do.
-The library has no route for it. A service that answers with it listens for that at an address of
-its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
-that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
-
-Works only in native programs.
-
-```ml
-/// Looking into the program itself. Only a native program can.
-pub effect Inspect {
-  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
-  /// that do the same at the same place are written once.
-  fn tasks() -> String
-
-  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
-  /// is a file in the format of pprof.
-  fn cpu_profile(time: Duration) -> Array[u8] does Fail[InspectError]
-
-  /// A profile of the objects that live, by their types and by the code that made them, as a file
-  /// in the format of pprof. It is made from samples, so the numbers are estimates.
-  fn memory_profile() -> Array[u8]
-
-  /// How much of the machine the program uses now.
-  fn usage() -> Usage
-}
-
-/// Why there is no profile of the processor.
-pub type InspectError =
-  /// Another one is being made. There can only be one at a time.
-  | Busy
-  /// The system does not give the timers for it.
-  | NoTimer
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// How much of the machine a program uses.
-pub type Usage = {
-  /// The memory that the program has from the system, in bytes.
-  memory: u64,
-
-  /// The tasks that have not ended.
-  tasks: usize,
-
-  /// The threads that run tasks, and those of them that run one now.
-  threads: usize,
-  busy: usize,
-
-  /// Everything that counts for the limit of open files of the system, and the part of it that are
-  /// connections of the network, also those that wait for others.
-  files: usize,
-  connections: usize,
-
-  /// The databases that the program is connected to, except those in memory.
-  databases: Array[DatabaseUsage],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How much of the connections to a database a program uses.
-pub type DatabaseUsage = {
-  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
-  /// the path of the file of SQLite.
-  address: String,
-  /// The connections that are open, and those of them that are used now.
-  connections: usize,
-  busy: usize,
-  /// The tasks that wait for a connection.
-  waiting: usize,
-  /// How many connections can be open.
-  most: usize,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
-/// `Metrics.text()`, it puts them on the page for Prometheus.
-fn measure() -> Unit does Inspect, Metrics
-```
-
-## `std/observe/log`
-What a program says about its work: entries with a level, a message, and fields. A person reads
-them as text, and a program as JSON.
-
-```ml
-import std/observe/log with Field, Log
-
-fn place(item: String, count: i32) -> Unit does Log {
-  log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
-}
-
-fn main() {
-  with log.to_standard_error
-  place("tea", 2)
-}
-```
-
-An entry goes to the standard error and nowhere else: whoever runs the program sends it on, into a
-file, to `journald`, or to a collector.
-
-- `Field`, an opaque type. A name and a value that belong to an entry. Also known as `attribute`, `tag`, `kv`. Traits: `Eq`, `Debug`.
-
-```ml
-/// How much an entry matters. A later one matters more.
-pub type LogLevel =
-  /// Only for somebody who looks for a mistake in the program.
-  | Debug
-  /// What the program did, as expected.
-  | Info
-  /// Something is wrong, and the program goes on with its work.
-  | Warning
-  /// Something could not be done.
-  | Error
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug, Encode, Decode, Shaped
-
-/// One entry of a log.
-///
-/// Also known as `Record`, `Event`.
-pub type LogEntry = {
-  level: LogLevel,
-  message: String,
-  fields: Array[Field],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Writing entries into a log, wherever its handler puts them.
-///
-/// Also known as `Logger`.
-pub effect Log {
-  /// Writes one entry. `log.info` and the others make it.
-  fn write(entry: LogEntry) -> Unit
-}
-
-/// How `to_standard_error` writes an entry.
-pub type LogStyle =
-  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
-  | Readable
-  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
-  | JsonLines
-  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
-  | ByTerminal
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The level with this name, in small or capital letters. `warn` is one too.
-///
-/// Also known as `from_string`.
-fn parse(name: local String) -> LogLevel does Fail[String]
-
-/// A field with a name and a value, which can be a whole record. What the `Debug` of the value hides,
-/// such as a `Secret`, is hidden in the log too. Nothing looks at the value unless the entry is written.
-fn new[T: Debug](name: String, value: T) -> Field
-
-/// The name of a field.
-fn name(field: local Field) -> String
-
-/// The value of a field as data.
-fn value(field: local Field) -> DebugParts
-
-/// Writes an entry with the level `Debug`.
-///
-/// Also known as `trace`, `verbose`.
-fn debug(message: String, fields: Array[Field] = []) -> Unit does Log
-
-/// Writes an entry with the level `Info`.
-fn info(message: String, fields: Array[Field] = []) -> Unit does Log
-
-/// Writes an entry with the level `Warning`.
-///
-/// Also known as `warn`.
-fn warning(message: String, fields: Array[Field] = []) -> Unit does Log
-
-/// Writes an entry with the level `Error`.
-fn error(message: String, fields: Array[Field] = []) -> Unit does Log
-
-/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
-/// that it starts: `with log.fields([Field.new("order", id)])`.
-///
-/// Also known as `with_fields`, `context`, `bind`.
-fn fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E
-
-/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
-/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
-/// name, the last one counts.
-///
-/// A mistake that comes thousands of times in a second would hide everything else. So of warnings and
-/// errors with the same message, `most` are written in a second, and one more entry says how many were
-/// left out. Of the others, only an entry that is the same as the one before it is left out like this.
-///
-/// If nobody reads the standard error, or its disk is full, lines are lost and the program goes on.
-///
-/// Also known as `init`, `start`, `stderr`.
-fn to_standard_error[T, E](
-  least: LogLevel = Info,
-  style: LogStyle = ByTerminal,
-  most: usize = 100,
-  body: fn() -> T does (Log, E),
-) -> T does StandardError, Clock, E
-
-/// Runs `body` and gives its result with the entries that it wrote, for a test.
-fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E
-```
-
-## `std/observe/metrics`
-Numbers about a program, for Prometheus: counters, gauges, and histograms, which are kept in memory,
-and the text in which it reads them.
-
-```ml
-import std/observe/metrics with Counter, Metrics
-
-let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
-
-with metrics.in_memory
-orders.count(labels: ["tea"])
-orders.count(labels: ["bread"], by: 2.0)
-assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
-```
-
-A metric stands at the top level of a module, so that all of it can count. A service answers `GET /metrics` with `Metrics.text()`. A name ends with its unit, which is one
-without a prefix, such as `_seconds` and `_bytes`, and that of a counter with `_total` after it.
-
-Numbers are not sent anywhere: Prometheus asks for them, and so can a collector of OpenTelemetry.
-
-### Functions of `Counter`
-
-```ml
-/// A counter. `name` ends with `_total`, `help` says what it counts, and `labels` are the names of its
-/// labels, in the order in which `count` gives their values. Panics if a name is not allowed.
-fn new(name: String, help: String, labels: Array[String] = []) -> Counter
-
-/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, or if there
-/// are more or fewer values than labels.
-///
-/// Also known as `inc`, `increment`, `add`.
-fn count(counter: Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit does Metrics
-```
-
-### Functions of `Gauge`
-
-```ml
-/// A gauge. `help` says what it measures, and `labels` are the names of its labels, in the order in
-/// which `set` gives their values. Panics if a name is not allowed.
-fn new(name: String, help: String, labels: Array[String] = []) -> Gauge
-
-/// Sets the number with these values of the labels. Panics if there are more or fewer values than
-/// labels.
-fn set(gauge: Gauge, number: f64, labels: Array[String] = []) -> Unit does Metrics
-
-/// Adds `amount`, which can be negative, to the number. Panics as `set` does.
-///
-/// Also known as `inc`, `dec`, `add`.
-fn move_by(gauge: Gauge, amount: f64, labels: Array[String] = []) -> Unit does Metrics
-```
-
-### Functions of `Histogram`
-
-```ml
-/// A histogram, with the upper ends of its ranges, such as `[0.1, 0.5, 1.0]`. One more range has all
-/// larger values. The ends of other programs that measure the same are the ones to take, because only
-/// then can the numbers be added. Panics if a name is not allowed, or if the ends do not grow.
-fn new(name: String, help: String, ends: Array[f64], labels: Array[String] = []) -> Histogram
-
-/// Puts `number` into its range. Panics if there are more or fewer values than labels.
-///
-/// Also known as `record`.
-fn observe(histogram: Histogram, number: f64, labels: Array[String] = []) -> Unit does Metrics
-```
-
-### Functions of `Metric`
-
-```ml
-/// The name of a metric.
-fn name(metric: local Metric) -> String
-
-/// The names of its labels.
-fn labels(metric: local Metric) -> Array[String]
-```
-
-### More
-
-- `Counter`, an opaque type. A number that only grows, such as the orders since the program started.
-- `Gauge`, an opaque type. A number that goes up and down, such as the open connections. Also known as `UpDownCounter`.
-- `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests, so that Prometheus can say how long the slowest hundredth took. Also known as `Summary`, `Timer`, `Distribution`.
-- `Metric`, an opaque type. What is measured, as Prometheus describes it. Traits: `Eq`.
-
-```ml
-/// A change of a number.
-pub type MetricChange =
-  /// The number is this much larger, or smaller if it is negative.
-  | Added(f64)
-  /// The number is this one now.
-  | Set(f64)
-  /// A histogram has one value more.
-  | Observed(f64)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The numbers of a program, wherever its handler keeps them.
-///
-/// Also known as `Registry`, `Meter`.
-pub effect Metrics {
-  /// Changes the number of `metric` that has these values as its labels. `counter.count()` and the
-  /// functions like it call it.
-  fn change(metric: Metric, labels: Array[String], change: MetricChange) -> Unit
-
-  /// All numbers so far in the text format of Prometheus, for `GET /metrics`. A number is there from
-  /// its first change on, so one that should be there as 0 is counted once with `by: 0.0`.
-  fn text() -> String
-}
-```
-
-```ml
-/// Runs `body`, and keeps its numbers in memory as long as it runs. Panics if two metrics that are not
-/// the same have one name.
-///
-/// Each metric has a number for at most `most` different values of its labels. All others are counted
-/// together, with the one label `otel_metric_overflow="true"`, as OpenTelemetry does it. So labels that
-/// come from outside, such as a path, cannot fill the memory; they are a mistake all the same.
-///
-/// Also known as `registry`.
-fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E)) -> T does E
-```
-
-## `std/observe/trace`
-Traces: which parts the work for a request has, how long each took, and which program did it.
-
-```ml
-import std/observe/log with Field
-import std/observe/trace with Trace
-
-fn total(items: Array[i32]) -> i32 does Trace {
-  with trace.span("add up", fields: [Field.new("items", items.len())])
-  items.fold(0, fn(sum, item) sum + item)
-}
-
-fn main() {
-  let (sum, spans) = trace.collected { total([3, 4]) }
-  assert(sum == 7 && spans[0].name == "add up" && !spans[0].has_failed)
-}
-```
-
-In a service, `std/net/http/observed` makes a span for each request and for each call to another
-service, passes the trace on, and sends the spans to a collector of OpenTelemetry.
-
-```ml
-/// A place in a trace, which is also what one program tells another one about it (W3C Trace Context).
-///
-/// Also known as `TraceContext`, `traceparent`.
-pub type SpanContext = {
-  /// The ID of the trace, with 32 hexadecimal digits.
-  trace: String,
-  /// The ID of the span, with 16.
-  span: String,
-  /// Whether the spans of the trace are kept.
-  is_kept: Bool,
-  /// What other programs say to each other about the trace, which is passed on as it is
-  /// (`tracestate`), and is empty in most programs.
-  state: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a span stands for, for the programs that show it.
-pub type SpanKind =
-  /// A part of the work of a program.
-  | Internal
-
-  /// The answer to a request.
-  | Server
-
-  /// A request to another program, such as a database.
-  | Client
-
-  /// A message that is sent.
-  | Producer
-
-  /// The work on a message that came.
-  | Consumer
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A piece of work that ended.
-pub type Span = {
-  name: String,
-  kind: SpanKind,
-  context: SpanContext,
-
-  /// The ID of the span that it is a part of.
-  parent: Option[String],
-  fields: Array[Field],
-  start: Time,
-
-  /// What `Clock.elapsed()` was at its start, from which its length is measured, because the clock
-  /// of `start` can be set.
-  begun: Duration,
-
-  /// Whether it was left by a failure or stopped, or says itself that it failed.
-  has_failed: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Following the work of a program, wherever its handler sends the spans. Code uses `trace.span`.
-///
-/// Also known as `Tracer`.
-pub effect Trace {
-  /// The place in the trace that the code runs in.
-  fn current() -> Option[SpanContext]
-
-  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
-  /// nobody keeps any.
-  fn begin(parent: Option[SpanContext]) -> Option[(SpanContext, Time, Duration)]
-
-  /// Gives a span that ended now to the handler.
-  fn end(span: Span) -> Unit
-}
-```
-
-```ml
-/// Runs `body` as a span with this name and these fields, a part of the span around it, also in
-/// tasks that `body` starts. The name is the same for all work of a kind, such as `load order`, and
-/// what differs is a field. Nothing looks at the values of the fields unless the span is kept.
-///
-/// Also known as `start_span`, `instrument`.
-fn span[T, E](
-  name: String,
-  fields: Array[Field] = [],
-  kind: SpanKind = Internal,
-  body: fn() -> T does (Trace, E),
-) -> T does Trace, E
-
-/// Runs `body` and keeps none of its spans, for a program that sends them nowhere. The trace of a
-/// caller still goes on to the programs that it asks.
-///
-/// Also known as `disabled`, `noop`.
-fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
-
-/// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
-/// Their IDs are numbers from 1 on, and each starts at the start of 1970.
-fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
-
-/// The place as the header `traceparent` has it. `state` is a header of its own, `tracestate`.
-///
-/// Also known as `traceparent`, `inject`.
-fn to_text(context: SpanContext) -> String
-
-/// The place in the text of the header `traceparent`, with that of `tracestate`, of which the first
-/// entries count that have 512 bytes together. It has the form of W3C Trace Context, whose later
-/// versions may have more parts.
-///
-/// Also known as `extract`, `from_text`.
-fn parse(text: String, state: String = "") -> SpanContext does Fail[String]
-```
-
 ## `std/option`
 Functions of `Option`. `value.is_some()` finds them without an import.
 
@@ -10595,77 +11024,6 @@ fn choices(pattern: String) -> Array[String]
 fn search(pattern: String) -> Search
 ```
 
-## `std/postgres`
-Postgres: how a program connects to it. Everything else is in `std/database`.
-
-Works only in native programs.
-
-- `Pool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
-
-```ml
-/// How to reach a database, and how much of it to use.
-pub type Options = {
-  /// The address, such as `postgres://user:password@host:5432/name`. The connection is encrypted
-  /// and the certificate of the server checked, unless the address ends with `?sslmode=disable`.
-  url: String,
-  /// The largest number of connections that are open at the same time.
-  connections: usize,
-  /// How long to wait for a connection.
-  wait: Duration,
-  /// How long one statement can take.
-  limit: Duration,
-}
-// Traits: Eq
-
-/// The client of Postgres, which only the native target has. `connect` performs its operations.
-pub effect Postgres {
-  /// Opens a first connection, so that a wrong address or password is a failure at once.
-  fn open(options: Options) -> Pool does Fail[DatabaseError]
-
-  /// Like `Database.run`.
-  fn run(
-    pool: local Pool,
-    within: Option[Transaction],
-    query: Query,
-  ) -> Rows does Fail[DatabaseError]
-
-  /// Like `Database.begin`.
-  fn begin(
-    pool: local Pool,
-    within: Option[Transaction],
-    isolation: Isolation,
-  ) -> Transaction does Fail[DatabaseError]
-
-  /// Like `Database.commit`.
-  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
-
-  /// Like `Database.finish`.
-  fn finish(transaction: Transaction) -> Unit
-
-  /// Closes the connections.
-  fn close(pool: Pool) -> Unit
-}
-```
-
-```ml
-/// The options for an address: at most 10 connections, 10 seconds to wait for one, and 30 seconds
-/// for a statement.
-fn options(url: String) -> Options
-
-/// Connects to the database at `url`, runs `body` with it, and closes the connections however
-/// `body` ends.
-fn connect[T, E](
-  url: String,
-  body: fn() -> T does (Database, E),
-) -> T does Postgres, Fail[DatabaseError], E
-
-/// `connect` with options.
-fn connect_with[T, E](
-  options: Options,
-  body: fn() -> T does (Database, E),
-) -> T does Postgres, Fail[DatabaseError], E
-```
-
 ## `std/process`
 Other programs: running them, reading what they write, and stopping them.
 
@@ -10890,7 +11248,7 @@ Protocol Buffers: messages as records, and as the bytes that programs in other l
 `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
 
 - `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. Traits: `Eq`, `Debug`.
-- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`.
+- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`. Traits: `Eq`, `Debug`.
 - `int32: Kind[i32]`, a value. 
 - `int64: Kind[i64]`, a value. 
 - `uint32: Kind[u32]`, a value. 
@@ -11079,7 +11437,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, Encode, Decode, Shaped, ToHtml, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, ToHtml, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -11111,7 +11469,7 @@ pub type Value = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
+// Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
 
 /// What `kind` of `Value` can be.
 pub type ValueKind =
@@ -12709,7 +13067,7 @@ Works only in native programs.
 ```ml
 /// How sessions are kept. `settings` makes one, to change with `with`.
 pub type Settings = {
-  /// The secret of the service, as `Key.parse` reads it.
+  /// The secret of the service, as `crypto.key_from_text` reads it.
   key: Key,
 
   /// Keys that were used before, whose sessions still count.
@@ -13014,82 +13372,6 @@ fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
 /// The record that the sources make together, or everything that is wrong with them.
 fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError]
-```
-
-## `std/sqlite`
-SQLite: a database that is one file, or only in memory, in the process of the program.
-Everything else is in `std/database`.
-
-Works only in native programs.
-
-- `Pool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
-
-```ml
-/// Which file, and how much of it to use.
-pub type Options = {
-  /// The file. If it is not there, it is made, but its folder is not.
-  path: String,
-  /// How many connections read at the same time. One more writes.
-  readers: usize,
-  /// How long to wait for a connection, and for other programs that use the file.
-  wait: Duration,
-  /// How long one statement can take.
-  limit: Duration,
-}
-// Traits: Eq
-
-/// Files with a database, which only the native target has. `connect` performs its operations.
-pub effect Sqlite {
-  /// Opens the file, so that one that is no database is a failure at once.
-  fn open(options: Options) -> Pool does Fail[DatabaseError]
-
-  /// Like `Database.run`.
-  fn run(
-    pool: local Pool,
-    within: Option[Transaction],
-    query: Query,
-  ) -> Rows does Fail[DatabaseError]
-
-  /// Like `Database.begin`.
-  fn begin(
-    pool: local Pool,
-    within: Option[Transaction],
-    isolation: Isolation,
-  ) -> Transaction does Fail[DatabaseError]
-
-  /// Like `Database.commit`.
-  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
-
-  /// Like `Database.finish`.
-  fn finish(transaction: Transaction) -> Unit
-
-  /// Closes the file.
-  fn close(pool: Pool) -> Unit
-}
-```
-
-```ml
-/// The options for a file: 4 connections that read, 10 seconds to wait, and 30 seconds for a
-/// statement.
-fn options(path: String) -> Options
-
-/// Opens the database in the file `path`, runs `body` with it, and closes the file however `body`
-/// ends.
-fn connect[T, E](
-  path: String,
-  body: fn() -> T does (Database, E),
-) -> T does Sqlite, Fail[DatabaseError], E
-
-/// `connect` with options.
-fn connect_with[T, E](
-  options: Options,
-  body: fn() -> T does (Database, E),
-) -> T does Sqlite, Fail[DatabaseError], E
-
-/// Runs `body` with a new, empty database that is only in memory and gone afterwards, for tests
-/// that run real SQL. It has one connection, so what is outside of a transaction waits for its
-/// end; where no other task runs at the same time, as in a test, that is the failure `Conflict`.
-fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 ```
 
 ## `std/string`
@@ -13890,12 +14172,12 @@ fn all() -> Array[Zone]
 
 ### More
 
-- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
 - `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`, `ToRegex`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
-- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
-- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
+- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
+- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`.
 
 ```ml
 /// The clocks of the machine.
@@ -13978,7 +14260,7 @@ pub type TimeProblem =
 ///
 /// Also known as `PlainDateTime`, `NaiveDateTime`, `DateTime`.
 pub type LocalDateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Arguments, ToPart, FromColumn, Encode, Decode, Shaped, ToHtml
+// Traits: Eq, Ord, Display, Debug, Arguments, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, ToHtml
 
 /// A piece of a date or a time in a pattern.
 pub type DatePart =
@@ -14148,10 +14430,100 @@ fn offset_seconds(zone: local Zone, time: local Time) -> i64
 fn time(text: Array[String], _values: Array[Never]) -> Time
 ```
 
+## `std/trace`
+Traces: which parts the work for a request has, how long each took, and which program did it.
+
+```ml
+/// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
+/// digits, the ID of a span with 16, and whether the trace is kept.
+pub type Place = { trace: String, span: String, is_kept: Bool } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a span stands for.
+pub type SpanKind =
+  /// A part of the work of a program.
+  | Internal
+  /// The answer to a request.
+  | Server
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A piece of work that ended.
+pub type Span = {
+  name: String,
+  kind: SpanKind,
+  place: Place,
+
+  /// The ID of the span that it is a part of.
+  parent: Option[String],
+  fields: Array[Field],
+  start: Time,
+
+  /// What `Clock.elapsed()` was at its start, from which its length is measured.
+  begun: Duration,
+
+  /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
+  has_failed: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Following the work of a program, wherever its handler sends the spans.
+pub effect Trace {
+  /// The place in the trace that the code runs in.
+  fn current() -> Option[Place]
+  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
+  /// nobody keeps it.
+  fn begin(parent: Option[Place]) -> Option[(Place, Time, Duration)]
+  /// Gives a span that ended now to the handler.
+  fn end(span: Span) -> Unit
+}
+```
+
+```ml
+/// Runs `body` as a span with this name and these fields, a part of the span around it, also in
+/// tasks that `body` starts. The fields become JSON only if the span is sent.
+fn span[T, E](
+  name: String,
+  fields: Array[Field],
+  body: fn() -> T does (Trace, E),
+) -> T does Trace, E
+
+/// Answers a request with `body` as a span with the method and the path as its name, and the
+/// status as a field. If the request has the header `traceparent`, the span is a part of the
+/// caller's.
+fn request[E](
+  request: Request,
+  body: fn() -> Response does (Trace, E),
+) -> Response does Trace, E
+
+/// Runs `body`, and gives each of its requests the header `traceparent` with the span around this
+/// call, so that the spans of the service that is asked are parts of that span.
+fn passed_on[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
+
+/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
+/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
+/// `service` is the name of the program there. The spans of the last second are sent when `body`
+/// ends or is stopped. If they cannot be sent, they are lost, and the log has a warning when that
+/// starts. A trace whose caller does not keep it is not sent.
+fn sent_to[T, E](
+  url: String,
+  service: String,
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Http, Async, Clock, Random, Log, E
+
+/// Runs `body` and keeps none of its spans. `request` and `passed_on` still carry the trace of a
+/// caller on.
+fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
+
+/// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
+/// Their IDs are numbers from 1 on, and each starts at the start of 1970.
+fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
+```
+
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToHtml`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToHtml`.
 
 ```ml
 /// Text that is not a UUID.

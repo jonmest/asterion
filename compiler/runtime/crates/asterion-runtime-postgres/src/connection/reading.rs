@@ -3,7 +3,7 @@
 use std::mem;
 use std::sync::Arc;
 
-use asterion_runtime_database::{Answer, Column, Value};
+use asterion_runtime_database::{Answer, Column, MOST_BYTES, Value};
 use fallible_iterator::FallibleIterator;
 use postgres_protocol::message::backend::DataRowBody;
 
@@ -11,7 +11,7 @@ use super::link::{Connection, Form};
 use super::memory::Memory;
 use crate::problems::{Kept, Stage, Trouble};
 use crate::value::{Type, decode};
-use crate::wire::{Field, Incoming, MOST_BYTES, ServerError, Statement};
+use crate::wire::{Field, Incoming, ServerError, Statement};
 
 /// The memory that a row takes beside its values, and a value beside its text.
 const ROW: usize = size_of::<Vec<Value>>();

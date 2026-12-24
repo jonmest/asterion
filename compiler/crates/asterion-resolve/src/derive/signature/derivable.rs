@@ -21,14 +21,17 @@ pub(crate) enum Derivable {
     /// `Shaped` of `std/encoding`, which `Encode` and `Decode` need. The compiler writes it with the
     /// first of them, and nobody names it after `deriving`.
     Shaped,
-    /// `FromRow` of `std/database`, only for records.
+    /// `FromRow` of `std/database`, for records, whose fields are the columns, and for types that
+    /// one column holds.
     FromRow,
-    /// `FromColumn` of `std/database/types`, only for `opaque` types around another and for sum
-    /// types whose variants all hold nothing.
+    /// `FromColumn` of `std/database`, only for `opaque` types around another and for sum types
+    /// whose variants all hold nothing.
     FromColumn,
-    /// `ToPart` of `std/database`, only for sum types whose variants all hold nothing. Those around
+    /// `ToRow` of `std/database`, only for records.
+    ToRow,
+    /// `ToSql` of `std/database`, only for sum types whose variants all hold nothing. Those around
     /// another type pass it on.
-    ToPart,
+    ToSql,
     /// `Arguments` of `std/args`.
     Arguments,
     /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
@@ -69,7 +72,8 @@ impl Derivable {
         Self::Decode,
         Self::FromRow,
         Self::FromColumn,
-        Self::ToPart,
+        Self::ToRow,
+        Self::ToSql,
         Self::Arguments,
         Self::ToAttribute,
         Self::FromAttribute,
@@ -79,6 +83,14 @@ impl Derivable {
     /// The trait with this name.
     pub(crate) fn named(name: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|this| this.name() == name)
+    }
+
+    /// Whether it is about the rows, columns, and values of a database.
+    pub(crate) const fn is_in_a_table(self) -> bool {
+        matches!(
+            self,
+            Self::FromRow | Self::FromColumn | Self::ToRow | Self::ToSql
+        )
     }
 
     pub(crate) fn name(self) -> &'static str {
@@ -92,7 +104,8 @@ impl Derivable {
             Self::Shaped => "Shaped",
             Self::FromRow => "FromRow",
             Self::FromColumn => "FromColumn",
-            Self::ToPart => "ToPart",
+            Self::ToRow => "ToRow",
+            Self::ToSql => "ToSql",
             Self::Arguments => "Arguments",
             Self::ToAttribute => "ToAttribute",
             Self::FromAttribute => "FromAttribute",
@@ -108,7 +121,8 @@ impl Derivable {
             Self::Decode => Some(names::DECODE.module),
             Self::Shaped => Some(names::SHAPED.module),
             Self::FromRow => Some(names::FROM_ROW.module),
-            Self::ToPart => Some(names::TO_PART.module),
+            Self::ToRow => Some(names::TO_ROW.module),
+            Self::ToSql => Some(names::TO_SQL.module),
             Self::FromColumn => Some(names::FROM_COLUMN.module),
             Self::Arguments => Some(names::ARGUMENTS.module),
             Self::ToAttribute => Some(names::TO_ATTRIBUTE.module),
@@ -129,7 +143,8 @@ impl Derivable {
             | Self::Decode
             | Self::FromRow
             | Self::FromColumn
-            | Self::ToPart
+            | Self::ToRow
+            | Self::ToSql
             | Self::Arguments
             | Self::ToAttribute
             | Self::FromAttribute
@@ -149,7 +164,8 @@ impl Derivable {
             Self::Shaped => "shape",
             Self::FromRow => "from_row",
             Self::FromColumn => "from_column",
-            Self::ToPart => "to_part",
+            Self::ToRow => "to_row",
+            Self::ToSql => "to_sql",
             Self::Arguments => "reader",
             Self::ToAttribute => "to_attribute",
             Self::FromAttribute => "from_attribute",
@@ -166,7 +182,8 @@ impl Derivable {
             | Self::Shaped
             | Self::FromRow
             | Self::FromColumn
-            | Self::ToPart
+            | Self::ToRow
+            | Self::ToSql
             | Self::Arguments
             | Self::ToAttribute
             | Self::FromAttribute => true,
@@ -186,7 +203,8 @@ impl Derivable {
         let half = match self {
             Self::Encode => Self::Decode,
             Self::ToAttribute => Self::FromAttribute,
-            Self::ToPart => Self::FromColumn,
+            Self::ToSql => Self::FromColumn,
+            Self::ToRow => Self::FromRow,
             Self::Eq
             | Self::Ord
             | Self::Debug
@@ -241,7 +259,8 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         Derivable::Debug
         | Derivable::Display
         | Derivable::Encode
-        | Derivable::ToPart
+        | Derivable::ToRow
+        | Derivable::ToSql
         | Derivable::ToAttribute => &["self"],
         Derivable::Decode => &["value"],
         Derivable::FromRow => &["row"],

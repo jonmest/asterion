@@ -29,13 +29,34 @@ std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
 std/core/stream: another module ends with the same word
+std/crypto.Key: another module has a type of this name
+std/crypto.SigningKey: another module has a type of this name
+std/crypto/aead.Key: another module has a type of this name
+std/crypto/aead: it begins without an example
+std/crypto/agreement: it begins without an example
+std/crypto/digest.add: a parameter hides the module
+std/crypto/digest.finish: a parameter hides the module
+std/crypto/digest.is_same: a parameter hides the module
+std/crypto/digest: it begins without an example
+std/crypto/key_set: it begins without an example
+std/crypto/keys.Kind: another module has a type of this name
 std/crypto/keys: another module ends with the same word
-std/database.Part: another module has a type of this name
-std/database/types.Cell: another module has a type of this name
-std/database/types.Value: another module has a type of this name
-std/database/types: it begins without an example
-std/database: it begins without an example
-std/database: the file has more than 500 lines
+std/crypto/keys: it begins without an example
+std/crypto/password.Method: another module has a type of this name
+std/crypto/password.hash: a parameter hides the module
+std/crypto/password.hash_with: a parameter hides the module
+std/crypto/password.key: a parameter hides the module
+std/crypto/password.matches: a parameter hides the module
+std/crypto/password: it begins without an example
+std/crypto/signature.Form: another module has a type of this name
+std/crypto/signature.verify: a parameter hides the module
+std/crypto/signature: it begins without an example
+std/crypto/token.SigningKey: another module has a type of this name
+std/crypto/token.check: a parameter hides the module
+std/crypto/token.read_without_checking: a parameter hides the module
+std/crypto/token: it begins without an example
+std/crypto/token: the file has more than 500 lines
+std/crypto: it begins without an example
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -176,6 +197,7 @@ std/http.HttpParts.answer: a function has the name of this operation
 std/http.HttpParts.send: a function has the name of this operation
 std/http.HttpParts.write: a function has the name of this operation
 std/http.HttpServer.answer: a function has the name of this operation
+std/http.Method: another module has a type of this name
 std/http.Request: another module has a type of this name
 std/http.Route: another module has a type of this name
 std/http.Server: another module has a type of this name
@@ -212,12 +234,17 @@ std/http/url: it is in none of the folders of the library
 std/http: it begins without an example
 std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
+std/inspect: it begins without an example
+std/inspect: it is in none of the folders of the library
 std/list: it begins without an example
 std/list: it is in none of the folders of the library
 std/list: the file has more than 500 lines
 std/map: it begins without an example
 std/map: it is in none of the folders of the library
 std/map: the file has more than 500 lines
+std/metrics.Change: another module has a type of this name
+std/metrics: it begins without an example
+std/metrics: it is in none of the folders of the library
 std/net.Listener: another module has a type of this name
 std/net/kafka/message.Message: another module has a type of this name
 std/net: it begins without an example
@@ -288,7 +315,7 @@ std/page/compact: it begins without an example
 std/page/compact: it is in none of the folders of the library
 std/page/components.Action: another module has a type of this name
 std/page/components.Call: another module has a type of this name
-std/page/components.Cell: another module has a type of this name
+std/page/components.Form: another module has a type of this name
 std/page/components.Run: another module has a type of this name
 std/page/components: it is in none of the folders of the library
 std/page/data.Load: another module has a type of this name
@@ -336,6 +363,7 @@ std/page/routes.Route: another module has a type of this name
 std/page/routes: it is in none of the folders of the library
 std/page/screen: it begins without an example
 std/page/screen: it is in none of the folders of the library
+std/page/session.Change: another module has a type of this name
 std/page/session.Session: another module has a type of this name
 std/page/session.Watch: another module has a type of this name
 std/page/session: another module ends with the same word
@@ -360,13 +388,6 @@ std/paths/pattern: it begins without an example
 std/paths/pattern: it is in none of the folders of the library
 std/paths: it begins without an example
 std/paths: it is in none of the folders of the library
-std/postgres.Options: a setting is a parameter with a default value
-std/postgres.Options: another module has a type of this name
-std/postgres.Pool: another module has a type of this name
-std/postgres.connect_with: a setting is a parameter with a default value
-std/postgres.options: a setting is a parameter with a default value
-std/postgres: it begins without an example
-std/postgres: it is in none of the folders of the library
 std/process.Command: another module has a type of this name
 std/process.Source: another module has a type of this name
 std/process.number: a parameter hides the module
@@ -490,17 +511,13 @@ std/set: it begins without an example
 std/set: it is in none of the folders of the library
 std/settings.Problem: another module has a type of this name
 std/settings: it is in none of the folders of the library
-std/sqlite.Options: a setting is a parameter with a default value
-std/sqlite.Options: another module has a type of this name
-std/sqlite.Pool: another module has a type of this name
-std/sqlite.connect_with: a setting is a parameter with a default value
-std/sqlite.options: a setting is a parameter with a default value
-std/sqlite: it begins without an example
-std/sqlite: it is in none of the folders of the library
 std/string: it begins without an example
 std/string: it is in none of the folders of the library
 std/testing: it begins without an example
 std/time/duration.Duration: another module has a type of this name
 std/time/pattern.Pattern: another module has a type of this name
+std/trace.Place: another module has a type of this name
+std/trace: it begins without an example
+std/trace: it is in none of the folders of the library
 std/uuid: it begins without an example
 std/uuid: it is in none of the folders of the library

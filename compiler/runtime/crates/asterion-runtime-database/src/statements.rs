@@ -1,0 +1,243 @@
+//! `Query` of `std/database`: a statement and its values, which go to the database apart from its
+//! text. A program puts it together from pieces, and it is written once, when it is sent.
+
+use asterion_runtime_objects::objects;
+use asterion_runtime_values::{arrays, text};
+
+use crate::problems::Problem;
+use crate::values::{self, Value};
+
+/// A statement and its values.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Statement {
+    /// The text between the values, with one piece more than there are values.
+    pieces: Vec<String>,
+    /// The values, in order.
+    pub values: Vec<Value>,
+    /// The program gave no rows where the statement adds some, so it adds none.
+    pub adds_nothing: bool,
+}
+
+/// What stands for the rows that an `insert` adds, if there are none.
+const NO_ROWS: &str = "select where false";
+
+/// What a list without items is after `not in`. `std/database/query` says the same.
+const NOT_IN_NOTHING: &str = "`not in` without items finds nothing, because `null` stands for \
+                              them: leave the condition out if there are none";
+
+/// Whether a text ends with `not in (`.
+fn ends_with_not_in(text: &str) -> bool {
+    let before = text.trim_end().strip_suffix('(').unwrap_or("");
+    let mut words = before.split_whitespace().rev();
+    let mut is_next = |wanted: &str| {
+        let word = words.next().unwrap_or("");
+        // A bracket or a comma can stand before `not`.
+        let word = word.rsplit(['(', ',', ')']).next().unwrap_or("");
+        word.eq_ignore_ascii_case(wanted)
+    };
+    is_next("in") && is_next("not")
+}
+
+/// A query that is written: an object of the program, and how many of its parts are done.
+struct Written {
+    texts: u64,
+    parts: u64,
+    done: u64,
+}
+
+impl Written {
+    fn begin(query: u64) -> Written {
+        Written {
+            texts: objects::field(query, 0),
+            parts: objects::field(query, 1),
+            done: 0,
+        }
+    }
+
+    fn text(&self, position: u64) -> String {
+        let texts = self.texts;
+        if position < arrays::length(texts) {
+            text::string(arrays::element(texts, position))
+        } else {
+            String::new()
+        }
+    }
+
+    /// The next part, if there is one.
+    fn next(&mut self) -> Option<u64> {
+        if self.done >= arrays::length(self.parts) {
+            return None;
+        }
+        let part = arrays::element(self.parts, self.done);
+        self.done += 1;
+        Some(part)
+    }
+}
+
+impl Statement {
+    /// A statement of its text and its values, which stand for `$1` and so on in it.
+    #[must_use]
+    pub fn new(pieces: &[&str], values: Vec<Value>) -> Statement {
+        Statement {
+            pieces: pieces.iter().map(|&piece| piece.to_owned()).collect(),
+            values,
+            adds_nothing: false,
+        }
+    }
+
+    /// The statement in a `Query` of the program, whose pieces can be in each other as deep as the
+    /// program made them.
+    ///
+    /// # Errors
+    /// The query has a mistake that was seen when it was made.
+    pub fn from_object(query: u64) -> Result<Statement, Problem> {
+        let first = Written::begin(query);
+        let mut last = first.text(0);
+        let mut statement = Statement::new(&[], Vec::new());
+        let mut open = vec![first];
+        while let Some(query) = open.last_mut() {
+            let Some(part) = query.next() else {
+                open.pop();
+                if let Some(around) = open.last() {
+                    last.push_str(&around.text(around.done));
+                }
+                continue;
+            };
+            let after = query.text(query.done);
+            match values::tag(part) {
+                0 => {
+                    let value = Value::from_object(objects::field(part, 0));
+                    statement.values.push(value);
+                    statement.pieces.push(last);
+                    last = after;
+                }
+                1 => {
+                    let piece = Written::begin(objects::field(part, 0));
+                    last.push_str(&piece.text(0));
+                    open.push(piece);
+                }
+                2 => return Err(Problem::BadValue(text::string(objects::field(part, 0)))),
+                3 => {
+                    statement.adds_nothing = true;
+                    last.push_str(NO_ROWS);
+                    last.push_str(&after);
+                }
+                _ if ends_with_not_in(&last) => {
+                    return Err(Problem::BadValue(NOT_IN_NOTHING.to_owned()));
+                }
+                _ => {
+                    last.push_str("null");
+                    last.push_str(&after);
+                }
+            }
+        }
+        statement.pieces.push(last);
+        Ok(statement)
+    }
+
+    /// Its text, with `mark` and 1 for its first value, as in `$1`.
+    #[must_use]
+    pub fn text(&self, mark: char) -> String {
+        let mut text = String::new();
+        for (position, piece) in self.pieces.iter().enumerate() {
+            if position > 0 {
+                text.push(mark);
+                text.push_str(&position.to_string());
+            }
+            text.push_str(piece);
+        }
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::{text, values};
+
+    use super::{Statement, ends_with_not_in};
+    use crate::problems::Problem;
+    use crate::values::Value;
+
+    /// A `Query` of its texts and parts.
+    fn query(texts: &[&str], parts: &[u64]) -> u64 {
+        let texts: Vec<u64> = texts.iter().map(|piece| text::new(piece)).collect();
+        let fields = [values::object_array(&texts), values::object_array(parts)];
+        values::fields(0, &fields, 0b11)
+    }
+
+    fn value(number: i64) -> u64 {
+        values::fields(0, &[Value::Whole(number).object()], 1)
+    }
+
+    fn piece(query: u64) -> u64 {
+        values::fields(1, &[query], 1)
+    }
+
+    // [PRG-215]
+    #[test]
+    fn a_query_is_written_from_pieces_in_each_other() {
+        let inner = query(&["b = ", ""], &[value(2)]);
+        let middle = query(&["(", ")"], &[piece(inner)]);
+        let empty = query(&["now()"], &[]);
+        let parts = [value(1), piece(middle), piece(empty), value(3)];
+        let whole = query(&["a = ", " and ", " or c < ", " limit ", ";"], &parts);
+        let statement = Statement::from_object(whole).unwrap();
+        assert_eq!(
+            statement.text('$'),
+            "a = $1 and (b = $2) or c < now() limit $3;"
+        );
+        let numbers = [1, 2, 3].map(Value::Whole).to_vec();
+        assert_eq!(statement.values, numbers);
+        objects::release(whole);
+    }
+
+    // [PRG-215]
+    #[test]
+    fn a_query_can_be_as_deep_as_a_loop_makes_it() {
+        let mut deep = query(&["0"], &[]);
+        for number in 0..100_000 {
+            deep = query(&["", " + ", ""], &[piece(deep), value(number)]);
+        }
+        let statement = Statement::from_object(deep).unwrap();
+        assert_eq!(statement.values.len(), 100_000);
+        assert!(statement.text('$').ends_with(" + $99999 + $100000"));
+        objects::release(deep);
+    }
+
+    // [PRG-215]
+    #[test]
+    fn a_list_without_items_is_null_but_not_after_not_in() {
+        assert!(ends_with_not_in("where (id\n NOT  in ("));
+        assert!(ends_with_not_in("where (not in( "));
+        assert!(!ends_with_not_in("where not id in ("));
+        assert!(!ends_with_not_in("not in"));
+        let nothing = || values::fields(4, &[], 0);
+        let made = query(&["a in (", ")"], &[nothing()]);
+        let statement = Statement::from_object(made).unwrap();
+        assert_eq!(statement.text('$'), "a in (null)");
+        objects::release(made);
+        let made = query(&["a not in (", ")"], &[nothing()]);
+        assert!(Statement::from_object(made).is_err());
+        objects::release(made);
+    }
+
+    // [PRG-215], [PRG-219]
+    #[test]
+    fn a_mistake_in_a_query_is_a_failure_and_no_rows_are_said() {
+        let wrong = values::fields(2, &[text::new("too many")], 1);
+        let made = query(&["a ", ""], &[wrong]);
+        let problem = Problem::BadValue("too many".to_owned());
+        assert_eq!(Statement::from_object(made), Err(problem));
+        objects::release(made);
+        let none = values::fields(3, &[], 0);
+        let made = query(&["insert into a ", " on conflict do nothing"], &[none]);
+        let statement = Statement::from_object(made).unwrap();
+        assert!(statement.adds_nothing);
+        assert_eq!(
+            statement.text('?'),
+            "insert into a select where false on conflict do nothing"
+        );
+        objects::release(made);
+    }
+}

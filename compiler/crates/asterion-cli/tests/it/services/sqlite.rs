@@ -20,7 +20,7 @@ fn expected(folder: &str) -> String {
         "TimedOut(\"a statement took longer than 500ms\")",
         "TimedOut(\"a statement took longer than 500ms\")",
         "92 things",
-        "TimedOut(\"another program used the database for longer than 200ms\")",
+        "Conflict(\"another program changes the database, and `wait` was over (200ms)\")",
         "wal",
         "3 files",
         "[\"copy.db\", \"things.db\"]",

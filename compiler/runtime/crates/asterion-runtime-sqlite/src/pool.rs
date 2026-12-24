@@ -2,19 +2,19 @@
 //! writer in at a time, so those of this program wait for each other in the order in which they
 //! came, and not by trying again and again.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 
 use asterion_runtime_database::{
-    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Usage, Wait,
-    Waiters, Waiting,
+    Added, Answer, Database, Isolation, Line, Migration, Problem, Rows, Session, Statement,
+    Transaction, Usage, Wait, Waiters, Waiting,
 };
 use asterion_runtime_io::reactor;
 use asterion_runtime_tasks as tasks;
-use rusqlite::Connection;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::{self, Duration};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::time::{self, Duration, Instant};
 
-use crate::link::{self, Access, Link, Stop};
+use crate::desk::{self, Desk};
+use crate::link::{Access, Errand, Inbox, Link, Stop, Time};
 use crate::settings::Settings;
 use crate::tables;
 
@@ -47,6 +47,10 @@ enum Others {
 /// and the thread that works for it are done with it.
 struct Hold {
     link: Option<Link>,
+    /// Work for the thread that is with the connection now.
+    inbox: Inbox,
+    /// How long somebody waited for it.
+    waited: Duration,
     access: Access,
     pool: Arc<Pool>,
     _place: OwnedSemaphorePermit,
@@ -100,6 +104,7 @@ impl Pool {
 
     /// Takes a connection that is free, or opens one if there is a place for it, or waits.
     async fn take(self: &Arc<Pool>, access: Access, others: Others) -> Result<Taken, Problem> {
+        let began = Instant::now();
         let side = self.side(access);
         let wait = match others {
             Others::Run => self.settings.wait,
@@ -124,6 +129,8 @@ impl Pool {
         };
         Ok(Taken(Arc::new(Hold {
             link: Some(link),
+            inbox: Mutex::new(None),
+            waited: began.elapsed(),
             access,
             pool: Arc::clone(self),
             _place: place,
@@ -134,6 +141,14 @@ impl Pool {
         match access {
             Access::Reads => &self.reading,
             Access::Writes => &self.writing,
+        }
+    }
+
+    /// The connection for what only reads: a database in memory has one for everything.
+    fn reads(&self) -> Access {
+        match self.settings.path {
+            Some(_) => Access::Reads,
+            None => Access::Writes,
         }
     }
 
@@ -151,15 +166,20 @@ impl Pool {
         let wait = self.settings.wait;
         if others == Others::Stand {
             Problem::Conflict(
-                "a transaction is open, and nothing can end it meanwhile: a database in memory has \
-                 one connection"
+                "a transaction or a stream is open, and nothing can end it meanwhile: a database in \
+                 memory has one connection"
                     .to_owned(),
             )
         } else if access == Access::Writes {
-            Problem::TimedOut(format!("other transactions took longer than {wait:?}"))
+            Problem::NotConnected(format!(
+                "other transactions of this program change the database, and `wait` was over \
+                 ({wait:?})"
+            ))
         } else {
             let count = self.settings.readers;
-            Problem::TimedOut(format!("all {count} connections were in use for {wait:?}"))
+            Problem::NotConnected(format!(
+                "all {count} connections that read are in use, and `wait` was over ({wait:?})"
+            ))
         }
     }
 }
@@ -187,28 +207,62 @@ impl Database for Pool {
             let statement = Arc::new(statement);
             if self.settings.path.is_some() && tables::may_read(&statement.text('?')) {
                 let taken = self.take(Access::Reads, others).await?;
-                if let Some(answer) = taken
-                    .run_alone(Arc::clone(&statement), Access::Reads)
-                    .await?
-                {
+                let answer = taken.run_alone(Arc::clone(&statement), Access::Reads);
+                if let Some(answer) = answer.await? {
                     return Ok(answer);
                 }
             }
             let taken = self.take(Access::Writes, others).await?;
-            Ok(taken
-                .run_alone(statement, Access::Writes)
-                .await?
-                .unwrap_or_default())
+            let answer = taken.run_alone(statement, Access::Writes).await?;
+            Ok(answer.unwrap_or_default())
+        })
+    }
+
+    /// A stream only reads. In a transaction, it can also have the rows of a statement that changes
+    /// something.
+    fn open_rows(self: Arc<Self>, statement: Statement) -> Waiting<Arc<dyn Rows>> {
+        let others = self.others();
+        Box::pin(async move {
+            let access = self.reads();
+            let reader = Session::read(self.take(access, others).await?, statement).await?;
+            let reader: Arc<dyn Rows> = Arc::new(reader);
+            Ok(reader)
+        })
+    }
+
+    fn copy_rows(self: Arc<Self>, added: Added) -> Waiting<()> {
+        let others = self.others();
+        Box::pin(async move {
+            let taken = self.take(Access::Writes, others).await?;
+            taken.work(move |desk| desk.copy_alone(&added)).await
+        })
+    }
+
+    fn migrate(self: Arc<Self>, all: Vec<Migration>, within: Duration) -> Waiting<()> {
+        let others = self.others();
+        Box::pin(async move {
+            let all = Arc::new(all);
+            loop {
+                let taken = self.take(Access::Writes, others).await?;
+                let all = Arc::clone(&all);
+                let applied = taken.work_for(within, move |desk| desk.migrate(&all, within));
+                if !applied.await? {
+                    return Ok(());
+                }
+            }
         })
     }
 
     fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>> {
         let others = self.others();
         Box::pin(async move {
-            let access = if isolation == Isolation::ReadOnly && self.settings.path.is_some() {
-                Access::Reads
-            } else {
-                Access::Writes
+            let access = match isolation {
+                Isolation::ReadOnly | Isolation::SerializableReadOnly | Isolation::Reading => {
+                    self.reads()
+                }
+                Isolation::Standard | Isolation::RepeatableRead | Isolation::Serializable => {
+                    Access::Writes
+                }
             };
             let taken = self.take(access, others).await?;
             let session: Arc<dyn Transaction> = Arc::new(Session::begin(taken, isolation).await?);
@@ -238,30 +292,60 @@ impl Database for Pool {
     }
 }
 
+impl Hold {
+    /// Gives work to the thread that is with the connection, or to a new one.
+    fn send(self: &Arc<Hold>, errand: Errand) {
+        let mut inbox = self.inbox.lock().unwrap_or_else(PoisonError::into_inner);
+        let errand = match &*inbox {
+            None => errand,
+            Some(sender) => match sender.send(errand) {
+                Ok(()) => return,
+                Err(mpsc::SendError(errand)) => errand,
+            },
+        };
+        let (sender, more) = mpsc::channel();
+        *inbox = Some(sender);
+        let hold = Arc::clone(self);
+        drop(reactor::tokio().spawn_blocking(move || {
+            let link = hold.link.as_ref();
+            let tell =
+                link.and_then(|link| link.serve(&hold.pool.settings, errand, &more, &hold.inbox));
+            drop(hold);
+            if let Some(tell) = tell {
+                tell();
+            }
+        }));
+    }
+}
+
 impl Taken {
     /// Does `work` with the connection on a thread that may block. If the task stops to wait, the
     /// work ends as soon as `SQLite` can end it, and the connection is only free then.
     async fn work<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&Link, &Connection, &Settings) -> Result<T, Problem> + Send + 'static,
+        work: impl FnOnce(&mut Desk<'_>) -> Result<T, Problem> + Send + 'static,
+    ) -> Result<T, Problem> {
+        self.work_for(self.0.pool.settings.limit, work).await
+    }
+
+    async fn work_for<T: Send + 'static>(
+        &self,
+        limit: Duration,
+        work: impl FnOnce(&mut Desk<'_>) -> Result<T, Problem> + Send + 'static,
     ) -> Result<T, Problem> {
         let stop = Stop::default();
-        let asked = Arc::clone(&stop.0);
-        let hold = Arc::clone(&self.0);
-        let result = blocking(move || {
-            let settings = &hold.pool.settings;
-            match &hold.link {
-                Some(link) => link.work(settings, asked, |connection| {
-                    work(link, connection, settings)
-                }),
-                None => Err(Problem::ConnectionLost(
-                    "the database was closed".to_owned(),
-                )),
-            }
-        })
-        .await;
-        drop(stop);
-        result
+        let time = Time {
+            limit,
+            stop: Arc::clone(&stop.0),
+        };
+        let (tell, told) = oneshot::channel();
+        self.0.send(Box::new(move |desk| {
+            let result = desk.link.timed(time, || work(desk));
+            // The task may not wait any more.
+            Box::new(|| drop(tell.send(result)))
+        }));
+        let stopped = || Problem::ConnectionLost("the thread of the database stopped".to_owned());
+        told.await.unwrap_or_else(|_| Err(stopped()))
     }
 
     async fn run_alone(
@@ -269,10 +353,12 @@ impl Taken {
         statement: Arc<Statement>,
         access: Access,
     ) -> Result<Option<Answer>, Problem> {
-        self.work(move |link, connection, settings| {
-            link.run(connection, &statement, settings, access)
-        })
-        .await
+        let answer = self.work(move |desk| desk.run_alone(&statement, access));
+        let mut answer = answer.await?;
+        if let Some(answer) = &mut answer {
+            answer.waited = self.0.waited;
+        }
+        Ok(answer)
     }
 }
 
@@ -285,30 +371,50 @@ impl Line for Taken {
         self.0.pool.settings.limit
     }
 
+    fn waited(&self) -> Duration {
+        self.0.waited
+    }
+
     async fn begin(&self, isolation: Isolation) -> Result<(), Problem> {
-        self.work(move |link, connection, settings| link.begin(connection, isolation, settings))
-            .await
+        self.work(move |desk| desk.begin(isolation)).await
     }
 
     async fn run(&self, statement: Statement) -> Result<Answer, Problem> {
-        self.work(move |_, connection, settings| link::run_inside(connection, &statement, settings))
-            .await
+        self.work(move |desk| desk.run_inside(&statement)).await
     }
 
     async fn command(&self, command: String) -> Result<(), Problem> {
-        self.work(move |_, connection, settings| {
-            link::command_inside(connection, &command, settings)
+        self.work(move |desk| desk.command(&command)).await
+    }
+
+    async fn open_rows(&self, number: u32, statement: Statement) -> Result<(), Problem> {
+        self.work(move |desk| desk.open_rows(number, &statement))
+            .await
+    }
+
+    async fn next_rows(&self, number: u32) -> Result<Option<Answer>, Problem> {
+        self.work(move |desk| desk.next_rows(number)).await
+    }
+
+    async fn close_rows(&self, number: u32) -> Result<(), Problem> {
+        self.work(move |desk| {
+            desk.close_rows(number);
+            Ok(())
         })
         .await
     }
 
+    async fn copy_rows(&self, added: Added) -> Result<(), Problem> {
+        self.work(move |desk| desk.copy_inside(&added)).await
+    }
+
     async fn commit(&self) -> Result<(), Problem> {
-        self.work(Link::commit).await
+        self.work(desk::commit).await
     }
 
     async fn roll_back(&self) {
         // What is left here is taken back before the next use of the connection.
-        self.work(Link::roll_back).await.ok();
+        self.work(desk::roll_back).await.ok();
     }
 }
 

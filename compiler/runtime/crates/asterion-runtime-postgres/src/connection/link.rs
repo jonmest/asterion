@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use asterion_runtime_database::Value;
+use asterion_runtime_database::{MOST_BYTES, Value};
 use bytes::{Buf, BytesMut};
 use postgres_protocol::message::frontend;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
@@ -21,7 +21,7 @@ use super::cursor::Cursor;
 use crate::address::Place;
 use crate::login::Stream;
 use crate::problems::{Gone, Kept, Stage, Trouble};
-use crate::wire::{self, Incoming, MOST_BYTES, ServerError, Statement, Status, Unreadable};
+use crate::wire::{self, Incoming, ServerError, Statement, Status, Unreadable};
 
 /// How many bytes are read at once.
 const PIECE: usize = 64 * 1024;
