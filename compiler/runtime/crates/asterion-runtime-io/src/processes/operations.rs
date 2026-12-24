@@ -10,12 +10,12 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks::Work;
-use asterion_runtime_values::{bytes, values};
+use asterion_runtime_values::{bytes, text, values};
 use tokio::time;
 
 use super::child::{self, Answer, Child, Exit, Launched};
 use super::command::{self, Command, Destination, Use};
-use super::pipes::Pipes;
+use super::pipes::{Pipes, Which};
 use super::problems::Problem;
 use crate::handles::{self, Handle};
 use crate::reactor::{self, Waited};
@@ -105,7 +105,7 @@ impl Line {
 
 /// The failure of a command whose pipes the system could not make.
 fn no_pipe(command: u64, error: &io::Error) -> Pair {
-    let program = asterion_runtime_values::text::string(objects::field(command, 0));
+    let program = text::string(objects::field(command, 0));
     let problem = Problem::Other(error.to_string());
     results::answer(Waited::Done(problem), |problem| problem.failure(&program))
 }
@@ -174,10 +174,10 @@ async fn finish(
         }
         launched.pipes.input.end();
         let pipes = Arc::new(launched.pipes);
-        let read = |errors: bool| {
+        let read = |which: Which| {
             let (line, child, pipes) = (Arc::clone(&line), Arc::clone(child), Arc::clone(&pipes));
             reactor::tokio().spawn(async move {
-                let mut output = pipes.output_of(errors).lock().await;
+                let mut output = pipes.output_of(which).lock().await;
                 let all = output.all(rest.most, &child).await;
                 if all.is_none() {
                     line.end();
@@ -185,7 +185,7 @@ async fn finish(
                 all
             })
         };
-        readers.push((read(false), read(true)));
+        readers.push((read(Which::Output), read(Which::Errors)));
     }
     let exits = within(rest.within, &line).await;
     let mut finished = Vec::with_capacity(readers.len());
@@ -311,14 +311,14 @@ impl Open {
     }
 
     /// Reads what an output has until its end, and keeps it for who reads it later.
-    async fn keep(&self, errors: bool) -> bool {
+    async fn keep(&self, which: Which) -> bool {
         let Some(last) = self.line.last() else {
             return true;
         };
         loop {
             let more = self
                 .pipes
-                .output_of(errors)
+                .output_of(which)
                 .lock()
                 .await
                 .keep(self.most, last)
@@ -355,12 +355,17 @@ pub fn read(process: u64, errors: u64, count: u64) -> Pair {
         return failure::raised(STOPPED);
     };
     let count = usize::try_from(count).unwrap_or(usize::MAX);
+    let which = if errors == 0 {
+        Which::Output
+    } else {
+        Which::Errors
+    };
     let own = Arc::clone(&open);
     let waited = reactor::wait(Work::Program, async move {
         let Some(last) = own.line.last() else {
             return Vec::new();
         };
-        let mut output = own.pipes.output_of(errors != 0).lock().await;
+        let mut output = own.pipes.output_of(which).lock().await;
         output.read(count, last).await
     });
     results::answer(waited, |bytes| {
@@ -433,11 +438,11 @@ pub fn wait(process: u64) -> Pair {
     };
     let own = Arc::clone(&open);
     let waited = reactor::wait(Work::Program, async move {
-        let keep = |errors: bool| {
+        let keep = |which: Which| {
             let own = Arc::clone(&own);
-            reactor::tokio().spawn(async move { own.keep(errors).await })
+            reactor::tokio().spawn(async move { own.keep(which).await })
         };
-        let (output, errors) = (keep(false), keep(true));
+        let (output, errors) = (keep(Which::Output), keep(Which::Errors));
         let exits = own.line.exits().await;
         let is_kept = output.await.unwrap_or(true) && errors.await.unwrap_or(true);
         (is_kept, exits)

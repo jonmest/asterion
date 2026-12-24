@@ -217,7 +217,10 @@ pub fn failed(ended: Pair) -> Option<String> {
 }
 
 /// What to do before the process ends, for the parts of the runtime library that asked for it.
-static AT_END: Mutex<Vec<fn()>> = Mutex::new(Vec::new());
+static AT_END: Mutex<Vec<AtEnd>> = Mutex::new(Vec::new());
+
+/// Something that is put back before the program ends.
+type AtEnd = fn();
 
 /// Has `last` called before the process ends, however it does, except by a signal. Asking for the same
 /// function again does nothing.

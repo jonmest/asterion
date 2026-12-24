@@ -19,6 +19,13 @@ use crate::reactor;
 /// The most that one read of the system takes, which is what a pipe holds.
 const PART: usize = 65536;
 
+/// One of the two outputs of a program.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Which {
+    Output,
+    Errors,
+}
+
 /// The input and the outputs of a program. An output that is not kept has ended.
 pub(super) struct Pipes {
     pub(super) input: Input,
@@ -47,8 +54,11 @@ impl Pipes {
     }
 
     /// One of the two outputs.
-    pub(super) fn output_of(&self, errors: bool) -> &Lock<Output> {
-        if errors { &self.errors } else { &self.output }
+    pub(super) fn output_of(&self, which: Which) -> &Lock<Output> {
+        match which {
+            Which::Output => &self.output,
+            Which::Errors => &self.errors,
+        }
     }
 
     /// The input of the first and the output of the last of several programs, and the errors of all

@@ -33,7 +33,10 @@ pub(super) fn start(command: Command) -> Result<Child, Problem> {
     starting
         .stdout(stdio(command.output))
         .stderr(stdio(command.errors));
-    let has_terminal = matches!(command.input, Source::Terminal);
+    let session = match command.input {
+        Source::Terminal => Session::Terminal,
+        Source::Written | Source::Program(_) => Session::Own,
+    };
     starting.stdin(match command.input {
         Source::Written => Stdio::piped(),
         Source::Terminal => Stdio::inherit(),
@@ -42,7 +45,7 @@ pub(super) fn start(command: Command) -> Result<Child, Problem> {
     let parent = process::id();
     // SAFETY: `prepare` only calls functions of the system that a process may call between `fork`
     // and `exec`, and touches no memory that another thread may have been changing.
-    unsafe { starting.pre_exec(move || prepare(parent, has_terminal)) };
+    unsafe { starting.pre_exec(move || prepare(parent, session)) };
     let started = starting.spawn();
     started.map_err(|error| problems::of_start(&error, folder.as_deref()))
 }
@@ -62,9 +65,17 @@ fn stdio(destination: Destination) -> Stdio {
     }
 }
 
+/// Whether a program has the terminal of this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Session {
+    Terminal,
+    /// It has a session of its own, and none.
+    Own,
+}
+
 /// Runs in the new process before the program does.
-fn prepare(parent: u32, has_terminal: bool) -> io::Result<()> {
-    if has_terminal {
+fn prepare(parent: u32, session: Session) -> io::Result<()> {
+    if session == Session::Terminal {
         terminal::take()?;
     // A session of its own is a process group as well, and has no terminal: a program that asks for
     // a password fails, where one that is only in another group would stop and never go on.

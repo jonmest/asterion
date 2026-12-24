@@ -120,8 +120,7 @@ impl Child {
             Ok(started) => {
                 self.follow(started, sender);
                 if let Some(modes) = modes {
-                    let was_ended = matches!(*self.exit.borrow(), Some(Exit::Signal(_)));
-                    modes.give_back(was_ended);
+                    modes.give_back(*self.exit.borrow());
                 }
             }
             Err(problem) => drop(sender.send(Err(problem))),
