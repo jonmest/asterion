@@ -55,7 +55,7 @@ fn sum_of_even(numbers: Array[i32]) -> i32 {
 sum_of_even([1, 2, 3, 4])   // 6
 ```
 
-`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. `while` goes on as long as its condition is true, and `break` ends a loop. `&&`, `||`, and `!` are and, or, and not.
+`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. As in a `let`, a type can follow the name: `for number: i64 in 0..3`. `while` goes on as long as its condition is true, and `break` ends a loop. `&&`, `||`, and `!` are and, or, and not.
 
 A **closure** is a function without a name:
 
@@ -862,7 +862,7 @@ mistakes[0]   // "line 1, column 1: count: the field is missing"
 mistakes[1]   // "line 2, column 1: cont: there is no field with this name. Did you mean `count`?"
 ```
 
-For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
+For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. The loop says what a value is: `for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? { ... }`. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
 
 ### Settings
 `std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:

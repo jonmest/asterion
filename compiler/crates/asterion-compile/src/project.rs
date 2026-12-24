@@ -7,7 +7,7 @@ mod declared;
 pub(crate) mod editor;
 mod index;
 mod library;
-mod lower;
+pub(crate) mod lower;
 mod members;
 mod outline;
 mod places;

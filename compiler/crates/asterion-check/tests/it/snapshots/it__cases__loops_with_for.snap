@@ -33,3 +33,36 @@ fn j() -> Unit { for x in [] { () } }
 
 fn never() -> i32 { let _ = (return 6).."not a number"; 0 }
 => main:1 error[EXP-19] `(return 6).."not a number"`: ranges are for whole numbers and days, and not for `String`
+
+fn a(items: Array[i32]) -> Unit { for x: i32 in items { let _: i32 = x }; for x: i64 in 0..3 { let _: i64 = x } }
+fn b(items: Array[i32]) -> Unit { for x: String in items { let _: i32 = x } }
+fn c(items: Array[i32]) -> Unit { for x: i64 in items { () } }
+fn d() -> Unit { let n: i32 = 3; let m = 4; let _: i32 = m; for x: u8 in 0..n { () }; for x: u8 in 0..m { () } }
+fn e(pairs: Array[(i32, String)]) -> Unit { for (a, b): (i32, Bool) in pairs { () }; for (a, b): i32 in pairs { () } }
+fn f(items: Array[fn() -> i32]) -> Unit { for x: fn() -> i32 does Fail[String] in items { () } }
+fn g() -> Unit { for x: Unknown in [1] { x.name }; for x: Array in [[1]] { () } }
+fn h[I: Iter](items: I) -> Unit { for x: I.Item in items { () }; for x: i32 in items { () } }
+fn i() -> Unit { for x: i32 in [] { () }; for f: fn(String) -> usize in [fn(x) x.byte_len()] { let _ = f("a") } }
+=> main:2 error[TYP-15] `items`: each value of this should be `String`, but is `i32` [line 2: because of this type]
+=> main:2 error[TYP-15] `x`: this should be `i32`, but is `String` [line 2: because of this type]
+=> main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:3 error[TYP-17] `items`: each value of this should be `i64`, but is `i32` (numbers are never converted on their own: write the type that they have, and convert each one in the loop) [line 3: because of this type]
+=> main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:4 error[TYP-17] `0..n`: each value of this should be `u8`, but is `i32` (numbers are never converted on their own: write the type that they have, and convert each one in the loop) [line 4: because of this type]
+=> main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:4 error[TYP-17] `0..m`: each value of this should be `u8`, but is `i32` (numbers are never converted on their own: write the type that they have, and convert each one in the loop) [line 4: because of this type]
+=> main:5 warning[ARC-21] `a`: `a` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:5 error[TYP-15] `pairs`: the second value of each value of this should be `Bool`, but is `String` {expected `(i32, Bool)`, actual `(i32, String)`} [line 5: because of this type]
+=> main:5 error[EXP-13] `(a, b)`: this fits only `(_, _)`, but the value is `i32`
+=> main:5 warning[ARC-21] `a`: `a` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:5 error[TYP-15] `pairs`: each value of this should be `i32`, but is `(i32, String)` [line 5: because of this type]
+=> main:6 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:6 error[TYP-15] `items`: each value of this should be `fn() -> i32 does Fail[String]`, but is `fn() -> i32` [line 6: because of this type]
+=> main:7 error[MOD-24] `Unknown`: there is no type called `Unknown` here
+=> main:7 error[TYP-14] `Array`: `Array` needs the type of its elements, as in `Array[i32]`
+=> main:8 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:8 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:8 error[TYP-15] `items`: each value of this should be `i32`, but is `I.Item` [line 8: because of this type]
+=> main:9 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose

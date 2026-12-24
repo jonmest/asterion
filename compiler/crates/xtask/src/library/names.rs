@@ -32,11 +32,17 @@ fn types(modules: &[Module]) -> Vec<Finding> {
     found.collect()
 }
 
+/// What a module beside a part of the library is called that shows what this part does (PRG-174). It has
+/// the same word everywhere on purpose, because it does the same for another subject. A program that needs
+/// two of them gives one another name with `as`.
+const SHOWS_A_PART: &str = "observed";
+
 /// Two modules whose functions code calls with the same word before them.
 fn last_words(modules: &[Module]) -> Vec<Finding> {
     let mut known: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let imported = modules.iter().filter(|module| module.is_for_all());
-    for module in imported {
+    let compared = imported.filter(|module| module.last_word() != SHOWS_A_PART);
+    for module in compared {
         known
             .entry(module.last_word())
             .or_default()

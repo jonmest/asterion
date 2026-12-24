@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
-use asterion_check::Context;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
@@ -13,7 +12,6 @@ use asterion_resolve::{
 };
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
-use crate::code::scans::known;
 use crate::code::text::packed::ReadPacked;
 use crate::compilation::Unfinished;
 use crate::files::{Dependency, File, Origin, Used};
@@ -27,7 +25,7 @@ use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{copies, outside, parts, unreached, unused};
+use crate::warnings::{outside, parts, unreached, unused};
 use crate::{clashes, start};
 
 /// The files of a program after parsing.
@@ -234,8 +232,7 @@ impl Project<'_> {
             .as_ref()
             .map(|main| trust::of_main(self, &context, whole.checked, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
-        let mut program = self.lower_all(whole, &context, found);
-        program.main = main;
+        let mut program = self.lower_all(whole, main, &context, found);
         program.async_effect = context.async_effect();
         program.waiting_effects = start::waiting_effects(&program, &context);
         (!checking::has_errors(found)).then_some(Compiled {
@@ -322,41 +319,6 @@ impl Project<'_> {
             signatures: &|item| (whole.known.signatures)(item),
         };
         surface::apis(view, whole.declarations)
-    }
-
-    /// Turns all declarations into Core, and runs the steps that look at all of it.
-    fn lower_all(
-        &self,
-        whole: &Whole<'_>,
-        context: &Context<'_>,
-        found: &mut Vec<Diagnostics>,
-    ) -> Program {
-        let mut program = Program::default();
-        let lowered = match whole.reuse {
-            Reuse::Checked => {
-                found.extend(whole.library.found.lower.iter().cloned());
-                program.clone_from(&whole.library.program);
-                self.lower(whole.known, whole.own, whole.checked, &mut program)
-            }
-            Reuse::Again => {
-                self.lower(whole.known, whole.declarations, whole.checked, &mut program)
-            }
-        };
-        found.extend(lowered.found);
-        program.known = known::find(&program, context);
-        let program = program
-            .with_functions_for_types()
-            .with_loops_over_leaves()
-            .with_ordered_values();
-        let changed = program.arrays_changed_in_place();
-        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
-        found.push(copies::warnings(
-            self,
-            &changed,
-            &lowered.places,
-            &is_test_file,
-        ));
-        changed.program
     }
 
     /// Which module is where, and which package may import which.
@@ -486,14 +448,14 @@ impl Project<'_> {
 }
 
 /// What the steps after checking need to know about the whole program.
-struct Whole<'program> {
-    known: Known<'program>,
-    modules: &'program Modules,
+pub(super) struct Whole<'program> {
+    pub(super) known: Known<'program>,
+    pub(super) modules: &'program Modules,
     /// All declarations, those of the standard library first.
-    declarations: &'program [Resolved<'program>],
+    pub(super) declarations: &'program [Resolved<'program>],
     /// Those outside of the standard library.
-    own: &'program [Resolved<'program>],
-    reuse: Reuse,
-    library: &'program Prepared,
-    checked: &'program FindChecked<'program>,
+    pub(super) own: &'program [Resolved<'program>],
+    pub(super) reuse: Reuse,
+    pub(super) library: &'program Prepared,
+    pub(super) checked: &'program FindChecked<'program>,
 }

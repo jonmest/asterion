@@ -157,6 +157,24 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
     }
 }
 
+// [EXP-19], [GRM-21]
+#[test]
+fn a_colon_in_a_for_is_before_a_type() {
+    let in_missing = "`in` goes before what a loop goes through";
+    for (code, advice) in [
+        ("for x : items { f(x) }", in_missing),
+        ("for x : a.items() { f(x) }", in_missing),
+        ("for x: in items { f(x) }", "expected a type, found `in`"),
+        ("for x: int in items { f(x) }", "write `i32`"),
+        ("for (x: A in items) { f(x) }", "write `for item in items"),
+    ] {
+        let shown = errors(Entry::Fragment, code);
+        assert!(shown.contains(advice), "{code}\n{shown}");
+        assert_eq!(shown.lines().count(), 1, "{code}\n{shown}");
+    }
+    assert_eq!(errors(Entry::Fragment, "for x: a.A in items { f(x) }"), "");
+}
+
 // [EFF-19], [EFF-49], [GRM-21]
 #[test]
 fn a_try_of_other_languages_says_what_to_write() {

@@ -79,8 +79,11 @@ pub extern "C" fn ast_turn_take(turn: u64) {
         }
         waits
     }) {
-        // The task that gives the turn back hands it to this one.
-        suspend(&running);
+        // The task that gives the turn back hands it to this one. A cancel after that gives it its stop
+        // signal, but a clause does not stop here.
+        if suspend(&running).status != 0 {
+            running.cell.stops_later();
+        }
     }
 }
 

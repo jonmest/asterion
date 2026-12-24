@@ -169,6 +169,21 @@ fn a_scope_that_goes_on_forgets_the_channels_that_are_over() {
     remove(&[fewer, more]);
 }
 
+/// The same for the runtime in JavaScript, which has to know itself when a channel is over. Node gets
+/// 100 MB, and this many channels need four times as much.
+// [EFF-23]
+#[test]
+fn a_scope_that_goes_on_forgets_the_channels_that_are_over_on_javascript() {
+    let program = with_rounds("drained", 300_000);
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["test", "--target", "browser", program.to_str().unwrap()])
+        .env("NODE_OPTIONS", "--max-old-space-size=100")
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(0), "{}", errors(&ran));
+    remove(&[program]);
+}
+
 fn remove(files: &[PathBuf]) {
     for file in files {
         fs::remove_file(file).unwrap();

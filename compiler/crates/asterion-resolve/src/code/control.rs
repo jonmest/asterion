@@ -39,8 +39,10 @@ impl BodyLowering<'_> {
             ast::Expr::HandleExpr(handle) => self.handle(handle, node),
             ast::Expr::ForExpr(for_expr) => {
                 let items = self.optional_expr(for_expr.items().as_ref(), node);
+                let annotation = for_expr.annotation().map(|ty| self.base.ty(&ty));
                 self.inside(Surrounding::Loop, |this| Expr::For {
                     pattern: this.pattern(for_expr.pattern().as_ref(), node),
+                    annotation,
                     items,
                     body: this.optional_block(for_expr.body().as_ref(), node),
                 })

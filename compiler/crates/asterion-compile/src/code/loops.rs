@@ -35,6 +35,7 @@ impl Lowering<'_, '_> {
             pattern,
             items,
             body,
+            ..
         } = *content
         {
             let parts = For {

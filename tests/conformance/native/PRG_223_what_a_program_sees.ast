@@ -1,5 +1,4 @@
 import std/async with Async
-import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 import std/database/driver
 import std/database/observed
@@ -61,9 +60,9 @@ test "a stream that is read slowly is in the log with its rows" {
     async.simulate(start: Time.from_unix_seconds(0)) {
       with driver.answered(fn(_) driver.rows(["n"], [[Integer(1)], [Integer(2)]]))
       with observed.logged
-      let rows: Stream[i64, (Database, Fail[DatabaseError])] =
-        Database.query_stream(sql"select n from numbers")
-      for _ in rows? { Async.sleep(duration"1s") }
+      for _: i64 in Database.query_stream(sql"select n from numbers")? {
+        Async.sleep(duration"1s")
+      }
     }
   }
 

@@ -375,6 +375,45 @@ extern "js" from "./page.js" {
         (type_identifier)))))
 
 ================================================================================
+A `for` with a type
+================================================================================
+
+fn count(pairs: Pairs) -> Unit {
+  for (name, count): (String, i32) in pairs { log(name) }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier))))
+      (type_name
+        (type_identifier)))
+    (block
+      (for_expression
+        (tuple_pattern
+          (identifier)
+          (identifier))
+        (tuple_type
+          (type_name
+            (type_identifier))
+          (type_name
+            (primitive_type)))
+        (identifier)
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (argument
+                (identifier)))))))))
+
+================================================================================
 A `let` with `else`
 ================================================================================
 
