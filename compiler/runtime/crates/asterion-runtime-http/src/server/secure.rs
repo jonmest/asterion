@@ -197,7 +197,7 @@ pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStre
 }
 
 /// Answers the requests of one connection over TLS, with HTTP/2 or HTTP/1.1. A connection that does
-/// not finish its handshake in time or before the server ends, or does not speak TLS, is closed.
+/// not finish its handshake in time, or is not new any more when the server ends, or does not speak TLS, is closed.
 pub(crate) fn serve(
     keys: &Arc<Keys>,
     stream: TcpStream,
@@ -206,8 +206,9 @@ pub(crate) fn serve(
     finishing: Arc<Finishing>,
 ) -> impl Future<Output = ()> + use<> {
     let keys = Arc::clone(keys);
+    let began = Instant::now();
     async move {
-        let accepted = race::unless(accept(keys, stream), finishing.asked()).await;
+        let accepted = race::unless(accept(keys, stream), finishing.asked_on(began, || true)).await;
         let Some(secure) = accepted.flatten() else {
             return;
         };

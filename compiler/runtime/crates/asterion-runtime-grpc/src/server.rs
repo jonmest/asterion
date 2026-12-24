@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::future;
+use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant as Beginning};
 
 use asterion_runtime_http::shared::Connection;
 use asterion_runtime_io::handles::{self, Handle};
@@ -15,7 +16,7 @@ use h2::server::{self, SendResponse};
 use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex as Lock, Semaphore, mpsc, watch};
+use tokio::sync::{Mutex as Lock, OwnedSemaphorePermit, Semaphore, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{self, Instant};
 
@@ -89,9 +90,13 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
         calls: Arc::new(Semaphore::new(places(settings.most))),
         queue: sender,
     };
-    let taking = take(listener, settings, Arc::new(shared), Arc::clone(&server));
-    let end = race::either(server.stopped.stopped(), server.ending.asked.stopped());
-    let taking = reactor::tokio().spawn(race::unless(taking, end));
+    let taking = Taking {
+        settings,
+        shared: Arc::new(shared),
+        server: Arc::clone(&server),
+    };
+    let taking = race::unless(taking.run(listener), server.stopped.stopped());
+    let taking = reactor::tokio().spawn(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     let number = handles::number(Handle::GrpcServer);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -141,36 +146,67 @@ impl Server {
     }
 }
 
-/// Takes the connections of a listener, each into a task of Tokio.
-async fn take(listener: TcpListener, settings: Settings, shared: Arc<Shared>, server: Arc<Server>) {
-    let places = Arc::new(Semaphore::new(places(settings.most)));
-    loop {
-        let Ok(place) = Arc::clone(&places).acquire_owned().await else {
-            return;
+/// What takes the connections of a server.
+struct Taking {
+    settings: Settings,
+    shared: Arc<Shared>,
+    server: Arc<Server>,
+}
+
+impl Taking {
+    /// Takes the connections of a listener, each into a task of Tokio. When the program ends, those that wait in the
+    /// system are the last ones.
+    async fn run(self, listener: TcpListener) {
+        let places = Arc::new(Semaphore::new(places(self.settings.most)));
+        let ending = &self.server.ending;
+        let coming = async {
+            while let Ok(place) = Arc::clone(&places).acquire_owned().await {
+                if let Ok((stream, peer)) = listener.accept().await {
+                    self.begin(stream, peer, (place, ending::opened(ending)));
+                } else {
+                    time::sleep(AFTER_A_REFUSAL).await;
+                }
+            }
         };
-        let Ok((stream, peer)) = listener.accept().await else {
-            time::sleep(AFTER_A_REFUSAL).await;
-            continue;
-        };
-        let keys = settings.keys.clone();
-        let shared = Arc::clone(&shared);
-        let ending = Arc::clone(&server.ending);
-        let open = ending::opened(&ending);
+        race::unless(coming, ending.end.leaves()).await;
+        for ((stream, peer), open) in ending::last_connections(ending, listener) {
+            let Ok(place) = Arc::clone(&places).acquire_owned().await else {
+                return;
+            };
+            self.begin(stream, peer, (place, open));
+        }
+    }
+
+    /// Takes the calls of a connection in a task of Tokio.
+    fn begin(
+        &self,
+        stream: TcpStream,
+        peer: SocketAddr,
+        place: (OwnedSemaphorePermit, ending::Open),
+    ) {
+        let keys = self.settings.keys.clone();
+        let shared = Arc::clone(&self.shared);
+        let ending = Arc::clone(&self.server.ending);
+        let began = Beginning::now();
         let connection = async move {
             let from = addresses::text(peer);
             let (stream, client) = match keys {
-                Some(keys) => match keys.accept(stream).await {
-                    Some((stream, client)) => (stream, client),
-                    None => return,
-                },
+                Some(keys) => {
+                    let greeting = keys.accept(stream);
+                    let greeted = race::unless(greeting, ending.end.asked_on(began, || true)).await;
+                    match greeted.flatten() {
+                        Some((stream, client)) => (stream, client),
+                        None => return,
+                    }
+                }
                 None => (plain(stream), None),
             };
             serve(stream, (&from, client.as_deref()), &shared, &ending).await;
         };
-        let stopped = server.stopped.stopped();
+        let stopped = self.server.stopped.stopped();
         drop(reactor::tokio().spawn(async move {
             race::unless(connection, stopped).await;
-            drop((place, open));
+            drop(place);
         }));
     }
 }
@@ -190,7 +226,8 @@ async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, 
         .data_frame_budget(coming::budget(CONNECTION_WINDOW))
         .max_header_list_size(HEADERS);
     let greeting = time::timeout(PATIENCE, builder.handshake(stream));
-    let greeting = race::unless(greeting, ending.asked.stopped()).await;
+    let began = Beginning::now();
+    let greeting = race::unless(greeting, ending.end.asked_on(began, || true)).await;
     let Some(Ok(Ok(mut connection))) = greeting else {
         return;
     };
@@ -200,7 +237,7 @@ async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, 
         let pings = connection.ping_pong();
         let end = async {
             let alive = alive::over(pings, &open, alive::OF_A_SERVER);
-            if let Some(why) = race::unless(alive, ending.asked.stopped()).await {
+            if let Some(why) = race::unless(alive, ending.end.asked()).await {
                 over = why;
             }
         };

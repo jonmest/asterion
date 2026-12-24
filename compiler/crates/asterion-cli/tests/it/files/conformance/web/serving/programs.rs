@@ -26,6 +26,11 @@ impl Serving {
         text
     }
 
+    /// The number of its process.
+    pub(in crate::files::conformance::web) fn id(&self) -> u32 {
+        self.process.id()
+    }
+
     /// Sends `SIGTERM`.
     pub(in crate::files::conformance::web) fn ask_to_stop(&self) {
         let sent = Command::new("kill")

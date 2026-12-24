@@ -3,7 +3,7 @@
 
 use std::pin::pin;
 use std::sync::{Arc, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use asterion_runtime_io::race;
 use hyper::server::conn::http2;
@@ -69,7 +69,8 @@ pub(crate) async fn serve_http2<S>(
         .max_header_list_size(servers::MOST_OF_HEAD_HTTP2)
         .serve_connection(Io(Patient::new(stream, None)), service);
     let mut connection = pin!(connection);
-    let over = race::either(unused(&requests, idle), finishing.asked());
+    let asked = finishing.asked_on(Instant::now(), || Requests::is_unused(&requests));
+    let over = race::either(unused(&requests, idle), asked);
     let ended = race::unless(connection.as_mut(), over).await;
     if ended.is_some() {
         return;

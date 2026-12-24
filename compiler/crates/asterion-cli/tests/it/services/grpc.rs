@@ -2,7 +2,7 @@
 //! machine.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -128,6 +128,29 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
         errors.contains("stopping: the calls of 1 connection still run"),
         "{errors}"
     );
+}
+
+// [PRG-237]
+#[test]
+fn a_connection_that_began_before_the_stop_can_still_make_its_call() {
+    let program = built("grpc_late");
+    let address = free_address();
+    let server = started(&program, &[&address, "serve"]);
+    while TcpStream::connect(&address).is_err() {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/grpc/late.cjs");
+    let ran = Command::new("node")
+        .arg(script)
+        .arg(address.rsplit(':').next().unwrap())
+        .arg(server.id().to_string())
+        .output()
+        .unwrap();
+    let (output, errors) = proto::texts(&ran);
+    assert_eq!(output, "0 true\n", "{errors}");
+    assert!(TcpStream::connect(&address).is_err());
+    let ran = server.wait_with_output().unwrap();
+    assert_eq!(ran.status.signal(), Some(15));
 }
 
 // [PRG-238]

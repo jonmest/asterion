@@ -3,6 +3,7 @@
 //! variables, standard input, and random bytes (PRG-11, PRG-12, PRG-14, PRG-15).
 
 pub mod addresses;
+pub mod ending;
 pub mod files;
 pub mod handles;
 pub mod machine;

@@ -16,6 +16,8 @@ pub(crate) struct Requests {
     pub(crate) open: usize,
     /// When the last one ended, or the connection began.
     pub(crate) since: Instant,
+    /// Whether one came at all.
+    came: bool,
 }
 
 /// The requests of a connection, which its tasks share.
@@ -28,6 +30,7 @@ impl Busy {
     pub(crate) fn new(requests: &Shared) -> Busy {
         let mut found = requests.lock().unwrap_or_else(PoisonError::into_inner);
         found.open += 1;
+        found.came = true;
         drop(found);
         Busy(Some(Arc::clone(requests)))
     }
@@ -81,7 +84,13 @@ impl Requests {
         Arc::new(Mutex::new(Requests {
             open: 0,
             since: Instant::now(),
+            came: false,
         }))
+    }
+
+    /// Whether no request came yet.
+    pub(crate) fn is_unused(requests: &Shared) -> bool {
+        !requests.lock().unwrap_or_else(PoisonError::into_inner).came
     }
 
     /// Whether a request is open.

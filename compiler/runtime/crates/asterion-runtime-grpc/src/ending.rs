@@ -2,13 +2,15 @@
 //! connections, their clients hear that they should begin no more calls, and the calls that run have
 //! some time to end.
 
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_io::race::Stopper;
+use asterion_runtime_io::ending::{self, End};
 use asterion_runtime_io::reactor;
 use asterion_runtime_panics::console;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::time;
 
@@ -20,7 +22,7 @@ const QUIET: Duration = Duration::from_millis(500);
 
 /// What the connections of a server have to know of its end, and how many are open.
 pub(crate) struct Ending {
-    pub(crate) asked: Stopper,
+    pub(crate) end: End,
     open: watch::Sender<usize>,
 }
 
@@ -35,12 +37,12 @@ fn all() -> MutexGuard<'static, Vec<Arc<Ending>>> {
 /// That of a new server.
 pub(crate) fn of_server() -> Arc<Ending> {
     let ending = Arc::new(Ending {
-        asked: Stopper::new(),
+        end: End::default(),
         open: watch::Sender::new(0),
     });
     all().push(Arc::clone(&ending));
     if IS_ENDING.load(Ordering::SeqCst) {
-        ending.asked.stop();
+        ending.end.begin();
     }
     ending
 }
@@ -54,6 +56,18 @@ pub(crate) fn forget(ending: &Arc<Ending>) {
 pub(crate) fn opened(ending: &Arc<Ending>) -> Open {
     ending.open.send_modify(|open| *open += 1);
     Open(Arc::clone(ending))
+}
+
+/// A connection that came, and the address of its other side.
+type Came = (TcpStream, SocketAddr);
+
+/// Closes the listener of a server, and gives back the connections that the system took for it and nobody has yet, each
+/// counted as open.
+pub(crate) fn last_connections(server: &Arc<Ending>, listener: TcpListener) -> Vec<(Came, Open)> {
+    let last = ending::last_connections(listener).into_iter();
+    let last = last.map(|one| (one, opened(server))).collect();
+    server.end.has_left();
+    last
 }
 
 /// A connection that is open.
@@ -72,10 +86,12 @@ impl Drop for Open {
 pub fn finish() {
     IS_ENDING.store(true, Ordering::SeqCst);
     let servers = all().clone();
-    for server in &servers {
-        server.asked.stop();
+    if servers.is_empty() {
+        return;
     }
-    if servers.is_empty() || closed_within(&servers, QUIET) {
+    let ends: Vec<&End> = servers.iter().map(|server| &server.end).collect();
+    ending::ask(&ends);
+    if closed_within(&servers, QUIET) {
         return;
     }
     let open: usize = servers.iter().map(|server| *server.open.borrow()).sum();

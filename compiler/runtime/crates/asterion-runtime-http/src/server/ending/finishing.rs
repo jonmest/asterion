@@ -1,15 +1,14 @@
 //! How the servers end when the system asks the program to stop (PRG-18): they take no more
 //! connections, and the requests that run have some time to end. A connection without a request is
-//! closed at once. An answer that has no end of its own, as that of a web socket or of events over
+//! closed at once, unless it began just now. An answer that has no end of its own, as that of a web socket or of events over
 //! time, is stopped at once as well: its client connects again.
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use asterion_runtime_io::race::Stopper;
+use asterion_runtime_io::ending::{self, End};
 use asterion_runtime_io::reactor;
 use asterion_runtime_panics::console;
 use tokio::sync::watch;
@@ -39,7 +38,7 @@ pub(crate) struct Finishing {
     idle: Duration,
     /// How long the requests that run may take to end.
     limit: Duration,
-    asked: Stopper,
+    end: End,
     open: watch::Sender<usize>,
 }
 
@@ -48,11 +47,11 @@ impl Finishing {
         let finishing = Finishing {
             idle,
             limit,
-            asked: Stopper::new(),
+            end: End::default(),
             open: watch::Sender::new(0),
         };
         if ENDING.load(Ordering::SeqCst) {
-            finishing.asked.stop();
+            finishing.end.begin();
         }
         finishing
     }
@@ -62,9 +61,14 @@ impl Finishing {
         self.idle
     }
 
-    /// Ends when the server takes no more requests.
-    pub(crate) fn asked(&self) -> impl Future<Output = ()> + Send + 'static {
-        self.asked.stopped()
+    /// The end of the server.
+    pub(crate) fn end(&self) -> &End {
+        &self.end
+    }
+
+    /// Ends when a connection that began at `since` takes no more requests.
+    pub(crate) async fn asked_on(&self, since: Instant, is_unused: impl Fn() -> bool) {
+        self.end.asked_on(since, is_unused).await;
     }
 
     /// Counts a connection as open until the result is dropped.
@@ -118,9 +122,8 @@ pub fn finish() {
         return;
     }
     ENDING.store(true, Ordering::SeqCst);
-    for server in &finishing {
-        server.asked.stop();
-    }
+    let ends: Vec<&End> = finishing.iter().map(|server| &server.end).collect();
+    ending::ask(&ends);
     let stopped: Vec<Arc<Gone>> = endless().values().map(Arc::clone).collect();
     for request in stopped {
         request.stop();
