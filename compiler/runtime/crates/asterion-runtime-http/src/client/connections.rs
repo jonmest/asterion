@@ -24,7 +24,7 @@ use tokio::time;
 #[cfg(feature = "tls")]
 use tokio_rustls::client::TlsStream;
 
-use super::pool::Coming;
+use super::pool::{self, Origin};
 use super::proxies;
 #[cfg(feature = "tls")]
 use super::refusals::Listening;
@@ -45,44 +45,54 @@ pub(super) struct Connection {
     refusal: Refusal,
 }
 
-/// Closes the connection of an answer whose body the program stops reading. With HTTP/1.1, only that
-/// tells the server that nobody listens any more: hyper notices it when more of the body comes, which
-/// can be never. An answer over HTTP/2 needs nothing, because hyper ends its request alone.
+/// The connection of an answer whose body the program reads. It is for other requests after its end, and closed if the
+/// program stops before, also when the last reference to this goes. With HTTP/1.1, only that tells the server that
+/// nobody listens any more: hyper notices it when more of the body comes, which can be never. An answer over HTTP/2
+/// needs nothing, because hyper ends its request alone.
 #[derive(Clone)]
-pub(crate) struct Leaving {
-    running: Arc<Mutex<Option<AbortHandle>>>,
-    /// Tells the pool that the connection comes back soon.
-    coming: Arc<OnceLock<Coming>>,
+pub(crate) struct Leaving(Arc<Mutex<Option<Carrying>>>);
+
+/// A connection of HTTP/1.1 that carries an answer.
+struct Carrying {
+    origin: Origin,
+    connection: Option<Connection>,
+}
+
+impl Drop for Carrying {
+    fn drop(&mut self) {
+        if let Some(connection) = &self.connection {
+            connection.abort();
+        }
+    }
 }
 
 impl Leaving {
-    /// The program read the answer to its end, so the connection takes the next request in a moment.
-    pub(crate) fn is_read(&self) {
-        if let Some(coming) = self.coming.get() {
-            coming.begins();
-        }
+    pub(super) fn of(origin: Origin, connection: Connection) -> Leaving {
+        let connection = Some(connection);
+        Leaving(Arc::new(Mutex::new(Some(Carrying { origin, connection }))))
     }
 
-    /// Notes who hears that the answer was read.
-    pub(super) fn tell(&self, coming: Coming) {
-        drop(self.coming.set(coming));
-    }
-
-    /// Closes the connection, unless its answer came whole.
-    pub(crate) fn leave(&self) {
-        if let Some(running) = self.take() {
-            running.abort();
-        }
+    /// For a connection that other requests share.
+    pub(super) fn none() -> Leaving {
+        Leaving(Arc::default())
     }
 
     /// The answer came whole, so the connection is for other requests now.
-    pub(super) fn is_done(&self) {
+    pub(crate) fn is_read(&self) {
+        if let Some(mut carrying) = self.take()
+            && let Some(connection) = carrying.connection.take()
+        {
+            pool::put(carrying.origin.clone(), connection);
+        }
+    }
+
+    /// Closes the connection, unless it is for other requests already.
+    pub(crate) fn leave(&self) {
         drop(self.take());
     }
 
-    fn take(&self) -> Option<AbortHandle> {
-        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
-        running.take()
+    fn take(&self) -> Option<Carrying> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 }
 
@@ -149,16 +159,12 @@ impl Connection {
         }
     }
 
-    /// What closes the connection while it carries an answer, if no other request shares it.
-    pub(super) fn leaving(&self) -> Leaving {
-        let running = match &self.sender {
-            Sender::Http1(_, running) => Some(running.clone()),
+    /// Closes the connection in the middle of an answer, if no other request shares it.
+    fn abort(&self) {
+        match &self.sender {
+            Sender::Http1(_, running) => running.abort(),
             #[cfg(feature = "tls")]
-            Sender::Http2(_) => None,
-        };
-        Leaving {
-            running: Arc::new(Mutex::new(running)),
-            coming: Arc::default(),
+            Sender::Http2(_) => {}
         }
     }
 
