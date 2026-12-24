@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use asterion_spec::library;
+use asterion_spec::{between, library};
 
 use super::{files, indexes};
 
@@ -37,7 +37,7 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
                 left.push(module);
             }
             left.extend(indexes.get(*module).into_iter().flatten());
-            let between = library::BETWEEN.iter();
+            let between = between::BETWEEN.iter();
             let between = between.filter(|known| known.of.iter().all(|one| reached.contains(one)));
             left.extend(between.map(|known| known.module));
         }

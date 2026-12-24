@@ -2,7 +2,7 @@
 //!
 //! The compiler treats some declarations of the library in a special way: the effects that the
 //! system handles, the traits that `deriving` writes, the types with a message of their own. No
-//! other file of the compiler has the path of a module. So a module that moves is one line in
+//! other file of the compiler but `between.rs` has the path of a module. So a module that moves is one line in
 //! [`paths`], and a declaration that moves to another module is one line in [`names`]. The tests
 //! of `asterion-compile` say so if the library does not have something that is written here.
 
@@ -265,39 +265,6 @@ pub const ALWAYS: &[&str] = &[
     paths::SET,
     paths::STRING,
     paths::TESTING_COMPARED,
-];
-
-/// A module that only says what two others have to do with each other, such as how a date is
-/// written into JSON. No module imports it: a program gets it if it has both of the others, so none of these two brings
-/// the other one along.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Between {
-    /// Its path.
-    pub module: &'static str,
-    /// The two others.
-    pub of: [&'static str; 2],
-}
-
-const fn between(module: &'static str, of: [&'static str; 2]) -> Between {
-    Between { module, of }
-}
-
-/// All modules of this kind.
-pub const BETWEEN: &[Between] = &[
-    between("std/database/retry", [paths::ASYNC, paths::DATABASE]),
-    between("std/encoding/retry", [paths::ASYNC, paths::ENCODING]),
-    between("std/encoding/times", [paths::ENCODING, paths::TIME]),
-    between("std/system/args/secrets", [paths::ARGS, paths::SECRET]),
-    between("std/system/args/times", [paths::ARGS, paths::TIME]),
-    between("std/system/args/uuids", [paths::ARGS, paths::UUID]),
-    between("std/system/encoded", [paths::ENCODING, paths::UUID]),
-    between("std/system/files/retry", [paths::ASYNC, paths::FILES]),
-    between("std/system/processes/retry", [paths::ASYNC, paths::PROCESSES]),
-    between("std/system/retry_env", [paths::ASYNC, paths::ENV]),
-    between("std/system/retry_uuid", [paths::ASYNC, paths::UUID]),
-    between("std/system/settings/retry", [paths::ASYNC, paths::SETTINGS]),
-    between("std/system/tar/retry", [paths::ASYNC, paths::TAR]),
-    between("std/system/zip/retry", [paths::ASYNC, paths::ZIP]),
 ];
 
 /// What a name after `deriving` needs from the library, also without an import.
