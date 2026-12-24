@@ -226,7 +226,7 @@ std/http.is_ok -> -   # a status from 400 on is a failure; `error.status()`
 std/http.cookie !> std/net/http.cookie   # `Cookie.new` makes one; this reads one of a request
 std/http.Cookie !> std/net/http.Cookie   # opaque: `Cookie.new`
 std/http.new_cookie !> std/net/http.new   # `Cookie.new(name, value)`
-std/http.without_server !> std/net/http.answer   # `http.answer(routes, request)`
+std/http.without_server -> std/net/http.without_server
 std/http.Stream !> std/net/http.Download   # or `body_stream`
 std/http.{Server Asked writer writer_number stream number status headers server asked with_client client request_of from address} -> -   # inside; tests use `http.answered`
 std/http.{Writer write write_text} -> std/core/stream.*

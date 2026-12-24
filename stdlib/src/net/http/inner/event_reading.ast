@@ -2,6 +2,7 @@
 
 import std/core/cell with Cell
 import std/core/stream with Stream
+import std/core/stream/text_lines as lines
 import std/net/http with Http, HttpError
 
 /// An answer with events, and what came of it and was not read yet.
@@ -10,8 +11,15 @@ pub(pkg) opaque type Reader = {
   unread: Cell[Unread],
 }
 
-/// The bytes from `at` on.
-type Unread = { bytes: Array[u8], at: usize }
+/// The bytes from `at` on, and what came before them.
+type Unread = { bytes: Array[u8], at: usize, before: Before }
+
+type Before =
+  | Nothing
+  /// A line that ended with `\r`. A `\n` after it belongs to it, and nobody waits for one.
+  | HalfAnEnd
+  | ALine
+  deriving (Eq)
 
 /// What comes next in a stream of events.
 pub(pkg) type Found =
@@ -22,7 +30,10 @@ pub(pkg) type Found =
   | Cut
 
 pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
-  Reader { body, unread: Cell { value: Unread { bytes: [], at: 0 } } }
+  Reader {
+    body,
+    unread: Cell { value: Unread { bytes: [], at: 0, before: Nothing } },
+  }
 }
 
 pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] {
@@ -33,10 +44,10 @@ pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] {
 /// memory.
 let longest: usize = 1048576
 
-/// Waits for the next event. Comments and fields that nobody knows are left out, and a line may end with `\r\n`. At the
+/// Waits for the next event. Comments and fields that nobody knows are left out, and a line may end with `\n`, `\r\n`, or `\r`. At the
 /// end, a last event without its empty line is still read.
 pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
-  let unread = reader.unread.swap(Unread { bytes: [], at: 0 })
+  let unread = reader.unread.swap(Unread { bytes: [], at: 0, before: ALine })
   let mut bytes = unread.bytes
 
   // The line that is read starts at `start`, and has no line end before `scanned`.
@@ -46,8 +57,15 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
   let mut id: Option[String] = None
   let mut data: Array[String] = []
   let mut size = 0
+  let mut before = unread.before
 
   while true {
+    if before == HalfAnEnd && start < bytes.len() {
+      if bytes[start] == 10 { start += 1 }
+      scanned = scanned.max(start)
+      before = ALine
+    }
+
     let end = line_end(bytes, scanned)
     if end == bytes.len() {
       if size + (end - start) > longest { return TooLong }
@@ -65,14 +83,20 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
       continue
     }
 
-    let line = String.from_bytes(bytes.slice(start, end)).unwrap_or("")
-    let line = line.strip_suffix("\r").unwrap_or(line)
+    let line = lines.text(bytes.slice(start, end))
+    let line = if before == Nothing {
+      line.strip_prefix("\u{FEFF}").unwrap_or(line)
+    } else {
+      line
+    }
+
+    before = if bytes[end] == 13 { HalfAnEnd } else { ALine }
     start = end + 1
     scanned = start
 
     if line.is_empty() {
       if !data.is_empty() {
-        let _ = reader.unread.swap(Unread { bytes, at: start })
+        let _ = reader.unread.swap(Unread { bytes, at: start, before })
         return One(name, id, data.join("\n"))
       }
       name = None
@@ -101,6 +125,8 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
 /// The position of the first line end in `bytes` from `from`, or the length of `bytes`.
 fn line_end(bytes: local Array[u8], from: usize) -> usize {
   let mut at = from
-  while at < bytes.len() && bytes[at] != 10 { at += 1 }
+  while at < bytes.len() && bytes[at] != 10 && bytes[at] != 13 {
+    at += 1
+  }
   at
 }

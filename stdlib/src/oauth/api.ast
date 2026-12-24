@@ -4,7 +4,6 @@
 /// ```ml
 /// import std/time with Clock
 /// import std/net/http with Route
-/// import std/http/route
 /// import std/oauth with OAuth
 /// import std/oauth/api with Bearer
 /// import std/oauth/providers
@@ -20,7 +19,7 @@
 /// fn service() -> Array[Route[(OAuth, Clock)]] {
 ///   let provider = providers.openid("https://id.example.com")
 ///   let guard = api.guard(provider, "https://orders.example.com")
-///   orders() |> route.around(fn(request, next) {
+///   orders() |> Route.around(fn(request, next) {
 ///     with api.checked(guard, request)?
 ///     next()?
 ///   })

@@ -126,6 +126,7 @@ pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
   let pairs = if kind == "application/x-www-form-urlencoded" {
     decode_query(request.read_text()?)
   } else {
+    refuse_packed(request)?
     multipart.texts(request.header("content-type").unwrap_or(""), request.body)?
   }
   read_pairs(422, "the form does not fit", pairs)?
@@ -164,9 +165,28 @@ pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
   T.decode(value).map_err(fn(error) unfit(422, "the body does not fit", error))?
 }
 
+/// Refuses a body that is packed, with 415 and the header that says so (RFC 9110, 15.5.16): what it would be unpacked
+/// has no limit that the sender keeps.
+fn refuse_packed(request: Request) -> Unit does Fail[Refusal] {
+  let packed = request
+    .header("content-encoding")
+    .unwrap_or("identity")
+    .trim()
+    .to_lower()
+
+  if packed != "identity" {
+    let refusal = refusal(
+      415,
+      "the body is in the form `${packed}`, and only plain ones are taken here",
+    )
+    Fail.raise(refusal.with_header("accept-encoding", "identity"))
+  }
+}
+
 /// The body as text in UTF-8. Another one gives 400.
 /// also: text
 pub fn read_text(request: Request) -> String does Fail[Refusal] {
+  refuse_packed(request)?
   String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
 }
 

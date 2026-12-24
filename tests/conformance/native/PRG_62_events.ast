@@ -82,3 +82,56 @@ test "while nothing happens, a comment says that the connection is alive" {
   // comments, and is not begun again.
   assert(text == ":\n\n:\n\ndata: late\n\n:\n\n")
 }
+
+/// What is heard of `text` when it comes in parts of `size` bytes.
+fn heard_in_parts(text: String, size: usize) -> Array[(Option[String], String)] {
+  let route = Route.get(
+    "/",
+    fn(_) http.stream_answer("text/event-stream", fn(out) {
+      let mut left = text.to_bytes()
+      while !left.is_empty() {
+        out.write(left.take(size))
+        left = left.skip(size)
+      }
+    }),
+  )
+
+  let read = async.simulate {
+    with http.answered(fn(request) http.answer([route], request)?)
+    events.listen(Client.new("http://a.test"), "/")
+      .map(fn(event) (event.name, event.data))
+      .to_array()?
+  }
+
+  match read {
+    Ok(Some(found)) => found
+    _ => panic("the stream has an end")
+  }
+}
+
+test "a line ends in three ways, wherever the bytes are cut, and a mark at the start is no text" {
+  let plain = "\u{FEFF}event: a\ndata: one\ndata: two\n\n: a comment\ndata:three\n\nevent: only a name\n\ndata\n\n"
+  let expected = [(Some("a"), "one\ntwo"), (None, "three"), (None, "")]
+  for end in ["\n", "\r\n", "\r"] {
+    for size in 1..=9 {
+      assert(heard_in_parts(plain.replace("\n", end), size) == expected)
+    }
+  }
+}
+
+test "bytes that are no text do not end an event" {
+  let route = Route.get(
+    "/",
+    fn(_) http.bytes(
+      "data: a".to_bytes().push(255).concat("\ndata: b\n\n".to_bytes()),
+      "text/event-stream",
+    ),
+  )
+
+  let read = async.simulate {
+    with http.answered(fn(request) http.answer([route], request)?)
+    events.listen(Client.new("http://a.test"), "/").map(fn(event) event.data).to_array()?
+  }
+
+  assert(read == Ok(Some(["a\u{FFFD}\nb"])))
+}

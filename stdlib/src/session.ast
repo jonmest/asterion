@@ -5,7 +5,6 @@
 /// import std/time with Clock
 /// import std/crypto with Key
 /// import std/net/http with Request, Response, Route
-/// import std/http/route
 /// import std/random with Random
 /// import std/session with Session
 ///
@@ -17,7 +16,7 @@
 /// }
 ///
 /// fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-///   [Route.get("/me", me)] |> route.around_all(fn(request, next) {
+///   [Route.get("/me", me)] |> Route.around_all(fn(request, next) {
 ///     with session.sealed(session.settings(key), request)?
 ///     next()?
 ///   })

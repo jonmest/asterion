@@ -1377,12 +1377,11 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/net/http with Http, HttpError
-/// import std/http/client
+/// import std/net/http with Client, Http, HttpError
 ///
 /// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
 ///   let shop = Client.new("https://shop.example.com")
-///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?
+///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?.read_text()?
 /// }
 /// ```
 ///
@@ -8983,14 +8982,13 @@ in, and for a program that has no browser.
 import std/async with Async
 import std/time with Clock
 import std/net/http with Http, HttpError
-import std/http/client
 import std/oauth with App, OAuth
 import std/oauth/access
 
 fn orders(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
   let orders = access.service(app, "https://orders.example.com", ["orders:read"])
   with access.to(orders)
-  Client.new(orders.address).get("/orders")?
+  Client.new(orders.address).get("/orders")?.read_json()?
 }
 ```
 
@@ -9083,7 +9081,6 @@ answers those without a good one as RFC 6750 says.
 ```ml
 import std/time with Clock
 import std/net/http with Route
-import std/http/route
 import std/oauth with OAuth
 import std/oauth/api with Bearer
 import std/oauth/providers
@@ -9099,7 +9096,7 @@ fn orders() -> Array[Route[Bearer]] {
 fn service() -> Array[Route[(OAuth, Clock)]] {
   let provider = providers.openid("https://id.example.com")
   let guard = api.guard(provider, "https://orders.example.com")
-  orders() |> route.around(fn(request, next) {
+  orders() |> Route.around(fn(request, next) {
     with api.checked(guard, request)?
     next()?
   })
@@ -12266,7 +12263,6 @@ store of the program.
 import std/time with Clock
 import std/crypto with Key
 import std/net/http with Request, Response, Route
-import std/http/route
 import std/random with Random
 import std/session with Session
 
@@ -12278,7 +12274,7 @@ fn me(_request: Request) -> Response does Session[String] {
 }
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-  [Route.get("/me", me)] |> route.around_all(fn(request, next) {
+  [Route.get("/me", me)] |> Route.around_all(fn(request, next) {
     with session.sealed(session.settings(key), request)?
     next()?
   })

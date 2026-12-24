@@ -119,6 +119,20 @@ test "a body that is no JSON is 400, and one of another kind 415" {
   )
 }
 
+test "a body that is packed is refused, and the answer says what is taken" {
+  for kind in ["application/json", "application/x-www-form-urlencoded"] {
+    let packed =
+      Request.new(Post, "/").with_body([31, 139], kind).with_header("content-encoding", "GZIP")
+    let read: Result[Array[String], Refusal] = if kind == "application/json" {
+      packed.read_json()
+    } else {
+      packed.read_form()
+    }
+    let refusal = read.err().expect("a refusal")
+    assert(refusal.status == 415 && refusal.message.contains("`gzip`"))
+  }
+}
+
 test "a form is read like a query" {
   let wanted = Search {
     text: "a&b=c",
