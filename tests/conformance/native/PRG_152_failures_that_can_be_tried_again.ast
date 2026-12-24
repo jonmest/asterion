@@ -16,6 +16,7 @@ import std/net/http/events with EventError
 import std/net/http/socket with SocketError
 import std/net/kafka with KafkaError
 import std/net/tcp with TcpError, TcpProblem
+import std/net/urls with Url
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError
@@ -26,7 +27,7 @@ import std/system/env with EnvError
 import std/system/files with FileError, FileProblem
 import std/system/processes with ProcessError, ProcessProblem
 import std/system/uuid with Uuid
-import std/text/regex with Regex, RegexError
+import std/text/regex with Regex
 import std/time with Duration, Time
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
@@ -42,11 +43,6 @@ fn says[X: CanRetry](failures: Array[X]) -> Array[String] {
 
 fn rejected(code: String) -> DatabaseError {
   Rejected { code, message: "no" }
-}
-
-test "a wrong pattern" {
-  let wrong: Result[Regex, RegexError] = Regex.parse("(")
-  assert(wrong.map_err(fn(error) says([error])) == Err(["no"]))
 }
 
 test "a database" {
@@ -259,6 +255,8 @@ test "what is wrong stays wrong" {
   assert(says([async.Closed.Closed]) == ["no"])
   assert(says([Time.parse("x").err().expect("a failure")]) == ["no"])
   assert(says([Uuid.parse("x").err().expect("a failure")]) == ["no"])
+  assert(says([Regex.parse("(").err().expect("a failure")]) == ["no"])
+  assert(says([Url.parse("shop").err().expect("a failure")]) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

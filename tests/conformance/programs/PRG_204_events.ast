@@ -208,6 +208,38 @@ test "a key is heard around the focus, and the focus goes to the nearest field" 
   }
 }
 
+test "a key is heard with the focus nowhere, but not for the items of a list" {
+  let view = fn() {
+    let shown = state("nothing")
+    div {
+      div {
+        on_key("n") { shown.set("new") }
+        p { text(shown.get()) }
+
+        ul {
+          each(
+            ["a", "b"],
+            fn(name) name,
+            fn(name) li {
+              on_key("Delete") { shown.set("without ${name}") }
+              button("Open") { () }
+            },
+          )
+        }
+      }
+    }
+  }
+
+  let page = opened(view)
+  visit.without_calls {
+    assert(page.press("n").shows("new"))
+    let message = testing.assert_panics { page.press("Delete") }
+    assert(message.starts_with("nothing hears the key `Delete`: nothing has the focus"))
+    let in_row = page.click("Open", in_row: "b")
+    assert(in_row.press("Delete").shows("without b") && in_row.press("n").shows("new"))
+  }
+}
+
 test "a key without the name of a browser is a panic that shows the names" {
   let message = testing.assert_panics { opened(fn() div { on_key("Esc") { () } }) }
   assert(message.starts_with("there is no key `Esc`: a key is a letter such as `k`"))

@@ -191,10 +191,9 @@ const $ = (() => {
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
-    constructor(promise, cancel = undefined, waitsForFinish = false, foreignName = undefined) {
+    constructor(promise, cancel = undefined, foreignName = undefined) {
       this.promise = promise;
       this.cancel = cancel;
-      this.waitsForFinish = waitsForFinish;
       // The foreign function that returned the promise, if one did.
       this.foreignName = foreignName;
       this.scheduler = REAL;
@@ -1639,7 +1638,9 @@ const $ = (() => {
       return null;
     }
   };
-  const regexNotHere = "this pattern needs a part that only the native target has";
+  const regexNotHere =
+    "in JavaScript, a pattern starts with `^`, ends with `$`, and has between them only characters, classes " +
+    "such as `[0-9]`, `.`, groups, and at most one `*`, `+`, or `?`; only the native target has all others";
   const regexValid = (pattern) => {
     const built = regexBrowser(pattern);
     if (built === null) return regexNotHere;
@@ -2330,13 +2331,12 @@ const $ = (() => {
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
       if (task.childScope !== null) return task.childScope;
-      let finishLater = false;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
         task.onCancelWait = null;
-        finishLater = stop() === true;
+        stop();
       }
-      if (!finishLater) enqueueReturn(scheduler, task);
+      enqueueReturn(scheduler, task);
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
@@ -2565,11 +2565,7 @@ const $ = (() => {
         scheduler.stops.delete(stop);
         if (req.cancel !== undefined) req.cancel();
       };
-      task.onCancelWait = () => {
-        if (req.waitsForFinish) return true;
-        stop();
-        return false;
-      };
+      task.onCancelWait = stop;
       scheduler.activePromises += 1;
       scheduler.stops.add(stop);
       const settle = (succeeded, value) => {
@@ -3573,7 +3569,7 @@ const $ = (() => {
         panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
       }
       const promise = callForeign(border, { parameters: border.parameters, result: shapes.any }, run, values, handlers);
-      const value = yield new PromiseWait(Promise.resolve(promise), undefined, false, border.name);
+      const value = yield new PromiseWait(Promise.resolve(promise), undefined, border.name);
       return returned(border, border.result, value, "resolved its promise with");
     },
   };
@@ -4408,8 +4404,8 @@ const $ = (() => {
 
   // Each node of the page has the element that it shows (`asterionHtml`), and an element the nodes of
   // its children (`asterionNodes`). Other scripts may have put nodes of their own between them.
-  const attributeOf = (node, tag) =>
-    node.asterionHtml?.attributes?.find((attribute) => attribute.tag === tag);
+  const attributesOf = (node) => node.asterionHtml?.attributes ?? [];
+  const attributeOf = (node, tag) => attributesOf(node).find((attribute) => attribute.tag === tag);
 
   const isField = (node) => ["INPUT", "TEXTAREA", "SELECT"].includes(node.nodeName);
 
@@ -4594,6 +4590,7 @@ const $ = (() => {
       nodes[end] = old[oldEnd];
     }
     if (oldEnd > start || end > start) {
+      bringBack(parent, old);
       const left = old.slice(start, oldEnd);
       const names = namesIn(left.map((node) => node.asterionHtml));
       const known = new Map(names.map((name, index) => [name, index]));
@@ -4620,8 +4617,24 @@ const $ = (() => {
     }
     parent.asterionNodes = nodes;
     nodes.forEach((node, index) => {
-      if (node.asterionHtml !== wanted[index]) show(node, wanted[index], false);
+      const html = wanted[index];
+      if (html.tag === "Text" && html._0 !== node.data && node.parentNode !== parent) bringBack(parent, nodes);
+      if (node.asterionHtml !== html) show(node, html, false);
     });
+  };
+
+  // A browser that translates a page puts elements `font` in place of its texts. Where the page changes
+  // something, they go and the texts come back, which the browser then translates again.
+  const bringBack = (parent, nodes) => {
+    if (nodes.every((node) => node.parentNode === parent)) return;
+    for (const node of [...parent.childNodes]) {
+      if (node.nodeName === "FONT" && node.asterionHtml === undefined) node.remove();
+    }
+    let next = afterLast(parent, nodes);
+    for (const node of nodes.toReversed()) {
+      if (node.parentNode !== parent) parent.insertBefore(node, next);
+      next = node;
+    }
   };
 
   // What stands after the last node of the page in `parent`, which another script may have put there.
@@ -4692,15 +4705,17 @@ const $ = (() => {
     Arrive: ({ address, entry: name }) => {
       atEntry = name;
       atPlace = name;
-      globalThis.history.pushState(entryState(), "", address);
+      // As in a browser, a link to the address that is shown makes no new entry.
+      const isShown = new URL(address, globalThis.location.href).href === globalThis.location.href;
+      globalThis.history[isShown ? "replaceState" : "pushState"](entryState(), "", address);
       shownAddress = pageAddress();
       wantedScroll = null;
-      const target = placeOf(globalThis.location.hash.slice(1));
-      if (target === null) globalThis.scrollTo(0, 0);
-      else target.scrollIntoView();
+      wantedPlace = globalThis.location.hash.slice(1);
+      globalThis.scrollTo(0, 0);
       tellArrival();
     },
     Return: () => {
+      wantedPlace = "";
       wantedScroll = scrolled.get(atPlace) ?? [0, 0];
       tellArrival();
     },
@@ -4762,9 +4777,16 @@ const $ = (() => {
   const SCROLLED = "asterion-scrolled";
   let scrolled = new Map();
   let wantedScroll = null;
+  // The name of the element that the address wants to be seen, until it is there.
+  let wantedPlace = "";
 
   // The page can be too short until its data is there.
   const scrollBack = () => {
+    const target = placeOf(wantedPlace);
+    if (target !== null) {
+      wantedPlace = "";
+      target.scrollIntoView();
+    }
     if (wantedScroll === null) return;
     const [x, y] = wantedScroll;
     globalThis.scrollTo(x, y);
@@ -4792,6 +4814,9 @@ const $ = (() => {
     globalThis.history.scrollRestoration = "manual";
     scrolled = readScrolled();
     wantedScroll = scrolled.get(atPlace) ?? null;
+    // The browser went there already if a service wrote the element.
+    const place = globalThis.location.hash.slice(1);
+    if (wantedScroll === null && placeOf(place) === null) wantedPlace = place;
     return [shownAddress, atEntry];
   };
 
@@ -4804,6 +4829,7 @@ const $ = (() => {
     for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
       globalThis.addEventListener(name, () => {
         wantedScroll = null;
+        wantedPlace = "";
         wantedFocus = null;
       }, { passive: true, capture: true });
     }
@@ -4878,14 +4904,25 @@ const $ = (() => {
     }
   };
 
+  // The elements that hear a key while nothing has the focus, the innermost first: all but those in an
+  // item of a list, because nothing says which item is meant. An open dialog is in front of the others.
+  const hearingAlways = () => {
+    const below = (node) =>
+      (node.asterionNodes ?? [])
+        .filter((child) => keyOf(child.asterionHtml) === null)
+        .flatMap((child) => [...below(child), child]);
+    const top = [...container().querySelectorAll("dialog[open]")].at(-1) ?? container();
+    return [...below(top), top];
+  };
+
   const hearKey = (event) => {
     if (event.isComposing) return;
     const name = nameOfKey(event);
-    const around = upFrom(event.target);
-    if (around.length > 0 && isTyped(event.target) && [...name].length === 1) return;
-    const hearing = around.length > 0 ? around : [...container().children];
-    for (const node of hearing) {
-      const heard = node.asterionHtml?.attributes?.find(({ tag, key }) => tag === "OnKey" && key === name);
+    const { target } = event;
+    if ((isTyped(target) || target.isContentEditable) && [...name].length === 1) return;
+    const isNowhere = target === document.body || target === document.documentElement;
+    for (const node of isNowhere ? hearingAlways() : upFrom(target)) {
+      const heard = attributesOf(node).find(({ tag, key }) => tag === "OnKey" && key === name);
       if (heard === undefined) continue;
       event.preventDefault();
       post(heard.event);
@@ -4950,17 +4987,22 @@ const $ = (() => {
     });
   };
 
+  // The text of an element as the page says it, also where the browser shows a translation.
+  const said = (html) => (html.tag === "Text" ? html._0 : html.children.map(said).join(""));
+
   // The text of a label, without what is in the fields inside of it.
-  const words = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.data;
-    if (["SELECT", "TEXTAREA", "BUTTON"].includes(node.nodeName)) return "";
-    return [...node.childNodes].map(words).join("");
+  const words = (html) => {
+    if (html.tag === "Text") return html._0;
+    if (["select", "textarea", "button"].includes(html.name)) return "";
+    return html.children.map(words).join("");
   };
 
   // What people call a field or a button, the best name first, as `inner/find` does it.
   const namesOf = (node) => {
-    const own = node.nodeName === "BUTTON" ? node.textContent : [...(node.labels ?? [])].map(words)[0];
-    const given = ["aria-label", "placeholder", "name"].map((name) => node.getAttribute(name));
+    const label = node.labels?.[0]?.asterionHtml;
+    const own = node.nodeName === "BUTTON" ? said(node.asterionHtml) : label && words(label);
+    const given = ["aria-label", "placeholder", "name"].map((name) =>
+      attributesOf(node).find((one) => one.tag === "Property" && one.name === name)?.value);
     return [own, ...given].map((name) => name?.trim() ?? "");
   };
 
@@ -4977,7 +5019,8 @@ const $ = (() => {
   // Puts the focus on the field or the button `label` that is nearest to what has it now. Gives
   // whether there is one.
   const focusOn = (label) => {
-    const all = [...container().querySelectorAll("input, textarea, select, button")];
+    const all = [...container().querySelectorAll("input, textarea, select, button")]
+      .filter((node) => node.asterionHtml !== undefined);
     const kinds = all.map((node) => namesOf(node).indexOf(label));
     const best = Math.min(...kinds.filter((kind) => kind >= 0));
     const named = all.filter((_, index) => kinds[index] === best);

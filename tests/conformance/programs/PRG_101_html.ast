@@ -91,6 +91,39 @@ test "an address of several values cannot be code either" {
   assert(!"${html"<a href=\"${piece}\">x</a>"}".contains("javascript:"))
 }
 
+test "a value and a `:` of the template cannot name a scheme together" {
+  let address = fn(scheme: String, rest: String) "${html"<a href=\"${scheme}:${rest}\">x</a>"}"
+  assert(address("https", "//a.b") == "<a href=\"https://a.b\">x</a>")
+  assert(address("data", "text/html,x") == "<a href=\"data:about:invalid\">x</a>")
+  assert(address("javascript", "alert(1)") == "<a href=\"javascript:about:invalid\">x</a>")
+  assert("${html"<a href=\"java${"script"}:${"x"}\">"}".ends_with(":about:invalid\">"))
+  assert(
+    "${html"<img src=\"data:${"image/png"};base64,${"AA=="}\">"}".ends_with("png;base64,AA==\">"),
+  )
+}
+
+test "a value in `style` cannot add a rule" {
+  let style = fn(value: String) "${html"<p style=\"color: ${value}\">"}"
+  for value in ["red", "#a0b1c2", "-1.5", "12%", "a, b_c"] {
+    assert(style(value) == "<p style=\"color: ${value}\">")
+  }
+
+  for value in [
+    "red; top: 0",
+    "url(//a.b)",
+    "\\75rl",
+    "a/**/b",
+    "é",
+    "\"",
+    "a\nb",
+    "a:b",
+  ] {
+    assert(style(value) == "<p style=\"color: invalid\">")
+  }
+
+  assert("${html"<p style=\"width: ${50}%\">"}" == "<p style=\"width: 50%\">")
+}
+
 test "a value where it would be a part of the language is a panic" {
   let x = "x"
   let where = fn(body: fn() -> Html) assert_panics { body() }

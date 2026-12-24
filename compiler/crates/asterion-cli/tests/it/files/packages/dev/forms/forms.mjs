@@ -176,6 +176,47 @@ try {
   is(await page.run("return window.given"), ["a.txt", "blob:"], "the file");
   await stays();
   console.log("the history, dialogs, pictures, and files worked");
+
+  // The element that an address names is shown as soon as it is there.
+  const more = await chrome.open(encodeURIComponent(`${BASE}/more#comments`));
+  const isPlace = () => more.run(`return Math.abs(document.getElementById("comments").getBoundingClientRect().top) < 2`);
+  await more.shows("More");
+  await until(isPlace, "the element that the address names");
+  await more.run("scrollTo(0, 0)");
+  await more.press_button("Home");
+  await more.shows("Forms");
+  await more.run(`history.back()`);
+  await more.shows("More");
+  // A link to the address that is shown makes no entry.
+  await more.press_button("Here");
+  const entries = await more.run("return history.length");
+  await more.press_button("Here");
+  await more.press_button("Here");
+  // A key is heard also while nothing has the focus, but not when it is typed into a field of others.
+  await more.run("document.activeElement.blur()");
+  await more.press("n");
+  await more.shows("after 100");
+  is(await more.run("return history.length"), entries, "the entries of the history");
+  // A browser puts elements of its own in place of the texts that it translates.
+  const translate = () => more.run(`const walk = document.createTreeWalker(document.getElementById("app"), NodeFilter.SHOW_TEXT);
+    const all = []; while (walk.nextNode()) all.push(walk.currentNode);
+    for (const text of all.filter(({ parentNode }) => parentNode.nodeName !== "FONT")) {
+      const font = document.createElement("font"); font.append(text.data.toUpperCase()); text.replaceWith(font); }`);
+  const said = () => more.run(`return [document.getElementById("count").textContent, ...[...document.querySelectorAll("li")].map((row) => row.textContent)]`);
+  await translate();
+  await more.press_button("ADD");
+  await until(async () => (await said())[0] === "before odd after 101", "the text after a translation");
+  await translate();
+  await more.press_button("ADD");
+  await until(async () => (await said())[0] === "before  after 102", "the text without the element");
+  await more.press_button("ROW");
+  await until(async () => (await said()).length === 4, "the row after a translation");
+  is((await said()).slice(1), ["row 2", "ONE", "TWO"], "the rows after a translation");
+  await more.run(`const field = document.createElement("input"); field.id = "of_others"; document.body.append(field); field.focus()`);
+  await more.press("n");
+  is(await more.run(`return document.getElementById("of_others").value`), "n", "the field of others");
+  is((await said())[0].endsWith("102"), true, "a key that was typed into a field of others");
+  console.log("a translation, late parts, and keys without a focus worked");
   await page.press_button("I am Ada");
   await page.shows("me Ada");
   await page.press_button("Save");

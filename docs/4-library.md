@@ -1423,7 +1423,7 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
 /// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
-/// fails.
+/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
 ///
 /// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
@@ -1639,7 +1639,8 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 /// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
 ///
 /// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
-/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew. Each takes
+/// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
 
 /// Counts one for `key`, or fails without counting if there were `most` already.
@@ -14430,6 +14431,8 @@ fn embed[T: ToHtml](value: T) -> HtmlPart
 ///
 /// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
 /// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+/// In `style`, a value is a word or a number, such as `red` or `12`. One with other characters, such as
+/// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
@@ -14451,8 +14454,11 @@ assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 0
 The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
 text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
 again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with
-the square of it. In a browser only the simple part works that means the same there; another pattern
-stops the program when it is made, and says that only the native target has it.
+the square of it.
+
+In a browser, only patterns work that have to fit a whole text, as for checking a field: they start
+with `^`, end with `$`, and have between them characters, classes such as `[0-9]`, `.`, groups, and one
+`*`, `+`, or `?` at most. Another pattern stops the program when it is made, and says so.
 
 - `Regex`, an opaque type. A pattern. `regex"..."` makes one, and `Regex.parse` makes one of a text that is not in the code. Also known as `Pattern`, `RegExp`, `Re`. Traits: `Eq`, `Debug`, `ToRegex`.
 - `RegexPart`, an opaque type. What stands in a `${}` of `regex"..."`.

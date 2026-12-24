@@ -13,8 +13,11 @@
 /// The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
 /// text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
 /// again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with
-/// the square of it. In a browser only the simple part works that means the same there; another pattern
-/// stops the program when it is made, and says that only the native target has it.
+/// the square of it.
+///
+/// In a browser, only patterns work that have to fit a whole text, as for checking a field: they start
+/// with `^`, end with `$`, and have between them characters, classes such as `[0-9]`, `.`, groups, and one
+/// `*`, `+`, or `?` at most. Another pattern stops the program when it is made, and says so.
 
 extern "intrinsic" {
   fn regex_valid(pattern: local String) -> String does ()
@@ -271,5 +274,9 @@ pub fn replace[E](
 /// assert(regex"[,;] *".split("a, b;c") == ["a", "b", "c"])
 /// ```
 pub fn split(pattern: local Regex, text: local String) -> Array[String] {
-  found(pattern, text, all).between
+  let Regex(source) = pattern
+  let (_, pieces) = regex_matches(source, text, all)
+  // After what is before a match come the texts of the match and of each group.
+  let step = regex_group_names(source).len() + 2
+  (0..pieces.len()).step_by(step).map(fn(at) pieces[at])
 }

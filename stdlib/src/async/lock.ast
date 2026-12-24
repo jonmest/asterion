@@ -1,6 +1,6 @@
 /// Letting one task at a time, or a few, run a piece of code.
 
-import std/async/scope with Async
+import std/async/waiting with Async
 
 /// A lock that lets one task at a time run code under it, or as many as it has places.
 /// also: Mutex, Semaphore

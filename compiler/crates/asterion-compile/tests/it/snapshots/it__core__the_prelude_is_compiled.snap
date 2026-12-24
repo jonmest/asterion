@@ -525,14 +525,6 @@ fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
 fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
 fn cancel[T](#0 task: Task[T]) does Async async_cancel(#0)
-fn check() does Async async_check()
-fn sleep_about(#0 duration: Duration) does Async {
-  let #1 micros: i64 = to_micros(#0)
-  let #2 half: i64 = i64.divide(#1, 2i64)
-  let #3 part: i64 = async_chance()
-  let #4 more: i64 = i64.add(i64.multiply(i64.divide(i64.subtract(#1, #2), 1000000i64), #3), i64.divide(i64.multiply(i64.remainder(i64.subtract(#1, #2), 1000000i64), #3), 1000000i64))
-  perform Async.sleep(micros(i64.add(#2, #4)))
-}
 fn timeout[T, E](#0 within: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn epoch() from_unix_millis(0i64)
 fn simulate[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) does E async_simulate(fn() does (Async, E) handle #1() with #2 {
@@ -619,6 +611,14 @@ fn first[T, E](#0 bodies: Array[fn() -> T does (E, Async)]) does (E, Async) {
     }
     #5
   })
+}
+fn check() does Async async_check()
+fn sleep_about(#0 duration: Duration) does Async {
+  let #1 micros: i64 = to_micros(#0)
+  let #2 half: i64 = i64.divide(#1, 2i64)
+  let #3 part: i64 = async_chance()
+  let #4 more: i64 = i64.add(i64.multiply(i64.divide(i64.subtract(#1, #2), 1000000i64), #3), i64.divide(i64.multiply(i64.remainder(i64.subtract(#1, #2), 1000000i64), #3), 1000000i64))
+  perform Async.sleep(micros(i64.add(#2, #4)))
 }
 fn impl Eq for Keys.eq(#0 self: Keys, #1 other: Keys) match String.equal(#0.id, #1.id) {
   true => match String.equal(#0.secret, #1.secret) {
@@ -21609,10 +21609,14 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
       drop_answer(#44 incoming: HttpOpen) => resume(#17(number(#44)))
   }
 }
-fn json[T: Encode](#0 value: T, #1 status: u16) bytes(to_bytes(encode[T] by {#0}(#0, 0usize)), "application/json", #1)
-fn text(#0 text: String, #1 status: u16) bytes(to_bytes(#0), "text/plain; charset=utf-8", #1)
-fn html(#0 page: Html, #1 status: u16) bytes(to_bytes(join(impl Display for Html.display(#0))), "text/html; charset=utf-8", #1)
-fn bytes(#0 content: Array[u8], #1 kind: String, #2 status: u16) with_header(Response { status: #2, headers: Array[Header].of(), body: #0, url: "", cause: Option[String].None { } }, "content-type", #1)
+fn json[T: Encode](#0 value: T, #1 status: u16) of_kind(to_bytes(encode[T] by {#0}(#0, 0usize)), "application/json", #1)
+fn text(#0 text: String, #1 status: u16) of_kind(to_bytes(#0), "text/plain; charset=utf-8", #1)
+fn html(#0 page: Html, #1 status: u16) of_kind(to_bytes(join(impl Display for Html.display(#0))), "text/html; charset=utf-8", #1)
+fn bytes(#0 content: Array[u8], #1 kind: String, #2 status: u16) {
+  checked("content-type", #1)
+  of_kind(#0, #1, #2)
+}
+fn of_kind(#0 body: Array[u8], #1 kind: String, #2 status: u16) Response { status: #2, headers: Array[Header].of(Header { name: "content-type", value: #1 }), body: #0, url: "", cause: Option[String].None { } }
 fn empty(#0 status: u16) Response { status: #0, headers: Array[Header].of(), body: Array[u8].of(), url: "", cause: Option[String].None { } }
 fn redirect(#0 location: String, #1 status: u16) {
   let #3 location: String = encoded(#0, fn(#2 byte: u8) match u8.greater(#2, 32u8) {
@@ -21786,7 +21790,7 @@ fn basic_auth[E](#0 request: Request, #1 check: fn(String, String) -> Bool does 
 }
 fn impl Eq for Arrival.eq(#0 self: Arrival, #1 other: Arrival) i32.equal(#0.number, #1.number)
 fn impl Debug for Arrival.debug(#0 self: Arrival) join("Arrival { address: ", impl Debug for String.debug(#0.address), " }")
-fn address(#0 arrival: Arrival) #0.address
+fn address(#0 arrival: Arrival) without_port(#0.address)
 fn certificate(#0 arrival: Arrival) #0.certificate
 fn most_bytes(#0 arrival: Arrival) #0.most_bytes
 fn with_most_bytes(#0 arrival: Arrival, #1 most_bytes: Option[usize]) Arrival { most_bytes: #1, number: #0.number, address: #0.address, certificate: #0.certificate, added: #0.added, held: #0.held }
@@ -22250,19 +22254,23 @@ fn can_be_secret(#0 name: String) {
     })
   }
 }
+fn is_named(#0 header: Header, #1 wanted: String) match usize.equal(byte_len(#0.name), byte_len(#1)) {
+  true => String.equal(to_lower(#0.name), #1)
+  false => false
+}
 fn found(#0 headers: Array[Header], #1 name: String) {
   let #2 wanted: String = to_lower(#1)
-  map[Header, String, ()](impl Iter for Array[T].find[Header, ()](#0, fn(#3 header: Header) String.equal(to_lower(#3.name), #2)), fn(#4 header: Header) #4.value)
+  map[Header, String, ()](impl Iter for Array[T].find[Header, ()](#0, fn(#3 header: Header) is_named(#3, #2)), fn(#4 header: Header) #4.value)
 }
 fn all(#0 headers: Array[Header], #1 name: String) {
   let #2 wanted: String = to_lower(#1)
-  impl Iter for Array[T].map[Header, String, ()](impl Iter for Array[T].filter[Header, ()](#0, fn(#3 header: Header) String.equal(to_lower(#3.name), #2)), fn(#4 header: Header) #4.value)
+  impl Iter for Array[T].map[Header, String, ()](impl Iter for Array[T].filter[Header, ()](#0, fn(#3 header: Header) is_named(#3, #2)), fn(#4 header: Header) #4.value)
 }
 fn words(#0 headers: Array[Header], #1 name: String) impl Iter for Array[T].map[String, String, ()](impl Iter for Array[T].flat_map[String, String, ()](all(#0, #1), fn(#2 value: String) split(#2, ",")), fn(#3 word: String) to_lower(trim(#3)))
 fn replaced(#0 headers: Array[Header], #1 name: String, #2 value: String) {
   let #3 new: Header = checked(#1, #2)
   let #4 wanted: String = to_lower(#1)
-  let #6 is_other: fn(Header) -> Bool = fn(#5 header: Header) String.not_equal(to_lower(#5.name), #4)
+  let #6 is_other: fn(Header) -> Bool = fn(#5 header: Header) not(is_named(#5, #4))
   match position[Header, ()](#0, fn(#7 header: Header) not(#6(#7))) {
     None{} => push[Header](#0, #3)
     Some{_0: #8 at: usize} => array_concat(take[Header](#0, #8), array_concat(Array[Header].of(#3), impl Iter for Array[T].filter[Header, ()](skip[Header](#0, #8), #6)))
@@ -22280,30 +22288,57 @@ fn checked(#0 name: String, #1 value: String) {
   }
   Header { name: #0, value: #1 }
 }
-fn is_name(#0 text: String) {
-  let #1 signs: Array[u8] = to_bytes("!#$%&'*+-.^_`|~")
-  match not(is_empty(#0)) {
-    true => impl Iter for Array[T].all[u8, ()](to_bytes(#0), fn(#2 byte: u8) match match match match u8.greater_or_equal(#2, 48u8) {
-      true => u8.less_or_equal(#2, 57u8)
-      false => false
-    } {
-      true => true
-      false => match u8.greater_or_equal(#2, 65u8) {
-        true => u8.less_or_equal(#2, 90u8)
-        false => false
-      }
-    } {
-      true => true
-      false => match u8.greater_or_equal(#2, 97u8) {
-        true => u8.less_or_equal(#2, 122u8)
-        false => false
-      }
-    } {
-      true => true
-      false => contains(#1, #2)
-    })
+fn is_name(#0 text: String) match not(is_empty(#0)) {
+  true => impl Iter for Array[T].all[u8, ()](to_bytes(#0), fn(#1 byte: u8) match match match match match match match match match match match match u8.greater_or_equal(#1, 97u8) {
+    true => u8.less_or_equal(#1, 122u8)
     false => false
-  }
+  } {
+    true => true
+    false => u8.equal(#1, 45u8)
+  } {
+    true => true
+    false => match u8.greater_or_equal(#1, 65u8) {
+      true => u8.less_or_equal(#1, 90u8)
+      false => false
+    }
+  } {
+    true => true
+    false => match u8.greater_or_equal(#1, 48u8) {
+      true => u8.less_or_equal(#1, 57u8)
+      false => false
+    }
+  } {
+    true => true
+    false => u8.equal(#1, 33u8)
+  } {
+    true => true
+    false => match u8.greater_or_equal(#1, 35u8) {
+      true => u8.less_or_equal(#1, 39u8)
+      false => false
+    }
+  } {
+    true => true
+    false => u8.equal(#1, 42u8)
+  } {
+    true => true
+    false => u8.equal(#1, 43u8)
+  } {
+    true => true
+    false => u8.equal(#1, 46u8)
+  } {
+    true => true
+    false => match u8.greater_or_equal(#1, 94u8) {
+      true => u8.less_or_equal(#1, 96u8)
+      false => false
+    }
+  } {
+    true => true
+    false => u8.equal(#1, 124u8)
+  } {
+    true => true
+    false => u8.equal(#1, 126u8)
+  })
+  false => false
 }
 fn is_value(#0 text: String) impl Iter for Array[T].all[u8, ()](to_bytes(#0), fn(#1 byte: u8) match match u8.greater_or_equal(#1, 32u8) {
   true => u8.not_equal(#1, 127u8)
@@ -22588,30 +22623,32 @@ fn proxies_of(#0 texts: Array[String]) does Fail[String] Proxies(impl Iter for A
   Some{_0: #2 value: Range} => #2
   None{} => perform Fail[String].raise(#1)
 }))
-fn person_at(#0 proxies: Proxies, #1 peer: String, #2 forwarded: Array[String]) {
+fn from_person(#0 proxies: Proxies, #1 arrival: Arrival, #2 headers: Array[Header]) {
   let wrapped(#3 ranges: Array[Range]) = #0
-  let #4 peer: String = without_port(#1)
   match is_empty[Range](#3) {
-    true => return #4
+    true => return #1
     false => ()
   }
-  let #8 is_proxy: fn(String) -> Bool = fn(#5 text: String) unwrap_or[Bool](map[Address, Bool, ()](address(#5), fn(#6 address: Address) impl Iter for Array[T].any[Range, ()](#3, fn(#7 range: Range) has(#7, #6))), false)
-  let #11 steps: Array[String] = push[String](impl Iter for Array[T].map[String, String, ()](impl Iter for Array[T].flat_map[String, String, ()](#2, fn(#9 value: String) split(#9, ",")), fn(#10 text: String) without_port(trim(#10))), #4)
-  let mut #12 person: String = #4
+  from_address(#1, person_at(#3, address(#1), all(#2, "x-forwarded-for")))
+}
+fn person_at(#0 proxies: Array[Range], #1 peer: String, #2 forwarded: Array[String]) {
+  let #6 is_proxy: fn(String) -> Bool = fn(#3 text: String) unwrap_or[Bool](map[Address, Bool, ()](address(#3), fn(#4 address: Address) impl Iter for Array[T].any[Range, ()](#0, fn(#5 range: Range) has(#5, #4))), false)
+  let #9 steps: Array[String] = push[String](impl Iter for Array[T].map[String, String, ()](impl Iter for Array[T].flat_map[String, String, ()](#2, fn(#7 value: String) split(#7, ",")), fn(#8 text: String) without_port(trim(#8))), #1)
+  let mut #10 person: String = #1
   {
-    let #13 items: Array[String] = reverse[String](#11)
-    let mut #14 state: usize = impl Iter for Array[T].start[String](#13)
-    loop0 match impl Iter for Array[T].next[String](#13, #14) {
-      Some{_0: (#16 step: String, #15 next: usize)} => {
-        #14 = #15
+    let #11 items: Array[String] = reverse[String](#9)
+    let mut #12 state: usize = impl Iter for Array[T].start[String](#11)
+    loop0 match impl Iter for Array[T].next[String](#11, #12) {
+      Some{_0: (#14 step: String, #13 next: usize)} => {
+        #12 = #13
         {
-          match is_none[Address](address(#16)) {
-            true => return #12
+          match is_none[Address](address(#14)) {
+            true => return #10
             false => ()
           }
-          #12 = #16
-          match not(#8(#16)) {
-            true => return #12
+          #10 = #14
+          match not(#6(#14)) {
+            true => return #10
             false => ()
           }
         }
@@ -22619,7 +22656,7 @@ fn person_at(#0 proxies: Proxies, #1 peer: String, #2 forwarded: Array[String]) 
       _ => break loop0
     }
   }
-  #12
+  #10
 }
 fn impl Eq for Kind.eq(#0 self: Kind, #1 other: Kind) match #0 {
   Continued{} => match #1 {
@@ -24246,6 +24283,10 @@ fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request {
 fn add_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: added(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, arrival: #0.arrival }
 fn path(#0 request: Request) {
   let #1 before: String = array_element(split(array_element(split(#0.url, "?"), 0usize), "#"), 0usize)
+  match starts_with(#1, "/") {
+    true => return #1
+    false => ()
+  }
   match split_once(#1, "://") {
     Some{_0: (#2 scheme: String, #3 rest: String)} if not(contains(#2, "/")) => match split_once(#3, "/") {
       Some{_0: (_, #4 path: String)} => join("/", #4)
@@ -24979,25 +25020,24 @@ fn send(#0 request: Request, #1 arrival: Arrival, #2 response: Response) does Ht
 fn served_by[E](#0 routes: Array[Route[E]], #1 proxies: Proxies, #2 request: Request) does (E, Fail[HttpError], HttpServer) match #2.arrival {
   Some{_0: #3 arrival: Arrival} => {
     let {route: #4 route: Route[E], request: #5 request: Request} = chosen[E](#0, #2)
-    let #6 address: String = person_at(#1, address(#3), header_values(#5, "x-forwarded-for"))
-    let #7 arrival: Arrival = from_address(#3, #6)
-    let #8 most: Option[usize] = limit[E](#4)
-    match unwrap_or[Bool](map[usize, Bool, ()](#8, fn(#9 most: usize) usize.greater(told_length(#5), #9)), false) {
-      true => return refused(#7, #5, too_large(unwrap_or[usize](#8, 0usize)))
+    let #6 arrival: Arrival = from_person(#1, #3, #5.headers)
+    let #7 most: Option[usize] = limit[E](#4)
+    match unwrap_or[Bool](map[usize, Bool, ()](#7, fn(#8 most: usize) usize.greater(told_length(#5), #8)), false) {
+      true => return refused(#6, #5, too_large(unwrap_or[usize](#7, 0usize)))
       false => ()
     }
     match reads_itself[E](#4) {
       true => {
-        let #10 arrival: Arrival = with_most_bytes(#7, #8)
-        let #11 response: Response = answered_by[E](#4, Request { arrival: Option[Arrival].Some { _0: #10 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params })
-        return refused(#10, #5, #11)
+        let #9 arrival: Arrival = with_most_bytes(#6, #7)
+        let #10 response: Response = answered_by[E](#4, Request { arrival: Option[Arrival].Some { _0: #9 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params })
+        return refused(#9, #5, #10)
       }
       false => ()
     }
-    let #12 request: Request = Request { arrival: Option[Arrival].Some { _0: #7 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params }
-    match try #13 handler: Fail[HttpError] whole_body(#7, #12, unwrap_or[usize](#8, 0usize)) with #13 {
-      Ok{_0: Some{_0: #14 body: Array[u8]}} => for_method(#12, answered_by[E](#4, Request { body: #14, method: #12.method, url: #12.url, headers: #12.headers, params: #12.params, arrival: #12.arrival }))
-      Ok{_0: None{}} => refused(#7, #12, too_large(unwrap_or[usize](#8, 0usize)))
+    let #11 request: Request = Request { arrival: Option[Arrival].Some { _0: #6 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params }
+    match try #12 handler: Fail[HttpError] whole_body(#6, #11, unwrap_or[usize](#7, 0usize)) with #12 {
+      Ok{_0: Some{_0: #13 body: Array[u8]}} => for_method(#11, answered_by[E](#4, Request { body: #13, method: #11.method, url: #11.url, headers: #11.headers, params: #11.params, arrival: #11.arrival }))
+      Ok{_0: None{}} => refused(#6, #11, too_large(unwrap_or[usize](#7, 0usize)))
       Err{_0: _} => answer_of(refusal(400u16, "the body did not come whole"))
     }
   }
@@ -44684,7 +44724,7 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
                 true => {
                   #3 = {
                     let #11 record: At = #3
-                    At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute }
+                    At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, own: #11.own }
                   }
                   ()
                 }
@@ -44738,7 +44778,7 @@ fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
     _ => false
   }
 }
-fn start() At { place: Place.Content { }, tag: "", attribute: "", so_far: "" }
+fn start() At { place: Place.Content { }, tag: "", attribute: "", so_far: "", own: "" }
 fn after(#0 at: At, #1 text: String) {
   match match impl Eq for Place.eq(#0.place, Place.Content { }) {
     true => not(contains(#1, "<"))
@@ -44763,7 +44803,7 @@ fn after(#0 at: At, #1 text: String) {
               #4 = usize.add(#4, 3usize)
               #3 = {
                 let #8 record: At = #3
-                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, so_far: #8.so_far }
+                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, so_far: #8.so_far, own: #8.own }
               }
               ()
             }
@@ -44774,7 +44814,7 @@ fn after(#0 at: At, #1 text: String) {
               true => {
                 #3 = {
                   let #9 record: At = #3
-                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, so_far: #9.so_far }
+                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, so_far: #9.so_far, own: #9.own }
                 }
                 ()
               }
@@ -44789,7 +44829,7 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(#4, 2usize)
           #3 = {
             let #10 record: At = #3
-            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, so_far: #10.so_far }
+            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, so_far: #10.so_far, own: #10.own }
           }
           ()
         }
@@ -44800,20 +44840,21 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
           #3 = {
             let #11 record: At = #3
-            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #11.so_far }
+            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #11.so_far, own: #11.own }
           }
           ()
         }
         (Comment{} | Code{}) => ()
         Quoted{_0: #12 quote: u8} if u8.equal(#6, #12) => #3 = {
           let #13 record: At = #3
-          At { place: Place.Tag { }, attribute: "", tag: #13.tag, so_far: #13.so_far }
+          At { place: Place.Tag { }, attribute: "", tag: #13.tag, so_far: #13.so_far, own: #13.own }
         }
         Quoted{_0: #14 quote: u8} => {
           #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
+          let #16 more: String = part(#2, #5, #4)
           #3 = {
-            let #16 record: At = #3
-            At { so_far: text_append_owned(#3.so_far, part(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute }
+            let #17 record: At = #3
+            At { so_far: text_append_owned(#3.so_far, #16), own: text_append_owned(#3.own, #16), place: #17.place, tag: #17.tag, attribute: #17.attribute }
           }
           ()
         }
@@ -44826,22 +44867,22 @@ fn after(#0 at: At, #1 text: String) {
           }
         } => {
           #3 = {
-            let #17 record: At = #3
-            At { place: Place.Tag { }, attribute: "", tag: #17.tag, so_far: #17.so_far }
+            let #18 record: At = #3
+            At { place: Place.Tag { }, attribute: "", tag: #18.tag, so_far: #18.so_far, own: #18.own }
           }
           ()
         }
         Name{} => {
           #4 = until(#2, #4, ends_name)
           #3 = {
-            let #18 record: At = #3
-            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #18.place, attribute: #18.attribute, so_far: #18.so_far }
+            let #19 record: At = #3
+            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #19.place, attribute: #19.attribute, so_far: #19.so_far, own: #19.own }
           }
           ()
         }
         Tag{} if u8.equal(#6, 61u8) => #3 = {
-          let #19 record: At = #3
-          At { place: Place.Before { }, tag: #19.tag, attribute: #19.attribute, so_far: #19.so_far }
+          let #20 record: At = #3
+          At { place: Place.Before { }, tag: #20.tag, attribute: #20.attribute, so_far: #20.so_far, own: #20.own }
         }
         Tag{} if match is_space(#6) {
           true => true
@@ -44850,23 +44891,26 @@ fn after(#0 at: At, #1 text: String) {
         Tag{} => {
           #4 = until(#2, #4, ends_name)
           #3 = {
-            let #20 record: At = #3
-            At { attribute: part(#2, #5, #4), place: #20.place, tag: #20.tag, so_far: #20.so_far }
+            let #21 record: At = #3
+            At { attribute: part(#2, #5, #4), place: #21.place, tag: #21.tag, so_far: #21.so_far, own: #21.own }
           }
           ()
         }
         Before{} if match u8.equal(#6, 34u8) {
           true => true
           false => u8.equal(#6, 39u8)
-        } => #3 = {
-          let #21 record: At = #3
-          At { place: Place.Quoted { _0: #6 }, so_far: "", tag: #21.tag, attribute: #21.attribute }
+        } => {
+          #3 = {
+            let #22 record: At = #3
+            At { place: Place.Quoted { _0: #6 }, so_far: "", own: "", tag: #22.tag, attribute: #22.attribute }
+          }
+          ()
         }
         Before{} => match not(is_space(#6)) {
           true => {
             #3 = {
-              let #22 record: At = #3
-              At { place: Place.Bare { }, tag: #22.tag, attribute: #22.attribute, so_far: #22.so_far }
+              let #23 record: At = #3
+              At { place: Place.Bare { }, tag: #23.tag, attribute: #23.attribute, so_far: #23.so_far, own: #23.own }
             }
             ()
           }
@@ -44875,8 +44919,8 @@ fn after(#0 at: At, #1 text: String) {
         Bare{} => match is_space(#6) {
           true => {
             #3 = {
-              let #23 record: At = #3
-              At { place: Place.Tag { }, attribute: "", tag: #23.tag, so_far: #23.so_far }
+              let #24 record: At = #3
+              At { place: Place.Tag { }, attribute: "", tag: #24.tag, so_far: #24.so_far, own: #24.own }
             }
             ()
           }
@@ -44931,7 +44975,7 @@ fn opened(#0 at: At) {
   At { place: match #1 {
     true => Place.Code { }
     false => Place.Content { }
-  }, tag: #0.tag, attribute: #0.attribute, so_far: #0.so_far }
+  }, tag: #0.tag, attribute: #0.attribute, so_far: #0.so_far, own: #0.own }
 }
 fn ends_element(#0 bytes: Array[u8], #1 index: usize, #2 tag: String) {
   let #3 after: usize = usize.add(usize.add(#1, byte_len(#2)), 1usize)
@@ -44957,6 +45001,16 @@ fn is_letter(#0 byte: u8) match match u8.greater_or_equal(#0, 65u8) {
     false => false
   }
 }
+fn is_plain(#0 byte: u8) match match is_letter(#0) {
+  true => true
+  false => match u8.greater_or_equal(#0, 48u8) {
+    true => u8.less_or_equal(#0, 57u8)
+    false => false
+  }
+} {
+  true => true
+  false => contains(to_bytes(" #%.,+-_"), #0)
+}
 fn is_space(#0 byte: u8) match u8.equal(#0, 32u8) {
   true => true
   false => match u8.greater_or_equal(#0, 9u8) {
@@ -44979,20 +45033,31 @@ fn placed(#0 at: At, #1 value: HtmlPart) match #0.place {
   Quoted{_0: #2 quote: u8} => {
     match match is_code(#0.attribute) {
       true => true
-      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.so_far), Option[String].Some { _0: "javascript" })
+      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.own), Option[String].Some { _0: "javascript" })
     } {
       true => return panic(join("a value of `html\"...\"` stands in the attribute `", #0.attribute, "`, whose value is code: put it into another one, such as `data-value`, and read that in the script"))
       false => ()
     }
     let #3 text: String = text_of(#1)
-    let #4 makes_scheme: Bool = match match is_address(#0.attribute) {
-      true => is_none[String](scheme(#0.so_far))
+    match match String.equal(#0.attribute, "style") {
+      true => not(impl Iter for Array[T].all[u8, ()](to_bytes(#3), is_plain))
+      false => false
+    } {
+      true => return "invalid"
+      false => ()
+    }
+    let #4 named: Option[String] = scheme(#0.so_far)
+    let #5 is_named: Bool = match is_some[String](#4) {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#4, scheme(#0.own))
+      false => false
+    }
+    match match match is_address(#0.attribute) {
+      true => not(#5)
       false => false
     } {
       true => not(is_harmless(join(#0.so_far, #3)))
       false => false
-    }
-    match #4 {
+    } {
       true => return "about:invalid"
       false => ()
     }
@@ -45174,7 +45239,12 @@ fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String
   }
   join(array_share(#4), "")
 }
-fn split(#0 pattern: Regex, #1 text: String) found(#0, #1, all).between
+fn split(#0 pattern: Regex, #1 text: String) {
+  let wrapped(#2 source: String) = #0
+  let (_, #3 pieces: Array[String]) = regex_matches(#2, #1, all)
+  let #4 step: usize = usize.add(len[String](regex_group_names(#2)), 2usize)
+  impl Iter for Range[usize].map[String, ()](step_by(range[usize] by {impl Step for usize}(0usize, len[String](#3)), #4), fn(#5 at: usize) array_element(#3, #5))
+}
 fn floor_div(#0 value: i64, #1 divisor: i64) {
   let #2 quotient: i64 = i64.divide(#0, #1)
   match i64.less(i64.remainder(#0, #1), 0i64) {
@@ -48015,6 +48085,12 @@ fn below(#0 node: Html, #1 around: Array[Html], #2 path: Array[usize]) {
   let #5 inside: Array[Spot] = impl Iter for Array[T].flat_map[(usize, Html), Spot, ()](enumerate[Html](children(#0)), fn(#4 child: (usize, Html)) below(#4.1, #3, push[usize](#2, #4.0)))
   concat[Spot](Array[Spot].of(Spot { node: #0, within: #3, path: #2 }), #5)
 }
+fn hearing_always(#0 spots: Array[Spot]) unwrap_or[Array[Html]](map[Spot, Array[Html], ()](first[Spot](#0), fn(#1 top: Spot) push[Html](hearing_below(#1.node), #1.node)), Array[Html].of())
+fn hearing_below(#0 node: Html) impl Iter for Array[T].flat_map[Html, Html, ()](impl Iter for Array[T].filter[Html, ()](children(#0), fn(#1 child: Html) is_none[String](list_key(#1))), fn(#2 child: Html) push[Html](hearing_below(#2), #2))
+fn list_key(#0 node: Html) match #0 {
+  Element{key: #1 key: Option[String]} => #1
+  Text{_0: _} => Option[String].None { }
+}
 fn name_of(#0 node: Html) match #0 {
   Element{name: #1 name: String} => #1
   Text{_0: _} => ""
@@ -49246,7 +49322,6 @@ fn text_of_node(#0 node: Html, #1 chosen: Option[String]) match #0 {
     Element{} => ""
   }
 }
-fn escaped(#0 content: String) replace(replace(replace(replace(#0, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
 fn text_of(#0 nodes: Array[Html]) join(impl Iter for Array[T].map[Html, String, ()](#0, fn(#1 node: Html) match #1 {
   Text{_0: #2 content: String} => #2
   Element{children: #3 children: Array[Html]} => text_of(#3)
@@ -49635,21 +49710,26 @@ fn done(#0 visit: Visit, #1 order: Order) does Http match #1 {
     Visit { history: set[(String, String)](#0.history, #0.at, (#3, #2)), page: #0.page, focus: #0.focus, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   }
   Arrive{address: #4 address: String, entry: #5 entry: String} => {
-    let #6 history: Array[(String, String)] = push[(String, String)](take[(String, String)](#0.history, usize.add(#0.at, 1usize)), (#5, #4))
-    Visit { history: #6, at: usize.add(#0.at, 1usize), focus: Option[Focused].None { }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    let #6 is_shown: Bool = String.equal(array_element(#0.history, #0.at).1, #4)
+    let #7 at: usize = match #6 {
+      true => #0.at
+      false => usize.add(#0.at, 1usize)
+    }
+    let #8 history: Array[(String, String)] = push[(String, String)](take[(String, String)](#0.history, #7), (#5, #4))
+    Visit { history: #8, at: #7, focus: Option[Focused].None { }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   }
   Return{} => Visit { focus: Option[Focused].None { }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
-  Leave{_0: #7 address: String} => Visit { left_for: Option[String].Some { _0: #7 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
-  Focus{_0: #8 label: String} => moved(#0, Option[Spot].Some { _0: nearest(spots(#0), focused_spot(#0), #8) })
-  FocusField{_0: #9 place: String} => {
-    let #11 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#10 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#10.node), Option[String].Some { _0: #9 }))
-    match is_some[Spot](#11) {
-      true => moved(#0, #11)
+  Leave{_0: #9 address: String} => Visit { left_for: Option[String].Some { _0: #9 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
+  Focus{_0: #10 label: String} => moved(#0, Option[Spot].Some { _0: nearest(spots(#0), focused_spot(#0), #10) })
+  FocusField{_0: #11 place: String} => {
+    let #13 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#12 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#12.node), Option[String].Some { _0: #11 }))
+    match is_some[Spot](#13) {
+      true => moved(#0, #13)
       false => #0
     }
   }
-  Copy{_0: #12 content: String} => Visit { copied: Option[String].Some { _0: #12 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
-  Download{name: #13 name: String, bytes: #14 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#13, #14)), page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
+  Copy{_0: #14 content: String} => Visit { copied: Option[String].Some { _0: #14 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
+  Download{name: #15 name: String, bytes: #16 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#15, #16)), page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
   Store{} => #0
 }
 fn spots(#0 visit: Visit) {
@@ -49758,7 +49838,7 @@ fn press(#0 page: Visit, #1 key: String) does Http {
   let #4 from: Option[Spot] = focused_spot(#0)
   let #6 around: Array[Html] = match #4 {
     Some{_0: #5 spot: Spot} => reverse[Html](#5.within)
-    None{} => #0.page.now.drawn.nodes
+    None{} => hearing_always(#3)
   }
   let #10 heard: Option[Event] = impl Iter for Array[T].find_map[Attribute, Event, ()](impl Iter for Array[T].flat_map[Html, Attribute, ()](#6, attributes), fn(#7 attribute: Attribute) match #7 {
     OnKey{key: #8 name: String, event: #9 event: Event} if String.equal(#8, #1) => Option[Event].Some { _0: #9 }
@@ -51205,23 +51285,6 @@ fn impl Eq for Array[T].eq(#0 self: Array[i32], #1 other: Array[i32]) {
   true
 }
 fn impl Numeric for u32.to_i32(#0 self: u32) impl Numeric for u32._to_i32_at("", #0)
-fn contains(#0 items: Array[u8], #1 item: u8) {
-  {
-    let #2 items: Array[u8] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
-    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
-      Some{_0: (#5 other: u8, #4 next: usize)} => {
-        #3 = #4
-        match u8.equal(#5, #1) {
-          true => return true
-          false => ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  false
-}
 fn impl Ord for u64.min(#0 self: u64, #1 other: u64) match u64.less(#0, #1) {
   true => #0
   false => #1
@@ -51286,6 +51349,23 @@ fn impl Eq for Array[T].eq(#0 self: Array[u16], #1 other: Array[u16]) {
   true
 }
 fn impl Integer for u16.shift_right(#0 self: u16, #1 count: usize) shift_right_u16(#0, #1)
+fn contains(#0 items: Array[u8], #1 item: u8) {
+  {
+    let #2 items: Array[u8] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
+    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
+      Some{_0: (#5 other: u8, #4 next: usize)} => {
+        #3 = #4
+        match u8.equal(#5, #1) {
+          true => return true
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  false
+}
 fn impl Integer for u64.shift_right(#0 self: u64, #1 count: usize) shift_right_u64(#0, #1)
 fn impl Numeric for u8.to_u64(#0 self: u8) convert_u8_to_u64(#0)
 fn impl Debug for Secret[T].debug_parts[T](#0 self: Secret[T]) DebugParts.Text { _0: impl Debug for Secret[T].debug[T](#0) }
