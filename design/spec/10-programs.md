@@ -1977,6 +1977,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - A 503 does not say that nothing was done, also with a `retry-after`: a proxy gives both when it loses the server that works on the request.
   - A server that points to another address may have done what was asked, as with 303 after a `Post`. So if a request that is not `repeatable` was sent on, and the last server refuses the connection, is not found, or answers with 408, 425, or 429, the failure is `NoAnswer`.
   - `Status.repeatable` is true if no server began the call: there was no connection, the server ended the stream with `REFUSED_STREAM`, or a proxy answered with the status 429. A connection that broke during a call also gives `Unavailable`, and is not `repeatable`. Neither is a message that was larger than this side takes, because the server did its work before that.
+  - A sign-in with OAuth sends a code that works once. What fails after that, such as asking for the keys, is a `NoAnswer` that cannot be tried again.
   - The `retry_after` of an `HttpError` is the header `retry-after` of the answer, as whole seconds or as a date. A date counts from the header `date` of the same answer, so it does not matter whether the clocks of the two machines agree. Without that header, or if it cannot be read, it is `None`.
 - **[PRG-153]** **So many in a time:** `Rate` of `std/async/rate` limits how often something may happen for each key, such as the name in a sign-in or the address of a caller:
   ```ml
