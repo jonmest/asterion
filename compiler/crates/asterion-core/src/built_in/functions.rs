@@ -1,5 +1,6 @@
 //! The functions that every target has itself.
 
+use crate::built_in::cell::CellOperation;
 use crate::built_in::collections::CollectionOperation;
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
@@ -28,9 +29,8 @@ pub enum BuiltIn {
     Zone(ZoneOperation),
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
-    /// Puts a value into a cell of `std/core/stream` and gives the one that was there, in one step:
-    /// no other task sees the cell between the two (PRG-121).
-    CellSwap,
+    /// An operation of a cell of `std/core/cell`.
+    Cell(CellOperation),
     /// Notes that the program came to the point with this number, an `i64`, in the list of
     /// [`Program::points`](crate::Program) (CMD-03).
     Reached,
@@ -201,7 +201,6 @@ impl BuiltIn {
             Self::WriteNote,
             Self::JsonText,
             Self::TestSeed,
-            Self::CellSwap,
             Self::CharCode,
             Self::CharFromCode,
             Self::CharIsLetter,
@@ -239,6 +238,7 @@ impl BuiltIn {
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
         .chain(SqliteOperation::ALL.into_iter().map(Self::Sqlite))
+        .chain(CellOperation::ALL.into_iter().map(Self::Cell))
         .chain(CompressOperation::ALL.into_iter().map(Self::Compress))
         .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
         .chain(HttpOperation::ALL.into_iter().map(Self::Http))
@@ -261,7 +261,7 @@ impl BuiltIn {
             Self::JsonText => "json_text".to_owned(),
             Self::Zone(operation) => operation.name().to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
-            Self::CellSwap => "cell_swap".to_owned(),
+            Self::Cell(operation) => operation.name().to_owned(),
             Self::Reached => "reached".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),

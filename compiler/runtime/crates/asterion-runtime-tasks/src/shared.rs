@@ -2,6 +2,7 @@
 
 pub(crate) mod channels;
 pub(crate) mod kept;
+pub(crate) mod locking;
 pub(crate) mod locks;
 pub(crate) mod publishers;
 pub(crate) mod turns;

@@ -1,0 +1,53 @@
+// A loop in deferred code, which stands in machine code at each way out of its block.
+
+effect Log { fn write(number: i32) -> Unit }
+
+fn one(early: Bool) -> i32 does Log {
+  defer {
+    let mut number = 3
+    while true {
+      if number > 5 { break }
+      number += 1
+    }
+    Log.write(number)
+  }
+  if early { return 1 }
+  2
+}
+
+test "a loop in deferred code" {
+  let mut seen: Array[i32] = []
+  let found = handle [one(true), one(false)] {
+    Log.write(number) => {
+      seen = seen.push(number)
+      resume(())
+    }
+  }
+  assert(found == [1, 2] && seen == [6, 6])
+}
+
+fn until(first: i32, step: fn(i32) -> Bool) -> i32 {
+  let mut number = first
+  while true {
+    if step(number) { return number }
+    number += 1
+  }
+  panic("unreachable")
+}
+
+fn other(early: Bool) -> i32 does Log {
+  defer Log.write(until(3, fn(number) number > 5))
+  if early { return 1 }
+  2
+}
+
+test "deferred code with a loop that is put into its place" {
+  let mut seen: Array[i32] = []
+  let found = handle [other(true), other(false)] {
+    Log.write(number) => {
+      seen = seen.push(number)
+      resume(())
+    }
+  }
+  assert(found == [1, 2] && seen == [6, 6])
+}

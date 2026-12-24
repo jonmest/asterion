@@ -817,8 +817,8 @@ import std/time with Duration
 
 fn main() -> Unit does Async {
   async.scope(fn(scope) {
-    scope.start(fn() Async.sleep(Duration.seconds(60)))
-    scope.start(fn() {
+    scope.spawn(fn() Async.sleep(Duration.seconds(60)))
+    scope.spawn(fn() {
       Async.sleep(Duration.millis(1))
       let _ = CALL
     })

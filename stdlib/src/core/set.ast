@@ -111,7 +111,9 @@ pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
 /// The elements that are in both sets.
 /// also: intersect, bit_and
 pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
-  if set.len() <= other.len() { return set.filter(fn(item) other.contains(item)) }
+  if set.len() <= other.len() {
+    return set.filter(fn(item) other.contains(item))
+  }
 
   // Of two equal elements, that of this set stays.
   let Set(map) = set

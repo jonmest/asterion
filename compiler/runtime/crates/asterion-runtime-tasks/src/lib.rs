@@ -33,19 +33,21 @@ mod world;
 
 pub use debugger::tasks_for_debugger;
 pub use exports::{
-    ast_async_alone, ast_async_cancel, ast_async_channel, ast_async_check, ast_async_close,
-    ast_async_elapsed, ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive,
-    ast_async_scope, ast_async_send, ast_async_simulate, ast_async_sleep, ast_async_spawn,
-    ast_async_start, ast_async_subscribe, ast_async_subscribers, ast_async_timeout,
-    ast_async_try_send, ast_async_wait, ast_defer_enter, ast_defer_leave, ast_stop_replaced,
-    defers_now, restore_defers,
+    ast_async_answer, ast_async_cancel, ast_async_chance, ast_async_channel, ast_async_check,
+    ast_async_close, ast_async_elapsed, ast_async_lock, ast_async_locked, ast_async_locked_now,
+    ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
+    ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
+    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait,
 };
 pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;
 pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
-pub use scopes::{Limit, end_limit, limit_of, time_left};
+pub use scopes::{
+    Limit, ast_defer_enter, ast_defer_leave, ast_stop_replaced, defers_now, end_limit, limit_of,
+    restore_defers, time_left,
+};
 pub use seen::{Does, Seen, all as all_tasks, all_in_test, count as count_tasks};
 pub use stopping::{
     Request, after_writing, ask, asked, calculates, main_ended, main_must_stop, stop_main,
@@ -59,9 +61,9 @@ use natives::{
 };
 use running::{
     Clock, Running, Target, answer, cancelled, closure_target, current, current_of, enter,
-    hand_fiber_to, innermost, is_innermost_task, leave, suspend, target_of,
+    hand_fiber_to, innermost, is_innermost_task, leave, suspend, system_target, target_of,
 };
 use scopes::cancel;
-use shared::{channels, kept, locks, publishers, turns};
+use shared::{channels, kept, locking, locks, publishers, turns};
 use waiting::{debugger, lines, outside, seen, waking};
 use world::{After, Id, Numbered, World, hand_over, with};

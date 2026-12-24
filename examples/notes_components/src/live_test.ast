@@ -109,7 +109,13 @@ test "what the stream sends is read as the changes of the API" {
   let change = Versioned { version: 4, value: gone }
   let heard = (stream.heard)(Data(json.encode(change)))
   assert(heard == Next(Versioned { version: 4, value: change.value.encode() }))
-  let down = HttpError { url: "/api/notes/changes", problem: NoAnswer("refused") }
+
+  let down = HttpError {
+    url: "/api/notes/changes",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  }
+
   assert(match (stream.heard)(Broken(down)) {
     Lost(Unreachable(_)) => true
     _ => false

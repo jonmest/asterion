@@ -24,6 +24,10 @@ impl Lowering<'_, '_> {
         if let Some(variable) = caught.find(|variable| body.variables[**variable].ty == *effect) {
             return self.variable(*variable);
         }
+        if effect.never_fails() {
+            let nothing = self.context.empty_variant(0)?;
+            return self.empty_handlers(nothing);
+        }
         let handlers = self.handlers.ok_or(Problem::Broken(
             "an operation in a function without handlers",
         ))?;

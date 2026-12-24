@@ -295,8 +295,14 @@ impl Checker<'_, '_> {
     }
 
     /// Adds the effects of a call to those of the code around it, without the failures that it
-    /// keeps.
-    fn perform_except(&mut self, id: ExprId, callable: &Callable, caught: Vec<TyId>) {
+    /// keeps, and without one with the error `Never`.
+    fn perform_except(&mut self, id: ExprId, callable: &Callable, mut caught: Vec<TyId>) {
+        let mut nobodys = self.unifier.effects(callable.row).known;
+        nobodys.retain(|effect| {
+            let error = self.error_of(*effect);
+            error.is_some_and(|error| self.unifier.is(error, Primitive::Never))
+        });
+        caught.extend(nobodys);
         let performed = Performed {
             row: callable.row,
             caught,
@@ -308,11 +314,14 @@ impl Checker<'_, '_> {
         self.perform_all(id, performed);
     }
 
-    /// The failures among some effects. Types that can be the same are the same.
+    /// The failures among some effects, without one with the error `Never`, which nobody can raise.
+    /// Types that can be the same are the same.
+    // [EFF-54]
     pub(crate) fn failures_of(&mut self, row: TyId) -> Vec<TyId> {
         let mut found: Vec<TyId> = Vec::new();
         for effect in self.unifier.effects(row).known {
-            if self.error_of(effect).is_none() {
+            let error = self.error_of(effect);
+            if error.is_none_or(|error| self.unifier.is(error, Primitive::Never)) {
                 continue;
             }
             let is_new = found

@@ -1,0 +1,107 @@
+// What the failure of a request says about trying again: whether it was done, and how long to wait.
+
+import std/async with CanRetry
+import std/http with Header, HttpError, HttpProblem, Response
+import std/time with Duration
+
+/// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
+/// `"no"`.
+fn says[X: CanRetry](failures: Array[X]) -> Array[String] {
+  failures.map(fn(failure) match (failure.can_retry(), failure.is_temporary()) {
+    (true, true) => "again"
+    (false, true) => "later"
+    (false, false) => "no"
+    (true, false) => "a mistake"
+  })
+}
+
+fn http_error(problem: HttpProblem, repeatable: Bool) -> HttpError {
+  HttpError { url: "https://shop.example.com", problem, repeatable }
+}
+
+fn answered(status: u16, headers: Array[Header] = []) -> HttpProblem {
+  Unexpected(Response { status, headers, body: [] })
+}
+
+test "a request that the server did not take" {
+  let problems = [
+    Refused("no"),
+    NameNotFound("no"),
+    answered(408),
+    answered(425),
+    answered(429),
+  ]
+  let failures = problems.map(fn(problem) http_error(problem, false))
+  assert(says(failures) == ["again", "again", "again", "again", "again"])
+}
+
+test "a request that the server may have taken" {
+  let problems = [
+    TimedOut("no"),
+    Closed("no"),
+    NoAnswer("no"),
+    answered(502),
+    answered(503),
+    // As Varnish answers when it loses the server that works on the request.
+    answered(503, headers: [Header { name: "retry-after", value: "5" }]),
+    answered(504),
+  ]
+
+  let once = problems.map(fn(problem) http_error(problem, false))
+  let twice = problems.map(fn(problem) http_error(problem, true))
+  assert(says(once) == problems.map(fn(_) "later"))
+  assert(says(twice) == problems.map(fn(_) "again"))
+}
+
+test "an answer that says no" {
+  let problems = [
+    answered(500),
+    answered(401),
+    answered(403),
+    answered(400),
+    answered(404),
+    answered(409),
+    BadUrl,
+    NotText,
+  ]
+
+  let failures = problems.map(fn(problem) http_error(problem, true))
+  assert(says(failures) == ["later", "later", "later", "no", "no", "no", "no", "no"])
+}
+
+fn asked(headers: Array[Header]) -> Option[Duration] {
+  http_error(answered(503, headers:), true).retry_after()
+}
+
+fn header(name: String, value: String) -> Header {
+  Header { name, value }
+}
+
+test "how long a server wants to be left alone" {
+  assert(asked([]) == None)
+  assert(asked([header("Retry-After", "120")]) == Some(Duration.seconds(120)))
+  assert(asked([header("retry-after", " 0 ")]) == Some(Duration.seconds(0)))
+  for wrong in ["", "-5", "1.5", "soon", "Wed, 21 Oct 2026 07:28:00 GMT"] {
+    assert(asked([header("retry-after", wrong)]) == None)
+  }
+  // It is longer than every pause, and no number that is too large.
+  assert(asked([header("retry-after", "9".repeat(18))]) == Some(Duration.days(36500)))
+  assert(asked([header("retry-after", "9".repeat(5000))]) == Some(Duration.days(36500)))
+}
+
+test "a date counts from the clock of the server" {
+  let until = fn(date: String) asked([
+    header("date", "Wed, 21 Oct 2026 07:28:00 GMT"),
+    header("retry-after", date),
+  ])
+
+  assert(until("Wed, 21 Oct 2026 07:28:30 GMT") == Some(Duration.seconds(30)))
+  assert(until("Thu, 22 Oct 2026 07:28:00 GMT") == Some(Duration.days(1)))
+
+  assert(
+    until("Wed, 21 Oct 2026 07:27:00 GMT").unwrap_or(Duration.seconds(9)) <= Duration.seconds(0),
+  )
+
+  assert(until("Wed, 99 Oct 2026 07:28:30 GMT") == None)
+  assert(until("Wed, 21 Okt 2026 07:28:30 GMT") == None)
+}

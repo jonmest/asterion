@@ -299,7 +299,7 @@ fn what_is_not_used_is_removed_or_says_so() {
     let one = chosen(&World::file(imports), "Remove `Clock` from the imports");
     assert!(
         one.module("shop", "main")
-            .starts_with("import std/encoding\nimport std/list\nimport std/time with Time\n")
+            .starts_with("import std/core/list\nimport std/encoding\nimport std/time with Time\n")
     );
     let all = fixed(imports, "Remove all unused imports");
     assert!(

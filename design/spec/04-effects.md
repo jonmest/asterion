@@ -179,31 +179,27 @@
   ```ml
   fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
   fn spawn[T, E](scope: local Scope[E], task: kept fn() -> T does (Async, E)) -> Task[T] does Async
-  fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
   fn wait[T](task: Task[T]) -> T does Async
   fn cancel[T](task: Task[T]) -> Unit does Async
-  fn map[A, B, E](items: Array[A], change: kept fn(A) -> B does (Async, E), at_once: usize) -> Array[B] does (Async, E)
-  fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
   ```
-  - `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. A task that gives nothing needs no `wait` and no `let _ =` (`[EXP-63]`). `start` is an older name for that.
+  - `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. A task that gives nothing needs no `wait` and no `let _ =` (`[EXP-63]`).
   - `cancel` stops a task (`[EFF-36]`).
-  - `map` gives `change` of each item, in the order of the items, with at most `at_once` of them running at the same time: `async.map(addresses, fn(address) http.get(address), at_once: 8)`. `at_once` of 0 is a panic.
-  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Both have a scope of their own, so a failure cancels the rest and goes on (`[EFF-35]`), and a body that gives a `Result` keeps its failure from the others.
+  - What is done with a value stands behind its dot: `s.spawn { ... }`, `task.wait()`, `lock.run { ... }`, `channel.send(value)`.
   - The result of `body` is the result of the scope, once all tasks have ended.
-  - A task uses the handlers around `async.scope`, not those around the `spawn` or `start` call.
-  - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulate`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, and `async.check` panic, because such a handler can only answer `sleep`.
+  - A task uses the handlers around `async.scope`, not those around the `spawn` call.
+  - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulate`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, `lock.run`, and `Async.check` panic, because such a handler can only answer `sleep`.
   - Tasks run at the same time as each other and as `body` (`[EFF-32]`).
 - **[EFF-22]** Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`.
 - **[EFF-32]** **Tasks run in parallel:** Tasks MAY run at the same time, on different processor cores, as they do in machine code. On JavaScript they take turns on one thread: a task runs until it waits, and then another one runs. A program SHALL NOT rely on either of these:
   - The order in which tasks make progress, except where `wait`, a channel, a `Lock`, or a publisher fixes it.
-  - A task running alone between two of its waits. Another task can run between any two operations, also when neither waits: between `let n = Counter.get()` and `Counter.set(n + 1)`, another task can set the counter. One operation whose clause does both, as `Counter.add(1)`, cannot be split (`[EFF-33]`), and `async.alone` keeps several together (`[EFF-47]`).
+  - A task running alone between two of its waits. Another task can run between any two operations, also when neither waits: between `let n = Counter.get()` and `Counter.set(n + 1)`, another task can set the counter. One operation whose clause does both, as `Counter.add(1)`, cannot be split (`[EFF-33]`), and `lock.run` keeps several together (`[EFF-47]`).
 
   The compiler cannot check these two. What it checks, on every target, is that two tasks never use the same variable at the same time (`[EFF-31]`, `[EFF-33]`), so that a program that compiles for JavaScript is also safe where tasks run in parallel.
 - **[EFF-31]** **What a task may use:** The function of a task SHALL NOT be `local`. A task therefore cannot use `mut` variables or `local` values from outside. Tasks share results by returning them.
   ```ml
   let mut total = 0
   async.scope(fn(s) {
-    s.start(fn() { total += 1 })   // error: total is a mut variable from outside
+    s.spawn(fn() { total += 1 })   // error: total is a mut variable from outside
   })
   ```
 - **[EFF-33]** **Handlers that tasks share:** Tasks use the handlers around their scope (`[EFF-21]`), so a clause can run for several tasks at the same time. This rule is about a `handle` whose handled code **can run tasks**: an effect of that code that no handler inside it handles is `Async` or a row variable (`[EFF-08]`), and the `handle` does not handle `Async` itself. For each `mut` variable from outside the `handle` that one of its operation clauses uses, directly or through a closure that shares it (`[MODE-20]`):
@@ -213,13 +209,13 @@
     - a parameter of function type of a closure or clause that contains the `handle` and is inside the block of the variable, because the compiler cannot tell what is passed to it.
 
     The `return` clause and code after the `handle` MAY use the variable, because the tasks have ended there.
-  - The handler deals with one operation at a time: while a clause has its **turn**, no other clause of the same `handle` runs. The turn begins when the clause begins, and ends when it calls `resume`, when it ends, and when it calls code that can wait, which is code whose effects contain `Async`. After the wait, the clause gets the turn again before it goes on. So a clause that reads the variable, waits, and then changes it can have another clause in between, on every target; `async.alone` keeps them together (`[EFF-47]`). A clause never holds its turn while it waits, so the turn alone never leaves tasks waiting for each other forever.
+  - The handler deals with one operation at a time: while a clause has its **turn**, no other clause of the same `handle` runs. The turn begins when the clause begins, and ends when it calls `resume`, when it ends, and when it calls code that can wait, which is code whose effects contain `Async`. After the wait, the clause gets the turn again before it goes on. So a clause that reads the variable, waits, and then changes it can have another clause in between, on every target; `lock.run` keeps them together (`[EFF-47]`). A clause never holds its turn while it waits, so the turn alone never leaves tasks waiting for each other forever.
   - A handler whose clauses use no `mut` variable from outside has no turn: its clauses MAY run at the same time.
   ```ml
   let mut count = 0
   handle async.scope(fn(s) {
-    s.start(fn() { Counter.inc() })
-    s.start(fn() { Counter.inc() })
+    s.spawn(fn() { Counter.inc() })
+    s.spawn(fn() { Counter.inc() })
     count                                 // error: a clause changes count while tasks run
   }) {
     Counter.inc() => { count += 1; resume(()) }
@@ -231,34 +227,41 @@
   - A panic goes on like this from scope to scope, up to the request that `http.serve` answers with the code (`[PRG-100]`), or to the end of the program. It ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
   - The program ends at the latest 5 seconds after the panic, because a `defer` can wait forever, and a task that calculates without an operation of `Async` cannot be stopped (`[EFF-36]`). What did not run by then never runs. On JavaScript a task that calculates also holds up this end, as it holds up every other task there.
   - Only the message of the first panic is written. It MAY be written before or after the `defer` expressions run.
-- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while another one waits for it makes that `wait` be cancelled too.
+- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. A task that runs is cancelled at its next operation of `Async`. A long calculation can call `Async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while another one waits for it makes that `wait` be cancelled too.
   - `task.cancel()` cancels one task, and the others of its scope go on. It does not wait for the `defer` expressions of the task, and does nothing to a task that ended. A task that `cancel` stopped has no result, so `wait` for it is a panic, before and after.
-- **[EFF-46]** **Time limits:** `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
+- **[EFF-46]** **Time limits:** `async.timeout(within, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
   ```ml
-  fn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
+  fn timeout[T, E](within: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
   ```
-- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. Tasks never run at the same time there, so a test sees one of the orders that `[EFF-32]` allows, always the same one. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set.
+  - `body` stops as every cancelled task does (`[EFF-36]`), and so do the tasks of its scopes. `timeout` gives `None` only after all of their `defer` expressions have run, so what `body` had is free again: its locks, its places in a line, its files and connections. If these expressions wait, `timeout` takes longer than `within`.
+  - What `body` did until then stays done, such as a message that it sent. Code that must be done as a whole belongs into a transaction, or behind the limit.
+  - If `body` ends at the same moment as the time, the limit comes first. A `body` that only calculates is not stopped (`[EFF-36]`), and if it goes on after the time is up, `timeout` MAY give its result or `None`.
+  - A failure of `body` goes on. If the limits of two calls inside of each other end at the same moment, the outer one counts.
+  - Everywhere in the library, the time that something may take is a parameter with the name `within`.
+- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. Tasks never run at the same time there, so a test sees one of the orders that `[EFF-32]` allows, always the same one. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set. If no task of a scope waited, the code after the scope goes on at once, before the tasks that are ready.
   ```ml
-  fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
-  fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
+  fn simulate[T, E](start: Time = epoch, body: fn() -> T does (Async, Clock, E)) -> T does E
   ```
-  - `async.simulate_at` also gives `body` the time of day: `Clock.now()` is `start` when it begins, and the time that everything has slept later. `Clock.elapsed()` counts the same time from 0, and `Clock.zone()` is UTC. So a test of code that waits and looks at the clock sees one time.
-- **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
+  - `body` gets the time as well: `Clock.now()` is `start` when it begins, and the time that everything has slept later. Without `start`, that is `async.epoch`, the start of 1970. `Clock.elapsed()` counts the same time from 0, and `Clock.zone()` is UTC. So a test of code that waits and looks at the clock sees one time.
+- **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code, or only a few:
   ```ml
-  fn lock() -> Lock does Async
-  fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+  fn new(at_once: usize = 1) -> Lock does Async
+  fn run[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+  fn run_now[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
   ```
   ```ml
-  let saving = async.lock()
+  let saving = Lock.new()
   // ...
-  async.alone(saving, fn() {
+  saving.run {
     let notes = load()          // waits for the file
     save(notes.push(note))      // no other task is between the two
-  })
+  }
   ```
-  - `alone` waits until no other task runs code under the same lock, runs `body`, and gives its result. Tasks get their turn in the order in which they came.
-  - The lock is free again however `body` ends: with a result, a failure, a panic that a scope passes on, or by being cancelled. A task that is cancelled while it waits for its turn does not get it.
-  - Calling `alone` with a lock inside of `body` of the same lock would wait forever, and is a panic that says so.
+  - `Lock.new(at_once: 5)` has places for five tasks, as for a service that takes no more requests at the same time. `at_once` of 0 is a panic.
+  - `run` waits until the lock has a place, runs `body`, and gives its result. Tasks get their turn in the order in which they came.
+  - `run_now` gives `None` if there is no place at this moment, and does not wait for one.
+  - The place is free again however `body` ends: with a result, a failure, a panic that a scope passes on, or by being cancelled. A task that is cancelled while it waits for its turn does not get it.
+  - A task has at most one place of a lock. Calling `run` or `run_now` with a lock inside of `body` of the same lock could wait forever, and is a panic that says so, also inside of an `async.scope` or `async.timeout` there. A task that `body` starts with `spawn` is another one.
   - A `Lock` is an ordinary value: it can be kept, and used by tasks. It works under `async.simulate` in the same way.
 
 - **[EFF-23]** **Channels:** Tasks send each other values through a `Channel[T]`. A channel is made for a scope, with a capacity: the number of values that can wait in it.
@@ -267,14 +270,14 @@
   fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
   fn receive[T](channel: Channel[T]) -> Option[T] does Async
   fn close[T](channel: Channel[T]) -> Unit does Async
-  fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn send_now[T](channel: Channel[T], value: T) -> Bool does Async
   fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
   ```
   ```ml
   fn total(count: i32) -> i32 does Async {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(8)
-      s.start(fn() {
+      s.spawn(fn() {
         defer numbers.close()
         let _ = attempt { for n in 1..=count { numbers.send(n)? } }
       })
@@ -286,14 +289,14 @@
   ```
   - `send` puts the value into the channel. While the channel holds `capacity` values, it waits until a task takes one. `receive` gives `Some` with the oldest value, and waits while the channel is empty. Values come out in the order in which they went in, and each one goes to one receiver.
   - Tasks that wait on the same channel get their turn in the order in which they began to wait: the receiver that waits longest gets the next value, and the sender that waits longest puts its value in next.
-  - `try_send` puts the value into the channel when a receiver waits or the channel has room, and gives `true`. It never waits: when the channel is full or closed, it gives `false` and sends nothing. So a task can hand on a value without being held up by a receiver that is slow.
+  - `send_now` puts the value into the channel when a receiver waits or the channel has room, and gives `true`. It never waits: when the channel is full or closed, it gives `false` and sends nothing. So a task can hand on a value without being held up by a receiver that is slow.
   - `close` ends the channel. Afterwards, `send` raises `Closed` and sends nothing, and `receive` gives the values that are still in the channel and then `None`. Senders that wait when the channel is closed raise `Closed` too, and receivers that wait get `None`. Closing a channel that is closed does nothing.
   - When the scope of a channel ends, the channel is closed, and the values still in it are dropped. A channel can leave its scope as a value, but nobody waits on it afterwards.
   - A capacity of 0 is a panic.
   - A value that is sent is an ordinary value (`[MODE-05]`): a `local` value, or a closure that uses a `mut` variable from outside (`[MODE-20]`), cannot be sent. Values do not change (`[EXP-07]`), so the receiver gets the value as it was sent, whatever the sender does afterwards.
   - Cancelling (`[EFF-36]`) a task that waits in `send` or `receive` takes it out of the line, and a `send` that is cancelled while it waits sends nothing. If a value was given to a waiting `receive` and its task is cancelled before it runs again, the value goes back to the front of the channel. So no value is lost or given twice, also when `async.timeout` ends a `receive`. A `send` whose value was taken has sent it, even if its task is cancelled before it runs again.
   - `channel.stream()` gives the values as a `Stream` (`[PRG-120]`), which ends when the channel is closed and empty, and closes the channel when it is closed. `for value in channel` goes through it (`[EXP-60]`). So a `break` closes the channel, and a task that sends learns with `Closed` that nobody wants more. A program that goes on with the channel afterwards uses `while let Some(value) = channel.receive()`. Nothing waits on several channels at once: several senders can share one channel instead.
-  - `Channel` and `Closed` are in `std/async`, and the six functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
+  - `Channel` and `Closed` are in `std/async`, and the functions are functions of the library with `Async`. They work under `async.simulate` in the same way.
 - **[EFF-48]** **Publishers:** A `Publisher[T]` hands each value to every task that subscribed, each through a channel of its own, as a service tells every page that is open about a change:
   ```ml
   fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
@@ -310,7 +313,7 @@
   })
   ```
   - `subscribe` makes a channel with the capacity, for the scope of the publisher, that gets every value published from then on. Closing the channel ends the subscription at once: the subscriber leaves the publisher, and nothing of it stays in the publisher or in its scope. When the scope of the publisher ends, the channels of its subscribers are closed, as the channels of a scope are.
-  - `publish` puts the value into the channel of each subscriber with `try_send`, in the order in which they subscribed, and never waits. One `publish` reaches every subscriber before another `publish` of the same publisher reaches any, so all subscribers get the values in the same order, also when tasks publish at the same time (`[EFF-32]`). A subscriber whose channel is full is dropped: its channel is closed, so that subscriber gets the values in it and then `None`, and knows that it missed a value. So one slow subscriber cannot hold up the publisher or the others.
+  - `publish` puts the value into the channel of each subscriber with `send_now`, in the order in which they subscribed, and never waits. One `publish` reaches every subscriber before another `publish` of the same publisher reaches any, so all subscribers get the values in the same order, also when tasks publish at the same time (`[EFF-32]`). A subscriber whose channel is full is dropped: its channel is closed, so that subscriber gets the values in it and then `None`, and knows that it missed a value. So one slow subscriber cannot hold up the publisher or the others.
   - `subscribers` gives the number of subscribers whose channels are open.
   - A `Publisher` is an ordinary value, as a `Lock` is. It is in `std/async`, its functions are functions of the library with `Async`, and they work under `async.simulate` in the same way.
 - **[EFF-43]** **Waiting forever:** If every task waits, and nothing can wake one, the program panics with a list of what each task waits for. Nothing can wake a task when no timer is set and nothing from outside is awaited, such as a request, a connection, or a promise of foreign code. Under `async.simulate`, that is when no task is ready and no timer is left.
@@ -323,7 +326,37 @@
       src/shop.ast:29 in a function in shop.orders
     src/shop.ast:40 in test "orders are filled"
   ```
-  - The first task is `main`, or the body of `async.simulate`. The tasks of `spawn` and `start` are `task 1`, `task 2`, and so on, in the order in which they were started. The body of `async.scope` and of `async.timeout` is the task that called it. Channels are numbered in the order in which they were made.
+  - The first task is `main`, or the body of `async.simulate`. The tasks of `spawn` are `task 1`, `task 2`, and so on, in the order in which they were started. The body of `async.scope` and of `async.timeout` is the task that called it. Channels are numbered in the order in which they were made.
   - A task that waits for its scope has no line, because the tasks of the scope have one.
   - The calls of each task (`[MODE-42]`) come after its line. Those that all of them have are at the end, once. JavaScript does not keep the calls of code that waits, so there the message has none.
   - A program that waits for something from outside is not stopped, because it can still be woken.
+- **[EFF-54]** **A failure without a value:** `Fail[Never]` is no failure, because there is no value that anybody could raise. A call whose effects name it gives its value and not a `Result`, needs no `?`, and the code around it does not have to say it. So a type or a function that says what can go wrong also works where nothing can:
+  ```ml
+  let prices: Cache[String, Decimal, Never] = Cache.new(most: 1000, lives: Duration.minutes(1))
+  let price = prices.get("tea") { calculate("tea") }     // a `Decimal`: nothing can fail
+  ```
+  - This holds if the type is `Never` when the call is checked. A type parameter that nothing else decides is still the mistake of `[EFF-06]`: `ask { 3 }` passes on a failure that `{ 3 }` does not have.
+- **[EFF-55]** **Several things at once:** `std/async` has three functions that start tasks and wait for them. Each has a scope of its own, so a failure cancels the rest and goes on (`[EFF-35]`), and a function that gives a `Result` keeps its failure from the others.
+  ```ml
+  fn map[A, B, E](items: Array[A], at_once: usize, change: kept fn(A) -> B does (Async, E)) -> Array[B] does (Async, E)
+  fn both[A, B, E](one: kept fn() -> A does (Async, E), other: kept fn() -> B does (Async, E)) -> (A, B) does (Async, E)
+  fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
+  ```
+  - `map` gives `change` of each item, in the order of the items, with at most `at_once` of them running at the same time. `at_once` of 0 is a panic:
+    ```ml
+    with address = async.map(addresses, at_once: 8)
+    Http.get(address)?
+    ```
+  - `both` runs two functions at the same time, whose results can have different types.
+  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic.
+- **[EFF-56]** **A question to a task:** `inbox.ask(question)` sends a question to the task that reads the channel `inbox`, and waits for its answer. `question` gets a channel for the answer and makes the message from it:
+  ```ml
+  fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async
+  ```
+  ```ml
+  type Question = | Balance { account: String, answer: Channel[Decimal] }
+
+  let balance = inbox.ask(fn(answer) Balance { account: "ada", answer })
+  ```
+  - It gives `None` if `inbox` is closed, or if the scope of `inbox` ends before the answer came: then nobody is left who could answer. While that scope goes on, its tasks have to answer every question, also those that are still in `inbox` when it is closed. An answer that nobody waits for any more, because `ask` was cancelled, does nothing.
+- **[EFF-57]** **Waits that differ by chance:** `Async.sleep_about(duration)` waits for between half of `duration` and all of it, so that programs that lost the same service do not come back at the same moment. Where a test handles `Async`, and under `async.simulate`, it waits for all of it, so that a test can say how long something takes.

@@ -2,9 +2,11 @@
 
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{
-    BuiltIn, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty, ZoneOperation,
+    BuiltIn, CellOperation, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty,
+    ZoneOperation,
 };
 
+use crate::built_in::tasks;
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
@@ -38,7 +40,7 @@ impl Lowering<'_, '_> {
                 let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
                 self.assign("quoted", Ty::String, quoted)
             }
-            (BuiltIn::CellSwap, [cell, value]) => self.cell_swap(cell, value),
+            (BuiltIn::Cell(operation), _) => self.cell_built_in(operation, &values),
             (BuiltIn::JsonText, [json]) => {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
@@ -91,11 +93,26 @@ impl Lowering<'_, '_> {
         self.assign("length", usize, Value::Length(value.local))
     }
 
-    /// `cell_swap(cell, value)` of `std/core/stream`, whose cells hold objects (PRG-121).
-    fn cell_swap(&mut self, cell: &Valued, value: &Valued) -> Lowered<Valued> {
-        let arguments = vec![cell.local, value.local];
-        let before = Value::Runtime(RuntimeFunction::CellSwap, arguments);
-        self.assign("before", value.ty.clone(), before)
+    /// A function of `std/core/cell`, whose cells hold objects (PRG-121).
+    fn cell_built_in(&mut self, operation: CellOperation, values: &[Valued]) -> Lowered<Valued> {
+        match (operation, values) {
+            (CellOperation::Swap, [cell, value]) => {
+                let arguments = vec![cell.local, value.local];
+                let before = Value::Runtime(RuntimeFunction::CellSwap, arguments);
+                self.assign("before", value.ty.clone(), before)
+            }
+            (CellOperation::Read, [cell]) => {
+                let ty = tasks::argument_of(&cell.ty)?;
+                let now = Value::Runtime(RuntimeFunction::CellRead, vec![cell.local]);
+                self.assign("now", ty, now)
+            }
+            (CellOperation::Replace, [cell, before, after]) => {
+                let arguments = vec![cell.local, before.local, after.local];
+                let is_done = Value::Runtime(RuntimeFunction::CellReplace, arguments);
+                self.assign("is_done", Ty::Bool, is_done)
+            }
+            _ => Err(Problem::Broken("a function of a cell with other arguments")),
+        }
     }
 
     /// A function of `std/text/regex` (PRG-51).

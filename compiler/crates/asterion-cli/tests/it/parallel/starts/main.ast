@@ -20,10 +20,10 @@ fn main() -> Unit does (Console, Async) {
     let seed = round
     let outcome: Result[Unit, String] = async.scope(fn(s) {
       let never: Channel[String] = s.channel(1)
-      s.start { Fail.raise("stopped after ${work(seed)}") }
+      s.spawn { Fail.raise("stopped after ${work(seed)}") }
       while true {
-        s.start { let _ = never.receive() }
-        async.check()
+        s.spawn { let _ = never.receive() }
+        Async.check()
       }
     })
     match outcome {

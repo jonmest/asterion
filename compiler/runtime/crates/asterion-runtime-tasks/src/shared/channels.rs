@@ -10,7 +10,6 @@
 //! tasks, which come after the lock of the channel.
 
 use std::collections::VecDeque;
-use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_fibers::fibers::Results;
@@ -31,6 +30,8 @@ pub(crate) struct Channel {
     /// Its number for the message of EFF-43.
     pub(crate) number: u64,
     pub(super) capacity: u64,
+    /// The scope that it was made for.
+    pub(super) scope: Id,
     /// The publisher that it is the channel of a subscriber of.
     pub(super) publisher: Option<Id>,
     inner: Mutex<Inner>,
@@ -294,15 +295,17 @@ impl Channel {
     pub(crate) fn unhook(&self, task: Id) -> Then {
         let mut then = Then::default();
         let mut inner = self.inner();
-        inner.receivers.retain(|receiver| receiver.id != task);
+        // Those who are cancelled together stand at the front, one after the other.
+        let mut receivers = inner.receivers.iter();
+        if let Some(place) = receivers.position(|receiver| receiver.id == task) {
+            inner.receivers.remove(place);
+        }
         let results = inner.results;
-        let senders = mem::take(&mut inner.senders);
-        for sender in senders {
-            if sender.cell.id == task {
-                then.let_go(sender.value, results);
-            } else {
-                inner.senders.push_back(sender);
-            }
+        let mut senders = inner.senders.iter();
+        if let Some(place) = senders.position(|sender| sender.cell.id == task)
+            && let Some(sender) = inner.senders.remove(place)
+        {
+            then.let_go(sender.value, results);
         }
         then
     }
@@ -346,6 +349,7 @@ pub(crate) fn make(
         clock: found.clock,
         number: found.channels,
         capacity,
+        scope,
         publisher,
         inner: Mutex::new(Inner {
             values: VecDeque::new(),
@@ -357,9 +361,19 @@ pub(crate) fn make(
     });
     world.channels.insert(id, Arc::clone(&channel));
     if publisher.is_none() {
-        opened.details().channels.push(id);
+        opened.details().channels.insert(id);
     }
     channel
+}
+
+/// A channel for the answer to what goes into `inbox`. It is in the scope of `inbox`, so whoever waits
+/// for the answer does not wait after that scope. If the scope has ended, it is `inbox` itself, which is
+/// closed and empty.
+pub(crate) fn answer_for(world: &mut World, inbox: &Arc<Channel>) -> Arc<Channel> {
+    if registry::scope(inbox.scope).is_none() {
+        return Arc::clone(inbox);
+    }
+    make(world, inbox.scope, 1, None)
 }
 
 /// Closes a channel, and takes it away from its publisher.
@@ -386,8 +400,11 @@ pub(crate) fn drop_channel(world: &mut World, channel: Id) {
     found.drop_values().finish_in(world);
 }
 
-/// The object of a channel was freed.
+/// The object of a channel was freed. Its scope can go on for long, and forgets the channel.
 pub(crate) fn let_go(world: &mut World, channel: Id) {
     drop_channel(world, channel);
-    world.channels.remove(&channel);
+    let scope = world.channels.remove(&channel).map(|found| found.scope);
+    if let Some(scope) = scope.and_then(registry::scope) {
+        scope.details().channels.remove(&channel);
+    }
 }

@@ -32,7 +32,6 @@ mod branches;
 mod chains;
 mod elements;
 mod exits;
-mod holds;
 mod inlined;
 mod library;
 mod reasons;
@@ -42,7 +41,6 @@ mod tree;
 mod users;
 mod variables;
 
-pub use holds::Holds;
-pub use refusals::{Around, Reason, Refusal, Repeat};
+pub use refusals::{Around, Holds, Reason, Refusal, Repeat};
 pub(crate) use tree::{Reach, children, children_mut, declared_by};
 pub use variables::InPlace;

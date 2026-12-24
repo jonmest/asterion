@@ -80,7 +80,11 @@ pub fn pretend_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E))
 pub fn service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
   handle body() {
     Http.open(request) => {
-      resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
+      resume(Err(HttpError {
+        url: request.url,
+        problem: NoAnswer("connection refused"),
+        repeatable: false,
+      }))
     }
     Http.read(_, _) => panic("nothing was opened")
     Http.close(_) => panic("nothing was opened")
@@ -147,5 +151,5 @@ pub fn took(note: NoteView) -> Result[Response, HttpError] {
 }
 
 pub fn down(url: String) -> Result[Response, HttpError] {
-  Err(HttpError { url, problem: NoAnswer("connection refused") })
+  Err(HttpError { url, problem: NoAnswer("connection refused"), repeatable: false })
 }

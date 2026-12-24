@@ -65,6 +65,7 @@ pub mod paths {
         ARGS = "std/args";
         ARRAY = "std/core/array";
         ASYNC = "std/async";
+        ASYNC_SCOPE = "std/async/scope";
         BROWSER = "std/page/browser";
         CHAR = "std/core/char";
         COMPARE = "std/core/compare";
@@ -181,10 +182,9 @@ pub mod names {
         SECRET = SECRET "Secret";
         SET = SET "Set";
         SHAPED = ENCODING "Shaped";
-        SPAWN = ASYNC "spawn";
+        SPAWN = ASYNC_SCOPE "spawn";
         SQLITE = SQLITE "Sqlite";
         STANDARD_ERROR = CONSOLE "StandardError";
-        START = ASYNC "start";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
         TIME_TAG = TIME "time";
@@ -265,10 +265,16 @@ pub struct Between {
 }
 
 /// All modules of this kind.
-pub const BETWEEN: &[Between] = &[Between {
-    module: "std/encoding/times",
-    of: [paths::ENCODING, paths::TIME],
-}];
+pub const BETWEEN: &[Between] = &[
+    Between {
+        module: "std/encoding/retry",
+        of: [paths::ASYNC, paths::ENCODING],
+    },
+    Between {
+        module: "std/encoding/times",
+        of: [paths::ENCODING, paths::TIME],
+    },
+];
 
 /// What a name after `deriving` needs from the library, also without an import.
 pub const DERIVED: &[Known] = &[

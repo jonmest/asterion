@@ -274,7 +274,6 @@ impl Debug for Unit {
 
 impl Debug for Never { fn debug(self) -> String { match self {} } }
 
-
 impl[A: Debug, B: Debug] Debug for (A, B) {
   fn debug(self) -> String {
     "(${Debug.debug(self.0)}, ${Debug.debug(self.1)})"

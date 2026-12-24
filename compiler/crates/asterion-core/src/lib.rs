@@ -16,8 +16,8 @@ mod ty;
 mod whole;
 
 pub use built_in::{
-    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CollectionOperation, Comparison,
-    CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
+    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, CollectionOperation,
+    Comparison, CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
     HttpOperation, NumberOperation, RegexOperation, SqliteOperation, TextOperation,
     WrappingOperation, ZoneOperation,
 };

@@ -32,11 +32,11 @@ fn program(name: &str) -> PathBuf {
         .join(format!("{name}.ast"))
 }
 
-/// The program `many` with another number of rounds, in a file of its own.
-fn many(rounds: u32) -> PathBuf {
-    let source = fs::read_to_string(program("many")).unwrap();
+/// A program with another number of rounds, in a file of its own.
+fn with_rounds(name: &str, rounds: u32) -> PathBuf {
+    let source = fs::read_to_string(program(name)).unwrap();
     let changed = source.replace("let rounds = 1000", &format!("let rounds = {rounds}"));
-    let file = env::temp_dir().join(format!("many-{}-{rounds}.ast", process::id()));
+    let file = env::temp_dir().join(format!("{name}-{}-{rounds}.ast", process::id()));
     fs::write(&file, changed).unwrap();
     file
 }
@@ -126,8 +126,8 @@ fn a_release_that_is_left_out_on_the_way_out_of_a_panic_is_found() {
 // [MOD-30]
 #[test]
 fn a_loop_that_catches_many_panics_leaves_no_object_and_needs_no_more_memory() {
-    let fewer = many(10_000);
-    let more = many(40_000);
+    let fewer = with_rounds("many", 10_000);
+    let more = with_rounds("many", 40_000);
     let (few, few_peak) = peak(&fewer);
     let (many, many_peak) = peak(&more);
     for ran in [&few, &many] {
@@ -145,6 +145,27 @@ fn a_loop_that_catches_many_panics_leaves_no_object_and_needs_no_more_memory() {
     );
     let marked = test(&fewer, &[("ASTERION_CHECK_OBJECTS", "2")]);
     assert_eq!(marked.status.code(), Some(0), "{}", errors(&marked));
+    remove(&[fewer, more]);
+}
+
+/// The scope of a service lives as long as the program, and each request makes channels in it. A test
+/// keeps the last 262144 objects that were freed, so it needs as much memory after the fewer rounds as
+/// after the others, unless the scope has a list of all channels.
+// [EFF-23]
+#[test]
+fn a_scope_that_goes_on_forgets_the_channels_that_are_over() {
+    let fewer = with_rounds("channels", 200_000);
+    let more = with_rounds("channels", 800_000);
+    let (few, few_peak) = peak(&fewer);
+    let (many, many_peak) = peak(&more);
+    for ran in [&few, &many] {
+        assert_eq!(ran.status.code(), Some(0), "{}", errors(ran));
+    }
+    assert!(few_peak > 2000, "{few_peak} kB");
+    assert!(
+        many_peak <= few_peak + few_peak / 4,
+        "{few_peak} kB after 200000 rounds, {many_peak} kB after 800000"
+    );
     remove(&[fewer, more]);
 }
 

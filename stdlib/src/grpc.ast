@@ -225,9 +225,9 @@ fn send_beside[Q: Message, E](
   requests: Stream[Q],
   is_small: Bool,
 ) -> Unit does Async {
-  scope.start(fn() {
+  scope.spawn(fn() {
     let _: Result[Unit, Stopped] = async.scope(fn(scope) {
-      scope.start(fn() {
+      scope.spawn(fn() {
         let _ = over.channel.receive()
         Fail.raise(Stopped)
       })
@@ -495,7 +495,7 @@ pub fn answer_calls[E](
   async.scope(fn(scope) {
     while true {
       let arrived = Grpc.next(server)?
-      scope.start(fn() take(arrived, settings.most, services))
+      scope.spawn(fn() take(arrived, settings.most, services))
     }
   })?
 }
@@ -525,7 +525,7 @@ fn take[E](arrived: Arrived, most: usize, services: Array[Service[E]]) -> Unit d
 
   let code = service.answer
   let _: Result[Unit, Gone] = async.scope(fn(scope) {
-    scope.start(fn() if open.left(link) { Fail.raise(Gone) })
+    scope.spawn(fn() if open.left(link) { Fail.raise(Gone) })
 
     let answered = with_caller(arrived, fn() match arrived.limit {
       Some(limit) => async.timeout(Duration.millis(limit), fn() code(call)).is_some()

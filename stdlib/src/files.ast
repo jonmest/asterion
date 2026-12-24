@@ -581,7 +581,7 @@ pub fn inside(folder: String, path: String) -> Option[String] does Files, Fail[F
 /// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
 /// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
 /// program ends.
-/// also: filelock, mutex
+/// also: filelock, flock
 pub fn locked[T, E](
   path: String,
   body: fn() -> T does (Files, E),

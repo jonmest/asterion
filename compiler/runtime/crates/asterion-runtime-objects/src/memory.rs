@@ -93,12 +93,12 @@ pub fn copy_within(object: u64, from: usize, to: usize, length: usize) {
         // The `memmove` of musl goes backwards one word at a time, which takes ten times as long.
         while let Some(before) = left.checked_sub(size_of::<Block>()) {
             left = before;
-            // SAFETY: both ranges lie within the object the caller owns. The block is read before it is
-            // written, and what is behind it in the source was copied already.
-            unsafe {
-                let block = source.add(left).cast::<Block>().read_unaligned();
-                target.add(left).cast::<Block>().write_unaligned(block);
-            }
+            let start = source.wrapping_add(left).cast::<Block>();
+            // SAFETY: the block lies within the object the caller owns, and nothing written so far is in it.
+            let block = unsafe { start.read_unaligned() };
+            let place = target.wrapping_add(left).cast::<Block>();
+            // SAFETY: the same for the target. What this covers of the source was read already.
+            unsafe { place.write_unaligned(block) }
         }
     }
     // SAFETY: both ranges lie within the object the caller owns, and `copy` handles overlap.

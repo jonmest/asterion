@@ -167,7 +167,7 @@ test "with_certificate sends each request with the certificate" {
       assert(given == keys && request.url == "https://a.test/")
       resume(Ok(http.stream(1, 204, [])))
     }
-    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
+    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed, repeatable: false }))
     Http.read(_, _) => resume(Ok([]))
     Http.close(_) => resume(())
   } }

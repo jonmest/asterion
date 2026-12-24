@@ -24,7 +24,11 @@ type Msg =
   deriving (Eq, Debug)
 
 fn down() -> Result[Response, HttpError] {
-  Err(HttpError { url: "/api/notes/add", problem: NoAnswer("refused") })
+  Err(HttpError {
+    url: "/api/notes/add",
+    problem: NoAnswer("refused"),
+    repeatable: false,
+  })
 }
 
 test "an operation that can fail and one that cannot are called the same way" {

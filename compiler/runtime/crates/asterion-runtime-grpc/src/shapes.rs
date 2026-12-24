@@ -133,8 +133,9 @@ pub(crate) fn came(came: Came) -> u64 {
                 u64::from(status.code),
                 text::new(&status.message),
                 shared::headers(&status.trailers),
+                u64::from(status.repeatable),
             ];
-            values::fields(1, &made, 0b110)
+            values::fields(1, &made, 0b0110)
         }
     }
 }
@@ -147,8 +148,9 @@ pub(crate) fn failure(status: &Status) -> u64 {
         text::new(&status.message),
         values::object_array(&[]),
         shared::headers(&status.trailers),
+        u64::from(status.repeatable),
     ];
-    values::fields(0, &made, 0b1111)
+    values::fields(0, &made, 0b0_1111)
 }
 
 #[cfg(test)]
@@ -185,6 +187,7 @@ mod tests {
         let failed = failure(&Status::new(5, "gone"));
         assert_eq!(values::tag(objects::field(failed, 0)), 4);
         assert_eq!(text::string(objects::field(failed, 1)), "gone");
+        assert_eq!(objects::field(failed, 4), 0);
         objects::release(failed);
     }
 }

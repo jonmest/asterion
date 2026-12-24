@@ -279,7 +279,7 @@ fn passed_on(index: &Read, import: &Passing, name: &str, all: &[Read]) -> Option
 mod tests {
     use crate::modules::{Module, ModuleText};
     use crate::search::{Answer, Found};
-    use crate::{markdown, terminal, website};
+    use crate::{markdown, search, terminal, website};
 
     const PARSER: &str = "/// The parser.\n\n/// What a text holds.\npub(pkg) type Json = | Null\n\n\
         /// Reads one.\n/// also: load\npub(pkg) fn parse(text: String) -> Json { Null }\n\n\
@@ -342,7 +342,7 @@ mod tests {
             path,
             text,
         }));
-        let page = |name: &str| match crate::search::find(&modules, name) {
+        let page = |name: &str| match search::find(&modules, name) {
             Answer::Named(found) => found.iter().map(terminal::page).collect(),
             Answer::Similar(found) => vec![format!("{} similar ones", found.len())],
         };

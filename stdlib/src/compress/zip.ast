@@ -1,9 +1,10 @@
 /// Zip files: what is in them, reading and writing one file of them after the other, and unpacking
 /// them into a folder. A name that leads out of that folder is refused.
 
+import std/async with CanRetry
+import std/core/list with List
 import std/core/stream with Stream
 import std/encoding/compress with CompressError
-import std/core/list with List
 import std/files with FileError, Files
 import std/time with Time, Zone
 
@@ -41,6 +42,9 @@ pub type ZipError =
   /// The files have more bytes than the limit.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
+
+/// The same bytes are wrong at every try.
+impl CanRetry for ZipError {}
 
 impl Display for ZipError {
   fn display(self) -> String {

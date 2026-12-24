@@ -168,7 +168,7 @@ fn release_ready(
 fn retry_loop(inbox: Channel[Msg]) -> Unit does Async {
   while true {
     Async.sleep(Duration.millis(250))
-    if !inbox.try_send(RetryPending) { break }
+    if !inbox.send_now(RetryPending) { break }
   }
 }
 
@@ -487,8 +487,8 @@ pub fn serving[T, E](
 ) -> T does (Async, Clock, Clearing, EngineJournal, E) {
   async.scope(fn(s) {
     let inbox: Channel[Msg] = s.channel(64)
-    s.start(fn() serve(inbox, publisher, initial))
-    s.start(fn() retry_loop(inbox))
+    s.spawn(fn() serve(inbox, publisher, initial))
+    s.spawn(fn() retry_loop(inbox))
     defer inbox.close()
 
     handle body() {

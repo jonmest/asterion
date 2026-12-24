@@ -592,7 +592,9 @@ type Marked = { number: i32, mark: String } deriving (Debug)
 impl Eq for Marked { fn eq(self, other: Self) -> Bool { self.number == other.number } }
 
 impl Ord for Marked {
-  fn compare(self, other: Self) -> Ordering { self.number.compare(other.number) }
+  fn compare(self, other: Self) -> Ordering {
+    self.number.compare(other.number)
+  }
 }
 
 test "of two equal elements, the one of the set that the function is called on stays" {

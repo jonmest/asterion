@@ -67,13 +67,17 @@ fn javascript_gets_only_what_is_passed() {
 #[test]
 fn a_warning_about_a_copy_does_not_stop_the_build() {
     let folder = folder::empty("build_copy_warning");
-    let main = "fn grow(n: i32) -> Array[i32] {
+    let main = "fn grow(n: i32) -> Array[Array[i32]] {
   let mut out: Array[i32] = []
-  for i in 0..n { out = out.push(i).push(i) }
-  out
+  let mut all: Array[Array[i32]] = []
+  for i in 0..n {
+    out = out.push(i)
+    all = all.push(out)
+  }
+  all
 }
 
-fn main() -> Unit { assert(grow(3).len() == 6) }
+fn main() -> Unit { assert(grow(3).len() == 3) }
 ";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let output = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
@@ -420,7 +424,7 @@ import std/console with Console
 fn main() -> Unit does Async, Console {
   let total = async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(1)
-    s.start(fn() {
+    s.spawn(fn() {
       defer numbers.close()
       let _ = numbers.send(1)
       let _ = numbers.send(2)

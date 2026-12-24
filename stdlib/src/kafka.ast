@@ -1,7 +1,7 @@
 /// Kafka as an effect: messages that are kept before the program goes on, and groups of programs
 /// that share out messages, each of which is done only when the function for it returned.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/encoding with Decode, DecodeError, Encode
 import std/encoding/json as json_text
 import std/time with Duration, Time
@@ -58,6 +58,27 @@ pub type KafkaError =
   /// The value of a message is not what the program reads it as.
   | Unreadable { place: Place, problem: String }
   deriving (Eq, Debug)
+
+/// Another try helps without a connection. After `TimedOut`, a message may have been kept, and sending it
+/// again makes two of it. If those who read it expect that, `async.retry(repeatable: true)` is right.
+impl CanRetry for KafkaError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) => true
+      TimedOut(_) | NoTopic(_) | Rejected { .. } | Unreadable { .. } => false
+    }
+  }
+
+  /// Also a topic that is not there yet, and a missing right. What the client refuses has no code, and
+  /// is wrong with the message.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NotConnected(_) | TimedOut(_) | NoTopic(_) => true
+      Rejected { code, .. } => !["", "MESSAGE_TOO_LARGE", "INVALID_RECORD"].contains(code)
+      Unreadable { .. } => false
+    }
+  }
+}
 
 impl Display for KafkaError {
   fn display(self) -> String {
@@ -223,7 +244,7 @@ pub fn consume[E](
 
   async.scope(fn(scope) {
     for _ in 0..group.at_once.max(1) {
-      async.start(scope, fn() {
+      scope.spawn(fn() {
         while let Some(received) = Messages.next(member)? {
           // The client ends this limit when the partition goes to another member (PRG-131).
           match async.timeout(no_limit(), fn() each(received)) {

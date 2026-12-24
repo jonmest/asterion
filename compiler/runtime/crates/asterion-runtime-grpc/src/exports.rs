@@ -182,6 +182,7 @@ pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
         code: u32::try_from(code).unwrap_or(2),
         message: text::string(message),
         trailers: all,
+        repeatable: false,
     };
     part(link, Part::End(Some(Box::new(status))))
 }

@@ -165,11 +165,11 @@ pub fn calls_closure(value: &Value) -> bool {
                 | RuntimeFunction::AsyncSleep
                 | RuntimeFunction::AsyncScope
                 | RuntimeFunction::AsyncSpawn
-                | RuntimeFunction::AsyncStart
                 | RuntimeFunction::AsyncCheck
                 | RuntimeFunction::AsyncTimeout
                 | RuntimeFunction::AsyncSimulate
-                | RuntimeFunction::AsyncAlone
+                | RuntimeFunction::AsyncLocked
+                | RuntimeFunction::AsyncLockedNow
         ),
         Value::Copy(_)
         | Value::Number(_)
