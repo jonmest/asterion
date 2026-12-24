@@ -1,0 +1,147 @@
+// A service that needs others, each of which has a password in its address and is away. It prints all that
+// somebody could see: what it answers, the failures as text and in detail, its spans, and its numbers. Its log
+// goes to the standard error.
+
+import std/async with Async
+import std/database with Database, DatabaseError, sql
+import std/database/observed as statements
+import std/database/postgres
+import std/database/redis with Redis, RedisError
+import std/dynamo with DynamoError
+import std/net/http with Client, Http, HttpError, HttpServer, Refusal, Request, Response, Route
+import std/net/http/observed
+import std/net/tcp with TcpError
+import std/objects with Info, ObjectError
+import std/objects/server
+import std/observe/log with Field, Log
+import std/observe/metrics with Metrics
+import std/observe/trace with Trace
+import std/random with Random
+import std/remote with Api
+import std/time with Clock, duration
+
+/// The addresses of a kind with a password, also with one that is not written as it has to be.
+fn addresses(scheme: String) -> Array[String] {
+  let logins = [
+    "ada:secret",
+    "ada:a/secret",
+    "ada:secret?b",
+    "ada:secret#1",
+    "ada:a@secret",
+    "secret",
+  ]
+  logins.map(fn(login) "${scheme}://${login}@127.0.0.1:1/shop")
+}
+
+/// Shows a failure in every way in which a program can show one, and gives the text for the log.
+fn told[X: Display + Debug](kind: String, error: X) -> String does Console, Log {
+  log.warning("away", fields: [Field.new("error", error)])
+  print_line("${kind}: ${error}; ${error.debug()}")
+  "${error}"
+}
+
+fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+
+/// Each address is asked while a request is answered, which gets 503 for it.
+fn asked(request: Request) -> Response does Console, Log, Http, Fail[Refusal] {
+  let url = request.read_text()?
+  match Http.get(url) {
+    Ok(_) => http.text("it is there")
+    Err(error) => {
+      let _ = told("http", error)
+      let problem = remote.read(api(), Err(error)).err().expect("it failed")
+      let _ = told("call", problem)
+      remote.unavailable(api(), request, problem)
+    }
+  }
+}
+
+/// The same with a failure that nothing in the service treats.
+fn untreated(request: Request) -> Response does Http, Fail[Refusal], Fail[HttpError] {
+  Http.get(request.read_text()?)?
+}
+
+fn routes() -> Array[Route[(Async, Clock, Console, Http, Log, Metrics, Random, Trace)]] {
+  let all = [Route.post("/asked", asked), Route.post("/untreated", untreated)]
+  Route.around_all(all, fn(request, next) {
+    with observed.traced(request)
+    with observed.logged(request)
+    with observed.measured(request)?
+    with observed.calls_traced
+    with observed.calls_measured
+    next()?
+  })
+}
+
+fn ask_all(url: String) -> Unit does Http, Console, Fail[HttpError] {
+  for address in addresses("http").concat(addresses("https")) {
+    for path in ["/asked", "/untreated"] {
+      let request = Request.new(Post, "${url}${path}").with_body(address.to_bytes(), "text/plain")
+      match Http.send(request) {
+        Err({ problem: Status(answer), .. }) =>
+          print_line("answer: ${answer.debug()} ${answer.read_text()?}")
+        _ => panic("nothing is there")
+      }
+    }
+  }
+}
+
+fn main() {
+  with log.to_standard_error(style: JsonLines)
+  let ((), spans) = trace.collected {
+    with metrics.in_memory
+    http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?, fn(url) ask_all(url)?)?
+    print_line(Metrics.text())
+
+    for url in addresses("postgres") {
+      with trace.span("postgres")
+      let done: Result[Unit, DatabaseError] = postgres.connect(url, wait: duration"20ms") {
+        with statements.logged
+        with statements.traced
+        Database.execute(sql"select 1")?
+      }
+      if let Err(error) = done { let _ = told("postgres", error) }
+    }
+
+    for url in addresses("redis").concat(addresses("rediss")) {
+      let done: Result[Unit, RedisError] = redis.connect(url, wait: duration"20ms") {
+        with redis.logged
+        Redis.set("a", 1)?
+      }
+      if let Err(error) = done { let _ = told("redis", error) }
+    }
+
+    let line: Result[Unit, TcpError] = tcp.connected("ada:secret@127.0.0.1:1", body: fn(_) ())
+    if let Err(error) = line { let _ = told("connection", error) }
+
+    for url in addresses("http") {
+      with observed.calls_traced
+      let keys = server.given_keys("a key", "secret")
+      let options = { server.options(url, "photos", keys) with tries: 1 }
+
+      let done = server.keep(options) {
+        let info: Result[Info, ObjectError] = objects.info("a.png")
+        info
+      }
+      if let Err(error) = done { let _ = told("storage", error) }
+
+      let options = { dynamo.options("eu-north-1", keys) with
+        endpoint: Some(url),
+        limit: duration"1s",
+      }
+
+      let done = dynamo.connect(options) {
+        let done: Result[Unit, DynamoError] = dynamo.delete_all("orders", [dynamo.key("id", 1)])
+        done
+      }
+      if let Err(error) = done { let _ = told("dynamo", error) }
+
+      let client = Client.new("http://127.0.0.1:1", proxy: Some(url))
+      if let Err(error) = client.get("/x") {
+        let _ = told("proxy ${client.debug()}", error)
+      }
+    }
+  }?
+
+  print_line("spans: ${spans.debug()}")
+}

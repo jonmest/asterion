@@ -1704,7 +1704,7 @@ fn load(#0 source: Source) does (Fail[AwsError], Http, Async) match #0 {
   }
 }
 fn asked(#0 request: Request) does (Async, Http, Fail[AwsError]) {
-  let #1 url: String = #0.url
+  let #1 url: String = without_password(#0.url)
   let mut #2 problem: String = ""
   let #3 limit: Duration = seconds(2i64)
   {
@@ -25173,7 +25173,7 @@ fn impl Eq for Client.eq(#0 self: Client, #1 other: Client) match String.equal(#
   }
   false => false
 }
-fn impl Debug for Client.debug(#0 self: Client) join("Client { address: ", impl Debug for String.debug(#0.address), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), " }")
+fn impl Debug for Client.debug(#0 self: Client) join("Client { address: ", impl Debug for String.debug(without_password(#0.address)), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), " }")
 fn new(#0 address: String, #1 headers: Array[Header], #2 within: Duration, #3 most_bytes: usize, #4 follows_redirects: Bool, #5 certificate: Option[Tls], #6 roots: Option[String], #7 proxy: Option[String]) Client { address: unwrap_or[String](strip_suffix(#0, "/"), #0), headers: impl Iter for Array[T].fold[Header, Array[Header], ()](#1, Array[Header].of(), fn(#8 all: Array[Header], #9 header: Header) replaced(#8, #9.name, #9.value)), ways: Ways { within: #2, most_bytes: #3, follows_redirects: #4, certificate: #5, roots: #6, proxy: #7 } }
 fn with_header(#0 client: Client, #1 name: String, #2 value: String) Client { headers: replaced(#0.headers, #1, #2), address: #0.address, ways: #0.ways }
 fn with_bearer(#0 client: Client, #1 token: String) with_header(#0, "authorization", join("Bearer ", #1))
@@ -25251,26 +25251,33 @@ fn prepared(#0 client: Client, #1 request: Request) does Fail[HttpError] {
     true => join(#0.address, #2)
     false => #2
   }
-  let #6 is_below: Bool = match String.equal(#4, #0.address) {
-    true => true
-    false => impl Iter for Array[T].any[String, ()](Array[String].of("/", "?"), fn(#5 sign: String) starts_with(#4, join(#0.address, #5)))
+  let #5 takes_paths: Bool = match not(contains(#0.address, "?")) {
+    true => not(contains(#0.address, "#"))
+    false => false
   }
-  let #7 request: Request = Request { url: #4, method: #1.method, headers: #1.headers, body: #1.body, params: #1.params, arrival: #1.arrival }
-  let #8 rest: String = unwrap_or[String](strip_prefix(#4, #0.address), "")
-  match match not(#6) {
+  let #7 is_below: Bool = match String.equal(#4, #0.address) {
     true => true
-    false => leads_up(#8)
+    false => match #5 {
+      true => impl Iter for Array[T].any[String, ()](Array[String].of("/", "?"), fn(#6 sign: String) starts_with(#4, join(#0.address, #6)))
+      false => false
+    }
+  }
+  let #8 request: Request = Request { url: #4, method: #1.method, headers: #1.headers, body: #1.body, params: #1.params, arrival: #1.arrival }
+  let #9 rest: String = unwrap_or[String](strip_prefix(#4, #0.address), "")
+  match match not(#7) {
+    true => true
+    false => leads_up(#9)
   } {
-    true => perform Fail[HttpError].raise(failed(#7, HttpProblem.BadUrl { }))
+    true => perform Fail[HttpError].raise(failed(#8, HttpProblem.BadUrl { }))
     false => ()
   }
-  let #9 accept: Header = Header { name: "accept", value: "application/json, */*;q=0.5" }
-  let #10 all: Array[Header] = match impl Eq for Option[T].eq[String] by {impl Eq for String}(found(#0.headers, "accept"), Option[String].None { }) {
-    true => push[Header](#0.headers, #9)
+  let #10 accept: Header = Header { name: "accept", value: "application/json, */*;q=0.5" }
+  let #11 all: Array[Header] = match impl Eq for Option[T].eq[String] by {impl Eq for String}(found(#0.headers, "accept"), Option[String].None { }) {
+    true => push[Header](#0.headers, #10)
     false => #0.headers
   }
-  let #12 more: Array[Header] = impl Iter for Array[T].filter[Header, ()](#10, fn(#11 header: Header) impl Eq for Option[T].eq[String] by {impl Eq for String}(header(#7, #11.name), Option[String].None { }))
-  Request { headers: concat[Header](#7.headers, #12), method: #7.method, url: #7.url, body: #7.body, params: #7.params, arrival: #7.arrival }
+  let #13 more: Array[Header] = impl Iter for Array[T].filter[Header, ()](#11, fn(#12 header: Header) impl Eq for Option[T].eq[String] by {impl Eq for String}(header(#8, #12.name), Option[String].None { }))
+  Request { headers: concat[Header](#8.headers, #13), method: #8.method, url: #8.url, body: #8.body, params: #8.params, arrival: #8.arrival }
 }
 fn impl Eq for SameSite.eq(#0 self: SameSite, #1 other: SameSite) match #0 {
   Strict{} => match #1 {
@@ -27174,14 +27181,14 @@ fn uploads[T, E](#0 body: fn() -> T does (E, Uploads)) does E {
   }
 }
 fn address_of(#0 request: Request) {
-  let #1 address: String = array_element(split(array_element(split(#0.url, "?"), 0usize), "#"), 0usize)
-  match split_once(#1, "://") {
-    Some{_0: (#2 scheme: String, #3 rest: String)} => {
-      let (#4 server: String, #5 path: String) = unwrap_or[(String, String)](split_once(#3, "/"), (#3, ""))
-      let #6 server: String = unwrap_or[String](last[String](split(#4, "@")), #4)
-      join(#2, "://", #6, "/", #5)
+  let #1 address: String = replace(without_password(#0.url), "://***@", "://")
+  let #2 address: String = array_element(split(array_element(split(#1, "?"), 0usize), "#"), 0usize)
+  match split_once(#2, "://") {
+    Some{_0: (#3 scheme: String, #4 rest: String)} => {
+      let (#5 server: String, #6 path: String) = unwrap_or[(String, String)](split_once(#4, "/"), (#4, ""))
+      join(#3, "://", #5, "/", #6)
     }
-    _ => return #1
+    _ => return #2
   }
 }
 fn server_of(#0 request: Request) match try #1 handler: Fail[UrlError] parse(address_of(#0)) with #1 {
@@ -27765,8 +27772,11 @@ fn impl Eq for HttpError.eq(#0 self: HttpError, #1 other: HttpError) match Strin
   }
   false => false
 }
-fn impl Debug for HttpError.debug(#0 self: HttpError) join("HttpError { url: ", impl Debug for String.debug(#0.url), ", problem: ", impl Debug for HttpProblem.debug(#0.problem), ", repeatable: ", impl Debug for Bool.debug(#0.repeatable), " }")
-fn impl Debug for HttpError.debug_parts(#0 self: HttpError) DebugParts.Object { _0: Array[(String, DebugParts)].of(("url", impl Debug for String.debug_parts(#0.url)), ("problem", impl Debug for HttpProblem.debug_parts(#0.problem)), ("repeatable", impl Debug for Bool.debug_parts(#0.repeatable))) }
+fn impl Debug for HttpError.debug(#0 self: HttpError) {
+  let #1 url: String = impl Debug for String.debug(without_password(#0.url))
+  join("HttpError { url: ", #1, ", problem: ", impl Debug for HttpProblem.debug(#0.problem), ", repeatable: ", Bool.text(#0.repeatable), " }")
+}
+fn impl Debug for HttpError.debug_parts(#0 self: HttpError) DebugParts.Object { _0: Array[(String, DebugParts)].of(("url", DebugParts.Text { _0: without_password(#0.url) }), ("problem", impl Debug for HttpProblem.debug_parts(#0.problem)), ("repeatable", DebugParts.Boolean { _0: #0.repeatable })) }
 fn impl Eq for HttpProblem.eq(#0 self: HttpProblem, #1 other: HttpProblem) match #0 {
   NotConnected{_0: #2 left_0: String} => match #1 {
     NotConnected{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -27853,7 +27863,7 @@ fn shown() 200usize
 fn impl Display for HttpError.display(#0 self: HttpError) {
   let #1 url: String = match is_empty(#0.url) {
     true => "the address"
-    false => join("`", #0.url, "`")
+    false => join("`", without_password(#0.url), "`")
   }
   let #2 is_short: Bool = is_of_page(#0.url)
   match #0.problem {
@@ -31886,15 +31896,22 @@ fn connected[T, E](#0 address: String, #1 tls: Bool, #2 within: Duration, #3 bod
   defer close(#4)
   #3(#4)
 }
-fn open(#0 address: String, #1 tls: Bool, #2 within: Duration) does (Tcp, Fail[TcpError]) {
-  let #3 millis: u64 = unwrap_or[u64](impl Numeric for i64.try_to_u64(to_millis(#2)), 0u64)
-  let #4 open: Result[TcpOpen, TcpError] = match #1 {
-    true => perform Tcp.open_tls(#0, #3)
-    false => perform Tcp.open_plain(#0, #3)
+fn open(#0 address: String, #1 tls: Bool, #2 within: Duration) does (Fail[TcpError], Tcp) {
+  match contains(#0, "@") {
+    true => {
+      let #3 address: String = join("***@", unwrap_or[String](last[String](split(#0, "@")), ""))
+      perform Fail[TcpError].raise(TcpError { address: #3, problem: TcpProblem.BadAddress { } })
+    }
+    false => ()
   }
-  with_buffer(match #4 {
-    Ok{_0: #5 value: TcpOpen} => #5
-    Err{_0: #6 error: TcpError} => perform Fail[TcpError].raise(#6)
+  let #4 millis: u64 = unwrap_or[u64](impl Numeric for i64.try_to_u64(to_millis(#2)), 0u64)
+  let #5 open: Result[TcpOpen, TcpError] = match #1 {
+    true => perform Tcp.open_tls(#0, #4)
+    false => perform Tcp.open_plain(#0, #4)
+  }
+  with_buffer(match #5 {
+    Ok{_0: #6 value: TcpOpen} => #6
+    Err{_0: #7 error: TcpError} => perform Fail[TcpError].raise(#7)
   })
 }
 fn close(#0 connection: Connection) does Tcp perform Tcp.close_open(#0.open)
@@ -32188,6 +32205,27 @@ fn leads_up(#0 path: String) {
       false => String.equal(#6, "..")
     }
   })
+}
+fn without_password(#0 text: String) {
+  let (#3 scheme: String, #4 rest: String) = match split_once(#0, "://") {
+    Some{_0: (#1 scheme: String, #2 rest: String)} => (join(#1, "://"), #2)
+    None{} => ("", #0)
+  }
+  let #6 end: usize = len[Char](take_while[Char, ()](chars(#4), fn(#5 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('/', '?', '#', '\\'), #5))))
+  let (#7 server: String, #8 after: String) = (take(#4, #6), skip(#4, #6))
+  match split_last(#7, "@") {
+    Some{_0: (_, #9 server: String)} => return join(#3, "***@", #9, #8)
+    _ => ()
+  }
+  let #11 port: String = unwrap_or[String](map[(String, String), String, ()](split_once(#7, ":"), fn(#10 parts: (String, String)) #10.1), "")
+  let #13 is_password: Bool = match not(starts_with(#7, "[")) {
+    true => not(impl Iter for Array[T].all[Char, ()](chars(#11), fn(#12 one: Char) is_digit(#12)))
+    false => false
+  }
+  match split_last(#8, "@") {
+    Some{_0: (_, #14 server: String)} if #13 => join(#3, "***@", #14)
+    _ => #0
+  }
 }
 fn usual_port(#0 scheme: String) match #0 {
   ("http" | "ws") => Option[u16].Some { _0: 80u16 }
@@ -32721,7 +32759,7 @@ fn check_address(#0 address: String) does Fail[OAuthError] {
     Err{_0: _} => false
   }
   match not(#3) {
-    true => perform Fail[OAuthError].raise(OAuthError.NotSecure { _0: shown(#0) })
+    true => perform Fail[OAuthError].raise(OAuthError.NotSecure { _0: shown(without_password(#0)) })
     false => ()
   }
 }
@@ -32767,30 +32805,30 @@ fn told_by(#0 provider: Provider) does (Http, Async, Fail[OAuthError]) {
   let #1 issuer: String = unwrap_or[String](strip_suffix(#0.issuer, "/"), #0.issuer)
   let #2 address: String = join(#1, "/.well-known/openid-configuration")
   let #3 first: Response = asked(new(Method.Get { }, #2))
-  let #9 said: Value = match u16.equal(#3.status, 404u16) {
+  let #10 said: Value = match u16.equal(#3.status, 404u16) {
     true => {
-      let #6 place: Url = handle parse(#1) with #5 {
-        #5 handler: Fail[UrlError]
-          raise(#4 error: UrlError) => perform Fail[OAuthError].raise(OAuthError.NotSecure { _0: #1 })
+      let #7 place: Url = match ok_or[Url, UrlError, OAuthError](try #4 handler: Fail[UrlError] parse(#1) with #4, OAuthError.NotSecure { _0: shown(without_password(#1)) }) {
+        Ok{_0: #5 value: Url} => #5
+        Err{_0: #6 error: OAuthError} => perform Fail[OAuthError].raise(#6)
       }
-      let #7 path: String = unwrap_or[String](strip_suffix(path_text(#6), "/"), path_text(#6))
-      let #8 address: String = join(origin(#6), "/.well-known/oauth-authorization-server", #7)
-      json_of(#8, asked(new(Method.Get { }, #8)))
+      let #8 path: String = unwrap_or[String](strip_suffix(path_text(#7), "/"), path_text(#7))
+      let #9 address: String = join(origin(#7), "/.well-known/oauth-authorization-server", #8)
+      json_of(#9, asked(new(Method.Get { }, #9)))
     }
     false => json_of(#2, #3)
   }
-  let #14 told: Told = match try #10 handler: Fail[DecodeError] impl Decode for Told.decode(#9) with #10 {
-    Ok{_0: #11 value: Told} => #11
-    Err{_0: #12 error: DecodeError} => perform Fail[OAuthError].raise(fn(#13 error: DecodeError) OAuthError.Unreadable { _0: join(impl Display for DecodeError.display(#13)) }(#12))
+  let #15 told: Told = match try #11 handler: Fail[DecodeError] impl Decode for Told.decode(#10) with #11 {
+    Ok{_0: #12 value: Told} => #12
+    Err{_0: #13 error: DecodeError} => perform Fail[OAuthError].raise(fn(#14 error: DecodeError) OAuthError.Unreadable { _0: join(impl Display for DecodeError.display(#14)) }(#13))
   }
   match match not(impl Eq for Source.eq(#0.addresses, Source.ToldWithIssuer { })) {
-    true => String.not_equal(#14.issuer, #0.issuer)
+    true => String.not_equal(#15.issuer, #0.issuer)
     false => false
   } {
-    true => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #0.issuer, _1: shown(#14.issuer) })
+    true => perform Fail[OAuthError].raise(OAuthError.WrongIssuer { _0: #0.issuer, _1: shown(#15.issuer) })
     false => ()
   }
-  Addresses { issuer: #14.issuer, start: #14.authorization_endpoint, tokens: #14.token_endpoint, keys: #14.jwks_uri, user: #14.userinfo_endpoint, sign_out: #14.end_session_endpoint, revoke: #14.revocation_endpoint, introspect: #14.introspection_endpoint, device: #14.device_authorization_endpoint, names_issuer: impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(#14.authorization_response_iss_parameter_supported, Option[Bool].Some { _0: true }) }
+  Addresses { issuer: #15.issuer, start: #15.authorization_endpoint, tokens: #15.token_endpoint, keys: #15.jwks_uri, user: #15.userinfo_endpoint, sign_out: #15.end_session_endpoint, revoke: #15.revocation_endpoint, introspect: #15.introspection_endpoint, device: #15.device_authorization_endpoint, names_issuer: impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(#15.authorization_response_iss_parameter_supported, Option[Bool].Some { _0: true }) }
 }
 fn keys_of(#0 facts: Cache[String, Held, OAuthError], #1 provider: Provider, #2 id: Option[String]) does (Http, Async, Clock, Random, Fail[OAuthError]) {
   let #3 addresses: Addresses = addresses_of(#0, #1)
@@ -40266,7 +40304,7 @@ fn impl CanRetry for CallProblem.is_temporary(#0 self: CallProblem) match #0 {
   }
   (Invalid{} | Unreadable{_0: _}) => false
 }
-fn unreachable(#0 error: HttpError) CallProblem.Unreachable { address: #0.url, reason: reason(#0) }
+fn unreachable(#0 error: HttpError) CallProblem.Unreachable { address: without_password(#0.url), reason: reason(#0) }
 fn impl Display for CallProblem.display(#0 self: CallProblem) match #0 {
   Unreachable{reason: #1 reason: String} => sentence(join("The service cannot be reached: ", #1))
   OtherVersion{} => "The service was updated. Load the page again."
@@ -54576,6 +54614,11 @@ impl Eq for UrlError {
 impl Debug for UrlError {
   debug = impl Debug for UrlError.debug
   debug_parts = impl Debug for UrlError.debug_parts
+}
+impl CanRetry for UrlError {
+  can_retry = CanRetry.can_retry[UrlError] by {own}
+  is_temporary = CanRetry.is_temporary[UrlError] by {own}
+  retry_after = CanRetry.retry_after[UrlError] by {own}
 }
 impl Display for UrlError {
   display = impl Display for UrlError.display
