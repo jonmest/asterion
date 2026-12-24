@@ -69,8 +69,9 @@ pub(crate) fn body(
             let definition = (!is_wrapper).then_some(&definition);
             writer.checked(definition, *value, check, &json)
         }
-        (Derivable::FromRow | Derivable::FromColumn | Derivable::ToPart, [value]) => {
-            writer.of_rows(&definition, *value, check, &lowering.names)?
+        (of, [value]) if of.is_in_a_table() => {
+            let definition = (!is_wrapper).then_some(&definition);
+            writer.of_rows(definition, *value, check, &lowering.names)?
         }
         (Derivable::Arguments, []) => {
             writer.reader(&definition, item, &Args::find(&lowering.names)?)

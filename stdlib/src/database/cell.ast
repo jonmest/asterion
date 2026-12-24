@@ -1,0 +1,35 @@
+/// The type `ColumnCell` of `std/database`: a value of an answer, with its column.
+
+import std/database/error with DatabaseError
+import std/database/value as values with ColumnValue
+
+/// The name of a column of an answer, and the name of its type in the database: such as `int4` or
+/// `text[]` in Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with
+/// several.
+pub(pkg) type Column = { name: String, kind: String } deriving (Eq, Debug)
+
+/// A value in a row, with its column.
+pub(pkg) opaque type ColumnCell = { column: Column, value: ColumnValue } deriving (Eq, Debug)
+
+pub(pkg) fn cell(column: Column, value: ColumnValue) -> ColumnCell {
+  ColumnCell { column, value }
+}
+
+/// The value in a cell.
+pub fn value(cell: local ColumnCell) -> ColumnValue { cell.value }
+
+/// The name of the type of a cell in the database, such as `int8`, or `INTEGER` in SQLite.
+pub fn kind(cell: local ColumnCell) -> String { cell.column.kind }
+
+/// The column of a cell.
+pub(pkg) fn column(cell: local ColumnCell) -> Column { cell.column }
+
+/// Fails because the value of a cell is not what its column should have.
+pub(pkg) fn wrong(cell: local ColumnCell, problem: String) -> Never does Fail[DatabaseError] {
+  Fail.raise(BadColumn { column: cell.column.name, problem })
+}
+
+/// Whether a cell is one of SQLite, whose five types stand for those of a program.
+pub(pkg) fn is_loose(cell: local ColumnCell) -> Bool {
+  ["INTEGER", "REAL", "TEXT", "BLOB", "ANY"].contains(cell.column.kind)
+}

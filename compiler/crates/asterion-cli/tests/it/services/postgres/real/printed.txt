@@ -1,5 +1,5 @@
 2 migrations
-BadMigration { name: "create links", problem: "was applied, but is not at the same place in the list" }
+BadMigration { name: "create links", problem: "was applied, but the program has `another name` at its place" }
 1
 [decimal"0", decimal"0.05", decimal"12345.678", decimal"10000", decimal"-0.00001234"]
 []
@@ -16,16 +16,16 @@ Rejected { code: "42601", message: "syntax error at or near \"nonsense\" at `non
 BadColumn { column: "name", problem: "`String` cannot be read from `int4`" }
 BadColumn { column: "name", problem: "it is null, and `String` cannot be; an `Option` can" }
 BadColumn { column: "name", problem: "the answer has no such column" }
-BadColumn { column: "name", problem: "the answer has more than one" }
+BadColumn { column: "name", problem: "the answer has more than one; give them names with `as`" }
 BadColumn { column: "name", problem: "`String` cannot be read from `date`, but a cast in the query can make it another type, as in `::text`" }
 NoRow
-ManyRows(2)
+ManyRows
 NoRow
 Violated { constraint: Unique, name: "things_name_key", table: "things", message: "duplicate key value violates unique constraint \"things_name_key\"" }
 1
 Rejected { code: "25P02", message: "the changes were taken back, because a statement of the transaction failed: duplicate key value violates unique constraint \"things_name_key\"" }
 "serializable"
-Rejected { code: "25001", message: "a transaction inside another one cannot have an isolation level of its own" }
+Rejected { code: "25001", message: "a transaction inside another one is as the one around it: only the outermost can have `isolation` or `read_only`" }
 ["after", "outer"]
 Conflict("could not serialize access due to concurrent update")
 None

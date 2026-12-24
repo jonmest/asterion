@@ -1,4 +1,4 @@
-//! Lowers the functions of `std/sqlite` for a database in memory, which are all in the runtime
+//! Lowers the functions of `std/database/sqlite` for a database in memory, which are all in the runtime
 //! library (PRG-70).
 
 use asterion_abi::RuntimeFunction;
@@ -19,7 +19,12 @@ impl Lowering<'_, '_> {
         let object = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
         let (runtime, ty) = match operation {
             SqliteOperation::Memory => (RuntimeFunction::SqliteMemory, object),
-            SqliteOperation::Run => (RuntimeFunction::DatabaseRun, object),
+            SqliteOperation::RunQuery => (RuntimeFunction::DatabaseRunQuery, object),
+            SqliteOperation::OpenRows => (RuntimeFunction::DatabaseOpenRows, object),
+            SqliteOperation::NextRows => (RuntimeFunction::DatabaseNextRows, object),
+            SqliteOperation::CloseRows => (RuntimeFunction::DatabaseCloseRows, Ty::Unit),
+            SqliteOperation::CopyRows => (RuntimeFunction::DatabaseCopyRows, object),
+            SqliteOperation::Apply => (RuntimeFunction::DatabaseApply, object),
             SqliteOperation::Begin => (RuntimeFunction::DatabaseBegin, object),
             SqliteOperation::Commit => (RuntimeFunction::DatabaseCommit, object),
             SqliteOperation::Finish => (RuntimeFunction::DatabaseFinish, Ty::Unit),

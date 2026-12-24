@@ -1,0 +1,35 @@
+import std/async
+import std/database with DatabaseError
+
+/// How often something that always fails with `problem` is done.
+fn tries(problem: DatabaseError, repeatable: Bool) -> i32 {
+  let mut count = 0
+  let _ = async.simulate {
+    async.retry(tries: 3, repeatable:, body: fn() {
+      count += 1
+      Fail.raise(problem)
+    })
+  }
+  count
+}
+
+test "a transaction is tried again where nothing was kept, and after a lost connection only if you say so" {
+  let all: Array[(DatabaseError, i32, i32)] = [
+    (NotConnected("x"), 3, 3),
+    (Conflict("x"), 3, 3),
+    (ConnectionLost("x"), 1, 3),
+    (TimedOut("x"), 1, 3),
+    (Rejected { code: "42P01", message: "" }, 1, 3),
+    (Rejected { code: "22003", message: "" }, 1, 1),
+    (NoRow, 1, 1),
+    (
+      Violated { constraint: Unique, name: "", table: "", message: "" },
+      1,
+      1,
+    ),
+  ]
+
+  for (problem, alone, repeatable) in all {
+    assert(tries(problem, false) == alone && tries(problem, true) == repeatable)
+  }
+}

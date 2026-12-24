@@ -1,35 +1,35 @@
 import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
+import std/database/sqlite
 import std/encoding with Value
-import std/sqlite
-import std/system/uuid with Uuid
 import std/time with Date, LocalDateTime, Time, TimeError, TimeOfDay
+import std/uuid with Uuid
 
 type Note = { id: i64, title: String, body: Option[String] } deriving (Eq, Debug, FromRow)
 
 fn tables() -> Array[Migration] {
   [Migration {
     name: "make notes",
-    statements: [
-      sql"create table notes (id integer primary key, title text not null unique, body text)",
-      sql"create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))",
-    ],
+    sql: """
+      create table notes (id integer primary key, title text not null unique, body text);
+      create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))
+      """,
   }]
 }
 
 fn add(title: String) -> i64 does Database, Fail[DatabaseError] {
-  database.value(sql"insert into notes (title) values (${title}) returning id")?
+  Database.query_one(sql"insert into notes (title) values (${title}) returning id")?
 }
 
 fn titles() -> Array[String] does Database, Fail[DatabaseError] {
-  database.column_of(sql"select title from notes order by id")?
+  Database.query(sql"select title from notes order by id")?
 }
 
 /// Runs `body` with a new database in memory that has the tables.
 fn with_notes[T, E](body: fn() -> T does (Database, Fail[DatabaseError], E)) -> T does E {
   let ended = sqlite.in_memory {
     attempt {
-      let _ = database.migrate(tables())?
+      let _ = Database.migrate(tables())?
       body()?
     }
   }
@@ -42,11 +42,11 @@ fn with_notes[T, E](body: fn() -> T does (Database, Fail[DatabaseError], E)) -> 
 test "a program asks a database in memory, and each one is empty" {
   with_notes {
     assert(add("tea")? == 1 && add("'; drop table notes; --")? == 2)
-    let one: Option[Note] = database.maybe(sql"select * from notes where id = ${1}")?
+    let one: Option[Note] = Database.query_optional(sql"select * from notes where id = ${1}")?
     assert(one == Some(Note { id: 1, title: "tea", body: None }))
-    assert(database.affected_rows(sql"update notes set body = ${"green"}")? == 2)
-    assert(database.affected_rows(sql"create index by_body on notes (body)")? == 0)
-    assert(database.affected_rows(sql"select * from notes")? == 2)
+    assert(Database.execute_count(sql"update notes set body = ${"green"}")? == 2)
+    assert(Database.execute_count(sql"create index by_body on notes (body)")? == 0)
+    assert(Database.execute_count(sql"select * from notes")? == 2)
   }
   assert(with_notes { titles()? } == [])
 }
@@ -92,7 +92,7 @@ test "a value of each type comes back as it was" {
   }
 
   let read: Everything = with_notes {
-    database.execute(sql"""
+    Database.execute(sql"""
       create table things (
         small integer, whole integer, big integer, half real, double real, flag integer,
         missing text, price text, at text, id text, data text, raw blob, tags text, numbers text
@@ -101,18 +101,18 @@ test "a value of each type comes back as it was" {
 
     let row = [
       sql"${it.small}, ${it.whole}, ${it.big}, ${it.half}, ${it.double}, ${it.flag}",
-      sql"${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}, ${it.raw}, ${it.tags}",
-      sql"${it.numbers}",
+      sql"${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}, ${it.raw}, ${Query.array(it.tags)}",
+      sql"${Query.array(it.numbers.map(fn(row) Query.array(row)))}",
     ]
-    database.execute(sql"insert into things values (${row})")?
+    Database.execute(sql"insert into things values (${Query.join(row, sql", ")})")?
 
-    let at: String = database.value(sql"select at from things")?
+    let at: String = Database.query_one(sql"select at from things")?
     assert(at == "2026-12-24 09:30:00.250")
-    database.one(sql"select * from things where small in (select value from json_each(${[-7, 1]}))")?
+    Database.query_one(sql"select * from things where small in (select value from json_each(${Query.array([-7, 1])}))")?
   }
   assert(read == it)
 
-  let now: Time = with_notes { database.value(sql"select current_timestamp")? }
+  let now: Time = with_notes { Database.query_one(sql"select current_timestamp")? }
 
   assert(now > Time.from_unix_seconds(1767225600))
 }
@@ -122,19 +122,20 @@ test "days and times of day are text, and are read from what SQLite calculates" 
     let day = time.Date.new(2024, 2, 29)?
     let hour = TimeOfDay.new(9, 30)?
     let both = LocalDateTime { date: day, time: hour }
-    let written: String = database.value(sql"select ${day} || '|' || ${hour} || '|' || ${both}")?
+    let written: String =
+      Database.query_one(sql"select ${day} || '|' || ${hour} || '|' || ${both}")?
     assert(written == "2024-02-29|09:30:00|2024-02-29 09:30:00")
 
-    let next: Date = database.value(sql"select date(${day}, '+1 day')")?
+    let next: Date = Database.query_one(sql"select date(${day}, '+1 day')")?
     assert(next == time.Date.new(2024, 3, 1)?)
 
-    let later: TimeOfDay = database.value(sql"select time(${hour}, '+1 hour')")?
+    let later: TimeOfDay = Database.query_one(sql"select time(${hour}, '+1 hour')")?
     assert(later == TimeOfDay.new(10, 30)?)
 
-    let after: LocalDateTime = database.value(sql"select datetime(${day}, '+90 minutes')")?
+    let after: LocalDateTime = Database.query_one(sql"select datetime(${day}, '+90 minutes')")?
     assert("${after}" == "2024-02-29T01:30:00")
 
-    let wrong: Result[Date, DatabaseError] = database.value(sql"select 'soon'")
+    let wrong: Result[Date, DatabaseError] = Database.query_one(sql"select 'soon'")
     assert(wrong.is_err())
   }
 
@@ -143,7 +144,7 @@ test "days and times of day are text, and are read from what SQLite calculates" 
 
 test "a column that does not fit is a failure with its name and the types" {
   let problem = fn(query: Query) {
-    let read: Result[Note, DatabaseError] = with_notes { database.one(query) }
+    let read: Result[Note, DatabaseError] = with_notes { Database.query_one(query) }
     match read {
       Err(error) => "${error}"
       Ok(note) => note.debug()
@@ -160,10 +161,10 @@ test "a column that does not fit is a failure with its name and the types" {
       == "the column `title`: it is null, and `String` cannot be; an `Option` can",
   )
 
-  let flag: Result[Bool, DatabaseError] = with_notes { database.value(sql"select 2") }
+  let flag: Result[Bool, DatabaseError] = with_notes { Database.query_one(sql"select 2") }
   assert(flag.is_err())
 
-  let average: f64 = with_notes { database.value(sql"select coalesce(avg(id), 0) from notes")? }
+  let average: f64 = with_notes { Database.query_one(sql"select coalesce(avg(id), 0) from notes")? }
   assert(average == 0.0)
 }
 
@@ -171,7 +172,7 @@ test "a column that does not fit is a failure with its name and the types" {
 fn failure(query: Query) -> DatabaseError {
   with_notes {
     let _ = add("tea")?
-    match database.execute(query) {
+    match Database.execute(query) {
       Err(error) => error
       Ok(()) => panic("no failure")
     }
@@ -202,11 +203,11 @@ test "a broken rule has the name that Postgres gives it" {
   assert(rule(sql"insert into tags values (7, 'a')") == (ForeignKey, "", ""))
 
   let named = with_notes {
-    database.execute(sql"create unique index one_body on notes (body, title)")?
-    database.execute(sql"insert into notes (title, body) values ('a', 'b')")?
-    database.execute(sql"drop index one_body")?
-    database.execute(sql"create unique index one_body on notes (body)")?
-    database.execute(sql"insert into notes (title, body) values ('c', 'b')")
+    Database.execute(sql"create unique index one_body on notes (body, title)")?
+    Database.execute(sql"insert into notes (title, body) values ('a', 'b')")?
+    Database.execute(sql"drop index one_body")?
+    Database.execute(sql"create unique index one_body on notes (body)")?
+    Database.execute(sql"insert into notes (title, body) values ('c', 'b')")
   }
 
   match named {
@@ -268,14 +269,14 @@ test "a transaction keeps all of its changes or none" {
     assert(failed.map_err(fn(error) "${error}".contains("UNIQUE constraint failed")) == Err(true))
     assert(titles()? == ["outer", "after"])
 
-    let level = database.transaction { database.transaction_at(Serializable) { 1 }? }
+    let level = database.transaction { database.transaction(isolation: Serializable) { 1 }? }
     assert(level.is_err())
   }
 }
 
 test "a transaction that only reads changes nothing" {
   with_notes {
-    let refused = database.transaction_at(ReadOnly) {
+    let refused = database.transaction(read_only: true) {
       assert(titles()? == [])
       add("tea")?
     }
@@ -287,32 +288,39 @@ test "a transaction that only reads changes nothing" {
 test "migrations are applied once, and can make a table anew" {
   with_notes {
     let _ = add("tea")?
-    database.execute(sql"insert into tags values (1, 'green')")?
+    Database.execute(sql"insert into tags values (1, 'green')")?
 
     let anew = Migration {
       name: "titles in small letters",
-      statements: [
-        sql"create table new_notes (id integer primary key, title text not null check (title = lower(title)))",
-        sql"insert into new_notes select id, lower(title) from notes",
-        sql"drop table notes",
-        sql"alter table new_notes rename to notes",
-      ],
+      sql: """
+        create table new_notes (id integer primary key, title text not null check (title = lower(title)));
+        insert into new_notes select id, lower(title) from notes;
+        drop table notes;
+        alter table new_notes rename to notes
+        """,
     }
 
-    assert(database.migrate(tables().push(anew))? == ["titles in small letters"])
-    assert(database.migrate(tables().push(anew))? == [])
+    Database.migrate(tables().push(anew))?
+    Database.migrate(tables().push(anew))?
+
+    let applied: Array[String] =
+      Database.query(sql"select name from asterion_migrations order by position")?
+    assert(applied == ["make notes", "titles in small letters"])
 
     // The tags were not deleted together with the old table.
-    let tags: Array[String] = database.column_of(sql"select tag from tags join notes on id = note")?
+    let tags: Array[String] = Database.query(sql"select tag from tags join notes on id = note")?
     assert(tags == ["green"])
 
-    let gone = Migration { name: "no notes", statements: [sql"delete from notes"] }
-    match database.migrate(tables().push(anew).push(gone)) {
-      Err(Violated { constraint, table, .. }) => assert(constraint == ForeignKey && table == "tags")
+    let gone = Migration { name: "no notes", sql: "delete from notes" }
+    match Database.migrate(tables().push(anew).push(gone)) {
+      Err(BadMigration { name, problem }) => assert(
+        name == "no notes"
+          && problem == "failed: a row of `tags` refers to a row of `notes` that is not there",
+      )
       other => panic(other.debug())
     }
 
     assert(titles()? == ["tea"])
-    assert(database.execute(sql"insert into tags values (9, 'a')").is_err())
+    assert(Database.execute(sql"insert into tags values (9, 'a')").is_err())
   }
 }

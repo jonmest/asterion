@@ -231,7 +231,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
 
     let both = "import std/net/kafka with KafkaClient, KafkaError\n\
                 import std/database with DatabaseError\n\
-                import std/postgres with Postgres\n\n\
+                import std/database/postgres with Postgres\n\n\
                 fn main() -> Unit does KafkaClient, Postgres, Fail[KafkaError], Fail[DatabaseError] {\n  \
                 with kafka.connect(\"plaintext://127.0.0.1:1\")?\n  \
                 with postgres.connect(\"postgres://127.0.0.1:1/a\")?\n  ()\n}\n";

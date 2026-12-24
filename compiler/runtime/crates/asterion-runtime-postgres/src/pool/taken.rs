@@ -22,18 +22,6 @@ use crate::login;
 use crate::problems::{Case, Kept, Place, Trouble};
 use crate::wire::Status;
 
-/// Takes the lock under which programs change the tables one after the other, until the
-/// transaction ends. The number stands for this among the locks that programs choose the meaning
-/// of.
-const MIGRATING: &str = "select pg_catalog.pg_advisory_xact_lock(7021784265914482)";
-
-/// How long a program that changes the tables waits for a lock of a table. All others that want
-/// the table wait behind it meanwhile.
-const LOCK: &str = "set local lock_timeout = '30s'";
-
-/// How long the tables can be changed in one transaction.
-const LONG: Duration = Duration::from_secs(60 * 60);
-
 /// How long to try to tell the server that it can stop.
 const STOP: Duration = Duration::from_secs(5);
 
@@ -47,7 +35,7 @@ pub(crate) struct Taken {
     doing: Arc<Doing>,
     /// How long somebody waited for it.
     waited: Duration,
-    place: Option<OwnedSemaphorePermit>,
+    place: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 /// The transaction on the connection.
@@ -55,7 +43,6 @@ pub(crate) struct Taken {
 enum Kind {
     Usual,
     OnlyReads,
-    Migrating,
 }
 
 /// Work with its place in a transaction and its limit.
@@ -86,15 +73,20 @@ enum Stopped {
 struct Busy {
     connection: Option<Connection>,
     pool: Arc<Pool>,
+    /// Nobody gets the place before the connection is closed, or programs that give up often would have
+    /// more connections than they may.
+    place: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 impl Drop for Busy {
     fn drop(&mut self) {
         if let Some(connection) = self.connection.take() {
             let pool = Arc::clone(&self.pool);
+            let place = self.place.take();
             drop(reactor::tokio().spawn(async move {
                 tell(&pool, Way::clone(&connection.way), connection.key).await;
                 connection.close();
+                drop(place);
             }));
         }
     }
@@ -102,12 +94,14 @@ impl Drop for Busy {
 
 /// Closes a connection when the server was told to stop what it does for it: a pooler only passes
 /// that on while the connection is there.
-fn close_after(connection: Option<Connection>, telling: Option<JoinHandle<()>>) {
+fn close_after(mut busy: Busy, telling: Option<JoinHandle<()>>) {
     drop(reactor::tokio().spawn(async move {
         if let Some(telling) = telling {
             telling.await.ok();
         }
-        drop(connection);
+        // It was told already.
+        drop(busy.connection.take());
+        drop(busy);
     }));
 }
 
@@ -130,7 +124,7 @@ impl Taken {
             doing: pool.begins(),
             pool,
             waited,
-            place,
+            place: place.map(Arc::new),
         }
     }
 
@@ -160,6 +154,7 @@ impl Taken {
         let mut busy = Busy {
             connection: Some(connection),
             pool: Arc::clone(&self.pool),
+            place: self.place.as_ref().map(Arc::clone),
         };
         let Some(connection) = busy.connection.as_mut() else {
             return Err(Problem::NotConnected("there is no connection".to_owned()));
@@ -198,7 +193,7 @@ impl Taken {
                 let is_large = end.stopped == Some(Stopped::TooLarge);
                 let problem = case.problem(is_large.then_some(too_large));
                 self.pool.doubt();
-                close_after(busy.connection.take(), end.telling);
+                close_after(busy, end.telling);
                 return Err(problem);
             }
         };
@@ -269,11 +264,7 @@ impl Taken {
         work: W,
         place: Place,
     ) -> impl Future<Output = Result<W::Output, Problem>> {
-        let limit = if self.kind() == Kind::Migrating {
-            LONG
-        } else {
-            self.pool.settings.limit
-        };
+        let limit = self.pool.settings.limit;
         self.work(work, Task { place, limit })
     }
 
@@ -297,7 +288,10 @@ impl Taken {
             memory: &self.pool.memory,
         };
         let mut answer = self.step(ask, place).await?;
-        answer.waited = self.waited;
+        // In a transaction, its beginning says how long it waited.
+        if place == Place::Alone {
+            answer.waited = self.waited;
+        }
         Ok(answer)
     }
 
@@ -340,30 +334,32 @@ impl Line for Taken {
         self.pool.settings.limit
     }
 
+    fn waited(&self) -> Duration {
+        self.waited
+    }
+
     async fn begin(&self, isolation: Isolation) -> Result<(), Problem> {
         let kind = match isolation {
-            Isolation::ReadOnly | Isolation::Reading => Kind::OnlyReads,
-            Isolation::Migrating => Kind::Migrating,
-            Isolation::AsSet | Isolation::RepeatableRead | Isolation::Serializable => Kind::Usual,
+            Isolation::ReadOnly | Isolation::SerializableReadOnly | Isolation::Reading => {
+                Kind::OnlyReads
+            }
+            Isolation::Standard | Isolation::RepeatableRead | Isolation::Serializable => {
+                Kind::Usual
+            }
         };
         *self.kind.lock().unwrap_or_else(PoisonError::into_inner) = kind;
         let begin = match isolation {
-            Isolation::AsSet | Isolation::Migrating => "begin",
+            Isolation::Standard => "begin",
             Isolation::RepeatableRead => "begin isolation level repeatable read",
             Isolation::Serializable => "begin isolation level serializable",
             Isolation::ReadOnly => "begin isolation level repeatable read read only",
+            Isolation::SerializableReadOnly => "begin isolation level serializable read only",
             Isolation::Reading => {
                 self.doing.reads();
                 "begin read only"
             }
         };
-        self.step(self.command(begin), Place::Inside).await?;
-        if isolation == Isolation::Migrating {
-            self.step(self.command(UNLIMITED), Place::Inside).await?;
-            self.step(self.command(MIGRATING), Place::Inside).await?;
-            self.step(self.command(LOCK), Place::Inside).await?;
-        }
-        Ok(())
+        self.step(self.command(begin), Place::Inside).await
     }
 
     async fn run(&self, statement: Asked) -> Result<Answer, Problem> {

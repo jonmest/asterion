@@ -90,8 +90,8 @@ fn a_function_with_another_name_in_other_languages_is_named() {
 fn a_name_that_a_module_does_not_have_is_named() {
     compare(&[
         (
-            "import std/database\n\nfn f() -> Unit { database.run(1) }",
-            "`database` does not declare `run`: `run` is called `execute` here",
+            "import std/database with Database\n\nfn f() -> Unit does Database { Database.run(1) }",
+            "the effect `Database` has no operation called `run`: `run` is called `execute` here",
         ),
         (
             "import std/database\n\nfn f() -> Unit { database.all(1) }",

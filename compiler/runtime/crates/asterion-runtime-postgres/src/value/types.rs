@@ -27,6 +27,8 @@ pub(crate) enum Form {
     Day,
     Hours,
     Shown,
+    /// An `interval`, which is read as text and takes a length of time.
+    Length,
     Id,
     Json,
     Jsonb,
@@ -75,6 +77,7 @@ impl Type {
             | Form::Day
             | Form::Hours
             | Form::Shown
+            | Form::Length
             | Form::Id
             | Form::Json
             | Form::Jsonb
@@ -100,6 +103,7 @@ impl Type {
             | Form::Day
             | Form::Hours
             | Form::Shown
+            | Form::Length
             | Form::Id
             | Form::Json
             | Form::Jsonb
@@ -141,7 +145,7 @@ const BUILT_IN: [BuiltIn; 25] = [
     built(1083, 1183, "time", Form::Hours),
     built(1114, 1115, "timestamp", Form::Shown),
     built(1184, 1185, "timestamptz", Form::Moment),
-    built(1186, 1187, "interval", Form::Other),
+    built(1186, 1187, "interval", Form::Length),
     built(1700, 1231, "numeric", Form::Numeric),
     built(2205, 2210, "regclass", Form::Other),
     built(2278, 0, "void", Form::Text),

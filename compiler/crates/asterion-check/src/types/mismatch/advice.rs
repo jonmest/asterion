@@ -3,9 +3,15 @@
 use asterion_diag::Report;
 use asterion_resolve::{Constructor, Expr, Literal, Primitive};
 use asterion_span::NodeId;
+use asterion_spec::library::names;
 
 use crate::checker::Checker;
 use crate::types::ty::{Ty, TyId};
+
+/// Text with values in it is not a query, because they would become a part of the SQL (PRG-215).
+const HOW_TO_WRITE_A_QUERY: &str = "a query has `sql` before its text, as in \
+     `sql\"select name from notes where id = ${id}\"`: then a value in `${}` goes to the database \
+     apart from the text, and cannot change what the statement does";
 
 impl Checker<'_, '_> {
     /// Says that numbers are not converted on their own, and which function converts.
@@ -69,6 +75,12 @@ impl Checker<'_, '_> {
         if self.is_character(node) && self.unifier.is(want, Primitive::String) {
             let advice = "text has `\"` around it, also with one character, as in `\"a\"`";
             return Some(advice.to_owned());
+        }
+        if self.unifier.is(found, Primitive::String)
+            && let Ty::Named(item, _) = *self.unifier.get(want)
+            && self.context.module_type(names::QUERY) == Some(item)
+        {
+            return Some(HOW_TO_WRITE_A_QUERY.to_owned());
         }
         if let Some(advice) = self.text_advice(found, want) {
             return Some(advice);

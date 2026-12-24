@@ -125,35 +125,36 @@ impl<'core> Context<'core> {
     ) -> Lowered<StaticId> {
         let mut fields = Vec::new();
         for effect in types::effects_of(&body.effects)? {
-            let Ty::Effect { id, name, .. } = effect else {
-                return Err(Problem::Broken(
-                    "a row with something that is not an effect",
-                ));
-            };
-            if name == "Fail" {
+            if matches!(effect, Ty::Effect { name, .. } if name == "Fail") {
                 fields.push(StaticField::Static(self.effect_key(effect)?));
                 let handler = self.system_failure(effect, body, written)?;
                 fields.push(StaticField::Static(handler));
                 continue;
             }
-            if name == names::ASYNC.name {
-                fields.push(StaticField::Static(self.effect_key(effect)?));
-                fields.push(StaticField::Static(self.async_handler()?));
-                continue;
-            }
-            if !built_in::is_system_effect(name) {
-                return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
-            }
-            let key = self.effect_key(effect)?;
-            let handler = self.handler(*id)?;
-            fields.push(StaticField::Static(key));
-            fields.push(StaticField::Static(handler));
+            fields.push(StaticField::Static(self.effect_key(effect)?));
+            fields.push(StaticField::Static(self.handler_of_system(effect)?));
         }
         self.add_static(Static::Object {
             kind: Kind::Fields,
             tag: 0,
             fields,
         })
+    }
+
+    /// The handler of the system for one of its effects.
+    pub(crate) fn handler_of_system(&mut self, effect: &Ty) -> Lowered<StaticId> {
+        let Ty::Effect { id, name, .. } = effect else {
+            return Err(Problem::Broken(
+                "a row with something that is not an effect",
+            ));
+        };
+        if name == names::ASYNC.name {
+            return self.async_handler();
+        }
+        if !built_in::is_system_effect(name) {
+            return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
+        }
+        self.handler(*id)
     }
 
     /// The handler of a system effect: a closure for each operation, in the order of the

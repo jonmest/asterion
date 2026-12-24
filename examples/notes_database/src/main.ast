@@ -1,10 +1,10 @@
 /// A web service that keeps notes in one file. `README.md` says how to run it.
 
 import std/database with Database, DatabaseError
+import std/database/sqlite
+import std/env with Env
 import std/http with Refusal, Request, Response, Route
 import std/http/route
-import std/sqlite
-import std/system/env with Env
 import std/time with Clock, Time
 
 import notes with NewNote, Note
@@ -43,7 +43,7 @@ fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[Datab
 
 fn main() {
   with sqlite.connect(Env.args().first().unwrap_or("notes.db"))?
-  let _ = Database.migrate(notes.migrations())?
+  Database.migrate(notes.migrations())?
   print_line("the notes are at http://127.0.0.1:8087/notes")
   http.serve("127.0.0.1:8087", service())?
 }
@@ -53,7 +53,7 @@ fn with_notes[T](body: fn() -> T does (Database, Clock, Fail[DatabaseError])) ->
   let with_tables = fn() {
     with sqlite.in_memory
     attempt {
-      let _ = Database.migrate(notes.migrations())?
+      Database.migrate(notes.migrations())?
       body()?
     }
   }

@@ -106,9 +106,9 @@ Every technical word we use, sorted by where you meet it.
 | **PEM**, **private key** | PEM is the form of text in which certificates and keys are kept in files, between lines such as `-----BEGIN CERTIFICATE-----`. The private key of a certificate is the secret part of its key: whoever has it can show the certificate as their own, so a server keeps it in a file that only it reads |
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |
 | **Hash of a password**, **salt**, **Argon2id**, **PBKDF2** | What a service keeps instead of a password: a text made from it by a function that is slow on purpose, and that nobody can turn back. Argon2id also needs much memory for each try; PBKDF2 is older and needs none. The *salt* is random bytes that go into it, so that two people with the same password have different hashes |
-| **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/postgres` is its client |
+| **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/database/postgres` is its client |
 | **Redis**, **Valkey** | Two servers that keep values in memory for all programs of a system, each value under a key and with an end if it needs one. They speak the same language. `std/redis` is the client |
-| **SQLite** | A database in SQL that is a file and a part of the program instead of a server. `std/sqlite` has it |
+| **SQLite** | A database in SQL that is a file and a part of the program instead of a server. `std/database/sqlite` has it |
 | **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
 | **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
 | **Migration** | A change of the tables of a database, applied once and remembered there |

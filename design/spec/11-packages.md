@@ -47,7 +47,6 @@
     | `std/crypto/signature` | `native` |
     | `std/crypto/token` | `native` |
     | `std/database` | `native` |
-    | `std/database/types` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
     | `std/foreign` | `browser` |
@@ -62,21 +61,25 @@
     | `std/inspect` | `native` |
     | `std/net/kafka` | `native` |
     | `std/net` | `native` |
-    | `std/oauth` | `native` |
-    | `std/oauth/access` | `native` |
-    | `std/oauth/api` | `native` |
-    | `std/oauth/pretend` | `native` |
-    | `std/oauth/providers` | `native` |
-    | `std/oauth/sign_in` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |
     | `std/objects/links` | `native` |
     | `std/objects/memory` | `native` |
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
+    | `std/database/driver` | `native` |
+    | `std/database/observed` | `native` |
+    | `std/database/postgres` | `native` |
+    | `std/database/retry` | `native` |
+    | `std/database/sqlite` | `native` |
+    | `std/oauth` | `native` |
+    | `std/oauth/access` | `native` |
+    | `std/oauth/api` | `native` |
+    | `std/oauth/pretend` | `native` |
+    | `std/oauth/providers` | `native` |
+    | `std/oauth/sign_in` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |
-    | `std/postgres` | `native` |
     | `std/redis` | `native` |
     | `std/redis/hashes` | `native` |
     | `std/redis/lists` | `native` |
@@ -91,7 +94,6 @@
     | `std/redis/values` | `native` |
     | `std/redis/wire` | `native` |
     | `std/session` | `native` |
-    | `std/sqlite` | `native` |
     | `std/system/args` | `native` |
     | `std/system/args/inner/completion` | `native` |
     | `std/system/args/inner/found` | `native` |

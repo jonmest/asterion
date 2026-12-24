@@ -1,23 +1,26 @@
 //! The operations that the system effects of all databases have (PRG-28, PRG-70). Each takes and
 //! gives back objects of the program, and waits as every operation of the system does.
 
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::Handle;
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
+use asterion_runtime_values::text;
 
+use crate::migrations::Migration;
+use crate::opened::Opened;
 use crate::problems::Problem;
 use crate::sessions::Isolation;
+use crate::statements::Statement;
 use crate::usage::Usage;
-use crate::values::{self, Added, Answer, Migration, Statement};
+use crate::values::{self, Added, Answer, Value};
 
 /// Work of a database that waits.
 pub type Waiting<T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + Send>>;
@@ -40,19 +43,13 @@ pub trait Database: Send + Sync {
     fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>>;
 
     /// Runs a statement whose rows come in parts, all as they are at its start.
-    fn open_rows(self: Arc<Self>, _: Statement) -> Waiting<Arc<dyn Rows>> {
-        unfinished(ROWS)
-    }
+    fn open_rows(self: Arc<Self>, statement: Statement) -> Waiting<Arc<dyn Rows>>;
 
     /// Adds rows to a table, all or none.
-    fn copy_rows(self: Arc<Self>, _: Added) -> Waiting<()> {
-        unfinished(COPY)
-    }
+    fn copy_rows(self: Arc<Self>, added: Added) -> Waiting<()>;
 
     /// Applies the migrations that the database does not have yet. Each can take `within`.
-    fn migrate(self: Arc<Self>, _: Vec<Migration>, _: Duration) -> Waiting<()> {
-        unfinished(MIGRATE)
-    }
+    fn migrate(self: Arc<Self>, all: Vec<Migration>, within: Duration) -> Waiting<()>;
 
     /// How a task waits for it.
     fn wait(&self) -> Wait;
@@ -84,6 +81,9 @@ pub trait Transaction: Send + Sync {
     /// How a task waits for it.
     fn wait(&self) -> Wait;
 
+    /// How long it waited for a connection.
+    fn waited(&self) -> Duration;
+
     /// Whether its changes were kept, so that it has ended.
     fn is_kept(&self) -> bool;
 
@@ -96,59 +96,18 @@ pub trait Rows: Send + Sync {
     /// The next rows, or `None` after the last ones. The first part is there even without a row,
     /// because it has the columns.
     fn next(self: Arc<Self>) -> Waiting<Option<Answer>>;
+
+    /// How a task waits for it.
+    fn wait(&self) -> Wait;
 }
 
-/// What a client of a database may not do yet.
-pub(crate) const ROWS: &str = "reading rows in parts";
-pub(crate) const COPY: &str = "adding many rows at once";
-const MIGRATE: &str = "applying migrations from files";
-
-/// The end of an operation that the client of a database does not have yet.
-fn unfinished<T: Send + 'static>(what: &'static str) -> Waiting<T> {
-    Box::pin(async move { Err(Problem::unfinished(what)) })
-}
-
-/// Things of one kind that are open, by their number.
-struct Open<T: ?Sized> {
-    handle: Handle,
-    things: Mutex<BTreeMap<u64, Arc<T>>>,
-}
-
-static DATABASES: Open<dyn Database> = Open {
-    handle: Handle::Pool,
-    things: Mutex::new(BTreeMap::new()),
-};
-static TRANSACTIONS: Open<dyn Transaction> = Open {
-    handle: Handle::Transaction,
-    things: Mutex::new(BTreeMap::new()),
-};
-
-impl<T: ?Sized> Open<T> {
-    fn all(&self) -> MutexGuard<'_, BTreeMap<u64, Arc<T>>> {
-        self.things.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Keeps something, and gives back a new record of the program with its number and the
-    /// `Held` that lets go of it when the last value refers to it.
-    fn keep(&self, thing: Arc<T>) -> u64 {
-        let number = handles::number(self.handle);
-        let held = handles::held(self.handle, number);
-        self.all().insert(number, thing);
-        values::numbered(number, held)
-    }
-
-    /// What a record of the program stands for, if it is open.
-    fn find(&self, record: u64) -> Option<Arc<T>> {
-        self.all().get(&objects::field(record, 0)).map(Arc::clone)
-    }
-
-    fn remove(&self, number: u64) -> Option<Arc<T>> {
-        self.all().remove(&number)
-    }
-}
+static DATABASES: Opened<dyn Database> = Opened::new(Handle::Pool);
+static TRANSACTIONS: Opened<dyn Transaction> = Opened::new(Handle::Transaction);
+static ROWS_IN_PARTS: Opened<dyn Rows> = Opened::new(Handle::Rows);
 
 const CLOSED: &str = "the connections to the database were closed";
 const ENDED: &str = "the transaction has ended";
+const READ: &str = "the rows of the statement were read to their end or closed";
 
 /// Waits for the end of some work.
 fn waited<T: Send + 'static>(wait: Wait, work: Waiting<T>) -> Waited<Result<T, Problem>> {
@@ -186,7 +145,7 @@ fn within(option: u64) -> Result<Option<Shared>, Ended> {
 /// A transaction was used after its end, which is a panic.
 struct Ended;
 
-/// `open(options)` of each effect.
+/// `open(..)` of each effect.
 #[must_use]
 pub fn open(opening: Waiting<Arc<dyn Database>>) -> Pair {
     let waited = reactor::wait_there(Work::Database, opening);
@@ -196,13 +155,13 @@ pub fn open(opening: Waiting<Arc<dyn Database>>) -> Pair {
 /// Keeps a database that is open, and gives back its `Pool`.
 #[must_use]
 pub fn keep(database: Arc<dyn Database>) -> u64 {
-    DATABASES.keep(database)
+    DATABASES.keep(database, &[])
 }
 
 /// How much of the connections to each database is used now, in the order in which they were opened.
 #[must_use]
 pub fn usage() -> Vec<Usage> {
-    let databases: Vec<_> = DATABASES.all().values().map(Arc::clone).collect();
+    let databases = DATABASES.everything();
     let usage = databases.iter().filter_map(|database| database.usage());
     usage.collect()
 }
@@ -210,56 +169,176 @@ pub fn usage() -> Vec<Usage> {
 /// `close(pool)`.
 #[must_use]
 pub fn close(database: u64) -> Pair {
-    let Some(database) = DATABASES.remove(objects::field(database, 0)) else {
+    let Some(database) = DATABASES.take(database) else {
         return failure::raised(CLOSED);
     };
     database.close();
     results::unit()
 }
 
-/// `run(pool, within, query)`.
+/// Where a statement runs.
+struct Place {
+    database: Arc<dyn Database>,
+    within: Option<Shared>,
+}
+
+impl Place {
+    /// The place that a `Pool` and an `Option[Transaction]` stand for, or the panic of a program that
+    /// uses one after its end.
+    fn find(database: u64, within: u64) -> Result<Place, Pair> {
+        let database = DATABASES
+            .find(database)
+            .ok_or_else(|| failure::raised(CLOSED))?;
+        let within = self::within(within).map_err(|Ended| failure::raised(ENDED))?;
+        Ok(Place { database, within })
+    }
+
+    /// Waits for work that can fail before it begins, as with a query that cannot be sent.
+    fn waited<T: Send + 'static>(
+        &self,
+        work: Result<Waiting<T>, Problem>,
+    ) -> Waited<Result<T, Problem>> {
+        match work {
+            Ok(work) => waited(self.database.wait(), work),
+            Err(problem) => Waited::Done(Err(problem)),
+        }
+    }
+}
+
+/// `run_query(pool, within, query)`.
 #[must_use]
-pub fn run(database: u64, within: u64, query: u64) -> Pair {
-    let Some(database) = DATABASES.find(database) else {
-        return failure::raised(CLOSED);
+pub fn run_query(database: u64, within: u64, query: u64) -> Pair {
+    let place = match Place::find(database, within) {
+        Ok(place) => place,
+        Err(panic) => return panic,
     };
-    let Ok(within) = self::within(within) else {
-        return failure::raised(ENDED);
-    };
-    let statement = Statement::from_object(query);
-    let wait = database.wait();
-    let work = match within {
-        Some(transaction) => transaction.run(statement),
-        None => database.run(statement),
-    };
-    results::answer(waited(wait, work), |answer| {
+    let work = Statement::from_object(query).map(|statement| match &place.within {
+        Some(transaction) => Arc::clone(transaction).run(statement),
+        None => Arc::clone(&place.database).run(statement),
+    });
+    results::answer(place.waited(work), |answer| {
         result(answer, |answer| answer.object())
     })
 }
 
-/// `begin(pool, within, isolation)`.
+/// `open_rows(pool, within, query)`.
 #[must_use]
-pub fn begin(database: u64, within: u64, isolation: u64) -> Pair {
+pub fn open_rows(database: u64, within: u64, query: u64) -> Pair {
+    let place = match Place::find(database, within) {
+        Ok(place) => place,
+        Err(panic) => return panic,
+    };
+    let work = Statement::from_object(query).map(|statement| match &place.within {
+        Some(transaction) => Arc::clone(transaction).open_rows(statement),
+        None => Arc::clone(&place.database).open_rows(statement),
+    });
+    results::answer(place.waited(work), |opened| {
+        result(opened, |rows| ROWS_IN_PARTS.keep(rows, &[]))
+    })
+}
+
+/// `next_rows(rows)`: the next part, or `None` after the last one.
+#[must_use]
+pub fn next_rows(rows: u64) -> Pair {
+    let Some(rows) = ROWS_IN_PARTS.find(rows) else {
+        return failure::raised(READ);
+    };
+    let waited = waited(rows.wait(), rows.next());
+    results::answer(waited, |part| {
+        result(part, |part| match part {
+            Some(answer) => results::ok_object(answer.object()),
+            None => results::problem(1, None),
+        })
+    })
+}
+
+/// `close_rows(rows)`. The statement ends when nothing uses it any more.
+#[must_use]
+pub fn close_rows(rows: u64) -> Pair {
+    drop(ROWS_IN_PARTS.take(rows));
+    results::unit()
+}
+
+/// `copy_rows(pool, within, table, columns, rows)`.
+#[must_use]
+pub fn copy_rows(database: u64, within: u64, table: u64, columns: u64, rows: u64) -> Pair {
+    let place = match Place::find(database, within) {
+        Ok(place) => place,
+        Err(panic) => return panic,
+    };
+    let added = Added {
+        table: text::string(table),
+        columns: values::elements(columns)
+            .into_iter()
+            .map(text::string)
+            .collect(),
+        rows: values::elements(rows).into_iter().map(row).collect(),
+    };
+    let work = match &place.within {
+        Some(transaction) => Arc::clone(transaction).copy_rows(added),
+        None => Arc::clone(&place.database).copy_rows(added),
+    };
+    results::answer(place.waited(Ok(work)), done)
+}
+
+fn row(row: u64) -> Vec<Value> {
+    let values = values::elements(row).into_iter();
+    values.map(Value::from_object).collect()
+}
+
+/// The object with the result of an operation that gives nothing.
+fn done(ended: Result<(), Problem>) -> u64 {
+    match ended {
+        Ok(()) => results::ok_number(0),
+        Err(problem) => problem.failure(),
+    }
+}
+
+/// `apply(pool, migrations, within)`, with the microseconds that each migration can take.
+#[must_use]
+pub fn apply(database: u64, migrations: u64, within: u64) -> Pair {
     let Some(database) = DATABASES.find(database) else {
         return failure::raised(CLOSED);
     };
-    let Ok(within) = self::within(within) else {
-        return failure::raised(ENDED);
-    };
-    let isolation = match values::tag(isolation) {
-        0 => Isolation::AsSet,
-        1 => Isolation::RepeatableRead,
-        2 => Isolation::Serializable,
-        3 => Isolation::ReadOnly,
-        _ => Isolation::Migrating,
-    };
     let wait = database.wait();
-    let work = match within {
-        Some(outer) => outer.begin(isolation),
-        None => database.begin(isolation),
+    let work = database.migrate(self::migrations(migrations), Duration::from_micros(within));
+    results::answer(waited(wait, work), done)
+}
+
+/// The migrations of an `Array[Migration]`.
+#[must_use]
+pub fn migrations(migrations: u64) -> Vec<Migration> {
+    let all = values::elements(migrations).into_iter();
+    all.map(|migration| Migration {
+        name: text::string(objects::field(migration, 0)),
+        sql: text::string(objects::field(migration, 1)),
+    })
+    .collect()
+}
+
+/// `begin(pool, within, isolation, read_only)`.
+#[must_use]
+pub fn begin(database: u64, within: u64, isolation: u64, read_only: u64) -> Pair {
+    let place = match Place::find(database, within) {
+        Ok(place) => place,
+        Err(panic) => return panic,
     };
-    results::answer(waited(wait, work), |begun| {
-        result(begun, |begun| TRANSACTIONS.keep(begun))
+    let isolation = match (values::tag(isolation), read_only != 0) {
+        (0, false) => Isolation::Standard,
+        (1, false) => Isolation::RepeatableRead,
+        (_, false) => Isolation::Serializable,
+        (0 | 1, true) => Isolation::ReadOnly,
+        (_, true) => Isolation::SerializableReadOnly,
+    };
+    let work = match &place.within {
+        Some(outer) => Arc::clone(outer).begin(isolation),
+        None => Arc::clone(&place.database).begin(isolation),
+    };
+    results::answer(place.waited(Ok(work)), |begun| {
+        result(begun, |begun| {
+            let waited = u64::try_from(begun.waited().as_micros()).unwrap_or(u64::MAX);
+            TRANSACTIONS.keep(begun, &[waited])
+        })
     })
 }
 
@@ -269,25 +348,21 @@ pub fn commit(transaction: u64) -> Pair {
     let Some(transaction) = open_transaction(transaction) else {
         return failure::raised(ENDED);
     };
-    let waited = waited(transaction.wait(), transaction.commit());
-    results::answer(waited, |ended| match ended {
-        Ok(()) => results::ok_number(0),
-        Err(problem) => problem.failure(),
-    })
+    results::answer(waited(transaction.wait(), transaction.commit()), done)
 }
 
 /// `finish(transaction)`. The changes that were not committed are taken back when the last
 /// operation of the transaction has ended.
 #[must_use]
 pub fn finish(transaction: u64) -> Pair {
-    let Some(transaction) = TRANSACTIONS.remove(objects::field(transaction, 0)) else {
+    let Some(transaction) = TRANSACTIONS.take(transaction) else {
         return failure::raised(ENDED);
     };
     transaction.end();
     results::unit()
 }
 
-/// Lets go of a database or a transaction whose last value went, if it is still open.
+/// Lets go of something of a database whose last value went, if it is still open.
 pub fn unused(handle: Handle, number: u64) {
     match handle {
         Handle::Pool => {
@@ -300,6 +375,7 @@ pub fn unused(handle: Handle, number: u64) {
                 transaction.end();
             }
         }
+        Handle::Rows => drop(ROWS_IN_PARTS.remove(number)),
         Handle::File
         | Handle::Walk
         | Handle::Watch
@@ -311,6 +387,7 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Writer
         | Handle::GrpcServer
         | Handle::GrpcCall
+        | Handle::Listening
         | Handle::Process => {}
     }
 }

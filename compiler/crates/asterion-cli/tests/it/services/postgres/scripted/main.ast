@@ -1,15 +1,13 @@
 //! Talks to the server of `server.rs`, which knows the answers to these statements.
 
-import std/system/env with Env, EnvError
-import std/time with Duration
 import std/database with Database, DatabaseError, FromRow, sql
-import std/postgres with Postgres
+import std/database/postgres with Postgres
+import std/env with Env, EnvError
+import std/time with Duration
 
-type Order = { id: i32, customer: String, note: Option[String] }
-  deriving (Debug, FromRow)
+type Order = { id: i32, customer: String, note: Option[String] } deriving (Debug, FromRow)
 
-type Wrong = { id: String }
-  deriving (Debug, FromRow)
+type Wrong = { id: String } deriving (Debug, FromRow)
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
   Console.print_line(match result {
@@ -19,41 +17,41 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn orders(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  database.query(sql"select * from orders where customer = ${customer}")?
+  Database.query(sql"select * from orders where customer = ${customer}")?
 }
 
 fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into orders (customer) values (${customer})")?
+  Database.execute_count(sql"insert into orders (customer) values (${customer})")?
 }
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
   show(orders("'; drop table orders; --"))
+
   let wrong: Result[Array[Wrong], DatabaseError] =
-    database.query(sql"select * from orders where customer = ${"Ada"}")
+    Database.query(sql"select * from orders where customer = ${"Ada"}")
   show(wrong)
   show(add("Ada"))
   show(add("twice"))
   show(database.transaction { add("Ada")? })
+
   show(
     database.transaction {
       show(database.transaction { add("twice")? })
       add("Bob")?
     },
   )
+
   show(database.transaction { add("twice")? })
-  show(database.affected_rows(sql"select sleep"))
+  show(Database.execute_count(sql"select sleep"))
   show(add("Eve"))
 }
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  postgres.connect_with(
-    {
-      options with
-      connections: 1,
-      wait: Duration.seconds(1),
-      limit: Duration.millis(500),
-    },
-    work,
+  postgres.connect(
+    Env.var("DATABASE_URL")?,
+    connections: 1,
+    wait: Duration.seconds(1),
+    within: Duration.millis(500),
+    body: work,
   )?
 }

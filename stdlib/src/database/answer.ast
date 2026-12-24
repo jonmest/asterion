@@ -1,0 +1,67 @@
+/// The answers of a database, as a handler of `Database` gives them.
+
+import std/database/cell with Column
+import std/database/value with ColumnValue
+import std/time with Duration
+
+/// The answer of a database to a statement.
+pub(pkg) opaque type Rows = {
+  columns: Array[Column],
+  rows: Array[Array[ColumnValue]],
+  count: usize,
+  waited: Duration,
+} deriving (Eq, Debug)
+
+/// Makes an answer with rows, for `driver.answered` or another handler of `Database`: the names of the
+/// columns, and for each row a value for each of them.
+pub(pkg) fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows {
+  let columns = columns.enumerate().map(fn(column) {
+    let (position, name) = column
+    let kinds = rows.filter_map(fn(row) row.get(position).and_then(kind_of))
+    Column { name, kind: kinds.first().unwrap_or("text") }
+  })
+  Rows { columns, rows, count: rows.len(), waited: Duration.zero() }
+}
+
+/// The type of a column in Postgres that holds a value.
+fn kind_of(value: ColumnValue) -> Option[String] {
+  Some(match value {
+    Null | Unread => return None
+    Bool(_) => "bool"
+    Integer(_) => "int8"
+    Float(_) => "float8"
+    Decimal(_) => "numeric"
+    Text(_) => "text"
+    Bytes(_) => "bytea"
+    List(items) => "${items.filter_map(kind_of).first().unwrap_or("text")}[]"
+    Timestamp(_) => "timestamptz"
+    Date(_) => "date"
+    TimeOfDay(_) => "time"
+    ColumnValue.LocalDateTime(_) => "timestamp"
+    Uuid(_) => "uuid"
+    JsonText(_) => "jsonb"
+    Duration(_) => "interval"
+  })
+}
+
+/// Makes the answer of a statement that changed `count` rows, for `driver.answered` or another handler of
+/// `Database`.
+pub(pkg) fn changed(count: usize) -> Rows {
+  Rows { columns: [], rows: [], count, waited: Duration.zero() }
+}
+
+/// How many rows a statement changed, or how many a `select` found.
+pub fn count(rows: local Rows) -> usize { rows.count }
+
+/// How long the statement waited until a connection was free.
+pub fn waited(rows: local Rows) -> Duration { rows.waited }
+
+/// The columns of an answer.
+pub(pkg) fn columns(rows: local Rows) -> Array[Column] {
+  rows.columns
+}
+
+/// The rows of an answer, each with a value for each column.
+pub(pkg) fn values(rows: local Rows) -> Array[Array[ColumnValue]] {
+  rows.rows
+}

@@ -20,9 +20,28 @@ fn words(text: &str) -> impl Iterator<Item = String> {
         .map(str::to_ascii_lowercase)
 }
 
+/// The first words of the statements that begin or end a transaction.
+pub(crate) const ENDS: [&str; 6] = ["begin", "commit", "end", "rollback", "savepoint", "release"];
+
+/// The first word of a statement, in small letters. Comments before it do not count.
+pub(crate) fn first_word(text: &str) -> String {
+    let mut rest = text.trim_start();
+    loop {
+        let after = if rest.starts_with("--") {
+            rest.split_once('\n').map_or("", |parts| parts.1)
+        } else if rest.starts_with("/*") {
+            rest.split_once("*/").map_or("", |parts| parts.1)
+        } else {
+            break;
+        };
+        rest = after.trim_start();
+    }
+    words(rest).next().unwrap_or_default()
+}
+
 /// Whether a statement looks as if it only reads. `SQLite` says whether it does.
 pub(crate) fn may_read(text: &str) -> bool {
-    let first = words(text).next().unwrap_or_default();
+    let first = first_word(text);
     matches!(
         first.as_str(),
         "select" | "with" | "values" | "explain" | "pragma"
@@ -31,9 +50,10 @@ pub(crate) fn may_read(text: &str) -> bool {
 
 /// Whether a statement makes a table.
 pub(crate) fn makes_one(text: &str) -> bool {
-    let mut words = words(text);
-    words.next().as_deref() == Some("create")
-        && words
+    first_word(text) == "create"
+        && words(text)
+            .skip_while(|word| word != "create")
+            .skip(1)
             .find(|word| word != "temp" && word != "temporary")
             .as_deref()
             == Some("table")
@@ -97,7 +117,7 @@ pub(crate) fn broken_key(connection: &Connection) -> rusqlite::Result<Option<Pro
 
 #[cfg(test)]
 mod tests {
-    use super::{makes_one, may_read, with_strict};
+    use super::{first_word, makes_one, may_read, with_strict};
 
     // [PRG-70]
     #[test]
@@ -116,5 +136,7 @@ mod tests {
             "with a as (select 1) insert into b select * from a"
         ));
         assert!(!may_read("insert into a select 1"));
+        assert_eq!(first_word("-- a\n /* b */ Commit;"), "commit");
+        assert_eq!(first_word(" -- a"), "");
     }
 }

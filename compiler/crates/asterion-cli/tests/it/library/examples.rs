@@ -10,11 +10,15 @@ use crate::files::folder;
 // [CMD-05]
 #[test]
 fn the_examples_of_the_standard_library_pass_as_tests() {
-    let folder = folder::empty("library_examples");
-    folder::write(
-        &folder.join("asterion.toml"),
-        "[package]\nname = \"examples\"\n",
-    );
+    let package = |name| {
+        let folder = folder::empty(name);
+        let text = "[package]\nname = \"examples\"\n";
+        folder::write(&folder.join("asterion.toml"), text);
+        folder
+    };
+    let folder = package("library_examples");
+    // Its test needs a server, which not everybody has. The tests of `services/postgres` run such ones.
+    let with_server = package("library_examples_with_server");
     let mut count = 0;
     for (module, text) in asterion_compile::library() {
         let lines: Vec<_> = text.lines().collect();
@@ -31,18 +35,21 @@ fn the_examples_of_the_standard_library_pass_as_tests() {
                 module.replace('/', "_"),
                 example.lines.start + 1
             );
-            folder::write(&folder.join("src").join(name), &comment);
+            let needs_server = comment.contains("postgres.in_test(");
+            let place = if needs_server { &with_server } else { &folder };
+            folder::write(&place.join("src").join(name), &comment);
             count += 1;
         }
     }
-    let outcome = commands::asterion(&["test"], &folder);
-    assert_eq!(
-        outcome.code,
-        Some(0),
-        "{}{}",
-        outcome.errors,
-        outcome.output
-    );
-    assert_eq!(outcome.errors, "");
+    let runs = [
+        ("test", &folder, ""),
+        ("check", &with_server, "no problems in 1 file\n"),
+    ];
+    for (command, folder, errors) in runs {
+        let outcome = commands::asterion(&[command], folder);
+        let said = format!("{}{}", outcome.errors, outcome.output);
+        assert_eq!(outcome.code, Some(0), "{said}");
+        assert_eq!(outcome.errors, errors, "{said}");
+    }
     assert!(count > 0);
 }

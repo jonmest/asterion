@@ -12,24 +12,25 @@ use asterion_runtime_io::reactor;
 use tokio::sync::{Mutex as Lock, OwnedMutexGuard};
 use tokio::time::{self, Duration};
 
-use crate::operations::{COPY, ROWS, Rows, Transaction, Wait, Waiting};
+use crate::operations::{Rows, Transaction, Wait, Waiting};
 use crate::problems::Problem;
-use crate::values::{Added, Answer, Statement};
+use crate::statements::Statement;
+use crate::values::{Added, Answer};
 
-/// How a transaction runs beside others: the variants of `Isolation`, in the order of its
-/// declaration.
+/// How a transaction runs beside others: the variants of `Isolation`, and what they are if nothing can
+/// be changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Isolation {
     /// What the database is set to.
-    AsSet,
+    Standard,
     /// The data as it was when the transaction began.
     RepeatableRead,
     /// As if the transactions ran one after the other.
     Serializable,
     /// The data as it was when the transaction began, without changes.
     ReadOnly,
-    /// Changes of the tables, one after the other among all programs.
-    Migrating,
+    /// `Serializable` without changes.
+    SerializableReadOnly,
     /// For the rows of one statement, which come in parts. The program has no name for it.
     Reading,
 }
@@ -43,6 +44,9 @@ pub trait Line: Send + Sync + 'static {
     /// How long one statement can take.
     fn limit(&self) -> Duration;
 
+    /// How long somebody waited for it.
+    fn waited(&self) -> Duration;
+
     /// Begins a transaction.
     fn begin(&self, isolation: Isolation) -> impl Future<Output = Result<(), Problem>> + Send;
 
@@ -55,29 +59,21 @@ pub trait Line: Send + Sync + 'static {
     /// Runs a statement in the transaction, whose rows come in parts and have a number.
     fn open_rows(
         &self,
-        _number: u32,
-        _statement: Statement,
-    ) -> impl Future<Output = Result<(), Problem>> + Send {
-        async { Err(Problem::unfinished(ROWS)) }
-    }
+        number: u32,
+        statement: Statement,
+    ) -> impl Future<Output = Result<(), Problem>> + Send;
 
     /// The next rows of the statement with this number, or `None` after the last ones.
     fn next_rows(
         &self,
-        _number: u32,
-    ) -> impl Future<Output = Result<Option<Answer>, Problem>> + Send {
-        async { Err(Problem::unfinished(ROWS)) }
-    }
+        number: u32,
+    ) -> impl Future<Output = Result<Option<Answer>, Problem>> + Send;
 
     /// Ends the statement with this number, whose other rows nobody wants.
-    fn close_rows(&self, _number: u32) -> impl Future<Output = Result<(), Problem>> + Send {
-        async { Err(Problem::unfinished(ROWS)) }
-    }
+    fn close_rows(&self, number: u32) -> impl Future<Output = Result<(), Problem>> + Send;
 
     /// Adds rows to a table in the transaction.
-    fn copy_rows(&self, _added: Added) -> impl Future<Output = Result<(), Problem>> + Send {
-        async { Err(Problem::unfinished(COPY)) }
-    }
+    fn copy_rows(&self, added: Added) -> impl Future<Output = Result<(), Problem>> + Send;
 
     /// Keeps the changes and ends the transaction.
     fn commit(&self) -> impl Future<Output = Result<(), Problem>> + Send;
@@ -248,12 +244,13 @@ impl<L: Line> Session<L> {
 
     /// Begins a transaction inside of this one.
     async fn begin_inside(self: Arc<Self>, isolation: Isolation) -> Result<Session<L>, Problem> {
-        if isolation != Isolation::AsSet {
+        if isolation != Isolation::Standard {
             return Err(Problem::Rejected {
                 code: "25001".to_owned(),
-                message: "a transaction inside another one cannot have an isolation level of its \
-                          own"
-                .to_owned(),
+                message:
+                    "a transaction inside another one is as the one around it: only the outermost \
+                          can have `isolation` or `read_only`"
+                        .to_owned(),
             });
         }
         let turn = self.turn().await?;
@@ -366,6 +363,15 @@ impl<L: Line> Transaction for Session<L> {
         self.course.line.wait()
     }
 
+    /// One inside another did not wait for a connection.
+    fn waited(&self) -> Duration {
+        if self.depth == 0 {
+            self.course.line.waited()
+        } else {
+            Duration::ZERO
+        }
+    }
+
     fn is_kept(&self) -> bool {
         self.is_kept.load(Ordering::Acquire)
     }
@@ -434,6 +440,10 @@ impl<L: Line> Reader<L> {
 impl<L: Line> Rows for Reader<L> {
     fn next(self: Arc<Self>) -> Waiting<Option<Answer>> {
         Box::pin(async move { self.part().await })
+    }
+
+    fn wait(&self) -> Wait {
+        self.session.course.line.wait()
     }
 }
 

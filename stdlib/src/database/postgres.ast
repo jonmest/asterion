@@ -1,0 +1,230 @@
+/// Postgres: how a program connects to it. Everything else is in `std/database`.
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/database/postgres
+/// import std/system/env with Env
+///
+/// fn main() {
+///   with postgres.connect(Env.var("DATABASE_URL")?, connections: 20)?
+///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   print_line("${count} orders")
+/// }
+/// ```
+
+import std/async with Async
+import std/core/stream with Stream
+import std/database/answer with Rows
+import std/database/ask with Database, Isolation
+import std/database/error with DatabaseError
+import std/database/handles with OpenRows, Transaction
+import std/database/migration with Migration
+import std/database/query with Query
+import std/database/value with ColumnValue
+import std/time with Clock, Duration, duration
+
+extern "intrinsic" {
+  /// Runs `body` with these effects of the system, besides those of the call.
+  fn with_system[T, E](body: fn() -> T does (Async, Clock, Postgres, E)) -> T does E
+}
+
+/// What keeps something in use. The native target puts a value of its own here, and closes the
+/// connections when the last reference to it goes.
+type Held = { number: i32 }
+
+/// Connections to a server. `Postgres.close` ends their use.
+pub opaque type PostgresPool = { number: i64, held: Held }
+
+/// A connection that hears what others send to a channel.
+pub opaque type Notifications = { number: i64, held: Held }
+
+/// The client of Postgres, which only the native target has. `connect`, `Postgres.listen`, and
+/// `in_test` perform its operations.
+pub effect Postgres {
+  /// Opens a first connection, so that a wrong address or password is a failure at once.
+  fn open(
+    url: String,
+    connections: usize,
+    wait: Duration,
+    within: Duration,
+  ) -> PostgresPool does Fail[DatabaseError]
+
+  /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
+  fn run_query(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+
+  fn open_rows(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> OpenRows does Fail[DatabaseError]
+
+  fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
+  fn close_rows(rows: OpenRows) -> Unit
+
+  fn copy_rows(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Unit does Fail[DatabaseError]
+
+  fn apply(
+    pool: local PostgresPool,
+    migrations: Array[Migration],
+    within: Duration,
+  ) -> Unit does Fail[DatabaseError]
+
+  fn begin(
+    pool: local PostgresPool,
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Transaction does Fail[DatabaseError]
+
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  fn finish(transaction: Transaction) -> Unit
+
+  /// Closes the connections.
+  fn close(pool: PostgresPool) -> Unit
+
+  /// Opens a connection of its own that hears what others send to a channel.
+  fn start_listening(url: String, channel: String) -> Notifications does Fail[DatabaseError]
+
+  /// Waits for the next text, or for `None`, which says that the program has to look for itself.
+  fn next_notification(listening: Notifications) -> Option[String]
+
+  /// Closes the connection.
+  fn stop_listening(listening: Notifications) -> Unit
+
+  /// Makes a database with these migrations on the server for tests, and gives its name.
+  fn create_test_database(migrations: Array[Migration]) -> String does Fail[DatabaseError]
+
+  /// Connects to such a database.
+  fn open_test_database(name: String) -> PostgresPool does Fail[DatabaseError]
+
+  /// Removes such a database.
+  fn remove_test_database(name: String) -> Unit does Fail[DatabaseError]
+}
+
+/// Connects to a database, runs `body` with it, and closes the connections however `body` ends.
+///
+/// `url` is an address such as `postgres://ada:secret@db.example.com:5432/shop`, as `libpq` and every host
+/// write it. The connection is encrypted and the certificate of the server checked, unless the address
+/// says something else, as `?sslmode=disable` for a server on the same machine does.
+///
+/// At most `connections` are open at the same time. A statement waits up to `wait` for one that is free,
+/// or for a server that starts, and may take `within`. A server that goes away, a pooler such as
+/// PgBouncer between the two, and a password in the address that is changed later need no settings:
+/// statements that cannot be sent fail with `NotConnected`, and the next ones find a new connection.
+pub fn connect[T, E](
+  url: String,
+  connections: usize = 10,
+  wait: Duration = duration"5s",
+  within: Duration = duration"30s",
+  body: fn() -> T does (Database, E),
+) -> T does Postgres, Fail[DatabaseError], E {
+  let pool = Postgres.open(url, connections, wait, within)?
+  defer Postgres.close(pool)
+  serving(pool, body)
+}
+
+fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T does Postgres, E {
+  handle body() {
+    Database.run_query(within, query) => resume(Postgres.run_query(pool, within, query))
+    Database.open_rows(within, query) => resume(Postgres.open_rows(pool, within, query))
+    Database.next_rows(rows) => resume(Postgres.next_rows(rows))
+    Database.close_rows(rows) => resume(Postgres.close_rows(rows))
+    Database.copy_rows(within, table, columns, rows) =>
+      resume(Postgres.copy_rows(pool, within, table, columns, rows))
+    Database.apply(migrations, within) => resume(Postgres.apply(pool, migrations, within))
+    Database.begin(within, isolation, read_only) =>
+      resume(Postgres.begin(pool, within, isolation, read_only))
+    Database.commit(transaction) => resume(Postgres.commit(transaction))
+    Database.finish(transaction) => resume(Postgres.finish(transaction))
+  }
+}
+
+/// The texts that others send to a channel with `notify`, or with `select pg_notify(${channel}, ${text})`
+/// in the transaction that makes the change: they come after its commit. `None` says "look for yourself":
+/// it comes first, after each new connection, and once a minute, because a text that is sent while the
+/// connection is lost never arrives.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+/// import std/database/postgres with Postgres
+///
+/// /// Does the jobs in a table, and waits for more.
+/// fn work(url: String) -> Unit does Postgres, Database, Fail[DatabaseError] {
+///   for _ in Postgres.listen(url, "jobs")? {
+///     while next_job()? {}
+///   }
+/// }
+///
+/// /// Does one job, if there is one. Other workers take others meanwhile.
+/// fn next_job() -> Bool does Database, Fail[DatabaseError] {
+///   let next = sql"select id from jobs order by id for update skip locked limit 1"
+///   Database.execute_count(sql"delete from jobs where id = (${next})")? == 1
+/// }
+/// ```
+///
+/// It has a connection of its own beside those of `connect`, and connects again for as long as it takes.
+/// It fails only if the first connection does, or if a pooler stands between, where nothing would ever
+/// arrive: use the address of the database itself then.
+/// also: subscribe, notify
+pub fn listen(
+  url: String,
+  channel: String,
+) -> Stream[Option[String], (Postgres, Fail[DatabaseError])] {
+  Stream.new(
+    fn() Postgres.start_listening(url, channel)?,
+    fn(listening) Some(Postgres.next_notification(listening)),
+    fn(listening) Postgres.stop_listening(listening),
+  )
+}
+
+/// Runs `body` with a database of its own on a real server, which has the migrations and nothing else, and
+/// removes it afterwards. Only a test can call it. `body` also has the real `Async` and `Clock`, so
+/// tasks in it are at the database at the same time.
+///
+/// The variable `TEST_POSTGRES_URL` has the address of the server, and of a user who may make databases.
+/// Without it the test fails, and says how to start a server. The migrations are applied once, to a
+/// database that all others are copies of, so a test takes about two tenths of a second. If a test is
+/// stopped, a later one removes its database.
+///
+/// ```ml
+/// import std/database with Database, Migration, sql
+/// import std/database/postgres
+///
+/// test "two orders cannot take the last cup" {
+///   let stock = "create table stock (item text primary key, cups int check (cups >= 0))"
+///   with postgres.in_test([Migration { name: "1-stock", sql: stock }])
+///   Database.execute(sql"insert into stock values ('cup', 1)")?
+///   // ... `async.map` with two orders at the same time
+/// }
+/// ```
+pub fn in_test[T, E](
+  migrations: Array[Migration],
+  body: fn() -> T does (Database, Async, Clock, E),
+) -> T does E {
+  with with_system
+  let name = made(Postgres.create_test_database(migrations))
+  defer {
+    let _ = Postgres.remove_test_database(name)
+  }
+  let pool = made(Postgres.open_test_database(name))
+  defer Postgres.close(pool)
+  serving(pool, body)
+}
+
+fn made[T](result: Result[T, DatabaseError]) -> T {
+  match result {
+    Ok(value) => value
+    Err(NotConnected(why)) => panic("the test has no database: ${why}")
+    Err(error) => panic("the test has no database: ${error}")
+  }
+}

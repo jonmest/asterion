@@ -1,8 +1,8 @@
 // A variant for all other names in what only a native program has: settings, columns of a database,
 // and items of DynamoDB.
 
-import std/database with Column, DatabaseError, sql
-import std/database/types with Value
+import std/database with Database, DatabaseError, sql
+import std/database/driver with ColumnValue, rows
 import std/dynamo with DynamoError
 import std/system/env
 import std/system/settings with Settings, SettingsError
@@ -11,7 +11,7 @@ type Status as "snake_case" =
   | Open
   | InProgress
   | Other(String) as _
-  deriving (Eq, Debug, Codec, ToPart, FromColumn, ToAttribute, FromAttribute)
+  deriving (Eq, Debug, Codec, ToSql, FromColumn, ToAttribute, FromAttribute)
 
 type Shape =
   | Round { size: u32 }
@@ -52,21 +52,17 @@ test "a setting whose name is known has its mistakes" {
 type Ticket = { id: i64, status: Status, all: Array[Status] } deriving (Eq, Debug, FromRow)
 
 test "a column of a database" {
-  let columns = [
-    Column { name: "id", kind: "int8" },
-    Column { name: "status", kind: "status" },
-    Column { name: "all", kind: "status[]" },
-  ]
+  let columns = ["id", "status", "all"]
 
-  let row: Array[Value] = [Whole(7), Text("on hold"), Items([Text("open"), Text("new")])]
+  let row: Array[ColumnValue] = [Integer(7), Text("on hold"), List([Text("open"), Text("new")])]
   let ticket: Result[Ticket, DatabaseError] =
-    database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"")? }
+    driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
   assert(ticket == Ok(Ticket { id: 7, status: Other("on hold"), all: [Open, Other("new")] }))
 
-  let without: Result[Ticket, DatabaseError] = database.answered(
-    fn(_) database.rows(columns, [[Whole(7), Null, Items([])]]),
+  let without: Result[Ticket, DatabaseError] = driver.answered(
+    fn(_) driver.rows(columns, [[Integer(7), Null, List([])]]),
   ) {
-    database.one(sql"")?
+    Database.query_one(sql"")?
   }
   assert(without.is_err())
 

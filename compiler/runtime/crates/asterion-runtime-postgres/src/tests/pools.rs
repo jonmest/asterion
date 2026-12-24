@@ -313,7 +313,7 @@ fn a_statement_that_is_cancelled_is_stopped_and_its_connection_not_used_again() 
     reactor::tokio().block_on(async {
         let wait = Duration::from_millis(200);
         let work = async {
-            let transaction = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&pool).begin(Isolation::Standard).await?;
             let ask = || Statement::new(&[ASK], vec![]);
             Arc::clone(&transaction).run(ask()).await?;
             transaction.run(ask()).await
