@@ -8,8 +8,8 @@ import std/database/redis/command with cmd
 import std/database/redis/driver with Redis, Subscription, Topic, TopicEvent
 import std/database/redis/encoded with stored
 import std/database/redis/error with RedisError
-import std/duration as lengths with duration
-import std/json with Encode
+import std/encoding with Encode
+import std/time with duration
 
 /// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
 /// keeps it: `streams.add` of `std/database/redis/streams` is for what must not be lost.

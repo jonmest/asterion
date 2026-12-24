@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/database/redis with Redis, RedisError
 /// import std/database/redis/streams
 ///

@@ -356,11 +356,11 @@ fn change[T: Encode + Decode](cell: Cell[T], next: kept fn(T) -> T) -> Unit does
 /// The value of `cell`, for which the session has `json`. What comes from outside of the page, from
 /// the address or from an earlier visit, may not have the type of the state, which then has its
 /// first value.
-fn held[T: Decode](cell: Cell[T], json: Option[Json]) -> T
+fn held[T: Decode](cell: Cell[T], json: Option[Value]) -> T
 
 /// The value that `json` holds, which `state` wrote, so that it has the type of the state. A place
 /// whose value has another type is a mistake of the library, not of the page.
-fn decoded[T: Decode](json: Json, place: String) -> T
+fn decoded[T: Decode](json: Value, place: String) -> T
 
 /// `top` with `name` inside it: `/` and `form` give `/form`, and `/form` and `Add` give `/form/Add`.
 fn inside(top: String, name: String) -> String
@@ -400,7 +400,7 @@ fn focus(label: String) -> Unit does Changes
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/page/components with View, button, start, state
 /// import std/page/intent
 ///
@@ -1140,7 +1140,7 @@ pub type Event =
   | Back
 
   /// The page heard something on the stream with this key.
-  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  | Streamed { stream: String, heard: Heard[Versioned[Value]] }
 
   /// The browser keeps another text under this name, or none, as another tab changed it.
   | Kept { name: String, text: Option[String] }
@@ -1170,7 +1170,7 @@ pub effect Parts {
 
   /// The draw reads the state at `place`, which has a name of its own (`in_address`, `in_storage`),
   /// and `first` as its first value.
-  fn name(place: String, first: Json) -> Unit
+  fn name(place: String, first: Value) -> Unit
 
   /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
@@ -1190,7 +1190,7 @@ pub effect Parts {
 /// What a draw and the code of an event can both read.
 pub effect State {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn read(place: String) -> Option[Json]
+  fn read(place: String) -> Option[Value]
   /// What was loaded for the place, or `None` before anything was asked.
   fn slot(place: String) -> Option[Slot]
   /// Whether the page hears the stream with this key.
@@ -1201,7 +1201,7 @@ pub effect State {
 pub effect Changes {
   /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
   /// value). `named` is the change that was sent to a state with named changes (`state_with`).
-  fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
+  fn change(place: String, next: kept fn(Option[Value]) -> Value, named: Option[Value]) -> Unit
 
   /// Loads the data of `place` again.
   fn reload(place: String) -> Unit
@@ -1229,16 +1229,16 @@ pub type Wanted = {
 }
 
 /// A value that was loaded, with the version of the service that made it, if it has one.
-pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
+pub type Got = { value: Value, version: Option[u64] } deriving (Eq, Debug)
 
 /// The stream whose changes a load follows, and how a change is applied to the value: `None` means
 /// that only a new load can say what the value is now.
-pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
+pub type Follow = { stream: Stream, apply: fn(Value, Value) -> Option[Value] }
 
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
 pub type Stream = {
   request: Request,
-  heard: fn(remote.Event) -> Heard[Versioned[Json]],
+  heard: fn(remote.Event) -> Heard[Versioned[Value]],
 }
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
@@ -1247,9 +1247,9 @@ pub type Slot = {
   asked: String,
   /// Goes up by one for each `reload`, so that the same request is sent again.
   round: i32,
-  value: Option[Json],
+  value: Option[Value],
   problem: Option[CallProblem],
-  versions: remote.Live[Json],
+  versions: remote.Live[Value],
 } deriving (Eq, Debug)
 
 /// Whether the page hears the changes of a stream.
@@ -1483,7 +1483,7 @@ pub type Session = {
   stored: Map[String, String],
 
   /// The states that were changed, by place. A state that is not here has its first value.
-  cells: Map[String, Json],
+  cells: Map[String, Value],
 
   /// What was loaded, by place.
   slots: Map[String, Slot],
@@ -1495,7 +1495,7 @@ pub type Session = {
   places: Array[String],
 
   /// The first value of each state with a name of its own that the last draw read, by place.
-  named: Map[String, Json],
+  named: Map[String, Value],
 
   /// The keys of the events whose code runs.
   running: Array[String],
@@ -1518,13 +1518,13 @@ pub type Session = {
 pub type Watch = {
   place: String,
   stream: String,
-  apply: fn(Json, Json) -> Option[Json],
+  apply: fn(Value, Value) -> Option[Value],
 }
 
 /// One change of a session.
 pub type Change =
   /// The state at `place` is now `value`. `named` is the change that was sent, for `state_with`.
-  | Set { place: String, value: Json, named: Option[Json] }
+  | Set { place: String, value: Value, named: Option[Value] }
 
   /// The browser keeps another text as `name`, or none, because another tab changed it.
   | Kept { name: String, text: Option[String] }
@@ -1536,7 +1536,7 @@ pub type Change =
   | Reload(String)
 
   /// The page heard something on the stream with this key.
-  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  | Streamed { stream: String, heard: Heard[Versioned[Value]] }
 
   /// The page listens to the stream with this key again.
   | ListenAgain(String)
@@ -1563,7 +1563,7 @@ pub type Drawing = {
   /// The places of the states and loads that the draw made, in their order.
   places: Array[String],
   /// The first values of the states with a name of their own that the draw read, by place.
-  named: Map[String, Json],
+  named: Map[String, Value],
   /// The keys of the buttons, by where they are written.
   keys: Map[String, String],
 }
@@ -1585,7 +1585,7 @@ fn start(address: String) -> Session
 fn applied(session: Session, change: Change) -> Session
 
 /// The value of the state at `place` in `session`, or `None` while it has its first value.
-fn value_at(session: Session, place: String) -> Option[Json]
+fn value_at(session: Session, place: String) -> Option[Value]
 
 /// The name under which the browser keeps the state at `place`, if it does.
 fn name_in_storage(place: String) -> Option[String]

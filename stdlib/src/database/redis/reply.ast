@@ -14,6 +14,14 @@ pub(pkg) type Reply =
   | Refused { code: String, message: String }
   deriving (Eq, Debug)
 
+/// The word for the reason if the reply is a refusal.
+pub(pkg) fn code(reply: local Reply) -> Option[String] {
+  match reply {
+    Refused { code, .. } => Some(code)
+    _ => None
+  }
+}
+
 /// Types that a reply can be read as, as in `let size: usize = redis.ask(cmd"strlen ${key}")?`.
 pub(pkg) trait FromReply {
   /// Reads a reply that is no refusal.

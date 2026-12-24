@@ -1,0 +1,29 @@
+/// TOML 1.0, for settings that people write.
+///
+/// ```ml
+/// import std/encoding/toml
+///
+/// type Database = { url: String, connections: u32 } deriving (Debug, Codec)
+/// type Config = { name: String, database: Database } deriving (Debug, Codec)
+///
+/// fn main() {
+///   let config: Config = toml.decode("""
+///     name = "shop"
+///
+///     [database]
+///     url = "postgres://localhost/shop"
+///     connections = 20
+///     """, strict: true)?
+///   print_line(toml.encode(config)?)
+/// }
+/// ```
+///
+/// Whole numbers and those with a point are two types, and dates and times are values of their own:
+/// `Value` keeps all of them, so a text that is read and written again says the same. TOML has no
+/// `null`. A field that is `None` is left out and read back as `None`, and in a list it is a failure.
+
+/// Reading
+pub import std/encoding/toml/read with parse, decode
+
+/// Writing
+pub import std/encoding/toml/write with encode, EncodeError

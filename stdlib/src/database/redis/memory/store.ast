@@ -1,8 +1,8 @@
 /// What a server in memory has, and what its commands share.
 
-import std/clock with Time
 import std/database/redis/memory/log with Log
 import std/database/redis/reply with Reply
+import std/time with Time
 
 /// What is under a key.
 pub(pkg) type Content =

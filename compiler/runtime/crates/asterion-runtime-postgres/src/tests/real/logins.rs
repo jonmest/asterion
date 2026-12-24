@@ -79,9 +79,11 @@ fn the_program_shows_its_certificate() {
     );
 }
 
-fn problem(address: &str) -> Problem {
+/// Why no connection can be made. What the server refuses is known at once, also on a busy machine, and
+/// the time only ends what is tried again.
+fn problem(address: &str, most_millis: u64) -> Problem {
     let target = Target::read(address).unwrap();
-    actor::pool(actor::settings(target, 1, 500, 5000))
+    actor::pool(actor::settings(target, 1, most_millis, 5000))
         .err()
         .unwrap()
 }
@@ -99,7 +101,7 @@ fn a_login_that_fails_says_why() {
         let Problem::Rejected {
             code: found,
             message,
-        } = problem(&address.replacen(from, to, 1))
+        } = problem(&address.replacen(from, to, 1), 5000)
         else {
             panic!("another problem");
         };
@@ -119,7 +121,7 @@ fn a_login_that_fails_says_why() {
     let pool = open(&two, 1, 5000);
     assert!(ask(&pool, "do $$ begin create temp table a (b int); end $$").is_ok());
     let standby = two.replace("read-write", "standby");
-    let Problem::NotConnected(message) = problem(&standby) else {
+    let Problem::NotConnected(message) = problem(&standby, 2000) else {
         panic!("another problem");
     };
     assert!(
@@ -142,7 +144,7 @@ fn the_server_shows_the_name_of_the_program() {
     assert_eq!(found, [[Value::Text("shop".into())]]);
     if let Some(pooler) = pooler() {
         let refused = super::database::with(&pooler, "options=-cstatement_timeout%3D5");
-        let message = problem(&refused).message().to_owned();
+        let message = problem(&refused, 5000).message().to_owned();
         assert!(message.contains("statement_timeout"), "{message}");
     }
 }

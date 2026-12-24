@@ -1,10 +1,10 @@
 //! What `streams.consume` does with entries that fail, that take long, and that others left behind.
 
 import std/async with Async, CanRetry
-import std/clock with Clock, Duration
 import std/database/redis with Redis, RedisError, cmd
 import std/database/redis/lists
 import std/database/redis/streams
+import std/time with Clock, Duration
 
 type Trouble = Busy | Broken
 

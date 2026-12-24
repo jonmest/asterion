@@ -9,8 +9,8 @@ import std/database/redis/driver with Redis
 import std/database/redis/encoded with read, stored
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
-import std/duration as lengths with duration
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
+import std/time with duration
 
 /// An entry of a stream, with the name that the server gave it, such as `1798104600250-0`: the
 /// milliseconds since 1970, and a number. `add` writes the field `value`, and other programs may

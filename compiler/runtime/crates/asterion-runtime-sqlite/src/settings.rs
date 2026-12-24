@@ -25,14 +25,14 @@ pub(crate) struct Settings {
 impl Settings {
     /// The settings of an `Options` of the program.
     pub(crate) fn from_object(options: u64) -> Settings {
-        let millis = |field: u32| Duration::from_millis(objects::field(options, field));
+        let micros = |field: u32| Duration::from_micros(objects::field(options, field));
         Settings {
             path: Some(PathBuf::from(text::string(objects::field(options, 0)))),
             readers: usize::try_from(objects::field(options, 1))
                 .unwrap_or(usize::MAX)
                 .clamp(1, 1000),
-            wait: millis(2).min(LONGEST),
-            limit: millis(3),
+            wait: micros(2).min(LONGEST),
+            limit: micros(3),
         }
     }
 

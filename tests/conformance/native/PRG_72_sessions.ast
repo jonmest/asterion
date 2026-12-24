@@ -1,12 +1,12 @@
 // Sessions in a sealed cookie and in a store: starting, renewing, ending, and forms.
 
-import std/clock with Clock, Duration, Time
 import std/crypto with Key
 import std/http with HttpParts, Request, Response, Route
 import std/http/route
 import std/oauth/pretend with with_cookies_of
 import std/random with Random
 import std/session with Kept, Session, SessionStore, Settings
+import std/time with Clock, Duration, Time, Zone
 
 /// The time, which a test moves on, and when somebody was signed out everywhere.
 effect World {
@@ -22,7 +22,8 @@ fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
 
   handle body() {
     Clock.now() => resume(now)
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
 
     World.pass(time) => {
       now = now.plus(time)

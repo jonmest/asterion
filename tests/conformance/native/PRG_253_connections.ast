@@ -1,9 +1,9 @@
 //! What `redis.connect` does with a server that a test plays.
 
 import std/async with Async, CanRetry
-import std/clock with Clock, Duration
 import std/database/redis with Redis, RedisError, cmd
 import std/net with Net, NetError
+import std/time with Clock, Duration
 
 /// What a server that only knows a few answers does with the bytes that it gets: it answers each
 /// write with the next part of `script`, and closes the connection after an empty one.
@@ -138,21 +138,16 @@ test "a wrong password fails at once, and a server that is away is waited for" {
 test "while the server is away, only the first commands wait" {
   let (result, _) = scripted([[welcome, ""]]) {
     let _ = counted()
-    let start = Clock.elapsed_nanos()
+    let start = Clock.elapsed()
     let first = counted()
-    let middle = Clock.elapsed_nanos()
+    let middle = Clock.elapsed()
     let second = counted()
-    let end = Clock.elapsed_nanos()
+    let end = Clock.elapsed()
 
-    (
-      first.is_err(),
-      second.is_err(),
-      (middle - start) / 1000000000,
-      end - middle,
-    )
+    (first.is_err(), second.is_err(), middle - start, end - middle)
   }
 
-  assert(result == Ok((true, true, 5, 0)))
+  assert(result == Ok((true, true, Duration.seconds(5), Duration.zero())))
 }
 
 /// Why an address cannot be used.

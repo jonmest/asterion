@@ -23,6 +23,7 @@ pub(crate) struct Record {
 pub(crate) struct Received {
     pub(crate) place: Place,
     /// In milliseconds since the start of 1970.
+    /// The microseconds since 1970, as a `Time` counts them. Kafka has milliseconds.
     time: i64,
     key: Option<Vec<u8>>,
     pub(crate) value: Option<Vec<u8>>,
@@ -157,7 +158,11 @@ impl Received {
                 partition: partition.number,
                 offset: message.offset(),
             },
-            time: message.timestamp().to_millis().unwrap_or_default(),
+            time: message
+                .timestamp()
+                .to_millis()
+                .unwrap_or_default()
+                .saturating_mul(1000),
             key: message.key().map(<[u8]>::to_vec),
             value: message.payload().map(<[u8]>::to_vec),
             headers: native::headers(message)?,

@@ -1,6 +1,6 @@
 import std/async
-import std/clock with Duration, Time
 import std/database/redis with RedisCommand, RedisError, Reply, cmd
+import std/time with Duration, Time
 
 /// What a server in memory gets of a command: `echo` gives its one word back.
 fn echoed(command: RedisCommand) -> Array[String] {

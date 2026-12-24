@@ -1,6 +1,5 @@
 /// Commands for streams.
 
-import std/clock with Duration
 import std/database/redis/memory/log with
   Group, Id, Log, LogEntry, Pending, entry_of, lowest, new_log, next_id, read_id, shown_entry,
   text_of
@@ -8,6 +7,7 @@ import std/database/redis/memory/store with
   Call, Store, as_text, count_of, counted, ok, refuse, shown, syntax_error, unknown, words,
   wrong_count, wrong_type
 import std/database/redis/reply with Reply
+import std/time with Duration, Time
 
 /// The reply to a command, or `None` if it is another one.
 pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
@@ -338,6 +338,6 @@ fn pending(
 }
 
 /// The entries that nobody did anything for in a while, in their order.
-pub(pkg) fn left_since(group: Group, idle: Duration, now: clock.Time) -> Array[Pending] {
+pub(pkg) fn left_since(group: Group, idle: Duration, now: Time) -> Array[Pending] {
   group.pending.filter(fn(one) now.since(one.since) >= idle).sort_by_key(fn(one) one.id)
 }

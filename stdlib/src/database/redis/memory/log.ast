@@ -1,7 +1,7 @@
 /// A stream of the server in memory, and its groups.
 
-import std/clock with Time
 import std/database/redis/reply with Reply
+import std/time with Time
 
 /// The name of an entry: the milliseconds since 1970 and a number.
 pub(pkg) type Id = { millis: i64, number: i64 } deriving (Eq, Ord, Debug)
@@ -34,7 +34,7 @@ pub(pkg) fn new_log() -> Log {
 
 /// The name of the next entry at a time.
 pub(pkg) fn next_id(last: Id, now: Time) -> Id {
-  let millis = now.unix_millis()
+  let millis = now.to_unix_millis()
   if millis > last.millis {
     Id { millis, number: 0 }
   } else {

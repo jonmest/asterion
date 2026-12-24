@@ -1,27 +1,27 @@
-import std/clock with Time
-import std/crypto/encoding
+import std/encoding/hex
 import std/proto with ProtoError
 import std/proto/json
 import std/proto/known with Any, Duration, Int32Value, StringValue, Struct, Timestamp
+import std/time as clocks with Time
 
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
   let bytes = proto.encode(moment)
-  assert(encoding.hex(bytes) == "08960110ffffffffffffffffff01")
+  assert(hex.encode(bytes) == "08960110ffffffffffffffffff01")
   assert(proto.decode(bytes) == Ok(moment))
 }
 
 test "fields that the program does not know are kept" {
-  let bytes = encoding.from_hex("0805920602686918091d01000000").unwrap_or([])
+  let bytes = hex.decode("0805920602686918091d01000000").unwrap_or([])
   let read: Result[Int32Value, ProtoError] = proto.decode(bytes)
   let Ok(message) = read else { panic("the bytes are a message") }
   assert(message.value == 5 && message.unknown.debug() == "Unknown(3)")
-  assert(encoding.hex(proto.encode(message)) == "0805920602686918091d01000000")
+  assert(hex.encode(proto.encode(message)) == "0805920602686918091d01000000")
 }
 
 test "bytes that are no message are a failure" {
-  let problem = fn(hex: String) {
-    let read: Result[Struct, ProtoError] = proto.decode(encoding.from_hex(hex).unwrap_or([]))
+  let problem = fn(digits: String) {
+    let read: Result[Struct, ProtoError] = proto.decode(hex.decode(digits).unwrap_or([]))
     read.err().map(fn(error) error.display()).unwrap_or("none")
   }
 
@@ -67,8 +67,21 @@ test "times and lengths of time" {
   let time = Time.from_unix_millis(-1500)
   let moment = known.timestamp(time)
   assert(moment.seconds == -2 && moment.nanos == 500000000 && moment.time() == time)
-  let length = known.duration(clock.millis(2500))
-  assert(length.seconds == 2 && length.nanos == 500000000 && length.span() == clock.millis(2500))
+
+  // A number of seconds that no `Time` holds becomes the first one there is, and that goes back.
+  let first = { moment with seconds: -9223372036854775808 }.time()
+  let again = known.timestamp(first)
+  assert(again.seconds == -9223372036855 && again.nanos == 224192000 && again.time() == first)
+
+  let length = known.duration(clocks.Duration.millis(2500))
+  assert(
+    length.seconds == 2
+      && length.nanos == 500000000
+      && length.span() == Some(clocks.Duration.millis(2500)),
+  )
+
+  assert({ length with seconds: -1, nanos: 0 }.span() == None)
+  assert({ length with seconds: 0, nanos: -1 }.span() == None)
 }
 
 test "any message" {

@@ -10,7 +10,7 @@ import std/async/scope with Async
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/duration
+/// import std/time with duration
 ///
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)

@@ -18,7 +18,7 @@ import std/database/redis/driver with Redis
 import std/database/redis/encoded with read, stored
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply, pairs
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
 
 /// Gives a value a score, and says whether the value is new.
 pub fn set[T: Encode](set: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError] {

@@ -1,6 +1,6 @@
 //! Talks to the server of `server.rs`, which knows the answers to these statements.
 
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env, EnvError
 import std/database with Database, DatabaseError, FromRow, sql
 import std/postgres with Postgres

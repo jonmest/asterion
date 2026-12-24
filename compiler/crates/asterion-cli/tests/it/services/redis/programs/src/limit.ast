@@ -1,7 +1,7 @@
 //! 3. At most five tries to sign in within a minute, counted for all machines of a service together.
 
-import std/clock with Duration
 import std/database/redis with Redis, RedisError, cmd
+import std/time with Duration
 
 /// How long to wait, or `None` if this try is allowed. The first one begins the minute.
 fn try_again_in(key: String) -> Option[Duration] does Redis, Fail[RedisError] {

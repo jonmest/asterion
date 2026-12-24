@@ -1,0 +1,373 @@
+/// The type `Duration` of `std/time`.
+
+import std/debug with DebugParts
+import std/time/error with TimeError, TimeProblem
+import std/time/reading
+
+/// A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of
+/// them are added with `+` and subtracted with `-`, which is a panic if the second one is longer.
+/// also: TimeDelta, TimeSpan, Interval
+///
+/// ```ml
+/// import std/time with duration
+///
+/// let lesson = duration"45m"
+/// assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s")
+/// ```
+pub(pkg) opaque type Duration = i64 deriving (Eq, Ord)
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub(pkg) type DurationParts = {
+  days: i64,
+  hours: i64,
+  minutes: i64,
+  seconds: i64,
+  millis: i64,
+  micros: i64,
+} deriving (Eq, Debug)
+
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
+/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h 30m" == duration"90m")
+/// ```
+pub(pkg) fn duration(text: Array[String], _values: Array[Never]) -> Duration {
+  parse(text.join("")).expect("the text is a length of time")
+}
+
+/// This many microseconds. Panics if the number is negative, or so large that the result does not fit,
+/// as the functions for the other units do. `duration"1s".try_times(count)` is for a number from
+/// outside.
+pub fn micros(count: i64) -> Duration { of_unit(count, 1) }
+
+/// This many milliseconds.
+pub fn millis(count: i64) -> Duration { of_unit(count, 1000) }
+
+/// This many seconds.
+pub fn seconds(count: i64) -> Duration { of_unit(count, 1000000) }
+
+/// This many minutes.
+pub fn minutes(count: i64) -> Duration { of_unit(count, 60000000) }
+
+/// This many hours of 60 minutes.
+pub fn hours(count: i64) -> Duration { of_unit(count, 3600000000) }
+
+/// This many days of 24 hours. The day after some date is `date.plus_days(1)`, because a day can have
+/// 23 or 25 hours where the clocks change.
+pub fn days(count: i64) -> Duration { of_unit(count, 86400000000) }
+
+fn of_unit(count: i64, micros: i64) -> Duration {
+  if count < 0 {
+    panic("a length of time cannot be negative, as ${count} is: `time.minus(duration)` goes back")
+  }
+  match count.try_mul(micros) {
+    Some(total) => Duration(total)
+    None => panic("a length of time is too long")
+  }
+}
+
+/// The length of time in microseconds.
+/// also: as_micros
+pub fn to_micros(duration: local Duration) -> i64 {
+  let Duration(count) = duration
+  count
+}
+
+/// The length of time in milliseconds, without the rest of the last one.
+/// also: as_millis, total_millis
+pub fn to_millis(duration: local Duration) -> i64 {
+  duration.to_micros() / 1000
+}
+
+/// The length of time in seconds, without the rest of the last one.
+/// also: as_seconds, total_seconds
+pub fn to_seconds(duration: local Duration) -> i64 {
+  duration.to_micros() / 1000000
+}
+
+/// The length of time in seconds with their fraction, as metrics want it.
+/// also: as_secs_f64
+pub fn to_seconds_f64(duration: local Duration) -> f64 {
+  duration.to_micros().to_f64() / 1000000.0
+}
+
+/// The units of a length of time.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// let left = duration"26h 5m".parts()
+/// assert((left.days, left.hours, left.minutes) == (1, 2, 5))
+/// ```
+pub fn parts(duration: local Duration) -> DurationParts {
+  let micros = duration.to_micros()
+  DurationParts {
+    days: micros / 86400000000,
+    hours: micros / 3600000000 % 24,
+    minutes: micros / 60000000 % 60,
+    seconds: micros / 1000000 % 60,
+    millis: micros / 1000 % 1000,
+    micros: micros % 1000,
+  }
+}
+
+/// No time at all, which is also the `sum` of no lengths of time.
+impl Zero for Duration { fn zero() -> Self { Duration(0) } }
+
+/// The sum. Panics if it does not fit; `try_add` gives `None` instead.
+impl Add for Duration {
+  fn add(self, other: Self) -> Self {
+    self.try_add(other).expect("the sum of two lengths of time is too long")
+  }
+}
+
+/// `+`, or `None` if the sum does not fit.
+pub fn try_add(duration: local Duration, other: local Duration) -> Option[Duration] {
+  duration.to_micros().try_add(other.to_micros()).map(Duration)
+}
+
+/// The first one without the second. Panics if the second one is longer; `try_sub` gives `None`
+/// instead.
+impl Sub for Duration {
+  fn sub(self, other: Self) -> Self {
+    self.try_sub(other).expect("a longer length of time was taken from a shorter one")
+  }
+}
+
+/// `-`, or `None` if the second one is longer.
+///
+/// ```ml
+/// import std/time with Duration, duration
+///
+/// let (limit, took) = (duration"5s", duration"8s")
+/// assert(limit.try_sub(took).unwrap_or(Duration.zero()) == duration"0s")
+/// ```
+pub fn try_sub(duration: local Duration, other: local Duration) -> Option[Duration] {
+  if other > duration {
+    None
+  } else {
+    Some(Duration(duration.to_micros() - other.to_micros()))
+  }
+}
+
+/// The length of time this many times. Panics if the number is negative or the result does not fit;
+/// `try_times` gives `None` instead.
+/// also: mul
+pub fn times(duration: local Duration, count: i64) -> Duration {
+  of_unit(count, duration.to_micros())
+}
+
+/// `times`, or `None` if the number is negative or the result does not fit.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// // A number that somebody else sent.
+/// let seconds: i64 = 9223372036854775807
+/// assert(duration"1s".try_times(seconds) == None)
+/// ```
+pub fn try_times(duration: local Duration, count: i64) -> Option[Duration] {
+  if count < 0 {
+    None
+  } else {
+    duration.to_micros().try_mul(count).map(Duration)
+  }
+}
+
+/// One of `count` equal parts, without the rest of the last microsecond. Panics if `count` is not
+/// positive.
+/// also: div, split
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h".divided_by(8) == duration"7m 30s")
+/// ```
+pub fn divided_by(duration: local Duration, count: i64) -> Duration {
+  if count <= 0 { panic("a length of time has no ${count} parts") }
+  Duration(duration.to_micros() / count)
+}
+
+/// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
+/// 0. So a person does not see the microseconds of what was measured.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"2m 31.468203s".round(duration"1s") == duration"2m 31s")
+/// assert(duration"2m 31.468203s".round(duration"1m") == duration"3m")
+/// ```
+pub fn round(duration: local Duration, to: local Duration) -> Duration {
+  let (count, unit) = (duration.to_micros(), to.to_micros())
+  if unit == 0 {
+    panic("a length of time cannot be rounded to multiples of 0")
+  }
+  let rest = count % unit
+  Duration(if rest < unit - rest { count - rest } else { count - rest + unit })
+}
+
+/// Every unit that is not zero, such as `1h 30m 5s`, `1.5s`, or `250ms`, and `0s` for no time at all.
+/// `Duration.parse` reads it.
+impl Display for Duration {
+  fn display(self) -> String {
+    let micros = self.to_micros()
+    if micros == 0 { return "0s" }
+    if micros < 1000 { return "${micros}us" }
+
+    if micros < 1000000 {
+      return "${with_fraction(micros / 1000, micros % 1000, 3)}ms"
+    }
+
+    let parts = self.parts()
+    let whole = [(parts.days, "d"), (parts.hours, "h"), (parts.minutes, "m")]
+    let units = whole.filter(fn(unit) unit.0 > 0).map(fn(unit) "${unit.0}${unit.1}")
+    let of_second = micros % 1000000
+    if parts.seconds + of_second == 0 { return units.join(" ") }
+    units.push("${with_fraction(parts.seconds, of_second, 6)}s").join(" ")
+  }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Duration {
+  fn debug(self) -> String { "${self}" }
+  fn debug_parts(self) -> DebugParts { Text("${self}") }
+}
+
+/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`, for other programs. There
+/// are no days in it, because a day of a calendar is not always 24 hours long.
+/// also: to_iso8601
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1d 90m".to_iso() == "PT25H30M")
+/// ```
+pub fn to_iso(duration: local Duration) -> String {
+  let micros = duration.to_micros()
+  let (hours, minutes) = (micros / 3600000000, micros / 60000000 % 60)
+  let of_minute = micros % 60000000
+  let seconds = if of_minute == 0 && micros > 0 {
+    ""
+  } else {
+    "${with_fraction(of_minute / 1000000, of_minute % 1000000, 6)}S"
+  }
+  let shown = fn(count: i64, unit: String) if count == 0 { "" } else { "${count}${unit}" }
+  "PT${shown(hours, "H")}${shown(minutes, "M")}${seconds}"
+}
+
+/// A number with a fraction of up to `places` digits, without zeros at its end.
+fn with_fraction(whole: i64, fraction: i64, places: usize) -> String {
+  if fraction == 0 { return "${whole}" }
+  let mut digits = "${fraction}".pad_start(places, '0')
+  while digits.ends_with("0") {
+    digits = digits.take(digits.byte_len() - 1)
+  }
+  "${whole}.${digits}"
+}
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
+/// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
+/// between them. Seconds and milliseconds can have digits after a point, and those after the
+/// microseconds are dropped.
+///
+/// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
+/// have no fixed length: `date.plus_months(1)` counts those.
+///
+/// ```ml
+/// import std/time with Duration, duration
+///
+/// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
+/// assert("${Duration.parse("90m")?}" == "1h 30m")
+/// ```
+pub fn parse(text: String) -> Duration does Fail[TimeError] {
+  let read = if text.starts_with("P") && !text.contains(" ") {
+    attempt { iso(text)? }
+  } else {
+    attempt { units(text)? }
+  }
+
+  match read {
+    Ok(micros) => Duration(micros)
+    Err(problem) => {
+      let form = "a length of time such as `1h 30m` or `1.5s`"
+      Fail.raise(TimeError { text, form, problem })
+    }
+  }
+}
+
+fn units(text: String) -> i64 does Fail[TimeProblem] {
+  let units = [
+    ("d", 86400000000),
+    ("h", 3600000000),
+    ("m", 60000000),
+    ("s", 1000000),
+    ("ms", 1000),
+    ("us", 1),
+  ]
+  sum_of(text, units)?
+}
+
+/// The microseconds of `P`, weeks and days, `T`, and hours, minutes, and seconds.
+fn iso(text: String) -> i64 does Fail[TimeProblem] {
+  let days = [("W", 604800000000), ("D", 86400000000)]
+  let clock = [("H", 3600000000), ("M", 60000000), ("S", 1000000)]
+  match text.skip(1).checked_split_once("T") {
+    None => sum_of(text.skip(1), days)?
+    Some(("", rest)) => sum_of(rest, clock)?
+    Some((start, rest)) => sum_of(start, days)?.try_add(sum_of(rest, clock)?).ok_or(OutOfRange)?
+  }
+}
+
+/// The microseconds of a text of numbers, each with one of `units`, in this order.
+fn sum_of(text: String, units: local Array[(String, i64)]) -> i64 does Fail[TimeProblem] {
+  let characters = text.chars()
+  let mut at = 0
+  let mut sum: i64 = 0
+
+  for (unit, size) in units {
+    if let Some((micros, end)) = counted(characters, at, unit, size)? {
+      sum = sum.try_add(micros).ok_or(OutOfRange)?
+      // A space only stands between two numbers.
+      let is_spaced = characters.get(end) == Some(' ') && end + 1 < characters.len()
+      at = if is_spaced { end + 1 } else { end }
+    }
+  }
+
+  if at < characters.len() || at == 0 {
+    Fail.raise(NotRead)
+  }
+
+  sum
+}
+
+/// The microseconds of a number with `unit`, and where the text goes on, or `None` if there is another
+/// unit after the number.
+fn counted(
+  characters: local Array[Char],
+  start: usize,
+  unit: local String,
+  size: i64,
+) -> Option[(i64, usize)] does Fail[TimeProblem] {
+  if start == characters.len() { return None }
+
+  let (whole, after) = reading.number(characters, start, 1, characters.len())?
+  let (fraction, of_unit) = reading.fraction(characters, after)?
+  let end = of_unit + unit.byte_len()
+  let is_unit = end <= characters.len() && String.from_chars(characters.slice(of_unit, end)) == unit
+
+  if !is_unit || characters.get(end).map(fn(next) next.is_ascii_letter()) == Some(true) {
+    return None
+  }
+
+  let can_have_fraction = size == 1000000 || size == 1000
+  if of_unit > after && !can_have_fraction { Fail.raise(NotRead) }
+
+  let micros = whole.try_mul(size).and_then(fn(micros) {
+    micros.try_add(fraction * size / 1000000)
+  })
+
+  Some((micros.ok_or(OutOfRange)?, end))
+}

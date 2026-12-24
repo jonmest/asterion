@@ -1,11 +1,11 @@
 /// The effect `Redis`, which `connect` and `in_memory` handle.
 
-import std/clock with Duration
 import std/core/cell with Cell
 import std/database/redis/command with RedisCommand
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Connection
+import std/time with Duration
 
 /// What to listen to.
 pub(pkg) type Topic =

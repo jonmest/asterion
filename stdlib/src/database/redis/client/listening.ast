@@ -1,7 +1,6 @@
 /// Listening to topics over a connection of its own.
 
 import std/async with Async
-import std/clock with Clock
 import std/core/cell with Cell
 import std/database/redis/client/opening with opened, read_replies, write
 import std/database/redis/client/pool with Pool
@@ -10,8 +9,8 @@ import std/database/redis/command with cmd
 import std/database/redis/driver with Rest, Subscription, Topic, TopicEvent, subscription
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
-import std/duration as lengths with duration
 import std/net with Connection, Net
+import std/time with Clock, duration
 
 /// Opens a connection and subscribes to the topics.
 pub(pkg) fn subscribe(

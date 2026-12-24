@@ -15,7 +15,8 @@ pub(pkg) type RedisError =
   /// Something that was only read took longer than `within`, so nothing was changed.
   | TimedOut(String)
 
-  /// The server refused it, with its word for the reason, such as `WRONGTYPE`. Nothing was changed.
+  /// The server refused it, with its word for the reason, such as `WRONGTYPE`. Nothing was changed,
+  /// but for a script, which keeps what it did before.
   | Rejected { code: String, message: String }
 
   /// The server refused one of several commands, and `done` of the others were done.
@@ -24,7 +25,7 @@ pub(pkg) type RedisError =
   /// The value that is there, or the reply, cannot be read as the type that was asked for.
   | Unreadable(String)
 
-  /// The replies have more bytes than `connect` allows. The commands were done.
+  /// The reply has more bytes than `connect` allows. The command was done.
   | TooLarge { most_bytes: usize }
 
   /// The address or the command cannot be used, so nothing was sent.
@@ -47,14 +48,14 @@ fn can_pass(code: String) -> Bool {
   ].contains(code)
 }
 
-/// Another try helps if no command was done: without a connection, or on a server that starts,
-/// changes its role, or is busy with a script.
+/// Another try is safe if nothing was changed, and can help without a connection, after reading that
+/// took too long, and on a server that starts, changes its role, or is busy with a script.
 impl CanRetry for RedisError {
   fn can_retry(self) -> Bool {
     match self {
-      NotConnected(_) => true
+      NotConnected(_) | TimedOut(_) => true
       Rejected { code, .. } => can_pass(code)
-      ConnectionLost(_) | TimedOut(_) | Partly { .. } | Unreadable(_) | TooLarge {
+      ConnectionLost(_) | Partly { .. } | Unreadable(_) | TooLarge {
         ..
       } | BadValue(_) | Unhandled { .. } => false
     }

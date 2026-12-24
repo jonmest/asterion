@@ -26,7 +26,7 @@ fn run(executable: &Path, place: &Path, arguments: &[&str]) -> Outcome {
 #[test]
 fn a_task_sees_what_another_one_changes_and_can_be_cancelled() {
     let main = "import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
@@ -76,7 +76,7 @@ Created in/last
 /// Takes the lock and holds it until its input ends, or says what `locked_now` gives, or waits for
 /// the lock for a short time, or for as long as it takes.
 const LOCKING: &str = "import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env
 import std/files with FileError, Files
 

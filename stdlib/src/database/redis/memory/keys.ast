@@ -1,11 +1,11 @@
 /// Commands for keys of every kind, and for texts and numbers.
 
-import std/clock with Time
 import std/database/redis/memory/pattern with fits
 import std/database/redis/memory/store with
   Call, Kept, Store, as_text, change, counted, ok, optional, refuse, several, shown, syntax_error,
   unknown, whole, wrong_count, wrong_type, yes
 import std/database/redis/reply with Reply
+import std/time with Time
 
 /// The reply to a command, or `None` if it is another one.
 pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
@@ -43,10 +43,10 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
       _ => Count(0)
     }
 
-    ("expire", [key, by, ..]) => ending(call, key, after(whole(by)?, 1000), given.skip(2))?
-    ("pexpire", [key, by, ..]) => ending(call, key, after(whole(by)?, 1), given.skip(2))?
-    ("expireat", [key, at, ..]) => ending(call, key, whole(at)? * 1000, given.skip(2))?
-    ("pexpireat", [key, at, ..]) => ending(call, key, whole(at)?, given.skip(2))?
+    ("expire", [key, by, ..]) => ending(call, key, moment(call, by, 1000, true)?, given.skip(2))?
+    ("pexpire", [key, by, ..]) => ending(call, key, moment(call, by, 1, true)?, given.skip(2))?
+    ("expireat", [key, at, ..]) => ending(call, key, moment(call, at, 1000, false)?, given.skip(2))?
+    ("pexpireat", [key, at, ..]) => ending(call, key, moment(call, at, 1, false)?, given.skip(2))?
     ("pttl", [key]) => Count(time_left(key))
 
     // A second that has begun counts if half of it is left.
@@ -72,7 +72,7 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
       optional(found)
     }
 
-    ("set", [key, value, ..]) => set(key, value, given.skip(2))?
+    ("set", [key, value, ..]) => set(call, key, value, given.skip(2))?
 
     ("append", [key, more]) => {
       let all = text(key)?.unwrap_or([]).concat(more)
@@ -146,9 +146,18 @@ fn time_left(key: Array[u8]) -> i64 does Store {
   }
 }
 
-/// The moment that is some units from now, in milliseconds since 1970.
-fn after(count: i64, unit: i64) -> i64 does Store {
-  Store.now().unix_millis() + count * unit
+/// The moment that is some units from now or from the start of 1970, in milliseconds since then.
+fn moment(
+  call: local Call,
+  count: Array[u8],
+  unit: i64,
+  is_from_now: Bool,
+) -> i64 does Store, Fail[Reply] {
+  let start = if is_from_now { Store.now().to_unix_millis() } else { 0 }
+  match whole(count)?.try_mul(unit).and_then(fn(millis) millis.try_add(start)) {
+    Some(millis) => millis
+    None => refuse("ERR", "invalid expire time in '${call.name}' command")
+  }
 }
 
 /// Changes the end of a key, if the rules allow it.
@@ -159,7 +168,7 @@ fn ending(
   rules: Array[Array[u8]],
 ) -> Reply does Store, Fail[Reply] {
   let Some(found) = Store.find(key) else { return Count(0) }
-  let before = found.ends.map(fn(end) end.unix_millis())
+  let before = found.ends.map(fn(end) end.to_unix_millis())
 
   let is_allowed = match (rules.map(fn(rule) as_text(rule).to_lower()), before) {
     ([], _) => true
@@ -178,12 +187,17 @@ fn ending(
 /// Sets the end of a key, which goes at once if that is over.
 pub(pkg) fn set_end(key: Array[u8], at: i64) -> Unit does Store {
   if let Some(found) = Store.find(key) {
-    if at <= Store.now().unix_millis() {
+    if at <= Store.now().to_unix_millis() {
       let _ = Store.remove(key)
     } else {
-      Store.put(key, { found with ends: Some(Time.from_unix_millis(at)) })
+      Store.put(key, { found with ends: Some(time_of(at)) })
     }
   }
+}
+
+/// The moment, or one that nobody lives to see for what `Time` cannot hold.
+fn time_of(millis: i64) -> Time {
+  Time.try_from_unix_millis(millis).unwrap_or(Time.from_unix_micros(9223372036854775807))
 }
 
 /// What the options of `set` ask for. `lives` is a word such as `px`, and the number after it.
@@ -195,6 +209,7 @@ type Options = {
 }
 
 fn set(
+  call: local Call,
   key: Array[u8],
   value: Array[u8],
   options: Array[Array[u8]],
@@ -204,16 +219,11 @@ fn set(
     None => None
 
     Some((unit, digits)) => {
-      let number = whole(digits)?
-      if number <= 0 {
+      if whole(digits)? <= 0 {
         refuse("ERR", "invalid expire time in 'set' command")
       }
-      Some(Time.from_unix_millis(match unit {
-        "ex" => after(number, 1000)
-        "px" => after(number, 1)
-        "exat" => number * 1000
-        _ => number
-      }))
+      let size = if unit.starts_with("ex") { 1000 } else { 1 }
+      Some(time_of(moment(call, digits, size, !unit.ends_with("at"))?))
     }
   }
 
@@ -230,7 +240,7 @@ fn set(
   Store.put(key, Kept { content: Text(value), ends })
 
   // An end that is over takes the key away.
-  if let Some(end) = ends { set_end(key, end.unix_millis()) }
+  if let Some(end) = ends { set_end(key, end.to_unix_millis()) }
   if wanted.gives_old { old } else { ok() }
 }
 

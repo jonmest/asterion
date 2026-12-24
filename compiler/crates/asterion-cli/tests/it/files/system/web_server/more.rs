@@ -150,7 +150,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
@@ -186,7 +186,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 #[test]
 fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/http/route
@@ -293,7 +293,7 @@ fn main() -> Unit does Console, HttpServer {
 #[test]
 fn a_failure_that_serve_does_not_handle_ends_it_and_reaches_its_handler() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route

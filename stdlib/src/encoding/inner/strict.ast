@@ -1,0 +1,68 @@
+/// Names that a value has and its type does not, for reading what a person wrote: who writes `limitt`
+/// made a mistake, and wants to know.
+
+import std/encoding/shape with Shape
+import std/encoding/value with Value, field
+
+/// A name that the type does not have, and those that it has at this place.
+pub(pkg) type Unknown = { path: Array[String], name: String, known: Array[String] }
+
+/// All names that the shape does not have, inside of records, lists, maps, and variants.
+pub(pkg) fn unknown_names(value: Value, shape: Shape) -> Array[Unknown] {
+  names_at(value, shape, [])
+}
+
+fn names_at(value: Value, shape: Shape, path: Array[String]) -> Array[Unknown] {
+  match (shape, value) {
+    (Nullable(inside), _) => names_at(value, inside(), path)
+
+    (Elements(inside) | Distinct(inside), List(items)) => {
+      items.enumerate().flat_map(fn(numbered) {
+        let (position, item) = numbered
+        names_at(item, inside(), path.push("${position}"))
+      })
+    }
+
+    (Together(inside), List(items)) => {
+      items
+        .zip(inside())
+        .enumerate()
+        .flat_map(fn(numbered) {
+          let (position, (item, shape)) = numbered
+          names_at(item, shape, path.push("${position}"))
+        })
+    }
+
+    (Entries(inside), Object(fields)) => {
+      fields.flat_map(fn(field) names_at(field.1, inside(), path.push(field.0)))
+    }
+
+    (Fields(fields), Object(found)) => fields_at(found, fields(), path)
+
+    (Variants(variants, _), Object(found)) => {
+      let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
+      match chosen {
+        Some((_, fields)) => fields_at(found, fields.push(("type", AnyText)), path)
+        None => []
+      }
+    }
+
+    _ => []
+  }
+}
+
+fn fields_at(
+  found: Array[(String, Value)],
+  fields: Array[(String, Shape)],
+  path: Array[String],
+) -> Array[Unknown] {
+  let known = fields.map(fn(field) field.0)
+  found.flat_map(fn(one) {
+    let (name, value) = one
+    let path = path.push(name)
+    match fields.find(fn(field) field.0 == name) {
+      Some((_, shape)) => names_at(value, shape, path)
+      None => [Unknown { path, name, known }]
+    }
+  })
+}

@@ -1,0 +1,192 @@
+/// The values of TOML: what stands after a `=`.
+
+import std/encoding/inner/document with Wrong, deepest, fail
+import std/encoding/inner/places with Inside, Place, single
+import std/encoding/inner/units with Source, digit
+import std/encoding/number with Number, of_base, written
+import std/encoding/toml/lines with blanks, name, space
+import std/encoding/toml/moments with in_one_form, looks_like_moment, moment_end
+import std/encoding/toml/strings with string
+import std/encoding/toml/tables with no_tables, too_deep, value_of, with_value
+import std/encoding/value as shared with Value
+
+/// A value that was read, and the position after it.
+pub(pkg) type Read = { value: Value, end: usize }
+
+/// Reads the value that begins at `at`.
+pub(pkg) fn value(text: local Source, at: usize, depth: usize) -> Read does Fail[Wrong] {
+  let code = text.unit(at)
+  if code == 34 || code == 39 {
+    let read = string(text, at)?
+    return Read { value: Text(read.text), end: read.end }
+  }
+
+  if code == 91 || code == 123 {
+    if depth >= deepest { fail(at, too_deep) }
+    return if code == 91 {
+      list(text, at, depth)?
+    } else {
+      table(text, at, depth)?
+    }
+  }
+
+  if looks_like_moment(text, at) {
+    return match moment_end(text, at) {
+      Some(end) => Read { value: Moment(in_one_form(text.part(at, end))), end }
+      None => fail(at, "this date or time does not exist")
+    }
+  }
+
+  let end = word_end(text, at)
+  match text.part(at, end) {
+    "" => fail(at, "expected a value")
+    "true" => Read { value: Boolean(true), end }
+    "false" => Read { value: Boolean(false), end }
+
+    word => match number_of(word) {
+      Some(number) => Read { value: Number(number), end }
+      None if digit(code).filter(fn(digit) digit < 10).is_some() || code == 43 || code == 45 => {
+        fail(
+          at,
+          "`${word}` is not a number: digits have no `0` in front, and a `_` stands between two of them",
+        )
+      }
+      None => fail(at, "`${word}` is not a value: a text needs quotes")
+    }
+  }
+}
+
+/// The end of a word without quotes.
+fn word_end(text: local Source, at: usize) -> usize {
+  text.until(at, " ,]}#=\"'")
+}
+
+/// The number that a word is: a whole one in one of four bases, one with a point or an exponent, or
+/// `inf` or `nan`. A `_` stands only between two digits.
+fn number_of(word: String) -> Option[Number] {
+  if !has_right_marks(word) { return None }
+
+  let digits = word.replace("_", "")
+  if digits.starts_with("0x") { return of_base(digits, 16) }
+  if digits.starts_with("0o") { return of_base(digits, 8) }
+  if digits.starts_with("0b") { return of_base(digits, 2) }
+
+  match digits {
+    "inf" | "+inf" => Some(Number.from_f64(1.0 / 0.0))
+    "-inf" => Some(Number.from_f64(-1.0 / 0.0))
+    "nan" | "+nan" | "-nan" => Some(Number.from_f64(0.0 / 0.0))
+    _ if digits.starts_with("+-") => None
+    _ => written(digits.strip_prefix("+").unwrap_or(digits))
+  }
+}
+
+/// Whether each `_` in a number stands between two digits.
+fn has_right_marks(word: String) -> Bool {
+  let most: u32 = if word.starts_with("0x") { 16 } else { 10 }
+  let source = Source.new(word)
+  let is_digit = fn(at: usize) digit(source.unit(at)).filter(fn(digit) digit < most).is_some()
+  (0..source.units()).all(fn(at) {
+    source.unit(at) != 95 || at > 0 && is_digit(at - 1) && is_digit(at + 1)
+  })
+}
+
+fn list(text: local Source, at: usize, depth: usize) -> Read does Fail[Wrong] {
+  let mut items: Array[Value] = []
+  let mut next = space(text, at + 1)?
+  while text.unit(next) != 93 {
+    let item = value(text, next, depth + 1)?
+    items = items.push(item.value)
+    next = after_item(text, item.end)?
+  }
+  Read { value: List(items), end: next + 1 }
+}
+
+/// Goes over the `,` after an element of a list, and stays at the `]`.
+fn after_item(text: local Source, at: usize) -> usize does Fail[Wrong] {
+  let at = space(text, at)?
+  if text.unit(at) == 44 { return space(text, at + 1)? }
+  if text.unit(at) != 93 { fail(at, "expected `,` or `]`") }
+  at
+}
+
+/// Reads `{ name = value, .. }`, which is on one line and has no `,` at its end.
+fn table(text: local Source, at: usize, depth: usize) -> Read does Fail[Wrong] {
+  let mut tables = no_tables
+  let mut next = blanks(text, at + 1)
+
+  if text.unit(next) == 125 {
+    return Read { value: Object([]), end: next + 1 }
+  }
+
+  while true {
+    let entry = entry(text, next)?
+    let inside = depth + entry.name.len()
+    if inside > deepest { fail(next, too_deep) }
+
+    let read = value(text, entry.value, inside)?
+    tables = tables.with_value(0, entry.name, next, entry.value, read.value)?
+    next = blanks(text, read.end)
+
+    match text.unit(next) {
+      44 => next = blanks(text, next + 1)
+      125 => break
+      _ => fail(next, "expected `,` or `}` on the same line")
+    }
+  }
+
+  Read { value: tables.value_of(0), end: next + 1 }
+}
+
+/// The name of an entry, and where its value begins.
+pub(pkg) type Entry = { name: Array[String], value: usize }
+
+/// Reads `name =`.
+pub(pkg) fn entry(text: local Source, at: usize) -> Entry does Fail[Wrong] {
+  let name = name(text, at)?
+  if text.unit(name.end) != 61 {
+    fail(name.end, "expected `=` after the name")
+  }
+  Entry { name: name.parts, value: blanks(text, name.end + 1) }
+}
+
+/// Where the value at `at` and everything inside of it begin, and the position after it. The text was
+/// read already.
+pub(pkg) fn place(text: local Source, at: usize) -> (Place, usize) does Fail[Wrong] {
+  if text.unit(at) == 91 {
+    let mut items: Array[Place] = []
+    let mut next = space(text, at + 1)?
+    while text.unit(next) != 93 {
+      let (item, after) = place(text, next)?
+      items = items.push(item)
+      next = after_item(text, after)?
+    }
+    return (places.list(at, items), next + 1)
+  }
+
+  if text.unit(at) == 123 {
+    let mut inside: Array[Inside] = []
+    let mut next = blanks(text, at + 1)
+    while text.unit(next) != 125 {
+      let entry = entry(text, next)?
+      let (value, after) = place(text, entry.value)?
+      inside = inside.push(named(entry.name, next, value))
+      next = blanks(text, after)
+      if text.unit(next) == 44 { next = blanks(text, next + 1) }
+    }
+    return (Place { at, inside }, next + 1)
+  }
+
+  (single(at), value(text, at, 0)?.end)
+}
+
+/// The field that `a.b = value` makes, with the others around it.
+fn named(name: Array[String], name_at: usize, value: Place) -> Inside {
+  let last = name.len() - 1
+  let innermost = Inside { name: name[last], name_at, value }
+  name
+    .take(last)
+    .reverse()
+    .fold(innermost, fn(inner, part) {
+      Inside { name: part, name_at, value: Place { at: name_at, inside: [inner] } }
+    })
+}

@@ -1,8 +1,8 @@
 // `async.retry` asks the failure whether it helps, and waits longer each time.
 
 import std/async with Async, CanRetry
-import std/clock with Clock, Duration
 import std/testing with assert_panics
+import std/time with Clock, Duration
 
 type ShopError =
   /// The shop did not take it.
@@ -51,7 +51,7 @@ fn with_shop[T](
     handle body() {
       Shop.sell(_) => {
         let answer = answers[asked.len()]
-        let now = Clock.elapsed_nanos() / 1000000
+        let now = Clock.elapsed().to_millis()
         asked = asked.push(now)
         resume(answer)
       }
@@ -156,7 +156,7 @@ test "three ways, and each is found where the program looks for it" {
 test "a cancelled task ends in the pause at once" {
   let (ended, asked) = with_shop([Err(Away), Err(Away), Ok(7)]) {
     let ended = async.timeout(Duration.millis(150)) { price("tea") }
-    (ended, Clock.elapsed_nanos() / 1000000)
+    (ended, Clock.elapsed().to_millis())
   }
   assert(ended == (None, 150) && asked == [0, 100])
 }

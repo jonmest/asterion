@@ -1,10 +1,10 @@
 /// The caller and the service together, without a server and without a wait.
 
 import std/async
-import std/clock with Clock, Time
 import std/console
 import std/grpc/details with BadRequest
 import std/proto
+import std/time with Clock, Duration, Time, Zone
 
 import carrier
 import main
@@ -20,7 +20,8 @@ fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, 
       body()
     } {
       Clock.now() => resume(Time.from_unix_millis(0))
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
     }
   }
 
@@ -32,9 +33,9 @@ test "a parcel is sent and followed" {
   assert(sent == Ok(()))
   assert(lines == [
     "parcel 1 costs 600 cents",
-    "1970-01-01T00:00:00.000Z Taken",
-    "1970-01-01T00:00:00.000Z OnTheWay",
-    "1970-01-01T00:00:00.000Z Delivered",
+    "1970-01-01T00:00:00.000000Z Taken",
+    "1970-01-01T00:00:00.000000Z OnTheWay",
+    "1970-01-01T00:00:00.000000Z Delivered",
   ])
 }
 

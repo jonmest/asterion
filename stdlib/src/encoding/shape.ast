@@ -1,0 +1,61 @@
+/// The type `Shape` of `std/encoding`.
+
+/// What the values of a type look like outside of the program. The parts are in a function,
+/// because a type can have a part of its own type.
+/// also: Schema
+pub(pkg) type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+
+  /// Text with a form of its own, such as a `Date`.
+  | FormedText
+
+  /// `true` or `false`.
+  | Flag
+  | Numeric
+
+  /// An `Array[u8]`.
+  | Binary
+
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+
+  /// A list of values that are all different: a `Set`.
+  | Distinct(fn() -> Shape)
+
+  /// A list with one value of each of these shapes: a tuple.
+  | Together(fn() -> Array[Shape])
+
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+
+  /// `Null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+
+  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
+  /// other name too, as with `Other as _`.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
+
+  /// Nothing more is known.
+  | AnyValue
+
+/// Whether `Null` is a value of the shape.
+pub(pkg) fn takes_null(shape: local Shape) -> Bool {
+  match shape {
+    Nullable(_) => true
+    _ => false
+  }
+}
+
+/// Whether a value of the shape can be the name of a field: any text, or the name of a variant of a
+/// type whose variants all hold nothing.
+pub(pkg) fn is_a_name(shape: local Shape) -> Bool {
+  match shape {
+    AnyText => true
+    Variants(variants, _) => variants().all(fn(variant) variant.1.is_empty())
+    _ => false
+  }
+}

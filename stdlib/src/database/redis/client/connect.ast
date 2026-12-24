@@ -1,15 +1,14 @@
 /// Handling `Redis` with a server.
 
 import std/async with Async, Channel
-import std/clock with Clock, Duration
 import std/database/redis/client/address with read_address
 import std/database/redis/client/listening
 import std/database/redis/client/pool with Pool, close_idle, give, new_link, new_state, watch
 import std/database/redis/client/sending with send
 import std/database/redis/driver with Redis
 import std/database/redis/error with RedisError
-import std/duration as lengths with duration
 import std/net with Net
+import std/time with Clock, Duration, duration
 
 /// Connects to the server at `url`, such as `rediss://user:password@redis.example.com:6379/0`, runs
 /// `body` with it, and closes the connections however `body` ends. With `rediss`, the connection is
@@ -53,7 +52,7 @@ pub(pkg) fn connect[T, E](
   }
 
   // A wrong address or password shows at once.
-  give(pool, new_link(pool, clock.steady())?)
+  give(pool, new_link(pool, Clock.elapsed())?)
   defer close_idle(pool)
 
   let watcher = scope.spawn { watch(pool) }

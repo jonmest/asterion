@@ -1,7 +1,7 @@
 /// Commands of Redis, written with the tag `cmd`.
 
-import std/clock with Duration, Time
 import std/database/redis/error with RedisError
+import std/time with Duration, Time
 
 /// A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its
 /// `Debug` text has `$1` where a value is.
@@ -116,7 +116,7 @@ impl[T: ToParts] ToParts for Array[T] {
 /// A moment as the commands `pxat` and `pexpireat` take it: the milliseconds since the start of 1970.
 impl ToParts for Time {
   fn to_parts(self) -> Array[Array[u8]] {
-    self.unix_millis().to_parts()
+    self.to_unix_millis().to_parts()
   }
 }
 
@@ -181,7 +181,7 @@ fn readers() -> Array[String] {
 }
 
 /// What the server said against a command, without the values of the command that it repeats. The first
-/// part is the name of the command.
+/// part is the name of the command, and none if the server does not know it.
 pub(pkg) fn reason(command: local RedisCommand, code: String, message: String) -> String {
   if ["MOVED", "ASK", "CROSSSLOT"].contains(code) {
     return "the server is one of a cluster, whose servers share the keys, and only a server on its own is supported"
@@ -190,11 +190,25 @@ pub(pkg) fn reason(command: local RedisCommand, code: String, message: String) -
   let start = message.split_once(", with args beginning with").map(fn(halves) halves.0)
   let words = text(command).split(" ")
 
-  command.parts.skip(1).fold(start.unwrap_or(message), fn(message, part) {
-    match String.from_bytes(part.take(1000)) {
-      Some(value) if !value.is_empty() && !words.contains(value) =>
-        message.replace("'${value}'", "'..'").replace("\"${value}\"", "\"..\"")
+  let names = if message.starts_with("unknown command") { 0 } else { 1 }
+
+  command.parts.skip(names).fold(start.unwrap_or(message), fn(message, part) {
+    // A character can have up to four bytes, so one of these ends between two of them.
+    let start = [1000usize, 999, 998, 997].find_map(fn(most) String.from_bytes(part.take(most)))
+    match start {
+      Some(value) if !value.is_empty() && !words.contains(value) => without(message, value)
       _ => message
+    }
+  })
+}
+
+/// A message without a value that stands in quotes in it. A server shortens one that is long.
+fn without(message: String, value: String) -> String {
+  ["'", "\"", "`"].fold(message, fn(message, quote) {
+    let short = message.replace("${quote}${value}${quote}", "${quote}..${quote}")
+    match short.split_once("${quote}${value.take(100)}") {
+      Some((before, _)) if value.byte_len() > 100 => "${before}${quote}..${quote}"
+      _ => short
     }
   })
 }

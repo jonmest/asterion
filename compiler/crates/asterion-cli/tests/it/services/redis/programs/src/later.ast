@@ -1,18 +1,18 @@
 //! 9. Work that is due at a time. Several machines look for it, and each piece is done by one of them.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/database/redis with Redis, RedisError
 import std/database/redis/sorted_sets
+import std/time with Clock, Duration, Time
 
 fn remind(text: String, at: Time) -> Unit does Redis, Fail[RedisError] {
-  let _is_new = sorted_sets.set("reminders", text, at.unix_millis().to_f64())?
+  let _is_new = sorted_sets.set("reminders", text, at.to_unix_millis().to_f64())?
 }
 
 /// What is due and nobody else took. Whoever removes it has it.
 fn due(now: Time) -> Array[String] does Redis, Fail[RedisError] {
   let found: Array[(String, f64)] =
-    sorted_sets.between("reminders", 0.0, now.unix_millis().to_f64(), most: 100)?
+    sorted_sets.between("reminders", 0.0, now.to_unix_millis().to_f64(), most: 100)?
   found.filter_map(fn(pair) if sorted_sets.remove("reminders", pair.0)? {
     Some(pair.0)
   } else {

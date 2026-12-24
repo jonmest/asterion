@@ -16,7 +16,7 @@ import std/database/redis/driver with Redis
 import std/database/redis/encoded with read, read_optional, stored
 import std/database/redis/error with RedisError
 import std/database/redis/reply with pairs
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
 
 /// Gives a field a value.
 pub fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError] {

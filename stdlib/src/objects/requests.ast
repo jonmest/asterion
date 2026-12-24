@@ -4,10 +4,10 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Keys, Source
-import std/clock with Clock, Duration, Time
 import std/http with Http, Request, Response
 import std/objects with About, Info, ObjectError
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
 pub type Options = {
@@ -239,10 +239,8 @@ pub fn info_of(key: String, response: Response, size: u64) -> Info {
   Info {
     key,
     size,
-    changed: response
-      .header("last-modified")
-      .and_then(http.date_of)
-      .unwrap_or(Time.from_unix_millis(0)),
+    changed: Time.parse_http_date(response.header("last-modified").unwrap_or(""))
+      .unwrap_or(Time.from_unix_seconds(0)),
     version: version_of(response.header("etag").unwrap_or("")),
     about: About {
       kind: response.header("content-type").unwrap_or("application/octet-stream"),

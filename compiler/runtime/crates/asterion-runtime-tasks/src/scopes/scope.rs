@@ -172,7 +172,7 @@ impl Scope {
 pub(crate) struct Opening {
     pub(crate) body: u64,
     pub(crate) handlers: u64,
-    /// The milliseconds of `async.timeout`.
+    /// The microseconds of `async.timeout`.
     pub(crate) limit: Option<i64>,
     pub(crate) results: Results,
     /// The call of the program that opens the scope.
@@ -184,12 +184,12 @@ pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
     let ids = (registry::next(), registry::next());
     let closure = closure(running, opening, ids.0, Fiber::Own);
     let timeout = match opening.limit {
-        Some(millis) => {
+        Some(micros) => {
             let timer = Timer::Timeout(ids.0);
             Timeout::Running(Some(scheduler::set_timer(
                 world,
                 running.scheduler,
-                millis,
+                micros,
                 timer,
             )))
         }
@@ -223,8 +223,8 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
     let ids = (registry::next(), registry::next());
     let closure = closure(running, opening, ids.0, Fiber::Parent);
     let timeout = match opening.limit {
-        Some(millis) => Timeout::Waiting(
-            scheduler::real_now(running.cell.counts.started).saturating_add(millis.max(0)),
+        Some(micros) => Timeout::Waiting(
+            scheduler::real_now(running.cell.counts.started).saturating_add(micros.max(0)),
         ),
         None => Timeout::None,
     };

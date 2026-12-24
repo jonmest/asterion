@@ -2,14 +2,13 @@
 /// server is away.
 
 import std/async with Async, CanRetry, Channel
-import std/clock with Clock, Duration, Time
 import std/core/cell with Cell
 import std/database/redis/client/address with Target
 import std/database/redis/client/opening with Link, exchange
 import std/database/redis/command with cmd
 import std/database/redis/error with RedisError
-import std/duration as lengths with duration
 import std/net with Net
+import std/time with Clock, Duration, duration
 
 /// The connections to a server.
 pub(pkg) type Pool = {
@@ -43,11 +42,11 @@ pub(pkg) type PoolState = {
   idle: Array[Link],
   away: Option[Away],
   /// When a connection was lost last. Those that were not used since then may be lost too.
-  doubt: Option[Time],
+  doubt: Option[Duration],
 }
 
 /// Since when no connection could be opened, and why.
-pub(pkg) type Away = { since: Time, why: RedisError }
+pub(pkg) type Away = { since: Duration, why: RedisError }
 
 /// A connection that was not used for this long is asked whether it works.
 let trusted: Duration = Duration.seconds(1)
@@ -132,14 +131,14 @@ pub(pkg) fn close_idle(pool: local Pool) -> Unit does Net {
 
 /// Notes that a connection was lost.
 pub(pkg) fn doubt(pool: local Pool) -> Unit does Clock {
-  let now = clock.steady()
+  let now = Clock.elapsed()
   change(pool, fn(state) { state with doubt: Some(now) })
 }
 
 /// A connection that works, and whether it was used before.
 pub(pkg) fn ready(
   pool: local Pool,
-  asked_at: Time,
+  asked_at: Duration,
 ) -> (Link, Bool) does Net, Async, Clock, Fail[RedisError] {
   match idle_link(pool) {
     Some(link) => (link, true)
@@ -170,7 +169,7 @@ fn taken_from(state: PoolState) -> (PoolState, Option[Link]) {
 /// Whether a connection works. The server, or something on the way, may have closed it, and only an
 /// answer shows that it did not.
 fn is_alive(pool: local Pool, link: local Link) -> Bool does Net, Async, Clock {
-  let is_fresh = clock.steady().since(link.used) < trusted
+  let is_fresh = Clock.elapsed() - link.used < trusted
   let is_doubted = pool.state.now().doubt.map(fn(lost) link.used <= lost) == Some(true)
   if is_fresh && !is_doubted { return true }
   let answered = async.timeout(duration"1s") {
@@ -181,7 +180,7 @@ fn is_alive(pool: local Pool, link: local Link) -> Bool does Net, Async, Clock {
 
 /// The connection, or a new one in its place if it is old and one can be opened.
 fn renewed(pool: local Pool, link: Link) -> Link does Net, Async, Clock {
-  if clock.steady().since(link.opened) < lifetime { return link }
+  if Clock.elapsed() - link.opened < lifetime { return link }
   match opening.opened(pool.target, trusted) {
     Ok(newer) => {
       Net.close(link.connection)
@@ -195,16 +194,16 @@ fn renewed(pool: local Pool, link: Link) -> Link does Net, Async, Clock {
 /// `asked_at`. When nobody reached the server for that long, it fails at once, until `watch` did.
 pub(pkg) fn new_link(
   pool: local Pool,
-  asked_at: Time,
+  asked_at: Duration,
 ) -> Link does Net, Async, Clock, Fail[RedisError] {
   let mut pause = duration"50ms"
   while true {
     if let Some({ since, why }) = pool.state.now().away {
-      if clock.steady().since(since) >= pool.wait { Fail.raise(why) }
+      if Clock.elapsed() - since >= pool.wait { Fail.raise(why) }
     }
 
-    let tried_at = clock.steady()
-    let left = pool.wait.checked_sub(tried_at.since(asked_at)).unwrap_or(duration"0s")
+    let tried_at = Clock.elapsed()
+    let left = pool.wait.try_sub(tried_at - asked_at).unwrap_or(duration"0s")
 
     match opening.opened(pool.target, left.max(duration"50ms")) {
       Ok(link) => {
@@ -215,7 +214,7 @@ pub(pkg) fn new_link(
       Err(error) => {
         if !error.can_retry() { Fail.raise(error) }
         note_away(pool, tried_at, error)
-        let left = pool.wait.checked_sub(clock.steady().since(asked_at)).unwrap_or(duration"0s")
+        let left = pool.wait.try_sub(Clock.elapsed() - asked_at).unwrap_or(duration"0s")
         if left == duration"0s" { Fail.raise(error) }
         Async.sleep_about(pause.min(left))
       }
@@ -229,7 +228,7 @@ pub(pkg) fn new_link(
 }
 
 /// Notes that the server was not reached at a time, and wakes the task that looks for it.
-fn note_away(pool: local Pool, tried_at: Time, why: RedisError) -> Unit does Async {
+fn note_away(pool: local Pool, tried_at: Duration, why: RedisError) -> Unit does Async {
   change(pool, fn(state) {
     let since = match state.away {
       Some(away) => away.since

@@ -16,7 +16,7 @@ use crate::files::system::deadline::DEADLINE;
 /// A server in parts whose routes the tests below use. It waits for files in `FOLDER`, which the
 /// test makes.
 const SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/files with Files
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response, Writer

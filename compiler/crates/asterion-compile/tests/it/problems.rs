@@ -356,6 +356,25 @@ fn warnings_do_not_stop_the_program_but_errors_do() {
 
 // [ARC-21]
 #[test]
+fn a_module_that_gives_only_implementations_is_used_by_its_import() {
+    let shapes = "//! file: shapes\npub trait Area { fn area(self) -> i32 }\n\
+                  pub type Square = { side: i32 }\n\
+                  //! file: areas\nimport shapes with Area, Square\n";
+    let given = "impl Area for Square { fn area(self) -> i32 { self.side * self.side } }\n";
+    let main = "//! file: main\nimport areas\nimport shapes with Area, Square\n\
+                fn f(square: Square) -> i32 { square.area() }\n";
+    let found =
+        |areas: &str| program::problems(&program::compile(&format!("{shapes}{areas}{main}")));
+    assert_eq!(found(given), [""; 0]);
+    let more = format!("{given}pub fn one() -> i32 {{ 1 }}\n");
+    assert_eq!(
+        found(&more),
+        ["main.ast:1 warning[ARC-21] `areas` is imported but not used"]
+    );
+}
+
+// [ARC-21]
+#[test]
 fn unused_parameters_and_variables_that_only_get_values() {
     let compilation = program::compile(
         "import std/foreign with IO\n\
@@ -795,7 +814,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             "so it has no name of its own; leave one of the two out",
         ),
         (
-            "type A = B | Other(i32) as _ deriving (Decode, FromColumn, FromField)",
+            "type A = B | Other(i32) as _ deriving (Decode, FromColumn)",
             holds,
         ),
         (
@@ -846,9 +865,9 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
     }
 }
 
-// [TYP-24], [PRG-28], [PRG-50]
+// [TYP-24], [PRG-28]
 #[test]
-fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {
+fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
     let refused = |ty: &str, of: &str| {
         let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
         assert!(problems.len() <= 1, "{problems:?}");
@@ -857,7 +876,6 @@ fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing()
     for (of, takes) in [
         ("FromColumn", "a column is read as one value"),
         ("ToPart", "a query takes one value"),
-        ("FromField", "a field of CSV is one text"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
@@ -874,18 +892,18 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
         "//! file: main\n\
          import std/web with Route\n\
          import std/http/server with serve\n\
-         import std/clock with Request, sleep, Json, print_line, Some, Nowhere\n\
-         import std/json with Null, encode\n\
-         import std/jsn as j with Decode\n\
+         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\n\
+         import std/encoding with Null, encode\n\
+         import std/encodng as j with Decode\n\
          import json\n\
-         import std/compress with Gzip\n\
+         import std/encoding/compress with Gzip\n\
          fn f() -> Unit {}\n\
          //! file: uses\n\
          import std/http with Request\n\
          fn a(request: Request) -> Route { request }\n\
          fn b() -> Unit { sleep(1) }\n\
          fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\
-         fn d() -> Unit { let _ = http.Json; let _ = http.sleep(1) }\n\
+         fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\n\
          fn e() -> Unit { let _ = Gzip }\n\
          fn g() -> Unit { count = 1 }\n"
     ));
@@ -948,12 +966,12 @@ fn a_function_in_front_of_a_text_names_its_import() {
 #[test]
 fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
     let code = "import std/missing with Clock, Decode, Problem, Route, open\n\
-                import std/database with Database\nimport std/json\n\
+                import std/database with Database\nimport std/encoding/json\n\
                 type Search = { search: Option[String] } deriving (Decode)\n\
                 type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
                 effect Keep { fn all() -> Array[Problem] }\n\
                 pub fn service() -> Array[Route[(Database, Clock)]] { [] }\n\
-                fn read(text: String) -> Option[Search] { json.decode_text(text).ok() }\n\
+                fn read(text: String) -> Option[Search] { json.decode(text).ok() }\n\
                 fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
                   match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
                 fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
@@ -1105,7 +1123,7 @@ fn a_function_that_nothing_uses_is_a_warning() {
     assert_eq!(found(text), expected);
     // What is used by a test, by an implementation, by a check of `deriving`, by a value, as a value,
     // or from another module has none.
-    let text = "import std/json\n\
+    let text = "import std/encoding\n\
                 type Name = { text: String }\n\
                 impl Display for Name { fn display(self) -> String { shown(self) } }\n\
                 fn shown(name: Name) -> String { name.text }\n\
@@ -1156,13 +1174,51 @@ fn a_function_of_another_package_has_no_warning() {
 #[test]
 fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/date with Date\n\
+        "import std/time with Date, date\n\
          fn good() -> Date { date\"2028-02-29\" }\n\
          fn missing() -> Date { date\"2027-02-29\" }\n\
          fn other() -> Date { date\"31.12.2027\" }\n\
          fn made(year: i32) -> Date { date\"${year}-01-01\" }\n\
          fn read() -> Date { Date.parse(\"2027-01-31\")? }\n\
          fn from_outside(text: String) -> Date { Date.parse(text)? }\n"
+    ));
+}
+
+// [PRG-14], [EXP-29]
+#[test]
+fn a_time_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Time\n\
+         fn good() -> Time { time\"2027-01-31T09:30:00+01:00\" }\n\
+         fn missing() -> Time { time\"2027-02-29T00:00:00Z\" }\n\
+         fn no_zone() -> Time { time\"2027-01-31T09:30:00\" }\n\
+         fn made(hour: i32) -> Time { time\"2027-01-31T${hour}:00:00Z\" }\n\
+         fn read() -> Time { Time.parse(\"2027-01-31T09:30:00Z\")? }\n"
+    ));
+}
+
+// [TYP-23], [MOD-32]
+#[test]
+fn an_operator_that_a_type_of_the_library_has_not_names_the_function() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Date, Duration, Time\n\
+         fn end(start: Time, length: Duration) -> Time { start + length }\n\
+         fn took(start: Time, end: Time) -> Duration { end - start }\n\
+         fn half(length: Duration) -> Duration { length / 2 }\n\
+         fn nights(from: Date, to: Date) -> i64 { to - from }\n\
+         fn shown(time: Time) -> i32 { time.hour() }\n"
+    ));
+    let own = problems_with_advice(
+        "type Time = { minutes: i32 }\nfn shown(time: Time) -> i32 { time.hour() }\n",
+    );
+    assert!(!own.contains("to_local"), "{own}");
+}
+
+// [MOD-24]
+#[test]
+fn an_import_near_the_top_of_the_library_is_named_first() {
+    assert_snapshot!(problems_with_advice(
+        "fn wait() -> Duration { duration\"5s\" }\n"
     ));
 }
 

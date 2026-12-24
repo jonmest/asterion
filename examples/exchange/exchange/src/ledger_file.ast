@@ -1,8 +1,9 @@
 /// Reading and writing the clearing service's ledger file, with the atomic whole-file save of
 /// `std/files`.
 
+import std/encoding with DecodeError
+import std/encoding/json
 import std/files with FileProblem, Files
-import std/json with DecodeError
 
 import ledger
 
@@ -19,7 +20,7 @@ pub fn load(folder: String) -> Result[ledger.Ledger, String] does Files {
     }
 
     Ok(text) => {
-      let decoded: Result[ledger.LedgerFile, DecodeError] = json.decode_text(text)
+      let decoded: Result[ledger.LedgerFile, DecodeError] = json.decode(text)
       match decoded {
         Ok(file) => Ok(ledger.from_file(file))
         Err(error) => Err("`${path}` is not a ledger file: ${error.display()}")
@@ -32,7 +33,7 @@ pub fn load(folder: String) -> Result[ledger.Ledger, String] does Files {
 pub fn save(folder: String, value: ledger.Ledger) -> Result[Unit, String] does Files {
   let _ = Files.create_folder(folder)
   let path = file_of(folder)
-  match Files.save_text(path, json.encode_text(ledger.to_file(value))) {
+  match Files.save_text(path, json.encode(ledger.to_file(value))) {
     Ok(_) => Ok(())
     Err(error) => Err("cannot write `${path}`: ${error.display()}")
   }

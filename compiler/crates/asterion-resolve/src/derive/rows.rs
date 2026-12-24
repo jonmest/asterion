@@ -1,8 +1,7 @@
-//! The code of derived `FromRow`, `FromColumn`, and `ToPart` (PRG-28), and of `FromCsv` and `FromField`
-//! (PRG-50).
+//! The code of derived `FromRow`, `FromColumn`, and `ToPart` (PRG-28).
 
 use asterion_span::ItemId;
-use asterion_spec::library::paths::{CSV, DATABASE_TYPES};
+use asterion_spec::library::paths::DATABASE_TYPES;
 
 use crate::code::tree::{Expr, ExprId, LocalId};
 use crate::derive::code::{Definition, Writer};
@@ -10,8 +9,8 @@ use crate::derive::signature::{self, Derivable};
 use crate::modules::names::{Constructor, Names};
 
 impl Writer<'_> {
-    /// What the function of the trait gives for its parameter `value`: the row, the cell, the text of a
-    /// field, or the value that is written. `check` is the function of an `opaque` type.
+    /// What the function of the trait gives for its parameter `value`: the row, the cell, or the value
+    /// that is written. `check` is the function of an `opaque` type.
     pub(super) fn of_rows(
         &mut self,
         definition: &Definition,
@@ -27,10 +26,6 @@ impl Writer<'_> {
             };
             let check = self.add(Expr::Function(check), self.node);
             Some(self.call_function(find(DATABASE_TYPES, "checked")?, &[read, check]))
-        } else if self.of == Derivable::FromField {
-            let name = self.read(value);
-            let unknown = find(CSV, "unknown_variant")?;
-            Some(self.choice_named(definition.choices()?, name, unknown, None))
         } else if self.of == Derivable::ToPart {
             let name = self.name_of_choice(definition.choices()?, value);
             Some(self.call(&[name], self.node))

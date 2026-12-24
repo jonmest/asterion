@@ -4,10 +4,11 @@
 /// in memory for tests.
 
 import std/async with CanRetry
-import std/clock with Duration, Time
-import std/crypto/digest with hex
+import std/crypto/digest
+import std/encoding/hex
 import std/files with FileError, Files
 import std/http with Header, Method
+import std/time with Duration, Time
 
 /// What is said about an object when it is written. `about` makes one, to change with `with`.
 pub type About = {
@@ -411,7 +412,7 @@ fn read_parts[E](
 
   if at != info.size { Fail.raise(Damaged(key)) }
   if let Some(sha256) = info.sha256 {
-    if hex(digest.finish()) != sha256 { Fail.raise(Damaged(key)) }
+    if hex.encode(digest.finish()) != sha256 { Fail.raise(Damaged(key)) }
   }
 
   info

@@ -4,13 +4,13 @@
 /// one process.
 
 import std/async with Async, Channel, Publisher
-import std/clock with from_unix_millis
+import std/encoding with Value
 import std/http with Http
-import std/json with Json
 import std/page/data
 import std/page/render
 import std/page/session with Pending, Session
 import std/remote with Heard, Versioned
+import std/time with Time
 
 import notes_components/app
 import notes_components/draft with Draft
@@ -23,7 +23,7 @@ import storage with Store
 fn service_in_process[T](
   body: fn(Channel[Versioned[Change]]) -> T does (Http, Store, Requests, Changes, Async),
 ) -> T {
-  with async.simulate(start: from_unix_millis(1000))
+  with async.simulate(start: Time.from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope
@@ -66,7 +66,7 @@ fn add(title: String, published: Channel[Versioned[Change]]) -> session.Change d
   let is_added = Notes.at("") { Notes.add(input).is_ok() }
   assert(is_added == Ok(true))
   let change = published.receive().expect("the change of the new note")
-  let heard: Heard[Versioned[Json]] =
+  let heard: Heard[Versioned[Value]] =
     Next(Versioned { version: change.version, value: change.value.encode() })
   Streamed { stream: data.key_of(app.changes().request), heard }
 }
@@ -112,7 +112,7 @@ test "during a search, the answer of an older load does not hide a newer one" {
     let opened = drawn(session.start("/"))
     let listed = after(opened, list_now(opened))
     let query = listed.current.places.first().unwrap_or("")
-    let searching = after(listed, Set { place: query, value: Json.Text("tea"), named: None })
+    let searching = after(listed, Set { place: query, value: Value.Text("tea"), named: None })
     let found = after(searching, list_now(searching))
 
     // Each change during the search loads the list again, and the two answers come in the

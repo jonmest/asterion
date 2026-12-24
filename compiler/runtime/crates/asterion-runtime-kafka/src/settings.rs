@@ -116,7 +116,7 @@ impl Settings {
         Settings::new(
             &text::string(objects::field(options, 0)),
             login,
-            Duration::from_millis(objects::field(options, 2)),
+            Duration::from_micros(objects::field(options, 2)),
         )
     }
 

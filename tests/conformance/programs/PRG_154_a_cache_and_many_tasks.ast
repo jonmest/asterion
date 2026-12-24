@@ -4,8 +4,8 @@
 
 import std/async with Async
 import std/async/cache with Cache
-import std/clock with Clock, Duration
 import std/property with forall
+import std/time with Clock, Duration
 
 type Step =
   | Get { key: u8, cost: u8, fails: Bool }
@@ -36,7 +36,7 @@ let lives: i64 = 50
 
 let keys: Array[u8] = [0, 1, 2]
 
-fn now() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+fn now() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 fn pass(millis: u8, most: i64) -> Unit does Async {
   Async.sleep(Duration.millis(millis.to_i64() % most))

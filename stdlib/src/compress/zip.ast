@@ -1,9 +1,10 @@
 /// Zip files: what is in them, reading and writing one file of them after the other, and unpacking
 /// them into a folder. A name that leads out of that folder is refused.
 
-import std/clock with Time
-import std/compress with CompressError
+import std/core/stream with Stream
+import std/encoding/compress with CompressError
 import std/files with FileError, Files
+import std/time with Time, Zone
 
 /// One file in a zip file, or a folder, whose name ends with `/`.
 pub type Entry = {
@@ -242,7 +243,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
 
     // The time in seconds since 1970.
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
-      changed = Some(Time.from_unix_millis(number(extra, field + 1, 4).to_i64() * 1000))
+      changed = Some(Time.from_unix_seconds(number(extra, field + 1, 4).to_i64()))
     }
 
     from += 4 + length(extra, from + 2)
@@ -304,7 +305,7 @@ pub fn entries[E](archive: local Archive[E]) -> Array[Entry] {
 
 /// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most`.
 pub fn read[E](
-  archive: local Archive[E],
+  archive: Archive[E],
   name: String,
   most: usize = 16777216,
 ) -> Array[u8] does Fail[ZipError], E {
@@ -316,7 +317,7 @@ pub fn read[E](
 /// Gives `out` the bytes of the file `name`, at most 64 KiB at once. `out` can do what reading the zip
 /// file needs. `Damaged` can come after `out` got everything.
 pub fn read_parts[E](
-  archive: local Archive[E],
+  archive: Archive[E],
   name: String,
   out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
   most: usize = 1073741824,
@@ -343,15 +344,22 @@ pub fn read_parts[E](
 
   let done: Result[Unit, CompressError] = attempt {
     match place.method {
-      0 => packed_parts(archive, place, take)?
+      0 => for part in packed_stream(archive, place)? { take(part)? }
+
       8 => {
-        with write = compress.unpack_parts(Deflate, take, most:)?
-        packed_parts(archive, place, write)?
+        let packed = packed_stream(archive, place)?
+        for part in compress.unpack_stream(Deflate, packed, most_bytes: most)? {
+          take(part)?
+        }
       }
+
       93 => {
-        with write = compress.unpack_parts(Zstd, take, most:)?
-        packed_parts(archive, place, write)?
+        let packed = packed_stream(archive, place)?
+        for part in compress.unpack_stream(Zstd, packed, most_bytes: most)? {
+          take(part)?
+        }
       }
+
       method => Fail.raise(Unknown { name, reason: "the form ${method} is not known" })
     }
   }?
@@ -365,11 +373,10 @@ pub fn read_parts[E](
 }
 
 /// Gives `out` the bytes of a file as they are in the zip file.
-fn packed_parts[E](
-  archive: local Archive[E],
+fn packed_stream[E](
+  archive: Archive[E],
   place: Place,
-  out: fn(Array[u8]) -> Unit does (Fail[ZipError], Fail[CompressError], E),
-) -> Unit does Fail[ZipError], Fail[CompressError], E {
+) -> Stream[Array[u8], E] does Fail[ZipError], E {
   let name = place.entry.name
   let broken = NotZip("`${name}` is not where the list says")
 
@@ -378,19 +385,24 @@ fn packed_parts[E](
   }
 
   let head = (archive.read_at)(place.start, 30)
-  let mut start = place.start + 30 + number(head, 26, 2) + number(head, 28, 2)
-  let mut left = place.entry.packed
+  let start = place.start + 30 + number(head, 26, 2) + number(head, 28, 2)
+  let packed = place.entry.packed
 
-  if number(head, 0, 4) != 67324752 || start > archive.size || archive.size - start < left {
+  if number(head, 0, 4) != 67324752 || start > archive.size || archive.size - start < packed {
     Fail.raise(broken)
   }
 
-  while left > 0 {
-    let count = smaller(left, 65536)
-    out((archive.read_at)(start, count.to_usize()))?
-    start += count
-    left -= count
-  }
+  let read_at = archive.read_at
+  Stream.unfold(
+    0,
+    fn(done: u64) {
+      if done >= packed { return None }
+      let count = smaller(packed - done, 65536)
+      let part = read_at(start + done, count.to_usize())
+      Some((part, done + count))
+    },
+    fn(_) (),
+  )
 }
 
 /// Unpacks every file into `folder`, which is created if it is missing. A file that is there already
@@ -501,14 +513,15 @@ pub fn pack_parts[T, E](
     give(head.flatten().concat(named))?
 
     let begin = at
-    {
-      with write = compress.pack_parts(Deflate, give)
-      content(fn(part) {
-        size += part.len().to_u64()
-        crc = compress.crc32(part, before: crc)
-        write(part)?
-      })?
-    }
+    let worker = compress.packer(Deflate)
+
+    content(fn(part) {
+      size += part.len().to_u64()
+      crc = compress.crc32(part, before: crc)
+      give(compress.packed(worker, part))?
+    })?
+
+    give(compress.packed(worker, [], is_last: true))?
 
     let packed = at - begin
     let is_large = !fits(size) || !fits(packed)
@@ -605,9 +618,10 @@ fn end_of(count: u64, size: u64, start: u64) -> Array[u8] {
 fn dos_time(changed: Option[Time]) -> Array[u8] {
   let first = numbers(33 * 65536, 4)
   let Some(time) = changed else { return first }
-  if time.year() < 1980 || time.year() > 2107 { return first }
+  let { date, time } = time.to_local(Zone.utc())
+  if date.year() < 1980 || date.year() > 2107 { return first }
   let part = fn(value: i32) value.to_u64()
   let clock = part(time.hour()) * 2048 + part(time.minute()) * 32 + part(time.second()) / 2
-  let date = (part(time.year()) - 1980) * 512 + part(time.month()) * 32 + part(time.day())
-  numbers(date * 65536 + clock, 4)
+  let day = (part(date.year()) - 1980) * 512 + part(date.month()) * 32 + part(date.day())
+  numbers(day * 65536 + clock, 4)
 }

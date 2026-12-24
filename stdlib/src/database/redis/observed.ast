@@ -2,18 +2,17 @@
 /// between `redis.connect` and the code that it watches, and shows commands with `$1` where a value or a
 /// key is.
 
-import std/clock with Clock, Duration
 import std/database/redis/command with RedisCommand
 import std/database/redis/driver with Answers, Redis
 import std/database/redis/error with RedisError
-import std/duration as lengths with duration
 import std/log with Log
 import std/metrics with Counter, Histogram, Metrics
+import std/time with Clock, Duration, duration
 import std/trace with Trace
 
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
-/// than `slower_than`, with how long it ran and how long it waited for a connection. It also shows what `redis.cached` says to
-/// nobody: that Redis is away, or that a value cannot be read.
+/// than `slower_than`, with how long it ran and how long it waited for a connection. It also shows
+/// what `redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
 /// import std/database/redis
@@ -42,7 +41,7 @@ pub(pkg) fn logged[T, E](
 
       Ok({ waited, replies }) => {
         for reply in replies {
-          if let Refused { code, .. } = reply {
+          if let Some(code) = reply.code() {
             log.warning("Redis refused a command", [log.field("failure", code), command])
           }
         }
@@ -117,7 +116,7 @@ pub(pkg) fn measured[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Met
         }
         metrics.observe(waits, [], in_millis(waited) / 1000.0)
         for reply in replies {
-          if let Refused { code, .. } = reply {
+          if let Some(code) = reply.code() {
             metrics.count(failures, [name, code])
           }
         }
@@ -127,21 +126,36 @@ pub(pkg) fn measured[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Met
 }
 
 /// Runs `body` with a span for everything that is sent together, such as `redis get`, a part of the
-/// span around it. The field `db.query.text` has the commands, and never a value.
+/// span around it. The field `db.query.text` has the commands, and never a value. A span has failed if
+/// the server refused one of its commands.
 pub(pkg) fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E {
   handle body() {
     Redis.send_commands(commands, wait) => {
       let fields = [log.field("db.query.text", shown(commands))]
-      resume(
-        trace.span("redis ${name_of(commands)}", fields) {
-          Redis.send_commands(commands, wait)?
-        },
-      )
+      let ended: Result[Answers, Failed] = trace.span("redis ${name_of(commands)}", fields) {
+        let ended = Redis.send_commands(commands, wait)
+        if has_failed(ended) { Fail.raise(Failed(ended)) }
+        ended.map_err(fn(_) Failed(ended))?
+      }
+      resume(match ended {
+        Ok(answers) => Ok(answers)
+        Err(Failed(ended)) => ended
+      })
     }
 
     Redis.subscribe(topics) => resume(Redis.subscribe(topics))
     Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
     Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+  }
+}
+
+/// What came of commands that failed or were refused. It leaves the span as a failure, which marks it.
+type Failed = | Failed(Result[Answers, RedisError])
+
+fn has_failed(ended: local Result[Answers, RedisError]) -> Bool {
+  match ended {
+    Err(_) => true
+    Ok({ replies, .. }) => replies.any(fn(reply) reply.code().is_some())
   }
 }
 
@@ -151,18 +165,18 @@ fn watched[T, E](
   body: fn() -> T does (Redis, E),
   see: fn(Array[RedisCommand], Duration, f64, Result[Answers, RedisError]) -> Unit does E,
 ) -> T does Redis, Clock, E {
-  let since = fn(start: i64) (Clock.elapsed_nanos() - start).to_f64() / 1000000.0
+  let since = fn(start: Duration) in_millis(Clock.elapsed() - start)
 
   handle body() {
     Redis.send_commands(commands, wait) => {
-      let start = Clock.elapsed_nanos()
+      let start = Clock.elapsed()
       let ended: Result[Answers, RedisError] = Redis.send_commands(commands, wait)
       see(commands, wait, since(start), ended)
       resume(ended)
     }
 
     Redis.subscribe(topics) => {
-      let start = Clock.elapsed_nanos()
+      let start = Clock.elapsed()
       let ended = Redis.subscribe(topics)
       if let Err(error) = ended {
         see([], Duration.millis(0), since(start), Err(error))
@@ -171,7 +185,7 @@ fn watched[T, E](
     }
 
     Redis.next_messages(subscription) => {
-      let start = Clock.elapsed_nanos()
+      let start = Clock.elapsed()
       let ended = Redis.next_messages(subscription)
       if let Err(error) = ended {
         see([], Duration.millis(0), since(start), Err(error))
@@ -184,7 +198,7 @@ fn watched[T, E](
 }
 
 fn in_millis(time: Duration) -> f64 {
-  time.to_millis().to_f64()
+  time.to_micros().to_f64() / 1000.0
 }
 
 /// At most three commands of those that were sent together, as text without values.

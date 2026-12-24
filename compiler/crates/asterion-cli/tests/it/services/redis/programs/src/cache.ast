@@ -1,8 +1,8 @@
 //! 1. A cache in front of something slow. A value that a new version of the program cannot read is made
 //! again.
 
-import std/clock with Duration
 import std/database/redis with Redis, RedisError
+import std/time with Duration
 
 type Book = { id: i32, title: String, pages: i32 } deriving (Eq, Debug, Codec)
 

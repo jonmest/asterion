@@ -15,13 +15,13 @@
 /// }
 /// ```
 
-import std/clock with Duration
 import std/database/redis/asking with ask
 import std/database/redis/command with cmd
 import std/database/redis/driver with Redis
 import std/database/redis/encoded with read_all, read_optional, stored
 import std/database/redis/error with RedisError
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
+import std/time with Duration
 
 /// Adds a value at the end, and gives how many there are then.
 pub fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError] {
@@ -56,8 +56,8 @@ pub fn wait_for_first[T: Decode](
   list: String,
   wait: Duration,
 ) -> Option[T] does Redis, Fail[RedisError] {
-  // Without a time, the server would wait forever.
-  let seconds = wait.to_millis().max(1).to_f64() / 1000.0
+  // Without a time, the server would wait forever, and Redis 6.2 does so with one millisecond too.
+  let seconds = wait.to_millis().max(2).to_f64() / 1000.0
   let found: Option[Array[Array[u8]]] = ask(cmd"blpop ${list} ${seconds}", wait:)?
   read_optional(found.and_then(fn(pair) pair.get(1)))?
 }

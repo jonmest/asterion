@@ -1,24 +1,28 @@
 //! TOML 1.0: tables, arrays of tables, strings, numbers, dates, writing, and failures.
 
-import std/json with Decode, DecodeError, Json
-import std/testing with assert_panics
-import std/toml
+import std/encoding with Decode, DecodeError, Number, Value
+import std/encoding/json as json_format
+import std/encoding/toml
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
 }
 
-fn parsed(text: String) -> Json {
+fn parsed(text: String) -> Value {
   match toml.parse(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
 }
 
+fn number(text: String) -> Option[Value] {
+  json_format.parse(text).ok()
+}
+
 fn failure(text: String) -> String {
   match toml.parse(text) {
     Ok(_) => panic("there was no failure")
-    Err(error) => "${error.place}: ${error.problem}"
+    Err(error) => "${error}"
   }
 }
 
@@ -45,25 +49,25 @@ name = "Nail"
 size = "small"
 """)
 
-  assert(json.field("name") == Some(Json.Text("tea")))
-  assert(json.field("the.key") == Some(Json.Number(1.0)))
-  assert(json.field("little key") == Some(Json.Boolean(true)))
-  assert(json.field("physical").and_then(fn(v) v.field("shape")) == Some(Json.Text("round")))
+  assert(json.at(["name"]) == Some(Value.Text("tea")))
+  assert(json.at(["the.key"]) == Some(Value.Number(Number.new(1))))
+  assert(json.at(["little key"]) == Some(Value.Boolean(true)))
+  assert(json.at(["physical"]).and_then(fn(v) v.at(["shape"])) == Some(Value.Text("round")))
 
-  let owner = json.field("owner")
-  assert(owner.and_then(fn(v) v.field("name")) == Some(Json.Text("Tom")))
+  let owner = json.at(["owner"])
+  assert(owner.and_then(fn(v) v.at(["name"])) == Some(Value.Text("Tom")))
 
   assert(
-    owner.and_then(fn(v) v.field("address")).and_then(fn(v) v.field("city"))
-      == Some(Json.Text("Nowhere")),
+    owner.and_then(fn(v) v.at(["address"])).and_then(fn(v) v.at(["city"]))
+      == Some(Value.Text("Nowhere")),
   )
 
-  let products = json.field("products")
+  let products = json.at(["products"])
   match products {
-    Some(Json.List(items)) => {
+    Some(Value.List(items)) => {
       check(items.len() == 2, "${items.len()}")
-      assert(items[1].field("name") == Some(Json.Text("Nail")))
-      assert(items[1].field("detail").and_then(fn(v) v.field("size")) == Some(Json.Text("small")))
+      assert(items[1].at(["name"]) == Some(Value.Text("Nail")))
+      assert(items[1].at(["detail"]).and_then(fn(v) v.at(["size"])) == Some(Value.Text("small")))
     }
     other => panic("${other.debug()}")
   }
@@ -82,40 +86,43 @@ inline.dotted = 5
 """)
 
   assert(
-    json.field("a").and_then(fn(v) v.field("b")).and_then(fn(v) v.field("x"))
-      == Some(Json.Number(1.0)),
+    json.at(["a"]).and_then(fn(v) v.at(["b"])).and_then(fn(v) v.at(["x"]))
+      == Some(Value.Number(Number.new(1))),
   )
 
-  assert(json.field("a").and_then(fn(v) v.field("y")) == Some(Json.Number(2.0)))
-  assert(json.field("a").and_then(fn(v) v.field("empty")) == Some(Json.Object([])))
+  assert(json.at(["a"]).and_then(fn(v) v.at(["y"])) == Some(Value.Number(Number.new(2))))
+  assert(json.at(["a"]).and_then(fn(v) v.at(["empty"])) == Some(Value.Object([])))
 
   assert(
-    json.field("a").and_then(fn(v) v.field("inline")).and_then(fn(v) v.field("dotted"))
-      == Some(Json.Number(5.0)),
+    json
+      .at(["a"])
+      .and_then(fn(v) v.at(["inline"]))
+      .and_then(fn(v) v.at(["dotted"]))
+      == Some(Value.Number(Number.new(5))),
   )
 
-  let mixed = match json.field("a").and_then(fn(v) v.field("mixed")) {
-    Some(Json.List(items)) => items
+  let mixed = match json.at(["a"]).and_then(fn(v) v.at(["mixed"])) {
+    Some(Value.List(items)) => items
     other => panic("${other.debug()}")
   }
 
-  assert(mixed.len() == 5 && mixed[1] == Json.Text("two"))
+  assert(mixed.len() == 5 && mixed[1] == Value.Text("two"))
 }
 
 test "strings of every kind with escapes" {
   let one = parsed("basic = \"a\\tb\\n\\\"c\\\" \\u00E9 \\U0001F600 \\b\\f\\r\\\\\"\nliteral = 'C:\\Users\\nodejs'\n")
-  assert(one.field("basic") == Some(Json.Text("a\tb\n\"c\" é 😀 \u{8}\u{c}\r\\")))
-  assert(one.field("literal") == Some(Json.Text("C:\\Users\\nodejs")))
+  assert(one.at(["basic"]) == Some(Value.Text("a\tb\n\"c\" é 😀 \u{8}\u{c}\r\\")))
+  assert(one.at(["literal"]) == Some(Value.Text("C:\\Users\\nodejs")))
 
   let multi =
     parsed("multi = \"\"\"\nline one \\\n    line two\n\"quote\" and \\\"\\\"\ntwo\"\"\"\n")
   check(
-    multi.field("multi") == Some(Json.Text("line one line two\n\"quote\" and \"\"\ntwo")),
-    multi.field("multi").debug(),
+    multi.at(["multi"]) == Some(Value.Text("line one line two\n\"quote\" and \"\"\ntwo")),
+    multi.at(["multi"]).debug(),
   )
 
   let literal = parsed("litmulti = '''\nfirst\nsecond'''\n")
-  assert(literal.field("litmulti") == Some(Json.Text("first\nsecond")))
+  assert(literal.at(["litmulti"]) == Some(Value.Text("first\nsecond")))
 }
 
 test "integers, floats, booleans, and dates" {
@@ -141,21 +148,21 @@ d3 = 1979-05-27
 d4 = 07:32:00
 """)
 
-  assert(json.field("dec") == Some(Json.Number(99.0)))
-  assert(json.field("neg") == Some(Json.Number(-17.0)))
-  assert(json.field("under") == Some(Json.Number(1000000.0)))
-  assert(json.field("hex") == Some(Json.Number(3735928559.0)))
-  assert(json.field("oct") == Some(Json.Number(493.0)))
-  assert(json.field("bin") == Some(Json.Number(13.0)))
-  assert(json.field("big") == Some(Json.Text("9223372036854775807")))
-  assert(json.field("negative_big") == Some(Json.Text("-9223372036854775808")))
-  assert(json.field("exp") == Some(Json.Number(5e22)))
-  assert(json.field("d1") == Some(Json.Text("1979-05-27T07:32:00Z")))
-  assert(json.field("d2") == Some(Json.Text("1979-05-27 07:32:00.999999-07:00")))
-  assert(json.field("d4") == Some(Json.Text("07:32:00")))
+  assert(json.at(["dec"]) == Some(Value.Number(Number.new(99))))
+  assert(json.at(["neg"]) == Some(Value.Number(Number.new(-17))))
+  assert(json.at(["under"]) == Some(Value.Number(Number.new(1000000))))
+  assert(json.at(["hex"]) == Some(Value.Number(Number.new(3735928559))))
+  assert(json.at(["oct"]) == Some(Value.Number(Number.new(493))))
+  assert(json.at(["bin"]) == Some(Value.Number(Number.new(13))))
+  assert(json.at(["big"]) == Some(Value.Number(Number.new(9223372036854775807))))
+  assert(json.at(["negative_big"]) == Some(Value.Number(Number.new(-9223372036854775807 - 1))))
+  assert(json.at(["exp"]) == number("5e+22"))
+  assert(json.at(["d1"]) == Some(Value.Moment("1979-05-27T07:32:00Z")))
+  assert(json.at(["d2"]) == Some(Value.Moment("1979-05-27T07:32:00.999999-07:00")))
+  assert(json.at(["d4"]) == Some(Value.Moment("07:32:00")))
 
-  match json.field("not_a_number") {
-    Some(Json.Number(value)) => check(value.is_nan(), "not nan")
+  match json.at(["not_a_number"]) {
+    Some(Value.Number(value)) => check(value.to_f64().is_nan(), "not nan")
     other => panic("${other.debug()}")
   }
 }
@@ -163,24 +170,26 @@ d4 = 07:32:00
 test "things that are not TOML fail with a line and a column" {
   let one = failure("a = 1\nb = \"open\n")
   check(one.starts_with("line 2, column "), one)
-  assert(failure("a = 01").contains("`0` in front"))
-  assert(failure("a = 0x").contains("digits"))
+  assert(failure("a = 01").contains("no `0` in front"))
+  assert(failure("a = 0x").contains("not a number"))
   assert(failure("a = \"\\q\"").contains("escape"))
-  assert(failure("a = 1979-02-29").contains("month") || failure("a = 1979-02-29").contains("day"))
-  assert(failure("a = 25:00:00").contains("time"))
+  assert(failure("a = 1979-02-29").contains("date or time"))
+  assert(failure("a = 25:00:00").contains("date or time"))
   assert(failure("a = truex").contains("value"))
-  assert(failure("a = 9223372036854775808").contains("fit"))
   assert(failure("a = 1\na = 2").contains("twice"))
-  assert(failure("[a]\nx = 1\n[a]\ny = 2").contains("already"))
-  assert(failure("a = 1\na.b = 2").contains("value"))
-  assert(failure("a = { b = 1, }").contains("`}`"))
+  assert(failure("[a]\nx = 1\n[a]\ny = 2").contains("twice"))
+  assert(failure("a = 1\na.b = 2").contains("already"))
+  assert(failure("a = { b = 1, }").contains("expected a name"))
 
-  assert(
-    failure("a = { b = 1\nc = 2 }").contains("inline table") ||
-      failure("a = { b = 1\nc = 2 }").contains("one line"),
-  )
+  assert(failure("a = { b = 1\nc = 2 }").contains("on the same line"))
+  assert(failure("a = [1 2]").contains("expected `,` or `]`"))
+}
 
-  assert(failure("a = [1 2]").contains("array") || failure("a = [1 2]").contains("value"))
+test "a number that is larger than an `i64` is kept, and refused where it does not fit" {
+  let large = parsed("a = 9223372036854775808")
+  assert(large.read(["a"])? == 9223372036854775808u64)
+  let small: Result[i64, DecodeError] = large.read(["a"])
+  assert(small.map_err(fn(error) "${error}") == Err("a: the number does not fit `i64`"))
 }
 
 type Settings = {
@@ -190,14 +199,14 @@ type Settings = {
 } deriving (Decode, Encode, Eq, Debug)
 
 test "reading a record through Decode names a bad place" {
-  let good: Settings = match toml.decode_text("title = \"x\"\ncount = 2\ntags = [\"a\", \"b\"]\n") {
+  let good: Settings = match toml.decode("title = \"x\"\ncount = 2\ntags = [\"a\", \"b\"]\n") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
   assert(good == Settings { title: "x", count: 2, tags: ["a", "b"] })
 
   let bad_result: Result[Settings, DecodeError] =
-    toml.decode_text("title = \"x\"\ncount = \"two\"\ntags = []\n")
+    toml.decode("title = \"x\"\ncount = \"two\"\ntags = []\n")
   let bad = match bad_result {
     Ok(_) => panic("no failure")
     Err(error) => "${error}"
@@ -207,47 +216,53 @@ test "reading a record through Decode names a bad place" {
 }
 
 test "writing TOML and reading it again" {
-  let value = Json.Object([
-    ("name", Json.Text("a \"b\"\n")),
-    ("count", Json.Number(42.0)),
-    ("ratio", Json.Number(1.5)),
-    ("on", Json.Boolean(true)),
-    ("list", Json.List([Json.Text("x"), Json.Number(2.0)])),
-    ("own", Json.Object([("inner", Json.Text("v"))])),
+  let value = Value.Object([
+    ("name", Value.Text("a \"b\"\n")),
+    ("count", Value.Number(Number.new(42))),
+    ("ratio", Value.Number(Number.from_f64(1.5))),
+    ("on", Value.Boolean(true)),
+    ("list", Value.List([Value.Text("x"), Value.Number(Number.new(2))])),
+    ("own", Value.Object([("inner", Value.Text("v"))])),
     (
       "rows",
-      Json.List([
-        Json.Object([("id", Json.Number(1.0))]),
-        Json.Object([("id", Json.Number(2.0))]),
+      Value.List([
+        Value.Object([("id", Value.Number(Number.new(1)))]),
+        Value.Object([("id", Value.Number(Number.new(2)))]),
       ]),
     ),
-    ("weird key", Json.Text("ok")),
+    ("weird key", Value.Text("ok")),
   ])
 
-  let written = toml.to_text(value)
+  let written = toml.encode(value)?
   check(written.contains("\"weird key\" = \"ok\""), written)
   check(written.contains("[[rows]]"), written)
 
   let back = parsed(written)
-  check(back.field("name") == Some(Json.Text("a \"b\"\n")), written)
-  check(back.field("count") == Some(Json.Number(42.0)), written)
+  check(back.at(["name"]) == Some(Value.Text("a \"b\"\n")), written)
+  check(back.at(["count"]) == Some(Value.Number(Number.new(42))), written)
 
   check(
-    back.field("list").and_then(fn(l) match l {
-      Json.List(items) if items.len() == 2 => Some(items)
+    back.at(["list"]).and_then(fn(l) match l {
+      Value.List(items) if items.len() == 2 => Some(items)
       _ => None
     })
-      == Some([Json.Text("x"), Json.Number(2.0)]),
+      == Some([Value.Text("x"), Value.Number(Number.new(2))]),
     written,
   )
 
-  check(back.field("rows").is_some(), written)
-  assert(assert_panics { toml.to_text(Json.Null) }.contains("table"))
+  check(back.at(["rows"]).is_some(), written)
+  assert(
+    toml.encode(Value.Null)
+      .map_err(fn(error) "${error}")
+      .err()
+      .expect("no table")
+      .contains("an object with names"),
+  )
 }
 
 test "encoding a type writes its JSON as TOML" {
-  let text = toml.encode_text(Settings { title: "x", count: 2, tags: ["a"] })
-  let back: Settings = match toml.decode_text(text) {
+  let text = toml.encode(Settings { title: "x", count: 2, tags: ["a"] })?
+  let back: Settings = match toml.decode(text) {
     Ok(value) => value
     Err(error) => panic("${error} ${text}")
   }

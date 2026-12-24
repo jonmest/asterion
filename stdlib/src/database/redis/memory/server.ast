@@ -1,7 +1,6 @@
 /// Handling `Redis` without a server.
 
 import std/async with Async
-import std/clock with Clock, Time
 import std/database/redis/command with RedisCommand, parts
 import std/database/redis/driver with Answers, Redis, Topic, TopicEvent, subscription
 import std/database/redis/memory/collections
@@ -12,7 +11,7 @@ import std/database/redis/memory/sorted
 import std/database/redis/memory/store with Call, Kept, Store, as_text, ok, refuse, shown
 import std/database/redis/memory/streams
 import std/database/redis/reply with Reply
-import std/duration as lengths with duration
+import std/time with Clock, Time, duration
 
 /// Somebody who listens, and what they did not take yet.
 type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }

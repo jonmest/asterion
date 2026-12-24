@@ -2,7 +2,7 @@
 // subscriber whose channel is full instead of waiting for it.
 
 import std/async with Async, Channel, Publisher
-import std/clock with Duration
+import std/time with Duration
 
 fn all[T](channel: Channel[T]) -> Array[T] does Async {
   let mut got: Array[T] = []

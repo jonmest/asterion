@@ -1,6 +1,6 @@
-import std/clock with Duration
 import std/core/decimal with Decimal
 import std/testing with assert_panics
+import std/time with Duration
 
 test "the sum of nothing is zero, and the product one" {
   let none: Array[i32] = []

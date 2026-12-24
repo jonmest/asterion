@@ -1,8 +1,9 @@
 import std/async with Async
-import std/clock with Duration
 import std/database/redis with Answers, Redis, RedisCommand, RedisError, Reply, cmd
+import std/encoding/json
 import std/log with Entry
 import std/metrics with Metrics
+import std/time with Duration
 import std/trace
 
 /// Runs `body` with a server that takes the milliseconds that its commands name, as in `get 200`, after
@@ -46,7 +47,7 @@ fn work() -> Unit does Redis {
 }
 
 fn shown(entry: Entry) -> String {
-  let fields = entry.fields.map(fn(field) "${field.name()}=${field.value().to_text()}")
+  let fields = entry.fields.map(fn(field) "${field.name()}=${json.encode(field.value())}")
   "${entry.message}: ${fields.join(" ")}"
 }
 
@@ -97,5 +98,5 @@ test "each question is a span" {
       == ["redis get", "redis get", "redis incr", "redis set", "redis blpop"],
   )
 
-  assert(spans.map(fn(span) span.has_failed) == [false, false, false, true, false])
+  assert(spans.map(fn(span) span.has_failed) == [false, false, true, true, false])
 }

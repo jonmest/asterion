@@ -1,7 +1,7 @@
 // What `CanRetry` says when nobody writes its functions, and what follows from `can_retry`.
 
 import std/async with CanRetry
-import std/clock with Duration
+import std/time with Duration
 
 type OrderError = | NoSuchBook
 

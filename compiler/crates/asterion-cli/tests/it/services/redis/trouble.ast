@@ -1,10 +1,10 @@
 //! What a program is told when a server says nothing, closes the connection, or sends something wrong. The
 //! first word after each command tells the server of the test what to do.
 
-import std/async with Async, CanRetry
-import std/clock with Clock, Duration
+import std/async with CanRetry
 import std/database/redis with Redis, RedisError, Reply, cmd
 import std/env with Env
+import std/time with Duration
 
 fn show(name: String, result: Result[Reply, RedisError]) -> Unit does Console {
   print_line(match result {
@@ -44,6 +44,10 @@ fn main() {
   show("counting, closed once", redis.ask(cmd"incr once"))
 
   show("too large", redis.ask(cmd"get large"))
+
+  // The server may not have come to the last one.
+  let two = redis.ask_all([cmd"get value", cmd"incr large"])
+  print_line("two, too large: ${two.debug()}")
   show("no reply", redis.ask(cmd"get wrong"))
   show("too deep", redis.ask(cmd"get deep"))
   show("of a cluster", redis.ask(cmd"get moved"))

@@ -6,7 +6,7 @@ use crate::program;
 
 /// Tests that never end: one that calculates, and one whose tasks go on for ever.
 const TESTS: &str = r#"import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 
 fn round(count: i32) -> i32 {
   let mut n = count

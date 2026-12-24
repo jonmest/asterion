@@ -10,6 +10,7 @@ use crate::built_in::operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
 use crate::built_in::sqlite::SqliteOperation;
+use crate::built_in::zones::ZoneOperation;
 use crate::ty::{Float, Integer, Number};
 
 /// A function that every target has itself.
@@ -21,12 +22,10 @@ pub enum BuiltIn {
     QuoteCharacter,
     /// Writes a line to the standard error, for `echo` (PRG-77).
     WriteNote,
-    /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
+    /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer (TYP-26).
     JsonText,
-    /// Whether the database of time zones has a name (PRG-58).
-    ZoneIsKnown,
-    /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
-    ZoneOffset,
+    /// A question to the database of time zones.
+    Zone(ZoneOperation),
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
     /// An operation of a cell of `std/core/cell`.
@@ -198,8 +197,6 @@ impl BuiltIn {
             Self::QuoteCharacter,
             Self::WriteNote,
             Self::JsonText,
-            Self::ZoneIsKnown,
-            Self::ZoneOffset,
             Self::TestSeed,
             Self::CharCode,
             Self::CharFromCode,
@@ -228,6 +225,7 @@ impl BuiltIn {
             Self::CatchPanic,
         ]
         .into_iter()
+        .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
@@ -254,8 +252,7 @@ impl BuiltIn {
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::WriteNote => "write_note".to_owned(),
             Self::JsonText => "json_text".to_owned(),
-            Self::ZoneIsKnown => "zone_is_known".to_owned(),
-            Self::ZoneOffset => "zone_offset".to_owned(),
+            Self::Zone(operation) => operation.name().to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
             Self::Cell(operation) => operation.name().to_owned(),
             Self::Reached => "reached".to_owned(),

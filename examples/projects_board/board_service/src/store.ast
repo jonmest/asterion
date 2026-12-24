@@ -6,11 +6,11 @@
 /// only the call that wanted the change fails.
 
 import std/async with Async, Channel, Lock, Publisher
-import std/clock with Clock
+import std/encoding/json
 import std/files with FileError, Files
-import std/json
 import std/remote with Versioned
 import std/session with Kept, SessionStore
+import std/time with Clock
 
 import board_api with Change, Project, Stage
 
@@ -271,7 +271,7 @@ pub fn holding[T, E](
 /// What the file at `path` holds, or nothing if there is no file yet.
 pub fn read(path: String) -> Stored does Files, Fail[FileError] {
   match Files.read_text(path) {
-    Ok(text) => json.decode_text(text).map_err(fn(error) FileError {
+    Ok(text) => json.decode(text).map_err(fn(error) FileError {
       path,
       tried: "read",
       problem: Other("not a board: ${error}"),

@@ -1,16 +1,16 @@
 /// One connection to a server.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/database/redis/client/address with Target
 import std/database/redis/client/wire with WireError
 import std/database/redis/command with RedisCommand, cmd, parts
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Connection, Net
+import std/time with Clock, Duration
 
 /// A connection that is ready for commands, when it was opened, and when it was used last.
-pub(pkg) type Link = { connection: Connection, opened: Time, used: Time }
+pub(pkg) type Link = { connection: Connection, opened: Duration, used: Duration }
 
 /// Opens a connection, logs in, and asks whether the server does what it is told. Everything that
 /// goes wrong before a command was sent is a `NotConnected`, but for a login that is refused.
@@ -67,7 +67,7 @@ pub(pkg) fn opened(
 
   is_ready = true
 
-  let now = clock.steady()
+  let now = Clock.elapsed()
   Link { connection, opened: now, used: now }
 }
 

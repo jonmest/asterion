@@ -2,8 +2,9 @@
 /// does to the list and the stats. The pretend service answers the loads; what the page hears on
 /// the stream is made by hand.
 
+import std/encoding with Encode
+import std/encoding/json
 import std/http with HttpError
-import std/json
 import std/page/data
 import std/page/visit with Visit
 import std/remote with Heard, Versioned
@@ -106,7 +107,7 @@ test "what the stream sends is read as the changes of the API" {
   let stream = data.stream(app.changes())
   let gone = Change.Gone { id: 2, stats: Stats { notes: 0, requests: 1 } }
   let change = Versioned { version: 4, value: gone }
-  let heard = (stream.heard)(Data(json.encode_text(change)))
+  let heard = (stream.heard)(Data(json.encode(change)))
   assert(heard == Next(Versioned { version: 4, value: change.value.encode() }))
 
   let down = HttpError {

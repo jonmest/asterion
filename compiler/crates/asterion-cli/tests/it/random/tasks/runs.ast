@@ -1,7 +1,7 @@
 //! Does the programs of `tasks.rs`, each a line of numbers, with `std/async`.
 
 import std/async with Async, Channel, Lock, Task
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 type Step = { id: usize, what: What }
 
@@ -111,7 +111,7 @@ fn do_one(step: Step, world: World, group: Array[Task[Unit]]) -> Unit does Doing
 
     Sleep(millis) => {
       Async.sleep(Duration.millis(millis))
-      Saw.say(id, "@${Clock.elapsed_nanos() / 1000000}")
+      Saw.say(id, "@${Clock.elapsed().to_millis()}")
     }
 
     Send(channel) => {

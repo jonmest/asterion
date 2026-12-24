@@ -1,5 +1,5 @@
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 /// A type of the program that writes only what `Iter` asks for.
 type Countdown = { from: i32 }

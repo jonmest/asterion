@@ -11,7 +11,7 @@
 /// when it reads the call, with the same functions.
 
 import std/core/decimal with Decimal
-import std/json
+import std/encoding/json
 import std/remote with Api, Feed, Versioned
 
 /// Which way an order goes.
@@ -434,12 +434,12 @@ test "an order input and a view have the JSON that a caller reads" {
   }
 
   assert(
-    json.encode_text(input)
+    json.encode(input)
       == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":\"Buy\",\"kind\":\"Resting\",\"price\":\"12.5\",\"quantity\":3}",
   )
 
   let problem = CannotFill { wanted: 5, available: 2 }
-  assert(json.encode_text(problem) == "{\"type\":\"CannotFill\",\"wanted\":5,\"available\":2}")
+  assert(json.encode(problem) == "{\"type\":\"CannotFill\",\"wanted\":5,\"available\":2}")
   assert("${problem}" == "cannot fill all 5 shares now; only 2 are available at this price")
 }
 

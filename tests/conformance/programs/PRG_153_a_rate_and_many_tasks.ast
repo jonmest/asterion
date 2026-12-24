@@ -3,8 +3,8 @@
 
 import std/async with Async
 import std/async/rate with Rate
-import std/clock with Clock, Duration
 import std/property with forall
+import std/time with Clock, Duration
 
 type Step =
   | Take(u8)
@@ -25,7 +25,7 @@ fn key_of(number: u8) -> String {
 }
 
 fn note(key: String) -> Unit does Clock, Counted {
-  Counted.note(key, Clock.elapsed_nanos() / 1000000)
+  Counted.note(key, Clock.elapsed().to_millis())
 }
 
 fn run(rate: Rate, step: Step) -> Unit does Async, Clock, Counted {

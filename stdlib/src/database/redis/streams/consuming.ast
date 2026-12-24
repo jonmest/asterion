@@ -1,7 +1,6 @@
 /// Working on a stream with others, in a group.
 
 import std/async with Async, CanRetry, Channel, Task
-import std/clock with Clock, Duration, Time
 import std/core/cell with Cell
 import std/database/redis/asking with ask, script, transaction
 import std/database/redis/command with cmd
@@ -11,7 +10,7 @@ import std/database/redis/reply with Reply
 import std/database/redis/scripts
 import std/database/redis/streams/entry with StreamEntry, entries_of_one
 import std/database/redis/streams/trying with tried
-import std/duration as lengths with duration
+import std/time with Clock, Duration, duration
 
 /// Where a group begins that is not there yet.
 pub(pkg) type GroupStart =
@@ -102,7 +101,7 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
       })
     }
 
-    let mut looked_at: Option[Time] = None
+    let mut looked_at: Option[Duration] = None
     let mut pause = duration"100ms"
 
     while true {
@@ -110,8 +109,8 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
       if busy >= at_once {
         let _ = freed.receive()
       } else {
-        let now = clock.steady()
-        let is_due = looked_at.map(fn(time) now.since(time) >= duration"5s").unwrap_or(true)
+        let now = Clock.elapsed()
+        let is_due = looked_at.map(fn(time) now - time >= duration"5s").unwrap_or(true)
         let name = member.now().name
         let free = at_once - busy
 

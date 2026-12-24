@@ -2,10 +2,10 @@
 //! without knowing it.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/database/redis with Redis, RedisError
 import std/database/redis/hashes
 import std/database/redis/locks with LockError
+import std/time with Clock, Duration
 
 type Report = { text: String, number: i64 } deriving (Codec)
 

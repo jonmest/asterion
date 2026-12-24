@@ -7,7 +7,6 @@
 /// draw wants, and keeps open the streams that the loads follow.
 
 import std/async with Async, Channel, Scope
-import std/clock with Duration
 import std/page/browser with Browser, Runs
 import std/page/flow with Input, Step, Story
 import std/page/parts with Event
@@ -15,6 +14,7 @@ import std/page/render with Shown, as_flow, loading, settled
 import std/page/requests
 import std/page/routes with Routes
 import std/page/session with Session
+import std/time with Duration
 
 /// A flow with a key that runs: a load, which a newer load of the same place stops.
 type Running = { id: i32, key: String, asked: String, stop: Channel[Unit] }

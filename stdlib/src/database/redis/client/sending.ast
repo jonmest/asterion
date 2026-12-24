@@ -1,7 +1,6 @@
 /// Sending commands over a connection of the pool, and saying what became of them.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/database/redis/client/opening with Link, exchange
 import std/database/redis/client/pool with
   Pool, close_idle, doubt, give, give_place, new_link, ready, take_place
@@ -10,6 +9,7 @@ import std/database/redis/driver with Answers
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Net
+import std/time with Clock, Duration
 
 /// Sends commands over a connection that is free, or a new one, and reads their replies. Commands
 /// that let the server wait get a connection beside those that are counted, or a few workers that
@@ -19,13 +19,13 @@ pub(pkg) fn send(
   commands: Array[RedisCommand],
   wait: Duration,
 ) -> Answers does Net, Async, Clock, Fail[RedisError] {
-  let asked_at = clock.steady()
+  let asked_at = Clock.elapsed()
   let is_counted = wait == Duration.millis(0)
   if is_counted { take_place(pool)? }
   defer if is_counted { give_place(pool) }
 
   let (link, was_used) = ready(pool, asked_at)?
-  let waited = clock.steady().since(asked_at)
+  let waited = Clock.elapsed() - asked_at
   let limit = pool.within + wait
 
   let replies = match exchanged(pool, link, commands, limit) {
@@ -45,11 +45,15 @@ fn reads(commands: local Array[RedisCommand]) -> Bool {
   commands.all(fn(command) command.only_reads())
 }
 
-/// The failure that says what is known: what only reads changed nothing, whatever happened to it.
+/// The failure that says what is known: what only reads changed nothing, whatever happened to it. If
+/// the connection was closed because the replies are too large, the server did not get to the commands
+/// that it had not read yet.
 fn known(error: RedisError, commands: local Array[RedisCommand]) -> RedisError {
   match error {
     ConnectionLost(reason) if reads(commands) => NotConnected(reason)
     TimedOut(reason) if !reads(commands) => ConnectionLost(reason)
+    TooLarge { most_bytes } if commands.len() > 1 && !reads(commands) =>
+      ConnectionLost("the replies have more than ${most_bytes} bytes")
     error => error
   }
 }
@@ -66,7 +70,7 @@ fn exchanged(
   let mut is_whole = false
 
   defer if is_whole {
-    give(pool, { link with used: clock.steady() })
+    give(pool, { link with used: Clock.elapsed() })
   } else {
     Net.close(connection)
   }
@@ -98,8 +102,8 @@ fn exchanged(
 
 /// Whether a server says that it is not the one that takes writes, or not yet.
 fn has_left(reply: local Reply) -> Bool {
-  match reply {
-    Refused { code, .. } => ["READONLY", "LOADING", "MASTERDOWN"].contains(code)
-    _ => false
+  match reply.code() {
+    Some(code) => ["READONLY", "LOADING", "MASTERDOWN"].contains(code)
+    None => false
   }
 }

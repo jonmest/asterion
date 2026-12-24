@@ -15,18 +15,10 @@ std/aws: it begins without an example
 std/aws: it is in none of the folders of the library
 std/char: it begins without an example
 std/char: it is in none of the folders of the library
-std/clock.Duration: another module has a type of this name
-std/clock: it begins without an example
-std/clock: it has more than one type of failure: DurationError, TimeError
-std/clock: it is in none of the folders of the library
-std/clock: the file has more than 500 lines
-std/compress.Level: another module has a type of this name
 std/compress/zip.Entry: another module has a type of this name
 std/compress/zip: it begins without an example
 std/compress/zip: it is in none of the folders of the library
 std/compress/zip: the file has more than 500 lines
-std/compress: it begins without an example
-std/compress: it is in none of the folders of the library
 std/console.Console.print: a function has the name of this operation
 std/console.Console.print_line: a function has the name of this operation
 std/console.StandardError.print: a function has the name of this operation
@@ -46,7 +38,6 @@ std/crypto/digest.add: a parameter hides the module
 std/crypto/digest.finish: a parameter hides the module
 std/crypto/digest.is_same: a parameter hides the module
 std/crypto/digest: it begins without an example
-std/crypto/encoding: it begins without an example
 std/crypto/key_set: it begins without an example
 std/crypto/keys.Kind: another module has a type of this name
 std/crypto/keys: another module ends with the same word
@@ -66,39 +57,14 @@ std/crypto/token.read_without_checking: a parameter hides the module
 std/crypto/token: it begins without an example
 std/crypto/token: the file has more than 500 lines
 std/crypto: it begins without an example
-std/csv.Options: a setting is a parameter with a default value
-std/csv.Options: another module has a type of this name
-std/csv.Row: another module has a type of this name
-std/csv.options: a setting is a parameter with a default value
-std/csv.parser: a `parse` says why it fails
-std/csv/table: it begins without an example
-std/csv/table: it is in none of the folders of the library
-std/csv: it begins without an example
-std/csv: it is in none of the folders of the library
-std/csv: the file has more than 500 lines
 std/database.Part: another module has a type of this name
-std/database.Row: another module has a type of this name
 std/database/types.Cell: another module has a type of this name
 std/database/types.Value: another module has a type of this name
 std/database/types: it begins without an example
 std/database: it begins without an example
 std/database: the file has more than 500 lines
-std/date.day: a parameter hides the module
-std/date.month: a parameter hides the module
-std/date.plus_days: a parameter hides the module
-std/date.plus_months: a parameter hides the module
-std/date.plus_years: a parameter hides the module
-std/date.week: a parameter hides the module
-std/date.weekday: a parameter hides the module
-std/date.year: a parameter hides the module
-std/date: it begins without an example
-std/date: it is in none of the folders of the library
-std/date_time: it begins without an example
-std/date_time: it is in none of the folders of the library
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
-std/duration: it begins without an example
-std/duration: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
 std/dynamo.Answer: another module has a type of this name
 std/dynamo.Attribute: another module has a type of this name
@@ -111,6 +77,9 @@ std/dynamo.options: a setting is a parameter with a default value
 std/dynamo: it begins without an example
 std/dynamo: it is in none of the folders of the library
 std/dynamo: the file has more than 500 lines
+std/encoding/json: another module ends with the same word
+std/encoding/shape.Shape: another module has a type of this name
+std/encoding/value.Value: another module has a type of this name
 std/env: it begins without an example
 std/env: it is in none of the folders of the library
 std/files.ChangeKind: another module has a type of this name
@@ -177,9 +146,6 @@ std/files: it is in none of the folders of the library
 std/files: the file has more than 500 lines
 std/foreign: it begins without an example
 std/foreign: it is in none of the folders of the library
-std/format.Pattern: another module has a type of this name
-std/format: it begins without an example
-std/format: it is in none of the folders of the library
 std/grpc.Answered: another module has a type of this name
 std/grpc.Call: another module has a type of this name
 std/grpc.Caller.address: a function has the name of this operation
@@ -277,17 +243,6 @@ std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
 std/inspect: it begins without an example
 std/inspect: it is in none of the folders of the library
-std/json.Shape: another module has a type of this name
-std/json.as_bool: a parameter hides the module
-std/json.as_list: a parameter hides the module
-std/json.as_number: a parameter hides the module
-std/json.as_text: a parameter hides the module
-std/json.field: a parameter hides the module
-std/json.to_text: a parameter hides the module
-std/json: another module ends with the same word
-std/json: it begins without an example
-std/json: it is in none of the folders of the library
-std/json: the file has more than 500 lines
 std/kafka.Client: another module has a type of this name
 std/kafka.Group: another module has a type of this name
 std/kafka.Header: another module has a type of this name
@@ -297,6 +252,7 @@ std/kafka.Messages.send: a function has the name of this operation
 std/kafka.Options: a setting is a parameter with a default value
 std/kafka.Options: another module has a type of this name
 std/kafka.Place: another module has a type of this name
+std/kafka.Start: another module has a type of this name
 std/kafka.connect_with: a setting is a parameter with a default value
 std/kafka.options: a setting is a parameter with a default value
 std/kafka: it begins without an example
@@ -306,7 +262,7 @@ std/list: it is in none of the folders of the library
 std/list: the file has more than 500 lines
 std/log.Entry: another module has a type of this name
 std/log.Field: another module has a type of this name
-std/log.Level: another module has a type of this name
+std/log.Log: another module has a type of this name
 std/log.Shape: another module has a type of this name
 std/log.with_fields: what runs a block has no `with_` in its name
 std/log: it begins without an example
@@ -317,6 +273,7 @@ std/map: the file has more than 500 lines
 std/metrics.Change: another module has a type of this name
 std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
+std/net.Listener: another module has a type of this name
 std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name
 std/oauth.Source: another module has a type of this name
@@ -413,6 +370,7 @@ std/page/markup: it begins without an example
 std/page/markup: it is in none of the folders of the library
 std/page/named: it is in none of the folders of the library
 std/page/parts.Event: another module has a type of this name
+std/page/parts.Parts: another module has a type of this name
 std/page/parts.Run: another module has a type of this name
 std/page/parts.Stream: another module has a type of this name
 std/page/parts.Updates: another module has a type of this name
@@ -463,6 +421,7 @@ std/postgres.connect_with: a setting is a parameter with a default value
 std/postgres.options: a setting is a parameter with a default value
 std/postgres: it begins without an example
 std/postgres: it is in none of the folders of the library
+std/process.Command: another module has a type of this name
 std/process.Source: another module has a type of this name
 std/process.number: a parameter hides the module
 std/process.write_text: a parameter hides the module
@@ -494,6 +453,7 @@ std/proto/special: it begins without an example
 std/proto/special: it is in none of the folders of the library
 std/proto/wire.Field: another module has a type of this name
 std/proto/wire.ProtoError: another module has a type of this name
+std/proto/wire: another module ends with the same word
 std/proto/wire: it begins without an example
 std/proto/wire: it is in none of the folders of the library
 std/proto: it begins without an example
@@ -509,6 +469,7 @@ std/remote.Answer: another module has a type of this name
 std/remote.Call: another module has a type of this name
 std/remote.Caller: another module has a type of this name
 std/remote.Event: another module has a type of this name
+std/remote.Heard: another module has a type of this name
 std/remote.Load: another module has a type of this name
 std/remote.Problem: another module has a type of this name
 std/remote.send_within: `limit` is a new word for a length of time
@@ -519,6 +480,7 @@ std/result: it begins without an example
 std/result: it is in none of the folders of the library
 std/secret: it begins without an example
 std/secret: it is in none of the folders of the library
+std/session.Kept: another module has a type of this name
 std/session.Session: another module has a type of this name
 std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name
@@ -528,7 +490,6 @@ std/set: it begins without an example
 std/set: it is in none of the folders of the library
 std/settings.Problem: another module has a type of this name
 std/settings: it is in none of the folders of the library
-std/settings: the file has more than 500 lines
 std/sqlite.Options: a setting is a parameter with a default value
 std/sqlite.Options: another module has a type of this name
 std/sqlite.Pool: another module has a type of this name
@@ -539,33 +500,10 @@ std/sqlite: it is in none of the folders of the library
 std/string: it begins without an example
 std/string: it is in none of the folders of the library
 std/testing: it begins without an example
-std/time_of_day: it begins without an example
-std/time_of_day: it is in none of the folders of the library
-std/toml: it begins without an example
-std/toml: it is in none of the folders of the library
-std/toml: the file has more than 500 lines
+std/time/duration.Duration: another module has a type of this name
+std/time/pattern.Pattern: another module has a type of this name
 std/trace.Place: another module has a type of this name
 std/trace: it begins without an example
 std/trace: it is in none of the folders of the library
 std/uuid: it begins without an example
 std/uuid: it is in none of the folders of the library
-std/yaml/anchors: it is in none of the folders of the library
-std/yaml/block_text: it is in none of the folders of the library
-std/yaml/blocks: it is in none of the folders of the library
-std/yaml/cursor: it is in none of the folders of the library
-std/yaml/flow: it is in none of the folders of the library
-std/yaml/lib: it begins without an example
-std/yaml/lib: it is in none of the folders of the library
-std/yaml/lines: it is in none of the folders of the library
-std/yaml/maps: it is in none of the folders of the library
-std/yaml/parser: it is in none of the folders of the library
-std/yaml/plain: it is in none of the folders of the library
-std/yaml/quoted: it is in none of the folders of the library
-std/yaml/writer: it is in none of the folders of the library
-std/zone.at: a parameter hides the module
-std/zone.offset: a parameter hides the module
-std/zone.start_of_day: a parameter hides the module
-std/zone.time: a parameter hides the module
-std/zone.times: a parameter hides the module
-std/zone: it begins without an example
-std/zone: it is in none of the folders of the library

@@ -3,6 +3,7 @@
 
 import std/async with Async, Channel, Publisher
 import std/core/stream with Stream
+import std/encoding with Encode
 import std/http with Http, HttpError, Response
 import std/remote with Answer, Api, CallProblem, Feed
 
@@ -205,7 +206,7 @@ test "a stream that breaks raises Unreachable, and an event that is no value rai
 }
 
 test "one value where a stream is expected, and a stream where one value is, cannot be read" {
-  let feed: Result[Feed[i32], CallProblem] = remote.feed(Answer.Value(Number(1.0)))
+  let feed: Result[Feed[i32], CallProblem] = remote.feed(Answer.Value(1.encode()))
   assert(feed.is_err())
 
   let one = async.simulate {

@@ -13,6 +13,7 @@ const PRELUDE: &str = "prelude";
 /// `import`, so it can name a module too many, for example from a comment. With a module too few, a
 /// right program would have an error, so [`library::DERIVED`] has every name that needs one. A module whose
 /// names an index passes on brings that index along, which has the other functions of its types.
+/// Two modules that have a module between them bring that one.
 pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSet<&'static str> {
     let all: BTreeMap<&str, (&'static str, &str)> = files::library()
         .map(|(module, text)| (module, (module, text)))
@@ -32,13 +33,27 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
             && reached.insert(*module)
         {
             left.extend(imports(text));
-            let of_types = library::OWN_MODULES.iter();
-            let of_types = of_types.filter(|known| known.declared_in == *module);
-            left.extend(of_types.map(|known| known.functions));
+            for module in derived(text) {
+                left.push(module);
+            }
             left.extend(indexes.get(*module).into_iter().flatten());
+            let between = library::BETWEEN.iter();
+            let between = between.filter(|known| known.of.iter().all(|one| reached.contains(one)));
+            left.extend(between.map(|known| known.module));
         }
     }
     reached
+}
+
+/// The modules of the names after `deriving` in a module of the library, whose comments have such
+/// names too.
+fn derived(text: &str) -> impl Iterator<Item = &'static str> + use<'_> {
+    text.split("deriving (").skip(1).flat_map(|after| {
+        let names = after.split("\n\n").next().unwrap_or(after);
+        let known = library::DERIVED.iter();
+        let known = known.filter(move |known| names.contains(known.name));
+        known.map(|known| known.module)
+    })
 }
 
 /// The paths after `import` at the start of a line, also after `pub` or `pub(pkg)`.

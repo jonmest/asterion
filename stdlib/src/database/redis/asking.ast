@@ -1,10 +1,10 @@
 /// Sending commands: one, several at once, several with nothing in between, and scripts.
 
-import std/clock with Duration
 import std/database/redis/command with RedisCommand, check, cmd, reason
 import std/database/redis/driver with Redis
 import std/database/redis/error with RedisError
 import std/database/redis/reply with FromReply, Reply
+import std/time with Duration
 
 /// How long the server waits for a command that does not ask it to.
 pub(pkg) let no_wait: Duration = Duration.millis(0)
@@ -71,7 +71,7 @@ fn all_done(
   commands: Array[RedisCommand],
   replies: Array[Reply],
 ) -> Array[Reply] does Fail[RedisError] {
-  let refused = replies.count(fn(reply) is_refusal(reply))
+  let refused = replies.count(fn(reply) reply.code().is_some())
   if refused == 0 { return replies }
 
   let done = replies.len() - refused
@@ -85,13 +85,6 @@ fn all_done(
   }
 
   replies
-}
-
-fn is_refusal(reply: local Reply) -> Bool {
-  match reply {
-    Refused { .. } => true
-    _ => false
-  }
 }
 
 /// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in

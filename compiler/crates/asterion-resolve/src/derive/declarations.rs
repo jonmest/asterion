@@ -14,6 +14,7 @@ pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declara
     };
     let target = source_map::identity(item) + &form::names_of(declared.generics().as_ref());
     let mut found = Vec::new();
+    let mut is_shaped = false;
     let lists = declared.deriving().into_iter();
     let traits = lists.flat_map(|list| list.traits());
     for syntax in traits {
@@ -37,8 +38,20 @@ pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declara
                 implementation: None,
                 function: DerivedFunction::Main,
             };
+            let needs_shape = Derivable::named(name).is_some_and(Derivable::is_shaped);
             let name = format!("impl {name} for {target}");
             found.extend(implementation(item, &derivation, &name, ids));
+            // The first trait that needs the shape of the type brings it (TYP-39).
+            if needs_shape && !is_shaped {
+                is_shaped = true;
+                let shaped = Derivation {
+                    of: Some(Derivable::Shaped),
+                    function: DerivedFunction::Shape,
+                    ..derivation
+                };
+                let name = format!("impl {} for {target}", Derivable::Shaped.name());
+                found.extend(implementation(item, &shaped, &name, ids));
+            }
         }
     }
     found
@@ -74,9 +87,8 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         | Derivable::Debug
         | Derivable::Display
         | Derivable::Encode
+        | Derivable::Shaped
         | Derivable::FromRow
-        | Derivable::FromCsv
-        | Derivable::FromField
         | Derivable::ToPart
         | Derivable::ToAttribute => !is_wrapper && !has_function,
     });
@@ -96,12 +108,7 @@ fn implementation(
 ) -> Vec<Declaration> {
     let implementation = ids.next(name);
     let written = derivation.of.map_or(&[][..], Derivable::functions);
-    let has_only_names = matches!(item, Item::TypeDecl(item) if form::has_only_names(item));
-    let fitting = |function: &&DerivedFunction| match function {
-        DerivedFunction::IsText => has_only_names,
-        DerivedFunction::Main | DerivedFunction::Shape | DerivedFunction::Parts => true,
-    };
-    let functions = written.iter().filter(fitting).filter_map(|function| {
+    let functions = written.iter().filter_map(|function| {
         let text = function.name(derivation.of?);
         let member = Member {
             name: ids.symbols.intern(text),

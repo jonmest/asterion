@@ -2,7 +2,7 @@
 // when the task that listened ends. Nothing of it stays in the publisher or in its scope.
 
 import std/async with Async, Channel, Publisher
-import std/clock with Duration
+import std/time with Duration
 
 test "a subscriber leaves when the scope of the task that listened ends" {
   let counts = async.simulate {

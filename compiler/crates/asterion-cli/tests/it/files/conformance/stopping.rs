@@ -36,7 +36,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 
 /// A web server whose request function waits, and says when it ends and whether it finished.
 const WAITING: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 
@@ -58,7 +58,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 
 /// A web server whose request function waits, and prints nothing.
 const QUIET: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
 

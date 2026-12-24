@@ -36,8 +36,8 @@ impl Problem {
             Problem::NoFolder(folder) => values::fields(2, &[text::new(folder)], 1),
             Problem::TooMuchOutput(most) => values::fields(4, &[*most], 0),
             Problem::TookTooLong(limit) => {
-                let millis = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
-                values::fields(5, &[millis], 0)
+                let micros = u64::try_from(limit.as_micros()).unwrap_or(u64::MAX);
+                values::fields(5, &[micros], 0)
             }
             Problem::InputEnded => results::problem(6, None),
             Problem::NotText => results::problem(7, None),

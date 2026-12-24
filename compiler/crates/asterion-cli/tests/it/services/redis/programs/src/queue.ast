@@ -2,9 +2,9 @@
 //! never be sent.
 
 import std/async with Async, CanRetry
-import std/clock with Clock, Duration
 import std/database/redis with Redis, RedisError
 import std/database/redis/streams
+import std/time with Clock, Duration
 
 type Letter = { to: String } deriving (Codec)
 

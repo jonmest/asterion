@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/duration
+/// import std/time with duration
 ///
 /// fn price(name: String) -> usize does Async {
 ///   Async.sleep(duration"200ms")

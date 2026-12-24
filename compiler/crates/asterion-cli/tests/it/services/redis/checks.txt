@@ -1,4 +1,4 @@
-true Some("{\"name\":\"Ada\",\"visits\":\"9223372036854775807\"}")
+true Some("{\"name\":\"Ada\",\"visits\":9223372036854775807}")
 true
 [None, Some(" two words \r\n å")]
 false true

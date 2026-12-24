@@ -1,9 +1,9 @@
 import std/async with Async, CanRetry
-import std/clock with Clock, Duration, Time
 import std/database/redis with Redis, RedisError, cmd
 import std/database/redis/lists
 import std/database/redis/locks with LockError
 import std/session with Kept, SessionStore
+import std/time with Clock, Duration, Time
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
@@ -15,7 +15,7 @@ fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) ->
   }
 }
 
-test "text is kept as it is, numbers as digits, and the rest as JSON" {
+test "text and bytes are kept as they are, numbers as digits, and the rest as JSON" {
   in_memory {
     let kept_as = fn(key: String) {
       let text: Option[String] = redis.ask(cmd"get ${key}")?
@@ -28,10 +28,18 @@ test "text is kept as it is, numbers as digits, and the rest as JSON" {
     redis.set("d", Time.from_unix_millis(0))?
     redis.set("e", ["a", "b"])?
 
+    // The bytes of a picture are no text.
+    let bytes: Array[u8] = [137, 80, 78, 71, 0, 255]
+    redis.set("g", bytes)?
+
+    let raw: Array[u8] = redis.ask(cmd"get g")?
+    let read: Option[Array[u8]] = redis.get("g")?
+    assert(raw == bytes && read == Some(bytes))
+
     // The text `null` in an `Option` is not `None`.
     redis.set("f", Some("null"))?
     assert(kept_as("a")? == "a \"b\"" && kept_as("b")? == "5" && kept_as("c")? == "2.5")
-    assert(kept_as("d")? == "1970-01-01T00:00:00.000Z" && kept_as("e")? == "[\"a\",\"b\"]")
+    assert(kept_as("d")? == "1970-01-01T00:00:00.000000Z" && kept_as("e")? == "[\"a\",\"b\"]")
     assert(kept_as("f")? == "\"null\"")
 
     let (time, text): (Option[Time], Option[Option[String]]) = (redis.get("d")?, redis.get("f")?)

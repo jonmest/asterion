@@ -2,7 +2,7 @@
 /// store of the program.
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/crypto with Key
 /// import std/http with Request, Response, Route
 /// import std/http/route
@@ -24,11 +24,14 @@
 /// }
 /// ```
 
-import std/clock with Clock, Duration, Time
-import std/crypto with Key, base64_url, from_base64_url
+import std/crypto with Key
+import std/encoding with Decode, Encode
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
 import std/http with Cookie, Header, Refusal, Request, Response, SameSite
-import std/json with Decode, Encode
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// How sessions are kept. `settings` makes one, to change with `with`.
 pub type Settings = {
@@ -193,18 +196,18 @@ pub fn sealed_since[T: Encode + Decode, E](
 
   handle run(settings, request, since, body) {
     Place.read(cookie) => {
-      let bytes = from_base64_url(cookie).and_then(fn(sealed) {
+      let bytes = base64.decode(cookie).and_then(fn(sealed) {
         [settings.key].concat(settings.older_keys).find_map(fn(key) {
           key.derive(purpose).open(sealed, bound: name)
         })
       })
       let text = bytes.and_then(fn(bytes) String.from_bytes(bytes))
-      resume(text.and_then(fn(text) json.decode_text(text).ok()))
+      resume(text.and_then(fn(text) json.decode(text).ok()))
     }
 
     Place.write(inside, _) => {
-      let bytes = json.encode_text(inside).to_bytes()
-      let cookie = base64_url(settings.key.derive(purpose).seal(bytes, bound: name))
+      let bytes = json.encode(inside).to_bytes()
+      let cookie = base64.encode_url(settings.key.derive(purpose).seal(bytes, bound: name))
       // A browser throws a cookie away without a word if it has more than 4096 bytes.
       if cookie.byte_len() > 3900 {
         Fail.raise("the value of the session is too long for a cookie: keep it with `session.stored`")
@@ -247,7 +250,7 @@ pub fn stored[T: Encode + Decode, E](
 }
 
 fn digest(id: String) -> String {
-  crypto.hex(crypto.sha256(id.to_bytes()))
+  hex.encode(crypto.sha256(id.to_bytes()))
 }
 
 fn cookie_name(settings: Settings) -> String {
@@ -272,7 +275,9 @@ fn end_of(settings: Settings, started: Time, used: Time) -> Time {
   if idle < last { idle } else { last }
 }
 
-fn new_id() -> String does Random { base64_url(Random.bytes(32)) }
+fn new_id() -> String does Random {
+  base64.encode_url(Random.bytes(32))
+}
 
 fn run[T: Encode + Decode, E](
   settings: Settings,
@@ -301,7 +306,7 @@ fn run[T: Encode + Decode, E](
 
   if let Some(inside) = session {
     // Not for each request, so that most answers have no cookie and need no write.
-    let every = Duration.millis(settings.idle.to_millis() / 24)
+    let every = settings.idle.divided_by(24)
     let { started, used, .. } = inside.record
     if now.since(used) >= every {
       let record = { inside.record with used: now, ends: end_of(settings, started, now) }
@@ -322,7 +327,7 @@ fn run[T: Encode + Decode, E](
       if let Some(old) = session { Place.delete(old.id) }
       let record = Kept {
         person,
-        value: json.encode_text(value),
+        value: json.encode(value),
         started: now,
         used: now,
         ends: end_of(settings, now, now),
@@ -333,7 +338,7 @@ fn run[T: Encode + Decode, E](
 
     Session.change(value) => {
       if let Some(inside) = session {
-        let record = { inside.record with value: json.encode_text(value) }
+        let record = { inside.record with value: json.encode(value) }
         keep({ inside with record: record }, Changed)
       }
       resume(())
@@ -358,11 +363,11 @@ fn run[T: Encode + Decode, E](
       }
 
       let mask = Random.bytes(16)
-      resume(base64_url(mask.concat(mark(form_key, mask, id))))
+      resume(base64.encode_url(mask.concat(mark(form_key, mask, id))))
     }
 
     Session.is_form_token(text) => {
-      let bytes = from_base64_url(text).unwrap_or([])
+      let bytes = base64.decode(text).unwrap_or([])
       let mask = bytes.take(16)
       resume(match session.map(fn(inside) inside.id).or(visitor) {
         Some(id) => crypto.is_same(bytes.skip(16), mark(form_key, mask, id))
@@ -405,7 +410,7 @@ fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
 /// A session whose value does not fit the program any more, as after an update, is none.
 fn signed_in[T: Decode](inside: Inside) -> Option[SignedIn[T]] {
   let { person, value, started, .. } = inside.record
-  let read = json.decode_text(value).ok()
+  let read = json.decode(value).ok()
   read.map(fn(value) SignedIn { person, value, started, id: digest(inside.id) })
 }
 

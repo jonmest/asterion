@@ -1,0 +1,222 @@
+/// Writes YAML as people do: one name on each line, and quotes only where a text would be taken for
+/// something else.
+
+import std/encoding/base64
+import std/encoding/inner/units with Source, end
+import std/encoding/number with Number
+import std/encoding/value with Encode, Value
+import std/encoding/yaml/schema with value_of
+
+/// The text of a value, which ends with a line end.
+///
+/// ```ml
+/// import std/encoding/yaml
+///
+/// assert(yaml.encode([Some("web"), Some("no"), None]) == "- web\n- \"no\"\n- null\n")
+/// ```
+/// also: dump, safe_dump, to_yaml, marshal
+pub(pkg) fn encode[T: Encode](value: T) -> String {
+  let value = value.encode()
+  match value {
+    List([_, ..]) | Object([_, ..]) => "${lines(value, "").join("\n")}\n"
+    _ => "${inline(value, "")}\n"
+  }
+}
+
+/// How many bytes a name before a `:` can have, so that it has less than 1024 characters, which is the
+/// limit of the specification (7.4).
+let longest_name: usize = 1000
+
+/// The lines of a list or a map that has something in it. The first one is for a place that has its
+/// indent already.
+fn lines(value: Value, indent: String) -> Array[String] {
+  let mut parts: Array[String] = []
+  match value {
+    List(items) => {
+      for item in items {
+        parts = parts.push(entry("-", item, "${indent}  ", true))
+      }
+    }
+
+    Object(fields) => {
+      for (name, field) in fields {
+        let is_list = match field {
+          List(_) => true
+          _ => false
+        }
+
+        // A list is as far in as its name, which is the most usual form.
+        let inner = if is_list { indent } else { "${indent}  " }
+        let name = name_of(name)
+
+        // A reader looks for the `:` only so far, unless a `?` stands before the name.
+        let start = if name.byte_len() > longest_name {
+          "? ${name}\n${indent}:"
+        } else {
+          "${name}:"
+        }
+
+        parts = parts.push(entry(start, field, inner, false))
+      }
+    }
+
+    _ => ()
+  }
+
+  parts.enumerate().map(fn(part) if part.0 == 0 { part.1 } else { "${indent}${part.1}" })
+}
+
+/// A value after `-` or after a name. `indent` is that of its own lines.
+fn entry(before: String, value: Value, indent: String, on_line: Bool) -> String {
+  match value {
+    // The first entry inside of a list stands beside the `-`.
+    List([_, ..]) | Object([_, ..]) if on_line => {
+      "${before} ${lines(value, indent).join("\n")}"
+    }
+    List([_, ..]) | Object([_, ..]) => {
+      "${before}\n${indent}${lines(value, indent).join("\n")}"
+    }
+    _ => "${before} ${inline(value, indent)}"
+  }
+}
+
+/// A scalar, or an empty list or map.
+fn inline(value: Value, indent: String) -> String {
+  match value {
+    Null => "null"
+    Boolean(value) => "${value}"
+    Number(number) => number_text(number)
+    Text(text) if is_block(text) => block(text, if indent.is_empty() { "  " } else { indent })
+    Text(text) if is_plain(text) => text
+    Text(text) | Moment(text) => quoted(text)
+    Bytes(bytes) => quoted(base64.encode(bytes))
+    List(_) => "[]"
+    Object(_) => "{}"
+  }
+}
+
+fn name_of(name: String) -> String {
+  if is_plain(name) && name != "<<" { name } else { quoted(name) }
+}
+
+/// The digits of a number. One with an exponent gets a point and a sign, without which a reader of
+/// YAML 1.1 takes it for a text.
+fn number_text(number: Number) -> String {
+  let text = "${number}"
+  match text {
+    "NaN" => return ".nan"
+    "Infinity" => return ".inf"
+    "-Infinity" => return "-.inf"
+    _ => ()
+  }
+
+  match text.replace("E", "e").split_once("e") {
+    Some((mantissa, exponent)) => {
+      let mantissa = if mantissa.contains(".") { mantissa } else { "${mantissa}.0" }
+      let has_sign = exponent.starts_with("-") || exponent.starts_with("+")
+      "${mantissa}e${if has_sign { "" } else { "+" }}${exponent}"
+    }
+    None => text
+  }
+}
+
+/// The words that some reader takes for `true`, `false`, or `null`, in small letters.
+let words: Array[String] = [
+  "y",
+  "yes",
+  "n",
+  "no",
+  "on",
+  "off",
+  "true",
+  "false",
+  "null",
+  "~",
+  "=",
+  "<<",
+]
+
+/// Whether every reader takes the text for itself without quotes, those of YAML 1.1 as well: it does
+/// not look like a number, a date, or a time, and has no character that means something.
+fn is_plain(text: String) -> Bool {
+  let source = Source.new(text)
+  let first = source.unit(0)
+
+  let is_letter = first >= 97 && first <= 122 ||
+    first >= 65 && first <= 90 ||
+    first > 160 ||
+    first == 95 ||
+    first == 47
+
+  if first == end || !is_letter || words.contains(text.to_lower()) {
+    return false
+  }
+
+  let mut at: usize = 0
+  while source.unit(at) != end {
+    let code = source.unit(at)
+    let next = source.unit(at + 1)
+    if code < 32 ||
+      code == 35 && at > 0 && source.unit(at - 1) == 32 ||
+      code == 58 && (next == 32 || next == end) ||
+      code == 32 && next == end {
+      return false
+    }
+    at += 1
+  }
+
+  !has_hidden(text) && value_of(text) == Text(text)
+}
+
+/// Whether the text has a character that nobody sees, or that some readers take for a line end.
+fn has_hidden(text: String) -> Bool {
+  text.chars().any(fn(character) {
+    needs_escape(character.code()) && character != '\n' && character != '\t'
+  })
+}
+
+fn needs_escape(code: u32) -> Bool {
+  code < 32 ||
+    code >= 127 && code < 160 ||
+    code == 0x2028 ||
+    code == 0x2029 ||
+    code == 0xFEFF ||
+    code == 0xFFFE ||
+    code == 0xFFFF
+}
+
+/// Whether a text of several lines can stand after `|`, where it looks as it is.
+fn is_block(text: String) -> Bool {
+  let source = Source.new(text)
+  let first = source.unit(0)
+  text.contains("\n") && first != 10 && first != 32 && !text.contains(" \n") && !has_hidden(text)
+}
+
+/// The text after `|`. The mark says how many line ends it has at its end.
+fn block(text: String, indent: String) -> String {
+  let mark = match text.strip_suffix("\n") {
+    None => "|-"
+    Some(rest) if rest.ends_with("\n") => "|+"
+    Some(_) => "|"
+  }
+  let text = text.strip_suffix("\n").unwrap_or(text)
+  let lines = text.split("\n").map(fn(line) if line.is_empty() { "" } else { "${indent}${line}" })
+  "${mark}\n${lines.join("\n")}"
+}
+
+/// The text in `"`, where JSON and YAML have the same escapes.
+fn quoted(text: String) -> String {
+  let parts = text.chars().map(fn(character) match character {
+    '"' => "\\\""
+    '\\' => "\\\\"
+    '\n' => "\\n"
+    '\r' => "\\r"
+    '\t' => "\\t"
+    _ if needs_escape(character.code()) => {
+      "\\u${character.code().to_base(16).pad_start(4, '0')}"
+    }
+    _ => "${character}"
+  })
+
+  "\"${parts.join("")}\""
+}

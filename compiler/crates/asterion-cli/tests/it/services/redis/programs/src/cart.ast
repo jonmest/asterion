@@ -1,8 +1,8 @@
 //! 8. A cart that is gone after a day without a change, and that is ordered once.
 
-import std/clock with Duration
 import std/database/redis with Redis, RedisError, cmd
 import std/database/redis/hashes
+import std/time with Duration
 
 fn put(cart: String, item: String, count: i64) -> i64 does Redis, Fail[RedisError] {
   let sum = hashes.increment(cart, item, by: count)?

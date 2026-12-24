@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::files::conformance::same;
 
 const PAGE: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Response
 import std/http/route

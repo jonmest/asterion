@@ -1,0 +1,102 @@
+/// What reading a text has in common for all formats: how a reader fails, the line and the column of
+/// each mistake, and names that nobody asked for.
+
+import std/encoding/error with DecodeError, at_position, most_mistakes, problem, together, wrong
+import std/encoding/inner/near with hint
+import std/encoding/inner/places with Place, single, start_of
+import std/encoding/inner/strict with unknown_names
+import std/encoding/inner/units with Position, Source
+import std/encoding/value with Decode, Value
+
+/// How a reader fails: something is wrong at a position of the text.
+pub(pkg) type Wrong = { at: usize, problem: String } deriving (Debug)
+
+pub(pkg) fn fail(at: usize, problem: String) -> Never does Fail[Wrong] {
+  Fail.raise(Wrong { at, problem })
+}
+
+/// How deep lists and objects can be inside of each other in every format, so that a text from
+/// outside cannot use up the stack.
+pub(pkg) let deepest: usize = 128
+
+/// A text, or a part of one whose first character is at `base`.
+pub(pkg) type Window = { text: Source, base: Position }
+
+/// A whole text, without the mark of the byte order, which files from Windows begin with.
+pub(pkg) fn all_of(text: local String) -> Window {
+  // The text itself, which a window keeps.
+  let text = "${text}"
+  Window {
+    text: Source.new(without_mark(text)),
+    base: Position { line: 1, column: 1 },
+  }
+}
+
+/// The line and the column of a position in the window.
+pub(pkg) fn position(window: local Window, at: usize) -> Position {
+  let { line, column } = window.text.position(at)
+  let { base, .. } = window
+  Position {
+    line: base.line + line - 1,
+    column: if line == 1 { base.column + column - 1 } else { column },
+  }
+}
+
+/// Reads the text of the window, and gives a mistake in its form a line and a column.
+pub(pkg) fn reading[T](
+  window: Window,
+  read: fn(Source) -> T does Fail[Wrong],
+) -> T does Fail[DecodeError] {
+  match read(window.text) {
+    Ok(found) => found
+    Err(wrong) => Fail.raise(at_position(window.position(wrong.at), wrong.problem))
+  }
+}
+
+pub(pkg) fn without_mark(text: String) -> String {
+  text.strip_prefix("\u{feff}").unwrap_or(text)
+}
+
+/// The text of some bytes in UTF-8.
+pub(pkg) fn utf_8(bytes: Array[u8]) -> String does Fail[DecodeError] {
+  match String.from_bytes(bytes) {
+    Some(text) => text
+    None => Fail.raise(problem("the bytes are no text in UTF-8"))
+  }
+}
+
+/// The value as a type of the program. If it does not fit, `places` says where everything in the text
+/// begins.
+pub(pkg) fn fitting[T: Decode](
+  window: Window,
+  value: Value,
+  is_strict: Bool,
+  places: fn() -> Place does Fail[Wrong],
+) -> T does Fail[DecodeError] {
+  let unknown = if is_strict {
+    unknown_names(value, T.shape()).take(most_mistakes)
+  } else {
+    []
+  }.map(fn(unknown) {
+    let { path, name, known } = unknown
+    wrong(path, "there is no field with this name${hint(name, known)}")
+  })
+
+  let mistakes = match T.decode(value) {
+    Ok(found) if unknown.is_empty() => return found
+    Ok(_) => []
+    Err(error) => error.mistakes
+  }
+
+  // A person goes through the text from top to bottom.
+  let whole = places().unwrap_or(single(0))
+  let found = mistakes
+    .map(fn(mistake) (start_of(whole, mistake.path, is_name: false), mistake))
+    .concat(unknown.map(fn(mistake) (start_of(whole, mistake.path, is_name: true), mistake)))
+
+  Fail.raise(together(found.sort_by_key(fn(one) one.0).map(fn(one) {
+    let (at, mistake) = one
+    let { line, column } = window.position(at)
+    { mistake with line: Some(line), column: Some(column) }
+  })))
+}

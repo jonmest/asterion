@@ -15,7 +15,7 @@ import std/database/redis/command with cmd
 import std/database/redis/driver with Redis
 import std/database/redis/encoded with read_all, read_optional, stored
 import std/database/redis/error with RedisError
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
 
 /// Adds a value, and says whether it was not there before.
 pub fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {

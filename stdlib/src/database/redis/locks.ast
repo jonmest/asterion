@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/database/redis with Redis, RedisError
 /// import std/database/redis/locks with LockError
 ///
@@ -15,12 +15,11 @@
 /// ```
 
 import std/async with Async, CanRetry
-import std/clock with Clock, Duration, Time
 import std/database/redis/asking with script
 import std/database/redis/driver with Redis
 import std/database/redis/error with RedisError
 import std/database/redis/scripts
-import std/duration as lengths with duration
+import std/time with Clock, Duration, duration
 
 /// Why code did not run under a lock, or not to its end.
 pub type LockError =
@@ -106,16 +105,16 @@ fn taken(
   lock: local Lock,
   ticket: i64,
   wait: Duration,
-) -> (i64, Time) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
-  let start = clock.steady()
+) -> (i64, Duration) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
+  let start = Clock.elapsed()
   let given = ["${ticket}", "${lock.lives.to_millis().max(1)}"]
   let mut pause = duration"10ms"
 
   while true {
-    let asked_at = clock.steady()
+    let asked_at = Clock.elapsed()
     let got: Result[Option[i64], RedisError] =
       script(scripts.taking, [lock.key, lock.numbers], given)
-    let left = wait.checked_sub(clock.steady().since(start)).unwrap_or(duration"0s")
+    let left = wait.try_sub(Clock.elapsed() - start).unwrap_or(duration"0s")
     let is_late = left == duration"0s"
 
     match got {
@@ -137,7 +136,7 @@ fn taken(
 fn keep(
   lock: local Lock,
   ticket: i64,
-  since: Time,
+  since: Duration,
 ) -> Unit does Redis, Async, Clock, Fail[LockError] {
   let tenth = Duration.millis((lock.lives.to_millis() / 10).max(1))
   let given = ["${ticket}", "${lock.lives.to_millis().max(1)}"]
@@ -147,14 +146,15 @@ fn keep(
   while true {
     Async.sleep(pause)
 
-    let asked_at = clock.steady()
-    let end = kept_at.plus(lock.lives).minus(tenth)
+    let asked_at = Clock.elapsed()
+    let end = (kept_at + lock.lives).try_sub(tenth).unwrap_or(kept_at)
+    let left = end.try_sub(asked_at).unwrap_or(duration"0s")
 
-    let was_kept: Option[Result[Bool, RedisError]] = async.timeout(end.since(asked_at)) {
+    let was_kept: Option[Result[Bool, RedisError]] = async.timeout(left) {
       script(scripts.keeping, [lock.key], given)
     }
 
-    let has_time = clock.steady().plus(tenth) < end
+    let has_time = Clock.elapsed() + tenth < end
     match was_kept {
       Some(Ok(true)) => {
         kept_at = asked_at

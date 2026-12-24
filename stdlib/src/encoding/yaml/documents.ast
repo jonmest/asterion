@@ -1,0 +1,127 @@
+/// The documents of a text (9.1 and 9.2): the lines `---` and `...` between them, and directives.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source, end
+import std/encoding/yaml/block with Around, read_node
+import std/encoding/yaml/space with gap, is_marker, line_end, rest_of_line
+import std/encoding/yaml/tree with Document, Node, Spot, at, column
+import std/map with Map
+
+/// The nodes of all documents.
+pub(pkg) fn read_documents(text: Source) -> Array[Node] does Fail[Wrong] {
+  let mut nodes: Array[Node] = []
+  let mut spot = Spot { at: 0, line: 0 }
+
+  // A document can begin without `---` at the start of the text and after `...`.
+  let mut is_free = true
+
+  while true {
+    let next = gap(text, spot).spot
+    if text.unit(next.at) == end { break }
+
+    if is_marker(text, next) && text.unit(next.at) == 46 {
+      spot = rest_of_line(text, next.at(next.at + 3))?
+      is_free = true
+    } else {
+      let head = head(text, next, is_free)?
+      if !head.is_marked && !is_free {
+        fail(
+          next.at,
+          "expected `---` before another document, or an indent as before",
+        )
+      }
+
+      let around = Around {
+        least: 0,
+        least_of_list: 0,
+        on_line: !head.is_marked,
+        depth: 0,
+      }
+
+      let document = Document { text, handles: head.handles }
+
+      // Without `---`, the space before the document says whether a tab is its indent.
+      let read = read_node(document, if head.is_marked { head.after } else { spot }, around)?
+      nodes = nodes.push(read.node)
+      spot = read.after
+      is_free = false
+    }
+  }
+
+  nodes
+}
+
+type Head = {
+  handles: Map[String, String],
+  /// Whether the document begins with `---`.
+  is_marked: Bool,
+  after: Spot,
+}
+
+/// Reads the directives before a document and its `---`.
+fn head(text: Source, from: Spot, is_free: Bool) -> Head does Fail[Wrong] {
+  let mut handles: Map[String, String] = Map.new()
+  let mut has_version = false
+  let mut has_directive = false
+  let mut spot = from
+
+  while is_free && text.unit(spot.at) == 37 && column(spot) == 0 {
+    let stop = line_end(text, spot.at)
+    let line = text.part(spot.at, stop)
+    let words = without_comment(line).words()
+
+    match words {
+      ["%YAML", version] => {
+        if has_version {
+          fail(spot.at, "a document has only one line `%YAML`")
+        }
+
+        let is_known = match version.split(".") {
+          ["1", minor] => u32.parse(minor).is_ok()
+          _ => false
+        }
+
+        if !is_known {
+          fail(spot.at, "expected `%YAML 1.2`: only YAML 1 is known")
+        }
+
+        has_version = true
+      }
+
+      ["%YAML", ..] => fail(spot.at, "expected `%YAML 1.2`")
+
+      ["%TAG", short, long] => {
+        if handles.contains(short) {
+          fail(spot.at, "the short form `${short}` is there twice")
+        }
+        handles = handles.insert(short, long)
+      }
+
+      ["%TAG", ..] => fail(spot.at, "expected `%TAG !short! long`")
+
+      // The specification reserves all others, and says to leave them out.
+      _ => ()
+    }
+
+    has_directive = true
+    spot = gap(text, spot.at(stop)).spot
+  }
+
+  let is_marked = is_marker(text, spot) && text.unit(spot.at) == 45
+  if has_directive && !is_marked {
+    fail(spot.at, "expected `---` after the lines with `%`")
+  }
+
+  Head {
+    handles,
+    is_marked,
+    after: spot.at(if is_marked { spot.at + 3 } else { spot.at }),
+  }
+}
+
+fn without_comment(line: String) -> String {
+  match line.split_once(" #") {
+    Some((before, _)) => before
+    None => line
+  }
+}

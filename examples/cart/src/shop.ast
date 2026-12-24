@@ -2,10 +2,10 @@
 /// they would over a network.
 
 import std/async with Async
-import std/clock with Duration
 import std/core/decimal with Decimal
 import std/http with Http, Request, Response
 import std/remote
+import std/time with Duration
 
 import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
 
@@ -111,5 +111,5 @@ test "the shop refuses what is not an order" {
   let (status, reason) = answered(too_many)
   assert(status == 400 && reason.contains("the quantity must be 1 to 99"))
   let (status, reason) = answered("{}")
-  assert(status == 400 && reason.contains("the field `items` is missing"))
+  assert(status == 400 && reason.contains("items: the field is missing"))
 }

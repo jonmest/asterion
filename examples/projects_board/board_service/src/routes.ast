@@ -1,12 +1,12 @@
 /// The rules of the board: who may do what, as the handler of `Board`.
 
 import std/async with Async
-import std/clock with Clock
 import std/crypto/password
 import std/http with Http, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Caller, Feed, Versioned
 import std/session with Session, SignedIn
+import std/time with Clock
 
 import board_api with AccountProblem, Board
 import elsewhere with Provider
@@ -37,7 +37,7 @@ fn sign_in(
   name: String,
   secret: String,
 ) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem], Fail[String] {
-  let now_ms = Clock.now().unix_millis()
+  let now_ms = Clock.now().to_unix_millis()
   if !store.may_try(Store.now().value, name, now_ms) {
     Fail.raise(AccountProblem.WrongPassword)
   }

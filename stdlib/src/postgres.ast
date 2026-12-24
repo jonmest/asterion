@@ -1,7 +1,7 @@
 /// Postgres: how a program connects to it. Everything else is in `std/database`.
 
-import std/clock with Duration
 import std/database with Database, DatabaseError, Isolation, Query, Rows, Transaction
+import std/time with Duration
 
 /// What keeps a pool in use. The native target puts a value of its own here, and closes the
 /// connections when the last reference to it goes.

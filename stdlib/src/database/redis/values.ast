@@ -1,13 +1,13 @@
 /// Values under a key, each with an end if it needs one.
 
-import std/clock with Duration, Time
 import std/core/stream with Stream
 import std/database/redis/asking with ask
 import std/database/redis/command with cmd
 import std/database/redis/driver with Redis
 import std/database/redis/encoded with read_optional, stored
 import std/database/redis/error with RedisError
-import std/json with Decode, Encode
+import std/encoding with Decode, Encode
+import std/time with Duration, Time
 
 /// When a value is gone by itself.
 pub(pkg) type Expiry =
@@ -60,7 +60,7 @@ fn ending(expires: Expiry) -> Array[String] {
   match expires {
     Never => []
     After(duration) => ["px", "${duration.to_millis().max(1)}"]
-    At(time) => ["pxat", "${time.unix_millis().max(1)}"]
+    At(time) => ["pxat", "${time.to_unix_millis().max(1)}"]
     Unchanged => ["keepttl"]
   }
 }
@@ -152,7 +152,7 @@ type Scan = { place: Option[String], found: Array[String] }
 /// also: remember, fetch, memoize
 ///
 /// ```ml
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/database/redis with Redis
 ///
 /// fn greeting(name: String) -> String does Redis {

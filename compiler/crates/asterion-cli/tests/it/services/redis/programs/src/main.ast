@@ -2,9 +2,9 @@
 //! whose database is emptied, or `memory`. Both print the same.
 
 import std/async with Async
-import std/clock with Clock
 import std/database/redis with Redis, RedisError, cmd
 import std/env with Env
+import std/time with Clock
 
 import board
 import bulk

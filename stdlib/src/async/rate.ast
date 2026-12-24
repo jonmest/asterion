@@ -3,7 +3,7 @@
 /// ```ml
 /// import std/async
 /// import std/async/rate with Rate
-/// import std/duration
+/// import std/time with duration
 ///
 /// let tries = async.simulate {
 ///   let logins = Rate.new(most: 2, each: duration"15m")
@@ -13,11 +13,11 @@
 /// ```
 
 import std/async/lock with Lock
-import std/async/recent with Recent
+import std/async/recent with Recent, since
 import std/async/retry with CanRetry
 import std/async/scope with Async
-import std/clock with Clock, Duration, Time
 import std/core/cell with Cell
+import std/time with Clock, Duration
 
 /// A limit that all who have this value share. It keeps its keys in memory, so each program has its
 /// own.
@@ -35,10 +35,10 @@ type State = {
   lines: Map[String, Line],
 }
 
-/// When the last ones were taken. The oldest is at `oldest`, and the others follow it in a circle. They
+/// When the last ones were taken, as `Clock.elapsed` counts. The oldest is at `oldest`, and the others follow it in a circle. They
 /// are in rows, because one more makes a new array: so a long row stays, and a limit of a million is
 /// nearly as fast as one of five.
-type Times = { rows: Array[Array[Time]], count: usize, oldest: usize }
+type Times = { rows: Array[Array[Duration]], count: usize, oldest: usize }
 
 /// How many times are in a row.
 let row: usize = 1024
@@ -66,7 +66,7 @@ impl CanRetry for TooMany {
 /// counts as one for each KiB, and then one that nobody used for a long time begins anew.
 pub fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async {
   if most == 0 { panic("a rate needs room for at least one") }
-  if each == Duration.millis(0) {
+  if each == Duration.zero() {
     panic("a rate needs a time longer than none")
   }
   if keys == 0 { panic("a rate needs room for at least one key") }
@@ -96,40 +96,40 @@ pub fn wait(rate: Rate, key: String) -> Unit does Async, Clock {
 
 /// Counts one if there is room now, and otherwise says how long there is none.
 fn counted_now(rate: Rate, key: String) -> Option[Duration] does Clock {
-  let now = clock.steady()
+  let now = Clock.elapsed()
   rate.state.change(fn(state) rate.counted(state, key, now))
 }
 
 /// The state after one more, or how long there is no room for it.
-fn counted(rate: Rate, state: State, key: String, now: Time) -> (State, Option[Duration]) {
+fn counted(rate: Rate, state: State, key: String, now: Duration) -> (State, Option[Duration]) {
   let before = state.taken.get(key).map(fn(kept) kept.value)
   let times = before.unwrap_or(Times { rows: [], count: 0, oldest: 0 })
 
   let after = if times.count < rate.most {
     { times.put(times.count, now) with count: times.count + 1 }
   } else {
-    let age = now.since(times.at(times.oldest))
-    if age < rate.each { return (state, rate.each.checked_sub(age)) }
+    let age = since(times.at(times.oldest), now)
+    if age < rate.each { return (state, rate.each.try_sub(age)) }
     { times.put(times.oldest, now) with oldest: (times.oldest + 1) % rate.most }
   }
 
   // A key whose newest time is over says nothing any more.
-  let is_over = fn(times: Times) now.since(times.newest()) >= rate.each
+  let is_over = fn(times: Times) since(times.newest(), now) >= rate.each
   let room = (1 + key.byte_len() / 1024).min(rate.keys)
   let taken = state.taken.insert(key, after, room).trim(rate.keys, is_over)
   ({ state with taken }, None)
 }
 
-fn at(times: Times, place: usize) -> Time {
+fn at(times: Times, place: usize) -> Duration {
   times.rows[place / row][place % row]
 }
 
-fn newest(times: Times) -> Time {
+fn newest(times: Times) -> Duration {
   times.at((times.oldest + times.count - 1) % times.count)
 }
 
 /// Puts a time in the place of another one, or after the last one.
-fn put(times: Times, place: usize, time: Time) -> Times {
+fn put(times: Times, place: usize, time: Duration) -> Times {
   let before = times.rows.get(place / row).unwrap_or([])
   let after = if place % row < before.len() {
     before.set(place % row, time)

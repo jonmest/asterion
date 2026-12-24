@@ -1,7 +1,7 @@
 import std/async with Async
-import std/clock with Clock, Time
 import std/database/redis with Redis, RedisError
 import std/database/redis/lists
+import std/time with Clock, Time
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {

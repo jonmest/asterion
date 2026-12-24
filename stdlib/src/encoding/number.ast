@@ -1,0 +1,373 @@
+/// The type `Number` of `std/encoding`: a number with the digits that somebody wrote.
+
+import std/core/decimal with Decimal
+import std/debug with DebugParts
+import std/encoding/inner/units with Source
+
+/// A number of a file or of another program. It keeps what was written: `19.90`, `1e400`, and
+/// `9007199254740993` come out as they went in, and `1.0` is not `1`. Two numbers are equal if
+/// they are written the same way, so compare amounts after `to_decimal` or `to_f64`.
+/// also: BigDecimal, BigInt
+pub(pkg) opaque type Number =
+  /// A whole number between -(2^53 - 1) and 2^53 - 1, but not `-0`.
+  | Whole(f64)
+
+  /// The number whose text is the `Display` text of this `f64`, so with a point, or none at all.
+  | Binary(f64)
+
+  /// Every other number, as JSON writes it.
+  | Written(String)
+
+impl Eq for Number {
+  fn eq(local self, other: local Number) -> Bool {
+    match (self, other) {
+      (Whole(left), Whole(right)) => left == right
+      _ => "${self}" == "${other}"
+    }
+  }
+}
+
+/// The number as JSON writes it, and `NaN`, `Infinity`, or `-Infinity`.
+impl Display for Number {
+  fn display(local self) -> String {
+    match self {
+      Whole(number) => "${number.to_i64()}"
+      Binary(number) => "${number}"
+      Written(digits) => "${digits}"
+    }
+  }
+}
+
+impl Debug for Number {
+  fn debug(local self) -> String { "${self}" }
+
+  /// A number whose digits an `f64` does not keep is a text in a log, with all of them.
+  fn debug_parts(local self) -> DebugParts {
+    match self {
+      Whole(number) => Number(number)
+      Binary(number) if number.is_finite() => Number(number)
+      Binary(_) | Written(_) => Text("${self}")
+    }
+  }
+}
+
+/// The largest number up to which an `f64` has every whole number.
+let largest_whole: f64 = 9007199254740991.0
+
+/// A whole number, as in `Number.new(8080)`.
+pub fn new(value: i64) -> Number {
+  let number = value.to_f64()
+  if number.abs() <= largest_whole {
+    Whole(number)
+  } else {
+    Written("${value}")
+  }
+}
+
+/// A whole number that an `i64` may not have.
+pub fn from_u64(value: u64) -> Number {
+  match value.try_to_i64() {
+    Some(value) => new(value)
+    None => Written("${value}")
+  }
+}
+
+/// A whole number that fits an `f64`, without a point.
+pub(pkg) fn from_whole(value: f64) -> Number { Whole(value) }
+
+/// A number with a point, also for `1.0`. `NaN` and the infinite numbers are kept as well.
+pub fn from_f64(value: f64) -> Number { Binary(value) }
+
+/// All digits of a `Decimal`.
+pub fn from_decimal(value: local Decimal) -> Number {
+  let text = "${value}"
+  written(text).unwrap_or(Written(text))
+}
+
+/// The nearest `f64`. It is infinite if the number is larger than each of them.
+/// also: as_number, as_f64, float
+pub fn to_f64(number: local Number) -> f64 {
+  match number {
+    Whole(value) | Binary(value) => value
+    Written(digits) => match f64.parse(digits) {
+      Ok(value) => value
+      Err(_) if digits.starts_with("-") => -1.0 / 0.0
+      Err(_) => 1.0 / 0.0
+    }
+  }
+}
+
+/// The number if it is whole and fits, however it is written: `5`, `5.0`, and `5e0` are 5.
+pub fn try_to_i64(number: local Number) -> Option[i64] {
+  match number {
+    Whole(value) => value.try_to_i64()
+    Binary(value) if value.trunc() == value => value.try_to_i64()
+    Binary(_) => None
+    Written(digits) => whole_digits(digits).and_then(fn(digits) i64.parse(digits).ok())
+  }
+}
+
+/// The number if it is whole and fits, as `try_to_i64` does.
+pub fn try_to_u64(number: local Number) -> Option[u64] {
+  match number {
+    Whole(value) => value.try_to_u64()
+    Binary(value) if value.trunc() == value => value.try_to_u64()
+    Binary(_) => None
+    Written(digits) => whole_digits(digits).and_then(fn(digits) u64.parse(digits).ok())
+  }
+}
+
+/// The number with all of its digits. `None` for `NaN`, for an infinite number, and for one with
+/// more than a hundred zeros that are not written, such as `1e999`. A list of those would need a
+/// thousand times the memory of its text.
+pub fn try_to_decimal(number: local Number) -> Option[Decimal] {
+  match number {
+    Whole(_) => Decimal.parse("${number}").ok()
+    Binary(value) => Decimal.from_f64(value)
+    Written(digits) => without_exponent(digits).and_then(fn(plain) Decimal.parse(plain).ok())
+  }
+}
+
+/// The number if it is whole and an `f64` has it exactly.
+pub(pkg) fn whole(number: local Number) -> Option[f64] {
+  match number {
+    Whole(value) => Some(value)
+    Binary(value) if value.trunc() == value && value.abs() <= largest_whole => Some(value)
+    Binary(_) => None
+    Written(digits) => {
+      let value = whole_digits(digits).and_then(fn(digits) f64.parse(digits).ok())
+      value.filter(fn(value) value.abs() <= largest_whole)
+    }
+  }
+}
+
+/// Whether the number is whole, however it is written and however large it is.
+pub(pkg) fn is_whole(number: local Number) -> Bool {
+  match number {
+    Whole(_) => true
+    Binary(value) => value.is_finite() && value.trunc() == value
+    Written(digits) => match without_exponent(digits) {
+      Some(plain) => whole_part(plain).is_some()
+      // One with so many zeros that they are not written out has them on one side of the point.
+      None => !digits.to_lower().contains("e-")
+    }
+  }
+}
+
+/// Whether the number has digits, and is neither `NaN` nor infinite.
+pub(pkg) fn has_digits(number: local Number) -> Bool {
+  match number {
+    Whole(_) | Written(_) => true
+    Binary(value) => value.is_finite()
+  }
+}
+
+/// Whether the number is written without a point and an exponent, as formats with whole numbers of
+/// their own ask.
+pub(pkg) fn is_written_whole(number: local Number) -> Bool {
+  match number {
+    Whole(_) => true
+    Binary(_) => false
+    Written(digits) => !digits.contains(".") && !digits.contains("e") && !digits.contains("E")
+  }
+}
+
+/// The digits of a whole number without what stands after its point.
+fn whole_digits(digits: local String) -> Option[String] {
+  without_exponent(digits).and_then(whole_part)
+}
+
+/// The part before the point of a number without an exponent, if only zeros stand after it.
+fn whole_part(plain: String) -> Option[String] {
+  match plain.split_once(".") {
+    Some((whole, rest)) if rest.chars().all(fn(digit) digit == '0') => Some(whole)
+    Some(_) => None
+    None => Some(plain)
+  }
+}
+
+/// How many zeros a number gets at most when it is written without its exponent.
+let most_zeros: usize = 100
+
+/// The same number without an exponent.
+fn without_exponent(text: local String) -> Option[String] {
+  let small = text.replace("E", "e")
+  let Some((mantissa, exponent)) = small.split_once("e") else { return Some("${text}") }
+  let Ok(moved) = i32.parse(exponent.strip_prefix("+").unwrap_or(exponent)) else { return None }
+  if moved < -1000000000 { return None }
+
+  let (sign, digits) = match mantissa.strip_prefix("-") {
+    Some(digits) => ("-", digits)
+    None => ("", mantissa)
+  }
+
+  let (whole, rest) = digits.split_once(".").unwrap_or((digits, ""))
+  let zeros = moved.abs().to_usize()
+  if zeros > most_zeros + digits.byte_len() { return None }
+
+  if moved >= 0 {
+    let rest = rest.pad_end(zeros, '0')
+    Some("${sign}${whole}${rest.take(zeros)}${after_point(rest.skip(zeros))}")
+  } else {
+    let whole = whole.pad_start(zeros + 1, '0')
+    let kept = whole.char_count() - zeros
+    Some("${sign}${whole.take(kept)}${after_point("${whole.skip(kept)}${rest}")}")
+  }
+}
+
+fn after_point(digits: String) -> String {
+  if digits.is_empty() { "" } else { ".${digits}" }
+}
+
+/// What `scan` found.
+pub(pkg) type Scanned =
+  | Found { number: Number, end: usize }
+  | Malformed { at: usize, problem: String }
+
+/// The number that a whole text is, in the form of JSON.
+pub(pkg) fn written(text: String) -> Option[Number] {
+  let text = Source.new(text)
+  match scan(text, 0) {
+    Found { number, end } if end == text.units() => Some(number)
+    Found { .. } | Malformed { .. } => None
+  }
+}
+
+/// The number after `0x`, `0o`, or `0b`, up to the largest `u64`, for formats that have such numbers.
+pub(pkg) fn of_base(text: String, base: u32) -> Option[Number] {
+  let digits = text.skip(2)
+  if digits.starts_with("-") { return None }
+  u64.parse_base(digits, base).ok().map(from_u64)
+}
+
+/// What the digits of a number are worth, as far as an `f64` has them exactly.
+type Digits = {
+  worth: usize,
+  /// Without zeros in front.
+  count: usize,
+  end: usize,
+}
+
+/// How many digits an `f64` always keeps. A number with so many has one nearest `f64`, whose text
+/// has these digits again.
+let kept_digits: usize = 15
+
+/// Reads the number of JSON that begins at `at`: an optional `-`, digits without a zero in front,
+/// and optionally a point with digits and an exponent.
+pub(pkg) fn scan(text: local Source, at: usize) -> Scanned {
+  let is_negative = text.unit(at) == 45
+  let start = if is_negative { at + 1 } else { at }
+  let whole = digits(text, start, Digits { worth: 0, count: 0, end: start })
+
+  if whole.end == start {
+    return Malformed { at: start, problem: "expected a digit" }
+  }
+
+  if text.unit(start) == 48 && whole.end > start + 1 {
+    return Malformed { at: start, problem: "a number has no `0` in front" }
+  }
+
+  let next = text.unit(whole.end)
+  if next != 46 && next != 101 && next != 69 {
+    let is_kept = whole.count <= kept_digits && !(is_negative && whole.worth == 0)
+    let worth = whole.worth.to_f64()
+    let number = if is_kept {
+      Whole(if is_negative { -worth } else { worth })
+    } else {
+      Written(text.part(at, whole.end))
+    }
+    return Found { number, end: whole.end }
+  }
+
+  broken(text, at, whole, is_negative)
+}
+
+/// The rest of a number that has a point or an exponent after `whole`.
+fn broken(text: local Source, at: usize, whole: Digits, is_negative: Bool) -> Scanned {
+  let mut all = whole
+  let mut places: usize = 0
+
+  if text.unit(whole.end) == 46 {
+    all = digits(text, whole.end + 1, { whole with end: whole.end + 1 })
+    places = all.end - whole.end - 1
+    if places == 0 {
+      return Malformed { at: all.end, problem: "expected a digit after the point" }
+    }
+  }
+
+  let mark = text.unit(all.end)
+  if mark == 101 || mark == 69 {
+    let sign = text.unit(all.end + 1)
+    let start = if sign == 43 || sign == 45 { all.end + 2 } else { all.end + 1 }
+    let end = digits(text, start, all).end
+    if end == start {
+      return Malformed { at: end, problem: "expected a digit in the exponent" }
+    }
+    return Found { number: Written(text.part(at, end)), end }
+  }
+
+  let has_extra_zero = places > 1 && text.unit(all.end - 1) == 48
+  let value = if all.count <= kept_digits && places < powers.len() {
+    all.worth.to_f64() / powers[places]
+  } else {
+    0.0
+  }
+
+  // Below this, the text of an `f64` has an exponent.
+  let is_kept = value >= 0.000001 || all.count == 0 && places == 1
+  let number = if is_kept && !has_extra_zero {
+    Binary(if is_negative { -value } else { value })
+  } else {
+    Written(text.part(at, all.end))
+  }
+
+  Found { number, end: all.end }
+}
+
+/// The powers of ten that an `f64` has exactly. A division by one of them is rounded once.
+let powers: Array[f64] = [
+  1.0,
+  1e1,
+  1e2,
+  1e3,
+  1e4,
+  1e5,
+  1e6,
+  1e7,
+  1e8,
+  1e9,
+  1e10,
+  1e11,
+  1e12,
+  1e13,
+  1e14,
+  1e15,
+  1e16,
+  1e17,
+  1e18,
+  1e19,
+  1e20,
+  1e21,
+  1e22,
+]
+
+/// The digits from `at` on, after those of `before`.
+fn digits(text: local Source, at: usize, before: Digits) -> Digits {
+  let mut worth = before.worth
+  let mut count = before.count
+  let mut at = at
+  let mut code = text.unit(at)
+
+  while code >= 48 && code <= 57 {
+    if code != 48 || count > 0 {
+      count += 1
+      if count <= kept_digits {
+        worth = worth * 10 + (code - 48).to_usize()
+      }
+    }
+    at += 1
+    code = text.unit(at)
+  }
+
+  Digits { worth, count, end: at }
+}
