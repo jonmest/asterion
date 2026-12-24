@@ -72,6 +72,7 @@ fn described(value: &Value) -> &'static str {
         Value::Day(_) => "a `Date`",
         Value::Hours(_) => "a `TimeOfDay`",
         Value::Shown { .. } => "a `LocalDateTime`",
+        Value::Length(_) => "a `Duration`",
     }
 }
 
@@ -102,6 +103,9 @@ fn written<'value>(value: &'value Value, ty: &Type) -> Option<Cow<'value, str>> 
             asterion_runtime_database::hours_text(*micros)
         }
         Value::Shown { day, micros } if *form == Form::Shown => times::shown_text(*day, *micros),
+        Value::Length(micros) if *form == Form::Length => {
+            asterion_runtime_database::length_text(0, 0, *micros)
+        }
         Value::Bytes(bytes) if *form == Form::Bytes => hex(bytes),
         Value::Null
         | Value::Flag(_)
@@ -111,6 +115,7 @@ fn written<'value>(value: &'value Value, ty: &Type) -> Option<Cow<'value, str>> 
         | Value::Day(_)
         | Value::Hours(_)
         | Value::Shown { .. }
+        | Value::Length(_)
         | Value::Bytes(_)
         | Value::Items(_)
         | Value::Unread => return None,
@@ -133,6 +138,7 @@ fn fits(number: i64, form: &Form) -> bool {
         | Form::Day
         | Form::Hours
         | Form::Shown
+        | Form::Length
         | Form::Id
         | Form::Json
         | Form::Jsonb
@@ -149,7 +155,13 @@ fn fits(number: i64, form: &Form) -> bool {
 /// database.
 fn takes_text(form: &Form) -> bool {
     match form {
-        Form::Text | Form::Day | Form::Hours | Form::Shown | Form::Enum | Form::Other => true,
+        Form::Text
+        | Form::Day
+        | Form::Hours
+        | Form::Shown
+        | Form::Length
+        | Form::Enum
+        | Form::Other => true,
         Form::Flag
         | Form::Int2
         | Form::Int4

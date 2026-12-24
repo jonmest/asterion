@@ -39,7 +39,7 @@ fn a_setting_or_a_lock_is_gone_before_the_next_user() {
         );
         // In a transaction, a setting is one of the transaction.
         let inside = wait(async {
-            let transaction = Arc::clone(&pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&pool).begin(Isolation::Standard).await?;
             let set = statement(
                 "select set_config('app.tenant', ?, true)",
                 vec![text("bob")],
@@ -135,7 +135,7 @@ fn a_transaction_in_the_way_is_a_conflict() {
         schema.run("create table stock (item text primary key, available int not null check (available >= 0))");
         schema.run("insert into stock values ('cup', 1)");
         let nowait = wait(async {
-            let first = Arc::clone(&schema.pool).begin(Isolation::AsSet).await?;
+            let first = Arc::clone(&schema.pool).begin(Isolation::Standard).await?;
             Arc::clone(&first)
                 .run(statement("select * from stock for update", vec![]))
                 .await?;

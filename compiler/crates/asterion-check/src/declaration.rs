@@ -268,7 +268,8 @@ fn problem_of_derived(
             "Decode",
             "FromRow",
             "FromColumn",
-            "ToPart",
+            "ToRow",
+            "ToSql",
             "Arguments",
             "ToAttribute",
             "FromAttribute",
@@ -279,7 +280,7 @@ fn problem_of_derived(
             return None;
         }
         let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, \
-                    `FromColumn`, `ToPart`, `Arguments`, `ToAttribute`, `FromAttribute`, and \
+                    `FromColumn`, `ToRow`, `ToSql`, `Arguments`, `ToAttribute`, `FromAttribute`, and \
                     `Arbitrary`, and an `opaque` type around another type \
                     passes on the other traits of that type";
         (format!("`{name}` cannot be derived"), note)

@@ -247,7 +247,7 @@ impl Pool {
     pub(super) fn give_back(
         self: &Arc<Pool>,
         connection: Connection,
-        place: Option<OwnedSemaphorePermit>,
+        place: Option<Arc<OwnedSemaphorePermit>>,
     ) {
         if !Taken::is_done(&connection) || self.is_over(&connection) {
             connection.close();

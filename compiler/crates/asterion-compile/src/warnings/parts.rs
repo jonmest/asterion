@@ -68,7 +68,9 @@ fn is_found(project: &Project<'_>, modules: &Modules, declaration: &Resolved<'_>
     };
     let mut effects = function.effects.effects.iter();
     let mut types = declaration.signature.named();
+    let mut of_types = declaration.signature.effects_of_types();
     types.any(has_functions_here)
+        || of_types.any(has_functions_here)
         || effects.any(|used| has_functions_here(used.effect))
         || function.effects.error.is_some()
 }

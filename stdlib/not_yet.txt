@@ -57,12 +57,6 @@ std/crypto/token.read_without_checking: a parameter hides the module
 std/crypto/token: it begins without an example
 std/crypto/token: the file has more than 500 lines
 std/crypto: it begins without an example
-std/database.Part: another module has a type of this name
-std/database/types.Cell: another module has a type of this name
-std/database/types.Value: another module has a type of this name
-std/database/types: it begins without an example
-std/database: it begins without an example
-std/database: the file has more than 500 lines
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -326,7 +320,6 @@ std/page/compact: it begins without an example
 std/page/compact: it is in none of the folders of the library
 std/page/components.Action: another module has a type of this name
 std/page/components.Call: another module has a type of this name
-std/page/components.Cell: another module has a type of this name
 std/page/components.Form: another module has a type of this name
 std/page/components.Run: another module has a type of this name
 std/page/components: it is in none of the folders of the library
@@ -400,13 +393,6 @@ std/paths/pattern: it begins without an example
 std/paths/pattern: it is in none of the folders of the library
 std/paths: it begins without an example
 std/paths: it is in none of the folders of the library
-std/postgres.Options: a setting is a parameter with a default value
-std/postgres.Options: another module has a type of this name
-std/postgres.Pool: another module has a type of this name
-std/postgres.connect_with: a setting is a parameter with a default value
-std/postgres.options: a setting is a parameter with a default value
-std/postgres: it begins without an example
-std/postgres: it is in none of the folders of the library
 std/process.Command: another module has a type of this name
 std/process.Source: another module has a type of this name
 std/process.number: a parameter hides the module
@@ -530,13 +516,6 @@ std/set: it begins without an example
 std/set: it is in none of the folders of the library
 std/settings.Problem: another module has a type of this name
 std/settings: it is in none of the folders of the library
-std/sqlite.Options: a setting is a parameter with a default value
-std/sqlite.Options: another module has a type of this name
-std/sqlite.Pool: another module has a type of this name
-std/sqlite.connect_with: a setting is a parameter with a default value
-std/sqlite.options: a setting is a parameter with a default value
-std/sqlite: it begins without an example
-std/sqlite: it is in none of the folders of the library
 std/string: it begins without an example
 std/string: it is in none of the folders of the library
 std/testing: it begins without an example

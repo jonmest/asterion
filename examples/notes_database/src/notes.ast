@@ -1,6 +1,6 @@
 /// Notes in a database, and how they are found.
 
-import std/database with Database, DatabaseError, Migration, sql
+import std/database with Database, DatabaseError, Migration, Query, sql
 import std/time with Clock, Time
 
 /// A note.
@@ -20,28 +20,22 @@ pub type NewNote = { title: String, text: String, tags: Array[String] } deriving
 pub fn migrations() -> Array[Migration] {
   [Migration {
     name: "notes",
-    statements: [
-      sql"""
+    sql: """
         create table notes (
           id integer primary key,
           title text not null unique check (title <> ''),
           text text not null,
           tags text not null,
           changed_at text not null
-        )
-        """,
-      sql"create virtual table search using fts5 (title, text, content = notes, content_rowid = id)",
-      sql"""
+        );
+        create virtual table search using fts5 (title, text, content = notes, content_rowid = id);
         create trigger note_added after insert on notes begin
           insert into search (rowid, title, text) values (new.id, new.title, new.text);
-        end
-        """,
-      sql"""
+        end;
         create trigger note_removed after delete on notes begin
           insert into search (search, rowid, title, text) values ('delete', old.id, old.title, old.text);
         end
         """,
-    ],
   }]
 }
 
@@ -49,9 +43,9 @@ pub fn migrations() -> Array[Migration] {
 pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
   database.transaction {
     Database.execute(sql"delete from notes where title = ${note.title}")?
-    Database.one(sql"""
+    Database.query_one(sql"""
       insert into notes (title, text, tags, changed_at)
-      values (${note.title}, ${note.text}, ${note.tags}, ${Clock.now()})
+      values (${note.title}, ${note.text}, ${Query.array(note.tags)}, ${Clock.now()})
       returning *
       """)?
   }?
@@ -73,5 +67,5 @@ pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
 
 /// Removes a note, and says whether it was there.
 pub fn remove(id: i64) -> Bool does Database, Fail[DatabaseError] {
-  Database.affected_rows(sql"delete from notes where id = ${id}")? > 0
+  Database.execute_count(sql"delete from notes where id = ${id}")? > 0
 }

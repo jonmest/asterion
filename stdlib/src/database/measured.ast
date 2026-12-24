@@ -1,0 +1,167 @@
+/// `observed.measured`: how long statements take, and how many fail, as numbers.
+
+import std/database/ask with Database
+import std/database/begun with Begun, remembered
+import std/database/error with DatabaseError
+import std/database/shown with kind_of
+import std/metrics with Counter, Histogram, Metrics
+import std/time with Clock, Duration
+
+fn ends() -> Array[f64] {
+  [
+    0.0005,
+    0.001,
+    0.0025,
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+  ]
+}
+
+let failures: Counter = metrics.counter(
+  "database_failures_total",
+  "Statements and transactions that failed, by what they did and the kind of the failure.",
+  ["statement", "failure"],
+)
+
+fn statement_times() -> Histogram {
+  let help = "How long statements ran, without the time that they waited for a connection."
+  metrics.histogram("database_statement_duration_seconds", help, ["statement"], ends())
+}
+
+fn waiting_times() -> Histogram {
+  let help = "How long statements and transactions waited until a connection was free."
+  metrics.histogram("database_wait_duration_seconds", help, [], ends())
+}
+
+fn transaction_times() -> Histogram {
+  let help = "How long transactions were open."
+  metrics.histogram("database_transaction_duration_seconds", help, [], ends())
+}
+
+/// Counts a failure under the name of its variant.
+fn failed(kind: String, error: local DatabaseError) -> Unit does Metrics {
+  let name = match error {
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut(_) => "TimedOut"
+    Conflict(_) => "Conflict"
+    Violated { .. } => "Violated"
+    Rejected { .. } => "Rejected"
+    TooLarge { .. } => "TooLarge"
+    BadMigration { .. } => "BadMigration"
+    BadValue(_) | BadColumn { .. } | NoRow | ManyRows => "BadValue"
+  }
+
+  Metrics.count(failures, [kind, name])
+}
+
+fn ran(kind: String, took: Duration) -> Unit does Metrics {
+  Metrics.observe(statement_times(), [kind], took.to_seconds_f64())
+}
+
+/// Runs `body`, and measures its database, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `database_statement_duration_seconds` | How long statements ran, by `statement`: `select`, `insert`, `update`, `delete`, or `other` |
+/// | `database_wait_duration_seconds` | How long they waited until a connection was free |
+/// | `database_transaction_duration_seconds` | How long transactions were open |
+/// | `database_failures_total` | What failed, by `statement` and `failure`, such as `Conflict` |
+pub(pkg) fn measured[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Metrics, Clock, E {
+  with remembered
+
+  handle body() {
+    Database.run_query(within, query) => {
+      let start = Clock.elapsed()
+      let answer = Database.run_query(within, query)
+      let took = Clock.elapsed() - start
+      let kind = kind_of(query.text())
+
+      match answer {
+        Ok(rows) => {
+          ran(kind, took.try_sub(rows.waited()).unwrap_or(Duration.zero()))
+          // In a transaction, its beginning says how long it waited.
+          if within.is_none() {
+            Metrics.observe(waiting_times(), [], rows.waited().to_seconds_f64())
+          }
+        }
+        Err(error) => failed(kind, error)
+      }
+
+      resume(answer)
+    }
+
+    Database.open_rows(within, query) => {
+      let start = Clock.elapsed()
+      let opened = Database.open_rows(within, query)
+      match opened {
+        Ok(_) => ran(kind_of(query.text()), Clock.elapsed() - start)
+        Err(error) => failed(kind_of(query.text()), error)
+      }
+      resume(opened)
+    }
+
+    Database.next_rows(rows) => {
+      let part = Database.next_rows(rows)
+      if let Err(error) = part { failed("select", error) }
+      resume(part)
+    }
+
+    Database.close_rows(rows) => resume(Database.close_rows(rows))
+
+    Database.copy_rows(within, table, columns, rows) => {
+      let start = Clock.elapsed()
+      let added = Database.copy_rows(within, table, columns, rows)
+      match added {
+        Ok(_) => ran("insert", Clock.elapsed() - start)
+        Err(error) => failed("insert", error)
+      }
+      resume(added)
+    }
+
+    Database.apply(migrations, within) => resume(Database.apply(migrations, within))
+
+    Database.begin(within, isolation, read_only) => {
+      let begun = Database.begin(within, isolation, read_only)
+      match begun {
+        Ok(transaction) => {
+          if within.is_none() {
+            Metrics.observe(waiting_times(), [], transaction.waited().to_seconds_f64())
+            Begun.keep(OfTransaction(transaction.number()), Clock.elapsed())
+          }
+        }
+        Err(error) => failed("other", error)
+      }
+
+      resume(begun)
+    }
+
+    Database.commit(transaction) => {
+      let kept = Database.commit(transaction)
+      if let Err(error) = kept { failed("other", error) }
+      resume(kept)
+    }
+
+    Database.finish(transaction) => {
+      let number = transaction.number()
+      Database.finish(transaction)
+      let start: Option[Duration] = Begun.end(OfTransaction(number))
+      if let Some(start) = start {
+        let open = Clock.elapsed() - start
+        Metrics.observe(transaction_times(), [], open.to_seconds_f64())
+      }
+      resume(())
+    }
+  }
+}

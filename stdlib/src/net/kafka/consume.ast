@@ -30,7 +30,7 @@ import std/time with Duration, duration
 /// fn bill_all() -> Unit does Kafka, Async, Database, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError] {
 ///   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
 ///   let order: Order = received.decode()?
-///   database.execute(
+///   Database.execute(
 ///     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
 ///   )?
 /// }

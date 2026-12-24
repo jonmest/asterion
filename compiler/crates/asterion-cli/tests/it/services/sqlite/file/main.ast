@@ -1,15 +1,15 @@
-//! What `std/sqlite` does with files, in the folder that the program gets as its argument.
+//! What `std/database/sqlite` does with files, in the folder that the program gets as its argument.
 
 import std/async with Async
-import std/time with Clock, Duration
 import std/database with Database, DatabaseError, Migration, sql
+import std/database/sqlite with Sqlite
 import std/env with Env
 import std/files with FileError, Files
-import std/sqlite with Sqlite
+import std/time with Clock, Duration
 
 fn migrations() -> Array[Migration] {
-  let things = sql"create table things (id integer primary key, name text not null unique)"
-  [Migration { name: "make things", statements: [things] }]
+  let things = "create table things (id integer primary key, name text not null unique)"
+  [Migration { name: "make things", sql: things }]
 }
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
@@ -20,25 +20,23 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn add(name: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into things (name) values (${name})")?
+  Database.execute_count(sql"insert into things (name) values (${name})")?
 }
 
 fn count() -> i64 does Database, Fail[DatabaseError] {
-  database.value(sql"select count(*) from things")?
+  Database.query_one(sql"select count(*) from things")?
 }
 
 /// A statement that never ends by itself.
 fn endless() -> i64 does Database, Fail[DatabaseError] {
-  database.value(
-    sql"with recursive n (i) as (select 1 union all select i + 1 from n) select count(*) from n",
-  )?
+  Database.query_one(sql"with recursive n (i) as (select 1 union all select i + 1 from n) select count(*) from n")?
 }
 
 /// Nobody waits for a transaction that only reads, and who reads waits for none that writes.
 fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   async.scope(fn(scope) {
     scope.spawn {
-      database.transaction_at(ReadOnly) {
+      database.transaction(read_only: true) {
         let before = count()?
         Async.sleep(Duration.millis(300))
         print_line("${before} and still ${count()?}")
@@ -48,6 +46,7 @@ fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError
     let _ = add("meanwhile")?
     print_line("${count()?} is there")
   })?
+
   async.scope(fn(scope) {
     scope.spawn {
       database.transaction {
@@ -70,6 +69,7 @@ fn many() -> Unit does Database, Async, Console, Fail[DatabaseError] {
       }
     }
   })?
+
   database.transaction {
     async.scope(fn(scope) {
       for number in 40..50 {
@@ -77,6 +77,7 @@ fn many() -> Unit does Database, Async, Console, Fail[DatabaseError] {
       }
     })?
   }?
+
   print_line("${count()?} things")
 }
 
@@ -89,6 +90,7 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
     }?
   }?
   print_line(cut.debug())
+
   let cut = async.timeout(Duration.millis(200)) { endless()? }?
   print_line(cut.debug())
   show(endless())
@@ -99,44 +101,48 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
 
 /// A second program could do the same.
 fn two_writers(path: String) -> Unit does Sqlite, Database, Console, Fail[DatabaseError] {
-  let options = { sqlite.options(path) with wait: Duration.millis(200) }
   database.transaction {
     let _ = add("first")?
-    show(sqlite.connect_with(options) { add("second")? })
+    show(sqlite.connect(path, wait: Duration.millis(200)) { add("second")? })
   }?
 }
 
 fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail[DatabaseError] {
-  let names = async.scope(fn(scope) {
-    let first = scope.spawn { database.migrate(migrations())? }
-    let second = scope.spawn { database.migrate(migrations())? }
-    first.wait().len() + second.wait().len()
+  async.scope(fn(scope) {
+    for _ in 0..2 { scope.spawn { Database.migrate(migrations())? } }
   })?
-  print_line("${names} migration")
+
+  let count: i64 = Database.query_one(sql"select count(*) from asterion_migrations")?
+  print_line("${count} migration")
   reading_meanwhile()?
   many()?
   stopped()?
   two_writers(path)?
-  let mode: String = database.value(sql"pragma journal_mode")?
+
+  let mode: String = Database.query_one(sql"pragma journal_mode")?
   print_line(mode)
 }
 
 fn main() -> Unit
-  does Sqlite, Files, Env, Async, Clock, Console, Fail[DatabaseError], Fail[FileError] {
+  does Sqlite, Files, Env, Async, Clock, Console, Fail[DatabaseError], Fail[FileError]
+{
   let folder = Env.args()[0]
   let path = "${folder}/things.db"
-  let options = { sqlite.options(path) with limit: Duration.millis(500) }
-  sqlite.connect_with(options) {
+
+  sqlite.connect(path, within: Duration.millis(500)) {
     work(path)?
     print_line("${Files.list(folder)?.len()} files")
-    database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
+    Database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
   }?
+
   print_line(Files.list(folder)?.sort().debug())
   show(sqlite.connect("${folder}/copy.db", count))
+
   files.save_text(
     "${folder}/letter.txt",
     "Dear Ada, this is a letter and no database, so it is not one.",
   )?
+
   show(sqlite.connect("${folder}/letter.txt", count))
   show(sqlite.connect("${folder}/nowhere/a.db", count))
 }
