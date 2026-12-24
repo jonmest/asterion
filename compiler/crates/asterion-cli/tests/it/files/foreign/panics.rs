@@ -38,8 +38,8 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     let output = "main is done\nfirst undefined\nsecond undefined\nthird undefined\nfourth \
                   undefined\n";
     assert_eq!(outcome.output, output);
-    let errors = "panic: an assertion does not hold\n  src/main.ast:9: assert(number < 2)\n    left:  \
-                  2\n    right: 2\n  src/main.ast:9 in check\n";
+    let errors = "panic: an assertion does not hold\n  src/main.ast:8: assert(number < 2)\n    left:  \
+                  2\n    right: 2\n  src/main.ast:8 in check\n";
     assert_eq!(outcome.errors, errors);
     assert_eq!(outcome.code, Some(101));
 }
@@ -62,7 +62,7 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.output, "");
     assert_eq!(
         outcome.errors,
-        "panic: foreign code went on after a panic\n  src/main.ast:8 in main\n"
+        "panic: foreign code went on after a panic\n  src/main.ast:6 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -96,7 +96,7 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let outcome = run::run_page(&folder);
     assert_eq!(outcome.output, "");
-    let message = "panic: foreign code went on after a panic\n  src/main.ast:13 in main\n";
+    let message = "panic: foreign code went on after a panic\n  src/main.ast:11 in main\n";
     assert_eq!(outcome.errors, message);
     assert_eq!(outcome.code, Some(101));
     let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
@@ -153,6 +153,6 @@ fn values_that_are_passed_on_are_not_checked() {
     let outcome = page::run_with_page("foreign_passed", PASSED, page);
     assert_eq!(outcome.output, "3\n");
     let message = "panic: the foreign function `with_unit` called a function with a value that \
-                   is not `Unit`\n  src/main.ast:10 in main\n";
+                   is not `Unit`\n  src/main.ast:8 in main\n";
     assert_eq!(outcome.errors, message);
 }

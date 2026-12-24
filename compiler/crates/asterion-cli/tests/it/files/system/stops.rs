@@ -86,8 +86,8 @@ fn stack_overflow_skips_ordinary_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:7 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:12 in main\n"
+        "panic: the program ran out of stack\n  src/main.ast:5 in deep_defer\n  ... the same call \
+         many more times\n  src/main.ast:10 in main\n"
     );
 }
 
@@ -99,8 +99,8 @@ fn stack_overflow_skips_waiting_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:12 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:20 in main\n"
+        "panic: the program ran out of stack\n  src/main.ast:11 in deep_defer\n  ... the same call \
+         many more times\n  src/main.ast:19 in main\n"
     );
 }
 
@@ -153,7 +153,7 @@ fn a_foreign_callback_panic_stops_the_sleep_timer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: cb_boom\n  src/main.ast:12 in a function in main\n"
+        "panic: cb_boom\n  src/main.ast:11 in a function in main\n"
     );
 }
 
@@ -171,7 +171,7 @@ fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: cb_boom\n  src/main.ast:12 in a function in main\n"
+        "panic: cb_boom\n  src/main.ast:11 in a function in main\n"
     );
 }
 
@@ -191,7 +191,7 @@ fn a_foreign_callback_panic_flushes_output_in_a_browser() {
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(ran.stdout).unwrap(),
-        "buffered:::panic: cb_boom\n  src/main.ast:12"
+        "buffered:::panic: cb_boom\n  src/main.ast:11"
     );
 }
 

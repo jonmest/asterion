@@ -871,7 +871,7 @@ fn main() -> Unit does Async, Console, Http, IO {
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(ran.stderr).unwrap(),
-        "panic: cb_boom\n  src/main.ast:12 in a function in main\n"
+        "panic: cb_boom\n  src/main.ast:11 in a function in main\n"
     );
     assert!(
         arrived.load(Ordering::SeqCst),

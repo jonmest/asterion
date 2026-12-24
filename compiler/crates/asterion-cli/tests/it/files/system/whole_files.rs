@@ -25,7 +25,7 @@ fn save() -> Unit does Console, Files, Fail[FileError] {
   Console.print_line(files.read_bytes("data/b")?.debug())
   Console.print_line(shown(Files.write_text("none/a.txt", "x")))
   Console.print_line(shown(Files.write_text("data/folder", "x")))
-  let lost = File.write("data/a.txt", fn(file) {
+  let lost = files.write("data/a.txt", fn(file) {
     file.write_text("lost")?
     let _ = Files.info("missing")?
   })

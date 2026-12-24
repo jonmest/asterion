@@ -279,7 +279,7 @@ fn text_without_a_line_end_reaches_the_standard_error_of_javascript() {
   Console.write_error(\"40%\")
   Console.print_error(\" done\")
   Console.write_error(\"end\")
-  print_line(Console.terminal().debug())
+  print_line(Console.terminal(Errors).is_some())
 }
 ";
     let folder = commands::package("progress_js", main);
@@ -292,7 +292,7 @@ fn text_without_a_line_end_reaches_the_standard_error_of_javascript() {
 #[test]
 fn files_in_memory_do_what_files_on_a_disk_do() {
     for (name, main, lines) in [
-        ("same_files", include_str!("disk/same.ast"), 91),
+        ("same_files", include_str!("disk/same.ast"), 79),
         ("same_folders", include_str!("disk/same_folders.ast"), 211),
     ] {
         let folder = commands::package(name, main);

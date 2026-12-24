@@ -3,7 +3,7 @@
 import std/core/stream with Stream
 import std/encoding with Value
 import std/system/files with FileError, Files
-import std/system/tar with TarEntry, TarError, TarKind
+import std/system/tar with TarEntry, TarError
 
 import cases
 import values
@@ -97,9 +97,16 @@ fn unpacked(bytes: Array[u8]) -> Value does Fail[String] {
 /// The files of an object, written and read again.
 fn written(files: Value) -> Value does Fail[String] {
   let files = match files {
-    Object(fields) => fields.map(fn(field) (field.0, field.1.as_text().unwrap_or("").to_bytes()))
+    Object(fields) => fields.map(fn(field) (field.0, text_of(field.1).to_bytes()))
     _ => []
   }
   let packed = tar.pack(files).map_err(fn(problem) "${problem}")?
   unpacked(packed)?
+}
+
+fn text_of(value: Value) -> String {
+  match value {
+    Text(text) => text
+    _ => ""
+  }
 }

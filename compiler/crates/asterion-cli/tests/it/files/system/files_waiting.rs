@@ -221,10 +221,10 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
     scope.start(fn() {
-      files.open("one.txt", Write, fn(file) file.write_text(first)?)?
+      Files.open("one.txt", Write)?.write_text(first)?
     })
     scope.start(fn() {
-      files.open("two.txt", Write, fn(file) file.write_text(second)?)?
+      Files.open("two.txt", Write)?.write_text(second)?
     })
   })?
   let one = files.read_text("one.txt")?
@@ -247,12 +247,10 @@ fn two_tasks_write_two_files_and_both_are_whole() {
 const FILE_SYSTEM: &str = include_str!("../file_system.ast");
 
 fn wait_file_system(folder: &Path) -> Output {
-    let source = FILE_SYSTEM
-        .replacen("n", "import std/async with Async\nn", 1)
-        .replace(
-            "fn main() -> Unit does Console, Files, Fail[FileError] {",
-            "fn main() -> Unit does Async, Console, Files, Fail[FileError] {",
-        );
+    let source = format!("import std/async with Async\n{FILE_SYSTEM}").replace(
+        "fn main() -> Unit does Console, Files, Fail[FileError] {",
+        "fn main() -> Unit does Async, Console, Files, Fail[FileError] {",
+    );
     fs::write(folder.join("src/main.ast"), source).unwrap();
     run_in(folder)
 }
@@ -271,12 +269,12 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
     assert_eq!(
         String::from_utf8(sync.stderr.clone()).unwrap(),
-        "panic: the file was closed\n  src/main.ast:92 in main\n"
+        "panic: the file was closed\n  src/main.ast:89 in main\n"
     );
     // The other program has one more import.
     assert_eq!(
         String::from_utf8(waited.stderr.clone()).unwrap(),
-        "panic: the file was closed\n  src/main.ast:93 in main\n"
+        "panic: the file was closed\n  src/main.ast:90 in main\n"
     );
     assert_eq!(sync.status.code(), waited.status.code());
     assert_eq!(waited.status.code(), Some(101));
@@ -300,12 +298,10 @@ const ASKED: &str = r#"fn main() -> Unit does Console {
 "#;
 
 fn waiting_asked() -> String {
-    ASKED
-        .replacen("n", "import std/async with Async\nn", 1)
-        .replace(
-            "fn main() -> Unit does Console {",
-            "fn main() -> Unit does Async, Console {",
-        )
+    format!("import std/async with Async\n\n{ASKED}").replace(
+        "fn main() -> Unit does Console {",
+        "fn main() -> Unit does Async, Console {",
+    )
 }
 
 // [PRG-11], [EFF-26]

@@ -236,7 +236,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             let source = if kind == "async" {
                 format!("{header}{body}")
             } else {
-                format!("n\n{body}")
+                body.to_owned()
             };
             fs::write(folder.join("src/main.ast"), source).unwrap();
             let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -246,7 +246,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             assert_eq!(output.status.code(), Some(code), "{name} {kind} {target}");
             assert_eq!(String::from_utf8(output.stdout).unwrap(), stdout);
             // The place of a panic is in the message (MODE-26).
-            let line = if kind == "async" { "8" } else { "5" };
+            let line = if kind == "async" { "7" } else { "3" };
             let stderr = stderr.replace("LINE", line);
             assert_eq!(String::from_utf8(output.stderr).unwrap(), stderr);
         }

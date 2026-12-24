@@ -47,6 +47,23 @@ fn contents() -> Unit does Console, Files, Fail[FileError] {
     tell(used)
     tell(Files.read_bytes("m/f"))
   }
+  let kept = files.write("m/f", fn(file) {
+    tell(file.write_text("a\r\nbc\n"))
+    tell(file.read(2))
+    tell(file.seek(9))
+    tell(file.write_text("d"))
+    tell(Files.read_text("m/f"))
+  })
+  tell(kept)
+  tell(Files.read_text("m/f"))
+  let lost: Result[Unit, FileError] = files.write("m/f", fn(file) {
+    file.write_text("e")?
+    let _ = Files.info("no")?
+  })
+  tell(lost)
+  tell(files.write("no/x", fn(_) ()))
+  tell(files.write("m", fn(_) ()))
+
   let file = Files.open("m/f", Read)?
   while let Some(line) = file.read_line()? { print_line(line.debug()) }
 }

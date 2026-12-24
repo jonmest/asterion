@@ -398,8 +398,8 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
         first,
         [
             "panic in the request GET /plain/0: division by zero",
-            "  src/main.ast:20 in divided",
-            "  src/main.ast:23 in a function in plain",
+            "  src/main.ast:19 in divided",
+            "  src/main.ast:22 in a function in plain",
         ]
     );
 }
@@ -432,10 +432,10 @@ fn a_panic_in_a_handler_around_the_server_ends_the_program() {
     assert_eq!(
         errors,
         "panic in the request GET /take/5: division by zero\n  \
-         src/main.ast:11 in halves\n  \
-         src/main.ast:28 in a handler in main\n  \
-         src/main.ast:20 in a function in main\n  \
-         src/main.ast:19 in main\n\
+         src/main.ast:10 in halves\n  \
+         src/main.ast:27 in a handler in main\n  \
+         src/main.ast:19 in a function in main\n  \
+         src/main.ast:18 in main\n\
          the program ends, because the panic was in a handler that all requests use: \
          what it keeps may be half changed\n"
     );

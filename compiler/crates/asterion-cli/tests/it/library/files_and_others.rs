@@ -183,7 +183,7 @@ fn calls() -> i64 does Files, Fail[FileError] {
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let before = calls()?
   {
-    with file = File.write(\"numbers\")?
+    with file = files.write(\"numbers\")?
     for number in 0..20000 { file.write_text(\"${number}\\n\")? }
   }
   let after = calls()?

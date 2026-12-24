@@ -449,9 +449,9 @@ import std/system/files with FileError, Files
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
-  let file = files.open(path, Read)?
-  defer file.close(file)
-  file.read_line(file)?
+  let file = Files.open(path, Read)?
+  defer file.close()
+  file.read_line()?
 }
 ```
 
@@ -687,7 +687,7 @@ fn main() {
   Files.write_text("token.txt", "a secret", private: true)?
 
   {
-    with file = File.write("large.csv")?
+    with file = files.write("large.csv")?
     for number in 0..1000 { file.write_text("${number}\n")? }
   }
 

@@ -203,7 +203,7 @@ fn main() -> Unit does Async, Console {
         source,
         101,
         "cleaned\n",
-        "panic: broken task\n  src/main.ast:13 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: broken task\n  src/main.ast:12 in a function in main\n  src/main.ast:4 in main\n",
     );
 
     let body_panic = r#"import std/async with Async
@@ -262,7 +262,7 @@ fn main() -> Unit does Async, Console {
         source,
         101,
         "",
-        "panic: first\n  src/main.ast:19 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: first\n  src/main.ast:18 in a function in main\n  src/main.ast:4 in main\n",
     );
 }
 
@@ -299,7 +299,7 @@ fn a_panic_ends_the_program_after_5_seconds_when_a_defer_waits_longer() {
         &TOO_LONG.replace("LAST", ""),
         101,
         "cleaned\n",
-        "panic: broken\n  src/main.ast:20 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: broken\n  src/main.ast:19 in a function in main\n  src/main.ast:4 in main\n",
     );
 }
 
@@ -429,7 +429,7 @@ import std/time with Duration
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
-  files.open(path, Write, fn(file) file.write_text("0")?)?
+  Files.open(path, Write)?.write_text("0")?
   let lock = async.lock()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
@@ -443,7 +443,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
             Ok(number) => number
             Err(_) => panic("the file is not a number")
           }}
-          files.open(path, Write, fn(file) file.write_text("${{value + 1}}")?)?
+          Files.open(path, Write)?.write_text("${{value + 1}}")?
           value + 1
         }})?
       }}))
@@ -524,7 +524,7 @@ fn main() -> Unit does Async, Console {
 "#;
     let stuck = "panic: the program cannot go on: every task waits, and nothing can wake one\n  \
                  `main` waits to receive from channel 2\n";
-    let calls = "  src/main.ast:16 in a function in main\n  src/main.ast:14 in main\n";
+    let calls = "  src/main.ast:15 in a function in main\n  src/main.ast:13 in main\n";
     let with_calls = format!("{stuck}{calls}");
     let expected = |stderr| Expected {
         code: 101,

@@ -280,7 +280,6 @@ fn ran(name: &str, source: &str, url: &str) -> String {
 }
 
 const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
-                          n\
                           import std/database with DatabaseError, sql\n\
                           import std/postgres with Pool, Postgres\n\n";
 
@@ -289,7 +288,6 @@ const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
 fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
     Server::during(|server| {
         let body = r#"
-
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
@@ -318,7 +316,6 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 fn a_transaction_does_not_begin_with_a_statement() {
     Server::during(|server| {
         let body = r#"
-
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?
@@ -373,7 +370,6 @@ fn main() -> Unit does Postgres, Async, Env, Console, Fail[EnvError], Fail[Datab
 fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
     Server::during(|server| {
         let body = r#"
-
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let pool = Postgres.open(options)?

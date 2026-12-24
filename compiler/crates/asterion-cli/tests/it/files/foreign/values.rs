@@ -172,7 +172,7 @@ fn what_javascript_passes_to_a_function_is_checked() {
     let outcome = page::run_with_page("foreign_called", CALLED, CALLING);
     assert_eq!(outcome.output, "111\n");
     let message = "panic: the foreign function `wrong` called a function with a value that is not \
-                   `i32`\n  src/main.ast:12 in main\n";
+                   `i32`\n  src/main.ast:10 in main\n";
     assert_eq!(
         (outcome.errors.as_str(), outcome.code),
         (message, Some(101))

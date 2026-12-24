@@ -303,7 +303,7 @@ fn functions_from_and_to_javascript_check_their_values() {
     let outcome = run::run_page(&folder);
     assert_eq!(outcome.output, "2\ntrue\n");
     let message = "panic: the foreign function `call` called a function with a value that is not \
-                   a tuple, an array of 2 values\n  src/main.ast:15 in main\n";
+                   a tuple, an array of 2 values\n  src/main.ast:13 in main\n";
     assert_eq!(outcome.errors, message);
     let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a function from JavaScript returns the wrong value: the foreign \

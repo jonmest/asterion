@@ -12691,7 +12691,7 @@ A `.tar.gz` is a tar file in `Gzip`: `tar.read(compress.unpack_stream(Gzip, byte
 `compress.writer(Gzip, out)` before `tar.create`.
 
 ```ml
-import std/encoding/compress with CompressError
+import std/encoding/compress
 import std/system/files with FileError, Files
 import std/system/tar with TarError
 
