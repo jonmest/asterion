@@ -95,8 +95,8 @@ pub fn stop_server(server: u64) -> Pair {
     }
 }
 
-/// `Grpc.open(outgoing)`. The call ends no later than the `async.timeout` around it, and tells the
-/// server so.
+/// `Grpc.open(outgoing)`. The server hears how much time the call has, also from an `async.timeout`
+/// around it.
 #[must_use]
 pub fn open(outgoing: u64) -> Pair {
     let outgoing = shapes::outgoing(outgoing);
@@ -114,7 +114,8 @@ pub fn open(outgoing: u64) -> Pair {
         address,
         path: outgoing.path,
         headers,
-        limit: outgoing.limit.into_iter().chain(tasks::time_left()).min(),
+        limit: outgoing.limit,
+        waits: tasks::time_left(),
         most: outgoing.most,
     };
     // The timers of a connection can only be made on the threads of the reactor.

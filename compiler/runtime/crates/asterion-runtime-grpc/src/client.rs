@@ -34,12 +34,18 @@ const CONNECTIONS: usize = 8;
 /// How long connecting to a server may take, if the call has more time.
 const CONNECTING: Duration = Duration::from_secs(20);
 
+/// How much longer than its caller a server works at least on a call that nobody breaks off.
+const LATER: Duration = Duration::from_millis(100);
+
 /// What a call begins with.
 pub(crate) struct Asked {
     pub(crate) address: Address,
     pub(crate) path: String,
     pub(crate) headers: HeaderMap,
+    /// How long the call may take. Then it fails.
     pub(crate) limit: Option<Duration>,
+    /// How long the task waits that calls, which is cancelled then.
+    pub(crate) waits: Option<Duration>,
     pub(crate) most: usize,
 }
 
@@ -119,8 +125,11 @@ fn request(asked: &Asked, deadline: Option<Instant>) -> Result<Request<()>, Stat
         let agent = HeaderValue::from_static("grpc-asterion");
         headers.insert("user-agent", agent);
     }
-    if let Some(deadline) = deadline {
-        let left = deadline.saturating_duration_since(Instant::now());
+    let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
+    // The task is cancelled first, so that `async.timeout` ends as such, and not with the status of a
+    // server whose clock is a little faster.
+    let waits = asked.waits.map(|waits| waits + (waits / 10).max(LATER));
+    if let Some(left) = left.into_iter().chain(waits).min() {
         let left = HeaderValue::from_str(&times::written(left));
         headers.insert(times::HEADER, left.map_err(|_| wrong("the time"))?);
     }
@@ -138,7 +147,7 @@ fn request(asked: &Asked, deadline: Option<Instant>) -> Result<Request<()>, Stat
 /// be, the call waits in `h2` until another one of its connection ends.
 async fn connection(kept: &Kept, address: &Address) -> Result<Connection, Status> {
     let mut connections = kept.lock().await;
-    connections.retain_mut(|connection| !connection.is_closed() && !connection.open.is_doubted());
+    connections.retain_mut(|connection| !connection.is_closed());
     let most_room = connections
         .iter()
         .max_by_key(|connection| connection.room());
@@ -171,6 +180,8 @@ async fn connect(address: &Address) -> Result<Connection, Status> {
     let connecting = async {
         let stream = address.connect().await;
         let stream = stream.map_err(|problem| unavailable(problem.to_string()))?;
+        // Without it, the connection works as well, but nobody notices for long that it is broken.
+        drop(alive::watch(stream.tcp()));
         client::Builder::new()
             .initial_window_size(WINDOW)
             .initial_connection_window_size(CONNECTION_WINDOW)

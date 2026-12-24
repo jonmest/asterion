@@ -17,6 +17,7 @@ asterion-runtime-values.workspace = true
 bytes.workspace = true
 h2.workspace = true
 http.workspace = true
+socket2.workspace = true
 tokio.workspace = true
 
 [lints]

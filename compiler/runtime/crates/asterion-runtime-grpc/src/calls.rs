@@ -35,7 +35,7 @@ pub(crate) struct Call {
     /// Ends what waits when the program ends the use of the call.
     closed: Stopper,
     /// Counts it for its connection, and for its server.
-    counted: (Busy, Option<OwnedSemaphorePermit>),
+    _counted: (Busy, Option<OwnedSemaphorePermit>),
 }
 
 /// The state of what comes.
@@ -106,7 +106,7 @@ impl Call {
             trailers: Mutex::new(HeaderMap::new()),
             deadline: around.deadline,
             closed: Stopper::new(),
-            counted: (around.busy, around.place),
+            _counted: (around.busy, around.place),
         }
     }
 
@@ -138,15 +138,11 @@ impl Call {
     /// The next message, or the end.
     pub(crate) async fn receive(&self) -> Came {
         let mut coming = self.coming.lock().await;
-        let is_silent = matches!(*coming, Coming::Asked(..));
         let status = match self.in_time(coming.next()).await {
             Ok(Came::Message(message)) => return Came::Message(message),
             Ok(Came::End(status)) => self.or_late(status),
             Err(status) => status,
         };
-        if is_silent && status.code == status::DEADLINE_EXCEEDED {
-            self.counted.0.doubt();
-        }
         coming.over(&status);
         Came::End(status)
     }

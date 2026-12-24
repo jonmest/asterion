@@ -1,6 +1,5 @@
 // `Stock.route(code)`, which `deriving (Remote)` writes for a server, next to other routes.
 
-import std/http with Request, Response
 import std/http/route
 import std/net/remote with Api, Caller
 

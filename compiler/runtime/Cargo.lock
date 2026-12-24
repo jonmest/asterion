@@ -121,6 +121,7 @@ dependencies = [
  "bytes",
  "h2",
  "http",
+ "socket2",
  "tokio",
 ]
 

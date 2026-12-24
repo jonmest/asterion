@@ -127,7 +127,7 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
 
 // [PRG-238]
 #[test]
-fn calls_after_one_without_an_answer_go_on_a_new_connection() {
+fn calls_work_again_after_a_server_that_gave_no_answer_for_a_while() {
     let program = built("grpc_away");
     let address = free_address();
     let mut server = started(&program, &[&address, "serve"]);
@@ -136,7 +136,7 @@ fn calls_after_one_without_an_answer_go_on_a_new_connection() {
     let mut next = || lines.next().unwrap().unwrap();
     let mut asks = caller.stdin.take().unwrap();
     assert_eq!(next(), "ready");
-    // A process that is stopped keeps its connections and answers nothing, as a machine that is gone.
+    // A process that is stopped keeps its connections and answers nothing.
     send("STOP", &server);
     asks.write_all(b"\n").unwrap();
     assert_eq!(next(), "DEADLINE_EXCEEDED DEADLINE_EXCEEDED");

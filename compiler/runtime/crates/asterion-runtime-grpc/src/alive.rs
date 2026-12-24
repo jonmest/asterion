@@ -1,11 +1,17 @@
 //! Noticing a connection whose other side is gone without a word, and one that nobody uses.
+//!
+//! The system sees it first: what is sent to a machine that was switched off gets no answer of TCP. The
+//! question of HTTP/2 is for what stands between, such as a proxy, which answers for itself.
 
+use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use asterion_runtime_io::race;
 use h2::{Ping, PingPong};
+use socket2::{SockRef, TcpKeepalive};
+use tokio::net::TcpStream;
 use tokio::time;
 
 /// How often a server asks whether a client is there.
@@ -21,50 +27,43 @@ const LOOKING: Duration = Duration::from_secs(60);
 /// How long the answer may take.
 const ANSWERING: Duration = Duration::from_secs(20);
 
+/// How long what was sent may be without an answer of TCP, and after which time without anything sent
+/// the system asks for one. Without them, it notices a machine that is gone after a quarter of an hour.
+const UNANSWERED: Duration = Duration::from_secs(20);
+const SILENT: Duration = Duration::from_secs(60);
+
 /// After how many looks without a call a connection is closed: five minutes.
 const UNUSED: u32 = 5;
 
-/// How many calls of a connection are open, and whether it may be broken.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Open(Arc<Counted>);
-
-#[derive(Debug, Default)]
-struct Counted {
-    calls: AtomicUsize,
-    /// Whether the time of a call was up before anything of its answer came.
-    is_doubted: AtomicBool,
+/// Has the system find out by itself whether the other side is there.
+pub(crate) fn watch(stream: &TcpStream) -> io::Result<()> {
+    let socket = SockRef::from(stream);
+    socket.set_tcp_keepalive(&TcpKeepalive::new().with_time(SILENT))?;
+    socket.set_tcp_user_timeout(Some(UNANSWERED))
 }
+
+/// How many calls of a connection are open.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Open(Arc<AtomicUsize>);
 
 /// A call that is open until this is dropped.
 #[derive(Debug)]
-pub(crate) struct Busy(Arc<Counted>);
-
-impl Busy {
-    /// Has new calls go on another connection: a machine that went away without a word looks like a
-    /// slow server for many minutes.
-    pub(crate) fn doubt(&self) {
-        self.0.is_doubted.store(true, Ordering::Relaxed);
-    }
-}
+pub(crate) struct Busy(Arc<AtomicUsize>);
 
 impl Open {
     pub(crate) fn another(&self) -> Busy {
-        self.0.calls.fetch_add(1, Ordering::Relaxed);
+        self.0.fetch_add(1, Ordering::Relaxed);
         Busy(Arc::clone(&self.0))
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.0.calls.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn is_doubted(&self) -> bool {
-        self.0.is_doubted.load(Ordering::Relaxed)
+        self.0.load(Ordering::Relaxed)
     }
 }
 
 impl Drop for Busy {
     fn drop(&mut self) {
-        self.0.calls.fetch_sub(1, Ordering::Relaxed);
+        self.0.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -96,15 +95,11 @@ async fn gone(mut pings: Option<PingPong>, asking: Duration) {
     }
 }
 
-/// Ends when the connection had no call for a while, or when it has none and gets none any more.
+/// Ends when the connection had no call for a while.
 async fn unused(open: &Open) {
     let mut looks = 0;
     while looks < UNUSED {
         time::sleep(LOOKING).await;
-        looks = match open.count() {
-            0 if open.is_doubted() => UNUSED,
-            0 => looks + 1,
-            _ => 0,
-        };
+        looks = if open.count() == 0 { looks + 1 } else { 0 };
     }
 }
