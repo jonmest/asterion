@@ -5,6 +5,7 @@
 /// but this value: the browser in `loop`, and a test in `std/web/page/visit`.
 
 import std/encoding with Value
+import std/html as safe
 import std/map with Map
 import std/remote with CallProblem, Heard, Versioned
 import std/set with Set
@@ -285,8 +286,10 @@ pub(pkg) fn kept(session: Session, name: String, content: Option[String]) -> Ses
   changed({ session with stored })
 }
 
-/// The session after a link to `address`, or after `go`.
+/// The session after a link to `address`, or after `go`. An address that is code leads nowhere, because
+/// it can come from somebody else.
 pub(pkg) fn went(session: Session, address: String) -> Session {
+  if safe.safe_value("href", address) != address { return changed(session) }
   if target(session, address) == Outside {
     return ordered(session, Leave(address))
   }

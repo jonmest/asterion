@@ -115,6 +115,11 @@ test "nothing that a page shows runs as code of somebody else" {
   ] {
     let page = visit.without_calls { visit.open([route("/", fn() link("Site", address))]) }
     assert(page.html() == "<a href=\"about:invalid\">Site</a>")
+
+    let gone = visit.without_calls {
+      visit.open([route("/", fn() button("Site") { go(address) })]).click("Site")
+    }
+    assert(gone.address() == "/")
   }
 }
 

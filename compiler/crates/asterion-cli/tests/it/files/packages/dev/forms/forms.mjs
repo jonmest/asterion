@@ -106,12 +106,14 @@ try {
 
   // An address that is none, or that is code, leads nowhere, and the page goes on.
   await page.press_button("Go nowhere");
+  await page.press_button("Go to code");
   await page.press_button("Code");
   await page.press_button("Half");
   await page.shows("Home");
   is(await page.run("return location.pathname + location.hash"), "/other#100%", "an address with half a sign");
   await page.run("history.back()");
   await page.shows("raw k");
+  is(await page.run("return document.title"), "forms", "the title after an address that is code");
   // Whoever goes on somewhere else is not brought back.
   await page.press_button("Wait for a field");
   await new Promise((done) => setTimeout(done, 100));

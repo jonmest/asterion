@@ -26,7 +26,8 @@ pub(pkg) fn ask[T, X, R](
   }
 }
 
-/// Goes to `address`. What no route of the app has, the browser loads.
+/// Goes to `address`, as a `link` does: what no route of the app has, the browser loads, and an address
+/// that is code, such as `javascript:alert(1)`, leads nowhere.
 pub(pkg) fn go(address: String) -> Unit does Action {
   Acting.visit(address)
 }

@@ -142,6 +142,7 @@ fn kept() -> Unit does View {
     }
 
     button("Go nowhere") { go("http://[") }
+    button("Go to code") { go("java\nscript:document.title = 'code'") }
     link("Code", "javascript:document.title = 'code'")
     link("Half", "/other#100%")
     button("Wait for a field") { focus("Late") }

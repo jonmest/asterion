@@ -883,7 +883,8 @@ fn download(name: String, bytes: Array[u8]) -> Unit does Action
 /// focus now.
 fn focus(label: String) -> Unit does Action
 
-/// Goes to `address`. What no route of the app has, the browser loads.
+/// Goes to `address`, as a `link` does: what no route of the app has, the browser loads, and an address
+/// that is code, such as `javascript:alert(1)`, leads nowhere.
 fn go(address: String) -> Unit does Action
 
 /// Runs `run` once when the part of the page appears, and stops it when the part goes:
