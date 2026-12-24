@@ -9,7 +9,7 @@ main.ast:2 error[MOD-08] there is no module `std/http/server`
   help: `serve` is in `std/http`: write `import std/http with serve`
   help: `serve` is in `std/net`: write `import std/net with serve`
   help: `serve` is in `std/net/grpc`: write `import std/net/grpc with serve`
-main.ast:3 error[MOD-08] `std/clock` does not declare `Request`
+main.ast:3 error[MOD-08] `std/time` does not declare `Request`
   help: `Request` is in `std/dynamo`: write `import std/dynamo with Request`
   help: `Request` is in `std/http`: write `import std/http with Request`
 main.ast:3 error[MOD-08] `std/time` does not declare `sleep`
@@ -17,7 +17,6 @@ main.ast:3 error[MOD-08] `std/time` does not declare `sleep`
 main.ast:3 error[MOD-08] `std/time` does not declare `Shape`
   help: `Shape` is in `std/encoding`: write `import std/encoding with Null, encode, Shape`
   help: `Shape` is in `std/log`: write `import std/log with Shape`
-  help: `Shape` is in `std/proto/schema`: write `import std/proto/schema with Shape`
 main.ast:3 error[MOD-08] `std/time` does not declare `print_line`
   help: every module knows `print_line`: leave it out of the import
 main.ast:3 error[MOD-08] `std/time` does not declare `Some`
@@ -44,7 +43,6 @@ uses.ast:4 error[MOD-24] there is no name called `filled` here
 uses.ast:5 error[MOD-24] `http` does not declare `Shape`
   help: `Shape` is in `std/encoding`: write `import std/encoding with Shape` at the top of the file
   help: `Shape` is in `std/log`: write `import std/log with Shape` at the top of the file
-  help: `Shape` is in `std/proto/schema`: write `import std/proto/schema with Shape` at the top of the file
 uses.ast:5 error[MOD-24] `http` does not declare `sleep`
 uses.ast:6 error[MOD-24] `Gzip` is not imported here
   help: `Gzip` is a variant of `Format` in `std/encoding/compress`: write `import std/encoding/compress with Format` at the top of the file, and then `Format.Gzip`, or only `Gzip` where its type is known

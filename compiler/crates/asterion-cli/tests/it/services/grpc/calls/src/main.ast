@@ -314,7 +314,8 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       print_line(ends.sort().join("\n"))
     }
 
-    // Calls to a server that does not answer, and then answers again.
+    // Calls to a server that does not answer, and then answers again. It can still be busy with the first
+    // ones then, and refuse others.
     Some("away") => {
       let target = Target.new(url, within: Duration.millis(400))
       wait_until_there(target)
@@ -322,7 +323,9 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       for _ in 0..2 {
         print_line("ready")
         let _ = Console.read_line()
-        let ends = [1, 2].map(fn(_) Post.echo(letter("here")).map(fn(answer) answer.text))
+        let ends = [1, 2].map(fn(_) attempt {
+          async.retry { Post.echo(letter("here"))?.text }?
+        })
         print_line(ends.map(fn(end) end.unwrap_or_else(fn(status) "${status.code}")).join(" "))
       }
     }
