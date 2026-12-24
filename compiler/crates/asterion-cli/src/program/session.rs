@@ -10,6 +10,7 @@ use asterion_diag::Diagnostic;
 use asterion_render::Sources;
 
 use crate::disk;
+use crate::packages::workspace;
 
 /// A message that was shown.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -31,6 +32,24 @@ impl Session {
     pub(crate) fn new() -> Self {
         Self {
             library: Library::for_few(),
+            shown: RefCell::default(),
+        }
+    }
+
+    /// For a command about all programs at `path`, such as the parts of an app. What cannot be read
+    /// is left out here, because each program says so itself when its turn comes.
+    pub(crate) fn at(path: &Path) -> Self {
+        let programs = workspace::programs(path).unwrap_or_default();
+        if programs.len() < 2 {
+            return Self::new();
+        }
+        let files = programs.iter();
+        let files = files.filter_map(|program| disk::source_files(&program.join("src")).ok());
+        let texts = files.flatten().filter_map(|file| disk::read(&file).ok());
+        let texts = texts.filter_map(|text| String::from_utf8(text).ok());
+        let texts: Vec<String> = texts.collect();
+        Self {
+            library: Library::for_texts(texts.iter().map(String::as_str)),
             shown: RefCell::default(),
         }
     }
