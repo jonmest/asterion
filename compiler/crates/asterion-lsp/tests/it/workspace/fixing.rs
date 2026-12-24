@@ -423,7 +423,7 @@ fn an_import_has_a_short_name_in_the_menu() {
         titles(&world),
         [
             "Import `Header` from `std/http`",
-            "Import `Header` from `std/kafka`"
+            "Import `Header` from `std/net/kafka`"
         ]
     );
     // The person has to choose between two, so neither is the one that an editor makes at once.

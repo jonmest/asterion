@@ -40,6 +40,8 @@ fn group(name: &str, start: Start) -> Group {
         name: format!("asterion-{name}-{}", process::id()),
         topics: vec![TOPIC.to_owned()],
         start,
+        within: Duration::from_secs(60),
+        set_aside: None,
         silence: Duration::from_secs(10),
     }
 }

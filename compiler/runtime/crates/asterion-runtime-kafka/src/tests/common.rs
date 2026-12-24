@@ -68,6 +68,8 @@ pub(super) fn group(topic: &str) -> Group {
         topics: vec![topic.to_owned()],
         start: Start::Oldest,
         // The server of the tests waits as long before it shares out partitions again.
+        within: Duration::from_secs(60),
+        set_aside: None,
         silence: Duration::from_secs(3),
     }
 }
