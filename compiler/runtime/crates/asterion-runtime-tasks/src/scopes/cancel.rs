@@ -81,6 +81,7 @@ pub(crate) fn cancel_task(world: &mut World, task: Id) {
         }
         cell.ask_to_cancel(&mut hot);
         if hot.defers > 0 {
+            hot.stops_after_defers = true;
             return;
         }
         (hot.state, hot.child)

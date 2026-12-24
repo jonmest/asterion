@@ -108,6 +108,8 @@ pub(super) struct Hot {
     pub(super) cancel: Cancel,
     /// How deep in deferred code with effects it is, where it is not cancelled.
     pub(super) defers: u32,
+    /// Whether it was cancelled in there, so that it stops where that code ends.
+    pub(super) stops_after_defers: bool,
     /// The channel that gave it a value while it was ready (EFF-23).
     pub(super) handed: Option<Id>,
     /// Whether the task panics when it goes on, in its own code, so that a `catch_panic` around it
@@ -181,6 +183,7 @@ impl Cell {
                 answer_results: Results::Numbers,
                 cancel: Cancel::No,
                 defers: 0,
+                stops_after_defers: false,
                 handed: None,
                 pending: Pending::No,
                 thread: Thread::Off,
@@ -251,6 +254,15 @@ impl Cell {
         }
         hot.cancel = Cancel::Unwinding;
         Some(cancelled(hot.fiber))
+    }
+
+    /// Stops the task where its deferred code ends if it was cancelled in there: gives back its signal.
+    /// One that was cancelled before stops at its next operation, as it does without deferred code.
+    pub(super) fn stop_after_defers(&self) -> Option<Pair> {
+        if !self.asked.load(Ordering::Acquire) || !self.hot().stops_after_defers {
+            return None;
+        }
+        self.stop_if_cancelled()
     }
 
     /// Makes the task ready with an answer that is a number if it waits, and gives it back if it

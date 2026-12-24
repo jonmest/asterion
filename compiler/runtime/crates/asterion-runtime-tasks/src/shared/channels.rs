@@ -385,9 +385,7 @@ pub(crate) fn close(world: &mut World, channel: &Channel) {
     }
     let publisher = channel.publisher;
     if let Some(publisher) = publisher.and_then(|publisher| world.publishers.get_mut(&publisher)) {
-        publisher
-            .subscribers
-            .retain(|subscriber| *subscriber != channel.id);
+        publisher.subscribers.remove(&channel.id);
     }
 }
 
