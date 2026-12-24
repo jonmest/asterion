@@ -153,7 +153,6 @@
     | `std/system/zip/reading` | `native` |
     | `std/system/zip/retry` | `native` |
     | `std/system/zip/writing` | `native` |
-    | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | `std/web/page/browser` | `browser` |
     | `std/web/page/server` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |

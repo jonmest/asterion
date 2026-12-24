@@ -13,8 +13,9 @@ pub(pkg) fn prints(text: String) -> Finished {
 type Played = { exits: Array[Exit], output: Array[u8], errors: Array[u8] }
 
 /// Runs `body` without running any program, for a test. `answer` gets each command, also each one
-/// of a pipe, and says how it ended and what it wrote, or why it does not run. A program that is
-/// started has written everything at once, and what is written to it goes nowhere.
+/// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
+/// program after the other, also if several tasks ask. A program that is started has written
+/// everything at once, and what is written to it goes nowhere.
 ///
 /// ```ml
 /// import std/system/processes with Command, Processes

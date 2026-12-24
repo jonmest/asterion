@@ -95,7 +95,6 @@ std/objects.Objects.delete: a function has the name of this operation
 std/objects.Objects.info: a function has the name of this operation
 std/objects.Objects.put: a function has the name of this operation
 std/objects.Page: another module has a type of this name
-std/objects.Part: another module has a type of this name
 std/objects.Search: another module has a type of this name
 std/objects.download_link: `lasting` is a new word for a length of time
 std/objects.part_link: `lasting` is a new word for a length of time
