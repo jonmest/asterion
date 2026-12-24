@@ -2109,7 +2109,7 @@ fn take[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The elements without the first `count`, or none if there are fewer.
 ///
-/// Also known as `drop`, `offset`, `slice_from`.
+/// Also known as `drop`, `offset`, `slice_from`, `tail`.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The last `count` elements, or all if there are fewer.

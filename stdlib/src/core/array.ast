@@ -188,7 +188,7 @@ pub fn take[T](items: local Array[T], count: usize) -> Array[T] {
 }
 
 /// The elements without the first `count`, or none if there are fewer.
-/// also: drop, offset, slice_from
+/// also: drop, offset, slice_from, tail
 pub fn skip[T](items: local Array[T], count: usize) -> Array[T] {
   array_slice(items, count.min(items.len()), items.len())
 }

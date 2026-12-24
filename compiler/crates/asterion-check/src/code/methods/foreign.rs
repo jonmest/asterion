@@ -4,10 +4,16 @@
 use asterion_resolve::Primitive;
 
 /// Functions of everything with elements.
-const ITEMS: &[(&[&str], &str)] = &[(
-    &["for_each", "foreach", "each"],
-    "to do something with each element, write `for item in items { ... }`",
-)];
+const ITEMS: &[(&[&str], &str)] = &[
+    (
+        &["for_each", "foreach", "each"],
+        "to do something with each element, write `for item in items { ... }`",
+    ),
+    (
+        &["iter", "into_iter", "stream"],
+        "`for` goes through the value itself, and functions such as `map` are called on it",
+    ),
+];
 
 /// Functions of arrays that change them in other languages.
 const ARRAYS: &[(&[&str], &str)] = &[
@@ -48,6 +54,14 @@ const ARRAYS: &[(&[&str], &str)] = &[
     (
         &["to_list"],
         "a list of the elements is `List.from_array(items)`, with `List` of `std/core/list`",
+    ),
+    (
+        &["split_at"],
+        "the two parts are `items.take(count)` and `items.skip(count)`",
+    ),
+    (
+        &["sum_by"],
+        "the sum of what each element has is `items.map(fn(item) ...).sum()`",
     ),
     (
         &["get_or"],
@@ -102,20 +116,17 @@ const NEW_ARRAYS: &[(&[&str], &str)] = &[(
      `(0..count).map(fn(position) ...)` makes each one",
 )];
 
-/// Functions of ranges.
-const RANGE: &[(&[&str], &str)] = &[(
-    &[
-        "chunks",
-        "enumerate",
-        "position",
-        "skip",
-        "sort",
-        "sort_by",
-        "take",
-        "zip",
-    ],
-    "an array has more functions: write `(0..10).to_array()` first",
-)];
+/// Functions of values that may be missing.
+const OPTIONS: &[(&[&str], &str)] = &[
+    (
+        &["map_or"],
+        "the changed value or a default is `value.map(change).unwrap_or(default)`",
+    ),
+    (
+        &["is_some_and", "contains", "exists"],
+        "compare the option: `value == Some(other)`, or ask `value.filter(condition).is_some()`",
+    ),
+];
 
 /// Functions of text.
 const TEXT: &[(&[&str], &str)] = &[
@@ -212,13 +223,13 @@ pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
     } else if ["List", "Queue"].contains(&owner) {
         &[ITEMS]
     } else if owner == "Map" {
-        &[MAPS]
+        &[MAPS, ITEMS]
     } else if owner.starts_with("Array") {
         &[ITEMS, ARRAYS, NEW_ARRAYS]
     } else if owner == "Time" {
         &[TIME]
-    } else if owner == "Range" {
-        &[RANGE]
+    } else if owner == "Option" {
+        &[OPTIONS]
     } else if Primitive::named(owner).is_some_and(Primitive::is_number) {
         &[NUMBERS]
     } else {

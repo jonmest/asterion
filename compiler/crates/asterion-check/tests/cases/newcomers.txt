@@ -159,3 +159,25 @@ fn text(text: String) -> Unit {
   let _ = text.capitalize()
   let _ = text.is_digit()
 }
+----
+import std/core/queue with Queue
+fn beside(map: Map[String, i32], set: Set[i32], queue: Queue[i32], text: String) -> Unit {
+  let _ = map.max_by(fn((_, value)) value)
+  let _ = set.enumerate()
+  let _ = set.each_slice(2)
+  let _ = queue.sort_by(fn(item) item)
+  let _ = (0..10).take(3)
+  let _ = text.filter(fn(letter) letter != ' ')
+  let _ = text.take_last(4)
+  let _ = map.len + set.len
+  let _ = map.size
+}
+fn others(items: Array[i32], option: Option[i32]) -> Unit {
+  let _ = items.clone()
+  let _ = items.iter()
+  let _ = items.tail()
+  let _ = items.sum_by(fn(item) item)
+  let _ = items.split_at(1)
+  let _ = option.map_or(0, fn(value) value + 1)
+  let _ = option.contains(1)
+}
