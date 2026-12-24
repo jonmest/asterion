@@ -1,0 +1,415 @@
+/// What topics in memory hold, and how far groups and readers are with them. Nothing here waits.
+
+import std/net/kafka/message with Message
+import std/net/kafka/operations with
+  Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, member_group,
+  member_number, new_member, new_reader, reader_number
+import std/net/kafka/partitions
+import std/net/kafka/received with KafkaPlace, Received
+import std/time with Duration, Time, duration
+
+/// How many bytes a batch has.
+let most_bytes: usize = 16777216
+
+pub(pkg) type State = {
+  /// The messages of each partition of each topic.
+  kept: Map[(String, i32), Array[Received]],
+  sent: Array[Message],
+
+  /// How many messages without a key came, which go to one partition after the other.
+  without_key: usize,
+  lines: Map[Partition, Line],
+  members: Map[i64, KafkaMembership],
+  readers: Map[i64, Reading],
+  notices: Array[KafkaNotice],
+  is_taken: Bool,
+
+  /// How many members and readers there were.
+  last: i64,
+
+  /// How many changes there were.
+  version: usize,
+
+  /// Whether every message comes twice.
+  is_twice: Bool,
+}
+
+/// A partition that a group reads.
+pub(pkg) type Partition = { group: String, topic: String, number: i32 } deriving (Eq, Ord)
+
+/// How far a group is with a partition.
+pub(pkg) type Line = {
+  next: usize,
+  /// The messages before this one were done once, and come again if every message comes twice.
+  once: usize,
+  work: Option[Work],
+  tries: usize,
+  /// When the first try began of a message that comes again, and from when on it can come.
+  first: Option[i64],
+  from: i64,
+}
+
+/// The messages from `from` to before `to` are in work.
+pub(pkg) type Work = { from: usize, to: usize, since: i64 }
+
+/// Someone who reads a topic without a group: where in each partition, and the ends at the beginning.
+pub(pkg) type Reading = {
+  topic: String,
+  at: Array[usize],
+  ends: Array[usize],
+  is_endless: Bool,
+  has_reached: Bool,
+}
+
+/// What a task finds that asks for something.
+pub(pkg) type Found[T] =
+  | Given(T)
+  /// Nothing for now, but perhaps after a change, or at this time.
+  | Nothing { version: usize, until: Option[i64] }
+  /// Nothing, and nothing is in work that could make something.
+  | Quiet(usize)
+
+/// How many messages a task wants: only those of one partition, or many, for which it waits until
+/// `due`.
+pub(pkg) type Wanted = { most: usize, is_one: Bool, due: Option[i64] }
+
+pub(pkg) let empty: State = State {
+  kept: Map.new(),
+  sent: [],
+  without_key: 0,
+  lines: Map.new(),
+  members: Map.new(),
+  readers: Map.new(),
+  notices: [],
+  is_taken: false,
+  last: 0,
+  version: 0,
+  is_twice: false,
+}
+
+/// The messages of a partition.
+fn messages_of(state: State, topic: String, number: i32) -> Array[Received] {
+  state.kept.get_or((topic, number), [])
+}
+
+/// Keeps messages, each in the partition of its key.
+pub(pkg) fn add(state: State, messages: Array[Message], time: Time) -> State {
+  let mut kept = state.kept
+  let mut without_key = state.without_key
+
+  for { topic, key, value, headers } in messages {
+    let number = match key {
+      Some(key) => partitions.of_key(key)
+      None => {
+        without_key += 1
+        partitions.in_turn(without_key - 1)
+      }
+    }
+
+    let line = kept.get_or((topic, number), [])
+    let place = KafkaPlace { topic, partition: number, offset: line.len().to_i64() }
+
+    // Nobody else has the line then, so it is not copied for each message.
+    kept = kept.remove((topic, number))
+    kept = kept.insert(
+      (topic, number),
+      line.push(Received { place, time, key, value, headers }),
+    )
+  }
+
+  { state with kept, without_key, sent: state.sent.concat(messages) }
+}
+
+/// Where to begin in each partition.
+fn begin(state: State, topic: String, start: KafkaStart) -> Array[usize] {
+  partitions.numbers.map(fn(number) {
+    let line = messages_of(state, topic, number)
+    match start {
+      Oldest => 0
+      Newest => line.len()
+      Since(time) => line.position(fn(one) one.time >= time).unwrap_or(line.len())
+    }
+  })
+}
+
+/// Adds a member. A group that is new in a topic begins at its `start`.
+pub(pkg) fn join(state: State, membership: KafkaMembership) -> (State, KafkaMember) {
+  let { group, topics, start, .. } = membership
+  let mut lines = state.lines
+
+  for topic in topics {
+    let starts = begin(state, topic, start)
+    for (at, number) in partitions.numbers.enumerate() {
+      let partition = Partition { group, topic, number }
+      if !lines.contains(partition) {
+        let line = Line {
+          next: starts[at],
+          once: starts[at],
+          work: None,
+          tries: 0,
+          first: None,
+          from: 0,
+        }
+        lines = lines.insert(partition, line)
+      }
+    }
+  }
+
+  let number = state.last + 1
+  let members = state.members.insert(number, membership)
+
+  (
+    { state with lines, members, last: number },
+    new_member(number, group),
+  )
+}
+
+/// The partitions that a member reads.
+fn partitions_of(membership: KafkaMembership) -> Array[Partition] {
+  let { group, topics, .. } = membership
+  topics.flat_map(fn(topic) partitions.numbers.map(fn(number) Partition { group, topic, number }))
+}
+
+/// Whether nothing is in work, and nothing waits for anybody.
+fn is_quiet(state: State) -> Bool {
+  let waits = fn(partition: Partition) match state.lines.get(partition) {
+    Some(line) => line.next < messages_of(state, partition.topic, partition.number).len()
+    None => false
+  }
+
+  !state.lines.values().any(fn(line) line.work.is_some())
+    && !state.members.values().any(fn(member) partitions_of(member).any(waits))
+    && !state.readers.values().any(fn(reading) next_of(state, reading).is_some())
+}
+
+/// The partitions of a member that have messages of which none is in work or waits.
+pub(pkg) fn ready(state: State, member: KafkaMember, now: i64) -> Array[(Partition, Line)] {
+  let Some(membership) = state.members.get(member_number(member)) else { return [] }
+
+  let mut ready: Array[(Partition, Line)] = []
+  for partition in partitions_of(membership) {
+    let Some(line) = state.lines.get(partition) else { continue }
+    let has_more = line.next < messages_of(state, partition.topic, partition.number).len()
+    if has_more && line.work.is_none() && line.from <= now {
+      ready = ready.push((partition, line))
+    }
+  }
+  ready
+}
+
+/// Gives a member messages, if there are some, and says how often they were tried.
+pub(pkg) fn take(
+  state: State,
+  member: KafkaMember,
+  wanted: Wanted,
+  now: i64,
+) -> (State, Found[(Array[Received], usize)]) {
+  let ready = ready(state, member, now)
+  if ready.is_empty() { return (state, nothing(state, member, now)) }
+
+  let mut lines = state.lines
+  let mut messages: Array[Received] = []
+  let mut bytes: usize = 0
+  let mut tries: usize = 0
+
+  for (partition, line) in ready {
+    if wanted.is_one && !messages.is_empty() { break }
+
+    let all = messages_of(state, partition.topic, partition.number)
+
+    // What comes a second time comes alone.
+    let end = if line.next < line.once { line.once } else { all.len() }
+    let mut to = line.next
+
+    while to < end && messages.len() < wanted.most {
+      let size = all[to].size()
+      if bytes + size > most_bytes && !messages.is_empty() { break }
+      bytes += size
+      messages = messages.push(all[to])
+      to += 1
+    }
+
+    if to > line.next {
+      tries = tries.max(line.tries)
+      let work = Some(Work { from: line.next, to, since: now })
+      lines = lines.insert(partition, { line with work })
+    }
+  }
+
+  // Others work, so more can come.
+  let is_alone = !state.lines.values().any(fn(line) line.work.is_some())
+  match wanted.due {
+    Some(due) if messages.len() < wanted.most && tries == 0 && now < due && !is_alone => {
+      (state, Nothing { version: state.version, until: Some(due) })
+    }
+    _ => ({ state with lines }, Given((messages, tries)))
+  }
+}
+
+/// Why a member gets nothing.
+fn nothing[T](state: State, member: KafkaMember, now: i64) -> Found[T] {
+  if is_quiet(state) { return Quiet(state.version) }
+
+  let mut until: Option[i64] = None
+  if let Some(membership) = state.members.get(member_number(member)) {
+    for partition in partitions_of(membership) {
+      if let Some({ work: None, from, .. }) = state.lines.get(partition) {
+        if from > now { until = Some(until.unwrap_or(from).min(from)) }
+      }
+    }
+  }
+  Nothing { version: state.version, until }
+}
+
+/// The line that a place is in, for a member.
+fn line_of(state: State, member: KafkaMember, place: KafkaPlace) -> Option[(Partition, Line)] {
+  let partition = Partition {
+    group: member_group(member),
+    topic: place.topic,
+    number: place.partition,
+  }
+  state.lines.get(partition).map(fn(line) (partition, line))
+}
+
+/// Notes that a message is done, and those before it that came with it. Gives back since when they
+/// were in work.
+pub(pkg) fn done(state: State, member: KafkaMember, place: KafkaPlace) -> (State, Option[i64]) {
+  let Some((partition, line)) = line_of(state, member, place) else { return (state, None) }
+  let Some(work) = line.work else { return (state, None) }
+
+  let end = place.offset.try_to_usize().unwrap_or(0) + 1
+  let is_first = state.is_twice && end > line.once
+
+  let line = { line with
+    next: if is_first { line.next } else { end },
+    once: line.once.max(end),
+    work: if end < work.to { Some({ work with from: end }) } else { None },
+    tries: 0,
+    first: None,
+  }
+
+  (
+    { state with lines: state.lines.insert(partition, line) },
+    Some(work.since),
+  )
+}
+
+/// Ends the work on messages that are not done, which come again at `from`.
+pub(pkg) fn again(
+  state: State,
+  member: KafkaMember,
+  messages: Array[Received],
+  from: i64,
+) -> State {
+  let mut lines = state.lines
+  for { place, .. } in messages {
+    let Some((partition, line)) = line_of(state, member, place) else { continue }
+    let Some(work) = line.work else { continue }
+    lines = lines.insert(partition, { line with
+      work: None,
+      tries: line.tries + 1,
+      first: line.first.or(Some(work.since)),
+      from,
+    })
+  }
+
+  { state with lines }
+}
+
+/// When the first try began of a message that is in work.
+pub(pkg) fn tried_since(state: State, member: KafkaMember, place: KafkaPlace) -> Option[i64] {
+  match line_of(state, member, place) {
+    Some((_, line)) => line.first.or(line.work.map(fn(work) work.since))
+    None => None
+  }
+}
+
+pub(pkg) fn open_reader(
+  state: State,
+  topic: String,
+  from: KafkaStart,
+  is_endless: Bool,
+) -> (State, KafkaReader) {
+  let reading = Reading {
+    topic,
+    at: begin(state, topic, from),
+    ends: begin(state, topic, Newest),
+    is_endless,
+    has_reached: false,
+  }
+  let number = state.last + 1
+  let readers = state.readers.insert(number, reading)
+  ({ state with readers, last: number }, new_reader(number))
+}
+
+/// The place in `at` of the partition from which someone reads next: all of one, then all of the
+/// next, so that nobody takes them for being in the order of their times.
+fn next_of(state: State, reading: Reading) -> Option[usize] {
+  partitions.numbers.enumerate().position(fn(one) {
+    let (at, number) = one
+    let end = if reading.has_reached {
+      messages_of(state, reading.topic, number).len()
+    } else {
+      reading.ends[at]
+    }
+    reading.at[at] < end
+  })
+}
+
+pub(pkg) fn next_read(state: State, reader: KafkaReader) -> (State, Found[Option[Followed]]) {
+  let number = reader_number(reader)
+  let Some(reading) = state.readers.get(number) else { return (state, Given(None)) }
+
+  let (reading, step) = match next_of(state, reading) {
+    Some(line) => {
+      let at = reading.at[line]
+      let received = messages_of(state, reading.topic, partitions.numbers[line])[at]
+      (
+        { reading with at: reading.at.set(line, at + 1) },
+        Followed.Came(received),
+      )
+    }
+
+    None => {
+      if !reading.has_reached {
+        ({ reading with has_reached: true }, Followed.CaughtUp)
+      } else {
+        if !reading.is_endless { return (state, Given(None)) }
+        if is_quiet(state) { return (state, Quiet(state.version)) }
+        return (state, Nothing { version: state.version, until: None })
+      }
+    }
+  }
+
+  (
+    { state with readers: state.readers.insert(number, reading) },
+    Given(Some(step)),
+  )
+}
+
+/// How many messages of the partitions that somebody reads are not done.
+pub(pkg) fn lag(state: State) -> Array[(String, String, i32, i64)] {
+  let read = state.members.values().flat_map(partitions_of)
+  let mut lag: Array[(String, String, i32, i64)] = []
+  for (partition, line) in state.lines {
+    if read.contains(partition) {
+      let { group, topic, number } = partition
+      let left = messages_of(state, topic, number).len() - line.next
+      lag = lag.push((group, topic, number, left.to_i64()))
+    }
+  }
+  lag
+}
+
+/// The messages that failed for a minute.
+pub(pkg) fn trouble(state: State, now: i64) -> Array[String] {
+  let mut found: Array[String] = []
+  for ({ topic, number, .. }, { next, tries, first, .. }) in state.lines {
+    let Some(first) = first else { continue }
+    let time = Duration.millis((now - first).max(0))
+    if time >= duration"1m" {
+      found = found.push("the message ${topic}/${number}/${next} failed ${tries} times in ${time}")
+    }
+  }
+  found
+}

@@ -5,6 +5,7 @@
 //! it. So the message has `HAND_OVER` to end, and then its function is cut off: the `async.timeout`
 //! around it ends (`asterion-runtime-tasks`), and the message comes again to the other member.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,7 +19,7 @@ use super::shared::{Phase, Shared, State, lock};
 use super::watcher::Consumer;
 use crate::client::topics;
 use crate::native;
-use crate::notices;
+use crate::notices::{self, Notice};
 use crate::problems::Problem;
 use crate::settings::Start;
 
@@ -107,6 +108,8 @@ impl Shared {
         });
         let has_ended = state.consumer.is_none();
         drop(state);
+        // A task that collects messages leaves those of the partitions.
+        self.came.notify_waiters();
         // Nothing comes after the end of the membership that could do it later.
         if has_ended {
             self.let_go(consumer);
@@ -139,7 +142,8 @@ impl Shared {
                  for too long; its partitions go to others, and what it did not finish comes again",
                 self.group.name
             );
-            self.notices.say("lost", &text);
+            let notice = Notice::warning("lost", &text);
+            self.notices.say(notice.of_group(&self.group.name));
         }
         let read = partitions.into_iter();
         let read = read.filter(|partition| !forgotten.unread.contains(partition));
@@ -162,27 +166,31 @@ impl Shared {
     /// their time. One can be just before its `async.timeout` begins, so this is tried in each turn.
     fn cut_off(&self) {
         let now = Instant::now();
-        let mut late: Vec<(Limit, String)> = Vec::new();
+        // Of messages that are in work together, one is named.
+        let mut late: BTreeMap<u64, (Limit, String)> = BTreeMap::new();
         let state = lock(&self.state);
         let are_lost = state.going.as_ref().is_some_and(|going| going.are_lost);
         for (partition, work) in state.lines.in_work() {
             if state.is_over(partition, work, now)
                 && let Some(limit) = tasks::limit_of(work.task)
             {
-                late.push((limit, format!("{partition}/{}", work.offset)));
+                let place = || format!("{partition}/{}", work.offset);
+                late.entry(work.task).or_insert_with(|| (limit, place()));
             }
         }
         // Ending one takes a lock of all tasks, under which a message can come back to its line.
         drop(state);
-        for (limit, place) in late {
+        for (limit, place) in late.into_values() {
             tasks::end_limit(limit);
             let text = format!(
-                "the function for the message {place} was cut off, because its partition goes to \
+                "the block for the message {place} was cut off, because its partition goes to \
                  another member and it did not end within {}; the message comes again there",
                 notices::seconds(HAND_OVER)
             );
             if !are_lost {
-                self.notices.say(&format!("cut off {place}"), &text);
+                let notice = Notice::warning(&format!("cut off {place}"), &text);
+                let notice = notice.of_group(&self.group.name).of_message(&place);
+                self.notices.say(notice);
             }
         }
     }

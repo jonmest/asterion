@@ -29,7 +29,7 @@ fn a_message_that_is_tried_again_comes_first_and_holds_up_nothing_else() {
         let place = sick.place.clone();
         let wait = Duration::from_secs(1);
         let begun = Instant::now();
-        member.again(sick, wait, 0);
+        member.again(vec![sick], wait, 0);
 
         // Every message of the other partition comes meanwhile, and none of this one.
         let others = sent
@@ -63,7 +63,7 @@ fn a_member_that_leaves_does_not_wait_for_the_next_try() {
         let client = common::client(&server).await?;
         client.send(common::messages(&["a"])).await?;
         let member = Member::join(&client, common::group("orders")).await?;
-        member.again(received(&member).await?, Duration::from_secs(3600), 0);
+        member.again(vec![received(&member).await?], Duration::from_secs(3600), 0);
         let begun = Instant::now();
         member.finish();
         member.finished().await;

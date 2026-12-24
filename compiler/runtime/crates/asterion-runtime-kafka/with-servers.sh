@@ -37,14 +37,14 @@ redpanda() {
         --kafka-addr "PLAINTEXT://0.0.0.0:$1" --advertise-kafka-addr "PLAINTEXT://127.0.0.1:$1" >/dev/null
 }
 
-# Makes a topic with several partitions.
+# Makes a topic with so many partitions.
 topic() {
     case "$1" in
         apache)
             docker exec "$name-apache" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "127.0.0.1:$2" \
-                --create --if-not-exists --topic "$3" --partitions 6
+                --create --if-not-exists --topic "$3" --partitions "$4"
             ;;
-        redpanda) docker exec "$name-redpanda" rpk topic create "$3" --partitions 6 -X "brokers=127.0.0.1:$2" ;;
+        redpanda) docker exec "$name-redpanda" rpk topic create "$3" --partitions "$4" -X "brokers=127.0.0.1:$2" ;;
     esac
 }
 
@@ -53,11 +53,15 @@ for server in apache redpanda; do
     "$server" "$port"
     # It takes a moment until a server makes its first topic.
     for _ in $(seq 60); do
-        if topic "$server" "$port" asterion-test >/dev/null 2>&1; then break; fi
+        if topic "$server" "$port" asterion-test 6 >/dev/null 2>&1; then break; fi
         sleep 1
     done
-    topic "$server" "$port" asterion-test-client >/dev/null
-    export ASTERION_TEST_KAFKA=plaintext://127.0.0.1:$port
+    topic "$server" "$port" asterion-test-client 6 >/dev/null
+    # For the programs that need topics without messages.
+    for made in both-a both-b both-c orders orders-again orders-failed apps prices priced; do
+        topic "$server" "$port" "$made" 3 >/dev/null
+    done
+    export ASTERION_TEST_KAFKA=plaintext://127.0.0.1:$port ASTERION_TEST_KAFKA_IS_NEW=yes
     echo "$server"
     (cd runtime && ./with-musl.sh "$arch" cargo test --package asterion-runtime-kafka --locked \
         --target "$arch-unknown-linux-musl" --target-dir target/kafka --quiet real)

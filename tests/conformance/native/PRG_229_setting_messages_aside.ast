@@ -1,0 +1,106 @@
+import std/async with Async
+import std/encoding with DecodeError
+import std/net/kafka with Kafka, KafkaError, Message
+
+type Order = { id: i64 } deriving (Codec)
+
+/// Runs `body` with messages in memory, and gives how it ended and what was sent.
+fn run(
+  given: Array[Message],
+  body: fn() -> Unit does (Kafka, Async, Fail[KafkaError], Fail[DecodeError], Fail[String]),
+) -> (String, Array[Message]) {
+  let mut ended = "ended"
+  let (_, sent) = async.simulate {
+    kafka.collected(given) {
+      handle body()? {
+        Fail[KafkaError].raise(problem) => ended = "${problem}"
+        Fail[DecodeError].raise(problem) => ended = "${problem}"
+        Fail[String].raise(problem) => ended = problem
+      }
+    }
+  }
+
+  (ended, sent)
+}
+
+/// Reads orders.
+fn read(given: Array[Message]) -> (String, Array[Message]) {
+  run(given) {
+    with received = kafka.consume("billing", ["orders"], set_aside: Some("failed"))?
+    let _: Order = received.decode()?
+  }
+}
+
+fn header(message: Message, name: String) -> String {
+  match message.headers.filter(fn(one) one.name == name) {
+    [one] => String.from_bytes(one.value).unwrap_or("?")
+    others => "${others.len()} headers"
+  }
+}
+
+fn bad(count: i32) -> Array[Message] {
+  let mut messages: Array[Message] = []
+  for _ in 0..count {
+    messages = messages.push(kafka.text("orders", "?").with_key("a"))
+  }
+  messages
+}
+
+fn good() -> Message {
+  kafka.json("orders", Order { id: 1 }).with_key("a")
+}
+
+test "a message that is wrong goes to another topic with everything it has, and why" {
+  let message = kafka.text("orders", "tea").with_key("ada").with_header("from", "shop")
+  let again = message.with_header("failed-tries", "99").with_header("failed-tries", "98")
+  let (ended, sent) = read([again, good()])
+  assert(ended == "ended")
+
+  let [aside] = sent else { panic("${sent.len()} messages were sent") }
+  assert(aside.topic == "failed")
+  assert(aside.key == message.key)
+  assert(aside.value == message.value)
+  assert(header(aside, "from") == "shop")
+  assert(header(aside, "failed-topic") == "orders")
+  assert(["0", "1", "2"].contains(header(aside, "failed-partition")))
+  assert(header(aside, "failed-offset") == "0")
+  assert(header(aside, "failed-time") == "1970-01-01T00:00:00.000000Z")
+  assert(header(aside, "failed-tries") == "1")
+  assert(!header(aside, "failed-problem").is_empty())
+}
+
+test "ten in a row are set aside, and then nobody takes the messages for what is wrong" {
+  let (ended, sent) = read(bad(11))
+  assert(ended != "ended")
+  assert(sent.len() == 10)
+}
+
+test "one that goes well in between begins the count anew" {
+  let (ended, sent) = read(bad(10).concat([good()]).concat(bad(10)))
+  assert(ended == "ended")
+  assert(sent.len() == 20)
+}
+
+/// Sets a message with so many bytes aside, for a reason of 2,000 characters.
+fn aside(bytes: usize) -> (String, Array[Message]) {
+  run([kafka.bytes("orders", Array.repeat(120, bytes))]) {
+    with _ = kafka.consume("a", ["orders"], set_aside: Some("failed"))?
+    Fail.raise("x".repeat(2000))
+  }
+}
+
+test "the reason has at most a thousand characters, and is left out if the message is too large with it" {
+  let (ended, sent) = aside(1)
+  assert(ended == "ended")
+  assert(header(sent[0], "failed-problem").byte_len() == 1000)
+
+  let (ended, sent) = aside(1048000)
+  assert(ended == "ended")
+  assert(header(sent[0], "failed-problem") == "0 headers")
+  assert(header(sent[0], "failed-tries") == "1")
+
+  // Not even the place where it was fits.
+  let (ended, sent) = aside(1048588)
+  assert(ended.contains("too large for the topic `failed`"))
+  assert(sent.is_empty())
+}

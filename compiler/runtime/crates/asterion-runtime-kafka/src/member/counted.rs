@@ -10,14 +10,15 @@ use rdkafka::statistics::{Partition as CountedPartition, Statistics};
 use super::lines::Partition;
 use super::shared::{Shared, lock};
 use super::stalls::Stalls;
-use crate::notices::{self, Servers};
+use crate::notices::{self, Notice, Servers};
 use crate::settings::{PER_MESSAGE, READ_AHEAD};
 
 /// How long a transaction that is still open holds up a partition before somebody hears of it.
 const HELD: Duration = Duration::from_secs(30);
 
-/// How long a message is in work before somebody hears of it. The clients in Java give up a member then.
-const LONG_WORK: Duration = Duration::from_secs(300);
+/// How much longer than its limit a message is in work before somebody hears of it. Setting it aside can
+/// take as long as sending a message.
+const MORE_WORK: Duration = Duration::from_secs(40);
 
 /// How long the same message is tried again before it counts as a problem.
 const TROUBLE: Duration = Duration::from_secs(60);
@@ -181,7 +182,8 @@ impl Shared {
         drop(counted);
         still.extend(self.long_work(now));
         for Still { about, text } in still {
-            self.notices.say(&about, &text);
+            let notice = Notice::warning(&about, &text);
+            self.notices.say(notice.of_group(&self.group.name));
         }
         if let Some(partition) = damaged {
             let reason = "the length of its batch is damaged";
@@ -194,17 +196,21 @@ impl Shared {
         let state = lock(&self.state);
         let long = state.lines.in_work().filter_map(|(partition, work)| {
             let time = now.saturating_duration_since(work.since);
-            if time < LONG_WORK && work.is_ours {
+            let since_asked = now.saturating_duration_since(work.asked);
+            if since_asked < self.group.within.saturating_add(MORE_WORK) && work.is_ours {
                 return None;
             }
             let place = format!("the message {partition}/{}", work.offset);
             let time = notices::seconds(time);
             let text = if work.is_ours {
-                format!("{place} is in work for {time}, and its partition waits for it")
+                format!(
+                    "{place} is in work for {time}, and its partition waits for it: the block goes on \
+                     although it was cancelled, because it only computes or a `defer` waits"
+                )
             } else {
                 format!(
                     "{place} is in work for {time}, although its partition belongs to another \
-                     member: its function could not be cut off"
+                     member: its block could not be cut off"
                 )
             };
             Some(Still { about: place, text })

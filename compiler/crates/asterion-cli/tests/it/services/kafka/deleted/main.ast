@@ -1,20 +1,12 @@
 //! Sends four messages, and reads them in a group that wants the newest ones, until the last one.
 
-import std/async with Async
-import std/env with Env, EnvError
-import std/kafka with Kafka, KafkaError, Messages
+import std/env with Env
+import std/net/kafka
 
-/// The program does not go on with a message.
-type Stopped = | Stopped
-  deriving (Debug)
-
-fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
+fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  for number in 0..4 { let _ = kafka.send(kafka.text("orders", "${number}"))? }
-  let group = { kafka.group("billing", ["orders"]) with start: Newest }
-  let ended: Result[Unit, Stopped] = attempt { kafka.consume(group, fn(received) {
-    Console.print_line("${received.place}")
-    if received.place.offset == 3 { Fail.raise(Stopped) }
-  })? }?
-  Console.print_line(ended.debug())
+  for number in 0..4 { kafka.send(kafka.text("orders", "${number}"))? }
+  with received = kafka.consume("billing", ["orders"], start: Newest)?
+  print_line("${received.place}")
+  if received.place.offset == 3 { Fail.raise("stopped") }
 }

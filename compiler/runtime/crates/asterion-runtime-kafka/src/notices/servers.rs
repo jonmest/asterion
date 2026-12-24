@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use rdkafka::statistics::Broker;
 
-use super::said::Notices;
+use super::said::{Notice, Notices};
 use super::words;
 use crate::problems::Reason;
 
@@ -111,7 +111,7 @@ impl Servers {
             let time = words::seconds(now.saturating_duration_since(away.since));
             if is_up && away.is_said {
                 let text = format!("the server {server} answers again, after {time}");
-                notices.say(&format!("back {server}"), &text);
+                notices.say(Notice::info(&format!("back {server}"), &text));
             }
             !is_up && now.saturating_duration_since(away.last) < FORGOTTEN
         });
@@ -125,7 +125,7 @@ impl Servers {
                     words::seconds(time),
                     reason.text
                 );
-                notices.say(&format!("away {server}"), &text);
+                notices.say(Notice::warning(&format!("away {server}"), &text));
             }
         }
     }

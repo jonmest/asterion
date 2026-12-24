@@ -65,7 +65,7 @@
     | `std/net/grpc` | `native` |
     | `std/net/grpc/stubs` | `native` |
     | `std/net/grpc/health` | `native` |
-    | `std/kafka` | `native` |
+    | `std/net/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |

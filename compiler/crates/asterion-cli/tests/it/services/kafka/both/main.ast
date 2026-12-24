@@ -1,0 +1,127 @@
+//! The same code with topics in memory (`memory`) and with a real server (`server`), whose topics have
+//! three partitions and no messages yet. Both have to print the same.
+
+import std/async with Async, CanRetry
+import std/env with Env
+import std/net/kafka with Kafka, KafkaError, Message, Received
+import std/time with Clock, duration
+
+type WorkError = Away | Wrong deriving (Eq, Debug)
+
+impl Display for WorkError {
+  fn display(self) -> String {
+    if self == Away { "the bank is away" } else { "it is wrong" }
+  }
+}
+
+impl CanRetry for WorkError {
+  fn is_temporary(self) -> Bool { self == Away }
+}
+
+/// Runs `body` until nothing comes for some seconds: a real server never says that nothing more comes.
+fn for_a_while[E](body: fn() -> Unit does (Async, E)) -> Unit does (Async, E) {
+  let _ = async.timeout(duration"8s", body)
+}
+
+fn text(received: Received) -> String {
+  String.from_bytes(received.value.unwrap_or([])).unwrap_or("?")
+}
+
+fn all(topic: String) -> Array[Received] does Kafka, Fail[KafkaError] {
+  kafka.read(topic).to_array()?.unwrap_or([])
+}
+
+/// 60 messages with 20 keys, the empty one and one of many bytes among them.
+fn given(topic: String) -> Array[Message] {
+  let mut messages: Array[Message] = []
+  for number in 0..60 {
+    let key = match number % 20 {
+      0 => ""
+      1 => "ä".repeat(33)
+      other => "key ${other * 7919}"
+    }
+    messages = messages.push(kafka.text(topic, "${number}").with_key(key))
+  }
+  messages
+}
+
+fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
+  kafka.send_all(given("both-a"))?
+
+  let kept = all("both-a")?
+  for received in kept.sort_by_key(text) {
+    print_line("${text(received)} ${received.place}")
+  }
+
+  // A message that is away for a second waits, and so does its key.
+  let mut seen: Array[String] = []
+  let start = Clock.elapsed()
+
+  let ended: Result[Unit, WorkError] = for_a_while(fn() {
+    with batch = kafka.consume_batches("b", ["both-a"], most: 7)?
+    if Clock.elapsed() - start < duration"1s" {
+      Fail.raise(WorkError.Away)
+    }
+    seen = seen.concat(batch.map(fn(one) "${one.place}"))
+  })?
+  print_line("${ended.debug()} ${seen.len()} ${seen.sort() == kept.map(fn(one) "${one.place}").sort()}")
+
+  // What is wrong is set aside, with the same headers.
+  let ended: Result[Unit, WorkError] = for_a_while(fn() {
+    with received = kafka.consume("c", ["both-a"], set_aside: Some("both-b"))?
+    if ["7", "31"].contains(text(received)) {
+      Fail.raise(WorkError.Wrong)
+    }
+  })?
+  print_line(ended.debug())
+
+  for received in all("both-b")?.sort_by_key(text) {
+    let headers = received.headers.filter(fn(one) one.name != "failed-time")
+    let shown = headers.map(fn(one) "${one.name}=${String.from_bytes(one.value).unwrap_or("?")}")
+    print_line("${text(received)} ${shown.join(" ")}")
+  }
+
+  // Everything is wrong: ten are set aside.
+  let ended: Result[Unit, WorkError] = for_a_while(fn() {
+    with _ = kafka.consume("d", ["both-a"], at_once: 1, set_aside: Some("both-c"))?
+    Fail.raise(WorkError.Wrong)
+  })?
+  print_line("${ended.debug()} ${all("both-c")?.len()}")
+
+  // Bytes in no order, because a server looks at the size after they were made smaller.
+  let mut state: u32 = 7
+  let mut bytes: Array[u8] = []
+
+  for _ in 0..2000000 {
+    state = state.wrapping_mul(1664525).wrapping_add(1013904223)
+    bytes = bytes.push((state.shift_right(24)).try_to_u8().unwrap_or(0))
+  }
+
+  let large: Result[Unit, KafkaError] = kafka.send(kafka.bytes("both-a", bytes))
+  print_line(match large {
+    Ok(_) => "kept"
+    Err(error) => "${error}"
+  })
+
+  let mut steps: Array[String] = []
+  for step in kafka.follow("both-b").take(3)? {
+    steps = steps.push(match step {
+      Came(received) => text(received)
+      CaughtUp => "caught up"
+    })
+  }
+
+  print_line("${steps.take(2).sort().debug()} ${steps.last().debug()}")
+  kafka.send(kafka.removal("both-b", "a"))?
+  print_line("${all("both-b")?.filter(fn(one) one.value.is_none()).map(fn(one) one.key_text()).debug()}")
+}
+
+fn main() {
+  match Env.args() {
+    ["memory"] => { let _ = async.simulate { kafka.collected(fn() work()?)? } }
+    _ => {
+      with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+      work()?
+    }
+  }
+}

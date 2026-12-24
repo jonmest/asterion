@@ -101,7 +101,7 @@ fn a_function_is_cut_off_when_its_partition_goes_and_it_does_not_end() {
         // The program goes on without the partition.
         let ended = running.stop();
         assert_eq!(ended.lines, ["left"]);
-        let cut_off = "kafka: the function for the message orders/0/0 was cut off, because its \
+        let cut_off = "kafka: the block for the message orders/0/0 was cut off, because its \
                        partition goes to another member and it did not end within 10 seconds";
         assert!(ended.said.contains(cut_off), "{}", ended.said);
         assert_eq!(server.counts(), (2, None, 1));
@@ -120,11 +120,16 @@ fn a_message_that_comes_again_waits_and_nothing_overtakes_it() {
             .env("KAFKA_SERVERS", server.servers())
             .output()
             .unwrap();
-        let expected = "orders/0/0 tea false\n\
-                        orders/0/0 tea true\n\
-                        orders/0/0 tea true\n\
-                        orders/0/1 milk false\n";
-        assert_eq!(text(&output.stdout), expected, "{}", text(&output.stderr));
+        // It waits for 0.1, 0.2, 0.4, 0.8, and 1.6 seconds, and the time runs since both were sent.
+        let shown = text(&output.stdout);
+        let lines: Vec<&str> = shown.lines().collect();
+        let (early, late) = lines.split_at(lines.len().saturating_sub(2));
+        assert!((4..=5).contains(&early.len()), "{shown}");
+        assert!(
+            early.iter().all(|line| *line == "orders/0/0 early"),
+            "{shown}"
+        );
+        assert_eq!(late, ["orders/0/0 late", "orders/0/1 late"]);
         assert_eq!(server.counts(), (2, Some(2), 1));
     });
 }
@@ -148,6 +153,12 @@ fn each_certificate_that_cannot_be_used_has_its_own_failure() {
                     stranger: no connection to Kafka: localhost:PORT: nobody whom this machine trusts \
                     signed its certificate: `SSL_CERT_FILE` can name a file with the root certificate \
                     to trust\n\
+                    stranger: no connection to Kafka: localhost:PORT: nobody whom this machine trusts \
+                    signed its certificate: `SSL_CERT_FILE` can name a file with the root certificate \
+                    to trust\n\
+                    localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for another \
+                    name: use a name that stands in it as the address, or give the server a certificate \
+                    with this one\n\
                     localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for another \
                     name: use a name that stands in it as the address, or give the server a certificate \
                     with this one\n";

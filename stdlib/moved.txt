@@ -206,3 +206,18 @@ std/yaml.decode_text -> std/encoding/yaml.decode
 std/yaml.to_text -> std/encoding/yaml.encode
 std/yaml.encode_text -> std/encoding/yaml.encode
 std/crypto/encoding.is_same -> std/crypto/comparing.is_same
+std/kafka.Messages.send !> std/net/kafka.send   # one message; `kafka.send_all` for several
+std/kafka.Messages.{join next done again leave} !> std/net/kafka.collected   # a handler by hand
+std/kafka.Kafka.* -> -   # only the library handles it
+std/kafka.{Header Message Place Received KafkaError bytes text json with_key with_header forward key_text header Start send send_all Login connect} -> std/net/kafka.*
+std/kafka.decode !> std/net/kafka.decode   # fails with a DecodeError
+std/kafka.decode_text !> std/net/kafka.content   # bytes, and `String.from_bytes`
+std/kafka.consume !> std/net/kafka.consume   # `kafka.consume(group, topics, at_once: ..)`
+std/kafka.Group !> std/net/kafka.consume   # parameters
+std/kafka.group !> std/net/kafka.consume   # parameters
+std/kafka.{Member member_of number Client} -> -   # inside
+std/kafka.Messages -> std/net/kafka.Kafka
+std/kafka.{Options options} -> -   # parameters
+std/kafka.Kafka -> std/net/kafka.KafkaClient
+std/kafka.connect_with !> std/net/kafka.connect   # parameters
+std/kafka.in_memory !> std/net/kafka.collected   # gives back what was sent, without what was given
