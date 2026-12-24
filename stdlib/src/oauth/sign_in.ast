@@ -168,7 +168,7 @@ pub fn refusal(error: OAuthError) -> Refusal {
     Cancelled => http.refusal(403, "you did not agree to sign in")
     NotStarted => http.refusal(400, "this sign-in is over or was started elsewhere: start again")
     NoAnswer(_) | Unreadable(_) | NotOffered(_) | NotSecure(_) =>
-      http.refusal(502, "signing in does not work at the moment")
+      http.refusal(502, "signing in does not work at the moment").with_cause("${error}")
     WrongIssuer(_, _) | Refused(_, _) | BadToken(_) | WrongPerson | TooLate =>
       http.refusal(403, "this sign-in cannot be trusted: start again")
   }

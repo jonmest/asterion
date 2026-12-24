@@ -1,10 +1,12 @@
 /// Answers, and why there is none.
 
 import std/async with CanRetry
+import std/debug with DebugParts
 import std/encoding with Decode, DecodeError
 import std/encoding/json
 import std/net/http/cookies with Cookie, text_of
 import std/net/http/headers with Header, added, all, found, replaced
+import std/net/urls with without_password
 import std/time with Duration, Time
 
 /// An answer with its whole body.
@@ -14,6 +16,8 @@ pub(pkg) type Response = {
   body: Array[u8],
   /// The address that a client asked, for messages. A service leaves it empty.
   url: String,
+  /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 
 /// The value of the first header with `name`, without regard to case.
@@ -35,6 +39,12 @@ pub fn with_header(response: Response, name: String, value: String) -> Response 
 /// The answer with one more header, also if it has one with this name already, as for `set-cookie`.
 pub fn add_header(response: Response, name: String, value: String) -> Response {
   { response with headers: added(response.headers, name, value) }
+}
+
+/// The answer with the reason why there is no better one, for the people who run the service: the log of
+/// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
+pub fn with_cause(response: Response, cause: String) -> Response {
+  { response with cause: Some(cause) }
 }
 
 /// The answer that gives the browser this cookie.
@@ -77,7 +87,23 @@ pub(pkg) type HttpError = {
   /// Whether sending the request again does no more than sending it once: it is no `Post` or `Patch`, or
   /// it has the header `idempotency-key`, by which the server knows it again.
   repeatable: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
+
+/// The password of a URL is left out, as in the message.
+impl Debug for HttpError {
+  fn debug(self) -> String {
+    let url = without_password(self.url).debug()
+    "HttpError { url: ${url}, problem: ${self.problem.debug()}, repeatable: ${self.repeatable} }"
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    Object([
+      ("url", Text(without_password(self.url))),
+      ("problem", self.problem.debug_parts()),
+      ("repeatable", Boolean(self.repeatable)),
+    ])
+  }
+}
 
 pub(pkg) type HttpProblem =
   /// There was no connection to the server, so it got nothing. The text says why.
@@ -128,7 +154,12 @@ let shown: usize = 200
 
 impl Display for HttpError {
   fn display(self) -> String {
-    let url = if self.url.is_empty() { "the address" } else { "`${self.url}`" }
+    let url = if self.url.is_empty() {
+      "the address"
+    } else {
+      "`${without_password(self.url)}`"
+    }
+
     let is_short = is_of_page(self.url)
 
     match self.problem {

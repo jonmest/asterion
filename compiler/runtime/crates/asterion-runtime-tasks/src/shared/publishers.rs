@@ -7,7 +7,7 @@ use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_panics::failure;
 
 use super::super::{Id, World, registry};
-use super::channels::{Channel, close, drop_channel, make};
+use super::channels::{Channel, SCOPE_ENDED, close, make};
 
 /// A publisher.
 pub(crate) struct Publisher {
@@ -20,10 +20,9 @@ pub(crate) struct Publisher {
 /// Makes a publisher for a scope.
 pub(crate) fn publisher(world: &mut World, scope: Id) -> Id {
     let id = registry::next();
-    let Some(found) = registry::scope(scope) else {
-        failure::panic("the scope has already ended")
-    };
-    found.details().publishers.push(id);
+    if registry::scope(scope).is_none() {
+        failure::panic(SCOPE_ENDED);
+    }
     world.publishers.insert(
         id,
         Publisher {
@@ -37,8 +36,9 @@ pub(crate) fn publisher(world: &mut World, scope: Id) -> Id {
 /// A channel for a new subscriber of a publisher.
 /// `None` if the scope of the publisher has ended (`SCOPE_ENDED`).
 pub(crate) fn subscribe(world: &mut World, publisher: Id, capacity: u64) -> Option<Arc<Channel>> {
-    let found = world.publishers.get(&publisher)?;
-    let channel = make(world, found.scope, capacity, Some(publisher));
+    let scope = world.publishers.get(&publisher)?.scope;
+    registry::scope(scope)?;
+    let channel = make(world, scope, capacity, Some(publisher));
     if let Some(found) = world.publishers.get_mut(&publisher) {
         found.subscribers.insert(channel.id);
     }
@@ -73,21 +73,8 @@ pub(crate) fn subscribers(world: &World, publisher: Id) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
-/// The scope of a publisher ended: the channels of its subscribers are dropped, and nothing can
-/// subscribe any more.
-pub(crate) fn drop_publisher(world: &mut World, publisher: Id) {
-    let Some(found) = world.publishers.remove(&publisher) else {
-        return;
-    };
-    for channel in found.subscribers {
-        drop_channel(world, channel);
-    }
-}
-
-/// The object of a publisher was freed. While its scope is open, the scope still ends it.
+/// The object of a publisher was freed, so nothing is published any more. The channels of its
+/// subscribers are closed with their scope, as others are.
 pub(crate) fn let_go_publisher(world: &mut World, publisher: Id) {
-    let scope = world.publishers.get(&publisher).map(|found| found.scope);
-    if scope.is_some_and(|scope| registry::scope(scope).is_none()) {
-        world.publishers.remove(&publisher);
-    }
+    world.publishers.remove(&publisher);
 }

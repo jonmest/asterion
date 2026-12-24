@@ -359,12 +359,19 @@ pub fn open(
   tls: Bool = false,
   within: Duration = duration"30s",
 ) -> Connection does Tcp, Fail[TcpError] {
+  if address.contains("@") {
+    // Somebody wrote the address as that of a URL, and what stands in front can be a password.
+    let address = "***@${address.split("@").last().unwrap_or("")}"
+    Fail.raise(TcpError { address, problem: BadAddress })
+  }
+
   let millis = within.to_millis().try_to_u64().unwrap_or(0)
   let open = if tls {
     Tcp.open_tls(address, millis)
   } else {
     Tcp.open_plain(address, millis)
   }
+
   with_buffer(open?)
 }
 

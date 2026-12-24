@@ -56,6 +56,29 @@ fn below(node: Html, around: Array[Html], path: Array[usize]) -> Array[Spot] {
   [Spot { node, within, path }].concat(inside)
 }
 
+/// The elements that hear a key while nothing has the focus, the innermost first: all of `spots` but
+/// those in an item of a list, because nothing says which item is meant.
+pub(pkg) fn hearing_always(spots: Array[Spot]) -> Array[Html] {
+  spots
+    .first()
+    .map(fn(top) hearing_below(top.node).push(top.node))
+    .unwrap_or([])
+}
+
+fn hearing_below(node: Html) -> Array[Html] {
+  children(node)
+    .filter(fn(child) list_key(child).is_none())
+    .flat_map(fn(child) hearing_below(child).push(child))
+}
+
+/// The key of the item of a list whose first element is `node`.
+fn list_key(node: Html) -> Option[String] {
+  match node {
+    Element { key, .. } => key
+    Text(_) => None
+  }
+}
+
 /// The name of an element, or an empty text for text.
 fn name_of(node: Html) -> String {
   match node {

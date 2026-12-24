@@ -1,0 +1,33 @@
+/// Waiting, for code that is one task among others.
+
+import std/time with Duration
+
+/// Waiting for a timer.
+pub(pkg) effect Async {
+  /// Waits for at least `duration`.
+  /// also: delay, pause
+  fn sleep(duration: Duration) -> Unit
+}
+
+extern "intrinsic" {
+  fn async_check() -> Unit does Async
+
+  /// A number by chance from 0 to 1,000,000, and 1,000,000 wherever a test handles `Async`.
+  fn async_chance() -> i64 does Async
+}
+
+/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
+/// `Async.check()` in a long calculation.
+/// also: yield
+pub fn check() -> Unit does Async { async_check() }
+
+/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
+/// for the same thing do not come back at the same moment. In `async.simulate` it is all of it.
+/// also: jitter
+pub fn sleep_about(duration: Duration) -> Unit does Async {
+  let micros = duration.to_micros()
+  let half = micros / 2
+  let part = async_chance()
+  let more = (micros - half) / 1000000 * part + (micros - half) % 1000000 * part / 1000000
+  Async.sleep(Duration.micros(half + more))
+}

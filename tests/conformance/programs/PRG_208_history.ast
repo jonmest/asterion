@@ -51,3 +51,25 @@ test "code that goes to a page has changed the states of the one before" {
     assert(saved.address() == "/notes/1" && saved.back().shows("all 9"))
   }
 }
+
+test "a link to the address that is shown makes no entry, and one with another query keeps the states" {
+  visit.without_calls {
+    let here = fn() {
+      home()
+      link("Here", "/")
+      link("Mine only", "?show=mine")
+    }
+
+    let app = [route("/", here), route("/notes/:id", note)]
+    let page = visit.open(app)
+      .click("Note")
+      .click("Home")
+      .click("Add")
+      .click("Here")
+      .click("Here")
+    assert(page.shows("all 1") && page.back().address() == "/notes/2")
+
+    let mine = page.click("Mine only")
+    assert(mine.shows("mine 1") && mine.back().shows("all 1"))
+  }
+}

@@ -163,7 +163,7 @@ pub extern "C" fn ast_async_wait(task: u64) -> Pair {
 /// `task.cancel()` (EFF-36).
 pub extern "C" fn ast_async_cancel(task: u64) {
     let task = id_of(task, Native::Task);
-    with(|world| scopes::stop_task(world, task));
+    with(|world| scopes::cancel_task(world, task));
 }
 
 /// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).

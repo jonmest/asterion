@@ -1,4 +1,4 @@
-import std/async with Channel
+import std/async with Channel, Publisher
 
 type Question = | Number { number: i32, answer: Channel[i32] }
 
@@ -29,4 +29,27 @@ test "a scope forgets the channels that are over" {
   }
 
   assert(answered == rounds)
+}
+
+// Such as one for each room of a chat: everybody has left it, and nobody has it any more. Whoever
+// leaves need not empty the channel.
+test "a scope forgets publishers that nobody has any more" {
+  let rounds = 1000
+  let sent = async.simulate {
+    with tasks = async.scope
+    let mut sent = 0
+
+    for number in 0..rounds {
+      let news: Publisher[i32] = tasks.publisher()
+      let mine = news.subscribe(4)
+      news.publish(number)
+      news.publish(number)
+      if mine.receive() == Some(number) { sent += 1 }
+      mine.close()
+    }
+
+    sent
+  }
+
+  assert(sent == rounds)
 }

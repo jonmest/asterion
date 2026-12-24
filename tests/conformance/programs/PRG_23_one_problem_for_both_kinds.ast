@@ -38,12 +38,18 @@ test "an operation that can fail and one that cannot are called the same way" {
   let refused = added(Ok(http.text("{\"reason\":\"a note needs a title\"}", status: 422)))
   assert(refused == Added(Err(Failed(NoteProblem { reason: "a note needs a title" }))))
 
-  assert(added(down()) == Added(Err(OnTheWay(Unreachable("refused")))))
+  assert(
+    added(down())
+      == Added(Err(OnTheWay(Unreachable { address: "/api/notes/add", reason: "refused" }))),
+  )
 
   let (_, counted) = remote.exchange(api(), Notes.through, fn() Notes.count(), Counted)
   assert(counted(Ok(http.text("2"))) == Counted(Ok(2)))
 
-  assert(counted(down()) == Counted(Err(OnTheWay(Unreachable("refused")))))
+  assert(
+    counted(down())
+      == Counted(Err(OnTheWay(Unreachable { address: "/api/notes/add", reason: "refused" }))),
+  )
 }
 
 test "a problem is told with the text of its part" {

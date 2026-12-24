@@ -175,7 +175,15 @@ fn a_migration_that_waits_for_a_lock_lets_others_through() {
             migration("1", "alter table orders add column note text"),
             migration("2", "alter table orders drop column note"),
         ];
-        let problem = migrate(schema, &change, seconds(3)).unwrap_err();
+        let ended = || migrate(schema, &change, seconds(3)).unwrap_err();
+        // The other tests use the same database, and only one program at a time changes its tables. Their
+        // turn can take longer than these seconds, and says nothing about the lock.
+        let another = |problem: &Problem| matches!(problem, Problem::Conflict(why) if why.starts_with("another program"));
+        let mut problem = ended();
+        let start = Instant::now();
+        while another(&problem) && start.elapsed() < seconds(60) {
+            problem = ended();
+        }
         assert!(
             matches!(&problem, Problem::Conflict(why) if why.contains("`2`")),
             "{problem:?}"
