@@ -33,7 +33,8 @@ fn tasks() -> Unit does View {
   let note = state("")
   let add = fn() {
     let task = title.now()
-    Async.sleep(Duration.millis(300))
+    // Long enough for a slow machine to see the busy button.
+    Async.sleep(Duration.millis(1500))
     tasks.change(fn(old) old.push(task))
     title.set("")
     focus("Title")
