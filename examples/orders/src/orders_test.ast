@@ -4,6 +4,7 @@
 import std/async with Async
 import std/net/http with HttpError, Request, Response
 import std/net/remote with CallProblem
+import std/net/remote/calling
 import std/observe/log with Field
 import std/system/env
 import std/system/random

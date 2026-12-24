@@ -7027,6 +7027,8 @@ fn main() {
 }
 ```
 
+Works only in native programs.
+
 ### Failures
 
 ```ml
@@ -7337,6 +7339,8 @@ fn is_there(address: String) -> Bool does grpc.Grpc, Async {
 }
 ```
 
+Works only in native programs.
+
 ```ml
 /// Whether the server at `target`, or one of its services by its whole name, says that it works. Fails
 /// if it does not say it, with `Unavailable` for one that is not there.
@@ -7370,6 +7374,8 @@ fn ping(target: Target) -> Replied[Empty] does Grpc, Async, Fail[Status] {
   stubs.ask_with_headers(target, "/shop.v1.Orders/Ping", Empty.empty())?
 }
 ```
+
+Works only in native programs.
 
 ### The side that calls
 
