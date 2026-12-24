@@ -115,6 +115,19 @@ pub(pkg) type Answer = {
   asked_at: Duration,
 } deriving (Eq)
 
+/// The seconds that an answer has under this name. Some providers write the number as a text, and some a number below
+/// zero for what never ends.
+pub(pkg) fn seconds_in(answer: Value, name: String) -> Option[i64] {
+  let given = match Value.field(answer, name) {
+    Some(Number(number)) => Some(number.to_f64())
+    Some(Text(text)) => f64.parse(text).ok()
+    _ => None
+  }
+  given
+    .filter(fn(seconds) seconds >= 0.0 && seconds < 3155760000.0)
+    .and_then(fn(seconds) seconds.floor().try_to_i64())
+}
+
 /// Whether what goes to `address` is hidden on its way: it starts with `https://`, or stays on this machine.
 pub(pkg) fn is_secure(address: String) -> Bool {
   match Url.parse(address) {
@@ -124,17 +137,14 @@ pub(pkg) fn is_secure(address: String) -> Bool {
   }
 }
 
-/// The failure of an address that is not secure, without a password in it.
-pub(pkg) fn not_secure(address: String) -> OAuthError {
-  NotSecure(shown(urls.without_password(address)))
+/// An address for a failure, without a password in it.
+pub(pkg) fn shown_address(address: String) -> String {
+  shown(urls.without_password(address))
 }
 
-/// The failure of an answer from `found` in place of `expected`, without a password in either.
-pub(pkg) fn wrong_issuer(expected: String, found: String) -> OAuthError {
-  WrongIssuer(
-    shown(urls.without_password(expected)),
-    shown(urls.without_password(found)),
-  )
+/// The failure of an address that is not secure.
+pub(pkg) fn not_secure(address: String) -> OAuthError {
+  NotSecure(shown_address(address))
 }
 
 /// Fails unless `is_secure`.

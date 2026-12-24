@@ -172,7 +172,8 @@ pub fn github() -> Provider {
 
 /// Accounts of Apple. It says the name of a person only the first time that they sign in, and `App.apple_app` makes
 /// its app. Its browser comes back with a form, so if `around.same_site` is around the routes,
-/// `https://appleid.apple.com` has to be in its list.
+/// `https://appleid.apple.com` has to be in its list. With such a form, browsers send no cookie of a session, so what a
+/// visitor kept there does not go along when they sign in.
 pub fn apple() -> Provider {
   Provider({ facts_of("https://appleid.apple.com") with
     person: InToken,

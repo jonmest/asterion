@@ -17,6 +17,8 @@ pub(pkg) type Plan = {
   more: Array[(String, String)],
   lives: Duration,
   pushed: Bool,
+  /// What `more` has as `max_age`, in seconds.
+  max_age: Option[i64],
 } deriving (Debug)
 
 /// Signing in with `app`, whose browser comes back to the address `back`, such as
@@ -26,6 +28,7 @@ pub(pkg) type Plan = {
 /// - `scopes` are asked for besides those that say who somebody is.
 /// - `more` are names and values for the start, such as `("prompt", "select_account")`, or `("max_age", "300")` for
 ///   something that only who signed in at the provider a moment ago may do. That is checked when the browser comes back.
+///   Panics if `max_age` is no whole number, because then nothing would be checked.
 /// - `renewing` asks for tokens that `tokens.renewed` renews while the person is away.
 /// - `lives` is how long a person has time.
 /// - `pushed` sends the start to the provider before the browser goes there (RFC 9126), so that nobody at the browser
@@ -52,7 +55,11 @@ pub fn new(
     (scopes, more)
   }
 
-  SignIn(Plan { app, back, key, scopes, more, lives, pushed })
+  let max_age = more
+    .find(fn(pair) pair.0 == "max_age")
+    .map(fn(pair) i64.parse(pair.1).expect("`max_age` is a whole number of seconds"))
+
+  SignIn(Plan { app, back, key, scopes, more, lives, pushed, max_age })
 }
 
 pub(pkg) fn content(sign_in: SignIn) -> Plan {

@@ -13,7 +13,7 @@ import std/system/random with Random
 import std/system/uuid
 import std/time with Clock, Duration, duration
 import std/web/oauth/app with App
-import std/web/oauth/asking with Answer, check_address, not_secure, wrong_issuer
+import std/web/oauth/asking with Answer, check_address, not_secure, shown_address
 import std/web/oauth/error with OAuthError, shown
 import std/web/oauth/provider with Addresses, Provider
 
@@ -104,7 +104,8 @@ pub(pkg) fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAut
 
   // Who can change this answer could send people elsewhere, so it is for this issuer or for nobody.
   if addresses != ToldWithIssuer && told.issuer != named {
-    Fail.raise(wrong_issuer(named, told.issuer))
+    let (its, ours) = (shown_address(told.issuer), shown_address(named))
+    Fail.raise(Unreadable("it calls itself `${its}`, and this program calls it `${ours}`"))
   }
 
   Addresses {

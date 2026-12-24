@@ -94,11 +94,15 @@ pub(pkg) fn text_of(cookie: Cookie) -> String {
   parts.join("; ")
 }
 
-/// The value of the cookie `name` that a browser sent.
-pub(pkg) fn sent(headers: Array[Header], name: String) -> Option[String] {
-  let start = "${name}="
+/// The names and values of the cookies that a browser sent.
+pub(pkg) fn all_sent(headers: Array[Header]) -> Array[(String, String)] {
   all(headers, "cookie")
     .flat_map(fn(cookies) cookies.split(";"))
-    .find_map(fn(pair) pair.trim().strip_prefix(start))
-    .map(urls.decode)
+    .filter_map(fn(pair) pair.trim().split_once("="))
+    .map(fn((name, value)) (name, urls.decode(value)))
+}
+
+/// The value of the cookie `name` that a browser sent.
+pub(pkg) fn sent(headers: Array[Header], name: String) -> Option[String] {
+  all_sent(headers).find(fn(cookie) cookie.0 == name).map(fn(cookie) cookie.1)
 }

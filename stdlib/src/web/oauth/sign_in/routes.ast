@@ -12,11 +12,11 @@ import std/net/urls with Url
 import std/system/random with Random
 import std/time with Clock
 import std/web/oauth with App, OAuth, OAuthError
-import std/web/oauth/asking with check_address, offered, wrong_issuer
+import std/web/oauth/asking with check_address, offered, shown_address
 import std/web/oauth/error with shown
 import std/web/oauth/provider with Addresses
 import std/web/oauth/sign_in/attempts with
-  Attempt, new_attempt, open_in, text_for, with_one, without
+  Attempt, attempt_of, ended, new_attempt, text_for, with_one
 import std/web/oauth/sign_in/person with Expected, Person, person_with
 import std/web/oauth/sign_in/plan with Plan, SignIn, content, jar_of
 import std/web/oauth/tokens with Tokens, tokens_of
@@ -76,8 +76,9 @@ fn away(error: OAuthError) -> Refusal {
   http.refusal(502, "signing in does not work at the moment").with_cause("${error}")
 }
 
-/// What the browser of somebody gets for a failed sign-in. The words of the provider are not in it. Those of one that is
-/// away or that does not take this app go to the log of the service, as `Refusal.with_cause` says.
+/// What the browser of somebody gets for a failed sign-in: 502 if nobody can sign in at the moment, and otherwise 403, or
+/// 400 for `NotStarted`. Nothing in it is from the provider: what went wrong is for the log of the service, as
+/// `Refusal.with_cause` says.
 pub(pkg) fn refusal(error: OAuthError) -> Refusal {
   match error {
     Cancelled => http.refusal(403, "you did not agree to sign in")
@@ -86,7 +87,7 @@ pub(pkg) fn refusal(error: OAuthError) -> Refusal {
     NoAnswer(_) | Unreadable(_) | NotOffered(_) | NotSecure(_) => away(error)
     Refused(_, _) if error.is_temporary() => away(error)
     WrongIssuer(_, _) | Refused(_, _) | BadToken(_) | WrongPerson | TooLate =>
-      http.refusal(403, "this sign-in cannot be trusted: start again")
+      http.refusal(403, "this sign-in cannot be trusted: start again").with_cause("${error}")
   }
 }
 
@@ -126,9 +127,8 @@ fn start(
     asked
   }
 
-  http.redirect(with_query(address, asked))
-    .with_header("cache-control", "no-store")
-    .with_cookie(with_one(jar, open_in(jar, request, now), attempt))
+  let answer = http.redirect(with_query(address, asked)).with_header("cache-control", "no-store")
+  with_one(jar, request, attempt).fold(answer, fn(answer, cookie) answer.with_cookie(cookie))
 }
 
 /// Sends what is asked to the provider, and gives the name that it has for it.
@@ -177,9 +177,10 @@ fn finish[E](
 
   let read = read.ok().filter(fn(_) !says_twice(request, jar.posts_back))
 
-  let open = open_in(jar, request, Clock.now())
-  let state = read.and_then(fn(back) back.state)
-  let attempt = open.find(fn(attempt) Some(attempt.state) == state)
+  let now = Clock.now()
+  let attempt = read
+    .and_then(fn(back) back.state)
+    .and_then(fn(state) attempt_of(jar, request, state, now))
 
   let found = match (read, attempt) {
     (Some(back), Some(attempt)) => complete(plan, back, attempt)
@@ -187,8 +188,10 @@ fn finish[E](
   }
 
   // The address of this request has the code in it, so no other site and no cache gets it.
-  let headers = http.empty(status: 200)
-    .with_cookie(without(jar, open, state)).headers
+  let answer = http.empty(status: 200)
+  let answer = attempt.map(fn(attempt) answer.with_cookie(ended(jar, attempt))).unwrap_or(answer)
+
+  let headers = answer.headers
     .push(Header { name: "cache-control", value: "no-store" })
     .push(Header { name: "referrer-policy", value: "no-referrer" })
 
@@ -220,8 +223,9 @@ fn complete(
   // Without this, one provider could make us send it the code of another one.
   match back.iss {
     Some(issuer) if issuer != addresses.issuer && !addresses.issuer.contains("{") =>
-      Fail.raise(wrong_issuer(addresses.issuer, issuer))
-    None if addresses.names_issuer => Fail.raise(wrong_issuer(addresses.issuer, "nobody"))
+      Fail.raise(WrongIssuer(shown_address(addresses.issuer), shown_address(issuer)))
+    None if addresses.names_issuer =>
+      Fail.raise(WrongIssuer(shown_address(addresses.issuer), "nobody"))
     _ => ()
   }
 
@@ -246,9 +250,7 @@ fn complete(
 
   let expected = Expected {
     nonce: Some(text_for(attempt, "nonce")),
-    max_age: plan.more
-      .find(fn(pair) pair.0 == "max_age")
-      .and_then(fn(pair) i64.parse(pair.1).ok()),
+    max_age: plan.max_age,
   }
 
   let person = person_with(app, addresses, tokens, expected, back.user).map_err(after_the_code)?

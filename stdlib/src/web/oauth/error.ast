@@ -13,7 +13,8 @@ pub(pkg) type OAuthError =
   /// The browser came back without having started here, or too late, or twice.
   | NotStarted
 
-  /// Another provider answered than the one that was asked: this one was expected, and that one came.
+  /// The browser came back from another provider than the one that it was sent to: this one was expected, and that one
+  /// came.
   | WrongIssuer(String, String)
 
   /// The provider refused, with a code such as `invalid_grant` and its words.

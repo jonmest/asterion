@@ -123,7 +123,9 @@ test "somebody signs in at each provider" {
   ]
 
   for (issuer, app) in apps {
-    let who = "7@${issuer}, Ada, ada@board.test checked, /orders?page=2, true"
+    // Everybody can have an organization at Microsoft that says what they like.
+    let is_checked = if issuer.contains("microsoft") { "not checked" } else { "checked" }
+    let who = "7@${issuer}, Ada, ada@board.test ${is_checked}, /orders?page=2, true"
     assert(signed_in(app, "7", "/in?to=%2Forders%3Fpage%3D2") == who)
   }
 

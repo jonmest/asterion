@@ -8,6 +8,7 @@ import std/encoding with Value
 import std/net/http with Http, HttpStream, Request, Response
 import std/net/urls with Url
 import std/system/random with Random
+import std/testing with assert_panics
 import std/time with Clock, Time
 import std/web/oauth with App, OAuth, Provider
 import std/web/oauth/pretend with Pretend
@@ -202,4 +203,12 @@ test "an answer of the provider is not shown to the person, and the log gets no 
   assert(answer.status == 502 && words.contains("https://id.test/pretend/tokens"))
   assert(!words.contains("a-token") && !words.contains("code_verifier"))
   assert(!words.contains("\"secret\""))
+}
+
+test "a longest time that nobody could check is found when the program starts" {
+  let start = fn(time: String) {
+    SignIn.new(app(), back(), key("board"), more: [("prompt", "login"), ("max_age", time)])
+  }
+  assert(assert_panics { start("5m") }.contains("`max_age` is a whole number of seconds"))
+  assert(assert_panics { start("") }.contains("`max_age` is a whole number of seconds"))
 }

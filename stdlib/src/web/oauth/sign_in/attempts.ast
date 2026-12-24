@@ -2,15 +2,15 @@
 /// no store for it.
 
 import std/crypto with Key, digest
-import std/encoding with DecodeError
 import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json
 import std/net/http with Cookie, Request
+import std/net/http/cookies with all_sent
 import std/system/random with Random
 import std/time with Duration, Time
 
-/// The cookie of the sign-ins with one address to come back to.
+/// Where the sign-ins with one address to come back to are kept: in the cookies of the browser.
 pub(pkg) type Jar = {
   back: String,
   /// The provider that the browser is sent to. No answer of another one opens the cookie (RFC 9700, 4.4.2).
@@ -48,65 +48,96 @@ pub(pkg) fn text_for(attempt: Attempt, use_of_it: String) -> String {
   base64.encode_url(digest(Sha256, "${use_of_it} ${attempt.secret}".to_bytes()))
 }
 
-/// Whether `text` is a path of this service, and not the address of another one.
+/// Whether `text` is a path of this service, and not the address of another one. As it is written in the cookie, it has
+/// at most 400 bytes, so that the cookie never has more than a browser takes.
 fn is_path(text: String) -> Bool {
   text.starts_with("/")
     && !text.starts_with("//")
-    && text.byte_len() <= 400
+    && json.encode(text).byte_len() <= 402
     && !text.chars().any(fn(one) one == '\\' || one.code() <= 32 || one.code() == 127)
 }
 
 fn is_plain(jar: Jar) -> Bool { jar.back.starts_with("http://") }
 
-/// Each provider has its own cookie. A browser takes a name with `__Host-` only from this host and over `https`, so that
-/// no neighbour can set it.
-fn cookie_name(jar: Jar) -> String {
-  let name = "oauth-${hex.encode(digest(Sha256, jar.back.to_bytes())).take(8)}"
-  if is_plain(jar) { name } else { "__Host-${name}" }
+fn short_digest(text: String) -> String {
+  hex.encode(digest(Sha256, text.to_bytes())).take(8)
+}
+
+/// How the cookies of all attempts at one provider begin. A browser takes a name with `__Host-` only from this host and
+/// over `https`, so that no neighbour can set it.
+fn start_of_names(jar: Jar) -> String {
+  "${if is_plain(jar) { "" } else { "__Host-" }}oauth-${short_digest(jar.back)}-"
+}
+
+/// Each attempt has its own cookie, so that several tabs that start at the same time do not end each other.
+fn name_for(jar: Jar, state: String) -> String {
+  "${start_of_names(jar)}${short_digest(state)}"
 }
 
 /// What the cookie is sealed for.
-fn bound(jar: Jar) -> String { "${cookie_name(jar)} ${jar.issuer}" }
+fn bound(jar: Jar, name: String) -> String { "${name} ${jar.issuer}" }
 
 fn key_of(jar: Jar) -> Key { jar.key.derive("std/web/oauth cookie") }
 
-fn cookie(jar: Jar, open: Array[Attempt]) -> Cookie does Random {
-  let name = cookie_name(jar)
-  let sealed = key_of(jar).seal(json.encode(open).to_bytes(), bound: bound(jar))
-  let is_over = open.is_empty()
+fn cookie(jar: Jar, name: String, value: String, lives: Duration) -> Cookie {
+  let same_site = if jar.posts_back {
+    http.SameSite.Anywhere
+  } else {
+    http.SameSite.Lax
+  }
 
   Cookie.new(
     name,
-    if is_over { "" } else { base64.encode_url(sealed) },
-    lives: Some(if is_over { Duration.zero() } else { jar.lives }),
-    same_site: if jar.posts_back {
-      http.SameSite.Anywhere
-    } else {
-      http.SameSite.Lax
-    },
+    value,
+    lives: Some(lives),
+    same_site:,
     https_only: !is_plain(jar),
   )
 }
 
-/// The open attempts in the cookie of a request.
-pub(pkg) fn open_in(jar: Jar, request: Request, now: Time) -> Array[Attempt] {
-  let name = cookie_name(jar)
-  let text = request
-    .cookie(name)
-    .and_then(fn(text) base64.decode(text))
-    .and_then(fn(sealed) key_of(jar).open(sealed, bound: bound(jar)))
+/// The attempt in a cookie, unless somebody else made it or it is over.
+fn attempt_in(jar: Jar, name: String, value: String, now: Time) -> Option[Attempt] {
+  let read: Option[Attempt] = base64.decode(value)
+    .and_then(fn(sealed) key_of(jar).open(sealed, bound: bound(jar, name)))
     .and_then(fn(bytes) String.from_bytes(bytes))
-  let read: Result[Array[Attempt], DecodeError] = json.decode(text.unwrap_or("[]"))
-  read.unwrap_or([]).filter(fn(attempt) now.since(attempt.begun) < jar.lives)
+    .and_then(fn(text) json.decode(text).ok())
+  read.filter(fn(attempt) now.since(attempt.begun) < jar.lives)
 }
 
-/// The cookie with one attempt more.
-pub(pkg) fn with_one(jar: Jar, open: Array[Attempt], attempt: Attempt) -> Cookie does Random {
-  let all = open.push(attempt)
-  cookie(jar, all.skip(all.len().max(most_attempts) - most_attempts))
+/// The attempt that a browser comes back from with `state`.
+pub(pkg) fn attempt_of(jar: Jar, request: Request, state: String, now: Time) -> Option[Attempt] {
+  let name = name_for(jar, state)
+  request
+    .cookie(name)
+    .and_then(fn(value) attempt_in(jar, name, value, now))
+    .filter(fn(attempt) attempt.state == state)
 }
 
-/// The cookie without the attempt with this state, so that each works only once.
-pub(pkg) fn without(jar: Jar, open: Array[Attempt], state: Option[String]) -> Cookie does Random {
-  cookie(jar, open.filter(fn(attempt) Some(attempt.state) != state))
+/// The cookies of an answer that begins an attempt: its own, and those of older ones that have to go.
+pub(pkg) fn with_one(jar: Jar, request: Request, attempt: Attempt) -> Array[Cookie] does Random {
+  let { state, begun, .. } = attempt
+  let name = name_for(jar, state)
+  let sealed = key_of(jar).seal(json.encode(attempt).to_bytes(), bound: bound(jar, name))
+  let own = cookie(jar, name, base64.encode_url(sealed), jar.lives)
+
+  let start = start_of_names(jar)
+  let others = all_sent(request.headers)
+    .filter(fn(sent) sent.0.starts_with(start))
+    .map(fn(sent) (
+      sent.0,
+      attempt_in(jar, sent.0, sent.1, begun).map(fn(old) old.begun),
+    ))
+    .sort_by(fn(sent) sent.1)
+
+  let too_many = others.take(others.len().max(most_attempts - 1) - (most_attempts - 1))
+  [own].concat(too_many.map(fn(sent) without(jar, sent.0)))
+}
+
+/// The cookie that takes that of an attempt away, so that each works only once.
+pub(pkg) fn ended(jar: Jar, attempt: Attempt) -> Cookie {
+  without(jar, name_for(jar, attempt.state))
+}
+
+fn without(jar: Jar, name: String) -> Cookie {
+  cookie(jar, name, "", Duration.zero())
 }

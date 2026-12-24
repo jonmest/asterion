@@ -8,7 +8,7 @@ import std/web/oauth/app with App
 import std/web/oauth/asking with OAuth, offered
 import std/web/oauth/error with OAuthError
 import std/web/oauth/inner/checking as signed with claim_of, text_of
-import std/web/oauth/provider with Addresses
+import std/web/oauth/provider with Addresses, Provider
 import std/web/oauth/tokens with Tokens
 
 /// Somebody with an account at a provider.
@@ -43,10 +43,17 @@ pub fn claim(person: Person, name: String) -> Option[Value] {
   claim_of(person.more, name)
 }
 
-fn person_from(issuer: String, subject: String, more: Array[(String, Value)]) -> Person {
-  // Apple writes it as a text.
+fn person_from(
+  provider: Provider,
+  issuer: String,
+  subject: String,
+  more: Array[(String, Value)],
+) -> Person {
   let is_checked = match claim_of(more, "email_verified") {
+    // Whoever has an organization at Microsoft says what they like of its people.
+    _ if provider.content().addresses == ToldWithIssuer => false
     Some(Boolean(is_checked)) => is_checked
+    // Apple writes it as a text.
     Some(Text(text)) => text == "true"
     _ => false
   }
@@ -70,7 +77,9 @@ pub(pkg) fn person_with(
   expected: Expected,
   user: Option[String],
 ) -> Person does OAuth, Clock, Fail[OAuthError] {
-  let { person: source, .. } = app.content().provider.content()
+  let { provider, .. } = app.content()
+  let { person: source, .. } = provider.content()
+
   if source == FromGitHub || source == InAnswer {
     return person_of(app, tokens)?
   }
@@ -79,7 +88,7 @@ pub(pkg) fn person_with(
   let person = in_token(app, id, expected)?
 
   if source == InTokenAndAnswer && addresses.user.is_some() {
-    with_more(person, person_of(app, tokens)?)?
+    with_more(provider, person, person_of(app, tokens)?)?
   } else {
     with_name(person, user)
   }
@@ -126,7 +135,7 @@ fn in_token(
 
   let subject = claims.subject.filter(fn(subject) !subject.is_empty())
   let subject = subject.ok_or(OAuthError.Unreadable("the ID token names nobody"))?
-  person_from(claims.issuer.unwrap_or(""), subject, claims.more)
+  person_from(provider, claims.issuer.unwrap_or(""), subject, claims.more)
 }
 
 /// Fails if the person signed in at the provider more than `most` seconds ago, by a clock that may differ by a minute.
@@ -147,10 +156,10 @@ fn check_age(claims: Array[(String, Value)], most: i64) -> Unit does Clock, Fail
 }
 
 /// The person with what the provider said when it was asked, which has to be about the same one.
-fn with_more(person: Person, asked: Person) -> Person does Fail[OAuthError] {
+fn with_more(provider: Provider, person: Person, asked: Person) -> Person does Fail[OAuthError] {
   if person.subject != asked.subject { Fail.raise(WrongPerson) }
   let others = person.more.filter(fn(entry) !asked.more.any(fn(other) other.0 == entry.0))
-  person_from(person.issuer, person.subject, asked.more.concat(others))
+  person_from(provider, person.issuer, person.subject, asked.more.concat(others))
 }
 
 /// The person with the name that the browser brought, which nobody signed.
@@ -197,7 +206,7 @@ pub(pkg) fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuth
   }
 
   let subject = subject.ok_or(OAuthError.Unreadable("it names nobody"))?
-  let person = person_from(addresses.issuer, subject, said)
+  let person = person_from(provider, addresses.issuer, subject, said)
 
   if source == FromGitHub {
     at_github(person, address, tokens)

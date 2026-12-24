@@ -266,7 +266,12 @@ test "a provider that says that it is another one is not asked for anything" {
 
     // It tells `https://id.test`, which is not the same text.
     let found = not_started(at(Provider.openid("https://id.test/")))
-    assert(found == Some(WrongIssuer("https://id.test/", "https://id.test")))
+    assert(
+      found
+        == Some(
+          Unreadable("it calls itself `https://id.test`, and this program calls it `https://id.test/`"),
+        ),
+    )
 
     let address = "http://id.test/.well-known/openid-configuration"
     assert(not_started(at(Provider.openid("http://id.test"))) == Some(NotSecure(address)))
@@ -443,5 +448,53 @@ test "what the provider says about somebody else is not taken" {
     let back = pretend.agree(started(plan()), "8")
     World.swap("/pretend/user", http.json(Value.Object([("sub", Value.Text("7"))])))
     assert(who(came(plan(), back)) == Err(WrongPerson))
+  }
+}
+
+test "tabs that start at the same moment do not end each other" {
+  world {
+    // Each request was sent before the answer to another one came, as when a browser opens again with all its tabs.
+    let starts = (0..6).map(fn(_) started(plan()))
+    let browser = starts.fold(Request.new(Get, "/in"), pretend.with_cookies_of)
+    let cookies = browser.header("cookie").unwrap_or("")
+
+    for start in starts {
+      let back = pretend.agree(start, "7").with_header("cookie", cookies)
+      assert(who(came(plan(), back)) == Ok("7"))
+    }
+
+    // The next start leaves the four that began last.
+    let next = pretend.with_cookies_of(browser, answered(plan(), browser))
+    assert(next.header("cookie").unwrap_or("").split(";").len() == 4)
+  }
+}
+
+test "a browser takes the cookie of every start, however long the path to go to is" {
+  world {
+    for to in [
+      "/${"a".repeat(399)}",
+      "/${"\"".repeat(399)}",
+      "/${"\u{fffd}".repeat(133)}",
+    ] {
+      let start = started_for(plan(), to)
+      let line = start.header("set-cookie").expect("a cookie")
+      assert(line.split(";")[0].byte_len() < 1024)
+      assert(who(came(plan(), pretend.agree(start, "7"))) == Ok("7"))
+    }
+  }
+}
+
+test "the log says why somebody was not let in, and the person hears nothing of it" {
+  for (error, status) in [
+    (OAuthError.BadToken(NotGenuine), 403),
+    (OAuthError.WrongPerson, 403),
+    (OAuthError.WrongIssuer("https://id.test", "https://evil.test"), 403),
+    (Refused("invalid_grant", "the code is over"), 403),
+    (Refused("invalid_client", ""), 502),
+    (Unreadable("it sent no ID token"), 502),
+  ] {
+    let refusal = sign_in.refusal(error)
+    assert(refusal.status == status && refusal.cause == Some("${error}"))
+    assert(!refusal.message.contains("${error}"))
   }
 }
