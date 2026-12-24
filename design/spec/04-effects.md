@@ -348,7 +348,7 @@
     Http.get(address)?
     ```
   - `both` runs two functions at the same time, whose results can have different types.
-  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic.
+  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Another body can have ended as well before it is cancelled, and its result is lost. So `first` does not receive from the first of several channels that has a value: it would lose one of two values that come at the same time. Tasks that have different things to say send them to one channel, whose type is a sum type.
 - **[EFF-56]** **A question to a task:** `inbox.ask(question)` sends a question to the task that reads the channel `inbox`, and waits for its answer. `question` gets a channel for the answer and makes the message from it:
   ```ml
   fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async

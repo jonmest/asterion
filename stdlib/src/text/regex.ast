@@ -16,6 +16,8 @@
 /// the square of it. In a browser only the simple part works that means the same there; another pattern
 /// stops the program when it is made, and says that only the native target has it.
 
+import std/async with CanRetry
+
 extern "intrinsic" {
   fn regex_valid(pattern: local String) -> String does ()
   fn regex_is_match(pattern: local String, text: local String) -> Bool does ()
@@ -47,6 +49,8 @@ impl Debug for Regex {
 
 /// Why a text is not a pattern.
 pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
+
+impl CanRetry for RegexError {}
 
 impl Display for RegexError {
   fn display(self) -> String {
