@@ -7755,74 +7755,96 @@ fn subscribe(#0 pool: Pool, #1 topics: Array[Topic]) does (Net, Async, Clock, Fa
     Named{_0: #5 name: String} => cmd(Array[String].of("subscribe ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#5)))
     Like{_0: #6 pattern: String} => cmd(Array[String].of("psubscribe ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#6)))
   })
-  write(#2, #7)
-  let #8 answered: Option[(Array[Reply], Array[u8])] = timeout[(Array[Reply], Array[u8]), (Net, Fail[RedisError])](#0.within, fn() does (Net, Async, Fail[RedisError]) read_replies(#2, Array[u8].of(), len[RedisCommand](#7), #0.most_bytes))
-  let (#11 replies: Array[Reply], #12 bytes: Array[u8]) = match ok_or[(Array[Reply], Array[u8]), RedisError](#8, RedisError.NotConnected { _0: join("no reply came within ", impl Display for Duration.display(#0.within)) }) {
-    Ok{_0: #9 value: (Array[Reply], Array[u8])} => #9
-    Err{_0: #10 error: RedisError} => perform Fail[RedisError].raise(#10)
-  }
-  {
-    let #13 items: Array[Reply] = #11
-    let mut #14 state: usize = impl Iter for Array[T].start[Reply](#13)
-    loop0 match impl Iter for Array[T].next[Reply](#13, #14) {
-      Some{_0: (#16 reply: Reply, #15 next: usize)} => {
-        #14 = #15
-        match #16 {
-          Refused{code: #17 code: String, message: #18 message: String} => perform Fail[RedisError].raise(RedisError.Rejected { code: #17, message: #18 })
-          _ => ()
-        }
-      }
-      _ => break loop0
-    }
+  let #9 answered: Option[Result[Rest, RedisError]] = timeout[Result[Rest, RedisError], Net](#0.within, fn() does (Net, Async) try #8 handler: Fail[RedisError] {
+    write(#2, #7) with #8
+    confirmed(#2, len[RedisCommand](#7), #0.most_bytes) with #8
+  })
+  let #13 rest: Rest = match #9 {
+    Some{_0: Ok{_0: #10 rest: Rest}} => #10
+    Some{_0: Err{_0: ConnectionLost{_0: #11 reason: String}}} => perform Fail[RedisError].raise(RedisError.NotConnected { _0: #11 })
+    Some{_0: Err{_0: #12 error: RedisError}} => perform Fail[RedisError].raise(#12)
+    None{} => perform Fail[RedisError].raise(RedisError.NotConnected { _0: join("no reply came within ", impl Display for Duration.display(#0.within)) })
   }
   #3 = true
-  subscription(Source.Server { connection: #2, rest: Cell[Rest] { value: Rest { bytes: #12 } } })
+  subscription(Source.Server { connection: #2, rest: Cell[Rest] { value: #13 } })
+}
+fn confirmed(#0 connection: Connection, #1 count: usize, #2 most_bytes: usize) does (Net, Fail[RedisError]) {
+  let mut #3 left: usize = #1
+  let mut #4 rest: Rest = no_rest
+  loop0 match usize.greater(#3, 0usize) {
+    true => {
+      let (#5 replies: Array[Reply], #6 unread: Rest) = read_replies(#0, #4, 1usize, #2)
+      #4 = #6
+      {
+        let #7 items: Array[Reply] = #5
+        let mut #8 state: usize = impl Iter for Array[T].start[Reply](#7)
+        loop1 match impl Iter for Array[T].next[Reply](#7, #8) {
+          Some{_0: (#10 reply: Reply, #9 next: usize)} => {
+            #8 = #9
+            {
+              match #10 {
+                Refused{code: #11 code: String, message: #12 message: String} => perform Fail[RedisError].raise(RedisError.Rejected { code: #11, message: #12 })
+                _ => ()
+              }
+              match is_empty[TopicEvent](message_of(#10)) {
+                true => {
+                  #3 = usize.subtract(#3, 1usize)
+                  ()
+                }
+                false => ()
+              }
+            }
+          }
+          _ => break loop1
+        }
+      }
+    }
+    false => break loop0
+  }
+  #4
 }
 fn next_messages(#0 pool: Pool, #1 connection: Connection, #2 rest: Cell[Rest]) does (Async, Net, Fail[RedisError]) {
-  let #7 read: Option[(Array[Reply], Array[u8])] = timeout[(Array[Reply], Array[u8]), (Net, Fail[RedisError])](duration(Array[String].of("40s"), Array[Never].of()), fn() does (Async, Net, Fail[RedisError]) scope[(Array[Reply], Array[u8]), (Net, Fail[RedisError])](fn(#3 tasks: Scope[(Net, Fail[RedisError])]) does (Async, Net, Fail[RedisError]) {
+  let #7 read: Option[(Array[Reply], Rest)] = timeout[(Array[Reply], Rest), (Net, Fail[RedisError])](duration(Array[String].of("40s"), Array[Never].of()), fn() does (Async, Net, Fail[RedisError]) scope[(Array[Reply], Rest), (Net, Fail[RedisError])](fn(#3 tasks: Scope[(Net, Fail[RedisError])]) does (Async, Net, Fail[RedisError]) {
     let #5 question: Task[Unit] = spawn[Unit, (Net, Fail[RedisError])](#3, fn() does (Async, Net, Fail[RedisError]) {
       perform Async.sleep(duration(Array[String].of("30s"), Array[Never].of()))
       try #4 handler: Fail[RedisError] write(#1, Array[RedisCommand].of(cmd(Array[String].of("ping"), Array[CommandParts].of()))) with #4
       ()
     })
-    let #6 found: (Array[Reply], Array[u8]) = read_replies(#1, now[Rest](#2).bytes, 1usize, #0.most_bytes)
+    let #6 found: (Array[Reply], Rest) = read_replies(#1, now[Rest](#2), 1usize, #0.most_bytes)
     cancel[Unit](#5)
     #6
   }))
-  let (#9 first: Array[Reply], #10 bytes: Array[u8]) = match #7 {
-    Some{_0: #8 value: (Array[Reply], Array[u8])} => #8
+  let (#9 first: Array[Reply], #10 unread: Rest) = match #7 {
+    Some{_0: #8 value: (Array[Reply], Rest)} => #8
     None{} => perform Fail[RedisError].raise(RedisError.ConnectionLost { _0: "the server says nothing" })
   }
   let mut #11 heard: Array[TopicEvent] = impl Iter for Array[T].flat_map[Reply, TopicEvent, ()](#9, message_of)
-  let mut #12 bytes: Array[u8] = #10
-  loop0 match not(is_empty[u8](#12)) {
-    true => match try #13 handler: Fail[WireError] whole_reply(#12) with #13 {
-      Ok{_0: (#14 replies: Array[Reply], #15 left: Array[u8])} => {
-        {
-          let #16 items: Array[Reply] = #14
-          let mut #17 state: usize = impl Iter for Array[T].start[Reply](#16)
-          loop1 match impl Iter for Array[T].next[Reply](#16, #17) {
-            Some{_0: (#19 reply: Reply, #18 next: usize)} => {
-              #17 = #18
-              {
-                #11 = array_concat_owned(#11, message_of(#19))
-                ()
-              }
+  let mut #12 unread: Rest = #10
+  loop0 match try #13 handler: Fail[WireError] whole_reply(#12) with #13 {
+    Ok{_0: (#14 replies: Array[Reply], #15 left: Rest)} => {
+      {
+        let #16 items: Array[Reply] = #14
+        let mut #17 state: usize = impl Iter for Array[T].start[Reply](#16)
+        loop1 match impl Iter for Array[T].next[Reply](#16, #17) {
+          Some{_0: (#19 reply: Reply, #18 next: usize)} => {
+            #17 = #18
+            {
+              #11 = array_concat_owned(#11, message_of(#19))
+              ()
             }
-            _ => break loop1
           }
+          _ => break loop1
         }
-        #12 = #15
-        ()
       }
-      _ => break loop0
+      #12 = #15
+      ()
     }
-    false => break loop0
+    _ => break loop0
   }
-  swap[Rest](#2, Rest { bytes: #12 })
+  swap[Rest](#2, #12)
   array_share(#11)
 }
-fn whole_reply(#0 bytes: Array[u8]) does Fail[WireError] replies[()](#0, 1usize, len[u8](#0), fn() does Fail[WireError] perform Fail[WireError].raise(WireError.Broken { _0: "a part of a reply" }))
+fn whole_reply(#0 rest: Rest) does Fail[WireError] replies[()](#0, 1usize, len[u8](#0.bytes), fn() does Fail[WireError] perform Fail[WireError].raise(WireError.Broken { _0: "a part of a reply" }))
 fn message_of(#0 reply: Reply) match #0 {
   Several{_0: [Data{_0: #1 kind: Array[u8]}, Data{_0: #2 topic: Array[u8]}, Data{_0: #3 content: Array[u8]}]} if impl Eq for Array[T].eq(#1, to_bytes("message")) => Array[TopicEvent].of(TopicEvent.Message { topic: unwrap_or[String](from_bytes(#2), ""), content: #3 })
   Several{_0: [Data{_0: #4 kind: Array[u8]}, _, Data{_0: #5 topic: Array[u8]}, Data{_0: #6 content: Array[u8]}]} if impl Eq for Array[T].eq(#4, to_bytes("pmessage")) => Array[TopicEvent].of(TopicEvent.Message { topic: unwrap_or[String](from_bytes(#5), ""), content: #6 })
@@ -7898,8 +7920,8 @@ fn refuse(#0 is_ping: Bool, #1 code: String, #2 message: String) does Fail[Redis
 }
 fn exchange(#0 connection: Connection, #1 commands: Array[RedisCommand], #2 most_bytes: usize) does (Net, Fail[RedisError]) {
   write(#0, #1)
-  let (#3 replies: Array[Reply], #4 rest: Array[u8]) = read_replies(#0, Array[u8].of(), len[RedisCommand](#1), #2)
-  match not(is_empty[u8](#4)) {
+  let (#3 replies: Array[Reply], #4 rest: Rest) = read_replies(#0, no_rest, len[RedisCommand](#1), #2)
+  match usize.less(#4.at, len[u8](#4.bytes)) {
     true => perform Fail[RedisError].raise(RedisError.ConnectionLost { _0: "more came than was asked for" })
     false => ()
   }
@@ -7912,10 +7934,10 @@ fn write(#0 connection: Connection, #1 commands: Array[RedisCommand]) does (Net,
     Err{_0: #5 error: NetError} => perform Fail[RedisError].raise(fn(#6 error: NetError) RedisError.ConnectionLost { _0: join(impl Display for NetError.display(#6)) }(#5))
   }
 }
-fn read_replies(#0 connection: Connection, #1 start: Array[u8], #2 count: usize, #3 most_bytes: usize) does (Net, Fail[RedisError]) {
-  let #5 read: Result[(Array[Reply], Array[u8]), WireError] = try #4 handler: Fail[WireError] replies[(Net, Fail[RedisError])](#1, #2, #3, fn() does (Fail[WireError], Net, Fail[RedisError]) next_bytes(#0)) with #4
+fn read_replies(#0 connection: Connection, #1 start: Rest, #2 count: usize, #3 most_bytes: usize) does (Net, Fail[RedisError]) {
+  let #5 read: Result[(Array[Reply], Rest), WireError] = try #4 handler: Fail[WireError] replies[(Net, Fail[RedisError])](#1, #2, #3, fn() does (Fail[WireError], Net, Fail[RedisError]) next_bytes(#0)) with #4
   match #5 {
-    Ok{_0: #6 found: (Array[Reply], Array[u8])} => #6
+    Ok{_0: #6 found: (Array[Reply], Rest)} => #6
     Err{_0: Broken{_0: #7 problem: String}} => perform Fail[RedisError].raise(RedisError.ConnectionLost { _0: join("the server sent ", #7) })
     Err{_0: TooMany{}} => perform Fail[RedisError].raise(RedisError.TooLarge { most_bytes: #3 })
   }
@@ -8231,6 +8253,7 @@ fn has_left(#0 reply: Reply) match code(#0) {
   None{} => false
 }
 fn deepest() 32usize
+fn longest_line() 1048576usize
 fn written(#0 commands: Array[Array[Array[u8]]]) {
   let #1 end: Array[u8] = Array[u8].of(13u8, 10u8)
   let mut #2 bytes: Array[u8] = Array[u8].of()
@@ -8265,10 +8288,10 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
   }
   array_share(#2)
 }
-fn replies[E](#0 start: Array[u8], #1 count: usize, #2 most_bytes: usize, #3 more: fn() -> Array[u8] does (E, Fail[WireError])) does (E, Fail[WireError]) {
-  let mut #4 buffer: Array[u8] = #0
-  let mut #5 at: usize = 0usize
-  let mut #6 total: usize = len[u8](#0)
+fn replies[E](#0 start: Rest, #1 count: usize, #2 most_bytes: usize, #3 more: fn() -> Array[u8] does (E, Fail[WireError])) does (E, Fail[WireError]) {
+  let mut #4 buffer: Array[u8] = #0.bytes
+  let mut #5 at: usize = #0.at
+  let mut #6 total: usize = usize.subtract(len[u8](#4), #5)
   let #8 next: fn() -> Array[u8] does (E, Fail[WireError]) = fn() does (E, Fail[WireError]) {
     let #7 part: Array[u8] = #3()
     #6 = usize.add(#6, len[u8](#7))
@@ -8310,6 +8333,10 @@ fn replies[E](#0 start: Array[u8], #1 count: usize, #2 most_bytes: usize, #3 mor
               ()
             }
             false => {
+              match usize.greater(usize.subtract(#14, #5), longest_line) {
+                true => perform Fail[WireError].raise(WireError.Broken { _0: "a line without an end" })
+                false => ()
+              }
               #4 = concat[u8](skip[u8](#4, #5), #8())
               #14 = usize.subtract(#14, #5)
               #5 = 0usize
@@ -8358,7 +8385,7 @@ fn replies[E](#0 start: Array[u8], #1 count: usize, #2 most_bytes: usize, #3 mor
         }
         resume(#22)
       }
-    return #23 found: Array[Reply] => (#23, skip[u8](#4, #5))
+    return #23 found: Array[Reply] => (#23, Rest { bytes: #4, at: #5 })
   }
 }
 fn one_reply(#0 depth: usize) does (Incoming, Fail[WireError]) {
@@ -8607,6 +8634,7 @@ fn impl Debug for TopicEvent.debug_parts(#0 self: TopicEvent) match #0 {
   Listening{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Listening" })) }
   Message{topic: #1 part_topic: String, content: #2 part_content: Array[u8]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Message" }), ("topic", impl Debug for String.debug_parts(#1)), ("content", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#2))) }
 }
+fn no_rest() Rest { bytes: Array[u8].of(), at: 0usize }
 fn subscription(#0 source: Source) Subscription(#0)
 fn source(#0 subscription: Subscription) {
   let wrapped(#1 source: Source) = #0
@@ -11202,10 +11230,10 @@ fn listen(#0 topics: Array[Topic]) {
   }
   let #1 line: Cell[Line] = Cell[Line] { value: Line.New { } }
   let #3 begin: fn(Subscription) -> Option[(TopicEvent, Unit)] = fn(#2 subscription: Subscription) {
-    swap[Line](#1, Line.Open { _0: #2, _1: Array[TopicEvent].of() })
+    swap[Line](#1, Line.Open { _0: #2, _1: Array[TopicEvent].of(), _2: 0usize })
     Option[(TopicEvent, Unit)].Some { _0: (TopicEvent.Listening { }, ()) }
   }
-  let #12 next: fn(Unit) -> Option[(TopicEvent, Unit)] does (Redis, Async, Fail[RedisError]) = fn(#4 value: Unit) does (Redis, Async, Fail[RedisError]) {
+  let #13 next: fn(Unit) -> Option[(TopicEvent, Unit)] does (Redis, Async, Fail[RedisError]) = fn(#4 value: Unit) does (Redis, Async, Fail[RedisError]) {
     loop0 match true {
       true => match now[Line](#1) {
         New{} => return #3(match perform Redis.subscribe(#0) {
@@ -11214,21 +11242,21 @@ fn listen(#0 topics: Array[Topic]) {
         })
         Lost{} => return #3(subscribed_again(#0))
         Closed{} => return Option[(TopicEvent, Unit)].None { }
-        Open{_0: #7 subscription: Subscription, _1: #8 waiting: Array[TopicEvent]} => match first[TopicEvent](#8) {
-          Some{_0: #9 heard: TopicEvent} => {
-            swap[Line](#1, Line.Open { _0: #7, _1: skip[TopicEvent](#8, 1usize) })
-            return Option[(TopicEvent, Unit)].Some { _0: (#9, ()) }
+        Open{_0: #7 subscription: Subscription, _1: #8 came: Array[TopicEvent], _2: #9 place: usize} => match get[TopicEvent](#8, #9) {
+          Some{_0: #10 heard: TopicEvent} => {
+            swap[Line](#1, Line.Open { _0: #7, _1: #8, _2: usize.add(#9, 1usize) })
+            return Option[(TopicEvent, Unit)].Some { _0: (#10, ()) }
           }
           None{} => match perform Redis.next_messages(#7) {
-            Ok{_0: #10 messages: Array[TopicEvent]} => {
-              swap[Line](#1, Line.Open { _0: #7, _1: #10 })
+            Ok{_0: #11 messages: Array[TopicEvent]} => {
+              swap[Line](#1, Line.Open { _0: #7, _1: #11, _2: 0usize })
               ()
             }
             Err{_0: ConnectionLost{_0: _}} => {
               swap[Line](#1, Line.Lost { })
               perform Redis.unsubscribe(#7)
             }
-            Err{_0: #11 error: RedisError} => perform Fail[RedisError].raise(#11)
+            Err{_0: #12 error: RedisError} => perform Fail[RedisError].raise(#12)
           }
         }
       }
@@ -11236,8 +11264,8 @@ fn listen(#0 topics: Array[Topic]) {
     }
     Option[(TopicEvent, Unit)].None { }
   }
-  unfold[Unit, TopicEvent, (Redis, Async, Fail[RedisError])]((), #12, fn(#13 value: Unit) does (Redis, Async, Fail[RedisError]) match swap[Line](#1, Line.Closed { }) {
-    Open{_0: #14 subscription: Subscription, _1: _} => perform Redis.unsubscribe(#14)
+  unfold[Unit, TopicEvent, (Redis, Async, Fail[RedisError])]((), #13, fn(#14 value: Unit) does (Redis, Async, Fail[RedisError]) match swap[Line](#1, Line.Closed { }) {
+    Open{_0: #15 subscription: Subscription, _1: _, _2: _} => perform Redis.unsubscribe(#15)
     _ => ()
   })
 }
@@ -45765,6 +45793,8 @@ let no_wait
 let trusted
 let lifetime
 let deepest
+let longest_line
+let no_rest
 let lowest
 let ends
 let times
