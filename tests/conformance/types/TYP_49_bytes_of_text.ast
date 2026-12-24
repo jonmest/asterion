@@ -44,3 +44,18 @@ test "bytes that are not UTF-8 are no text" {
   // The mark at the start of some files stays.
   assert(String.from_bytes([239, 187, 191, 97]) == Some("\u{FEFF}a"))
 }
+
+test "the bytes at the edges of each length in UTF-8, in short and in long text" {
+  assert("\u{7f}\u{80}\u{7ff}".to_bytes() == [127, 194, 128, 223, 191])
+  assert("\u{800}\u{d7ff}\u{ffff}".to_bytes() == [224, 160, 128, 237, 159, 191, 239, 191, 191])
+  assert("\u{10000}\u{10ffff}".to_bytes() == [240, 144, 128, 128, 244, 143, 191, 191])
+  for piece in ["abc", "aé€😀", "\u{7f}\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}"] {
+    for count in [0, 1, 7, 300] {
+      let text = piece.repeat(count)
+      let bytes = text.to_bytes()
+      assert(bytes == Array.repeat(piece.to_bytes(), count).flatten())
+      assert(text.byte_len() == bytes.len() && String.from_bytes(bytes) == Some(text))
+      assert(count == 0 || String.from_bytes(bytes.push(200)) == None)
+    }
+  }
+}

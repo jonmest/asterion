@@ -1308,6 +1308,34 @@ const $ = (() => {
   // Whether a unit is white space of Unicode, all of which is one unit long.
   const isSpace = (unit) => (unit < 128 ? unit === 32 || (unit >= 9 && unit <= 13) : /\p{White_Space}/u.test(String.fromCharCode(unit)));
 
+  // A call of `TextEncoder` or `TextDecoder` takes about a microsecond, which is most of the time for a
+  // text of fewer units than this.
+  const SHORT = 256;
+
+  // How many bytes `text` has in UTF-8. Each half of a character above U+FFFF counts for two.
+  const byteLength = (text) => {
+    if (text.length >= SHORT) return new TextEncoder().encode(text).length;
+    let bytes = text.length;
+    for (let index = 0; index < text.length; index += 1) {
+      const unit = text.charCodeAt(index);
+      if (unit >= 0x80) bytes += unit < 0x800 || (unit >= 0xd800 && unit <= 0xdfff) ? 1 : 2;
+    }
+    return bytes;
+  };
+
+  // The bytes of `text` in UTF-8. An array of what `TextEncoder` gives takes three times as long.
+  const toBytes = (text) => {
+    const bytes = [];
+    for (const character of text) {
+      const code = character.codePointAt(0);
+      if (code < 0x80) bytes.push(code);
+      else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    }
+    return bytes;
+  };
+
   // How many characters `text` has. A character above U+FFFF takes two units.
   const textCount = (text) => {
     let position = 0;
@@ -1328,11 +1356,14 @@ const $ = (() => {
       code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
         ? { tag: "None" }
         : { tag: "Some", _0: String.fromCodePoint(code) },
-    byte_length: (text) => new TextEncoder().encode(text).length,
+    byte_length: byteLength,
     text_chars: (text) => Array.from(text),
     text_from_chars: (characters) => characters.join(""),
-    text_bytes: (text) => Array.from(new TextEncoder().encode(text)),
+    text_bytes: toBytes,
     text_from_bytes: (bytes) => {
+      if (bytes.length < SHORT && bytes.every((byte) => byte < 0x80)) {
+        return { tag: "Some", _0: String.fromCharCode(...bytes) };
+      }
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
         return { tag: "Some", _0: text.decode(Uint8Array.from(bytes)) };
