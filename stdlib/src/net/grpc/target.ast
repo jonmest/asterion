@@ -19,7 +19,9 @@ pub(pkg) opaque type Target = {
 }
 
 impl Debug for Target {
-  fn debug(self) -> String { "Target(${urls.without_password(self.url).debug()})" }
+  fn debug(self) -> String {
+    "Target(${urls.without_password(self.url).debug()})"
+  }
 }
 
 /// The service at a URL with a port, which begins with `https://`, or with `http://` for one without

@@ -65,11 +65,12 @@ fn send_events(api: Api, feed: Feed[Value]) -> Response does Http, HttpStream, A
   sent.unwrap_or(http.empty(status: 500))
 }
 
-/// One answer of `answered` that waits to be read: the bytes that are left of it, and the stream
+/// One answer of `answered` that waits to be read: its bytes, of which `at` were read, and the stream
 /// whose events come after them.
 type Open = {
   number: i32,
   bytes: Array[u8],
+  at: usize,
   values: Option[Stream[Value, Async]],
 }
 
@@ -109,7 +110,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
         }
       }
 
-      open = open.push(Open { number, bytes: head.body, values })
+      open = open.push(Open { number, bytes: head.body, at: 0, values })
       resume(Ok(made(number, head.status, head.headers)))
     }
 
@@ -125,23 +126,25 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
       }
 
       // Other tasks can open and close streams while this one waits for a value.
-      let bytes = match (entry.bytes.is_empty(), entry.values) {
-        (true, Some(values)) => match values.next() {
-          Some(json) => events.json(json).written().to_bytes()
-          None => []
+      let (bytes, at) = match entry.values {
+        Some(values) if entry.at >= entry.bytes.len() => match values.next() {
+          Some(json) => (events.json(json).written().to_bytes(), 0)
+          None => ([], 0)
         }
-        _ => entry.bytes
+        _ => (entry.bytes, entry.at)
       }
+
+      let end = bytes.len().min(at.saturating_add(wanted))
 
       open = open.map(fn(other) {
         if other.number == number {
-          { other with bytes: bytes.skip(wanted) }
+          { other with bytes, at: end }
         } else {
           other
         }
       })
 
-      resume(Ok(bytes.take(wanted)))
+      resume(Ok(bytes.slice(at, end)))
     }
 
     Http.drop_answer(stream) => {

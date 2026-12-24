@@ -8,7 +8,15 @@ import std/net/http/response with HttpError, Response, is_of_page
 import std/net/http/sending with Http, HttpCall, failed, request_of, with_whole_body
 
 /// A request whose body comes in parts, or an answer that waits to be read.
-type Open = { number: i32, call: Option[HttpCall], body: List[Array[u8]] }
+type Open = {
+  number: i32,
+  call: Option[HttpCall],
+  /// What was sent of the body of the request, the last part first.
+  sent: List[Array[u8]],
+  answer: Array[u8],
+  /// How many bytes of the answer were read.
+  at: usize,
+}
 
 /// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
 /// network: a client in a test against the routes of a service, as in
@@ -40,9 +48,9 @@ pub(pkg) fn answered[T, X, E](
   let mut open: Array[Open] = []
   let mut count: i32 = 0
 
-  let keep = fn(call: Option[HttpCall], bytes: Array[u8]) {
+  let keep = fn(call: Option[HttpCall], answer: Array[u8]) {
     count += 1
-    open = open.push(Open { number: count, call, body: [bytes] })
+    open = open.push(Open { number: count, call, sent: [], answer, at: 0 })
     count
   }
 
@@ -51,8 +59,8 @@ pub(pkg) fn answered[T, X, E](
     None => panic("this was closed")
   }
 
-  let change = fn(number: i32, body: List[Array[u8]]) {
-    open = open.map(fn(entry) if entry.number == number { { entry with body } } else { entry })
+  let change = fn(changed: Open) {
+    open = open.map(fn(entry) if entry.number == changed.number { changed } else { entry })
   }
 
   let forget = fn(number: i32) {
@@ -87,15 +95,15 @@ pub(pkg) fn answered[T, X, E](
     Http.begin_call(call) => resume(Ok(made(keep(Some(call), []), 0, [])))
 
     Http.upload(upload, bytes) => {
-      let number = upload.number()
-      change(number, [bytes, ..find(number).body])
+      let entry = find(upload.number())
+      change({ entry with sent: [bytes, ..entry.sent] })
       resume(Ok(()))
     }
 
     Http.reply(upload) => {
-      let Open { call, body, .. } = find(upload.number())
+      let Open { call, sent, .. } = find(upload.number())
       resume(match call {
-        Some(call) => ask(call.with_whole_body(body.reverse().to_array().flatten()))
+        Some(call) => ask(call.with_whole_body(sent.reverse().to_array().flatten()))
         None => panic("this is an answer")
       })
     }
@@ -103,10 +111,10 @@ pub(pkg) fn answered[T, X, E](
     Http.drop_call(upload) => resume(forget(upload.number()))
 
     Http.download(incoming, wanted) => {
-      let number = incoming.number()
-      let bytes = find(number).body.to_array().flatten()
-      change(number, [bytes.skip(wanted)])
-      resume(Ok(bytes.take(wanted)))
+      let entry = find(incoming.number())
+      let end = entry.answer.len().min(entry.at.saturating_add(wanted))
+      change({ entry with at: end })
+      resume(Ok(entry.answer.slice(entry.at, end)))
     }
 
     Http.drop_answer(incoming) => resume(forget(incoming.number()))
