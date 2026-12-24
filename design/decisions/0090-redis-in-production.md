@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-23
 
-**Status:** Decided. It is `std/database/redis` of the new library (decision 0074), in place of `std/redis` with its 13 modules. It takes the place of decision 0051, whose choice stays: the client is written in Asterion on `Net`, and speaks RESP 2.
+**Status:** Decided. It is `std/database/redis` of the new library (decision 0074), in place of `std/redis` with its 13 modules. It takes the place of decision 0051, whose choice stays: the client is written in Asterion on `Tcp`, and speaks RESP 2.
 
 ## Context
 We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a network that was cut, silent, or forgotten, with a server that started again, lost its role, ran out of memory, or was busy, and with a cluster. The protocol, the reading of replies, and connecting again were right. This was not:
@@ -59,7 +59,7 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 - **The server in memory knew the time to wait from `wait`,** and a real one knows it from the command. A program that forgot the time in `blpop` passed its tests. Now both do the same.
 
 ## What it costs
-- About 3,900 lines of Asterion without comments, instead of 2,100. The server in memory has 1,400 of them, and streams and the pool most of the others.
+- About 4,000 lines of Asterion without comments, instead of 2,100. The server in memory has 1,500 of them, and streams and the pool most of the others.
 - **Checking a program.** `asterion check` of one that only uses Redis takes about 1.35 seconds of work instead of 0.95. `std/http`, which has the function that reads `%` codes in an address, and `std/session` are half of it, and the log, the numbers, and the traces the other half. A module of its own for these three, as `std/database/observed` is, would save 0.2 seconds. But a service has a database and Redis, and would have two modules `observed`, which the library forbids. So it is `redis.logged`, as `kafka.logged`. A service has all of them anyway.
 - One `get` takes as long as before.
 
