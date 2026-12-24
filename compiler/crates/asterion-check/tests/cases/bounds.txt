@@ -1,3 +1,5 @@
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 type Item = { x: i32 }
 impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
@@ -6,6 +8,8 @@ fn two(x: Item) -> Unit { let _ = one(x); let list: List[Item] = [x]; let _ = on
 fn three[T](x: T) -> T { one(x) }
 fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
 ----
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 trait Named: Show { fn name(self) -> String }
 type Item = { x: i32 }

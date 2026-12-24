@@ -48,7 +48,7 @@ pub(pkg) fn map[A, B, E](
     workers.flat_map(fn(worker) worker.wait())
   })
 
-  results.sort_by_key(fn(result) result.0).map(fn(result) result.1)
+  results.sort_by(fn(result) result.0).map(fn(result) result.1)
 }
 
 /// Runs two things at the same time and gives both results. If one fails, the other one is

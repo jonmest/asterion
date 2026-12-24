@@ -157,7 +157,7 @@ fn main() -> Unit does Console { print_line(Point { x: 1 }.x.debug()) }
 fn main() -> Unit does Console { print_line([3, 1].sort().debug()) }
 ",
     r"
-import std/regex
+import std/text/regex
 
 fn main() -> Unit does Console { print_line(1.debug()) }
 ",

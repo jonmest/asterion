@@ -7,7 +7,8 @@ fn collected(#0 body: fn() -> Unit does Emit) {
   handle #0() with #5 {
     #5 handler: Emit
       item(#2 n: i32) => {
-        #1 = array_push_owned(#1, #2)
+        let #6 item: i32 = #2
+        #1 = array_push_owned(#1, #6)
         {
           let #4 old: Array[i32] = #1
           let #3 position: usize = 0usize
@@ -32,7 +33,8 @@ fn resumed(#0 body: fn() -> Unit does Emit) {
       item(#2 n: i32) => {
         let #3 old: Array[i32] = #1
         resume(())
-        #1 = push[i32](#3, #2)
+        let #5 item: i32 = #2
+        #1 = array_push(#3, #5)
         ()
       }
   }
@@ -41,7 +43,8 @@ fn resumed(#0 body: fn() -> Unit does Emit) {
 fn closures() {
   let mut #0 items: Array[i32] = Array[i32].of(1i32)
   let #2 add: fn(i32) -> Unit = fn(#1 n: i32) {
-    #0 = array_push_owned(#0, #1)
+    let #3 item: i32 = #1
+    #0 = array_push_owned(#0, #3)
     ()
   }
   #2(2i32)

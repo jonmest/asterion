@@ -15,6 +15,7 @@ use crate::files::system::deadline::DEADLINE;
 const HOLDING: &str = r#"import std/async with Async, Channel, Lock
 import std/time with Duration
 import std/console with StandardError
+import std/core/list with List
 import std/database with Database, FromRow, sql
 import std/files with Files
 import std/http with HttpParts, HttpServer, Refusal, Request, Route
@@ -39,7 +40,7 @@ fn plain() -> Route[Held] {
 fn sorted() -> Route[Held] {
   route.get("/sorted/:by", fn(request) {
     let by: i32 = request.part("by")?
-    http.json(200, [3, 1, 2].sort_by(fn(left, right) (left / by).compare(right / by)).len())
+    http.json(200, [3, 1, 2].sort_with(fn(left, right) (left / by).compare(right / by)).len())
   })
 }
 
@@ -400,8 +401,8 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
         first,
         [
             "panic in the request GET /plain/0: division by zero",
-            "  src/main.ast:19 in divided",
-            "  src/main.ast:22 in a function in plain",
+            "  src/main.ast:20 in divided",
+            "  src/main.ast:23 in a function in plain",
         ]
     );
 }

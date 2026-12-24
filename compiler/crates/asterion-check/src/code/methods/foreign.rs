@@ -3,10 +3,29 @@
 
 use asterion_resolve::Primitive;
 
-/// Functions of arrays and lists.
+/// Functions of everything with elements.
 const ITEMS: &[(&[&str], &str)] = &[(
     &["for_each", "foreach", "each"],
     "to do something with each element, write `for item in items { ... }`",
+)];
+
+/// Functions of arrays that change them in other languages.
+const ARRAYS: &[(&[&str], &str)] = &[
+    (
+        &["pop", "pop_back", "remove_last"],
+        "the last element is `items.last()`, and `items = items.skip_last(1)` takes it away",
+    ),
+    (
+        &["shift", "pop_front", "remove_first"],
+        "the first element is `items.first()`, and `items.skip(1)` gives the others; `Queue` of \
+         `std/core/queue` takes elements from the front without a copy",
+    ),
+];
+
+/// Functions of maps.
+const MAPS: &[(&[&str], &str)] = &[(
+    &["for_each", "foreach", "each"],
+    "to do something with each entry, write `for (key, value) in map { ... }`",
 )];
 
 /// Ways to make an array.
@@ -26,7 +45,6 @@ const RANGE: &[(&[&str], &str)] = &[(
         "sort",
         "sort_by",
         "take",
-        "to_list",
         "zip",
     ],
     "an array has more functions: write `(0..10).to_array()` first",
@@ -42,6 +60,14 @@ const TEXT: &[(&[&str], &str)] = &[
         &["index_of", "find"],
         "`text.contains(part)` says whether a part is there, and `text.split_once(part)` gives \
          what is before and after it",
+    ),
+    (
+        &["char_at", "at", "get", "nth"],
+        "the characters are `text.chars()`, an array: `text.chars().get(position)` is one of them",
+    ),
+    (
+        &["reverse", "reversed"],
+        "the characters in the other order are `String.from_chars(text.chars().reverse())`",
     ),
     (
         &["to_i32", "to_i64", "to_int", "parse_int", "parse"],
@@ -76,10 +102,12 @@ const TIME: &[(&[&str], &str)] = &[(
 pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
     let known: &[&[_]] = if owner == "String" {
         &[TEXT]
-    } else if owner == "List" {
+    } else if ["List", "Queue", "Set"].contains(&owner) {
         &[ITEMS]
+    } else if owner == "Map" {
+        &[MAPS]
     } else if owner.starts_with("Array") {
-        &[ITEMS, NEW_ARRAYS]
+        &[ITEMS, ARRAYS, NEW_ARRAYS]
     } else if owner == "Time" {
         &[TIME]
     } else if owner == "Range" {

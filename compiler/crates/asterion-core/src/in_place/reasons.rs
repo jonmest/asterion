@@ -2,7 +2,7 @@
 
 use asterion_span::UnorderedMap;
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::refusals::Reason;
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Code;
@@ -114,7 +114,18 @@ impl Bindings {
         let mut found = Vec::new();
         let mut left = vec![value];
         while let Some(expr) = left.pop() {
+            // The warning is about arrays. A map copies only a few of its nodes.
             let changing = code.library.changing(code.body, expr);
+            let changing = changing.filter(|changing| {
+                !matches!(
+                    changing.owned,
+                    BuiltIn::Collection(
+                        CollectionOperation::MapPutOwned
+                            | CollectionOperation::MapWithoutOwned
+                            | CollectionOperation::TextAppendOwned
+                    )
+                )
+            });
             let root = changing.and_then(|changing| root_of(code, changing.array));
             if let Some(root) = root
                 && let Some(via) = derived.get(&root.variable)

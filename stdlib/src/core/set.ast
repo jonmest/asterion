@@ -1,0 +1,187 @@
+/// Different values, for asking whether one of them is there.
+///
+/// ```ml
+/// let mut seen = Set.from_array(["tea", "bread", "tea"])
+/// assert(seen.len() == 2)
+/// seen = seen.insert("milk")
+/// assert(seen.contains("milk") && !seen.contains("coffee"))
+/// assert(seen.to_array() == ["bread", "milk", "tea"])
+/// assert(seen.difference(Set.from_array(["tea"])).len() == 2)
+/// ```
+///
+/// A set is a `Map` whose keys are its elements, and all that holds for one holds for the other: the
+/// elements are in their order, `contains` is fast, and `set = set.insert(item)` changes the set in
+/// place if only this variable has it.
+///
+/// A set has also what `Iter` gives. `map` gives an array, so nothing is lost if two results are equal.
+
+import std/core/map as map_mod
+import std/debug
+
+// A set looks the same as the map that it wraps.
+extern "intrinsic" {
+  fn map_find[T](set: local Set[T], item: local T, compare: fn(T, T) -> Ordering) -> usize does ()
+  fn map_put[T](set: local Set[T], place: usize, item: T, value: Unit) -> Set[T] does ()
+  fn map_without[T](set: local Set[T], place: usize) -> Set[T] does ()
+}
+
+/// Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove`
+/// take the smallest one next.
+/// also: HashSet, BTreeSet, TreeSet, SortedSet, Heap, PriorityQueue
+pub(pkg) opaque type Set[T] = Map[T, Unit]
+
+/// A set without elements.
+/// also: empty
+pub fn new[T]() -> Set[T] { Set(Map.new()) }
+
+/// The set of these elements. Of several equal ones, the first one stays.
+/// also: from, from_list, of
+pub fn from_array[T: Ord](items: local Array[T]) -> Set[T] {
+  Set(Map.from_array(items.map(fn(item) (item, ()))))
+}
+
+/// The set of elements of which each is larger than the one before it.
+fn from_sorted[T](items: Array[T]) -> Set[T] {
+  Set(map_mod.from_sorted(items, Array.repeat((), items.len())))
+}
+
+/// How many elements there are.
+/// also: length, size, count
+pub fn len[T](set: local Set[T]) -> usize {
+  let Set(map) = set
+  map.len()
+}
+
+/// Whether there are no elements.
+pub fn is_empty[T](set: local Set[T]) -> Bool { set.len() == 0 }
+
+/// Whether `item` is in the set.
+/// also: has, includes
+pub fn contains[T: Ord](set: local Set[T], item: local T) -> Bool {
+  let Set(map) = set
+  map.contains(item)
+}
+
+/// The set with `item`. If it is there already, the set is the same.
+/// also: add, push, put
+pub fn insert[T: Ord](set: local Set[T], item: T) -> Set[T] {
+  map_put(set, map_find(set, item, Ord.compare), item, ())
+}
+
+/// The set without `item`, or the same set if the item is not there.
+/// also: delete, discard, erase
+pub fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T] {
+  map_without(set, map_find(set, item, Ord.compare))
+}
+
+/// The smallest element, or `None` if there is none.
+/// also: min
+pub fn first[T](set: local Set[T]) -> Option[T] {
+  let Set(map) = set
+  map.first().map(fn((item, _)) item)
+}
+
+/// The largest element, or `None` if there is none.
+/// also: max
+pub fn last[T](set: local Set[T]) -> Option[T] {
+  let Set(map) = set
+  map.last().map(fn((item, _)) item)
+}
+
+/// The elements, in their order.
+/// also: values, to_list
+pub fn to_array[T](set: local Set[T]) -> Array[T] {
+  let Set(map) = set
+  map.keys()
+}
+
+/// The elements for which `condition` is true.
+pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
+  from_sorted(set.to_array().filter(condition))
+}
+
+/// The elements that are in one of the sets or in both.
+/// also: merge, plus
+pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
+  let Set(mine) = set
+  let Set(theirs) = other
+  Set(mine.merge(theirs))
+}
+
+/// The elements that are in both sets.
+/// also: intersect
+pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
+  if set.len() <= other.len() {
+    return set.filter(fn(item) other.contains(item))
+  }
+
+  // Of two equal elements, that of this set stays.
+  let Set(map) = set
+  from_sorted(other.filter_map(fn(item) map_mod.entry(map, item).map(fn((own, _)) own)))
+}
+
+/// The elements that are not in `other`.
+/// also: minus, subtract, except
+pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
+  if other.len() <= set.len() / map_mod.few {
+    let mut left = set
+    for item in other { left = left.remove(item) }
+    return left
+  }
+
+  set.filter(fn(item) !other.contains(item))
+}
+
+/// Whether all elements are in `other` too.
+/// also: is_subset_of
+pub fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
+  set.len() <= other.len() && set.all(fn(item) other.contains(item))
+}
+
+/// Whether no element is in both sets.
+pub fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
+  if set.len() <= other.len() {
+    !set.any(fn(item) other.contains(item))
+  } else {
+    !other.any(fn(item) set.contains(item))
+  }
+}
+
+impl[T: Eq] Eq for Set[T] {
+  fn eq(self, other: Self) -> Bool {
+    self.len() == other.len() && self.to_array() == other.to_array()
+  }
+}
+
+/// The first elements that differ decide, as for arrays.
+impl[T: Ord] Ord for Set[T] {
+  fn compare(self, other: Self) -> Ordering {
+    Ord.compare(self.to_array(), other.to_array())
+  }
+}
+
+/// The code that makes the set, such as `Set.from_array([1, 2])`.
+impl[T: Debug] Debug for Set[T] {
+  fn debug(self) -> String {
+    "Set.from_array(${Debug.debug(self.to_array())})"
+  }
+  fn debug_parts(self) -> debug.DebugParts {
+    Debug.debug_parts(self.to_array())
+  }
+}
+
+/// The state is that of the map.
+impl[T] Iter for Set[T] {
+  type Item = T
+  type State = usize
+
+  fn start(self) -> usize {
+    let Set(map) = self
+    Iter.start(map)
+  }
+
+  fn next(self, state: usize) -> Option[(T, usize)] {
+    let Set(map) = self
+    Iter.next(map, state).map(fn(((item, _), after)) (item, after))
+  }
+}

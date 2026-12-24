@@ -2,6 +2,8 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/foreign.txt\"))"
 ---
+import std/core/list with List
+
 extern "js" from "./page.js" {
   fn no_effects_written(text: String) -> Unit
   fn handled(text: String) -> Unit does Fail[String]
@@ -12,10 +14,10 @@ extern "js" from "./page.js" {
   fn effects(f: fn() -> Unit does Fail[String]) -> Unit does ()
   fn fine[T, A](x: T, y: A, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
 }
-=> main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
-=> main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effects `IO` and `Async`, and the effects of the functions that it passes to foreign code
-=> main:4 error[FFI-27] `E`: type parameters for effects in foreign functions are not supported yet
-=> main:8 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:4 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
+=> main:5 error[FFI-22] `Fail[String]`: a foreign function can have only the effects `IO` and `Async`, and the effects of the functions that it passes to foreign code
+=> main:6 error[FFI-27] `E`: type parameters for effects in foreign functions are not supported yet
+=> main:10 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
 
 extern "js" { fn a() -> Unit does () }
 extern "js" from "react" { fn b() -> Unit does () }
@@ -67,6 +69,8 @@ extern "js" from "./page.js" {
 }
 => main:8 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
 
+import std/core/list with List
+
 type Handler = { run: fn(String) -> String }
 type Wrapped[T] = | One(T) | Other { inside: List[Wrapped[T]] }
 type Later[M] = { time: i32, message: fn() -> M }
@@ -77,7 +81,7 @@ extern "js" from "./page.js" {
   fn fine[M](wrapped: Wrapped[i32], later: Later[M], make: fn(M) -> Later[M]) -> Unit does ()
   fn with_effects(make: fn() -> Handler does Fail[String]) -> Unit does ()
 }
-=> main:9 error[FFI-27] `fn() -> Handler does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:11 error[FFI-27] `fn() -> Handler does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
 
 trait Source { type Item }
 type Boxed[T] = { value: T }

@@ -393,14 +393,11 @@ types/TYP_58_asking_options_and_results.ast
 types/TYP_59_options_and_results.ast
 types/TYP_59_expect_shows_the_error.ast
 types/TYP_60_arrays_made_from_others.ast
-types/TYP_60_checked_array_changes.ast
 types/TYP_60_comparing_by_several_things.ast
 types/TYP_60_groups.ast
 types/TYP_60_working_with_arrays.ast
-types/TYP_60_working_with_lists.ast
 types/TYP_61_debug_of_maps_and_sets.ast
 types/TYP_61_working_with_maps_and_sets.ast
-types/TYP_62_checked_text_functions.ast
 types/TYP_62_more_text_functions.ast
 types/TYP_62_words_and_letters.ast
 types/TYP_63_checked_clamp.ast
@@ -468,6 +465,10 @@ types/TYP_84_closures_at_the_call.ast
 types/TYP_85_numbers_in_generic_code.ast
 types/TYP_86_numbers_with_fractions.ast
 types/TYP_87_sums_and_ends.ast
+types/TYP_90_places_and_keys.ast
+types/TYP_91_maps_in_place.ast
+types/TYP_92_white_space_and_growing_text.ast
+types/TYP_94_lists_and_queues.ast
 traits/TYP_70_functions_that_a_trait_gives.ast
 traits/TYP_71_what_ord_gives.ast
 traits/TYP_72_what_iter_gives.ast

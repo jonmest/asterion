@@ -1,5 +1,6 @@
 /// What a server of Redis in memory does with each command, for `std/redis/memory`.
 
+import std/core/list with List
 import std/redis/locks
 import std/redis/stock_streams with Log
 import std/redis/wire with Reply
@@ -474,15 +475,8 @@ fn hashes(
 
 /// The values with their scores, the lowest first, and those with the same one by their text.
 fn ordered(scores: local Map[String, f64]) -> Array[(String, f64)] {
-  scores.to_array().sort_by(fn(one, other) {
-    if one.1 < other.1 {
-      Less
-    } else if one.1 > other.1 {
-      Greater
-    } else {
-      Ord.compare(one.0, other.0)
-    }
-  })
+  // The pairs are in the order of their texts already.
+  scores.to_array().sort_by(fn((_, score)) score)
 }
 
 fn with_scores(pairs: Array[(String, f64)]) -> Reply {
@@ -584,7 +578,7 @@ fn streams(
 /// Whether text fits a pattern with `*` for any text, `?` for one character, and `[abc]` for one of
 /// some.
 pub fn fits(pattern: String, text: String) -> Bool {
-  fits_from(pattern.chars().to_list(), text.chars().to_list())
+  fits_from(List.from_array(pattern.chars()), List.from_array(text.chars()))
 }
 
 fn fits_from(pattern: List[Char], text: List[Char]) -> Bool {

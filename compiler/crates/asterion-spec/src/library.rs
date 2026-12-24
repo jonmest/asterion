@@ -63,11 +63,11 @@ pub mod paths {
 
     modules! {
         ARGS = "std/args";
-        ARRAY = "std/array";
+        ARRAY = "std/core/array";
         ASYNC = "std/async";
         ASYNC_SCOPE = "std/async/scope";
         BROWSER = "std/page/browser";
-        CHAR = "std/char";
+        CHAR = "std/core/char";
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
         DATABASE = "std/database";
@@ -92,13 +92,13 @@ pub mod paths {
         ITER = "std/core/iter";
         JSON_READ = "std/encoding/json/read";
         KAFKA = "std/kafka";
-        LIST = "std/list";
-        MAP = "std/map";
+        LIST = "std/core/list";
+        MAP = "std/core/map";
         NET = "std/net";
         NUMBER_ERROR = "std/core/number_error";
         NUMERIC = "std/core/numeric";
         OPERATORS = "std/core/operators";
-        OPTION = "std/option";
+        OPTION = "std/core/option";
         PACKED = "std/packed";
         POSTGRES = "std/postgres";
         PROCESS = "std/process";
@@ -108,15 +108,15 @@ pub mod paths {
         PROTO_SCHEMA = "std/proto/schema";
         RANDOM = "std/random";
         RANGE = "std/core/range";
-        REGEX = "std/regex";
+        REGEX = "std/text/regex";
         REMOTE = "std/remote";
-        RESULT = "std/result";
+        RESULT = "std/core/result";
         ROUTE = "std/http/route";
-        SECRET = "std/secret";
-        SET = "std/set";
+        SECRET = "std/core/secret";
+        SET = "std/core/set";
         SQLITE = "std/sqlite";
         STREAM = "std/core/stream";
-        STRING = "std/string";
+        STRING = "std/core/string";
         TESTING = "std/testing";
         TIME = "std/time";
         VISIT = "std/page/visit";
@@ -162,6 +162,7 @@ pub mod names {
         INSPECT = INSPECT "Inspect";
         IO = FOREIGN "IO";
         KAFKA = KAFKA "Kafka";
+        LIST = LIST "List";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
         NET = NET "Net";

@@ -233,7 +233,7 @@ pub fn stored[T: Encode + Decode, E](
       } else {
         SessionStore.find(digest(cookie))
       }
-      resume(found.map(fn(record) Inside { id: cookie, record }))
+      resume(found.map(fn(record) Inside { id: cookie, record: record }))
     }
 
     Place.write({ id, record }, change) => {
@@ -332,7 +332,7 @@ fn run[T: Encode + Decode, E](
         used: now,
         ends: end_of(settings, now, now),
       }
-      keep(Inside { id: new_id(), record }, Started)
+      keep(Inside { id: new_id(), record: record }, Started)
       resume(())
     }
 
@@ -411,7 +411,7 @@ fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
 fn signed_in[T: Decode](inside: Inside) -> Option[SignedIn[T]] {
   let { person, value, started, .. } = inside.record
   let read = json.decode(value).ok()
-  read.map(fn(value) SignedIn { person, value, started, id: digest(inside.id) })
+  read.map(fn(value) SignedIn { person, value: value, started, id: digest(inside.id) })
 }
 
 fn mark(key: Array[u8], mask: Array[u8], id: String) -> Array[u8] {
@@ -435,7 +435,7 @@ pub fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T
 
     SessionStore.add(id, record) => {
       if all.len() >= most {
-        let first = all.to_array().min_by(fn(left, right) left.1.ends.compare(right.1.ends))
+        let first = all.to_array().min_by(fn((_, record)) record.ends)
         if let Some((id, _)) = first { all = all.remove(id) }
       }
       all = all.insert(id, record)
@@ -458,7 +458,7 @@ pub fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T
     }
 
     SessionStore.delete_all(person) => {
-      all = all.filter(fn(_, record) record.person != person)
+      all = all.filter(fn((_, record)) record.person != person)
       resume(())
     }
   }

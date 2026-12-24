@@ -1,0 +1,480 @@
+/// Values in a row, whose places are counted from zero.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast", "tea"]
+/// assert(words.len() == 4 && words[1] == "bread")
+/// assert(words.filter(fn(word) word.starts_with("t")).distinct() == ["tea", "toast"])
+/// assert(words.sort_by(fn(word) word.char_len(), descending: true).first() == Some("bread"))
+/// assert(words.count_by(fn(word) word).get("tea") == Some(2))
+/// ```
+///
+/// An array has also what `Iter` gives, such as `map` and `find`. Nothing here changes the array that
+/// it gets. `items = items.push(item)` still copies nothing if only this variable has the array, and
+/// the same holds for `set`, `insert`, `remove`, `concat`, `take`, and `skip_last`.
+
+import std/core/map
+import std/debug
+
+extern "intrinsic" {
+  fn array_with[T](items: local Array[T], position: usize, item: T) -> Array[T] does ()
+  fn array_length[T](items: local Array[T]) -> usize does ()
+  fn array_element[T](items: local Array[T], position: usize) -> T does ()
+  fn array_concat[T](items: local Array[T], others: local Array[T]) -> Array[T] does ()
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+  fn array_push[T](items: local Array[T], item: T) -> Array[T] does ()
+  fn array_insert[T](items: local Array[T], position: usize, item: T) -> Array[T] does ()
+  fn array_remove[T](items: local Array[T], position: usize) -> Array[T] does ()
+  fn array_reverse[T](items: local Array[T]) -> Array[T] does ()
+  fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
+  fn array_take[T](items: local Array[T], count: usize) -> Array[T] does ()
+  fn array_sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
+
+  fn array_places[T](
+    items: local Array[T],
+    compare: fn(T, T) -> Ordering,
+    descending: Bool,
+  ) -> Array[usize] does ()
+
+  fn text_join(separator: local String, parts: local Array[String]) -> String does ()
+}
+
+/// An array with `item` in each of `count` places.
+/// also: fill, filled, replicate
+pub fn repeat[T](item: T, count: usize) -> Array[T] {
+  let mut result: Array[T] = []
+  for _ in 0..count { result = array_grow(result, item) }
+  result
+}
+
+/// How many elements there are.
+/// also: length, size, count
+pub fn len[T](items: local Array[T]) -> usize { array_length(items) }
+
+/// Whether there are no elements.
+pub fn is_empty[T](items: local Array[T]) -> Bool { items.len() == 0 }
+
+/// The element at a position, or `None` if there is none. `items[position]` panics instead.
+/// also: at, nth
+///
+/// ```ml
+/// let items = ["a", "b"]
+/// assert(items.get(1) == Some("b"))
+/// assert(items.get(2) == None)
+/// ```
+pub fn get[T](items: local Array[T], position: usize) -> Option[T] {
+  if position < items.len() {
+    Some(array_element(items, position))
+  } else {
+    None
+  }
+}
+
+/// The first element, or `None` if there is none.
+/// also: head, front
+pub fn first[T](items: local Array[T]) -> Option[T] { items.get(0) }
+
+/// The last element, or `None` if there is none.
+/// also: back, peek
+pub fn last[T](items: local Array[T]) -> Option[T] {
+  if items.is_empty() { None } else { Some(items[items.len() - 1]) }
+}
+
+/// Whether one of the elements is `item`.
+/// also: includes, has
+pub fn contains[T: Eq](items: local Array[T], item: local T) -> Bool {
+  for other in items {
+    if other == item { return true }
+  }
+  false
+}
+
+/// The position of the first element for which `condition` is true, or `None`.
+/// also: index_of, find_index
+pub fn position[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> Option[usize] does E {
+  for position in 0..items.len() {
+    if condition(items[position]) { return Some(position) }
+  }
+  None
+}
+
+/// The elements, and `item` after them.
+/// also: append, add, push_back
+pub fn push[T](items: local Array[T], item: T) -> Array[T] {
+  array_push(items, item)
+}
+
+/// The elements with another one at `position`. Panics if there is none at this position.
+/// `items[position] = item` does the same to a variable.
+/// also: update, replace_at
+pub fn set[T](items: local Array[T], position: usize, item: T) -> Array[T] {
+  array_with(items, position, item)
+}
+
+/// The elements with `item` before the one at `position`, or at the end if `position` is the length.
+/// Panics if `position` is larger than the length. All elements after it move, which takes time.
+/// also: insert_at, add_at, splice
+///
+/// ```ml
+/// assert(["a", "c"].insert(1, "b") == ["a", "b", "c"])
+/// ```
+pub fn insert[T](items: local Array[T], position: usize, item: T) -> Array[T] {
+  insert_at("", items, position, item)
+}
+
+/// `insert`, for a caller that says where the call is.
+fn insert_at[T](place: local String, items: local Array[T], position: usize, item: T) -> Array[T] {
+  if position > items.len() {
+    panic_at(
+      place,
+      "there is no place ${position} in an array with ${items.len()} elements",
+    )
+  }
+  array_insert(items, position, item)
+}
+
+/// The elements without the one at `position`. Panics if there is none. All elements after it move,
+/// which takes time: `Queue` of `std/core/queue` takes elements from the front.
+/// also: remove_at, delete, delete_at, splice
+///
+/// ```ml
+/// assert(["a", "b", "c"].remove(1) == ["a", "c"])
+/// ```
+pub fn remove[T](items: local Array[T], position: usize) -> Array[T] {
+  remove_at("", items, position)
+}
+
+/// `remove`, for a caller that says where the call is.
+fn remove_at[T](place: local String, items: local Array[T], position: usize) -> Array[T] {
+  if position >= items.len() {
+    panic_at(
+      place,
+      "there is no element at position ${position} in an array with ${items.len()} elements",
+    )
+  }
+  array_remove(items, position)
+}
+
+/// The elements, and those of `others` after them.
+/// also: extend, append_all, plus
+pub fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T] {
+  array_concat(items, others)
+}
+
+/// The elements of all inner arrays, one array after the other.
+/// also: flat
+pub fn flatten[T](items: local Array[Array[T]]) -> Array[T] {
+  let mut result: Array[T] = []
+  for inner in items { result = result.concat(inner) }
+  result
+}
+
+/// The elements from the last one to the first.
+/// also: reversed
+pub fn reverse[T](items: local Array[T]) -> Array[T] {
+  array_reverse(items)
+}
+
+/// The first `count` elements, or all if there are fewer.
+/// also: truncate, limit
+pub fn take[T](items: local Array[T], count: usize) -> Array[T] {
+  array_take(items, count)
+}
+
+/// The elements without the first `count`, or none if there are fewer.
+/// also: drop, offset, slice_from
+pub fn skip[T](items: local Array[T], count: usize) -> Array[T] {
+  array_slice(items, count.min(items.len()), items.len())
+}
+
+/// The last `count` elements, or all if there are fewer.
+/// also: tail, take_right
+pub fn take_last[T](items: local Array[T], count: usize) -> Array[T] {
+  array_slice(items, items.len() - count.min(items.len()), items.len())
+}
+
+/// The elements without the last `count`, or none if there are fewer.
+/// also: drop_last, drop_right, but_last
+pub fn skip_last[T](items: local Array[T], count: usize) -> Array[T] {
+  array_take(items, items.len() - count.min(items.len()))
+}
+
+/// The elements before the first one for which `condition` is false.
+pub fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
+  items.take(fitting(items, condition))
+}
+
+/// The elements from the first one for which `condition` is false.
+/// also: drop_while
+pub fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
+  items.skip(fitting(items, condition))
+}
+
+/// How many elements at the start fit.
+fn fitting[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> usize does E {
+  let mut count = 0
+  while count < items.len() && condition(items[count]) { count += 1 }
+  count
+}
+
+/// The elements from the position `from` up to the one before `to`. Panics if `from` is larger than
+/// `to`, or `to` larger than the length.
+/// also: sublist, subarray
+pub fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] {
+  slice_at("", items, from, to)
+}
+
+/// `slice`, for a caller that says where the call is.
+fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usize) -> Array[T] {
+  if from > to {
+    panic_at(place, "slice start ${from} is larger than end ${to}")
+  }
+  if to > items.len() {
+    panic_at(place, "slice end ${to} is larger than array length ${items.len()}")
+  }
+  array_slice(items, from, to)
+}
+
+/// Pairs of the elements at the same position, up to the end of the shorter array.
+///
+/// ```ml
+/// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
+/// ```
+pub fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)] {
+  (0..items.len().min(others.len())).map(fn(position) (items[position], others[position]))
+}
+
+/// Pairs of each position and its element.
+/// also: with_index, indexed, each_with_index
+pub fn enumerate[T](items: local Array[T]) -> Array[(usize, T)] {
+  (0..items.len()).map(fn(position) (position, items[position]))
+}
+
+/// The elements for which `condition` is true, and the others.
+/// also: split_by
+///
+/// ```ml
+/// assert([1, 9, 2].partition(fn(number) number < 5) == ([1, 2], [9]))
+/// ```
+pub fn partition[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> (Array[T], Array[T]) does E {
+  let mut fitting: Array[T] = []
+  let mut others: Array[T] = []
+
+  // In a loop over `items`, each item would be `local` and could not go into another array.
+  for position in 0..items.len() {
+    let item = items[position]
+    if condition(item) {
+      fitting = array_grow(fitting, item)
+    } else {
+      others = array_grow(others, item)
+    }
+  }
+
+  (fitting, others)
+}
+
+/// The texts, with `separator` between them.
+/// also: implode, intercalate
+pub fn join(items: local Array[String], separator: local String) -> String {
+  text_join(separator, items)
+}
+
+/// The elements from the smallest to the largest, or the other way round with `descending: true`.
+/// Equal ones keep their order.
+/// also: sorted
+///
+/// ```ml
+/// assert([3, 1, 2].sort() == [1, 2, 3])
+/// assert([3, 1, 2].sort(descending: true) == [3, 2, 1])
+/// ```
+pub fn sort[T: Ord](items: local Array[T], descending: Bool = false) -> Array[T] {
+  if descending {
+    array_places(items, Ord.compare, true).map(fn(place) items[place])
+  } else {
+    array_sort_by(items, Ord.compare)
+  }
+}
+
+/// The elements in the order of what `key` gives for them, or the other way round with
+/// `descending: true`. Those with equal keys keep their order. `key` is called once for each element.
+/// also: sorted_by, order_by, sort_by_key
+///
+/// ```ml
+/// assert(["ccc", "a", "bb"].sort_by(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
+/// ```
+pub fn sort_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+  descending: Bool = false,
+) -> Array[T] does E {
+  array_places(items.map(key), Ord.compare, descending).map(fn(place) items[place])
+}
+
+/// The elements in the order that `compare` says, for an order that has no key. Equal ones keep their
+/// order.
+/// also: sort_by, sorted_with
+///
+/// ```ml
+/// let players = [("ada", 3), ("bo", 5), ("cy", 5)]
+/// let best = players.sort_with(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(best.map(fn((name, _)) name) == ["bo", "cy", "ada"])
+/// ```
+pub fn sort_with[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] {
+  array_sort_by(items, compare)
+}
+
+/// The element for which `key` gives the least, the first one of several, or `None` if there is none.
+pub fn min_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E {
+  best(items, items.map(key), fn(order) order == Ordering.Less)
+}
+
+/// The element for which `key` gives the most, the first one of several, or `None` if there is none.
+pub fn max_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E {
+  best(items, items.map(key), fn(order) order == Ordering.Greater)
+}
+
+/// The element whose key is better than those before it and not worse than those after it.
+fn best[T, K: Ord](
+  items: local Array[T],
+  keys: local Array[K],
+  is_better: fn(Ordering) -> Bool,
+) -> Option[T] {
+  if keys.is_empty() { return None }
+  let mut place = 0
+  for other in 1..keys.len() {
+    if is_better(Ord.compare(keys[other], keys[place])) { place = other }
+  }
+  items.get(place)
+}
+
+/// The elements in groups with the same key, each in the order of the array.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast"]
+/// assert(words.group_by(fn(word) word.take(1)).get("t") == Some(["tea", "toast"]))
+/// ```
+pub fn group_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, Array[T]] does E {
+  runs(items.map(key), fn(places) places.map(fn(place) items[place]))
+}
+
+/// How many elements have each key.
+/// also: frequencies, tally, value_counts, counter
+///
+/// ```ml
+/// assert("hello".chars().count_by(fn(letter) letter).get('l') == Some(2))
+/// ```
+pub fn count_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E {
+  runs(items.map(key), fn(places) places.len())
+}
+
+/// The elements by their key, for finding one of them. Of several with the same key, the last one
+/// stays; `group_by` keeps all.
+/// also: key_by, associate_by, to_map
+///
+/// ```ml
+/// let users = [(7, "ada"), (9, "bo")].index_by(fn((id, _)) id)
+/// assert(users.get(9) == Some((9, "bo")))
+/// ```
+pub fn index_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Map[K, T] does E {
+  Map.from_array(items.map(fn(item) (key(item), item)))
+}
+
+/// What `change` gives for the places of each key, by the keys.
+fn runs[K: Ord, B](keys: Array[K], change: fn(Array[usize]) -> B) -> Map[K, B] {
+  let places = array_places(keys, Ord.compare, false)
+  let mut firsts: Array[K] = []
+  let mut values: Array[B] = []
+  let mut from = 0
+
+  for to in 1..=places.len() {
+    if to == places.len() || Ord.compare(keys[places[from]], keys[places[to]]) != Ordering.Equal {
+      firsts = array_grow(firsts, keys[places[from]])
+      values = array_grow(values, change(array_slice(places, from, to)))
+      from = to
+    }
+  }
+
+  map.from_sorted(firsts, values)
+}
+
+/// The elements without those that are equal to an earlier one, also if they are not next to each
+/// other.
+/// also: unique, uniq, dedup, nub
+///
+/// ```ml
+/// assert([3, 1, 3, 2, 1].distinct() == [3, 1, 2])
+/// ```
+pub fn distinct[T: Ord](items: local Array[T]) -> Array[T] {
+  items.distinct_by(fn(item) item)
+}
+
+/// The elements without those whose key an earlier one has.
+/// also: unique_by, uniq_by
+///
+/// ```ml
+/// assert(["tea", "bread", "toast"].distinct_by(fn(word) word.take(1)) == ["tea", "bread"])
+/// ```
+pub fn distinct_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Array[T] does E {
+  // The first place of each key is the first one of its run, because equal keys keep their order.
+  let firsts = runs(items.map(key), fn(places) places[0]).values().sort()
+  firsts.map(fn(place) items[place])
+}
+
+/// The elements in arrays of `size`, of which the last one can have fewer. Panics if `size` is 0.
+/// also: batches, batched, chunked, each_slice, in_groups_of
+///
+/// ```ml
+/// assert([1, 2, 3].chunks(2) == [[1, 2], [3]])
+/// ```
+pub fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]] {
+  chunks_at("", items, size)
+}
+
+/// `chunks`, for a caller that says where the call is.
+fn chunks_at[T](place: local String, items: local Array[T], size: usize) -> Array[Array[T]] {
+  if size == 0 { panic_at(place, "a group needs at least one element") }
+  let mut result: Array[Array[T]] = []
+  let mut from = 0
+  while from < items.len() {
+    let to = from + size.min(items.len() - from)
+    result = array_grow(result, array_slice(items, from, to))
+    from = to
+  }
+  result
+}
+
+/// Each `size` elements that are next to each other. Panics if `size` is 0.
+/// also: windowed, sliding, pairwise, each_cons
+///
+/// ```ml
+/// assert([1, 2, 3].windows(2) == [[1, 2], [2, 3]])
+/// ```
+pub fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]] {
+  windows_at("", items, size)
+}
+
+/// `windows`, for a caller that says where the call is.
+fn windows_at[T](place: local String, items: local Array[T], size: usize) -> Array[Array[T]] {
+  if size == 0 { panic_at(place, "a group needs at least one element") }
+  if size > items.len() { return [] }
+  (0..=items.len() - size).map(fn(from) array_slice(items, from, from + size))
+}
+
+/// The code that makes the array, such as `[1, 2]`.
+impl[T: Debug] Debug for Array[T] {
+  fn debug(self) -> String { "[${self.map(Debug.debug).join(", ")}]" }
+  fn debug_parts(self) -> debug.DebugParts {
+    List(self.map(Debug.debug_parts))
+  }
+}

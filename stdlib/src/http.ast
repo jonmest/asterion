@@ -3,12 +3,13 @@
 /// a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
 
 import std/async with Async, CanRetry
+import std/core/list with List
 import std/debug with DebugParts
 import std/encoding with Decode, DecodeError, Encode, Mistake, Value
 import std/encoding/json as json_text
-import std/html as markup with Html
 import std/http/fields
 import std/http/form with FormError, Limits, Part
+import std/text/html as markup with Html
 import std/time with Duration, Time, duration
 
 extern "intrinsic" {
@@ -56,7 +57,7 @@ pub fn writer_number(writer: local Writer) -> i32 { writer.number }
 
 /// Makes a stream from its number, status, and headers, so an own handler of `Http` can return one.
 pub fn stream(number: i32, status: u16, headers: Array[Header]) -> Stream {
-  Stream { number, status, headers, held: Held { number } }
+  Stream { number, status, headers: headers, held: Held { number } }
 }
 
 /// The number of a stream, which the handler of `Http` gave it.
@@ -326,11 +327,11 @@ fn asked_pause(response: Response) -> Option[Duration] {
     Ok(seconds) => Some(duration"1s".try_times(seconds).unwrap_or(Duration.days(36500)))
     Err(OutOfRange) => Some(Duration.days(36500))
     Err(_) => {
-      let now = Time.parse_http_date(response.header("date").unwrap_or(""))
-      Time.parse_http_date(text)
-        .ok()
-        .zip(now.ok())
-        .map(fn(dates) dates.0.since(dates.1))
+      let said = Time.parse_http_date(response.header("date").unwrap_or(""))
+      match (Time.parse_http_date(text), said) {
+        (Ok(end), Ok(now)) => Some(end.since(now))
+        _ => None
+      }
     }
   }
 }
@@ -588,7 +589,7 @@ fn read_whole(
     _ => parts.reverse().to_array().flatten()
   }
 
-  Response { status: stream.status(), headers: stream.headers(), body }
+  Response { status: stream.status(), headers: stream.headers(), body: body }
 }
 
 /// Sends `request`, reads its whole body, and closes the stream. Fails if the body has more than
@@ -739,7 +740,7 @@ pub fn response_stream[E](
   defer HttpParts.stop(out)
   if method != Head { body(out)? }
   HttpParts.end(out)?
-  Response { status, headers, body: [] }
+  Response { status, headers: headers, body: [] }
 }
 
 /// Answers the request whose function runs in this task with status 101 and `headers`, so that its
@@ -767,7 +768,7 @@ pub fn go_on[E](
   let out = HttpParts.answer(asked, 101, headers)?
   defer HttpParts.stop(out)
   body(input, out)?
-  Response { status: 101, headers, body: [] }
+  Response { status: 101, headers: headers, body: [] }
 }
 
 /// Runs `body`, and adds `headers` to its answer, also to one in parts, whose headers are sent before
@@ -854,7 +855,11 @@ fn collected[E](
     Err(error) => Fail.raise(error)
   }
 
-  Response { status, headers, body: parts.reverse().to_array().flatten() }
+  Response {
+    status,
+    headers: headers,
+    body: parts.reverse().to_array().flatten(),
+  }
 }
 
 /// Sends a `Get` request to `url` and reads its whole answer.
@@ -970,7 +975,7 @@ fn cookie_text(cookie: Cookie) -> String {
     panic("`${cookie.name}` cannot be the name of a cookie")
   }
 
-  let place = [cookie.path].concat(cookie.domain.to_array())
+  let place = [Some(cookie.path), cookie.domain].filter_map(fn(part) part)
   if place.any(fn(text) text.chars().any(fn(one) one == ';' || one.code() < 32)) {
     panic("the path or the domain of the cookie `${cookie.name}` has a character that it cannot have")
   }
@@ -1056,12 +1061,12 @@ pub fn response(status: u16, text: local String) -> Response {
   bytes(status, "text/plain; charset=utf-8", text.to_bytes())
 }
 
-/// Makes a response with HTML, which `html"..."` of `std/html` makes: no value in it can change the
-/// page. A page that is text already, such as a file, is `html.trusted(text)`.
+/// Makes a response with HTML, which `html"..."` of `std/text/html` makes: no value in it can change the
+/// page. A page that is text already, such as a file, is `Html.trusted(text)`.
 ///
 /// ```ml
-/// import std/html
 /// import std/http with Response
+/// import std/text/html
 ///
 /// fn hello(who: String) -> Response { http.html(200, html"<p>Hello ${who}</p>") }
 /// ```

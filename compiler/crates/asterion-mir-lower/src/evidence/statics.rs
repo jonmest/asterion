@@ -130,6 +130,13 @@ impl Context<'_> {
         // The closure is known before its code is made: the code can need evidence of a type that
         // contains itself, which needs this closure again.
         let function = self.reserve()?;
+        let mut implementations = self.core.implementations.iter();
+        let found = implementations.find(|found| found.id == implementation);
+        if let Some(found) = found
+            && let Some(member) = found.functions.get(position)
+        {
+            self.note_order_of(found, member, function);
+        }
         let closure = self.static_closure(function)?;
         self.members.insert(entry, closure);
         self.member_entry(entry, function)?;

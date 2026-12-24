@@ -153,8 +153,10 @@ pub fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String] {
   let read = match (T.shape(), json.parse(text)) {
     (AnyText, _) | (_, Err(_)) => T.decode(Value.Text(text))
     // The digits can also be a text, such as those of a `Decimal`.
-    (_, Ok(Number(number))) =>
-      T.decode(Value.Number(number)).or_else(fn(_) T.decode(Value.Text(text)))
+    (_, Ok(Number(number))) => match T.decode(Value.Number(number)) {
+      Err(_) => T.decode(Value.Text(text))
+      value => value
+    }
     (_, Ok(value)) => T.decode(value)
   }
 

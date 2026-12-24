@@ -3,6 +3,7 @@
 
 use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
+use asterion_spec::library;
 
 use crate::modules::checks::indexes;
 use crate::modules::item_tree::{ImportedName, Item, ItemKind, Visibility};
@@ -173,8 +174,15 @@ impl<'program> Missing<'program> {
     pub(crate) fn advice_in(&self, file: FileId) -> Option<Advice> {
         let own = self.program.modules.path_of(file);
         let mut found = self.found();
+        // Nobody imports the functions of a type that every module knows.
+        let is_of_type = |path: &str| {
+            library::FUNCTIONS_OF
+                .iter()
+                .any(|known| known.module == path)
+        };
         found.retain(|found| {
-            self.is_upper() || found.role == Role::Declared || Some(&found.path) == own.as_ref()
+            let is_other = found.role == Role::Declared && !is_of_type(&found.path);
+            self.is_upper() || is_other || Some(&found.path) == own.as_ref()
         });
         self.imports_of(found)
     }

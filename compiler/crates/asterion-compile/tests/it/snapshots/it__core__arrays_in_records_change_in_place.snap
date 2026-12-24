@@ -10,7 +10,8 @@ fn grown(#0 n: i32) {
   }
   {
     let #3 old: State = #1
-    #1 = State { items: array_push_owned(#1.items, #0), count: #3.count, inner: #3.inner }
+    let #11 item: i32 = #0
+    #1 = State { items: array_push_owned(#1.items, #11), count: #3.count, inner: #3.inner }
   }
   {
     let #5 old: State = #1
@@ -19,7 +20,8 @@ fn grown(#0 n: i32) {
   }
   {
     let #6 old: State = #1
-    #1 = State { inner: Inner { items: array_push_owned(#1.inner.items, #0) }, items: #6.items, count: #6.count }
+    let #12 item: i32 = #0
+    #1 = State { inner: Inner { items: array_push_owned(#1.inner.items, #12) }, items: #6.items, count: #6.count }
   }
   {
     let #7 old: State = #1

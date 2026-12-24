@@ -40,10 +40,12 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
 }
 => main:5 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
 
+import std/core/list with List
+
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
-=> main:1 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
-=> main:1 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
-=> main:1 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`) (`main` can also leave out `does`, and then its code says them)
+=> main:3 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+=> main:3 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+=> main:3 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`) (`main` can also leave out `does`, and then its code says them)
 
 type Odd = { value: i32 }
 effect Store { fn load() -> i32 }

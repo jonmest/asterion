@@ -99,7 +99,9 @@ Every technical word we use, sorted by where you meet it.
 | **Certificate**, **root certificate** | A signed statement that a key belongs to a name such as `example.com`, valid for some time. A client accepts it only if a chain of signatures leads to a root certificate that it trusts; the system keeps those in a file such as `/etc/ssl/certs/ca-certificates.crt` |
 | **CSV** | A text format for tables in which a line is a row and commas separate its fields. A field can be in quotes, and then it can hold commas, quotes, and line ends |
 | **Byte order mark** | The character U+FEFF at the start of a text, which says that it is UTF-8 and is not part of the first value |
-| **Regular expression** | A pattern for parts of text, such as `[0-9]+` for a row of digits. `std/regex` matches it in time that grows at most with the pattern and the text |
+| **White space** | The characters that are only a gap: spaces of all kinds, tabs, and line ends. Unicode has a list of them |
+| **Scalar value** | The number that Unicode gives a character, such as 97 for `a`. A `Char` is one, and what people see as one character can be several |
+| **Regular expression** | A pattern for parts of text, such as `[0-9]+` for a row of digits. `std/text/regex` searches for it in time that grows at most with the pattern and the text |
 | **Tag**, **tagged template** | A tag is a name directly before the quotes of a text, such as `regex` in `regex"\d+"`. Together they are a tagged template: the tag is a function that gets the text and the values in it apart from each other |
 | **Capture group**, **capture** | A part of a regular expression in parentheses whose match is remembered. A named group has a name before its `?`, such as `(?P<year>[0-9]{4})` |
 | **PEM**, **private key** | PEM is the form of text in which certificates and keys are kept in files, between lines such as `-----BEGIN CERTIFICATE-----`. The private key of a certificate is the secret part of its key: whoever has it can show the certificate as their own, so a server keeps it in a file that only it reads |
@@ -215,6 +217,7 @@ Every technical word we use, sorted by where you meet it.
 | **Exhaustive** | A `match` that covers every case |
 | **Diagnostic** | An error or a warning |
 | **Arena** | A list that holds all parts of a tree |
+| **Leaf**, **branch** (of a map) | The parts of the tree in which a map keeps its entries. A leaf has up to 32 keys and their values, and a branch up to 32 leaves or other branches |
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: machine code, which `asterion.toml` calls `native`, or JavaScript for the `browser` |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |

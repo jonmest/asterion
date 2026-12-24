@@ -1,8 +1,8 @@
 /// What `files.in_memory` keeps instead of a disk: folders, files, and links by their paths. Its
 /// functions fail where a disk does, with the same words.
 
+import std/core/list with List
 import std/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
-import std/map with Map
 import std/paths
 import std/time with Time
 
@@ -134,7 +134,7 @@ fn is_folder(disk: local Disk, place: local String) -> Bool {
 pub fn find(disk: local Disk, path: String, last: Last) -> String does Fail[FileProblem] {
   if path.is_empty() { Fail.raise(NotFound) }
 
-  let mut left = paths.parts(from_root(path)).skip(1).to_list()
+  let mut left = List.from_array(paths.parts(from_root(path)).skip(1))
   let mut at = "/"
   let mut links = 0
 
@@ -432,7 +432,7 @@ pub fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError] {
   match find(disk, path, Itself) {
     Ok("/") => refuse("remove", path, Other("that would remove everything"))
     Ok(place) => {
-      later({ disk with places: disk.places.filter(fn(other, _) !paths.is_inside(other, place)) })
+      later({ disk with places: disk.places.filter(fn((other, _)) !paths.is_inside(other, place)) })
     }
     Err(NotFound) => disk
     Err(problem) => refuse("remove", path, problem)

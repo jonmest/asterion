@@ -74,7 +74,21 @@ fn find<'table>(table: &'table str, path: &str, name: &str) -> Option<Moved<'tab
     })
 }
 
-/// The modules that have the names of the module `path` now, the one with the most names first.
+/// Whether every module knows what is in a module of the library: the prelude passes it on, or it has
+/// the functions of a built-in type.
+fn needs_no_import(program: Program<'_>, module: &str) -> bool {
+    let of_prelude = program.modules.find_in_library(module).is_some_and(|file| {
+        let index = program.index_of(file);
+        index.is_some() && index == program.modules.prelude()
+    });
+    let mut primitives = Primitive::ALL.into_iter();
+    of_prelude
+        || module == paths::CORE
+        || primitives.any(|primitive| primitive.module() == Some(module))
+}
+
+/// The modules that have the names of the module `path` now. The one with the same last word comes
+/// first, and then the one with the most names.
 fn modules_of<'table>(table: &'table str, path: &str) -> Vec<&'table str> {
     let mut found: Vec<(usize, &str)> = Vec::new();
     let own = lines(table, path).filter(|(from, _, _)| !from.contains('.'));
@@ -88,7 +102,9 @@ fn modules_of<'table>(table: &'table str, path: &str) -> Vec<&'table str> {
             None => found.push((count, module)),
         }
     }
-    found.sort_by_key(|(count, _)| usize::MAX - count);
+    let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
+    let is_same = |module: &str| last(module) == last(path);
+    found.sort_by_key(|(count, module)| (!is_same(module), usize::MAX - count));
     found.into_iter().map(|(_, module)| module).collect()
 }
 
@@ -97,12 +113,14 @@ fn modules_of<'table>(table: &'table str, path: &str) -> Vec<&'table str> {
 pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> Vec<Advice> {
     if import.names.is_empty() {
         let modules = modules_of(library::MOVED, &import.path);
-        if modules.first() == Some(&paths::CORE) {
+        let mut modules = modules.into_iter();
+        let module = modules.find(|module| {
+            *module == paths::CORE || program.modules.find_in_library(module).is_some()
+        });
+        if module.is_some_and(|module| needs_no_import(program, module)) {
             let note = "what it had needs no import now: leave the import out";
             return vec![Advice::Note(note.to_owned())];
         }
-        let mut modules = modules.into_iter();
-        let module = modules.find(|module| program.modules.find_in_library(module).is_some());
         let advice = module.map(|module| {
             let line = import.written(module, program.symbols);
             replaced(place, format!("it is `{module}` now: write `{line}`"), line)
@@ -272,7 +290,13 @@ mod tests {
 
     // [MOD-42]
     #[test]
-    fn the_module_with_the_most_names_comes_first() {
+    fn the_module_with_the_same_word_comes_first_and_then_the_one_with_the_most_names() {
         assert_eq!(modules_of(TABLE, "std/clock"), ["std/time", "std/date"]);
+        let table =
+            "std/list.{map any all} !> std/core/array.*\nstd/list.List -> std/core/list.List";
+        assert_eq!(
+            modules_of(table, "std/list"),
+            ["std/core/list", "std/core/array"]
+        );
     }
 }

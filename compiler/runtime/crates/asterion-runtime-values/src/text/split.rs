@@ -12,23 +12,19 @@ pub fn split(text: u64, separator: u64) -> u64 {
     if separator_bytes.is_empty() {
         return split_characters(text);
     }
-    let text_bytes = base::bytes(text);
     if let [byte] = separator_bytes {
-        return split_byte(text_bytes, *byte);
+        return split_byte(base::bytes(text), *byte);
     }
-    let count = separator_count(text_bytes, separator_bytes);
-    let array = make::object_array_length(count.saturating_add(1));
-    let mut rest = text_bytes;
-    let mut position = 0u32;
-    while let Some(at) = base::find(rest, separator_bytes) {
-        let before = rest.get(..at).unwrap_or_default();
-        put_piece(array, position, base::from_bytes(before));
-        position = position.saturating_add(1);
-        rest = rest
-            .get(at.saturating_add(separator_bytes.len())..)
-            .unwrap_or_default();
+    let pieces: Vec<&str> = base::as_str(text).split(base::as_str(separator)).collect();
+    array_of(&pieces)
+}
+
+/// An array of new texts.
+fn array_of(pieces: &[&str]) -> u64 {
+    let array = make::object_array_length(u64::try_from(pieces.len()).unwrap_or(0));
+    for (position, piece) in (0..).zip(pieces) {
+        put_piece(array, position, base::new(piece));
     }
-    put_piece(array, position, base::from_bytes(rest));
     array
 }
 
@@ -56,19 +52,6 @@ fn split_byte(text: &[u8], separator: u8) -> u64 {
     array
 }
 
-/// How many times `separator` appears in `text`, which is not empty.
-fn separator_count(text: &[u8], separator: &[u8]) -> u64 {
-    let mut rest = text;
-    let mut count = 0u64;
-    while let Some(at) = base::find(rest, separator) {
-        count = count.saturating_add(1);
-        rest = rest
-            .get(at.saturating_add(separator.len())..)
-            .unwrap_or_default();
-    }
-    count
-}
-
 /// The pieces of text, one for each Unicode scalar value.
 fn split_characters(text: u64) -> u64 {
     let characters = base::as_str(text);
@@ -90,22 +73,30 @@ fn put_piece(array: u64, position: u32, piece: u64) {
 /// The two pieces around the first separator, or only the text if there is none.
 #[must_use]
 pub fn split_first(text: u64, separator: u64) -> u64 {
-    let separator_bytes = base::bytes(separator);
-    let text_bytes = base::bytes(text);
-    if let Some(at) = base::find(text_bytes, separator_bytes) {
-        let array = make::object_array_length(2);
-        let before = text_bytes.get(..at).unwrap_or_default();
-        let rest = text_bytes
-            .get(at.saturating_add(separator_bytes.len())..)
-            .unwrap_or_default();
-        put_piece(array, 0, base::from_bytes(before));
-        put_piece(array, 1, base::from_bytes(rest));
-        array
-    } else {
-        let array = make::object_array_length(1);
-        put_piece(array, 0, base::shared(text));
-        array
+    let (source, part) = (base::as_str(text), base::as_str(separator));
+    around(text, base::find(source, part), part.len())
+}
+
+/// The two pieces around the last separator, or only the text if there is none.
+#[must_use]
+pub fn split_last(text: u64, separator: u64) -> u64 {
+    let (source, part) = (base::as_str(text), base::as_str(separator));
+    around(text, source.rfind(part), part.len())
+}
+
+/// The two pieces around a separator at a place, or only the text if there is none.
+fn around(text: u64, found: Option<usize>, length: usize) -> u64 {
+    let source = base::as_str(text);
+    let pieces = found.and_then(|at| {
+        let after = source.get(at.checked_add(length)?..)?;
+        Some([source.get(..at)?, after])
+    });
+    if let Some(pieces) = pieces {
+        return array_of(&pieces);
     }
+    let array = make::object_array_length(1);
+    put_piece(array, 0, base::shared(text));
+    array
 }
 
 /// The lines of the text, each ending with `\n` or `\r\n`.
@@ -137,16 +128,8 @@ pub fn lines(text: u64) -> u64 {
 /// The pieces of the text between spaces, tabs, and line ends, without empty ones.
 #[must_use]
 pub fn words(text: u64) -> u64 {
-    let found = || {
-        let pieces = base::bytes(text).split(|byte| b" \t\n\r".contains(byte));
-        pieces.filter(|piece| !piece.is_empty())
-    };
-    let count = u64::try_from(found().count()).unwrap_or(0);
-    let array = make::object_array_length(count);
-    for (position, piece) in (0..).zip(found()) {
-        put_piece(array, position, base::from_bytes(piece));
-    }
-    array
+    let pieces: Vec<&str> = base::as_str(text).split_whitespace().collect();
+    array_of(&pieces)
 }
 
 /// How many lines the text has.

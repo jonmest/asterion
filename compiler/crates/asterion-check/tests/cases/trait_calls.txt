@@ -40,6 +40,8 @@ trait Default { fn default() -> Self }
 impl[T] Default for T { fn default() -> Self { panic("") } }
 fn one[E](f: fn() -> i32 does E) -> i32 does E { let _ = E.default(); let _ = E.missing(); f() }
 ----
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 impl[T, U: Show] Show for Option[T] { fn show(self) -> String { "" } }
 impl[T, U] Show for List[T] { fn show(self) -> String { "" } }
@@ -78,6 +80,8 @@ trait Wrap { fn wrap(self) -> i32 }
 impl Wrap for Num { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
 impl Wrap for Maybe { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
 ----
+import std/core/list with List
+
 trait A { fn go(self) -> i32 }
 trait B { fn go(self) -> i32 }
 trait C { fn other(self) -> i32 }
@@ -90,6 +94,7 @@ fn one(x: List[Missing]) -> i32 { Some(missing).go() + x.go() }
 pub type Square = { side: i32 }
 fn hidden() -> i32 { 1 }
 //! file: main
+import std/core/list with List
 import shapes with Square
 trait Shape { fn unit() -> Self; fn area(self) -> i32 }
 type Circle = { radius: i32 }

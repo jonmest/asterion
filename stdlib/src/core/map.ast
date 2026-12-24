@@ -1,0 +1,471 @@
+/// Values that are found by their keys.
+///
+/// ```ml
+/// let mut prices = Map.from_array([("tea", 3), ("bread", 2)])
+/// prices = prices.insert("milk", 1).update("tea", fn(old) old.unwrap_or(0) + 1)
+/// assert(prices.get("tea") == Some(4))
+/// assert(prices.keys() == ["bread", "milk", "tea"])
+/// assert(prices.map(fn((name, price)) "${name}: ${price}") == ["bread: 2", "milk: 1", "tea: 4"])
+/// ```
+///
+/// A map keeps its entries in the order of their keys, and everything that goes through one uses this
+/// order. Finding, adding, and removing a key takes a time that grows with the logarithm of the
+/// number of entries. A changed map is a new one, and whoever has the old one keeps it as it was.
+/// `map = map.insert(key, value)` still changes the map in place if only this variable has it.
+///
+/// A map has also what `Iter` gives, such as `map` and `any`, where an element is a pair of a key and
+/// its value.
+
+import std/debug
+
+// The entries are in the leaves of a tree in which all leaves are equally deep (decision 0079). A leaf and
+// a branch have at most 32 keys. The place of an entry is a number: its lowest bit says whether the key
+// is there, the six bits after it are the position in the leaf, and each five bits after them are the
+// position of the child in a branch, first in that at the top. The runtime libraries of both targets know
+// this and the two variants of `Node`.
+extern "intrinsic" {
+  /// The place of a key, or the one where it would be.
+  fn map_find[K, V](
+    map: local Map[K, V],
+    key: local K,
+    compare: fn(K, K) -> Ordering,
+  ) -> usize does ()
+
+  /// The value at the place of a key that is there.
+  fn map_value[K, V](map: local Map[K, V], place: usize) -> V does ()
+
+  /// The map with a value at the place that `map_find` gave for the key. A key that is there stays.
+  fn map_put[K, V](map: local Map[K, V], place: usize, key: K, value: V) -> Map[K, V] does ()
+
+  /// The map without what is at a place, or the same one if nothing is there.
+  fn map_without[K, V](map: local Map[K, V], place: usize) -> Map[K, V] does ()
+
+  /// The leaf that a place is in.
+  fn map_leaf[K, V](map: local Map[K, V], place: usize) -> Node[K, V] does ()
+
+  /// The place of the first entry in the leaf after the one that a place is in, or 0.
+  fn map_next_leaf[K, V](map: local Map[K, V], place: usize) -> usize does ()
+
+  /// The positions of the elements in their order, or the other way round. Equal ones keep their order.
+  fn array_places[T](
+    items: local Array[T],
+    compare: fn(T, T) -> Ordering,
+    descending: Bool,
+  ) -> Array[usize] does ()
+
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+  fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
+}
+
+/// Values by their keys, in the order of the keys.
+/// also: HashMap, BTreeMap, Dict, Dictionary, TreeMap, Hash, Object
+pub(pkg) opaque type Map[K, V] = { root: Node[K, V], count: usize }
+
+type Node[K, V] =
+  /// The keys and their values.
+  | Leaf(Array[K], Array[V])
+
+  /// For each child a key that is not larger than any in it and larger than all before it. The first
+  /// one is never looked at.
+  | Branch(Array[K], Array[Node[K, V]])
+
+/// The most keys of a leaf or a branch.
+let width: usize = 32
+
+/// A map without entries.
+/// also: empty
+pub fn new[K, V]() -> Map[K, V] {
+  Map { root: Leaf([], []), count: 0 }
+}
+
+/// The map with these pairs of a key and its value. Of several pairs with the same key, the last one
+/// counts.
+/// also: from, from_entries, from_list, of
+pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
+  let all = pairs.map(fn((key, _)) key)
+  let mut keys: Array[K] = []
+  let mut values: Array[V] = []
+
+  // Equal keys keep their order.
+  for place in array_places(all, Ord.compare, false) {
+    let last = keys.len()
+    if last > 0 && Ord.compare(keys[last - 1], all[place]) == Ordering.Equal {
+      values[last - 1] = pairs[place].1
+    } else {
+      keys = array_grow(keys, all[place])
+      values = values.push(pairs[place].1)
+    }
+  }
+
+  from_sorted(keys, values)
+}
+
+/// The map with these keys, each larger than the one before it, and the values at the same positions.
+pub(pkg) fn from_sorted[K, V](keys: Array[K], values: Array[V]) -> Map[K, V] {
+  if keys.is_empty() { return new() }
+
+  let mut nodes: Array[Node[K, V]] = []
+  let mut firsts: Array[K] = []
+
+  for from in (0..keys.len()).step_by(width) {
+    let to = keys.len().min(from + width)
+    nodes = array_grow(
+      nodes,
+      Leaf(array_slice(keys, from, to), array_slice(values, from, to)),
+    )
+    firsts = array_grow(firsts, keys[from])
+  }
+
+  while nodes.len() > 1 {
+    let mut above: Array[Node[K, V]] = []
+    let mut firsts_above: Array[K] = []
+
+    for from in (0..nodes.len()).step_by(width) {
+      let to = nodes.len().min(from + width)
+      above = array_grow(
+        above,
+        Branch(array_slice(firsts, from, to), array_slice(nodes, from, to)),
+      )
+      firsts_above = array_grow(firsts_above, firsts[from])
+    }
+
+    nodes = above
+    firsts = firsts_above
+  }
+
+  Map { root: nodes[0], count: keys.len() }
+}
+
+/// How many entries there are.
+/// also: length, size, count
+pub fn len[K, V](map: local Map[K, V]) -> usize { map.count }
+
+/// Whether there are no entries.
+pub fn is_empty[K, V](map: local Map[K, V]) -> Bool { map.count == 0 }
+
+/// Whether something is at a place.
+fn is_there(place: usize) -> Bool { place % 2 == 1 }
+
+/// The value of a key, or `None` if the key is not there.
+/// also: lookup, find
+pub fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V] {
+  let place = map_find(map, key, Ord.compare)
+  if is_there(place) { Some(map_value(map, place)) } else { None }
+}
+
+/// The value of a key, or `default` if the key is not there.
+/// also: get_or_default, get_default, unwrap_or
+///
+/// ```ml
+/// assert(Map.from_array([("a", 2)]).get_or("b", 0) == 0)
+/// ```
+pub fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V {
+  let place = map_find(map, key, Ord.compare)
+  if is_there(place) { map_value(map, place) } else { default }
+}
+
+/// Whether there is a value for a key.
+/// also: contains_key, has, has_key, includes
+pub fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool {
+  is_there(map_find(map, key, Ord.compare))
+}
+
+/// The key of the map that is equal to `key`, which can look different, and its value.
+pub(pkg) fn entry[K: Ord, V](map: local Map[K, V], key: local K) -> Option[(K, V)] {
+  let place = map_find(map, key, Ord.compare)
+  if is_there(place) {
+    Iter.next(map, place).map(fn((entry, _)) entry)
+  } else {
+    None
+  }
+}
+
+/// The map with `value` for `key`, in place of the one that it had.
+/// also: set, put, add
+///
+/// ```ml
+/// assert(Map.new().insert("tea", 3).insert("tea", 4).to_array() == [("tea", 4)])
+/// ```
+pub fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V] {
+  map_put(map, map_find(map, key, Ord.compare), key, value)
+}
+
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already.
+/// also: merge_value, accumulate, upsert
+///
+/// ```ml
+/// let mut latest = Map.from_array([("ada", 3)])
+/// latest = latest.insert_with("ada", 2, Ord.max).insert_with("bo", 5, Ord.max)
+/// assert(latest.to_array() == [("ada", 3), ("bo", 5)])
+/// ```
+pub fn insert_with[K: Ord, V, E](
+  map: local Map[K, V],
+  key: K,
+  value: V,
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E {
+  let place = map_find(map, key, Ord.compare)
+  let combined = if is_there(place) {
+    combine(map_value(map, place), value)
+  } else {
+    value
+  }
+  map_put(map, place, key, combined)
+}
+
+/// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+/// also: upsert, modify, alter, entry
+///
+/// ```ml
+/// let counts = Map.from_array([("a", 2)])
+/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
+/// ```
+pub fn update[K: Ord, V, E](
+  map: local Map[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> Map[K, V] does E {
+  let place = map_find(map, key, Ord.compare)
+  let value = change(if is_there(place) { Some(map_value(map, place)) } else { None })
+  map_put(map, place, key, value)
+}
+
+/// The map without `key`, or the same map if the key is not there.
+/// also: delete, pop, erase, without
+pub fn remove[K: Ord, V](map: local Map[K, V], key: local K) -> Map[K, V] {
+  map_without(map, map_find(map, key, Ord.compare))
+}
+
+/// The entry with the smallest key, or `None` if there is none.
+/// also: min, min_key
+pub fn first[K, V](map: local Map[K, V]) -> Option[(K, V)] {
+  let mut node = map.root
+  while true {
+    match node {
+      Leaf(keys, values) => return keys.first().map(fn(key) (key, values[0]))
+      Branch(_, children) => node = children[0]
+    }
+  }
+  None
+}
+
+/// The entry with the largest key, or `None` if there is none.
+/// also: max, max_key
+pub fn last[K, V](map: local Map[K, V]) -> Option[(K, V)] {
+  let mut node = map.root
+  while true {
+    match node {
+      Leaf(keys, values) => return keys.last().map(fn(key) (key, values[values.len() - 1]))
+      Branch(_, children) => node = children[children.len() - 1]
+    }
+  }
+  None
+}
+
+/// All leaves, in their order.
+fn leaves[K, V](map: local Map[K, V]) -> Array[Node[K, V]] {
+  let mut nodes = [map.root]
+  while let Some(Branch(_, _)) = nodes.first() {
+    nodes = nodes.flat_map(fn(node) match node {
+      Branch(_, children) => children
+      Leaf(_, _) => []
+    })
+  }
+  nodes
+}
+
+/// The keys, in their order.
+pub fn keys[K, V](map: local Map[K, V]) -> Array[K] {
+  let mut keys: Array[K] = []
+  for node in map.leaves() {
+    if let Leaf(some, _) = node { keys = keys.concat(some) }
+  }
+  keys
+}
+
+/// The values, in the order of their keys.
+pub fn values[K, V](map: local Map[K, V]) -> Array[V] {
+  let mut values: Array[V] = []
+  for node in map.leaves() {
+    if let Leaf(_, some) = node { values = values.concat(some) }
+  }
+  values
+}
+
+/// The entries for which `condition` is true.
+///
+/// ```ml
+/// let prices = Map.from_array([("tea", 3), ("bread", 2)])
+/// assert(prices.filter(fn((_, price)) price > 2).keys() == ["tea"])
+/// ```
+pub fn filter[K, V, E](
+  map: local Map[K, V],
+  condition: fn((K, V)) -> Bool does E,
+) -> Map[K, V] does E {
+  let mut keys: Array[K] = []
+  let mut values: Array[V] = []
+
+  for node in map.leaves() {
+    let Leaf(some, more) = node else { continue }
+    for position in 0..some.len() {
+      let entry = (some[position], more[position])
+      if condition(entry) {
+        keys = array_grow(keys, entry.0)
+        values = array_grow(values, entry.1)
+      }
+    }
+  }
+
+  from_sorted(keys, values)
+}
+
+/// The same keys with what `change` gives for their values. `map` gives an array.
+/// also: map, transform_values
+///
+/// ```ml
+/// let groups = ["tea", "bread", "toast"].group_by(fn(word) word.take(1))
+/// assert(groups.map_values(fn(words) words.len()).to_array() == [("b", 1), ("t", 2)])
+/// ```
+pub fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -> Map[K, B] does E {
+  Map { root: changed(map.root, change), count: map.count }
+}
+
+fn changed[K, V, B, E](node: Node[K, V], change: fn(V) -> B does E) -> Node[K, B] does E {
+  match node {
+    Leaf(keys, values) => Leaf(keys, values.map(change))
+    Branch(firsts, children) => Branch(firsts, children.map(fn(child) changed(child, change)))
+  }
+}
+
+/// The entries of both maps. If both have a key, the value of `other` counts.
+/// also: union, extend, concat, plus
+pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
+  map.merge_with(other, fn(_, theirs) theirs)
+}
+
+/// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
+/// also: union_with
+///
+/// ```ml
+/// let mine = Map.from_array([("a", 1), ("b", 1)])
+/// let both = mine.merge_with(Map.from_array([("b", 2)]), fn(one, two) one + two)
+/// assert(both.to_array() == [("a", 1), ("b", 3)])
+/// ```
+pub fn merge_with[K: Ord, V, E](
+  map: Map[K, V],
+  other: Map[K, V],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E {
+  if other.len() <= map.len() / few {
+    let mut merged = map
+    for (key, theirs) in other {
+      merged = merged.insert_with(key, theirs, combine)
+    }
+    return merged
+  }
+
+  if map.len() <= other.len() / few {
+    let mut merged = other
+    for (key, mine) in map {
+      let value = match other.get(key) {
+        Some(theirs) => combine(mine, theirs)
+        None => mine
+      }
+      // Of two equal keys, that of this map stays.
+      merged = merged.remove(key).insert(key, value)
+    }
+    return merged
+  }
+
+  merged_in_order(map, other, combine)
+}
+
+/// One map has few entries compared to another if they are this many times fewer. Then it is faster to
+/// look for each of them in the other map than to go through both.
+pub(pkg) let few: usize = 16
+
+fn merged_in_order[K: Ord, V, E](
+  map: Map[K, V],
+  other: Map[K, V],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E {
+  let (mine, theirs) = (map.to_array(), other.to_array())
+  let mut keys: Array[K] = []
+  let mut values: Array[V] = []
+  let mut left = 0
+  let mut right = 0
+
+  while left < mine.len() || right < theirs.len() {
+    let order = if left == mine.len() {
+      Ordering.Greater
+    } else if right == theirs.len() {
+      Ordering.Less
+    } else {
+      Ord.compare(mine[left].0, theirs[right].0)
+    }
+
+    let (key, value) = match order {
+      Less => mine[left]
+      Greater => theirs[right]
+      Equal => (mine[left].0, combine(mine[left].1, theirs[right].1))
+    }
+
+    keys = array_grow(keys, key)
+    values = array_grow(values, value)
+    if order != Ordering.Greater { left += 1 }
+    if order != Ordering.Less { right += 1 }
+  }
+
+  from_sorted(keys, values)
+}
+
+impl[K: Eq, V: Eq] Eq for Map[K, V] {
+  fn eq(self, other: Self) -> Bool {
+    self.len() == other.len() && self.keys() == other.keys() && self.values() == other.values()
+  }
+}
+
+/// The first entries that differ decide, as for arrays.
+impl[K: Ord, V: Ord] Ord for Map[K, V] {
+  fn compare(self, other: Self) -> Ordering {
+    Ord.compare(self.to_array(), other.to_array())
+  }
+}
+
+/// The code that makes the map, such as `Map.from_array([(1, "a")])`.
+impl[K: Debug, V: Debug] Debug for Map[K, V] {
+  fn debug(self) -> String {
+    "Map.from_array(${Debug.debug(self.to_array())})"
+  }
+
+  /// An object, also if the keys are no texts.
+  fn debug_parts(self) -> debug.DebugParts {
+    Object(self.map(fn((key, value)) {
+      let name = match Debug.debug_parts(key) {
+        Text(name) => name
+        Null | Boolean(_) | Number(_) | List(_) | Object(_) => Debug.debug(key)
+      }
+      (name, Debug.debug_parts(value))
+    }))
+  }
+}
+
+/// The state is the place of the next entry, or 0 after the last one.
+impl[K, V] Iter for Map[K, V] {
+  type Item = (K, V)
+  type State = usize
+
+  fn start(self) -> usize { if self.is_empty() { 0 } else { 1 } }
+
+  fn next(self, state: usize) -> Option[((K, V), usize)] {
+    if state == 0 { return None }
+    let Leaf(keys, values) = map_leaf(self, state) else { return None }
+    let position = state / 2 % 64
+    let after = if position + 1 < keys.len() {
+      state + 2
+    } else {
+      map_next_leaf(self, state)
+    }
+    Some(((keys[position], values[position]), after))
+  }
+}

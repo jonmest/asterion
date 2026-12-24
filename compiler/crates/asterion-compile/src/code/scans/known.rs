@@ -41,7 +41,7 @@ fn walks(program: &Program, context: &Context<'_>) -> Vec<Walk> {
     };
     let collections = [
         (Collection::Range, context.item_in_prelude("Range")),
-        (Collection::List, context.item_in_prelude("List")),
+        (Collection::List, context.item_of(names::LIST)),
         (Collection::Map, context.item_of(names::MAP)),
         (Collection::Set, context.item_of(names::SET)),
     ];

@@ -148,7 +148,7 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
   let response = http.get(url)?
   let text = response.text()?
   let width = usize.parse(text).unwrap_or(4)
-  print_line("ab".pad_start(width, ' '))
+  print_line("ab".pad_start(width))
   print_line("${[1, 2, 3].set(width, 0).len()} ${8.shift_right(width)}")
 }
 

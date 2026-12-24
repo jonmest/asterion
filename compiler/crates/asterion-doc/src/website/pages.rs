@@ -14,7 +14,7 @@ const SEARCH: &str = include_str!("search.js");
 /// A file of the website.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
-    /// Where it is, such as `std/list.html`.
+    /// Where it is, such as `std/core/list.html`.
     pub path: String,
     /// What is in it.
     pub content: String,

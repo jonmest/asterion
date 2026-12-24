@@ -51,7 +51,7 @@ impl Walk<'_, '_> {
                         },
                         &right_taint,
                         Danger::Zero,
-                        "try_div",
+                        Some("try_div"),
                     );
                 }
                 left_taint.whole().with(&right_taint.whole())
@@ -66,7 +66,7 @@ impl Walk<'_, '_> {
                         },
                         &right_taint,
                         Danger::Zero,
-                        "try_rem",
+                        Some("try_rem"),
                     );
                 }
                 Taint::default()
@@ -85,7 +85,7 @@ impl Walk<'_, '_> {
                 },
                 &taint,
                 Danger::Position,
-                "get",
+                Some("get"),
             );
         }
         self.origins.take(&array, Step::Item)
@@ -127,7 +127,7 @@ impl Walk<'_, '_> {
                     },
                     &at,
                     Danger::Position,
-                    "checked_set",
+                    None,
                 );
             }
             return;
@@ -137,7 +137,7 @@ impl Walk<'_, '_> {
 
     /// Notes an operation that panics for some values of `operand`, if its value is from outside
     /// and the code did not look at it.
-    pub(crate) fn sink(&mut self, at: At, taint: &Taint, danger: Danger, safe: &str) {
+    pub(crate) fn sink(&mut self, at: At, taint: &Taint, danger: Danger, safe: Option<&str>) {
         let At { operation, operand } = at;
         let roots = self.origins.unchecked(taint);
         if roots.is_empty() {
@@ -155,7 +155,7 @@ impl Walk<'_, '_> {
             operand: body.expressions[operand].node,
             name,
             danger,
-            safe: safe.to_owned(),
+            safe: safe.map(str::to_owned),
         };
         self.reached(&roots, &sink, None);
     }

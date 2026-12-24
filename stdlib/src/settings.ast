@@ -4,7 +4,7 @@
 /// ```ml
 /// import std/env with Env
 /// import std/files with Files
-/// import std/secret with Secret
+/// import std/core/secret with Secret
 /// import std/settings with SettingsError
 ///
 /// type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }

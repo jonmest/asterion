@@ -28,6 +28,8 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
   Fail.raise(Missing)
 }
 ----
+import std/core/list with List
+
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
 ----
 type Odd = { value: i32 }

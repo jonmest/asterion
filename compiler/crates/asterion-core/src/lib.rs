@@ -16,8 +16,8 @@ mod ty;
 mod whole;
 
 pub use built_in::{
-    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, Comparison,
-    CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
+    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, CollectionOperation,
+    Comparison, CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
     HttpOperation, NumberOperation, RegexOperation, SqliteOperation, TextOperation,
     WrappingOperation, ZoneOperation,
 };
@@ -36,4 +36,4 @@ pub use ty::{
     Associated, Choice, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float,
     FunctionType, Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
 };
-pub use whole::{Collection, Entry, Known, Reach, ReachedFrom, Walk, Walked};
+pub use whole::{Collection, Entry, ForLoop, Known, Reach, ReachedFrom, Walk, Walked};

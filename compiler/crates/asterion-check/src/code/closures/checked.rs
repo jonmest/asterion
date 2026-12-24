@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Primitive, TypeId,
+    Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Pattern, Primitive, TypeId,
 };
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
@@ -39,7 +39,9 @@ impl Checker<'_, '_> {
                 "this closure should have {}, but has {found}",
                 calls::count(expected, "parameter")
             );
-            self.fail(SpecRule::EXP_27, node, message);
+            let report = Report::new(SpecRule::EXP_27, self.place(node), message);
+            let advice = self.parameters_advice(closure, parameters, want);
+            self.report(advice.into_iter().fold(report, Report::note));
             return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
         }
         self.scoped(|checker| {
@@ -80,6 +82,50 @@ impl Checker<'_, '_> {
                 row,
             };
             checker.unifier.types.add(Ty::Function(function))
+        })
+    }
+
+    /// What to write instead of a closure with several parameters where a function calls it with one: a
+    /// pattern for a tuple, such as the pair of a key and its value, or a comparison for another function.
+    fn parameters_advice(
+        &self,
+        closure: &Closure,
+        parameters: &[TyId],
+        want: Option<Want>,
+    ) -> Option<String> {
+        let [only] = parameters else { return None };
+        let count = closure.parameters.len();
+        if let Ty::Tuple(parts) = self.unifier.get(*only)
+            && parts.len() == count
+        {
+            let names = closure.parameters.iter().map(|parameter| {
+                match self.body.patterns[parameter.pattern].content {
+                    Pattern::Variable(local, None) => self.text(self.body.locals[local].name),
+                    _ => "_".to_owned(),
+                }
+            });
+            let names: Vec<_> = names.collect();
+            return Some(format!(
+                "it gets one value, which is a tuple: write `fn(({})) ...`",
+                names.join(", ")
+            ));
+        }
+        let Because::Argument {
+            function: Some(name),
+            callee: Some(callee),
+            ..
+        } = want?.because
+        else {
+            return None;
+        };
+        let name = self.text(name);
+        let is_by_key = ["sort_by", "min_by", "max_by"].contains(&name.as_str())
+            && self.context.program().modules.is_in_library(callee.file);
+        (is_by_key && count == 2).then(|| {
+            format!(
+                "`{name}` takes a function that gives the key of one element, as in \
+                 `fn(item) item.name`; for a comparison there is `sort_with`"
+            )
         })
     }
 

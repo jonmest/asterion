@@ -17,6 +17,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 |---|---|
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
+| `code/maps.rs` | Changes of arrays, maps, and texts that go through the runtime library, and what a map has at a place |
 | `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |
 | `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator) |
 | `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`) |
@@ -34,6 +35,9 @@ stands for no effects.
 A `for` over a range written with two ends counts directly with its number: without the upper
 end the round tests the number before the body, and with the upper end the round tests whether
 it was the last number before it adds one.
+
+A function that compares two values is a closure. That of `compare` for numbers, characters, and texts
+has a mark in its shape (`Order` of `asterion-abi`), so the runtime library compares them itself.
 
 ## What callers rely on
 

@@ -1,11 +1,13 @@
-/// HTML that a service writes itself. `html"..."` makes it from text and values, and no value can
-/// change what stands around it: `<` in a value is shown as `<`, and begins nothing.
+/// HTML that a service writes itself. No value can change what stands around it: `<` in a value is shown
+/// as `<`, and begins nothing.
 ///
 /// ```ml
-/// import std/html
+/// import std/text/html
 ///
-/// let who = "<script>alert(1)</script>"
-/// assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
+/// let guests = ["Ada", "<script>"]
+/// let rows = guests.map(fn(name) html"<li>${name}</li>")
+/// let page = html"<ul class=\"guests\">${rows}</ul>"
+/// assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
 /// ```
 ///
 /// A page that does something in the browser is made with `std/page`.
@@ -20,7 +22,7 @@ pub opaque type Html = { text: String } deriving (Eq, Debug)
 impl Display for Html { fn display(self) -> String { self.text } }
 
 /// What stands in a `${}` of `html"..."`.
-pub opaque type Part =
+pub opaque type HtmlPart =
   /// Text without anything that means something in HTML.
   | Text(String)
 
@@ -28,60 +30,60 @@ pub opaque type Part =
   | Piece(String)
 
 /// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
-/// `impl ToHtml for Price { fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() } }`.
+/// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
 pub trait ToHtml {
   /// What `self` is in HTML.
-  fn to_html(self) -> Part
+  fn to_html(self) -> HtmlPart
 }
 
 /// HTML stays as it is, so a page can be put together from pieces.
-impl ToHtml for Html { fn to_html(self) -> Part { Piece(self.text) } }
+impl ToHtml for Html { fn to_html(self) -> HtmlPart { Piece(self.text) } }
 
-impl ToHtml for String { fn to_html(self) -> Part { Text(escaped(self)) } }
+impl ToHtml for String { fn to_html(self) -> HtmlPart { Text(escaped(self)) } }
 
-impl ToHtml for Char { fn to_html(self) -> Part { Text(escaped("${self}")) } }
+impl ToHtml for Char { fn to_html(self) -> HtmlPart { Text(escaped("${self}")) } }
 
-impl ToHtml for Bool { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for Bool { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for i8 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for i8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for i16 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for i16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for i32 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for i32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for i64 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for i64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for u8 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for u8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for u16 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for u16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for u32 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for u32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for u64 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for u64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for usize { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for usize { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for f32 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for f32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for f64 { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for f64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for Decimal { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for Decimal { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for Duration { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for Duration { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for Time { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for Time { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for Date { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for Date { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for TimeOfDay { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for TimeOfDay { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for LocalDateTime { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for LocalDateTime { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
-impl ToHtml for Uuid { fn to_html(self) -> Part { Text("${self}") } }
+impl ToHtml for Uuid { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
 /// `None` is nothing.
 impl[T: ToHtml] ToHtml for Option[T] {
-  fn to_html(self) -> Part {
+  fn to_html(self) -> HtmlPart {
     match self {
       Some(value) => value.to_html()
       None => Text("")
@@ -89,14 +91,14 @@ impl[T: ToHtml] ToHtml for Option[T] {
   }
 }
 
-/// One after the other, such as the lines of a table.
+/// One after the other, such as the rows of a table.
 impl[T: ToHtml] ToHtml for Array[T] {
-  fn to_html(self) -> Part {
+  fn to_html(self) -> HtmlPart {
     Piece(self.map(fn(item) text_of(item.to_html())).join(""))
   }
 }
 
-fn text_of(part: Part) -> String {
+fn text_of(part: HtmlPart) -> String {
   match part {
     Text(text) | Piece(text) => text
   }
@@ -112,12 +114,24 @@ fn escaped(text: String) -> String {
     .replace("'", "&#39;")
 }
 
+/// Pieces one after the other. An array of them can also stand in a `${}`.
+/// also: concat
+///
+/// ```ml
+/// import std/text/html with Html
+///
+/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
+/// ```
+pub fn join(pieces: Array[Html]) -> Html {
+  Html { text: pieces.map(fn(piece) piece.text).join("") }
+}
+
 /// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
 /// must not have anything in it that somebody else could write.
 pub fn trusted(text: String) -> Html { Html { text } }
 
 /// Makes a part of what stands in a `${}` of `html"..."`.
-pub fn embed[T: ToHtml](value: T) -> Part { value.to_html() }
+pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
 
 /// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
 /// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
@@ -129,7 +143,7 @@ pub fn embed[T: ToHtml](value: T) -> Part { value.to_html() }
 /// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
-pub fn html(fragments: Array[String], values: Array[Part]) -> Html {
+pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
   let mut written: Array[String] = []
   let mut at = start()
 
@@ -224,7 +238,7 @@ fn after(at: At, text: String) -> At {
         at = { at with place: Content }
       }
 
-      Code if byte == 60 && follows(bytes, index, "/${at.tag}") => {
+      Code if byte == 60 && ends_element(bytes, index, at.tag) => {
         index += at.tag.byte_len() + 1
         at = { at with place: Tag, tag: "/${at.tag}", attribute: "" }
       }
@@ -301,6 +315,13 @@ fn opened(at: At) -> At {
   { at with place: if has_code { Code } else { Content } }
 }
 
+/// Whether the tag that ends an element begins at `index`, after its `<`. `</scripts>` does not end a
+/// `script`.
+fn ends_element(bytes: Array[u8], index: usize, tag: String) -> Bool {
+  let after = index + tag.byte_len() + 1
+  follows(bytes, index, "/${tag}") && bytes.get(after).map(ends_name).unwrap_or(false)
+}
+
 /// Whether `text` comes in `bytes` from `index` on, in small or in large letters.
 fn follows(bytes: Array[u8], index: usize, text: String) -> Bool {
   let end = index + text.byte_len()
@@ -331,7 +352,7 @@ pub(pkg) fn safe_value(attribute: String, value: String) -> String {
 }
 
 /// What a value is at `at`.
-fn placed(at: At, value: Part) -> String {
+fn placed(at: At, value: HtmlPart) -> String {
   let Quoted(quote) = at.place else {
     if at.place == Content { return text_of(value) }
     return panic("a value of `html\"...\"` stands in ${name_of(at)}: it can stand in the text of an element, and in an attribute between quotes")

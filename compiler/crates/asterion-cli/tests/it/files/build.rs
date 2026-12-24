@@ -528,6 +528,7 @@ fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
         "text",
         "json",
         "arrays",
+        "maps",
         "tasks",
         "channels",
         "publishers",
