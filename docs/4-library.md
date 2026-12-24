@@ -10626,7 +10626,7 @@ pub type UrlError =
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
