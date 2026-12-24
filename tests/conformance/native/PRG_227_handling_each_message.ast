@@ -1,0 +1,169 @@
+import std/async with Async
+import std/net/kafka with Kafka, KafkaError, KafkaStart, Message, Received
+import std/testing with assert_panics
+import std/time with Clock, Duration, duration
+
+effect Seen {
+  fn add(text: String) -> Unit
+}
+
+/// Runs `body` with topics in memory, and gives what it saw and what it sent.
+fn seen(
+  given: Array[Message],
+  twice: Bool,
+  body: fn() -> Unit does (Kafka, Async, Clock, Seen, Fail[KafkaError]),
+) -> (Array[String], Array[Message]) does Fail[KafkaError] {
+  let mut seen: Array[String] = []
+  let (_, sent) = async.simulate {
+    handle kafka.collected(given: given, twice: twice, body: body) {
+      Seen.add(text) => {
+        seen = seen.push(text)
+        resume(())
+      }
+    }
+  }?
+  (seen, sent)
+}
+
+fn value(received: Received) -> String {
+  String.from_bytes(received.value.unwrap_or([])).unwrap_or("?")
+}
+
+fn numbers(count: i32, key: fn(i32) -> String) -> Array[Message] {
+  let mut messages: Array[Message] = []
+  for number in 0..count {
+    messages = messages.push(kafka.text("orders", "${number}").with_key(key(number)))
+  }
+  messages
+}
+
+test "each message comes once, and those of one key in order" {
+  let (seen, _) = seen(numbers(30, fn(number) "${number % 3}"), false) {
+    with received = kafka.consume("billing", ["orders"])?
+    Async.sleep(Duration.millis(5))
+    Seen.add("${received.key_text().unwrap_or("")}:${value(received)}")
+  }?
+  assert(seen.len() == 30)
+
+  for key in 0..3 {
+    let of = seen.filter(fn(text) text.starts_with("${key}:")).map(
+      fn(text) i32.parse(text.split(":")[1]).unwrap_or(-1),
+    )
+    assert(of == of.sort())
+    assert(of.len() == 10)
+  }
+}
+
+test "messages of other keys are handled at the same time, up to `at_once`" {
+  let time = fn(at_once: usize) {
+    let mut end: i64 = 0
+    let messages =
+      ["a", "b", "c", "d", "e", "f"].map(fn(key) kafka.text("orders", key).with_key(key))
+
+    let _ = async.simulate {
+      kafka.collected(messages) {
+        kafka.consume(
+          "billing",
+          ["orders"],
+          at_once: at_once,
+          each: fn(_) Async.sleep(duration"1s"),
+        )?
+        end = Clock.elapsed().to_seconds()
+      }
+    }
+
+    end
+  }
+
+  assert(time(1) == 6)
+  assert(time(10) < 6)
+}
+
+test "a chain of readers comes to its end" {
+  let (_, sent) = seen(numbers(3, fn(_) "a"), false) {
+    let _ = async.both(
+      fn() {
+        with received = kafka.consume("second", ["priced"])?
+        kafka.send(received.forward("billed"))?
+      },
+      fn() {
+        with received = kafka.consume("first", ["orders"])?
+        Async.sleep(duration"30s")
+        kafka.send(received.forward("priced"))?
+      },
+    )
+  }?
+
+  assert(sent.count(fn(one) one.topic == "priced") == 3)
+  assert(sent.count(fn(one) one.topic == "billed") == 3)
+}
+
+test "two groups get every message, and two members of one group share them" {
+  let (seen, _) = seen(numbers(9, fn(number) "${number}"), false) {
+    let read = fn(group: String, name: String) {
+      with received = kafka.consume(group, ["orders"], at_once: 1)?
+      Async.sleep(duration"1s")
+      Seen.add("${name}${value(received)}")
+    }
+    let _ = async.both(
+      fn() async.both(fn() read("one", "a")?, fn() read("one", "a")?),
+      fn() read("two", "b")?,
+    )
+  }?
+
+  assert(
+    seen.sort()
+      == numbers(9, fn(_) "").flat_map(fn(one) {
+        let text = String.from_bytes(one.value.unwrap_or([])).unwrap_or("")
+        ["a${text}", "b${text}"]
+      }).sort(),
+  )
+}
+
+test "every message comes twice, as after a crash" {
+  let (seen, _) = seen(numbers(3, fn(_) "a"), true) {
+    with received = kafka.consume("billing", ["orders"])?
+    Seen.add(value(received))
+  }?
+  assert(seen == ["0", "0", "1", "1", "2", "2"])
+}
+
+test "a new group begins where it wants to, and an old one where it was" {
+  let (seen, _) = seen(numbers(2, fn(_) "a"), false) {
+    let read = fn(name: String, group: String, start: KafkaStart) {
+      with received = kafka.consume(group, ["orders"], start: start)?
+      Seen.add("${name}${value(received)}")
+    }
+
+    read("old", "one", Oldest)?
+    Async.sleep(duration"1h")
+
+    let hour = Clock.now()
+    kafka.send(kafka.text("orders", "2").with_key("a"))?
+    read("newest", "two", Newest)?
+    read("since", "three", Since(hour))?
+    read("again", "one", Newest)?
+  }?
+
+  assert(seen == ["old0", "old1", "since2", "again2"])
+}
+
+test "what makes no sense is a panic" {
+  let run = fn(body: fn() -> Unit does (Kafka, Async, Clock, Fail[KafkaError])) {
+    assert_panics { let _ = async.simulate { kafka.collected([]) { body()? } } }
+  }
+
+  let each = fn(_: Received) ()
+  assert(run(fn() kafka.consume("a", [], each: each)?).contains("at least one topic"))
+  assert(run(fn() kafka.consume("a", ["b"], at_once: 0, each: each)?).contains("at least 1"))
+
+  assert(
+    run(fn() kafka.consume("a", ["b"], within: duration"0s", each: each)?).contains("`within`"),
+  )
+
+  assert(run(fn() kafka.consume("a", ["b"], within: duration"2h", each: each)?).contains("an hour"))
+  assert(
+    run(fn() kafka.consume("a", ["b"], set_aside: Some("b"), each: each)?)
+      .contains("again and again"),
+  )
+}

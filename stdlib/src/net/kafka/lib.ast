@@ -1,0 +1,39 @@
+/// Kafka: messages that servers keep in topics, so that other programs can read them, each at its
+/// own pace.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/encoding with DecodeError
+/// import std/net/kafka with Kafka, KafkaError
+///
+/// type Order = { id: i64, sum: i64 } deriving (Codec)
+///
+/// fn show() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError] {
+///   with received = kafka.consume("billing", ["orders"], set_aside: Some("broken"))?
+///   let order: Order = received.decode()?
+///   print_line("order ${order.id} from ${received.place}")
+/// }
+/// ```
+
+pub import std/net/kafka/batches with consume_batches
+
+pub import std/net/kafka/connect with KafkaClient, KafkaConnection, Login, connect
+
+pub import std/net/kafka/consume with consume
+
+pub import std/net/kafka/error with KafkaError
+
+pub import std/net/kafka/message with KafkaHeader, Message, bytes, json, removal, text
+
+pub import std/net/kafka/observed with logged, measured, problems
+
+pub import std/net/kafka/operations with
+  Followed, Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart
+
+pub import std/net/kafka/read with follow, read
+
+pub import std/net/kafka/received with KafkaPlace, Received
+
+pub import std/net/kafka/send with send, send_all
+
+pub import std/net/kafka/testing with collected

@@ -1,0 +1,42 @@
+import std/async
+import std/net/kafka with Kafka, KafkaError, Message
+
+fn sent(body: fn() -> Unit does (Kafka, Fail[KafkaError])) -> Array[Message] {
+  let all = fn() {
+    let ended: Result[Unit, KafkaError] = body()
+    if let Err(problem) = ended { panic("${problem}") }
+  }
+  async.simulate { kafka.collected(body: all) }.1
+}
+
+test "messages are sent in their order" {
+  let messages = sent {
+    kafka.send(kafka.text("orders", "a"))?
+    kafka.send_all([kafka.text("orders", "b"), kafka.text("bills", "c")])?
+    kafka.send_all([])?
+    kafka.send(kafka.text("orders", "d"))?
+  }
+  let values = messages.map(fn(one: Message) {
+    "${one.topic} ${String.from_bytes(one.value.unwrap_or([])).unwrap_or("?")}"
+  })
+  assert(values == ["orders a", "orders b", "bills c", "orders d"])
+}
+
+test "what is too large is not sent, and says of which topic and how large it is" {
+  let messages = sent {
+    let answer: Result[Unit, KafkaError] = kafka.send(kafka.text("orders", "x".repeat(2000000)))
+    match answer {
+      Err(TooLarge { topic, bytes }) => assert(topic == "orders" && bytes >= 2000000)
+      _ => panic("it was sent")
+    }
+  }
+  assert(messages.is_empty())
+}
+
+test "a small message that does not fit says that it is the batch" {
+  let text = "${KafkaError.TooLarge { topic: "orders", bytes: 100 }}"
+  assert(
+    text
+      == "a message of 100 bytes is too large for the topic `orders`: messages go there in batches of up to 16384 bytes, and its setting `max.message.bytes` has to be larger",
+  )
+}

@@ -1,0 +1,184 @@
+/// Messages that came.
+
+import std/encoding with Decode, DecodeError, Mistake, Value
+import std/encoding/base64
+import std/encoding/json as format
+import std/net/kafka/message with KafkaHeader, Message
+import std/time with Time
+
+/// Where Kafka keeps a message: its topic, one of the partitions of the topic, and its number there.
+/// It is no name for a message in a database: a cluster that was made anew counts from 0 again.
+pub(pkg) type KafkaPlace = {
+  topic: String,
+  partition: i32,
+  offset: i64,
+} deriving (Eq, Ord, Debug)
+
+/// Such as `orders/0/17`.
+impl Display for KafkaPlace {
+  fn display(self) -> String {
+    "${self.topic}/${self.partition}/${self.offset}"
+  }
+}
+
+/// A message that came.
+pub(pkg) type Received = {
+  place: KafkaPlace,
+  /// When it was sent, or kept, as the topic is set.
+  time: Time,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[KafkaHeader],
+} deriving (Eq, Debug)
+
+/// Reads the value as JSON, with or without the number of a schema in front. A message that removes
+/// its key has no value, and fails.
+pub fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError] {
+  format.decode_bytes(received.content()?)?
+}
+
+/// The value without what programs with a schema registry put in front of it: a zero and the number
+/// of the schema, and for Protocol Buffers which message of the schema it is. For Avro, take `value` and leave out
+/// five bytes, because its data can look like the numbers of Protocol Buffers.
+/// also: value, payload
+pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
+  let Some(value) = received.value else {
+    return refused("it has no value: it removes its key")
+  }
+  without_schema(value)
+}
+
+/// The CloudEvent in the message as the text of one JSON object, whichever of the two forms it came
+/// in: all in the value, or with its attributes in headers.
+///
+/// ```ml
+/// import std/encoding with DecodeError
+/// import std/encoding/json
+/// import std/net/kafka with Received
+///
+/// type AppEvent =
+///   | Created as "app.created" { source: String, data: Map[String, String] }
+///   | Removed as "app.removed" { source: String }
+///   deriving (Decode)
+///
+/// fn event(received: Received) -> AppEvent does Fail[DecodeError] {
+///   json.decode(received.cloud_event()?)?
+/// }
+/// ```
+pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
+  let kind = kind_of(received)
+  if kind.starts_with("application/cloudevents-batch") {
+    return refused("it holds several CloudEvents, which messages of Kafka do not")
+  }
+
+  if kind.starts_with("application/cloudevents") {
+    let text = String.from_bytes(received.content()?)
+    return text.ok_or(mistake("the CloudEvent is not UTF-8"))?
+  }
+
+  let mut fields: Array[(String, Value)] = []
+  for header in received.headers {
+    let Some(name) = header.name.strip_prefix("ce_") else { continue }
+    let Some(value) = String.from_bytes(header.value) else {
+      return refused("the header `${header.name}` is not UTF-8")
+    }
+    fields = fields.push((name, Text(value)))
+  }
+
+  if fields.is_empty() {
+    return refused("it is no CloudEvent: it has no `content-type` that begins with `application/cloudevents`, and no headers that begin with `ce_`")
+  }
+
+  if !kind.is_empty() {
+    fields = fields.push(("datacontenttype", Text(kind)))
+  }
+
+  if let Some(value) = received.value {
+    fields = fields.push(data(kind, without_schema(value))?)
+  }
+
+  format.encode(Value.Object(fields))
+}
+
+/// The key, if it is a text.
+pub fn key_text(received: local Received) -> Option[String] {
+  received.key.and_then(fn(key) String.from_bytes(key))
+}
+
+/// The last header with this name, if it is a text.
+pub fn header(received: local Received, name: local String) -> Option[String] {
+  let mut found = None
+  for header in received.headers {
+    if header.name == name { found = Some(header.value) }
+  }
+  found.and_then(fn(value) String.from_bytes(value))
+}
+
+/// A message for another topic with the same key, value, and headers.
+pub fn forward(received: Received, topic: String) -> Message {
+  let { key, value, headers, .. } = received
+  Message { topic, key, value, headers }
+}
+
+/// The `content-type` in small letters, or an empty text.
+fn kind_of(received: local Received) -> String {
+  let mut kind = ""
+  for header in received.headers {
+    if header.name.to_lower() == "content-type" {
+      kind = String.from_bytes(header.value).unwrap_or("").trim().to_lower()
+    }
+  }
+  kind
+}
+
+/// The field of a CloudEvent for the value of a message.
+fn data(kind: String, value: Array[u8]) -> (String, Value) does Fail[DecodeError] {
+  let plain = kind.split(";").first().unwrap_or("").trim()
+  if plain.is_empty() || plain.ends_with("/json") || plain.ends_with("+json") {
+    let value: Value = format.decode_bytes(value)?
+    return ("data", value)
+  }
+
+  match String.from_bytes(value) {
+    Some(text) if plain.starts_with("text/") => ("data", Text(text))
+    _ => ("data_base64", Text(base64.encode(value)))
+  }
+}
+
+/// A zero, four bytes with the number of the schema, and for Protocol Buffers the places that lead to
+/// the message in it: a zero for the first one, or how many places there are and each of them, as
+/// numbers of up to ten bytes. JSON begins with none of the bytes below 9.
+fn without_schema(value: Array[u8]) -> Array[u8] {
+  if value.len() < 5 || value[0] != 0 { return value }
+
+  let Some(first) = value.get(5) else { return [] }
+  if first >= 9 { return value.skip(5) }
+
+  // A number `n` is written as `2 * n`.
+  let mut numbers = first.to_usize() / 2
+  let mut at = 6
+
+  while numbers > 0 {
+    let Some(byte) = value.get(at) else { return value.skip(5) }
+    if byte < 128 { numbers = numbers - 1 }
+    at = at + 1
+  }
+
+  value.skip(at)
+}
+
+fn refused(problem: String) -> Never does Fail[DecodeError] {
+  Fail.raise(mistake(problem))
+}
+
+fn mistake(problem: String) -> DecodeError {
+  DecodeError {
+    mistakes: [Mistake { path: [], line: None, column: None, problem, by_check: false }],
+  }
+}
+
+/// How many bytes the key and the value have.
+pub(pkg) fn size(received: local Received) -> usize {
+  let length = fn(bytes: local Option[Array[u8]]) bytes.map(fn(bytes) bytes.len()).unwrap_or(0)
+  length(received.key) + length(received.value)
+}
