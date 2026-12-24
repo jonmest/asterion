@@ -85,9 +85,7 @@ impl Lowering<'_, '_> {
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
-        let given = self.give_turn_for(effects)?;
         let answer = self.assign("answer", ty, Value::CallClosure(clause, all))?;
-        self.take_turn_after(given)?;
         self.check_operation_stop(clause)?;
         self.came_back(answer)
     }

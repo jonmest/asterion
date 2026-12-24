@@ -79,6 +79,12 @@ fn clauses_that_tasks_on_all_cores_share_take_turns() {
     same_in_every_run("turns");
 }
 
+// [EFF-33]
+#[test]
+fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
+    same_in_every_run("turns_in_functions");
+}
+
 // [EFF-32]
 #[test]
 fn tasks_on_all_cores_share_the_handlers_that_a_clause_uses() {

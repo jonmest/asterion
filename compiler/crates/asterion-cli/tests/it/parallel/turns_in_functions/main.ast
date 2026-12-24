@@ -1,0 +1,74 @@
+// A clause calls a function from outside, which changes a variable that all tasks share. The turn of the
+// clause holds in the function as well, whether its type says `Async`, a row, or nothing, and other
+// tasks have the turn while the function waits (EFF-33).
+
+import std/async with Async
+import std/time with Clock, Duration
+
+effect Ask {
+  fn ask(number: i32) -> i32
+}
+
+/// The type of the function says that it can wait.
+fn with_async[T, E](
+  send: fn(i32) -> i32 does (Async, E),
+  body: fn() -> T does (Ask, Async, E),
+) -> T does Async, E {
+  handle body() { Ask.ask(number) => resume(send(number)) }
+}
+
+/// Only whoever gives the function knows whether it can wait.
+fn with_row[T, E](send: fn(i32) -> i32 does E, body: fn() -> T does (Ask, E)) -> T does E {
+  handle body() { Ask.ask(number) => resume(send(number)) }
+}
+
+fn ask_often() -> Unit does Ask, Async {
+  async.scope(fn(scope) {
+    for _ in 0..8 {
+      scope.spawn { for number in 0..5000 { let _ = Ask.ask(number) } }
+    }
+  })
+}
+
+/// Five tasks ask at the same time, and each answer takes 300 milliseconds.
+fn is_at_once() -> Bool does Ask, Async, Clock {
+  let start = Clock.elapsed()
+  async.scope(fn(scope) { for number in 0..5 { scope.spawn { let _ = Ask.ask(number) } } })
+  Clock.elapsed() - start < Duration.millis(1200)
+}
+
+/// A function that waits in a scope of its own, whose body runs for the clause.
+fn in_a_scope(number: i32) -> i32 does Async {
+  async.scope(
+    fn(scope) scope.spawn {
+      Async.sleep(Duration.millis(300))
+      number
+    }.wait(),
+  )
+}
+
+fn main() {
+  let mut count = 0
+  let mut texts: Array[String] = []
+
+  let changing = fn(number: i32) {
+    count += 1
+    texts = texts.take(20).push("${number}")
+    number
+  }
+
+  with_async(changing, ask_often)
+  with_row(changing, ask_often)
+  print_line("${count} ${texts.len()}")
+
+  let mut waited = 0
+  let waiting = fn(number: i32) {
+    waited += 1
+    Async.sleep(Duration.millis(300))
+    waited += 1
+    number
+  }
+
+  print_line("${with_async(waiting, is_at_once)} ${with_row(waiting, is_at_once)} ${waited}")
+  print_line("${with_async(in_a_scope, is_at_once)} ${with_row(in_a_scope, is_at_once)}")
+}

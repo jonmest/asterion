@@ -49,7 +49,7 @@ pub(crate) struct Scope {
     cancelling: AtomicBool,
     /// For a body on the fiber of the task that opened the scope: that task, which gets the fiber
     /// back when the body ended.
-    on_fiber_of: Option<Arc<Cell>>,
+    pub(crate) on_fiber_of: Option<Arc<Cell>>,
     /// The call that opened it, which waits until its tasks ended.
     pub(crate) opener: Frame,
     details: Mutex<Details>,
@@ -331,8 +331,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
 pub(crate) fn set_waiting_timers(task: &Cell) {
     let mut task = task;
     while let Some(scope) = &task.scope
-        && scope.body == task.id
-        && let Some(parent) = &scope.on_fiber_of
+        && let Some(parent) = task.on_fiber_of()
     {
         if matches!(scope.details().timeout, Timeout::Waiting(_)) {
             with(|world| {

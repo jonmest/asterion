@@ -21,6 +21,7 @@ use super::kept::{self, Keeping};
 use super::outside::Slot;
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
+use super::turns::Held;
 use super::waking::WAITED_ON_CANCELLED;
 use super::{Clock, Id, World, answer, cancelled, with};
 
@@ -133,6 +134,8 @@ pub(super) struct Hot {
     pub(super) outside: Option<Arc<Slot>>,
     /// What the runtime library keeps with it (`kept`).
     pub(super) kept: Keeping,
+    /// The turns of the clauses that its code is in, the innermost last (EFF-33).
+    pub(super) turns: Vec<Held>,
 }
 
 /// Whether a task panics when it goes on. One word less than the message, which keeps a task in the
@@ -192,6 +195,7 @@ impl Cell {
                 held: new.held,
                 outside: None,
                 kept: Keeping::default(),
+                turns: Vec::new(),
             }),
         })
     }
@@ -203,6 +207,14 @@ impl Cell {
             Some(scope) => scope.opener,
             None => self.counts.opener,
         }
+    }
+
+    /// The task that opened the scope whose body this one is, if both run on one fiber: the body until
+    /// it ends, and the other one waits for it.
+    pub(super) fn on_fiber_of(&self) -> Option<&Cell> {
+        let scope = self.scope.as_deref()?;
+        let parent = scope.on_fiber_of.as_deref()?;
+        (scope.body == self.id).then_some(parent)
     }
 
     /// Its scheduler, for a task that it starts.

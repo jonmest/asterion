@@ -61,7 +61,8 @@ use natives::{
 };
 use running::{
     Clock, Running, Target, answer, cancelled, closure_target, current, current_of, enter,
-    hand_fiber_to, innermost, is_innermost_task, leave, suspend, system_target, target_of,
+    hand_fiber_to, innermost, is_innermost_task, leave, put_aside, suspend, system_target,
+    target_of,
 };
 use scopes::cancel;
 use shared::{channels, kept, locking, locks, publishers, turns};
