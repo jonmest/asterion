@@ -63,6 +63,8 @@
     | `std/grpc/reflection` | `native` |
     | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
     | `std/net/http/around` | `native` |
+    | `std/net/http/inner/frames` | `native` |
+    | `std/net/http/inner/packing` | `native` |
     | `std/net/http/socket` | `native` |
     | `std/net/http/static` | `native` |
     | `std/net/http/upload` | `native` |

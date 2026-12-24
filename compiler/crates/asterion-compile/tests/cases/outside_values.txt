@@ -128,7 +128,7 @@ import std/net/http with Http, HttpError
 import std/net/tcp with Connection, Tcp, TcpError
 import std/random with Random
 
-pub fn talk(connection: local Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
+pub fn talk(connection: Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
   let line = connection.read_line()?.unwrap_or("-")
   print_line("a-b".replace(line, "+"))
   print_line(random.text(4, line))

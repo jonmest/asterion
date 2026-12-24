@@ -64,10 +64,10 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
 // [PKG-03]
 #[test]
 fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
-    let imported = "import std/net/http with HttpServer\n\n\
-                    pub fn start() -> Unit does HttpServer { let _ = HttpServer.serve(\"a:1\", []) }\n";
-    let qualified = "import std/net/http\n\n\
-                     pub fn start() -> Unit does http.HttpServer {\n  \
+    let imported = "import std/async with Async\nimport std/net/http with HttpServer\n\n\
+                    pub fn start() -> Unit does HttpServer, Async { let _ = HttpServer.serve(\"a:1\", []) }\n";
+    let qualified = "import std/async with Async\nimport std/net/http\n\n\
+                     pub fn start() -> Unit does http.HttpServer, Async {\n  \
                      let _ = http.HttpServer.serve(\"a:1\", [])\n}\n";
     for code in [imported, qualified] {
         assert_eq!(problems(package(&[Native], &[], &[("lib", code)])), [""; 0]);
