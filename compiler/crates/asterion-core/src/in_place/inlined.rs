@@ -14,7 +14,7 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::copies::{self, Inside};
 use crate::in_place::library::Library;
-use crate::in_place::tree::{self, is_read, root};
+use crate::in_place::tree::{self, root};
 use crate::in_place::variables::Code;
 use crate::in_place::{branches, chains, exits};
 use crate::pattern::Pattern;
@@ -151,7 +151,7 @@ impl Changers {
     ) -> Option<ExprId> {
         // The first change of several, as in `items.skip_last(1).push(x)`.
         if let Some(changing) = library.changing(body, value)
-            && !is_read(body, changing.array)
+            && !tree::is_read(body, changing.array)
         {
             return self.call_in(body, library, variable, changing.array);
         }

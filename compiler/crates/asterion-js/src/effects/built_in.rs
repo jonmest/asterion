@@ -1,6 +1,8 @@
 //! Calls of the functions of `runtime.js`, those of `std/async` among them, which can wait.
 
-use asterion_core::{AsyncOperation, BuiltIn, CollectionOperation, Effects, Expr, ExprId};
+use asterion_core::{
+    AsyncOperation, BuiltIn, CollectionOperation, Effects, Expr, ExprId, RunOperation,
+};
 
 use crate::code::statements::Code;
 use crate::effects::waiting::CallSite;
@@ -31,7 +33,7 @@ impl Code<'_> {
         }
         let (function, at) = (*function, self.mark(id));
         let args = self.list(arguments, depth);
-        if function == BuiltIn::CatchPanic {
+        if function == BuiltIn::Run(RunOperation::CatchPanic) {
             return self.catch_panic_expr(&args, effects, &at);
         }
         let BuiltIn::Async(operation) = function else {

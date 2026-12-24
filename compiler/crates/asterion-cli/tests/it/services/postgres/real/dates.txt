@@ -4,6 +4,6 @@
 20000-12-31 23:59:59.999999
 2026-12-22T09:30:00.123456
 2026-12-22T08:30:00.123956Z 1
-Err(BadColumn { column: "name", problem: "`Date` cannot be read from `date`, but a cast in the query can make it another type, as in `::text`" })
-Err(BadColumn { column: "name", problem: "`Date` cannot be read from `timestamptz`" })
+Err(BadColumn { column: "name", problem: "`Date` cannot be `infinity`; a condition in the query can leave such rows out" })
+Err(BadColumn { column: "name", problem: "`Date` cannot be read from `timestamptz`, but a cast in the query can make it another type, as in `::text`" })
 Err(BadValue("the value $1 is a `TimeOfDay`, which does not fit `date`"))

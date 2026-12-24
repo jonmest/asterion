@@ -6,6 +6,7 @@ mod crypto;
 mod functions;
 mod grpc;
 mod numbers;
+mod of_tests;
 mod panics;
 mod sqlite;
 mod system;

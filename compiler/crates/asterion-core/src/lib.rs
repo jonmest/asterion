@@ -18,7 +18,7 @@ mod whole;
 pub use built_in::{
     Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, CollectionOperation,
     Comparison, CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
-    HttpOperation, NumberOperation, RegexOperation, SqliteOperation, TextOperation,
+    HttpOperation, NumberOperation, RegexOperation, RunOperation, SqliteOperation, TextOperation,
     WrappingOperation, ZoneOperation,
 };
 pub use calls::{Inside, Listed, Place, Places, Point};

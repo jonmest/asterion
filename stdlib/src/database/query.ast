@@ -1,0 +1,387 @@
+/// The type `Query` of `std/database`, the tag `sql` that makes one, and what can stand in it.
+
+import std/core/decimal with Decimal
+import std/core/list as lists with List
+import std/database/value with ColumnValue
+import std/encoding with Value
+import std/encoding/json
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/uuid with Uuid
+
+// It is a tree of what stands in what, which is written once, when it is sent.
+
+/// A statement of SQL and its values, which go to the database apart from its text. The tag `sql` makes
+/// one. In a log and in a failed test, `$1` stands for the first value, and no value is shown.
+/// also: Statement, Prepared
+///
+/// ```ml
+/// import std/database with Query, sql
+///
+/// fn search(city: Option[String], kinds: Array[String]) -> Query {
+///   let mut conditions = [sql"true"]
+///   if let Some(city) = city { conditions = conditions.push(sql"city = ${city}") }
+///   if !kinds.is_empty() { conditions = conditions.push(sql"kind in (${Query.list(kinds)})") }
+///   sql"select * from shops where ${Query.join(conditions, sql" and ")} limit 50"
+/// }
+///
+/// let all = search(Some("Oslo"), ["tea", "books"])
+/// assert(all.text() == "select * from shops where true and city = $1 and kind in ($2, $3) limit 50")
+/// ```
+pub(pkg) opaque type Query = { text: Array[String], parts: Array[SqlPart] }
+
+/// What a `${}` of `sql` stands for.
+pub(pkg) opaque type SqlPart =
+  | Single(ColumnValue)
+  | Piece(Query)
+
+  /// A mistake that the program hears when it sends the query.
+  | Wrong(String)
+
+  /// The rows of `Query.rows` without items: a statement that adds nothing.
+  | NoRows
+
+  /// `Query.list` without items.
+  | NoItems
+
+/// Types whose values can stand in a `${}` of `sql`: everything that a column can hold, an `Option`,
+/// whose `None` is `null`, and a `Query`, which becomes a piece of the new one. `deriving (ToSql)` writes
+/// it for an opaque type around another, and for a sum type whose variants all hold nothing, which is
+/// text.
+///
+/// An array is none of them, because it can mean several things: `Query.list(ids)` is for
+/// `id in (..)`, and `Query.array(ids)` is one value that is an array of Postgres. Only `Array[u8]` is
+/// always one value, which is bytes.
+pub(pkg) trait ToSql {
+  /// The part that `self` stands for. By hand, it is that of another value, as in
+  /// `self.name.to_sql()`.
+  fn to_sql(self) -> SqlPart
+}
+
+/// Makes a part of what stands in a `${}` of `sql`.
+pub(pkg) fn embed[T: ToSql](value: T) -> SqlPart { value.to_sql() }
+
+/// Makes a query, as in `sql"select name from users where id = ${id}"`. A value goes to the database apart
+/// from the text, whatever is in it, so it can never become a part of the statement. A `Query` in a `${}`
+/// becomes a piece of the new one, with its own values.
+pub(pkg) fn sql(text: Array[String], parts: Array[SqlPart]) -> Query {
+  Query { text, parts }
+}
+
+/// SQL that the program made or read, without values. Never make its text of something that came from
+/// outside: that is what `${}` in `sql` is for.
+/// also: raw, unsafe
+pub fn from_text(text: String) -> Query {
+  Query { text: [text], parts: [] }
+}
+
+/// The pieces with `between` between them, as conditions that come and go in
+/// `Query.join(conditions, sql" and ")`.
+pub fn join(pieces: Array[Query], between: Query) -> Query {
+  let mut parts: Array[SqlPart] = []
+  for (position, piece) in pieces.enumerate() {
+    if position > 0 { parts = parts.push(Piece(between)) }
+    parts = parts.push(Piece(piece))
+  }
+  Query { text: Array.repeat("", parts.len() + 1), parts }
+}
+
+/// The items for `in`, as in `sql"id in (${Query.list(ids)})"`, one value for each. Without items, `in`
+/// finds nothing. After `not in`, that would find nothing as well, although everything is meant, so the
+/// query fails with `BadValue`: leave the condition out then.
+pub fn list[T: ToSql](items: Array[T]) -> Query {
+  if items.is_empty() {
+    return Query { text: ["", ""], parts: [NoItems] }
+  }
+  let text = [""].concat(Array.repeat(", ", items.len() - 1)).push("")
+  Query { text, parts: items.map(fn(item) item.to_sql()) }
+}
+
+/// The items as one value, which is an array of Postgres, as in `sql"id = any(${Query.array(ids)})"` or
+/// `sql"id <> all(${Query.array(ids)})"`. It can have any number of items. SQLite has no arrays, and
+/// takes it as text with an array of JSON, as in `sql"id in (select value from json_each(${..}))"`.
+/// The items of an array of arrays are `Query.array(row)` themselves.
+pub fn array[T: ToSql](items: Array[T]) -> Query {
+  let mut values: Array[ColumnValue] = []
+  for item in items {
+    match value_of(item.to_sql()) {
+      Ok(value) => { values = values.push(value) }
+      Err(problem) => return Query { text: ["", ""], parts: [Wrong(problem)] }
+    }
+  }
+  Query { text: ["", ""], parts: [Single(List(values))] }
+}
+
+/// The value of an item of an array, which can be an array itself, as `Query.array` makes one.
+fn value_of(part: SqlPart) -> ColumnValue does Fail[String] {
+  match part {
+    Single(value) => value
+    Piece({ text: ["", ""], parts: [Single(List(values))] }) => List(values)
+    Wrong(problem) => Fail.raise(problem)
+    _ => Fail.raise("a piece of a query cannot be an item of `Query.array`")
+  }
+}
+
+/// The name of a table or a column that is not known before, in quotes, so that any text is only a
+/// name. A dot stands between a schema and a table.
+///
+/// It is safe from statements in the name, but not from names that nobody should see: take a column to
+/// sort by from a list of your own.
+/// also: quote_ident
+pub fn identifier(name: local String) -> Query {
+  let parts = name.split(".").map(fn(part) "\"${part.replace("\"", "\"\"")}\"")
+  from_text(parts.join("."))
+}
+
+/// A row as it is written: the names of the columns with their values.
+pub(pkg) type WrittenRow = Array[(String, SqlPart)]
+
+/// Types whose values can be added to a table as a row. `deriving (ToRow)` writes it for a record: each
+/// field is the column with its name. A column that is not in the record gets what the table has for it,
+/// such as the next number.
+pub(pkg) trait ToRow {
+  /// The names of the columns and their values.
+  fn to_row(self) -> Array[(String, SqlPart)]
+}
+
+/// The columns and the values for `insert`, as in
+/// `sql"insert into events ${Query.rows(events)} on conflict do nothing"`. Without items, the statement
+/// adds nothing. One statement takes up to 65,535 values, and in SQLite 32,766;
+/// `Database.insert_all` adds any number of rows, but only as they are.
+pub fn rows[T: ToRow](items: Array[T]) -> Query {
+  let mut names: Array[String] = []
+  let mut parts: Array[SqlPart] = []
+  let mut text: Array[String] = []
+
+  for (position, item) in items.enumerate() {
+    let row = item.to_row()
+    if position == 0 {
+      names = row.map(fn(field) field.0)
+      text = ["(${names.map(identifier).map(shown).join(", ")}) values ("]
+    } else if row.map(fn(field) field.0) != names {
+      return Query {
+        text: ["", ""],
+        parts: [Wrong("the row ${position + 1} has other columns than the first one")],
+      }
+    }
+
+    for (column, field) in row.enumerate() {
+      let is_last = column + 1 == row.len()
+      text = text.push(if !is_last {
+        ", "
+      } else if position + 1 == items.len() {
+        ")"
+      } else {
+        "), ("
+      })
+      parts = parts.push(field.1)
+    }
+  }
+
+  if items.is_empty() {
+    return Query { text: ["", ""], parts: [NoRows] }
+  }
+
+  if parts.is_empty() {
+    return Query {
+      text: ["", ""],
+      parts: [Wrong("a row without columns cannot be added")],
+    }
+  }
+
+  Query { text, parts }
+}
+
+fn shown(name: Query) -> String { name.text.join("") }
+
+/// The columns of rows and their values, for `Database.insert_all`. `Err` says what is wrong.
+pub(pkg) fn values_of_rows(
+  rows: local Array[WrittenRow],
+) -> (Array[String], Array[Array[ColumnValue]]) does Fail[String] {
+  let names = rows.first().unwrap_or([]).map(fn(field) field.0)
+  if names.is_empty() {
+    Fail.raise("a row without columns cannot be added")
+  }
+
+  let mut all: Array[Array[ColumnValue]] = []
+  for (position, row) in rows.enumerate() {
+    let mut values: Array[ColumnValue] = []
+    for (column, (name, part)) in row.enumerate() {
+      if names.get(column) != Some(name) {
+        Fail.raise("the row ${position + 1} has other columns than the first one")
+      }
+      match part {
+        Single(value) => { values = values.push(value) }
+        Wrong(problem) => Fail.raise(problem)
+        _ => Fail.raise("the value for `${name}` in row ${position + 1} is a piece of a query, which only `Query.rows` takes")
+      }
+    }
+
+    if values.len() != names.len() {
+      Fail.raise("the row ${position + 1} has other columns than the first one")
+    }
+
+    all = all.push(values)
+  }
+
+  (names, all)
+}
+
+/// A statement that adds rows, which `Database.insert_all` stands for where nothing can add them faster.
+pub(pkg) fn insert(
+  table: String,
+  columns: Array[String],
+  values: Array[Array[ColumnValue]],
+) -> Query {
+  let row = fn(values: Array[ColumnValue]) sql"(${list(values)})"
+  sql"insert into ${identifier(table)} (${join(columns.map(identifier), sql", ")}) values ${join(values.map(row), sql", ")}"
+}
+
+/// A query as the database gets it.
+type Written = { text: String, values: Array[ColumnValue], problem: Option[String] }
+
+fn written(query: local Query) -> Written {
+  let mut pieces: Array[String] = []
+  let mut values: Array[ColumnValue] = []
+  let mut problem: Option[String] = None
+
+  // The queries that are not done, the innermost first, and how many of their parts are.
+  let mut waiting = List.from_array([(Query { text: query.text, parts: query.parts }, 0)])
+  while let [(current, done), ..rest] = waiting {
+    pieces = pieces.push(current.text.get(done).unwrap_or(""))
+
+    let Some(part) = current.parts.get(done) else {
+      waiting = rest
+      continue
+    }
+
+    waiting = [(current, done + 1), ..rest]
+    match part {
+      Single(value) => {
+        values = values.push(value)
+        pieces = pieces.push("$${values.len()}")
+      }
+
+      Piece(piece) => { waiting = [(piece, 0), ..waiting] }
+      Wrong(message) => { problem = problem.or(Some(message)) }
+      NoRows => { pieces = pieces.push("select where false") }
+
+      NoItems => {
+        if ends_with_not_in(pieces.join("")) {
+          problem = problem.or(Some(not_in_nothing()))
+        }
+        pieces = pieces.push("null")
+      }
+    }
+  }
+
+  Written { text: pieces.join(""), values, problem }
+}
+
+fn ends_with_not_in(text: local String) -> Bool {
+  let words = text.to_lower().replace("(", " ( ").replace(",", " ").words()
+  words.skip(words.len() - words.len().min(3)) == ["not", "in", "("]
+}
+
+/// What `Query.list` without items is after `not in`. The runtime library says the same.
+fn not_in_nothing() -> String {
+  "`not in` without items finds nothing, because `null` stands for them: leave the condition out if there are none"
+}
+
+/// The text of a query for logs, with `$1` for its first value.
+pub fn text(query: local Query) -> String { written(query).text }
+
+/// The values of a query, in order, for a handler that answers it.
+pub fn values(query: local Query) -> Array[ColumnValue] {
+  written(query).values
+}
+
+/// What is wrong with a query, which a database says when it gets it.
+pub(pkg) fn mistake(query: local Query) -> Option[String] {
+  written(query).problem
+}
+
+impl Eq for Query {
+  fn eq(self, other: Self) -> Bool {
+    let (one, two) = (written(self), written(other))
+    one.text == two.text && one.values == two.values
+  }
+}
+
+/// The text without the values, which can be secrets.
+impl Debug for Query {
+  fn debug(self) -> String { "Query(${text(self).debug()})" }
+}
+
+/// A query in a `${}` becomes a piece of the new one.
+impl ToSql for Query { fn to_sql(self) -> SqlPart { Piece(self) } }
+
+impl ToSql for ColumnValue { fn to_sql(self) -> SqlPart { Single(self) } }
+
+impl ToSql for Bool { fn to_sql(self) -> SqlPart { Single(Bool(self)) } }
+
+impl ToSql for i8 { fn to_sql(self) -> SqlPart { Single(Integer(self.to_i64())) } }
+
+impl ToSql for i16 { fn to_sql(self) -> SqlPart { Single(Integer(self.to_i64())) } }
+
+impl ToSql for i32 { fn to_sql(self) -> SqlPart { Single(Integer(self.to_i64())) } }
+
+impl ToSql for i64 { fn to_sql(self) -> SqlPart { Single(Integer(self)) } }
+
+impl ToSql for u8 { fn to_sql(self) -> SqlPart { Single(Integer(self.to_i64())) } }
+
+impl ToSql for u16 { fn to_sql(self) -> SqlPart { Single(Integer(self.to_i64())) } }
+
+impl ToSql for u32 { fn to_sql(self) -> SqlPart { Single(Integer(self.to_i64())) } }
+
+/// A number that is too large for `i64` can only stand where Postgres needs a `numeric`.
+impl ToSql for u64 {
+  fn to_sql(self) -> SqlPart {
+    match self.try_to_i64() {
+      Some(number) => Single(Integer(number))
+      None => Single(Decimal("${self}"))
+    }
+  }
+}
+
+impl ToSql for usize { fn to_sql(self) -> SqlPart { self.to_u64().to_sql() } }
+
+impl ToSql for f32 { fn to_sql(self) -> SqlPart { Single(Float(self.to_f64())) } }
+
+impl ToSql for f64 { fn to_sql(self) -> SqlPart { Single(Float(self)) } }
+
+impl ToSql for Decimal { fn to_sql(self) -> SqlPart { Single(Decimal("${self}")) } }
+
+impl ToSql for String { fn to_sql(self) -> SqlPart { Single(Text(self)) } }
+
+impl ToSql for Char { fn to_sql(self) -> SqlPart { Single(Text("${self}")) } }
+
+impl ToSql for Array[u8] { fn to_sql(self) -> SqlPart { Single(Bytes(self)) } }
+
+impl ToSql for Time { fn to_sql(self) -> SqlPart { Single(Timestamp(self)) } }
+
+impl ToSql for Date { fn to_sql(self) -> SqlPart { Single(Date(self)) } }
+
+impl ToSql for TimeOfDay { fn to_sql(self) -> SqlPart { Single(TimeOfDay(self)) } }
+
+impl ToSql for LocalDateTime {
+  fn to_sql(self) -> SqlPart { Single(ColumnValue.LocalDateTime(self)) }
+}
+
+impl ToSql for Duration { fn to_sql(self) -> SqlPart { Single(Duration(self)) } }
+
+/// The name of the zone, as text.
+impl ToSql for Zone { fn to_sql(self) -> SqlPart { Single(Text("${self}")) } }
+
+impl ToSql for Uuid { fn to_sql(self) -> SqlPart { Single(Uuid(self)) } }
+
+impl ToSql for Value { fn to_sql(self) -> SqlPart { Single(JsonText(json.encode(self))) } }
+
+/// `None` is `null`.
+impl[T: ToSql] ToSql for Option[T] {
+  fn to_sql(self) -> SqlPart {
+    match self {
+      Some(value) => value.to_sql()
+      None => Single(Null)
+    }
+  }
+}

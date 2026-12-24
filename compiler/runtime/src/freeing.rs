@@ -31,9 +31,13 @@ pub(crate) fn freed(object: u64) {
         Handle::Server | Handle::Stream | Handle::Asked | Handle::Writer => {
             http::unused(handle, number);
         }
-        Handle::Pool | Handle::Transaction => {
+        Handle::Pool | Handle::Transaction | Handle::Rows => {
             #[cfg(feature = "full")]
             asterion_runtime_database::unused(handle, number);
+        }
+        Handle::Listening => {
+            #[cfg(feature = "full")]
+            asterion_runtime_postgres::unused(number);
         }
         Handle::GrpcServer | Handle::GrpcCall => {
             #[cfg(feature = "full")]

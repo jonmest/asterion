@@ -6,6 +6,8 @@ import std/time with Time
 /// An item and how many of it.
 pub type Line = { item: String, quantity: i32 } deriving (Eq, Debug, Codec, FromRow)
 
+type NewLine = { order_id: i64, item: String, quantity: i32 } deriving (ToRow)
+
 /// What a customer asks for.
 pub type NewOrder = { lines: Array[Line] } deriving (Eq, Debug, Codec)
 
@@ -36,9 +38,10 @@ pub fn place(
 
   let placed = database.transaction {
     let id: i64 =
-      Database.value(sql"insert into orders (customer) values (${customer}) returning id")?
-    let lines = order.lines.map(fn(line) sql"(${id}, ${line.item}, ${line.quantity})")
-    Database.execute(sql"insert into order_lines (order_id, item, quantity) values ${lines}")?
+      Database.query_one(sql"insert into orders (customer) values (${customer}) returning id")?
+    let lines =
+      order.lines.map(fn(line) NewLine { order_id: id, item: line.item, quantity: line.quantity })
+    Database.insert_all("order_lines", lines)?
     // In the order of the items, so that two orders never wait for each other.
     for line in order.lines.sort_by(fn(line) line.item) {
       Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
@@ -58,7 +61,7 @@ pub fn place(
 /// The order with this number.
 pub fn find(id: i64) -> Option[Order] does Database, Fail[DatabaseError] {
   let found: Option[Placed] =
-    Database.maybe(sql"select id, customer, placed_at from orders where id = ${id}")?
+    Database.query_optional(sql"select id, customer, placed_at from orders where id = ${id}")?
   match found {
     None => None
     Some(placed) => {

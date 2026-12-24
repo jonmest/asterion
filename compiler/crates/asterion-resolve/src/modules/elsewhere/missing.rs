@@ -192,6 +192,10 @@ impl<'program> Missing<'program> {
         if found.is_empty() || (!self.is_upper() && found.len() > MOST) {
             return None;
         }
+        // Who writes `Duration` does not mean the variant of another type that holds one.
+        if found.iter().any(|found| found.role == Role::Declared) {
+            found.retain(|found| !matches!(found.role, Role::Part { what: VARIANT, .. }));
+        }
         // Deep inside of the library is what fewer programs mean.
         found.sort_by_cached_key(|found| {
             let depth = found.path.matches('/').count();

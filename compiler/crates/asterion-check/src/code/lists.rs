@@ -98,30 +98,24 @@ impl Checker<'_, '_> {
                 ..
             }
         );
-        let is_negative = matches!(
-            self.body.expressions[position].content,
-            Expr::Unary {
-                operator: UnaryOperator::Negate,
-                ..
-            }
-        );
-        if is_negative && let Ty::Array(_) = self.unifier.get(array) {
-            let message = "a position is counted from the start, so it is never below 0";
-            let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
-            let advice =
-                "the last element is `items.last()`, and `items.take_last(count)` gives several";
-            let error = self.report(report.note(advice));
-            return self.poison(error);
+        if self.is_negative(position)
+            && let Ty::Array(_) = self.unifier.get(array)
+        {
+            return self.no_position(
+                position,
+                "a position is counted from the start, so it is never below 0",
+                "the last element is `items.last()`, and `items.take_last(count)` gives several",
+            );
         }
         let want = Want { ty, because };
         let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if self.text(owner.name) == "Map");
         self.expr(position, Some(want).filter(|_| !is_range && !is_map));
         if is_range && let Ty::Array(_) = self.unifier.get(array) {
-            let message = "a position is one number, and this is a range";
-            let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
-            let advice = "a part of an array is `items.slice(from, to)`";
-            let error = self.report(report.note(advice));
-            return self.poison(error);
+            return self.no_position(
+                position,
+                "a position is one number, and this is a range",
+                "a part of an array is `items.slice(from, to)`",
+            );
         }
         if let Ty::Array(element) = *self.unifier.get(array) {
             self.check_position_in_array(value, position, node);
@@ -152,6 +146,24 @@ impl Checker<'_, '_> {
         };
         let report = Report::new(SpecRule::EXP_42, self.place(node), message).note(advice);
         let error = self.report(report);
+        self.poison(error)
+    }
+
+    /// Whether the code begins with a `-`.
+    fn is_negative(&self, id: ExprId) -> bool {
+        matches!(
+            self.body.expressions[id].content,
+            Expr::Unary {
+                operator: UnaryOperator::Negate,
+                ..
+            }
+        )
+    }
+
+    /// What stands between the `[` and `]` after an array is never a position.
+    fn no_position(&mut self, position: ExprId, message: &str, advice: &str) -> TyId {
+        let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
+        let error = self.report(report.note(advice));
         self.poison(error)
     }
 

@@ -190,6 +190,24 @@ pub extern "C" fn ast_async_simulate(body: u64, handlers: u64, key: u64, system:
     )
 }
 
+/// Runs `body` with the handlers of the call and those in `added`, which are of the system: the key and
+/// the handler of each, one after the other (PRG-224).
+#[must_use]
+pub extern "C" fn ast_with_system(body: u64, handlers: u64, added: u64) -> Pair {
+    objects::retain(handlers);
+    let mut all = handlers;
+    for position in (0..objects::field_count(added)).step_by(2) {
+        let key = objects::field(added, position);
+        let handler = objects::field(added, position + 1);
+        objects::retain(key);
+        objects::retain(handler);
+        all = values::fields(0, &[key, handler, text::new("*"), all], 0b1111);
+    }
+    let ended = calls::call(body, all, &[]);
+    objects::release(all);
+    ended
+}
+
 /// The handlers of the body of `async.simulate`: those of the call, and a handler of `Async`
 /// whose `sleep` has the number of the scheduler.
 fn simulated_handlers(code: u64, scheduler: u64, key: u64, handlers: u64) -> u64 {

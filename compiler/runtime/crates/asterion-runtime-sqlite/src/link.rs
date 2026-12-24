@@ -1,17 +1,19 @@
-//! One connection, and the work that a thread for it does.
+//! One connection, and the thread that works with it. While the rows of a statement come in parts, the
+//! thread stays with the connection, because the statement only lives there, and other work of the same
+//! transaction runs between the parts.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use asterion_runtime_database::{Answer, Column, Isolation, Problem, Statement};
+use asterion_runtime_database::Problem;
 use rusqlite::{Connection, OpenFlags};
 
-use crate::failures;
+use crate::desk::Desk;
 use crate::problems;
 use crate::settings::Settings;
-use crate::tables;
-use crate::values;
 
 /// How many statements a connection remembers.
 const STATEMENTS: usize = 256;
@@ -34,8 +36,9 @@ const OPTIMIZE: &str = "pragma optimize = 0x10002";
 /// A connection. Only one thread works with it at a time.
 pub(crate) struct Link {
     connection: Mutex<Connection>,
+    watch: Arc<Mutex<Watch>>,
     /// Settings of the connection were changed for one transaction.
-    is_changed: AtomicBool,
+    pub(crate) is_changed: AtomicBool,
 }
 
 /// What a connection is for.
@@ -43,6 +46,21 @@ pub(crate) struct Link {
 pub(crate) enum Access {
     Reads,
     Writes,
+}
+
+/// When the work that runs now has to end.
+#[derive(Default)]
+struct Watch {
+    /// Set when the task does not wait any more.
+    stop: Arc<AtomicBool>,
+    until: Option<Instant>,
+}
+
+impl Watch {
+    fn is_over(&self) -> bool {
+        let is_late = self.until.is_some_and(|until| until <= Instant::now());
+        self.stop.load(Ordering::Acquire) || is_late
+    }
 }
 
 /// Tells the thread that works for a task to stop, when the task does not wait any more.
@@ -55,270 +73,124 @@ impl Drop for Stop {
     }
 }
 
+/// How long some work may take, and who can stop it.
+pub(crate) struct Time {
+    pub(crate) limit: Duration,
+    pub(crate) stop: Arc<AtomicBool>,
+}
+
+/// Work with a connection. It gives what tells its result.
+pub(crate) type Errand = Box<dyn for<'link> FnOnce(&mut Desk<'link>) -> Tell + Send>;
+
+/// Tells the task that waits what became of its work.
+pub(crate) type Tell = Box<dyn FnOnce() + Send>;
+
+/// Those who can give a thread more work, or nobody if no thread works.
+pub(crate) type Inbox = Mutex<Option<Sender<Errand>>>;
+
 impl Link {
     /// Opens the file, or a new database in memory.
     pub(crate) fn open(settings: &Settings, access: Access) -> Result<Link, Problem> {
-        let opened = Link::connected(settings, access);
+        let watch = Arc::new(Mutex::new(Watch::default()));
+        let opened = connected(settings, access, &watch);
         let connection = opened.map_err(|error| problems::of_opening(&error))?;
         Ok(Link {
             connection: Mutex::new(connection),
+            watch,
             is_changed: AtomicBool::new(false),
         })
     }
 
-    fn connected(settings: &Settings, access: Access) -> rusqlite::Result<Connection> {
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_CREATE
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let connection = match &settings.path {
-            Some(path) => Connection::open_with_flags(path, flags)?,
-            None => Connection::open_in_memory()?,
-        };
-        connection.busy_timeout(settings.wait)?;
-        connection.set_prepared_statement_cache_capacity(STATEMENTS);
-        if access == Access::Writes && settings.path.is_some() {
-            connection.execute_batch(WRITER)?;
-            // It can wait until the next time if another program writes now.
-            connection.busy_timeout(Duration::ZERO)?;
-            connection.execute_batch(OPTIMIZE).ok();
-            connection.busy_timeout(settings.wait)?;
-        }
-        connection.execute_batch(EVERY)?;
-        if access == Access::Reads {
-            connection.execute_batch("pragma query_only = on")?;
-        }
-        Ok(connection)
+    fn watch(&self) -> MutexGuard<'_, Watch> {
+        self.watch.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Does `work` on this thread, until `stop` or until the limit of the settings is over.
-    pub(crate) fn work<T>(
+    /// Does the first work and what comes after it, until no statement is open any more. What the last
+    /// work gives is told by the caller, who lets go of the connection before that: the task may need
+    /// it at once.
+    pub(crate) fn serve(
         &self,
         settings: &Settings,
-        stop: Arc<AtomicBool>,
-        work: impl FnOnce(&Connection) -> Result<T, Problem>,
-    ) -> Result<T, Problem> {
-        let limit = settings.limit;
-        let mut connection = self
+        first: Errand,
+        more: &Receiver<Errand>,
+        inbox: &Inbox,
+    ) -> Option<Tell> {
+        let connection = self
             .connection
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let since = Instant::now();
-        let ends = move || stop.load(Ordering::Acquire) || since.elapsed() >= limit;
-        if ends() {
-            return Err(Problem::late(limit));
+        let mut desk = Desk {
+            link: self,
+            connection: &connection,
+            settings,
+            open: BTreeMap::new(),
+        };
+        let mut errand = first;
+        loop {
+            let tell = errand(&mut desk);
+            errand = if desk.open.is_empty() {
+                let mut inbox = inbox.lock().unwrap_or_else(PoisonError::into_inner);
+                let Ok(next) = more.try_recv() else {
+                    *inbox = None;
+                    return Some(tell);
+                };
+                drop(inbox);
+                tell();
+                next
+            } else {
+                tell();
+                more.recv().ok()?
+            };
         }
-        let set = connection.progress_handler(STEPS, Some(ends));
-        set.map_err(|error| problems::of(&error, settings))?;
-        let result = work(&connection);
-        connection.progress_handler(0, None::<fn() -> bool>).ok();
+    }
+
+    /// Runs `work` until it ends, its time is up, or somebody stops it.
+    pub(crate) fn timed<T>(
+        &self,
+        time: Time,
+        work: impl FnOnce() -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
+        let watch = Watch {
+            stop: time.stop,
+            until: Instant::now().checked_add(time.limit),
+        };
+        if watch.is_over() {
+            return Err(Problem::late(time.limit));
+        }
+        *self.watch() = watch;
+        let result = work();
+        *self.watch() = Watch::default();
         result
     }
-
-    /// Takes back what an earlier user left, which is a transaction that was stopped.
-    fn clean(&self, connection: &Connection) -> rusqlite::Result<()> {
-        if !connection.is_autocommit() {
-            connection.execute_batch("rollback")?;
-        }
-        if self.is_changed.swap(false, Ordering::AcqRel) {
-            connection.execute_batch("pragma foreign_keys = on; pragma query_only = off")?;
-        }
-        Ok(())
-    }
-
-    /// Runs a statement on its own. On a connection that only reads, one that would change
-    /// something gives nothing.
-    pub(crate) fn run(
-        &self,
-        connection: &Connection,
-        statement: &Statement,
-        settings: &Settings,
-        access: Access,
-    ) -> Result<Option<Answer>, Problem> {
-        let failed = |error: rusqlite::Error| problems::of(&error, settings);
-        if access == Access::Writes {
-            self.clean(connection).map_err(failed)?;
-        }
-        if access == Access::Reads
-            && !connection
-                .prepare_cached(&statement.text('?'))
-                .map_err(failed)?
-                .readonly()
-        {
-            return Ok(None);
-        }
-        let answer = ask(connection, statement, settings);
-        if !connection.is_autocommit() {
-            connection.execute_batch("rollback").map_err(failed)?;
-            return Err(refused(
-                "a transaction begins with `database.transaction` and not with a statement",
-            ));
-        }
-        answer.map(Some)
-    }
-
-    /// Begins a transaction. One that can change something is the only one of all programs.
-    pub(crate) fn begin(
-        &self,
-        connection: &Connection,
-        isolation: Isolation,
-        settings: &Settings,
-    ) -> Result<(), Problem> {
-        let begun = self.clean(connection).and_then(|()| match isolation {
-            Isolation::AsSet | Isolation::RepeatableRead | Isolation::Serializable => {
-                connection.execute_batch("begin immediate")
-            }
-            Isolation::ReadOnly | Isolation::Reading => {
-                if settings.path.is_none() {
-                    self.is_changed.store(true, Ordering::Release);
-                    connection.execute_batch("pragma query_only = on")?;
-                }
-                // Only the first statement that reads takes the data as it is.
-                connection.execute_batch("begin; select 1 from sqlite_schema limit 1")
-            }
-            Isolation::Migrating => {
-                // A table is changed by making it anew and dropping the old one, which would
-                // delete what refers to it. The keys are checked at the end instead.
-                self.is_changed.store(true, Ordering::Release);
-                connection.execute_batch("pragma foreign_keys = off; begin immediate")
-            }
-        });
-        begun.map_err(|error| problems::of(&error, settings))
-    }
-
-    /// Keeps the changes of the open transaction.
-    pub(crate) fn commit(
-        &self,
-        connection: &Connection,
-        settings: &Settings,
-    ) -> Result<(), Problem> {
-        within(connection)?;
-        let failed = |error: rusqlite::Error| problems::of(&error, settings);
-        if self.is_changed.load(Ordering::Acquire)
-            && let Some(problem) = tables::broken_key(connection).map_err(failed)?
-        {
-            return Err(problem);
-        }
-        let ended = connection.execute_batch("commit");
-        ended.map_err(|error| failures::explained(connection, &error, settings))?;
-        self.clean(connection).map_err(failed)
-    }
-
-    /// Takes back the open transaction, if there is one.
-    pub(crate) fn roll_back(
-        &self,
-        connection: &Connection,
-        settings: &Settings,
-    ) -> Result<(), Problem> {
-        let cleaned = self.clean(connection);
-        cleaned.map_err(|error| problems::of(&error, settings))
-    }
 }
 
-/// Fails unless a transaction is open: a serious error ends it.
-pub(crate) fn within(connection: &Connection) -> Result<(), Problem> {
-    if connection.is_autocommit() {
-        return Err(refused(
-            "the transaction has ended, and its changes were taken back",
-        ));
-    }
-    Ok(())
-}
-
-/// Runs a statement in the open transaction.
-pub(crate) fn run_inside(
-    connection: &Connection,
-    statement: &Statement,
+fn connected(
     settings: &Settings,
-) -> Result<Answer, Problem> {
-    within(connection)?;
-    let answer = ask(connection, statement, settings)?;
-    within(connection)?;
-    Ok(answer)
-}
-
-/// Runs a command without an answer in the open transaction, such as `savepoint s1`.
-pub(crate) fn command_inside(
-    connection: &Connection,
-    command: &str,
-    settings: &Settings,
-) -> Result<(), Problem> {
-    within(connection)?;
-    let done = connection.execute_batch(command);
-    done.map_err(|error| problems::of(&error, settings))
-}
-
-/// What the client refuses itself.
-fn refused(message: &str) -> Problem {
-    Problem::Rejected {
-        code: "SQLITE_MISUSE".to_owned(),
-        message: message.to_owned(),
+    access: Access,
+    watch: &Arc<Mutex<Watch>>,
+) -> rusqlite::Result<Connection> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let mut connection = match &settings.path {
+        Some(path) => Connection::open_with_flags(path, flags)?,
+        None => Connection::open_in_memory()?,
+    };
+    let watch = Arc::clone(watch);
+    let ends = move || watch.lock().is_ok_and(|watch| watch.is_over());
+    connection.progress_handler(STEPS, Some(ends))?;
+    connection.busy_timeout(settings.wait)?;
+    connection.set_prepared_statement_cache_capacity(STATEMENTS);
+    if access == Access::Writes && settings.path.is_some() {
+        connection.execute_batch(WRITER)?;
+        // It can wait until the next time if another program writes now.
+        connection.busy_timeout(Duration::ZERO)?;
+        connection.execute_batch(OPTIMIZE).ok();
+        connection.busy_timeout(settings.wait)?;
     }
-}
-
-/// Runs a statement and reads its answer.
-fn ask(
-    connection: &Connection,
-    statement: &Statement,
-    settings: &Settings,
-) -> Result<Answer, Problem> {
-    let text = statement.text('?');
-    if tables::makes_one(&text) {
-        return tables::strictly(connection, settings, &text, |text| {
-            asked(connection, text, statement, settings)
-        });
+    connection.execute_batch(EVERY)?;
+    if access == Access::Reads {
+        connection.execute_batch("pragma query_only = on")?;
     }
-    asked(connection, &text, statement, settings)
-}
-
-fn asked(
-    connection: &Connection,
-    text: &str,
-    statement: &Statement,
-    settings: &Settings,
-) -> Result<Answer, Problem> {
-    let failed = |error: rusqlite::Error| failures::explained(connection, &error, settings);
-    let mut prepared = connection.prepare_cached(text).map_err(failed)?;
-    let places = prepared.parameter_count();
-    let is_whole = (1..=places).all(|place| prepared.parameter_name(place).is_some());
-    if !is_whole || places != statement.values.len() {
-        let places = (1..=places).filter(|place| prepared.parameter_name(*place).is_some());
-        return Err(Problem::places(places.count(), statement.values.len()));
-    }
-    for (position, value) in statement.values.iter().enumerate() {
-        let bound = prepared.raw_bind_parameter(position + 1, values::parameter(position, value)?);
-        bound.map_err(failed)?;
-    }
-    let names: Vec<String> = prepared.column_names().map(str::to_owned).collect();
-    if names.is_empty() {
-        let before = connection.total_changes();
-        let count = prepared.raw_execute().map_err(failed)?;
-        // A statement that changes no rows leaves the number of the one before it.
-        let has_changed = connection.total_changes() != before;
-        return Ok(Answer {
-            count: if has_changed {
-                u64::try_from(count).unwrap_or(u64::MAX)
-            } else {
-                0
-            },
-            ..Answer::default()
-        });
-    }
-    let mut rows = Vec::new();
-    let mut found = prepared.raw_query();
-    while let Some(row) = found.next().map_err(failed)? {
-        let values = (0..names.len()).map(|position| row.get_ref(position).map(values::read));
-        let values: rusqlite::Result<Vec<_>> = values.collect();
-        rows.push(values.map_err(failed)?);
-    }
-    let kinds = names.into_iter().enumerate();
-    let columns = kinds.map(|(position, name)| Column {
-        name,
-        kind: values::kind(&rows, position).to_owned(),
-    });
-    Ok(Answer {
-        count: u64::try_from(rows.len()).unwrap_or(u64::MAX),
-        columns: columns.collect(),
-        rows,
-        ..Answer::default()
-    })
+    Ok(connection)
 }

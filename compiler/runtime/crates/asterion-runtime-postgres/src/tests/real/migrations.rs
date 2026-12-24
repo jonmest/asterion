@@ -145,7 +145,7 @@ fn a_migration_that_waits_for_a_lock_lets_others_through() {
         thread::scope(|scope| {
             let reader = scope.spawn(|| {
                 wait(async {
-                    let reads = Arc::clone(&schema.pool).begin(Isolation::AsSet).await?;
+                    let reads = Arc::clone(&schema.pool).begin(Isolation::Standard).await?;
                     let all = statement("select * from orders", vec![]);
                     Arc::clone(&reads).run(all).await?;
                     time::sleep(seconds(4)).await;
@@ -169,7 +169,7 @@ fn a_migration_that_waits_for_a_lock_lets_others_through() {
         });
         schema.run("select note from orders");
         // It ends when its time is over.
-        let held = wait(Arc::clone(&schema.pool).begin(Isolation::AsSet)).unwrap();
+        let held = wait(Arc::clone(&schema.pool).begin(Isolation::Standard)).unwrap();
         wait(Arc::clone(&held).run(statement("lock table orders", vec![]))).unwrap();
         let change = [
             migration("1", "alter table orders add column note text"),

@@ -3,7 +3,7 @@
 use asterion_diag::{Diagnostics, ErrorReported};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::Known;
-use asterion_spec::{SpecRule, library};
+use asterion_spec::{SpecRule, deriving};
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::form;
@@ -33,7 +33,7 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
 /// What the code that `deriving` writes names in a module of the library, even if the module of the
 /// type does not import it.
 pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<ItemId> {
-    declared_in(names, library::written(module, name)?)
+    declared_in(names, deriving::written(module, name)?)
 }
 
 fn declared_in(names: &Names<'_>, known: Known) -> Option<ItemId> {
@@ -145,9 +145,8 @@ impl Lowering<'_> {
             "an alias has all implementations of its type already".to_owned()
         } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
-        } else if written == Derivable::FromRow && !form::is_open_record(&declaration.syntax) {
-            "a row is read as a record that is not `opaque`, whose fields are the columns"
-                .to_owned()
+        } else if let Some(problem) = form::not_a_row(&declaration.syntax, written) {
+            problem.to_owned()
         } else if let Some(problem) = form::not_one_value(&declaration.syntax, written) {
             problem.to_owned()
         } else if let Some(problem) = form::not_with_other_names(&declaration.syntax, written) {
@@ -191,8 +190,8 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/encoding`, `FromRow` and `ToPart` those of `std/database`, `FromColumn` that of
-    /// `std/database/types`,
+    /// traits of `std/encoding`, `FromRow`, `ToRow`, `FromColumn`, and `ToSql` those of
+    /// `std/database`,
     /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
     /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
     /// PRG-32, PRG-52, MOD-25).

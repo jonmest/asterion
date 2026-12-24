@@ -142,8 +142,7 @@ impl Region<'_> {
                     CollectionOperation::ArrayPlaces | CollectionOperation::MapFind
                 )
                 | BuiltIn::Async(_)
-                | BuiltIn::HttpCallHandler
-                | BuiltIn::CatchPanic
+                | BuiltIn::Run(_)
         );
         match self.changers {
             Changers::Block => false,

@@ -104,6 +104,38 @@ pub(super) fn not_with_other_names(syntax: &ast::Item, of: Derivable) -> Option<
     })
 }
 
+/// Why a type cannot be derived as a row of a database, if it cannot.
+pub(super) fn not_a_row(syntax: &ast::Item, of: Derivable) -> Option<&'static str> {
+    if is_open_record(syntax) {
+        return None;
+    }
+    let is_one_value = is_opaque_around(syntax)
+        || matches!(syntax, ast::Item::TypeDecl(item) if has_only_names(item));
+    match of {
+        Derivable::FromRow if is_one_value => None,
+        Derivable::FromRow => Some(
+            "a row is read as a record that is not `opaque`, whose fields are the columns, or as a \
+             type that one column holds",
+        ),
+        Derivable::ToRow => Some(
+            "a row is written from a record that is not `opaque`, whose fields are the columns",
+        ),
+        Derivable::Eq
+        | Derivable::Ord
+        | Derivable::Debug
+        | Derivable::Display
+        | Derivable::Encode
+        | Derivable::Decode
+        | Derivable::Shaped
+        | Derivable::FromColumn
+        | Derivable::ToSql
+        | Derivable::Arguments
+        | Derivable::ToAttribute
+        | Derivable::FromAttribute
+        | Derivable::Arbitrary => None,
+    }
+}
+
 /// Why a type cannot be derived as one value of a database, if it cannot.
 pub(super) fn not_one_value(syntax: &ast::Item, of: Derivable) -> Option<&'static str> {
     let is_choice = matches!(syntax, ast::Item::TypeDecl(item) if has_only_names(item));
@@ -115,10 +147,10 @@ pub(super) fn not_one_value(syntax: &ast::Item, of: Derivable) -> Option<&'stati
             "a column is read as one value, so only an `opaque` type around another type and a sum \
              type whose variants all hold nothing derive `FromColumn`",
         )
-    } else if of == Derivable::ToPart {
+    } else if of == Derivable::ToSql {
         Some(
             "a query takes one value, so only an `opaque` type around another type and a sum type \
-             whose variants all hold nothing derive `ToPart`",
+             whose variants all hold nothing derive `ToSql`",
         )
     } else {
         None

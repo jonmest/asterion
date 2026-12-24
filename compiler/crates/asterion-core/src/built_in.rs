@@ -22,7 +22,8 @@ pub use grpc::GrpcOperation;
 pub use http::HttpOperation;
 pub use numbers::{CountOperation, NumberOperation};
 pub use operations::{
-    AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
+    AsyncOperation, BitOperation, FloatOperation, RegexOperation, RunOperation, TextOperation,
+    WrappingOperation,
 };
 pub use operators::{Arithmetic, Comparison};
 pub use sqlite::SqliteOperation;

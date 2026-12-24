@@ -3,10 +3,16 @@
 use asterion_diag::Report;
 use asterion_resolve::{Constructor, Expr, Literal, Primitive};
 use asterion_span::NodeId;
+use asterion_spec::library::names;
 
 use crate::checker::Checker;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
+
+/// Text with values in it is not a query, because they would become a part of the SQL (PRG-215).
+const HOW_TO_WRITE_A_QUERY: &str = "a query has `sql` before its text, as in \
+     `sql\"select name from notes where id = ${id}\"`: then a value in `${}` goes to the database \
+     apart from the text, and cannot change what the statement does";
 
 impl Checker<'_, '_> {
     /// Says that numbers are not converted on their own, and which function converts.
@@ -67,8 +73,7 @@ impl Checker<'_, '_> {
         {
             return Some(advice);
         }
-        if self.is_character(node) && self.unifier.is(want, Primitive::String) {
-            let advice = "text has `\"` around it, also with one character, as in `\"a\"`";
+        if let Some(advice) = self.advice_for_literal(want, found, node) {
             return Some(advice.to_owned());
         }
         if let Some(advice) = self.text_advice(found, want) {
@@ -116,6 +121,25 @@ impl Checker<'_, '_> {
                 _ => return None,
             };
             return Some(format!("write `{wrap}(...)` around it"));
+        }
+        None
+    }
+
+    /// How to write a text or a query, where a character or a text stands in its place.
+    fn advice_for_literal(
+        &mut self,
+        want: TyId,
+        found: TyId,
+        node: NodeId,
+    ) -> Option<&'static str> {
+        if self.is_character(node) && self.unifier.is(want, Primitive::String) {
+            return Some("text has `\"` around it, also with one character, as in `\"a\"`");
+        }
+        if self.unifier.is(found, Primitive::String)
+            && let Ty::Named(item, _) = *self.unifier.get(want)
+            && self.context.module_type(names::QUERY) == Some(item)
+        {
+            return Some(HOW_TO_WRITE_A_QUERY);
         }
         None
     }

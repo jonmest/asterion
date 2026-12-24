@@ -87,6 +87,9 @@ macro_rules! with_runtime_functions {
             /// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
             /// whose clause it uses with a scheduler of its own.
             fn ast_async_simulate(body, handlers, key, system) -> Pair = AsyncSimulate;
+            /// Runs a closure with handlers of the system besides those of the call, for a test. `added` has
+            /// the key and the handler of each (PRG-224).
+            fn ast_with_system(body, handlers, added) -> Pair = WithSystem;
             /// A number by chance from 0 to a million, for `Async.sleep_about`.
             fn ast_async_chance(handlers, key) -> Word = AsyncChance;
             /// `Lock.new(at_once)` (EFF-47).

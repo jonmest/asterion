@@ -1,0 +1,204 @@
+/// The effect `Database` of `std/database`, and the functions with which a program asks one.
+
+import std/core/stream with Stream
+import std/database/answer with Rows
+import std/database/error with DatabaseError
+import std/database/handles with OpenRows, Transaction
+import std/database/migration with Migration
+import std/database/query as queries with Query, ToRow, WrittenRow, values_of_rows
+import std/database/row with FromRow, Row, each
+import std/database/value with ColumnValue
+import std/time with Duration, duration
+
+/// How a transaction runs beside others. In SQLite, only one transaction that can change something runs
+/// at a time, so all of them are as `Serializable` there.
+pub(pkg) type Isolation =
+  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it: each
+  /// statement sees what others have kept by then.
+  | Standard
+
+  /// The data as it was when the transaction began. If another one changed a row meanwhile that this
+  /// one changes too, that is a `Conflict`.
+  | RepeatableRead
+
+  /// As if the transactions ran one after the other. One for which that is not possible fails with
+  /// `Conflict`. It protects only if all that write the same tables use it.
+  | Serializable
+  deriving (Eq, Debug)
+
+/// A database. `postgres.connect` and `sqlite.connect` give one to the code in their block, and
+/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs use the functions, such as
+/// `Database.query`, which perform the operations. Only a handler, as `driver.answered` is one, has to
+/// know these, and there may be more of them in another version.
+pub(pkg) effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run_query(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+
+  /// Begins a statement whose rows come in parts.
+  fn open_rows(within: Option[Transaction], query: Query) -> OpenRows does Fail[DatabaseError]
+
+  /// The next part of the rows, or `None` after the last one.
+  fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
+
+  /// Ends a statement whose rows come in parts. It does not wait.
+  fn close_rows(rows: OpenRows) -> Unit
+
+  /// Adds rows to a table, each with a value for each column, all or none.
+  fn copy_rows(
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Unit does Fail[DatabaseError]
+
+  /// Applies the migrations that the database does not have yet, each within a time.
+  fn apply(migrations: Array[Migration], within: Duration) -> Unit does Fail[DatabaseError]
+
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Transaction does Fail[DatabaseError]
+
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does not
+  /// wait.
+  fn finish(transaction: Transaction) -> Unit
+}
+
+/// Runs a query and reads each row, as `FromRow` says. All rows are in memory: more than 256 MiB of them
+/// fail with `TooLarge`, so a table that grows needs a `limit`.
+/// also: all, fetch_all, query_all, select, find_many
+pub fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
+  each(Database.run_query(None, query)?).map(fn(row) T.from_row(row)?)?
+}
+
+/// Runs a query whose answer is one row, as `select count(*) ..` or `insert .. returning id`. Fails with
+/// `NoRow` or `ManyRows` if it is not.
+/// also: fetch_one, one, get_one, single, value, scalar
+pub fn query_one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError] {
+  query_optional(query)?.ok_or(NoRow)?
+}
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if there are more.
+/// also: fetch_optional, maybe, first, query_row, find_unique
+pub fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
+  match each(Database.run_query(None, query)?) {
+    [] => None
+    [row] => Some(T.from_row(row)?)
+    _ => Fail.raise(ManyRows)
+  }
+}
+
+/// Where a stream of rows is.
+type Reading =
+  | NotBegun
+  | Open {
+    rows: OpenRows,
+    part: Array[Row],
+    at: usize,
+  }
+
+/// The rows of a query one after the other, for any number of them: about 1 MiB is in memory at a time.
+/// They are all as they were when the first one was read.
+/// also: fetch, cursor, iterate, stream
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/database with Database, DatabaseError, sql
+///
+/// type Sale = { item: String, cents: i64 } deriving (FromRow)
+///
+/// fn total() -> i64 does Database, Fail[DatabaseError] {
+///   let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
+///     Database.query_stream(sql"select item, cents from sales order by id")
+///   let mut cents: i64 = 0
+///   for sale in sales? { cents += sale.cents }
+///   cents
+/// }
+/// ```
+///
+/// The stream has a connection from its first row to its end, also while the loop does something slow.
+/// Other statements in the loop take another connection. Inside of a transaction, they share that of the
+/// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
+/// Postgres does not.
+pub fn query_stream[T: FromRow](query: Query) -> Stream[T, (Database, Fail[DatabaseError])] {
+  Stream.unfold(
+    NotBegun,
+    fn(reading) {
+      let mut reading = match reading {
+        NotBegun => Open { rows: Database.open_rows(None, query)?, part: [], at: 0 }
+        Open { .. } => reading
+      }
+
+      while let Open { rows, part, at } = reading {
+        if let Some(row) = part.get(at) {
+          return Some((T.from_row(row)?, Open { rows, part, at: at + 1 }))
+        }
+        let Some(next) = Database.next_rows(rows)? else { break }
+        reading = Open { rows, part: each(next), at: 0 }
+      }
+
+      None
+    },
+    fn(reading) if let Open { rows, .. } = reading { Database.close_rows(rows) },
+  )
+}
+
+/// Runs a statement whose answer does not matter, such as `insert` or `create table`.
+/// also: run, exec
+pub fn execute(query: Query) -> Unit does Database, Fail[DatabaseError] {
+  let _ = Database.run_query(None, query)?
+}
+
+/// Runs a statement and gives how many rows it changed, as in
+/// `Database.execute_count(sql"delete from orders where id = ${id}")? == 1`.
+/// also: affected_rows, rows_affected, row_count
+pub fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError] {
+  Database.run_query(None, query)?.count()
+}
+
+/// Adds rows to a table, all or none, as fast as the database can: any number, in Postgres with `copy`.
+/// Without rows, it does nothing. A value or a rule that does not fit names the row, as in `in row 2 of
+/// 10000`. For rows that can be there already, `Query.rows` stands in an `insert .. on conflict`.
+/// also: bulk_insert, copy, create_many, insert_many
+///
+/// ```ml
+/// import std/database with Database, DatabaseError
+///
+/// type Sale = { item: String, cents: i64 } deriving (ToRow)
+///
+/// fn keep(sales: Array[Sale]) -> Unit does Database, Fail[DatabaseError] {
+///   Database.insert_all("sales", sales)?
+/// }
+/// ```
+pub fn insert_all[T: ToRow](
+  table: String,
+  rows: Array[T],
+) -> Unit does Database, Fail[DatabaseError] {
+  if rows.is_empty() { return () }
+  let written: Array[WrittenRow] = rows.map(fn(row) row.to_row())
+  let (columns, values) = values_of_rows(written).map_err(fn(problem) BadValue(problem))?
+  Database.copy_rows(None, table, columns, values)?
+}
+
+/// Applies the migrations that the database does not have yet, one after the other. Each is a transaction
+/// of its own, so one that fails leaves nothing behind, and those before it stay. Programs that start at
+/// the same time share the work. The table `asterion_migrations` remembers what was applied.
+///
+/// Fails with `BadMigration` if a statement fails, or if one that was applied has changed since. The
+/// database may have more migrations than the list, after all of it, so the version before this one can
+/// be started again: let a migration only add, and remove what nobody uses in a later one.
+///
+/// `within` is the time for each of them, and for waiting for another program that migrates. A migration
+/// that waits for a table lets the others go first and tries again until then, because everybody else
+/// waits behind it.
+pub fn migrate(
+  migrations: Array[Migration],
+  within: Duration = duration"1h",
+) -> Unit does Database, Fail[DatabaseError] {
+  Database.apply(migrations, within)?
+}

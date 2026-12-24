@@ -8,7 +8,8 @@ use crate::built_in::grpc::GrpcOperation;
 use crate::built_in::http::HttpOperation;
 use crate::built_in::numbers::{CountOperation, NumberOperation};
 use crate::built_in::operations::{
-    AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
+    AsyncOperation, BitOperation, FloatOperation, RegexOperation, RunOperation, TextOperation,
+    WrappingOperation,
 };
 use crate::built_in::sqlite::SqliteOperation;
 use crate::built_in::zones::ZoneOperation;
@@ -152,10 +153,8 @@ pub enum BuiltIn {
     ArrayRelease,
     /// Starting and waiting on tasks, time limits, and simulation.
     Async(AsyncOperation),
-    /// Calls the request function of a web server, catching a failure and giving a 500 answer.
-    HttpCallHandler,
-    /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
-    CatchPanic,
+    /// A function that runs code of the program, which can have effects.
+    Run(RunOperation),
 }
 
 impl BuiltIn {
@@ -224,8 +223,6 @@ impl BuiltIn {
             Self::ArraySlice,
             Self::ArrayTake,
             Self::ArraySortBy,
-            Self::HttpCallHandler,
-            Self::CatchPanic,
         ]
         .into_iter()
         .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
@@ -243,6 +240,7 @@ impl BuiltIn {
         .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
         .chain(HttpOperation::ALL.into_iter().map(Self::Http))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
+        .chain(RunOperation::ALL.into_iter().map(Self::Run))
         .chain(of_types)
         .chain(conversions)
         .chain(whole)
@@ -302,8 +300,7 @@ impl BuiltIn {
             Self::ArrayRelease => "array_release".to_owned(),
             Self::Collection(operation) => operation.name().to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
-            Self::HttpCallHandler => "http_call_handler".to_owned(),
-            Self::CatchPanic => "catch_panic".to_owned(),
+            Self::Run(operation) => operation.name().to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => name_of_two("convert", from, to),
@@ -319,10 +316,7 @@ impl BuiltIn {
     /// Whether this built-in function uses effects and receives handlers from its caller.
     #[must_use]
     pub fn has_effects(self) -> bool {
-        matches!(
-            self,
-            Self::Async(_) | Self::HttpCallHandler | Self::CatchPanic
-        )
+        matches!(self, Self::Async(_) | Self::Run(_))
     }
 }
 

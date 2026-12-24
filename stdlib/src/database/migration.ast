@@ -1,0 +1,49 @@
+/// Migrations of `std/database`: changes of the tables that belong to a version of a program.
+
+import std/database/error with DatabaseError
+
+/// A change of the tables. `sql` has any number of statements, as a file has them, and `name` is one
+/// that no other has.
+///
+/// With `-- no transaction` in the first line, the statements run one by one and each is kept at once,
+/// as `create index concurrently` of Postgres needs it, which does not stop those who write. If the
+/// second one fails, the first one stays, so they have to be such that all of them can run again.
+pub(pkg) type Migration = { name: String, sql: String } deriving (Eq, Debug)
+
+/// The migrations in the `.sql` files of a folder, in the order of the number that each name begins with,
+/// such as `0007-shops-by-name.sql`. Other files do not count. Fails with `BadMigration` if a name has no
+/// number, two have the same, or a file is no text.
+///
+/// ```ml
+/// import std/database with Migration
+///
+/// let files = [("10-index.sql", "create index names on shops (name)".to_bytes()),
+///   ("2-shops.sql", "create table shops (name text not null)".to_bytes())]
+/// let names = Migration.from_files(files)?.map(fn(migration) migration.name)
+/// assert(names == ["2-shops", "10-index"])
+/// ```
+pub fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fail[DatabaseError] {
+  let mut found: Array[(i64, Migration)] = []
+  for (path, bytes) in files {
+    let file = path.split("/").last().unwrap_or(path)
+    let Some(name) = file.strip_suffix(".sql") else { continue }
+
+    let digits = name.chars().take_while(fn(character) character.is_digit())
+    let Ok(number) = i64.parse(String.from_chars(digits)) else {
+      fail(name, "has no number at its start, as `0007-shops.sql` has one")
+    }
+
+    let Some(sql) = String.from_bytes(bytes) else { fail(name, "is not text in UTF-8") }
+    if let Some((_, other)) = found.find(fn(one) one.0 == number) {
+      fail(name, "has the same number as `${other.name}`")
+    }
+
+    found = found.push((number, Migration { name, sql }))
+  }
+
+  found.sort_by(fn(one) one.0).map(fn(one) one.1)
+}
+
+fn fail(name: String, problem: String) -> Never does Fail[DatabaseError] {
+  Fail.raise(BadMigration { name, problem })
+}

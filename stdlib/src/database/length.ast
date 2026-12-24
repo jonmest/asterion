@@ -1,0 +1,50 @@
+/// Reads an `interval` as Postgres writes it, such as `2 days 03:00:00.5`.
+
+import std/core/list with List
+import std/time with Duration
+
+/// The text is of a length that is not fixed, or of none.
+type NoLength = | NoLength
+
+/// The length of time in a text, or `None` if it has months, whose length depends on the month, or if
+/// it is negative.
+pub(pkg) fn read(text: local String) -> Option[Duration] {
+  match micros_of(List.from_array(text.split(" "))) {
+    Ok(micros) if micros >= 0 => Some(Duration.micros(micros))
+    _ => None
+  }
+}
+
+fn micros_of(words: List[String]) -> i64 does Fail[NoLength] {
+  match words {
+    [] => 0
+    [clock] => clock_of(clock)?
+    [count, "day" | "days", ..rest] => sum(product(number(count)?, 86400000000)?, micros_of(rest)?)?
+    _ => Fail.raise(NoLength)
+  }
+}
+
+/// The microseconds in `-03:00:00.5`.
+fn clock_of(text: local String) -> i64 does Fail[NoLength] {
+  let digits = text.replace("-", "").replace("+", "")
+  let [hours, minutes, seconds] = digits.split(":") else { Fail.raise(NoLength) }
+  let (whole, part) = seconds.split_once(".").unwrap_or((seconds, ""))
+
+  let minutes = sum(product(number(hours)?, 60)?, number(minutes)?)?
+  let seconds = sum(product(minutes, 60)?, number(whole)?)?
+  let micros = sum(product(seconds, 1000000)?, number(part.pad_end(6, fill: '0'))?)?
+  if text.starts_with("-") { -micros } else { micros }
+}
+
+fn number(text: local String) -> i64 does Fail[NoLength] {
+  let read: Result[i64, NumberError] = i64.parse(text)
+  read.map_err(fn(_) NoLength)?
+}
+
+fn sum(number: i64, other: i64) -> i64 does Fail[NoLength] {
+  number.try_add(other).ok_or(NoLength)?
+}
+
+fn product(number: i64, other: i64) -> i64 does Fail[NoLength] {
+  number.try_mul(other).ok_or(NoLength)?
+}
