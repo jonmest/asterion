@@ -9040,44 +9040,50 @@ fn call(#0 options: Options, #1 action: String, #2 input: Array[(String, Value)]
   let #4 body: Array[u8] = to_bytes(encode[Value] by {impl Encode for Value}(Value.Object { _0: #2 }, 0usize))
   let #5 unknown: DynamoError = DynamoError.NoAnswer { _0: join("none came within ", impl Display for Duration.display(#0.limit)) }
   let mut #6 problem: DynamoError = #5
-  let #13 answer: Option[Option[Value]] = timeout[Option[Value], (AwsKeys, Http, Clock, Random, Fail[DynamoError])](#0.limit, fn() does (Async, AwsKeys, Http, Clock, Random, Fail[DynamoError]) {
+  let #14 answer: Option[Option[Value]] = timeout[Option[Value], (AwsKeys, Http, Clock, Random, Fail[DynamoError])](#0.limit, fn() does (Async, AwsKeys, Http, Clock, Random, Fail[DynamoError]) {
     let mut #7 round: i32 = 0i32
     let mut #8 answer: Option[Value] = Option[Value].None { }
+    let mut #9 may_be_done: Bool = false
     loop0 match is_none[Value](#8) {
-      true => match try #9 handler: Fail[Problem] send(#0, #1, #4) with #9 {
-        Ok{_0: #10 json: Value} => {
-          #8 = Option[Value].Some { _0: #10 }
+      true => match try #10 handler: Fail[Problem] send(#0, #1, #4) with #10 {
+        Ok{_0: #11 json: Value} => {
+          #8 = Option[Value].Some { _0: #11 }
           ()
         }
-        Err{_0: {error: #11 error: DynamoError, again: #12 again: Again}} => {
-          match match impl Eq for Again.eq(#12, Again.Never { }) {
+        Err{_0: {error: #12 error: DynamoError, again: #13 again: Again}} => {
+          match match impl Eq for Again.eq(#13, Again.Never { }) {
             true => true
-            false => match impl Eq for Again.eq(#12, Again.IfRepeatable { }) {
+            false => match impl Eq for Again.eq(#13, Again.IfRepeatable { }) {
               true => not(#3)
               false => false
             }
           } {
-            true => perform Fail[DynamoError].raise(#11)
+            true => perform Fail[DynamoError].raise(#12)
             false => ()
           }
-          #6 = #11
+          #9 = match #9 {
+            true => true
+            false => impl Eq for Again.eq(#13, Again.IfRepeatable { })
+          }
+          #6 = match #12 {
+            NoAnswer{_0: _} => #12
+            _ => match #9 {
+              true => DynamoError.NoAnswer { _0: join(impl Display for DynamoError.display(#12)) }
+              false => #12
+            }
+          }
           pause(#7)
           #7 = i32.add(#7, 1i32)
-          match not(#3) {
-            true => {
-              #6 = #5
-              ()
-            }
-            false => ()
-          }
+          #6 = #5
+          ()
         }
       }
       false => break loop0
     }
     #8
   })
-  match flatten[Value](#13) {
-    Some{_0: #14 value: Value} => #14
+  match flatten[Value](#14) {
+    Some{_0: #15 value: Value} => #15
     None{} => perform Fail[DynamoError].raise(#6)
   }
 }
@@ -9155,7 +9161,8 @@ fn problem_of(#0 status: u16, #1 answer: Value) {
   match #6 {
     "ConditionalCheckFailedException" => Problem { error: DynamoError.ConditionFailed { write: 0usize }, again: Again.Never { } }
     ("ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException") => Problem { error: DynamoError.Throttled { _0: #8 }, again: Again.Always { } }
-    ("TransactionConflictException" | "TransactionInProgressException" | "ReplicatedWriteConflictException") => Problem { error: DynamoError.Conflict { _0: #8 }, again: Again.Always { } }
+    ("TransactionConflictException" | "ReplicatedWriteConflictException") => Problem { error: DynamoError.Conflict { _0: #8 }, again: Again.Always { } }
+    "TransactionInProgressException" => Problem { error: DynamoError.NoAnswer { _0: #8 }, again: Again.IfRepeatable { } }
     "TransactionCanceledException" => canceled(elements(field(#1, "CancellationReasons")), #8)
     "ResourceNotFoundException" => Problem { error: DynamoError.NoTable { _0: #8 }, again: Again.Never { } }
     "ExpiredTokenException" => Problem { error: DynamoError.NotAllowed { _0: ended() }, again: Again.Never { } }
@@ -12414,27 +12421,15 @@ fn map[K, V](#0 number: u32, #1 key: Kind[K], #2 value: Kind[V], #3 entries: Map
   let #5 inside: Array[Field] = concat[Field](always[K](1u32, #1, #4.0), always[V](2u32, #2, #4.1))
   Field { number: #0, value: Wire.Bytes { _0: join(#5) } }
 })
-fn impl Eq for EncodeError.eq(#0 self: EncodeError, #1 other: EncodeError) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.path, #1.path) {
+fn impl Eq for ProtoJsonError.eq(#0 self: ProtoJsonError, #1 other: ProtoJsonError) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.path, #1.path) {
   true => String.equal(#0.problem, #1.problem)
   false => false
 }
-fn impl Debug for EncodeError.debug(#0 self: EncodeError) join("EncodeError { path: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.path), ", problem: ", impl Debug for String.debug(#0.problem), " }")
-fn impl Debug for EncodeError.debug_parts(#0 self: EncodeError) DebugParts.Object { _0: Array[(String, DebugParts)].of(("path", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.path)), ("problem", impl Debug for String.debug_parts(#0.problem))) }
-fn impl Display for EncodeError.display(#0 self: EncodeError) {
-  let #1 place: String = text_of(#0.path)
-  match is_empty(#1) {
-    true => #0.problem
-    false => join(#1, ": ", #0.problem)
-  }
-}
-fn refuse(#0 problem: String) does Fail[EncodeError] perform Fail[EncodeError].raise(EncodeError { path: Array[String].of(), problem: #0 })
-fn within[T](#0 step: String, #1 body: fn() -> T does Fail[EncodeError]) does Fail[EncodeError] match try #2 handler: Fail[EncodeError] #1() with #2 {
-  Ok{_0: #3 value: T} => #3
-  Err{_0: #4 error: EncodeError} => perform Fail[EncodeError].raise(fn(#5 error: EncodeError) EncodeError { path: concat[String](Array[String].of(#0), #5.path), problem: #5.problem }(#4))
-}
-fn within_position[T](#0 position: usize, #1 body: fn() -> T does Fail[EncodeError]) does Fail[EncodeError] match try #2 handler: Fail[EncodeError] #1() with #2 {
-  Ok{_0: #3 value: T} => #3
-  Err{_0: #4 error: EncodeError} => perform Fail[EncodeError].raise(fn(#5 error: EncodeError) EncodeError { path: concat[String](Array[String].of(join(usize.text(#0))), #5.path), problem: #5.problem }(#4))
+fn impl Debug for ProtoJsonError.debug(#0 self: ProtoJsonError) join("ProtoJsonError { path: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.path), ", problem: ", impl Debug for String.debug(#0.problem), " }")
+fn impl Debug for ProtoJsonError.debug_parts(#0 self: ProtoJsonError) DebugParts.Object { _0: Array[(String, DebugParts)].of(("path", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.path)), ("problem", impl Debug for String.debug_parts(#0.problem))) }
+fn impl Display for ProtoJsonError.display(#0 self: ProtoJsonError) match is_empty[String](#0.path) {
+  true => #0.problem
+  false => join(text_of(#0.path), ": ", #0.problem)
 }
 fn message(#0 reading: Reading, #1 name: String, #2 json: Value, #3 depth: u32) does Fail[DecodeError] {
   match u32.greater(#3, deepest) {
@@ -12621,7 +12616,7 @@ fn json_value(#0 reading: Reading, #1 json: Value, #2 depth: u32) does Fail[Deco
   }
   Array[Field].of(Field { number: #7, value: #8 })
 }
-fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[EncodeError] {
+fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[ProtoJsonError] {
   match u32.greater(#3, deepest) {
     true => refuse(join("it has messages inside of each other more than ", u32.text(deepest), " deep"))
     false => ()
@@ -12651,7 +12646,7 @@ fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: 
               let #12 values: Array[Wire] = values(#6, #11.number)
               match not(is_empty[Wire](#12)) {
                 true => {
-                  let #13 json: Value = within[Value](#11.json_name, fn() does Fail[EncodeError] field_json(#0, #11, #12, #3))
+                  let #13 json: Value = within[Value](#11.json_name, fn() does Fail[ProtoJsonError] field_json(#0, #11, #12, #3))
                   #7 = array_push_owned(#7, (#11.json_name, #13))
                   ()
                 }
@@ -12672,7 +12667,7 @@ fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: 
               let #18 values: Array[Wire] = values(#6, #17.field.number)
               match not(is_empty[Wire](#18)) {
                 true => {
-                  let #19 json: Value = within[Value](#17.name, fn() does Fail[EncodeError] field_json(#0, #17.field, #18, #3))
+                  let #19 json: Value = within[Value](#17.name, fn() does Fail[ProtoJsonError] field_json(#0, #17.field, #18, #3))
                   #7 = array_push_owned(#7, (join("[", #17.name, "]"), #19))
                   ()
                 }
@@ -12689,10 +12684,10 @@ fn message(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: 
   }
 }
 fn unknown_type(#0 name: String) join("the type `", #0, "` is not known: name its file in `types`")
-fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 depth: u32) does Fail[EncodeError] {
+fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 depth: u32) does Fail[ProtoJsonError] {
   match #1.holds {
     Inside{_0: #4 name: String} => match filter[Shape, ()](message(#0, #4), fn(#5 shape: Shape) #5.is_entry) {
-      Some{_0: #6 shape: Shape} => return Value.Object { _0: impl Iter for Array[T].map[Wire, (String, Value), Fail[EncodeError]](#2, fn(#7 value: Wire) does Fail[EncodeError] entry(#0, #6, #7, #3)) }
+      Some{_0: #6 shape: Shape} => return Value.Object { _0: impl Iter for Array[T].map[Wire, (String, Value), Fail[ProtoJsonError]](#2, fn(#7 value: Wire) does Fail[ProtoJsonError] entry(#0, #6, #7, #3)) }
       _ => ()
     }
     _ => ()
@@ -12700,7 +12695,7 @@ fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 
   match #1.is_repeated {
     true => {
       let #9 all: Array[Wire] = impl Iter for Array[T].flat_map[Wire, Wire, ()](#2, fn(#8 value: Wire) unpacked(#1.holds, #8))
-      let #11 items: Array[Value] = impl Iter for Array[T].map[(usize, Wire), Value, Fail[EncodeError]](enumerate[Wire](#9), fn(#10 item: (usize, Wire)) does Fail[EncodeError] within_position[Value](#10.0, fn() does Fail[EncodeError] value_json(#0, #1.holds, #10.1, #3)))
+      let #11 items: Array[Value] = impl Iter for Array[T].map[(usize, Wire), Value, Fail[ProtoJsonError]](enumerate[Wire](#9), fn(#10 item: (usize, Wire)) does Fail[ProtoJsonError] within_position[Value](#10.0, fn() does Fail[ProtoJsonError] value_json(#0, #1.holds, #10.1, #3)))
       return Value.List { _0: #11 }
     }
     false => ()
@@ -12727,9 +12722,9 @@ fn nothing(#0 holds: Holds) match #0 {
   InGroup{_0: _} => Wire.Group { _0: Array[Field].of() }
   Named{_0: _} => Wire.Varint { _0: 0u64 }
 }
-fn entry(#0 types: Types, #1 shape: Shape, #2 value: Wire, #3 depth: u32) does Fail[EncodeError] {
+fn entry(#0 types: Types, #1 shape: Shape, #2 value: Wire, #3 depth: u32) does Fail[ProtoJsonError] {
   let #4 fields: Fields = new(fields_in(#2), 0u32)
-  let #9 part: fn(u32) -> Value does Fail[EncodeError] = fn(#5 number: u32) does Fail[EncodeError] match impl Iter for Array[T].find[FieldShape, ()](#1.fields, fn(#6 field: FieldShape) u32.equal(#6.number, #5)) {
+  let #9 part: fn(u32) -> Value does Fail[ProtoJsonError] = fn(#5 number: u32) does Fail[ProtoJsonError] match impl Iter for Array[T].find[FieldShape, ()](#1.fields, fn(#6 field: FieldShape) u32.equal(#6.number, #5)) {
     Some{_0: #7 field: FieldShape} => {
       let #8 value: Wire = unwrap_or[Wire](last[Wire](values(#4, #5)), nothing(#7.holds))
       value_json(#0, #7.holds, #8, #3)
@@ -12740,17 +12735,17 @@ fn entry(#0 types: Types, #1 shape: Shape, #2 value: Wire, #3 depth: u32) does F
     Text{_0: #10 text: String} => #10
     #11 other: Value => encode[Value] by {impl Encode for Value}(#11, 0usize)
   }
-  (#12, within[Value](#12, fn() does Fail[EncodeError] #9(2u32)))
+  (#12, within[Value](#12, fn() does Fail[ProtoJsonError] #9(2u32)))
 }
-fn fields_in(#0 value: Wire) does Fail[EncodeError] match #0 {
+fn fields_in(#0 value: Wire) does Fail[ProtoJsonError] match #0 {
   Bytes{_0: #1 bytes: Array[u8]} => match try #2 handler: Fail[DecodeError] split(#1) with #2 {
     Ok{_0: #3 value: Array[Field]} => #3
-    Err{_0: #4 error: DecodeError} => perform Fail[EncodeError].raise(fn(#5 error: DecodeError) EncodeError { path: Array[String].of(), problem: join("the bytes are no message: ", impl Display for DecodeError.display(#5)) }(#4))
+    Err{_0: #4 error: DecodeError} => perform Fail[ProtoJsonError].raise(fn(#5 error: DecodeError) ProtoJsonError { path: Array[String].of(), problem: join("the bytes are no message: ", impl Display for DecodeError.display(#5)) }(#4))
   }
   Group{_0: #6 fields: Array[Field]} => #6
   (Varint{_0: _} | Fixed64{_0: _} | Fixed32{_0: _}) => Array[Field].of()
 }
-fn value_json(#0 types: Types, #1 holds: Holds, #2 value: Wire, #3 depth: u32) does Fail[EncodeError] match #1 {
+fn value_json(#0 types: Types, #1 holds: Holds, #2 value: Wire, #3 depth: u32) does Fail[ProtoJsonError] match #1 {
   Plain{_0: #4 kind: String} => written(#4, #2)
   (Inside{_0: #5 name: String} | InGroup{_0: #5 name: String}) => message(#0, #5, fields_in(#2), u32.add(#3, 1u32))
   Named{_0: "google.protobuf.NullValue"} => Value.Null { }
@@ -12766,7 +12761,7 @@ fn value_json(#0 types: Types, #1 holds: Holds, #2 value: Wire, #3 depth: u32) d
     }
   }
 }
-fn any(#0 types: Types, #1 fields: Array[Field], #2 depth: u32) does Fail[EncodeError] {
+fn any(#0 types: Types, #1 fields: Array[Field], #2 depth: u32) does Fail[ProtoJsonError] {
   let #3 given: Fields = new(#1, 0u32)
   let #6 bytes_of: fn(u32) -> Array[u8] = fn(#4 number: u32) match last[Wire](values(#3, #4)) {
     Some{_0: Bytes{_0: #5 bytes: Array[u8]}} => #5
@@ -12789,7 +12784,7 @@ fn any(#0 types: Types, #1 fields: Array[Field], #2 depth: u32) does Fail[Encode
     #13 value: Value => Value.Object { _0: Array[(String, Value)].of(#11, ("value", #13)) }
   }
 }
-fn only_field(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[EncodeError] {
+fn only_field(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[ProtoJsonError] {
   let #5 field: Option[FieldShape] = and_then[Shape, FieldShape, ()](message(#0, #1), fn(#4 shape: Shape) first[FieldShape](#4.fields))
   match #5 {
     Some{_0: #6 field: FieldShape} => {
@@ -12802,7 +12797,7 @@ fn only_field(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 dept
     _ => refuse(unknown_type(#1))
   }
 }
-fn json_value(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[EncodeError] match message(#0, #1) {
+fn json_value(#0 types: Types, #1 name: String, #2 fields: Array[Field], #3 depth: u32) does Fail[ProtoJsonError] match message(#0, #1) {
   Some{_0: #4 shape: Shape} => match last[Field](#2) {
     Some{_0: #5 last: Field} => match impl Iter for Array[T].find[FieldShape, ()](#4.fields, fn(#6 field: FieldShape) u32.equal(#6.number, #5.number)) {
       Some{_0: #7 field: FieldShape} => {
@@ -12972,6 +12967,15 @@ fn single(#0 number: f64) does Fail[DecodeError] {
   #1
 }
 fn broken(#0 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(problem(#0))
+fn refuse(#0 problem: String) does Fail[ProtoJsonError] perform Fail[ProtoJsonError].raise(ProtoJsonError { path: Array[String].of(), problem: #0 })
+fn within[T](#0 step: String, #1 body: fn() -> T does Fail[ProtoJsonError]) does Fail[ProtoJsonError] match try #2 handler: Fail[ProtoJsonError] #1() with #2 {
+  Ok{_0: #3 value: T} => #3
+  Err{_0: #4 error: ProtoJsonError} => perform Fail[ProtoJsonError].raise(fn(#5 error: ProtoJsonError) ProtoJsonError { path: concat[String](Array[String].of(#0), #5.path), problem: #5.problem }(#4))
+}
+fn within_position[T](#0 position: usize, #1 body: fn() -> T does Fail[ProtoJsonError]) does Fail[ProtoJsonError] match try #2 handler: Fail[ProtoJsonError] #1() with #2 {
+  Ok{_0: #3 value: T} => #3
+  Err{_0: #4 error: ProtoJsonError} => perform Fail[ProtoJsonError].raise(fn(#5 error: ProtoJsonError) ProtoJsonError { path: concat[String](Array[String].of(join(usize.text(#0))), #5.path), problem: #5.problem }(#4))
+}
 fn impl Eq for Shape.eq(#0 self: Shape, #1 other: Shape) match impl Eq for Array[T].eq[FieldShape] by {impl Eq for FieldShape}(#0.fields, #1.fields) {
   true => Bool.equal(#0.is_entry, #1.is_entry)
   false => false
@@ -13220,7 +13224,7 @@ fn wrapped(#0 short: String) match #0 {
 fn first_second() -62135596800i64
 fn last_second() 253402300799i64
 fn most_seconds() 315576000000i64
-fn written(#0 name: String, #1 fields: Array[Field]) does Fail[EncodeError] {
+fn written(#0 name: String, #1 fields: Array[Field]) does Fail[ProtoJsonError] {
   let #2 short: String = short_name(#0)
   match is_empty(#2) {
     true => return Option[Value].None { }
@@ -13242,7 +13246,7 @@ fn written(#0 name: String, #1 fields: Array[Field]) does Fail[EncodeError] {
 }
 fn seconds_of(#0 fields: Fields) unwrap_or[i64, DecodeError](try #1 handler: Fail[DecodeError] read_one[i64](#0, 1u32, int64) with #1, 0i64)
 fn nanos_of(#0 fields: Fields) unwrap_or[i32, DecodeError](try #1 handler: Fail[DecodeError] read_one[i32](#0, 2u32, int32) with #1, 0i32)
-fn timestamp_text(#0 fields: Fields) does Fail[EncodeError] {
+fn timestamp_text(#0 fields: Fields) does Fail[ProtoJsonError] {
   let #1 seconds: i64 = seconds_of(#0)
   let #2 nanos: i32 = nanos_of(#0)
   match match match match i64.less(#1, first_second) {
@@ -13266,7 +13270,7 @@ fn is_length(#0 seconds: i64) match i64.greater_or_equal(#0, i64.negate(most_sec
   true => i64.less_or_equal(#0, most_seconds)
   false => false
 }
-fn duration_text(#0 fields: Fields) does Fail[EncodeError] {
+fn duration_text(#0 fields: Fields) does Fail[ProtoJsonError] {
   let #1 seconds: i64 = seconds_of(#0)
   let #2 nanos: i32 = nanos_of(#0)
   let #3 is_mixed: Bool = match match i64.less(#1, 0i64) {
@@ -13310,9 +13314,9 @@ fn fraction(#0 nanos: i32) {
   let #2 digits: String = unwrap_or[String](strip_suffix(#1, "000"), #1)
   join(".", unwrap_or[String](strip_suffix(#2, "000"), #2))
 }
-fn mask_text(#0 fields: Fields) does Fail[EncodeError] {
+fn mask_text(#0 fields: Fields) does Fail[ProtoJsonError] {
   let #2 paths: Array[String] = unwrap_or[Array[String], DecodeError](try #1 handler: Fail[DecodeError] read_repeated[String](#0, 1u32, string) with #1, Array[String].of())
-  let #5 written: Array[String] = impl Iter for Array[T].map[String, String, Fail[EncodeError]](#2, fn(#3 path: String) does Fail[EncodeError] {
+  let #5 written: Array[String] = impl Iter for Array[T].map[String, String, Fail[ProtoJsonError]](#2, fn(#3 path: String) does Fail[ProtoJsonError] {
     let #4 written: String = camel(#3)
     match not(impl Eq for Option[T].eq[String] by {impl Eq for String}(snake(#4), Option[String].Some { _0: #3 })) {
       true => refuse(join("the name `", #3, "` would not come back from JSON, which has it as `", #4, "`"))
@@ -13758,8 +13762,8 @@ fn unpack(#0 bytes: Array[u8], #1 form: u32) does Fail[DecodeError] {
   }
   array_share(#2)
 }
-fn to_value[T: ProtoMessage](#0 message: T, #1 types: Array[File]) does Fail[EncodeError] message(types_of(concat[File](Array[File].of(file[T] by {#0}()), #1)), full_name[T] by {#0}(), to_fields[T] by {#0}(#0), 0u32)
-fn encode_json[T: ProtoMessage](#0 message: T, #1 indent: usize, #2 types: Array[File]) does Fail[EncodeError] encode[Value] by {impl Encode for Value}(to_value[T] by {#0}(#0, #2), #1)
+fn to_value[T: ProtoMessage](#0 message: T, #1 types: Array[File]) does Fail[ProtoJsonError] message(types_of(concat[File](Array[File].of(file[T] by {#0}()), #1)), full_name[T] by {#0}(), to_fields[T] by {#0}(#0), 0u32)
+fn encode_json[T: ProtoMessage](#0 message: T, #1 indent: usize, #2 types: Array[File]) does Fail[ProtoJsonError] encode[Value] by {impl Encode for Value}(to_value[T] by {#0}(#0, #2), #1)
 fn from_value[T: ProtoMessage](#0 value: Value, #1 ignore_unknown: Bool, #2 types: Array[File]) does Fail[DecodeError] {
   let #3 reading: Reading = Reading { types: types_of(concat[File](Array[File].of(file[T] by {#0}()), #2)), ignore_unknown: #1 }
   from_fields[T] by {#0}(new(message(#3, full_name[T] by {#0}(), #0, 0u32), 0u32))
@@ -20230,11 +20234,7 @@ fn impl CanRetry for HttpError.can_retry(#0 self: HttpError) match #0.problem {
   (TimedOut{_0: _} | Closed{_0: _} | NoAnswer{_0: _}) => #0.repeatable
   Unexpected{_0: #1 response: Response} => match #1.status {
     (408u16 | 425u16 | 429u16) => true
-    503u16 => match #0.repeatable {
-      true => true
-      false => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(header[Response] by {impl HasHeaders for Response}(#1, "retry-after"), Option[String].None { }))
-    }
-    (502u16 | 504u16) => #0.repeatable
+    (502u16 | 503u16 | 504u16) => #0.repeatable
     _ => false
   }
   (BadUrl{} | NotText{} | NotAllowed{} | Unreadable{_0: _}) => false
@@ -23840,6 +23840,7 @@ fn impl Debug for InspectError.debug_parts(#0 self: InspectError) DebugParts.Tex
   Busy{} => "Busy"
   NoTimer{} => "NoTimer"
 } }
+fn impl CanRetry for InspectError.can_retry(#0 self: InspectError) impl Eq for InspectError.eq(#0, InspectError.Busy { })
 fn impl Display for InspectError.display(#0 self: InspectError) match #0 {
   Busy{} => "another profile of the processor is being made"
   NoTimer{} => "the system gives no timer for a profile of the processor"
@@ -27493,13 +27494,15 @@ fn send[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) does (Htt
     true => return Answer.Values { _0: of_body(events_of(#5)) }
     false => ()
   }
-  let #7 whole: Result[Array[u8], HttpError] = try #6 handler: Fail[HttpError] rest(#5) with #6
-  let #9 response: Result[Response, HttpError] = map[Array[u8], Response, HttpError, ()](#7, fn(#8 bytes: Array[u8]) Response { status: status(#5), headers: headers(#5), body: #8 })
-  perform Http.close(#5)
-  match read(#0, #9) {
-    Ok{_0: #10 value: Answer} => #10
-    Err{_0: #11 error: CallProblem} => perform Fail[CallProblem].raise(#11)
+  match read(#0, try #6 handler: Fail[HttpError] whole(#5) with #6) {
+    Ok{_0: #7 value: Answer} => #7
+    Err{_0: #8 error: CallProblem} => perform Fail[CallProblem].raise(#8)
   }
+}
+fn whole(#0 body: Stream) does (Http, Fail[HttpError]) {
+  defer perform Http.close(#0)
+  let #1 bytes: Array[u8] = rest(#0)
+  Response { status: status(#0), headers: headers(#0), body: #1 }
 }
 fn waiting_time() seconds(30i64)
 fn send_within[C: Encode + Call](#0 api: Api, #1 address: String, #2 within: Duration, #3 call: C) does (Async, Http, Fail[CallProblem]) {
@@ -44166,6 +44169,11 @@ impl Debug for ZipError {
   debug = impl Debug for ZipError.debug
   debug_parts = impl Debug for ZipError.debug_parts
 }
+impl CanRetry for ZipError {
+  can_retry = CanRetry.can_retry[ZipError] by {own}
+  is_temporary = CanRetry.is_temporary[ZipError] by {own}
+  retry_after = CanRetry.retry_after[ZipError] by {own}
+}
 impl Display for ZipError {
   display = impl Display for ZipError.display
 }
@@ -46851,6 +46859,11 @@ impl Debug for CompressError {
   debug = impl Debug for CompressError.debug
   debug_parts = impl Debug for CompressError.debug_parts
 }
+impl CanRetry for CompressError {
+  can_retry = CanRetry.can_retry[CompressError] by {own}
+  is_temporary = CanRetry.is_temporary[CompressError] by {own}
+  retry_after = CanRetry.retry_after[CompressError] by {own}
+}
 impl Display for CompressError {
   display = impl Display for CompressError.display
 }
@@ -46899,15 +46912,20 @@ impl Debug for File {
   debug = impl Debug for File.debug
   debug_parts = Debug.debug_parts[File] by {own}
 }
-impl Eq for EncodeError {
-  eq = impl Eq for EncodeError.eq
+impl Eq for ProtoJsonError {
+  eq = impl Eq for ProtoJsonError.eq
 }
-impl Debug for EncodeError {
-  debug = impl Debug for EncodeError.debug
-  debug_parts = impl Debug for EncodeError.debug_parts
+impl Debug for ProtoJsonError {
+  debug = impl Debug for ProtoJsonError.debug
+  debug_parts = impl Debug for ProtoJsonError.debug_parts
 }
-impl Display for EncodeError {
-  display = impl Display for EncodeError.display
+impl Display for ProtoJsonError {
+  display = impl Display for ProtoJsonError.display
+}
+impl CanRetry for ProtoJsonError {
+  can_retry = CanRetry.can_retry[ProtoJsonError] by {own}
+  is_temporary = CanRetry.is_temporary[ProtoJsonError] by {own}
+  retry_after = CanRetry.retry_after[ProtoJsonError] by {own}
 }
 impl Eq for Shape {
   eq = impl Eq for Shape.eq
@@ -47312,6 +47330,11 @@ impl Eq for EncodeError {
 impl Debug for EncodeError {
   debug = impl Debug for EncodeError.debug
   debug_parts = impl Debug for EncodeError.debug_parts
+}
+impl CanRetry for EncodeError {
+  can_retry = CanRetry.can_retry[EncodeError] by {own}
+  is_temporary = CanRetry.is_temporary[EncodeError] by {own}
+  retry_after = CanRetry.retry_after[EncodeError] by {own}
 }
 impl Display for EncodeError {
   display = impl Display for EncodeError.display
@@ -47817,6 +47840,11 @@ impl Eq for InspectError {
 impl Debug for InspectError {
   debug = impl Debug for InspectError.debug
   debug_parts = impl Debug for InspectError.debug_parts
+}
+impl CanRetry for InspectError {
+  can_retry = impl CanRetry for InspectError.can_retry
+  is_temporary = CanRetry.is_temporary[InspectError] by {own}
+  retry_after = CanRetry.retry_after[InspectError] by {own}
 }
 impl Display for InspectError {
   display = impl Display for InspectError.display
@@ -49472,6 +49500,11 @@ impl Eq for UuidError {
 impl Debug for UuidError {
   debug = impl Debug for UuidError.debug
   debug_parts = impl Debug for UuidError.debug_parts
+}
+impl CanRetry for UuidError {
+  can_retry = CanRetry.can_retry[UuidError] by {own}
+  is_temporary = CanRetry.is_temporary[UuidError] by {own}
+  retry_after = CanRetry.retry_after[UuidError] by {own}
 }
 impl Display for UuidError {
   display = impl Display for UuidError.display
