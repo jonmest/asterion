@@ -1,7 +1,7 @@
 /// The page as a person uses it, with a service that is only a handler in this process.
 
 import std/async
-import std/page/visit
+import std/web/page/visit
 
 import guests_api with Guests
 import main
@@ -11,7 +11,7 @@ test "a person signs, and sees the name" {
   with async.simulate
 
   handle Guests.answered(fn(call) call(), fn() {
-    let page = visit.open(main.app(), "/").type_into("Your name", "Bo").press("Enter")
+    let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))
   }) {

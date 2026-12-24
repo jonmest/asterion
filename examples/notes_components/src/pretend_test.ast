@@ -5,9 +5,7 @@ import std/encoding/json
 import std/http with Http, HttpError, Request, Response
 import std/net/remote with Versioned
 import std/net/remote/calling
-import std/page/html with Html
-import std/page/parts with Event
-import std/page/visit with Visit
+import std/web/page/visit with Visit
 
 import notes_shared with NoteProblem, NoteView, Notes, NotesCall, Stats
 
@@ -106,19 +104,11 @@ pub fn saved() -> Array[NoteView] {
 
 /// The titles of the notes that the page shows, in their order.
 pub fn titles(page: Visit) -> Array[String] {
-  page.shown.nodes.flat_map(fn(node) headings(node))
-}
-
-/// The titles of the rows inside `node`: the first `h2` of each `li`.
-fn headings(node: Html[Event]) -> Array[String] {
-  match node {
-    Text(_) => []
-    Element { name: "li", attributes: _, children } => children.find_map(fn(child) match child {
-      Element { name: "h2", attributes: _, children: _ } => Some([html.text_of(child)])
-      _ => None
-    }).unwrap_or([])
-    Element { name: _, attributes: _, children } => children.flat_map(fn(child) headings(child))
-  }
+  page
+    .html()
+    .split("<li><h2>")
+    .skip(1)
+    .map(fn(part) part.split("</h2>")[0])
 }
 
 /// The call of the notes API that `request` makes.

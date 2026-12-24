@@ -28,4 +28,4 @@ pub import std/net/remote/caller with Call, Sent
 /// Pages
 pub import std/net/remote/page with Event, Heard, exchange, follow, listen
 
-pub import std/net/remote/live with Live, Load, changed, is_current, live, loaded
+pub import std/net/remote/live with Live, Load, changed, is_current, live, loaded, shown

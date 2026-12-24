@@ -1,0 +1,28 @@
+/// A place whose value changes, for all who have it. Only the library of pages uses it, where a value
+/// that is passed on cannot do the same: the session that all code of a page shares, and what a state
+/// remembers of its JSON.
+
+pub(pkg) opaque type Cell[T] = Inside[T]
+
+type Inside[T] = { value: T }
+
+extern "intrinsic" {
+  /// Puts a value into a cell and gives the one that was there, in one step for all tasks.
+  fn cell_swap[T](cell: Inside[T], value: T) -> T does ()
+}
+
+/// A cell with `value`, which is a record or a variant: the native target cannot keep a number in one.
+pub(pkg) fn new[T](value: T) -> Cell[T] {
+  Cell(Inside { value })
+}
+
+pub(pkg) fn now[T](cell: Cell[T]) -> T {
+  let Cell(inside) = cell
+  inside.value
+}
+
+/// Puts `value` into the cell, and gives the one that was there.
+pub(pkg) fn swap[T](cell: Cell[T], value: T) -> T {
+  let Cell(inside) = cell
+  cell_swap(inside, value)
+}

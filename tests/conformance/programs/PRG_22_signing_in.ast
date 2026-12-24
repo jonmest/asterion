@@ -40,7 +40,7 @@ fn read(response: Response) -> Result[String, CallProblem] {
 test "the caller learns that nobody is signed in" {
   assert(answer("").status == 401)
   assert(read(answer("")) == Err(SignedOut))
-  assert("${CallProblem.SignedOut}" == "you are not signed in")
+  assert("${CallProblem.SignedOut}" == "You are not signed in.")
 }
 
 test "a caller that may not make the call learns the reason" {

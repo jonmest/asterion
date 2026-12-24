@@ -9,7 +9,7 @@ import std/http with Header, Tls, TlsKeys
 import std/net/grpc with Grpc, GrpcCaller, Status, Target
 import std/net/grpc/health
 import std/net/grpc/stubs with Replied
-import std/time with Duration
+import std/time with Clock, Duration
 
 import letters with Count, Letter, Post
 
@@ -168,6 +168,17 @@ fn slow_readers(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] 
   print_line("${count}")
 }
 
+/// Calls of five tasks at the same time take as long as one, also with headers around them.
+fn at_once(target: Target) -> Unit does Grpc, Async, Clock, Console {
+  with letters.post_at(target)
+  with grpc.request_headers([header("x-name", "Ada")])
+  let start = Clock.elapsed()
+  async.scope(fn(scope) {
+    for _ in 0..5 { scope.spawn { let _ = Post.echo(slow("at once", 300)) } }
+  })
+  print_line("${Clock.elapsed() - start < Duration.millis(1200)}")
+}
+
 fn limits(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
   {
     with letters.post_at(Target.new(url, within: Duration.millis(100)))
@@ -259,7 +270,7 @@ fn served[E](
   }?
 }
 
-fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
+fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
   with printing
   let address = Env.args().first().unwrap_or("127.0.0.1:50051")
   let url = "http://${address.replace("127.0.0.1", "localhost")}"
@@ -271,6 +282,7 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       calls(target)?
       talk(target)?
       slow_readers(target)?
+      at_once(target)
       limits(url)?
       state(target)?
       burn(target)?

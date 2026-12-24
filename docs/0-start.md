@@ -299,55 +299,46 @@ test "a name is needed" {
 guests_api = { path = "../guests_api" }
 ```
 
-`guests_page/src/main.ast` is the page. `load` asks the service for data, and `state` is what the page remembers. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter:
+`guests_page/src/main.ast` is the page. `load` asks the service for data, and `state` is what the page remembers. `show` draws the data once it is there. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter, and says why if it fails:
 
 <!-- file: examples/guest_book/guests_page/src/main.ast -->
 ```ml
 /// The page: the names in the guest book, and a field for one more.
 
-import std/page/components with View, ask, field, form, state, submit
-import std/page/data with load
-import std/page/intent
-import std/page/routes with Routes, route
-import std/page/screen
+import std/web/page with
+  PageRoute, View, ask, field, form, h1, li, load, route, show, state, submit, text, ul
+import std/web/page/browser
 
 import guests_api with Guests
 
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }
   let name = state("")
-  let problem = state("")
 
+  // A failure, such as a name that is empty, stands at the end of the form.
   let sign = fn() {
-    let written = name.now()
-    let signed = ask(Guests.exchange) { Guests.sign(written)? }
-    match signed {
-      Ok(()) => {
-        name.set("")
-        problem.set("")
-        guests.reload()
-      }
-      Err(reason) => problem.set("${reason}")
-    }
+    let written = name.get()
+    ask(Guests.exchange) { Guests.sign(written)? }?
+    name.set("")
+    guests.reload()
   }
 
-  intent.screen("Guest book") {
-    match guests.now() {
-      Loading => intent.state("One moment...")
-      Failed(problem) => intent.problem("${problem}")
-      Loaded(names) => for name in names { intent.line(name) }
+  h1 { text("Guest book") }
+  show(guests, fn(names) {
+    ul {
+      for name in names { li { text(name) } }
     }
-    form(sign) {
-      field("Your name", name.now(), fn(text) name.set(text))
-      submit("Sign")
-    }
-    if problem.now() != "" { intent.problem(problem.now()) }
+  })
+
+  form(sign) {
+    field("Your name", name)
+    submit("Sign")
   }
 }
 
-pub fn app() -> Routes { routes.routes([route("/", guest_book)]) }
+pub fn app() -> Array[PageRoute] { [route("/", guest_book)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 ```
 
 It also needs a file `guests_page/index.html`. Copy [the one of the example](../examples/guest_book/guests_page/index.html), or start `asterion dev` without it, and it shows you one.
@@ -413,7 +404,7 @@ A test uses the page as a person does, without a browser. It is `guests_page/src
 /// The page as a person uses it, with a service that is only a handler in this process.
 
 import std/async
-import std/page/visit
+import std/web/page/visit
 
 import guests_api with Guests
 import main
@@ -423,7 +414,7 @@ test "a person signs, and sees the name" {
   with async.simulate
 
   handle Guests.answered(fn(call) call(), fn() {
-    let page = visit.open(main.app(), "/").type_into("Your name", "Bo").press("Enter")
+    let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))
   }) {
@@ -442,18 +433,24 @@ test "a person signs, and sees the name" {
 The names are gone when the service ends. [Keeping Data](8-services.md#keeping-data) shows how to save them, and what to do when that fails.
 
 ### What a page is made of
-| Word | Module | What it does |
-|---|---|---|
-| `state(first)` | `std/page/components` | What the page remembers: `now`, `set`, and `change` |
-| `query(name, first)`, `stored(name, first)` | `std/page/components` | The same, kept in the address or in the browser |
-| `form(run) { ... }`, `submit(label)` | `std/page/components` | Fields that are sent together, also with Enter |
-| `field`, `long_field`, `secret_field`, `checkbox`, `choice` | `std/page/components` | What people type into, tick, and choose from |
-| `button`, `link`, `on_key(name) { ... }`, `focus(label)` | `std/page/components` | What people press, and where the focus goes |
-| `ask(Api.exchange) { ... }` | `std/page/components` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |
-| `keyed(key) { ... }` | `std/page/components` | Around each item of a list that has a state of its own |
-| `load`, `live`, `reload` | `std/page/data` | Data of the service; `live` also follows its changes |
-| `screen`, `section`, `list`, `row`, `line`, `problem` | `std/page/intent` | What is on the page, without how it looks |
-| `visit.open`, `type_into`, `press`, `click`, `shows` | `std/page/visit` | A page in a test |
+Everything that a page is written with is in `std/web/page`:
+
+| Word | What it does |
+|---|---|
+| `h1`, `p`, `ul`, `li`, `div`, `text`, `element(name)` | What is on the page |
+| `state(first)` | What the page remembers: `get`, `set`, and `update` |
+| `query(name, first)`, `stored(name, first)` | The same, kept in the address or in the browser |
+| `form(run) { ... }`, `submit(label)` | Fields that are sent together, also with Enter |
+| `field`, `long_field`, `checkbox`, `choice`, `file_field` | What people type into, tick, and choose from. Each shows a state |
+| `draft()`, `draft.field(name)`, `draft.send(call)` | A form for a record, with the reasons beside its fields |
+| `button`, `link`, `on_key(name) { ... }`, `focus(label)` | What people press, and where the focus goes |
+| `dialog(label, state) { ... }`, `notice`, `problem` | What stands in front of the page, and what is read aloud |
+| `ask(Api.exchange) { ... }?` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |
+| `load`, `live`, `show`, `reload` | Data of the service; `live` also follows its changes, and `show` also says that it is on its way or why it cannot be had |
+| `each(items, key, body)` | The items of a list, each with states of its own |
+| `route(path, view)`, `param(name)`, `title(text)` | The pages of the app |
+
+`browser.run(app)` of `std/web/page/browser` shows the app. `visit.open`, `type_into`, `press`, `click`, and `shows` of `std/web/page/visit` use it in a test. `server.pages` of `std/web/page/server` writes the first page in a service.
 
 [The library for pages](6-pages.md) lists every public function with its description.
 

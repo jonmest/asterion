@@ -39,24 +39,42 @@ pub(pkg) type CallProblem =
   | Unreadable(String)
   deriving (Eq, Debug)
 
+/// What a person reads who used a page. `Debug` has every detail for whoever looks for the mistake.
 impl Display for CallProblem {
   fn display(self) -> String {
     match self {
-      Unreachable(reason) => "the service cannot be reached: ${reason}"
-      OtherVersion { caller, service } =>
-        "the caller has version ${caller} of the API and the service ${service}"
-      SignedOut => "you are not signed in"
-      Denied(reason) => "the service refused the call: ${reason}"
+      Unreachable(reason) => sentence("The service cannot be reached: ${reason}")
+      OtherVersion { .. } => "The service was updated. Load the page again."
+      SignedOut => "You are not signed in."
+      Denied(reason) => reason
 
       Invalid(mistakes) => {
-        let refused = mistakes.map(fn(mistake) "${mistake}").join("; ")
-        "the service refused a value: ${refused}"
+        let refused = mistakes.map(fn(mistake) {
+          let value = if mistake.path.is_empty() { "a value" } else { "`${mistake.place()}`" }
+          "${value}: ${mistake.problem}"
+        })
+        sentence("The service refused ${refused.join("; ")}")
       }
 
-      Refused { status, message } if message == answered(status) => message
-      Refused { status, message } => "${answered(status)}: ${message}"
-      Unreadable(reason) => "the answer cannot be read: ${reason}"
+      Refused { status, message } if message == answered(status) => {
+        "The service failed with status ${status}."
+      }
+
+      Refused { status, message } => {
+        sentence("The service failed with status ${status}: ${message}")
+      }
+
+      Unreadable(reason) => sentence("The answer of the service cannot be read: ${reason}")
     }
+  }
+}
+
+/// `text` with one point at its end. A reason can be a whole sentence of another service.
+fn sentence(text: String) -> String {
+  if text.ends_with(".") || text.ends_with("!") || text.ends_with("?") {
+    text
+  } else {
+    "${text}."
   }
 }
 
@@ -106,6 +124,6 @@ impl[X: Display] Display for Problem[X] {
 
 /// A value with the version of the service when it was made: the number of changes that the
 /// service had made then, so that each change has the version one higher than the one before. A
-/// page that loads a value and listens to its changes puts them together with `std/page`, because the
+/// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
 /// answer and the changes come on two connections.
 pub(pkg) type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)

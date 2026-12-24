@@ -18,8 +18,8 @@ import std/http/events with EventError
 import std/http/socket with SocketError
 import std/net with NetError, NetProblem
 import std/net/grpc with Code, Status
-import std/net/remote with CallProblem
 import std/net/kafka with KafkaError
+import std/net/remote with CallProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError

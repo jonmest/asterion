@@ -1,36 +1,29 @@
-import std/page
-import std/page/components with View, button, state
-import std/page/routes with Routes, route
-import std/page/screen
-import std/page/visit
+import std/web/page with PageRoute, View, button, div, h1, p, route, state, text
+import std/web/page/browser
+import std/web/page/visit
 
 /// A number, and the buttons that change it.
 fn counter() -> Unit does View {
   let count = state(0)
-  page.div {
-    page.class("counter")
-    page.h1 { page.text("Counter") }
-    page.p {
-      page.class("count")
-      page.text("${count.now()}")
-    }
-    button("-", kind: Plain) { count.change(fn(old) old - 1) }
-    button("+", kind: Plain) { count.change(fn(old) old + 1) }
-    button("Reset", kind: Plain, disabled: count.now() == 0) { count.set(0) }
+  div(class: "counter") {
+    h1 { text("Counter") }
+    p(class: "count") { text("${count.get()}") }
+    button("-") { count.update(fn(old) old - 1) }
+    button("+") { count.update(fn(old) old + 1) }
+    button("Reset", disabled: count.get() == 0) { count.set(0) }
   }
 }
 
-fn app() -> Routes { routes.routes([route("/", counter)]) }
+fn app() -> Array[PageRoute] { [route("/", counter)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 
 test "clicks change the number" {
   visit.without_calls {
-    let page = visit.open(app(), "/").click("+").click("+")
-    assert(page.state_in("/") == Some(2) && page.shows("Counter2"))
-    assert(page.click("-").state_in("/") == Some(1))
+    let page = visit.open(app()).click("+").click("+")
+    assert(page.shows("Counter2"))
+    assert(page.click("-").shows("Counter1"))
     let reset = page.click("Reset")
-    assert(reset.state_in("/") == Some(0))
-    assert(reset.written().contains("disabled>Reset</button>"))
+    assert(reset.shows("Counter0") && reset.html().contains("disabled>Reset</button>"))
   }
 }

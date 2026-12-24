@@ -120,14 +120,8 @@ test "a page gets the refused value with its place, apart from the failures of t
 }
 
 test "a refused value is told with its place" {
-  let problem = CallProblem.Invalid([
-    refused(["input", "title"], "a note needs a title"),
-    refused(["input", "days", "0"], "too many"),
-  ])
-  assert(
-    "${problem}"
-      == "the service refused a value: input.title: a note needs a title; input.days[0]: too many",
-  )
-  let anywhere = CallProblem.Invalid([refused([], "too long")])
-  assert(anywhere.display() == "the service refused a value: too long")
+  let problem = CallProblem.Invalid { at: ["input", "title"], reason: "a note needs a title" }
+  assert(problem.display() == "The service refused `input.title`: a note needs a title.")
+  let anywhere = CallProblem.Invalid { at: [], reason: "too long" }
+  assert(anywhere.display() == "The service refused a value: too long.")
 }

@@ -109,6 +109,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
     Http.open(request) => {
       // Other calls can begin while the service works on this one.
       count += 1
+
       let number = count
 
       let (head, values) = match respond(api, request, serve, [], longest_body, sends_feeds: true) {

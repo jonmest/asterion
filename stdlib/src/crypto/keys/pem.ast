@@ -1,11 +1,8 @@
 /// PEM, the text in which keys are kept in files: DER in base64 between two lines that say what it is.
 
 import std/crypto/key with KeyError
+import std/crypto/sealing
 import std/encoding/base64
-
-extern "intrinsic" {
-  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
-}
 
 /// The bytes of the first block whose label is `label`, maybe with a word before it as in
 /// `EC PRIVATE KEY`. If there is none, the failure says what is there instead.
@@ -26,7 +23,7 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
         None => ()
       }
     } else if line == "-----END ${inside}-----" {
-      return crypto_hide(base64.decode(lines.join("")).ok_or(damaged())?)
+      return sealing.hidden(base64.decode(lines.join("")).ok_or(damaged())?)
     } else {
       lines = lines.push(line)
     }
