@@ -1,0 +1,149 @@
+/// What a call gives that can fail.
+///
+/// ```ml
+/// let price = i32.parse("12").map(fn(number) number * 2)
+/// assert(price == Ok(24))
+/// assert(i32.parse("x").unwrap_or(0) == 0)
+/// assert(i32.parse("x").is_err())
+/// ```
+
+/// The value of a call that can fail, or why it failed. `?` after it gives the value, and passes the
+/// failure on.
+/// also: Either
+pub(pkg) type Result[T, E] =
+  /// also: Success
+  | Ok(T)
+  /// also: Error, Failure
+  | Err(E)
+  deriving (Eq, Debug)
+
+/// Whether there is a value.
+/// also: is_success
+pub fn is_ok[T, X](result: local Result[T, X]) -> Bool {
+  match result {
+    Ok(_) => true
+    Err(_) => false
+  }
+}
+
+/// Whether there is an error.
+/// also: is_error, is_failure
+pub fn is_err[T, X](result: local Result[T, X]) -> Bool {
+  !result.is_ok()
+}
+
+/// Changes the value, if there is one.
+///
+/// ```ml
+/// let price: Result[i32, String] = Ok(3)
+/// assert(price.map(fn(number) number * 2) == Ok(6))
+/// ```
+pub fn map[A, B, X, E](
+  result: local Result[A, X],
+  change: fn(A) -> B does E,
+) -> Result[B, X] does E {
+  match result {
+    Ok(value) => Ok(change(value))
+    Err(error) => Err(error)
+  }
+}
+
+/// Changes the error, if there is one.
+/// also: map_error
+pub fn map_err[T, X, Y, E](
+  result: local Result[T, X],
+  change: fn(X) -> Y does E,
+) -> Result[T, Y] does E {
+  match result {
+    Ok(value) => Ok(value)
+    Err(error) => Err(change(error))
+  }
+}
+
+/// What `next` gives for the value, if there is one. For a step that can fail itself.
+/// also: flat_map, bind, chain
+pub fn and_then[A, B, X, E](
+  result: local Result[A, X],
+  next: fn(A) -> Result[B, X] does E,
+) -> Result[B, X] does E {
+  match result {
+    Ok(value) => next(value)
+    Err(error) => Err(error)
+  }
+}
+
+/// The value, or `default` in place of an error.
+/// also: get_or, with_default, value_or
+pub fn unwrap_or[T, X](result: local Result[T, X], default: T) -> T {
+  match result {
+    Ok(value) => value
+    Err(_) => default
+  }
+}
+
+/// The value, or what `make` gives for the error.
+/// also: get_or_else
+pub fn unwrap_or_else[T, X, E](result: local Result[T, X], make: fn(X) -> T does E) -> T does E {
+  match result {
+    Ok(value) => value
+    Err(error) => make(error)
+  }
+}
+
+/// The value, or `error` in place of the error that is there. `map_err` makes one from the old one.
+/// also: or_error, with_error
+///
+/// ```ml
+/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
+/// ```
+pub fn ok_or[T, X, Y](result: local Result[T, X], error: Y) -> Result[T, Y] {
+  match result {
+    Ok(value) => Ok(value)
+    Err(_) => Err(error)
+  }
+}
+
+/// The value without the reason why there is none.
+/// also: to_option
+///
+/// ```ml
+/// assert(i32.parse("12").ok() == Some(12))
+/// assert(i32.parse("x").ok() == None)
+/// ```
+pub fn ok[T, X](result: local Result[T, X]) -> Option[T] {
+  match result {
+    Ok(value) => Some(value)
+    Err(_) => None
+  }
+}
+
+/// The error, or `None` if there is a value.
+/// also: error
+pub fn err[T, X](result: local Result[T, X]) -> Option[X] {
+  match result {
+    Ok(_) => None
+    Err(error) => Some(error)
+  }
+}
+
+/// The value. Panics with `message` and the error if there is none. A `Secret` in the error is shown
+/// as `***`.
+/// also: unwrap, get
+///
+/// Only for what can fail because of a bug. For what input can make fail, `unwrap_or` gives a default,
+/// and `?` passes the failure on.
+pub fn expect[T, X: Debug](result: local Result[T, X], message: local String) -> T {
+  expect_at("", result, message)
+}
+
+/// `expect`, for a caller that says where the call is.
+fn expect_at[T, X: Debug](
+  place: local String,
+  result: local Result[T, X],
+  message: local String,
+) -> T {
+  match result {
+    Ok(value) => value
+    Err(error) => panic_at(place, "${message}: ${error.debug()}")
+  }
+}

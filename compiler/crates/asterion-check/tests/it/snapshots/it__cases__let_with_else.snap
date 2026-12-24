@@ -20,6 +20,8 @@ fn h(x: Option[i32]) -> i32 { let [n] = x else { return 0 }; n }
 => main:8 error[EFF-06] `Fail.raise("none")`: this can fail with `String`, but the type of `g` does not say so (write `does Fail[String]` after the type of the result)
 => main:9 error[EXP-13] `[n]`: this fits only `List[_]`, but the value is `Option[i32]`
 
+import std/core/list with List
+
 fn a(x: Option[i32]) -> i32 { let Some(n) = x; n }
 fn b(x: i32) -> i32 { let n = x else { return 0 }; n }
 fn c(x: (i32, i32)) -> i32 { let (n, _) = x else { return 0 }; n }
@@ -28,13 +30,13 @@ fn e(x: i32) -> i32 { let n = missing(x) else { missing(x) }; n }
 fn f() -> Result[i32, String] { let n = try g() else { return Ok(1) }; n }
 fn g() -> i32 does Fail[String] { Fail.raise("no") }
 fn h(x: List[i32]) -> i32 { let [n, ..rest] = x else { return 0 }; n }
-=> main:1 error[EXP-04] `Some(n)`: this pattern does not fit `None` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
-=> main:2 warning[EXP-53] `n`: this pattern always fits, so the block after `else` never runs; leave the `else` out
-=> main:3 warning[EXP-53] `(n, _)`: this pattern always fits, so the block after `else` never runs; leave the `else` out
+=> main:3 error[EXP-04] `Some(n)`: this pattern does not fit `None` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
 => main:4 warning[EXP-53] `n`: this pattern always fits, so the block after `else` never runs; leave the `else` out
-=> main:5 error[MOD-24] `missing`: there is no name called `missing` here
-=> main:5 error[MOD-24] `missing`: there is no name called `missing` here
-=> main:6 error[EFF-19] `try`: there is no `try`: the call of a function that can fail gives a `Result` (hint: leave out `try`; to pass the failure on, write `?` after the call)
+=> main:5 warning[EXP-53] `(n, _)`: this pattern always fits, so the block after `else` never runs; leave the `else` out
+=> main:6 warning[EXP-53] `n`: this pattern always fits, so the block after `else` never runs; leave the `else` out
+=> main:7 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:7 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:8 error[EFF-19] `try`: there is no `try`: the call of a function that can fail gives a `Result` (hint: leave out `try`; to pass the failure on, write `?` after the call)
 
 fn a(x: Option[i32]) -> i32 { let Some(n) = x else { if n == 1 { return 0 } else { return 1 } }; n }
 fn b(x: Option[i32]) -> i32 { { let Some(n) = x else { return 0 }; n }; n }

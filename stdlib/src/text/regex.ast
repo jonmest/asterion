@@ -1,0 +1,275 @@
+/// Regular expressions: patterns for parts of a text.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// let log = "2026-12-24 start, 2027-01-31 stop"
+/// let date = regex"(?<year>\d{4})-(?<month>\d\d)-\d\d"
+/// assert(date.find(log).map(fn(found) found.text()) == Some("2026-12-24"))
+/// assert(date.find_all(log).filter_map(fn(found) found.named("year")) == ["2026", "2027"])
+/// assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 01 stop")
+/// ```
+///
+/// The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
+/// text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
+/// again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with
+/// the square of it. In a browser only the simple part works that means the same there; another pattern
+/// stops the program when it is made, and says that only the native target has it.
+
+extern "intrinsic" {
+  fn regex_valid(pattern: local String) -> String does ()
+  fn regex_is_match(pattern: local String, text: local String) -> Bool does ()
+
+  /// Goes through the matches, `most` of them at most. For each one, the numbers are the places in the
+  /// text where each of its groups begins and ends, counted in characters, or -1 twice. The texts are
+  /// what is between it and the match before it, and then each of its groups. The last text is what is
+  /// after the last match.
+  fn regex_matches(
+    pattern: local String,
+    text: local String,
+    most: usize,
+  ) -> (Array[i64], Array[String]) does ()
+
+  fn regex_group_names(pattern: local String) -> Array[String] does ()
+}
+
+/// A pattern. `regex"..."` makes one, and `Regex.parse` makes one of a text that is not in the code.
+/// also: Pattern, RegExp, Re
+pub opaque type Regex = String deriving (Eq)
+
+/// The code that makes it.
+impl Debug for Regex {
+  fn debug(self) -> String {
+    let Regex(pattern) = self
+    "regex\"${pattern}\""
+  }
+}
+
+/// Why a text is not a pattern.
+pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
+
+impl Display for RegexError {
+  fn display(self) -> String {
+    "`${self.pattern}` is not a regular expression: ${self.problem}"
+  }
+}
+
+/// The pattern that a text is, or what is wrong with it.
+/// also: compile, new
+///
+/// ```ml
+/// import std/text/regex with Regex
+///
+/// assert(Regex.parse("(").is_err())
+/// ```
+pub fn parse(pattern: String) -> Regex does Fail[RegexError] {
+  let problem = regex_valid(pattern)
+  if !problem.is_empty() { Fail.raise(RegexError { pattern, problem }) }
+  Regex(pattern)
+}
+
+/// What stands in a `${}` of `regex"..."`.
+pub opaque type RegexPart = String
+
+/// Types whose values can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What the value is in a pattern.
+  fn to_regex(self) -> RegexPart
+}
+
+/// A text stands for itself, so one from outside cannot change what the pattern means.
+impl ToRegex for String {
+  fn to_regex(self) -> RegexPart {
+    let characters = self.chars().flat_map(fn(character) {
+      if special.contains(character) {
+        ['\\', character]
+      } else {
+        [character]
+      }
+    })
+    RegexPart(String.from_chars(characters))
+  }
+}
+
+/// The characters that mean something in a pattern, some of them only between `[` and `]`.
+let special: Array[Char] = "\\.+*?()|[]{}^$#&-~".chars()
+
+/// A pattern stays one. It is a group, so that `regex"${word}+"` repeats all of it.
+impl ToRegex for Regex {
+  fn to_regex(self) -> RegexPart {
+    let Regex(pattern) = self
+    RegexPart("(?:${pattern})")
+  }
+}
+
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+pub fn embed[T: ToRegex](value: T) -> RegexPart { value.to_regex() }
+
+/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. The compiler checks a pattern without `${}`;
+/// another one that is wrong stops the program.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
+/// assert(!regex"^${name}:${number}$".is_match("axb:42"))
+/// ```
+pub fn regex(fragments: Array[String], values: Array[RegexPart]) -> Regex {
+  let mut pattern = ""
+  for (index, fragment) in fragments.enumerate() {
+    pattern = "${pattern}${fragment}"
+    if let Some(RegexPart(value)) = values.get(index) {
+      pattern = "${pattern}${value}"
+    }
+  }
+
+  match parse(pattern) {
+    Ok(regex) => regex
+    Err(error) => panic("${error}")
+  }
+}
+
+/// A part of a text that a pattern fits, with its groups. A group is a part of the pattern between `(`
+/// and `)`, and has a name if it begins with `?<name>`.
+pub opaque type Match = {
+  /// Where it begins and ends, counted in characters.
+  start: usize,
+  end: usize,
+  /// The whole match, and then each group, or `None` for one that no part of the text stands for.
+  groups: Array[Option[String]],
+  /// The names of the groups after the whole match, empty for one without a name.
+  names: Array[String],
+} deriving (Eq, Debug)
+
+/// The part of the text.
+pub fn text(found: local Match) -> String {
+  found.group(0).unwrap_or("")
+}
+
+/// How many characters come before the match, as `String.take` counts them.
+pub fn start(found: local Match) -> usize { found.start }
+
+/// How many characters come before the end of the match.
+pub fn end(found: local Match) -> usize { found.end }
+
+/// What the group with a number stands for, counted from 1 by the `(` in the pattern; 0 is the whole
+/// match. `None` if it stands for nothing, as `(b)` in `a|(b)` for the text `a`, or if there is no such
+/// group.
+/// also: capture, captures
+pub fn group(found: local Match, number: usize) -> Option[String] {
+  found.groups.get(number).flatten()
+}
+
+/// What the group with a name stands for. `None` if it stands for nothing, or if there is no such group.
+pub fn named(found: local Match, name: local String) -> Option[String] {
+  if name.is_empty() { return None }
+  found.names.position(fn(other) other == name).and_then(fn(at) found.group(at + 1))
+}
+
+/// Matches, and the text between them.
+type Found = {
+  matches: Array[Match],
+  /// What is before each match, and at the end what is after the last one.
+  between: Array[String],
+}
+
+/// The matches from the left, which never overlap.
+fn found(pattern: local Regex, text: local String, most: usize) -> Found {
+  let Regex(source) = pattern
+  let (places, pieces) = regex_matches(source, text, most)
+  let names = regex_group_names(source)
+  let groups = names.len() + 1
+
+  let mut matches: Array[Match] = []
+  let mut between: Array[String] = []
+
+  for index in 0..pieces.len() / (groups + 1) {
+    let piece = index * (groups + 1)
+    let place = index * groups * 2
+    between = between.push(pieces[piece])
+
+    matches = matches.push(Match {
+      start: counted(places[place]),
+      end: counted(places[place + 1]),
+      groups: (0..groups).map(fn(group) {
+        if places[place + group * 2] < 0 {
+          None
+        } else {
+          Some(pieces[piece + 1 + group])
+        }
+      }),
+      names,
+    })
+  }
+
+  Found { matches, between: between.push(pieces[pieces.len() - 1]) }
+}
+
+/// A number of characters.
+fn counted(place: i64) -> usize { place.try_to_usize().unwrap_or(0) }
+
+/// Whether some part of the text fits. A pattern between `^` and `$` has to fit all of it.
+/// also: matches, test, match
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"^[0-9]+$".is_match("42"))
+/// ```
+pub fn is_match(pattern: local Regex, text: local String) -> Bool {
+  let Regex(source) = pattern
+  regex_is_match(source, text)
+}
+
+/// The first match, or `None`.
+/// also: search, exec, captures, match
+pub fn find(pattern: local Regex, text: local String) -> Option[Match] {
+  found(pattern, text, 1).matches.first()
+}
+
+/// All matches from the left. They never overlap.
+/// also: match_all, scan, captures_iter, findall, finditer
+pub fn find_all(pattern: local Regex, text: local String) -> Array[Match] {
+  found(pattern, text, all).matches
+}
+
+/// As many matches as there are.
+let all: usize = 9007199254740991
+
+/// The text with what `change` gives in place of each match.
+/// also: replace_all, gsub, sub
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"(\w+) (\w+)".replace("Ada Lovelace", fn(name) {
+///   "${name.group(2).unwrap_or("")}, ${name.group(1).unwrap_or("")}"
+/// }) == "Lovelace, Ada")
+/// ```
+pub fn replace[E](
+  pattern: local Regex,
+  text: local String,
+  change: fn(Match) -> String does E,
+) -> String does E {
+  let found = found(pattern, text, all)
+  let mut pieces = [found.between[0]]
+  for (index, one) in found.matches.enumerate() {
+    pieces = pieces.push(change(one)).push(found.between[index + 1])
+  }
+  pieces.join("")
+}
+
+/// The pieces of the text between the matches, also empty ones.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"[,;] *".split("a, b;c") == ["a", "b", "c"])
+/// ```
+pub fn split(pattern: local Regex, text: local String) -> Array[String] {
+  found(pattern, text, all).between
+}

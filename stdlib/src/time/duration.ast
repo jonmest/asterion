@@ -261,7 +261,7 @@ pub fn to_iso(duration: local Duration) -> String {
 /// A number with a fraction of up to `places` digits, without zeros at its end.
 fn with_fraction(whole: i64, fraction: i64, places: usize) -> String {
   if fraction == 0 { return "${whole}" }
-  let mut digits = "${fraction}".pad_start(places, '0')
+  let mut digits = "${fraction}".pad_start(places, fill: '0')
   while digits.ends_with("0") {
     digits = digits.take(digits.byte_len() - 1)
   }
@@ -314,7 +314,7 @@ fn units(text: String) -> i64 does Fail[TimeProblem] {
 fn iso(text: String) -> i64 does Fail[TimeProblem] {
   let days = [("W", 604800000000), ("D", 86400000000)]
   let clock = [("H", 3600000000), ("M", 60000000), ("S", 1000000)]
-  match text.skip(1).checked_split_once("T") {
+  match text.skip(1).split_once("T") {
     None => sum_of(text.skip(1), days)?
     Some(("", rest)) => sum_of(rest, clock)?
     Some((start, rest)) => sum_of(start, days)?.try_add(sum_of(rest, clock)?).ok_or(OutOfRange)?

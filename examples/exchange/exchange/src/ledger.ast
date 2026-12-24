@@ -7,7 +7,6 @@
 /// balances, and the totals of cash and of each symbol never change.
 
 import std/core/decimal with Decimal
-import std/map with Map
 
 import clearing_api with ClearingProblem
 import exchange_api with
@@ -271,7 +270,7 @@ pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProble
   let holds = ledger.holds
     .insert(trade.buyer_order, buyer_left)
     .insert(trade.seller_order, seller_left)
-    .filter(fn(_, hold) hold.remaining_cash > Decimal.zero() || hold.remaining_shares > 0)
+    .filter(fn((_, hold)) hold.remaining_cash > Decimal.zero() || hold.remaining_shares > 0)
 
   let settled = ledger.settled.insert(trade.id, true)
   let _ = symbol_name

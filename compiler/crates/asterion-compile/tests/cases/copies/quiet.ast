@@ -14,10 +14,27 @@ pub fn plain(n: i32) -> Array[i32] {
   items
 }
 
+// Also in place: several changes in one step, and changes in branches.
+pub fn several(n: i32) -> Array[i32] {
+  let mut items: Array[i32] = [0]
+  for i in 0..n {
+    items = items.push(i).push(i).concat([i])
+    items = items.skip_last(1).push(i)
+    items = if i > 3 { items.push(i) } else { items }
+    items = match i {
+      1 => items.push(1)
+      2 => { let twice = i * 2
+        items.push(twice).push(i) }
+      _ => items
+    }
+  }
+  items
+}
+
 // Not in a loop or a clause.
 pub fn single() -> Array[i32] {
   let mut items: Array[i32] = []
-  items = items.push(1).push(2)
+  items = items.push(1).set(0, 2)
   items
 }
 
@@ -26,7 +43,7 @@ pub fn fresh(n: i32) -> Array[i32] {
   let mut last: Array[i32] = []
   for i in 0..n {
     let mut items: Array[i32] = []
-    items = items.push(i).push(i)
+    items = items.push(i).set(0, i)
     last = items
   }
   last
@@ -36,7 +53,7 @@ pub fn fresh(n: i32) -> Array[i32] {
 pub fn stack(n: i32) -> Array[i32] {
   let mut items: Array[i32] = []
   for i in 0..n {
-    items = items.push(i).push(i)
+    items = items.push(i).set(0, i)
     items = items.take(0)
   }
   items
@@ -68,6 +85,6 @@ pub fn collect() -> Array[i32] {
 
 test "a test may copy in a loop" {
   let mut items: Array[i32] = []
-  for i in 0..10 { items = items.push(i).push(i) }
-  assert(items.len() == 20)
+  for i in 0..10 { items = items.push(i).set(0, i) }
+  assert(items.len() == 10)
 }

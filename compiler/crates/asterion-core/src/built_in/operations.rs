@@ -186,12 +186,15 @@ pub enum TextOperation {
     /// An array with the two pieces around the first separator, which is not empty, or with only
     /// the text if it has no separator.
     SplitFirst,
+    /// The same around the last separator (TYP-92).
+    SplitLast,
     /// The lines as an array. A line ends with `\n` or `\r\n`, and the last one can end with the
     /// text.
     Lines,
-    /// The pieces between spaces, tabs, `\n`, and `\r` as an array, without empty ones.
+    /// The pieces between white space as an array, without empty ones. White space is what Unicode
+    /// calls so (TYP-92).
     Words,
-    /// The text without spaces, tabs, `\n`, and `\r` at the start. No other character is removed.
+    /// The text without white space at the start.
     TrimStart,
     /// The same for the end.
     TrimEnd,
@@ -201,8 +204,6 @@ pub enum TextOperation {
     Join,
     /// The text a number of times, which is a `usize`.
     Repeat,
-    /// The text with its Unicode scalar values in the opposite order.
-    Reverse,
     /// The text in capital letters, by the rules of Unicode that do not depend on a language (TYP-62).
     ToUpper,
     /// The text in small letters, by the rules of Unicode that do not depend on a language (TYP-62).
@@ -240,24 +241,17 @@ pub enum TextOperation {
     Until,
     /// Whether another text stands at a position (PRG-140).
     StandsAt,
-    /// `replace`, or `None` when the text cannot be that long (TYP-62).
-    CheckedReplace,
-    /// `repeat`, or `None` when the text cannot be that long (TYP-62).
-    CheckedRepeat,
-    /// `pad_start`, or `None` when the text cannot be that long (TYP-62).
-    CheckedPadStart,
-    /// `pad_end`, or `None` when the text cannot be that long (TYP-62).
-    CheckedPadEnd,
 }
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 32] = [
+    pub(super) const ALL: [Self; 28] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
         Self::Split,
         Self::SplitFirst,
+        Self::SplitLast,
         Self::Lines,
         Self::Words,
         Self::TrimStart,
@@ -265,7 +259,6 @@ impl TextOperation {
         Self::Replace,
         Self::Join,
         Self::Repeat,
-        Self::Reverse,
         Self::ToUpper,
         Self::ToLower,
         Self::CharCount,
@@ -281,10 +274,6 @@ impl TextOperation {
         Self::Part,
         Self::Until,
         Self::StandsAt,
-        Self::CheckedReplace,
-        Self::CheckedRepeat,
-        Self::CheckedPadStart,
-        Self::CheckedPadEnd,
     ];
 
     /// Its name in code.
@@ -295,6 +284,7 @@ impl TextOperation {
             Self::EndsWith => "text_ends_with",
             Self::Split => "text_split",
             Self::SplitFirst => "text_split_first",
+            Self::SplitLast => "text_split_last",
             Self::Lines => "text_lines",
             Self::Words => "text_words",
             Self::TrimStart => "text_trim_start",
@@ -302,7 +292,6 @@ impl TextOperation {
             Self::Replace => "text_replace",
             Self::Join => "text_join",
             Self::Repeat => "text_repeat",
-            Self::Reverse => "text_reverse",
             Self::ToUpper => "text_to_upper",
             Self::ToLower => "text_to_lower",
             Self::CharCount => "text_char_count",
@@ -318,10 +307,6 @@ impl TextOperation {
             Self::Part => "text_part",
             Self::Until => "text_until",
             Self::StandsAt => "text_stands_at",
-            Self::CheckedReplace => "text_replace_checked",
-            Self::CheckedRepeat => "text_repeat_checked",
-            Self::CheckedPadStart => "text_pad_start_checked",
-            Self::CheckedPadEnd => "text_pad_end_checked",
         }
     }
 }
@@ -432,30 +417,56 @@ impl AsyncOperation {
     }
 }
 
-/// A function of `std/regex` (PRG-51).
+/// A function of `std/text/regex` (PRG-51).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegexOperation {
     /// Whether a pattern is valid, or what is wrong with it.
     Valid,
-    /// The character offsets of the matches of a pattern, as pairs.
-    FindAll,
-    /// The character offsets of the capture groups of the first match, as pairs, or -1.
-    Capture,
+    /// Whether a part of a text fits a pattern.
+    IsMatch,
+    /// The matches of a pattern, up to a number of them: a pair of the character offsets of their
+    /// groups, or -1, and the texts between the matches and in the groups.
+    Matches,
     /// The names of the capture groups of a pattern.
     GroupNames,
 }
 
 impl RegexOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 4] = [Self::Valid, Self::FindAll, Self::Capture, Self::GroupNames];
+    pub(super) const ALL: [Self; 4] = [Self::Valid, Self::IsMatch, Self::Matches, Self::GroupNames];
 
     /// Its name in code.
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Valid => "regex_valid",
-            Self::FindAll => "regex_find_all",
-            Self::Capture => "regex_capture",
+            Self::IsMatch => "regex_is_match",
+            Self::Matches => "regex_matches",
             Self::GroupNames => "regex_group_names",
+        }
+    }
+}
+
+/// A function that runs code of the program, with the handlers of whoever calls it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunOperation {
+    /// Calls the request function of a web server, catching a failure and giving a 500 answer.
+    HttpCallHandler,
+    /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
+    CatchPanic,
+    /// Runs a function of a test with `Async`, `Clock`, and `Postgres` of the system (PRG-224).
+    WithSystem,
+}
+
+impl RunOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 3] = [Self::HttpCallHandler, Self::CatchPanic, Self::WithSystem];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::HttpCallHandler => "http_call_handler",
+            Self::CatchPanic => "catch_panic",
+            Self::WithSystem => "with_system",
         }
     }
 }

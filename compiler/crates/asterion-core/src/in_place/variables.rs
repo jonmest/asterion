@@ -3,14 +3,16 @@
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::built_in::BuiltIn;
+use crate::copies::Inside;
 use crate::in_place::Holds;
 use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
+use crate::in_place::inlined::Changers;
 use crate::in_place::library::Library;
 use crate::in_place::records::{self, Sharing};
 use crate::in_place::refusals::{self, Refusal};
 use crate::in_place::tree::{self, Tree};
-use crate::in_place::users::{self, Changers, Region};
+use crate::in_place::users::{self, Region};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Effects, Expr, ExprId, Program, Step, Variable, VariableId};
 use crate::ty::Ty;
@@ -27,8 +29,12 @@ impl Program {
     #[must_use]
     pub fn arrays_changed_in_place(mut self) -> InPlace {
         let library = Library::new(&self);
+        let changers = Changers::new(&self.functions, &library);
         let mut refusals = Vec::new();
         for function in &mut self.functions {
+            let (names, needs) = (&function.type_parameters, &function.needs);
+            let inside = Inside::new(&self.implementations, names, needs);
+            changers.put_into(&mut function.body, &library, &inside);
             refusals.extend(change_in_place(
                 &mut function.body,
                 &library,
@@ -36,6 +42,8 @@ impl Program {
             ));
         }
         for test in &mut self.tests {
+            let inside = Inside::new(&self.implementations, &[], &[]);
+            changers.put_into(&mut test.body, &library, &inside);
             change_in_place(&mut test.body, &library, None);
         }
         InPlace {
@@ -231,7 +239,7 @@ pub(super) struct Code<'body> {
 }
 
 impl<'body> Code<'body> {
-    fn new(body: &'body Body, library: &'body Library) -> Self {
+    pub(super) fn new(body: &'body Body, library: &'body Library) -> Self {
         let mut code = Self {
             body,
             library,
@@ -263,7 +271,11 @@ impl<'body> Code<'body> {
             let Some(region) = self.region(variable) else {
                 continue;
             };
-            if !matches!(self.body.variables[variable].ty, Ty::Array(_)) {
+            let changes = self.changes.get(&variable).into_iter().flatten();
+            let changes = changes.filter_map(|assign| self.change(&region, *assign));
+            let changes: Vec<Change> = changes.collect();
+            if changes.is_empty() {
+                // An array, or a map in a field of the record.
                 let planned = records::plan(self, &region);
                 plan.changes.extend(planned.changes);
                 plan.sharings.extend(planned.sharings);
@@ -271,14 +283,12 @@ impl<'body> Code<'body> {
                 plan.places.extend(planned.places);
                 continue;
             }
-            let changes = self.changes.get(&variable).into_iter().flatten();
-            let changes = changes.filter_map(|assign| self.change(&region, *assign));
-            let changes: Vec<Change> = changes.collect();
-            if changes.is_empty() {
-                continue;
-            }
             let receivers: Vec<ExprId> = changes.iter().map(|change| change.receiver).collect();
-            for read in self.reads.get(&variable).into_iter().flatten() {
+            // A text has no mark, and needs none: targets with one never change a text.
+            let is_text = self.body.variables[variable].ty == Ty::String;
+            let reads = self.reads.get(&variable).into_iter().flatten();
+            let marked = reads.filter(|_| !is_text);
+            for read in marked {
                 if !receivers.contains(read) && !self.keeps_nothing(&region, *read) {
                     plan.shared.push(*read);
                 }
@@ -307,7 +317,7 @@ impl<'body> Code<'body> {
         if !reads.map(reached).all(|found| found.is_some()) {
             return None;
         }
-        let mut changers = Changers::Block;
+        let mut changers = users::Changers::Block;
         for assign in self.changes.get(&variable).into_iter().flatten() {
             changers = changers.max(reached(assign)?);
         }
@@ -364,7 +374,7 @@ impl<'body> Code<'body> {
     /// Whether an expression runs where it is written in a block, before the end of the step
     /// `last`, and not later, as the code of a closure does. After that step, a copy of the
     /// variable has to have the old array.
-    fn runs_before(&self, expr: ExprId, block: ExprId, last: ExprId) -> bool {
+    pub(super) fn runs_before(&self, expr: ExprId, block: ExprId, last: ExprId) -> bool {
         let Expr::Block { steps, value } = &self.body.expressions[block] else {
             return false;
         };
@@ -380,7 +390,7 @@ impl<'body> Code<'body> {
 
     /// Whether an expression runs where it is written in the code around it.
     pub(super) fn runs_here(&self, expr: ExprId, around: ExprId) -> bool {
-        users::reached(&self.tree, self.body, expr, around) == Some(Changers::Block)
+        users::reached(&self.tree, self.body, expr, around) == Some(users::Changers::Block)
     }
 
     /// The block that declares a variable in one of its steps.

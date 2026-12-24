@@ -13,41 +13,41 @@ fn run(name: &str, target: &str, source: &str) -> Output {
 }
 
 const GOOD: &str = r#"
-import std/regex as re with regex
+import std/text/regex as re with Regex, regex
 import std/testing with assert_panics
 
 test "find, find all, and character offsets" {
   let pattern = regex"a"
-  let found = pattern.find("éa😀a")
-  assert(found == Some(re.Match { start: 1, end: 2, text: "a" }))
-  assert(pattern.find_all("éa😀a").map(fn(found) found.start) == [1, 3])
+  let found = pattern.find("éa😀a").expect("a match")
+  assert(found.start() == 1 && found.end() == 2 && found.text() == "a")
+  assert(pattern.find_all("éa😀a").map(fn(found) found.start()) == [1, 3])
   assert(pattern.is_match("éa") && !pattern.is_match("b"))
   assert(regex"z".find("abc") == None)
 }
 
 test "captures with names" {
   let pattern = regex"(?<year>\d{4})-(?<month>\d{2})(?:-(?<day>\d{2}))?"
-  let found = pattern.captures("on 2026-12").expect("no match")
-  assert(found.whole == re.Match { start: 3, end: 10, text: "2026-12" })
-  assert(found.named("year") == Some(re.Match { start: 3, end: 7, text: "2026" }))
-  assert(found.named("month") == Some(re.Match { start: 8, end: 10, text: "12" }))
+  let found = pattern.find("on 2026-12").expect("no match")
+  assert(found.start() == 3 && found.end() == 10 && found.group(0) == Some("2026-12"))
+  assert(found.named("year") == Some("2026") && found.group(1) == Some("2026"))
+  assert(found.named("month") == Some("12") && found.group(2) == Some("12"))
   assert(found.named("day") == None)
-  assert(found.groups.len() == 3)
-  assert(pattern.captures("none") == None)
+  assert(found.group(3) == None && found.group(4) == None && found.named("week") == None)
+  assert(pattern.find("none") == None)
 }
 
 test "replace with a function, split, and compile" {
   let numbers = regex"\d+"
-  let changed = numbers.replace("a12b3", fn(found) "[${found.text}]")
+  let changed = numbers.replace("a12b3", fn(found) "[${found.text()}]")
   assert(changed == "a[12]b[3]")
   assert(regex",\s*".split("a, b,c") == ["a", "b", "c"])
   assert(regex"x".split("abc") == ["abc"])
-  let pattern = match re.compile("\\b[a-z]+") {
+  let pattern = match Regex.parse("\\b[a-z]+") {
     Ok(pattern) => pattern
     Err(_) => panic("a valid pattern")
   }
   assert(pattern.is_match("abc"))
-  match re.compile("[") {
+  match Regex.parse("[") {
     Ok(_) => assert(false)
     Err(error) => assert(error.display().contains("is not a regular expression"))
   }
@@ -56,8 +56,8 @@ test "replace with a function, split, and compile" {
 
 test "a backslash in a template" {
   let mail = regex"\b\w+@\w+\.com\b"
-  assert(mail.find("to ann@example.com, now").map(fn(found) found.text) == Some("ann@example.com"))
-  assert(re.text(mail) == "\\b\\w+@\\w+\\.com\\b")
+  assert(mail.find("to ann@example.com, now").map(fn(found) found.text()) == Some("ann@example.com"))
+  assert(Regex.parse("\\b\\w+@\\w+\\.com\\b") == Ok(mail))
   assert(regex"\\$\d+".is_match("for $25") && !regex"\\$\d+".is_match("for 25"))
   assert(regex"5\$".is_match("25") && !regex"5\$".is_match("5$"))
   assert(regex"a\tb\n\"\u{e9}\S\\\\".is_match("a\tb\n\"é!\\"))
@@ -77,7 +77,7 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
 }
 
 const VALUES: &str = r#"
-import std/regex with Pattern
+import std/text/regex with Regex
 
 test "a text from outside stands for itself" {
   let exactly = fn(name: String) regex"^${name}$"
@@ -113,7 +113,7 @@ test "a text in a class adds its characters" {
 }
 
 test "a pattern in a pattern stays one, and is one piece of it" {
-  let word: Pattern = regex"cat|dog"
+  let word: Regex = regex"cat|dog"
   let words = regex"^${word}(?: ${word})*$"
   assert(words.is_match("cat dog cat"))
   assert(!words.is_match("cat bird"))
@@ -136,7 +136,7 @@ fn a_text_in_a_pattern_stands_for_itself_and_a_pattern_stays_one() {
 // [PRG-51]
 #[test]
 fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
-    let source = "import std/regex as re with regex\n\nlet bad = regex\"[\"\n\ntest \"a\" {}\n";
+    let source = "import std/text/regex with regex\n\nlet bad = regex\"[\"\n\ntest \"a\" {}\n";
     for target in ["browser", "native"] {
         let output = run("regex_bad_tag", target, source);
         assert_eq!(output.status.code(), Some(1), "{target}");
@@ -151,8 +151,8 @@ fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
 // [PRG-51], [EXP-29]
 #[test]
 fn a_mistake_in_a_pattern_is_marked_in_the_pattern_as_it_is_written() {
-    let source = "import std/regex as re with regex\n\n\
-                  let bad: re.Pattern = regex\"\\w+\\.\\d(\\s[z-a]\"\n\ntest \"a\" {}\n";
+    let source = "import std/text/regex as re with regex\n\n\
+                  let bad: re.Regex = regex\"\\w+\\.\\d(\\s[z-a]\"\n\ntest \"a\" {}\n";
     let output = run("regex_marked", "native", source);
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     let marked = "    \\w+\\.\\d(\\s[z-a]\n               ^^^\n";
@@ -164,13 +164,13 @@ fn a_mistake_in_a_pattern_is_marked_in_the_pattern_as_it_is_written() {
 fn javascript_matches_simple_patterns_and_says_when_it_cannot() {
     let file = folder::empty("regex_javascript").join("src/check.ast");
     let source = r#"
-import std/regex as re with regex
+import std/text/regex
 import std/testing with assert_panics
 
 test "simple pattern" {
   let pattern = regex"^(?<ms>[0-9]+)ms$"
-  let found = pattern.captures("12ms").expect("a match")
-  assert(found.named("ms") == Some(re.Match { start: 0, end: 2, text: "12" }))
+  let found = pattern.find("12ms").expect("a match")
+  assert(found.named("ms") == Some("12") && found.start() == 0 && found.end() == 4)
   assert(pattern.split("12ms") == ["", ""])
 }
 

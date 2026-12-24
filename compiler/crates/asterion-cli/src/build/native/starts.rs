@@ -5,14 +5,14 @@
 //! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
 //! `Net.connect_tls`, an operation of `HttpSetup`, whose settings may have keys, or
 //! an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
-//! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
+//! of `std/text/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, Program};
-use asterion_core::{Body, BuiltIn, Expr, Ty};
+use asterion_core::{Body, BuiltIn, Expr, RunOperation, Ty};
 use asterion_spec::library::{Known, names};
 
 /// The operations that need TLS, with their effects.
@@ -148,7 +148,10 @@ fn needed_by(body: &Body, library: &Library) -> Start {
     let is_full = |function| {
         matches!(
             function,
-            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_) | BuiltIn::WithSystem
+            BuiltIn::Compress(_)
+                | BuiltIn::Regex(_)
+                | BuiltIn::Sqlite(_)
+                | BuiltIn::Run(RunOperation::WithSystem)
         )
     };
     let least = if calls(body, is_full) {

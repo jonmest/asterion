@@ -9,7 +9,7 @@ use asterion_compile::{Package, PackedError, Source};
 pub trait Host {
     /// The packages of the program that the file at `path` belongs to, with its test files: its
     /// own package first, and then those that it needs (PKG-01). A file of the standard library
-    /// gives the modules that are in its folder, with their whole paths, such as `std/list`. The
+    /// gives the modules that are in its folder, with their whole paths, such as `std/core/list`. The
     /// paths of the sources are written as [`Host::real_path`] writes them.
     ///
     /// # Errors
@@ -56,7 +56,7 @@ pub trait Host {
     }
 }
 
-/// Where the source of a module of the standard library, such as `std/list` or `prelude`, is in
+/// Where the source of a module of the standard library, such as `std/core/list` or `prelude`, is in
 /// the folder of [`Host::library_folder`]: `list.ast` and `prelude.ast`, as in `stdlib/src`, and
 /// `yaml/lib.ast` for a folder.
 #[must_use]

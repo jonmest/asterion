@@ -1,0 +1,166 @@
+//! Sealing a stream: nobody can change, move, add, or leave out a part of it.
+
+import std/core/stream with Stream
+import std/crypto with Key, KeyError
+import std/encoding/hex
+import std/random with Random
+
+/// Hears that the source of a stream is closed.
+effect Source { fn closed() -> Unit }
+
+let segment: usize = 4096
+
+/// How many bytes are in the first segment, and in the ones after it.
+let first_part: usize = segment - 40 - 16
+
+let other_part: usize = segment - 16
+
+fn key(number: u8) -> Key {
+  Key.from_bytes(Array.repeat(number, 32)).expect("a key")
+}
+
+/// `Random` whose bytes are 1, 2, 3, and so on for each call.
+fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {
+  handle body() {
+    Random.bytes(count) => {
+      resume((1..count + 1).to_array().map(fn(byte: usize) byte.try_to_u8().unwrap_or(0)))
+    }
+  }
+}
+
+/// So many bytes, in parts of this size.
+fn parts[E](count: usize, size: usize) -> Stream[Array[u8], E] {
+  let starts = (0..count).step_by(size).to_array()
+  Stream.from_items(starts.map(fn(start) Array.repeat(byte_at(start), size.min(count - start))))
+}
+
+fn byte_at(start: usize) -> u8 {
+  (start % 251).try_to_u8().unwrap_or(0)
+}
+
+fn all[E](stream: Stream[Array[u8], E]) -> Array[u8] does E {
+  stream.to_bytes().expect("less than 16 MiB")
+}
+
+fn sealed(bytes: Array[u8], bound: String = "") -> Array[u8] {
+  counted { all(key(1).seal_stream(Stream.from_items([bytes]), bound:)) }
+}
+
+fn opened(sealed: Array[u8], bound: String = "") -> Result[Array[u8], KeyError] {
+  all(key(1).open_stream(Stream.from_items([sealed]), bound:))
+}
+
+test "streams of every length come back, whatever parts they come in" {
+  let lengths = [
+    0,
+    1,
+    first_part - 1,
+    first_part,
+    first_part + 1,
+    first_part + other_part,
+    first_part + other_part + 1,
+    1000000,
+  ]
+
+  for length in lengths {
+    let clear = all(parts(length, 5000))
+    let made = sealed(clear)
+
+    let segments = if length <= first_part {
+      1
+    } else {
+      1 + (length - first_part + other_part - 1) / other_part
+    }
+    assert(made.len() == length + 40 + 16 * segments)
+
+    for size in [997, 4096, 5000000] {
+      assert(counted { all(key(1).seal_stream(Stream.from_items(clear.chunks(700)))) } == made)
+      let pieces = made.chunks(size)
+      let again = all(key(1).open_stream(Stream.from_items(pieces)))
+      assert(again == Ok(clear))
+    }
+  }
+}
+
+test "empty parts say nothing about the end" {
+  let made = counted {
+    all(key(1).seal_stream(Stream.from_items([[], [1], [], [], [2], []])))
+  }
+  assert(made == sealed([1, 2]) && opened(made) == Ok([1, 2]))
+}
+
+/// Made with `tink-go` 2.4.0 of the key 1, 1, .. and what is bound, and opened here.
+test "a stream is that of Tink" {
+  let made = hex.decode("2851b7619ef3bc9e832aaf8625975b9ff7f88bac486cecd420f155c1b88dfe67060e2a7bafd1a09b7dd1baf60af95bdf8c706cfe57ddb3dde1996e74b1ef7ec7")
+    .expect("hexadecimal digits")
+  assert(opened(made, bound: "backup 7") == Ok("a letter".to_bytes()))
+  assert(opened(made, bound: "backup 8") == Err(WrongKey))
+}
+
+test "another key, another bound text, and every change are found" {
+  let made = sealed("a letter".to_bytes(), bound: "backup 7")
+  assert(opened(made, bound: "backup 7") == Ok("a letter".to_bytes()))
+  assert(opened(made) == Err(WrongKey))
+
+  let other: Result[Array[u8], KeyError] =
+    all(key(2).open_stream(Stream.from_items([made]), bound: "backup 7"))
+  assert(other == Err(WrongKey))
+
+  for position in 0..made.len() {
+    let changed = made.set(position, made[position].wrapping_add(1))
+    assert(opened(changed, bound: "backup 7") == Err(WrongKey))
+    assert(opened(made.take(position), bound: "backup 7") == Err(WrongKey))
+  }
+
+  assert(opened(made.push(0), bound: "backup 7") == Err(WrongKey))
+}
+
+test "a segment that is missing, twice, or in another place is found" {
+  let made = sealed(all(parts(first_part + 2 * other_part, 700)))
+  let [one, two, three] = made.chunks(segment) else { return panic("three segments") }
+  assert(opened(one.concat(two).concat(three)).is_ok())
+
+  for wrong in [
+    [one, two],
+    [one],
+    [one, three],
+    [one, three, two],
+    [one, two, two, three],
+    [one, two, three, three],
+    [two, three],
+    [],
+  ] {
+    assert(opened(wrong.flatten()) == Err(WrongKey))
+  }
+}
+
+test "an old key still opens a stream, and the source closes however the loop ends" {
+  let both = Key.parse("${key(2).to_text()},${key(1).to_text()}")?
+  let again = all(both.open_stream(Stream.from_items([sealed([1, 2, 3])])))
+  assert(again == Ok([1, 2, 3]))
+
+  let mut closed = 0
+  let work = fn() counted {
+    let source = Stream.unfold((), fn(_) Some(([0], ())), fn(_) Source.closed())
+    for part in key(1).seal_stream(source) {
+      assert(part.len() == segment)
+      break
+    }
+  }
+
+  handle work() {
+    Source.closed() => {
+      closed += 1
+      resume(())
+    }
+  }
+
+  assert(closed == 1)
+}
+
+test "a failure of the source goes on" {
+  let source: Stream[Array[u8], Fail[String]] =
+    Stream.new(fn() (), fn(_) Fail.raise("the disk is gone"), fn(_) ())
+  let made = counted { all(key(1).seal_stream(source)) }
+  assert(made == Err("the disk is gone"))
+}

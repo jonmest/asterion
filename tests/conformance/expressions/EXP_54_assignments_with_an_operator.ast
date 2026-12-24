@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type State = { count: i32, parts: Array[Part], name: String } deriving (Eq)
 type Part = { size: i64, left: f64 } deriving (Eq)
 type Money = { cents: i64 } deriving (Eq)

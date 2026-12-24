@@ -174,7 +174,7 @@ impl BodyLowering<'_> {
         let node = self.base.node(token.clone());
         match self.base.find(&token) {
             Some(Definition::Function(item)) => self.add(Expr::Function(item), node),
-            // `regex"..."` after `import std/regex` is `regex.regex"..."`.
+            // `regex"..."` after `import std/text/regex` is `regex.regex"..."`.
             Some(Definition::Module(_)) => {
                 let tag = Segment { token, node };
                 let start = self.in_module(&tag, slice::from_ref(&tag));

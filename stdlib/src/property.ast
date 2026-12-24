@@ -1,8 +1,7 @@
 /// Tests with many inputs that the computer makes up.
 
 import std/core/decimal with Decimal
-import std/map with Map
-import std/set with Set
+import std/core/list with List
 import std/time with Date, Duration, Time
 
 extern "intrinsic" {
@@ -436,7 +435,7 @@ impl[T: Arbitrary] Arbitrary for Array[T] {
 impl[T: Arbitrary] Arbitrary for List[T] {
   fn arbitrary() -> List[T] does Choices {
     let items: Array[T] = made()
-    items.to_list()
+    List.from_array(items)
   }
 }
 

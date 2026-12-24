@@ -4,7 +4,7 @@ import std/database/ask with Database
 import std/database/begun with Begun, remembered
 import std/database/error with DatabaseError
 import std/database/shown with kind_of
-import std/metrics with Counter, Histogram, Metrics
+import std/observe/metrics with Counter, Histogram, Metrics
 import std/time with Clock, Duration
 
 fn ends() -> Array[f64] {
@@ -26,25 +26,25 @@ fn ends() -> Array[f64] {
   ]
 }
 
-let failures: Counter = metrics.counter(
+let failures: Counter = Counter.new(
   "database_failures_total",
   "Statements and transactions that failed, by what they did and the kind of the failure.",
-  ["statement", "failure"],
+  labels: ["statement", "failure"],
 )
 
 fn statement_times() -> Histogram {
   let help = "How long statements ran, without the time that they waited for a connection."
-  metrics.histogram("database_statement_duration_seconds", help, ["statement"], ends())
+  Histogram.new("database_statement_duration_seconds", help, ends(), labels: ["statement"])
 }
 
 fn waiting_times() -> Histogram {
   let help = "How long statements and transactions waited until a connection was free."
-  metrics.histogram("database_wait_duration_seconds", help, [], ends())
+  Histogram.new("database_wait_duration_seconds", help, ends())
 }
 
 fn transaction_times() -> Histogram {
   let help = "How long transactions were open."
-  metrics.histogram("database_transaction_duration_seconds", help, [], ends())
+  Histogram.new("database_transaction_duration_seconds", help, ends())
 }
 
 /// Counts a failure under the name of its variant.
@@ -61,11 +61,11 @@ fn failed(kind: String, error: local DatabaseError) -> Unit does Metrics {
     BadValue(_) | BadColumn { .. } | NoRow | ManyRows => "BadValue"
   }
 
-  Metrics.count(failures, [kind, name])
+  failures.count(labels: [kind, name])
 }
 
 fn ran(kind: String, took: Duration) -> Unit does Metrics {
-  Metrics.observe(statement_times(), [kind], took.to_seconds_f64())
+  statement_times().observe(took.to_seconds_f64(), labels: [kind])
 }
 
 /// Runs `body`, and measures its database, for a page as `Metrics.text()` makes it:
@@ -93,7 +93,7 @@ pub(pkg) fn measured[T, E](
           ran(kind, took.try_sub(rows.waited()).unwrap_or(Duration.zero()))
           // In a transaction, its beginning says how long it waited.
           if within.is_none() {
-            Metrics.observe(waiting_times(), [], rows.waited().to_seconds_f64())
+            waiting_times().observe(rows.waited().to_seconds_f64())
           }
         }
         Err(error) => failed(kind, error)
@@ -137,7 +137,7 @@ pub(pkg) fn measured[T, E](
       match begun {
         Ok(transaction) => {
           if within.is_none() {
-            Metrics.observe(waiting_times(), [], transaction.waited().to_seconds_f64())
+            waiting_times().observe(transaction.waited().to_seconds_f64())
             Begun.keep(OfTransaction(transaction.number()), Clock.elapsed())
           }
         }
@@ -159,7 +159,7 @@ pub(pkg) fn measured[T, E](
       let start: Option[Duration] = Begun.end(OfTransaction(number))
       if let Some(start) = start {
         let open = Clock.elapsed() - start
-        Metrics.observe(transaction_times(), [], open.to_seconds_f64())
+        transaction_times().observe(open.to_seconds_f64())
       }
       resume(())
     }

@@ -1,6 +1,7 @@
 // The same program as `PRG_20_an_api_as_an_effect.ast`, with the type of the calls, `through`, and
 // `serve` written by `deriving (Remote)` instead of by hand. It has to behave the same.
 
+import std/core/list with List
 import std/remote with Api, CallProblem
 
 /// Why the service did not do what was asked.

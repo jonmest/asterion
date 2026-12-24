@@ -7,7 +7,7 @@
 ///
 /// fn price(name: String) -> usize does Async {
 ///   Async.sleep(duration"200ms")
-///   name.char_count()
+///   name.char_len()
 /// }
 ///
 /// fn main() {

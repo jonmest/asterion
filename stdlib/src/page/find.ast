@@ -186,7 +186,7 @@ pub fn key_of[Event](node: Html[Event]) -> Option[String] {
 
 /// The events of a press on a button, or a click on an element that hears one.
 pub fn press_events[Event](spot: Spot[Event]) -> Array[Event] {
-  let own = click_of(spot.node).to_array()
+  let own = [click_of(spot.node)].filter_map(fn(click) click)
   let sends = match (spot.node, value_of(spot.node, "type").unwrap_or("submit")) {
     (Element { name: "button", attributes: _, children: _ }, "submit") => sent(spot)
     _ => []
@@ -257,7 +257,7 @@ pub fn sent_by_enter[Event](spot: Spot[Event]) -> Array[Event] {
     Some(sender) if is_off(sender.node) => {
       panic("the form cannot be sent now: its button `${html.text_of(sender.node)}` is off")
     }
-    Some(sender) => click_of(sender.node).to_array().concat(sent(spot))
+    Some(sender) => [click_of(sender.node)].filter_map(fn(click) click).concat(sent(spot))
     None => sent(spot)
   }
 }

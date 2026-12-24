@@ -8,7 +8,6 @@ import std/args with Program
 import std/console with StandardError
 import std/env with Env
 import std/files with FileError, Files
-import std/map with Map
 import std/packed
 
 /// Reports on web server logs: the busiest paths, the statuses, and the times.
@@ -87,7 +86,7 @@ pub fn parse_entries(text: local String) -> Array[Entry] {
 fn most_requested(counts: Map[String, usize], top: usize) -> Array[(String, usize)] {
   counts
     .to_array()
-    .sort_by(fn(left, right) right.1.compare(left.1).then(left.0.compare(right.0)))
+    .sort_by(fn((_, count)) count, descending: true)
     .take(top)
 }
 

@@ -1,0 +1,38 @@
+/// What HTTP does, seen in logs, numbers, and traces.
+///
+/// ```ml
+/// import std/time with Clock
+/// import std/http with Http, Route
+/// import std/http/route
+/// import std/net/http/observed
+/// import std/observe/log with Log
+/// import std/observe/metrics with Metrics
+/// import std/observe/trace with Trace
+/// import std/random with Random
+///
+/// effect App = Clock, Http, Log, Metrics, Random, Trace
+///
+/// fn service() -> Array[Route[App]] {
+///   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
+///   orders |> route.around_all(fn(request, next) {
+///     with observed.traced(request)
+///     with observed.logged(request)?
+///     with observed.measured(request)?
+///     with observed.calls_traced
+///     next()?
+///   })
+/// }
+/// ```
+///
+/// `traced` stands first, so that the entries of the other two have the trace, and `calls_traced` after it
+/// and not in `main`, where nothing says which request a call belongs to. The names of numbers and spans
+/// are those of OpenTelemetry, so tools know them.
+
+/// The requests of a service
+pub import std/net/http/observed/service with logged, measured, traced
+
+/// The requests that the program sends
+pub import std/net/http/observed/calls with calls_measured, calls_traced
+
+/// Sending what `std/observe/trace` sees
+pub import std/net/http/observed/sending with traces_sent

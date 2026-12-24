@@ -39,7 +39,7 @@ fn answer(operation: String, texts: Array[String]) -> String does Fail[NumberErr
       "greater"
     }
 
-    "f64" => first.to_f64().to_bits().to_base(16).pad_start(16, '0')
+    "f64" => first.to_f64().to_bits().to_base(16).pad_start(16, fill: '0')
     _ => panic("there is no ${operation}")
   }
 }

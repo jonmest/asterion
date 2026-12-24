@@ -99,5 +99,5 @@ pub(pkg) fn position(text: local Source, at: usize) -> Position {
     next = text.until(next + 1, "")
   }
 
-  Position { line, column: text.part(start, at).char_count() + 1 }
+  Position { line, column: text.part(start, at).char_len() + 1 }
 }

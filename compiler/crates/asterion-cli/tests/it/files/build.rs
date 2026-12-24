@@ -67,13 +67,17 @@ fn javascript_gets_only_what_is_passed() {
 #[test]
 fn a_warning_about_a_copy_does_not_stop_the_build() {
     let folder = folder::empty("build_copy_warning");
-    let main = "fn grow(n: i32) -> Array[i32] {
+    let main = "fn grow(n: i32) -> Array[Array[i32]] {
   let mut out: Array[i32] = []
-  for i in 0..n { out = out.push(i).push(i) }
-  out
+  let mut all: Array[Array[i32]] = []
+  for i in 0..n {
+    out = out.push(i)
+    all = all.push(out)
+  }
+  all
 }
 
-fn main() -> Unit { assert(grow(3).len() == 6) }
+fn main() -> Unit { assert(grow(3).len() == 3) }
 ";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let output = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
@@ -493,6 +497,32 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+// [TYP-91]
+#[test]
+fn numbers_and_texts_are_sorted_without_a_call_of_their_compare() {
+    // Nothing else in this program needs an order, so nothing keeps the implementations.
+    let types = [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "Bool",
+        "Char", "String",
+    ];
+    let sorted = types.map(|ty| {
+        format!(
+            "fn sorted_{}(items: Array[{ty}]) -> Array[{ty}] {{ items.sort() }}\n",
+            ty.to_lowercase()
+        )
+    });
+    let calls = types.map(|ty| format!("  let _ = sorted_{}([])\n", ty.to_lowercase()));
+    let source = format!("{}fn main() {{\n{}}}\n", sorted.concat(), calls.concat());
+    let folder = folder::empty("build_orders");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    runtime_parts(&folder);
+    let script = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    for ty in types {
+        let marked = format!("$impl_Ord_for_{ty}_compare.sign = ");
+        assert!(script.contains(&marked), "{ty}");
+    }
+}
+
 // [PKG-23]
 #[test]
 fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
@@ -528,6 +558,7 @@ fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
         "text",
         "json",
         "arrays",
+        "maps",
         "tasks",
         "channels",
         "publishers",

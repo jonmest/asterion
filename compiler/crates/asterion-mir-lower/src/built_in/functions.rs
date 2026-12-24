@@ -26,6 +26,9 @@ impl Lowering<'_, '_> {
         if let Some(array) = self.array_built_in(function, arguments) {
             return array;
         }
+        if let BuiltIn::Collection(operation) = function {
+            return self.collection(operation, arguments);
+        }
         let mut values = Vec::new();
         for argument in arguments {
             values.push(self.expression(*argument)?);
@@ -112,7 +115,7 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// A function of `std/regex` (PRG-51).
+    /// A function of `std/text/regex` (PRG-51).
     fn regex_built_in(&mut self, operation: RegexOperation, values: &[Valued]) -> Lowered<Valued> {
         match operation {
             RegexOperation::Valid => match values {
@@ -122,12 +125,22 @@ impl Lowering<'_, '_> {
                 }
                 _ => Self::regex_not_yet(operation),
             },
-            RegexOperation::FindAll => match values {
-                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexFindAll, pattern, text),
+            RegexOperation::IsMatch => match values {
+                [pattern, text] => {
+                    let locals = vec![pattern.local, text.local];
+                    let found = Value::Runtime(RuntimeFunction::RegexIsMatch, locals);
+                    self.assign("is_match", Ty::Bool, found)
+                }
                 _ => Self::regex_not_yet(operation),
             },
-            RegexOperation::Capture => match values {
-                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexCapture, pattern, text),
+            RegexOperation::Matches => match values {
+                [pattern, text, most] => {
+                    let places = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
+                    let ty = Ty::Tuple([places, Ty::Array(Box::new(Ty::String))].into());
+                    let locals = vec![pattern.local, text.local, most.local];
+                    let found = Value::Runtime(RuntimeFunction::RegexMatches, locals);
+                    self.assign("matches", ty, found)
+                }
                 _ => Self::regex_not_yet(operation),
             },
             RegexOperation::GroupNames => match values {
@@ -142,19 +155,7 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// The character offsets that a function of `std/regex` gives.
-    fn regex_offsets(
-        &mut self,
-        function: RuntimeFunction,
-        pattern: &Valued,
-        text: &Valued,
-    ) -> Lowered<Valued> {
-        let ty = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
-        let locals = vec![pattern.local, text.local];
-        self.assign("offsets", ty, Value::Runtime(function, locals))
-    }
-
-    /// A function of `std/regex` whose arity does not fit.
+    /// A function of `std/text/regex` whose arity does not fit.
     fn regex_not_yet(operation: RegexOperation) -> Lowered<Valued> {
         Err(Problem::NotYet(Feature::BuiltIn(
             BuiltIn::Regex(operation).name(),
@@ -276,6 +277,7 @@ impl Lowering<'_, '_> {
             TextOperation::EndsWith => (RuntimeFunction::TextEndsWith, Ty::Bool),
             TextOperation::Split => (RuntimeFunction::TextSplit, elements()),
             TextOperation::SplitFirst => (RuntimeFunction::TextSplitFirst, elements()),
+            TextOperation::SplitLast => (RuntimeFunction::TextSplitLast, elements()),
             TextOperation::Lines => (RuntimeFunction::TextLines, elements()),
             TextOperation::Words => (RuntimeFunction::TextWords, elements()),
             TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
@@ -283,7 +285,6 @@ impl Lowering<'_, '_> {
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),
             TextOperation::Join => (RuntimeFunction::TextJoinParts, Ty::String),
             TextOperation::Repeat => (RuntimeFunction::TextRepeat, Ty::String),
-            TextOperation::Reverse => (RuntimeFunction::TextReverse, Ty::String),
             TextOperation::JsonEscaped => (RuntimeFunction::TextJsonEscaped, Ty::String),
             TextOperation::ToUpper => (RuntimeFunction::TextToUpper, Ty::String),
             TextOperation::ToLower => (RuntimeFunction::TextToLower, Ty::String),
@@ -301,22 +302,6 @@ impl Lowering<'_, '_> {
             TextOperation::PadEnd => (RuntimeFunction::TextPadEnd, Ty::String),
             TextOperation::WithoutStart => (RuntimeFunction::TextWithoutStart, Ty::String),
             TextOperation::WithoutEnd => (RuntimeFunction::TextWithoutEnd, Ty::String),
-            TextOperation::CheckedReplace => (
-                RuntimeFunction::TextReplaceChecked,
-                self.option_type(Ty::String)?,
-            ),
-            TextOperation::CheckedRepeat => (
-                RuntimeFunction::TextRepeatChecked,
-                self.option_type(Ty::String)?,
-            ),
-            TextOperation::CheckedPadStart => (
-                RuntimeFunction::TextPadStartChecked,
-                self.option_type(Ty::String)?,
-            ),
-            TextOperation::CheckedPadEnd => (
-                RuntimeFunction::TextPadEndChecked,
-                self.option_type(Ty::String)?,
-            ),
         };
         let arguments = values.iter().map(|value| value.local).collect();
         self.assign("text", ty, Value::Runtime(runtime, arguments))

@@ -28,7 +28,7 @@ import std/time with Duration, duration
 ///   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
 ///   let text = lines.join("\n")
 ///   // The name is made of what is in the file, so a batch that comes twice is one file.
-///   files.save_text("orders/${hex.encode(crypto.sha256(text.to_bytes()))}.jsonl", text)?
+///   files.save_text("orders/${hex.encode(crypto.digest(Sha256, text.to_bytes()))}.jsonl", text)?
 /// }
 /// ```
 pub(pkg) fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](

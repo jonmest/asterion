@@ -2,9 +2,9 @@
 
 import std/console with Console, StandardError
 import std/core/decimal with Decimal
+import std/core/list with List
 import std/encoding/inner/near with nearest
 import std/env with Env
-import std/map with Map
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
 
@@ -581,7 +581,7 @@ type Found = {
 /// Takes the arguments apart, and gives those without a name to the fields for them.
 fn found_in(program: Program, top: Level, arguments: Array[String]) -> Found does Fail[Stop] {
   let mut found = Found {
-    left: arguments.to_list(),
+    left: List.from_array(arguments),
     values: Map.new(),
     plain: [],
     commands: [],
@@ -655,7 +655,7 @@ fn with_letters(program: Program, found: Found, letters: String) -> Found does F
       Some(option) => {
         let rest = letters.skip(position + 1)
         let rest = rest.strip_prefix("=").unwrap_or(rest)
-        let written = if position + 1 == letters.char_count() { None } else { Some(rest) }
+        let written = if position + 1 == letters.char_len() { None } else { Some(rest) }
         return with_option(found, option, written)?
       }
       None if letter == 'h' => Fail.raise(Help(help(program, found.level)))
@@ -863,15 +863,15 @@ fn form(argument: Argument) -> String {
 fn about_with_sources(argument: Argument) -> String {
   let default = argument.default.map(fn(text) "[default: ${text}]")
   let variable = argument.variable.map(fn(name) "[variable: ${name}]")
-  let parts = [argument.about].concat(default.to_array()).concat(variable.to_array())
+  let parts = [Some(argument.about), default, variable].filter_map(fn(part) part)
   parts.filter(fn(part) !part.is_empty()).join(" ")
 }
 
 /// Rows of two columns under a title, or nothing without rows.
 fn section(title: String, rows: Array[(String, String)]) -> String {
   if rows.is_empty() { return "" }
-  let width = rows.map(fn(row) row.0.char_count()).max().unwrap_or(0)
-  let lines = rows.map(fn(row) "  ${row.0.pad_end(width, ' ')}  ${row.1}".trim_end())
+  let width = rows.map(fn(row) row.0.char_len()).max().unwrap_or(0)
+  let lines = rows.map(fn(row) "  ${row.0.pad_end(width, fill: ' ')}  ${row.1}".trim_end())
   "${title}:\n${lines.join("\n")}"
 }
 

@@ -1,14 +1,16 @@
-// `std/html`: what stands in a `${}` of `html"..."` cannot change what is around it.
+// `std/text/html`: what stands in a `${}` of `html"..."` cannot change what is around it.
 
 import std/core/decimal with Decimal
-import std/html with Html, Part, ToHtml
 import std/testing with assert_panics
+import std/text/html with Html, HtmlPart, ToHtml
 import std/time with Date
 
 type Price = { cents: i64 }
 
 impl ToHtml for Price {
-  fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() }
+  fn to_html(self) -> HtmlPart {
+    html"<b>${self.cents} ct</b>".to_html()
+  }
 }
 
 fn link(address: String) -> String {
@@ -113,6 +115,10 @@ test "a value where it would be a part of the language is a panic" {
   assert(where(fn() html"<!-- ${x} -->").contains("a comment"))
   assert(where(fn() html"<p").contains("ends in the name of a tag"))
   assert(where(fn() html"<script>").contains("ends in the element `script`"))
+
+  assert(
+    where(fn() html"<script>let a = '</scripts>${x}'</script>").contains("the element `script`"),
+  )
 }
 
 test "a value can stand after a comment, a script, and an odd tag" {

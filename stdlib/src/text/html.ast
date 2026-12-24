@@ -1,0 +1,420 @@
+/// HTML that a service writes itself. No value can change what stands around it: `<` in a value is shown
+/// as `<`, and begins nothing.
+///
+/// ```ml
+/// import std/text/html
+///
+/// let guests = ["Ada", "<script>"]
+/// let rows = guests.map(fn(name) html"<li>${name}</li>")
+/// let page = html"<ul class=\"guests\">${rows}</ul>"
+/// assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
+/// ```
+///
+/// A page that does something in the browser is made with `std/page`.
+
+import std/core/decimal with Decimal
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+import std/uuid with Uuid
+
+/// HTML. `html"..."` makes it, and `"${page}"` is its text.
+pub opaque type Html = { text: String } deriving (Eq, Debug)
+
+impl Display for Html { fn display(self) -> String { self.text } }
+
+/// What stands in a `${}` of `html"..."`.
+pub opaque type HtmlPart =
+  /// Text without anything that means something in HTML.
+  | Text(String)
+
+  /// HTML, which stays as it is.
+  | Piece(String)
+
+/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
+/// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
+pub trait ToHtml {
+  /// What `self` is in HTML.
+  fn to_html(self) -> HtmlPart
+}
+
+/// HTML stays as it is, so a page can be put together from pieces.
+impl ToHtml for Html { fn to_html(self) -> HtmlPart { Piece(self.text) } }
+
+impl ToHtml for String { fn to_html(self) -> HtmlPart { Text(escaped(self)) } }
+
+impl ToHtml for Char { fn to_html(self) -> HtmlPart { Text(escaped("${self}")) } }
+
+impl ToHtml for Bool { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for usize { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for f32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for f64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Decimal { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Duration { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Time { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Date { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for TimeOfDay { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for LocalDateTime { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Uuid { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+/// `None` is nothing.
+impl[T: ToHtml] ToHtml for Option[T] {
+  fn to_html(self) -> HtmlPart {
+    match self {
+      Some(value) => value.to_html()
+      None => Text("")
+    }
+  }
+}
+
+/// One after the other, such as the rows of a table.
+impl[T: ToHtml] ToHtml for Array[T] {
+  fn to_html(self) -> HtmlPart {
+    Piece(self.map(fn(item) text_of(item.to_html())).join(""))
+  }
+}
+
+fn text_of(part: HtmlPart) -> String {
+  match part {
+    Text(text) | Piece(text) => text
+  }
+}
+
+/// `text` without the characters that mean something in HTML.
+fn escaped(text: String) -> String {
+  text
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
+    .replace("'", "&#39;")
+}
+
+/// Pieces one after the other. An array of them can also stand in a `${}`.
+/// also: concat
+///
+/// ```ml
+/// import std/text/html with Html
+///
+/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
+/// ```
+pub fn join(pieces: Array[Html]) -> Html {
+  Html { text: pieces.map(fn(piece) piece.text).join("") }
+}
+
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+pub fn trusted(text: String) -> Html { Html { text } }
+
+/// Makes a part of what stands in a `${}` of `html"..."`.
+pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
+
+/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
+/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
+/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
+/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
+/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
+///
+/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
+/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+///
+/// A template ends where text can go on, so that it can stand in another one.
+pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
+  let mut written: Array[String] = []
+  let mut at = start()
+
+  for (index, fragment) in fragments.enumerate() {
+    at = after(at, fragment)
+    written = written.push(fragment)
+    if let Some(value) = values.get(index) {
+      let text = placed(at, value)
+      written = written.push(text)
+      at = { at with so_far: "${at.so_far}${text}" }
+    }
+  }
+
+  if at.place != Content {
+    panic("the text of `html\"...\"` ends in ${name_of(at)}")
+  }
+
+  Html { text: written.join("") }
+}
+
+/// Where a text of HTML is.
+type Place =
+  /// The text of an element.
+  | Content
+
+  /// The name of a tag.
+  | Name
+
+  /// A tag, between its attributes or in the name of one.
+  | Tag
+
+  /// An attribute after its `=`, before its value.
+  | Before
+
+  /// The value of an attribute without quotes.
+  | Bare
+
+  /// The value of an attribute between two of this byte.
+  | Quoted(u8)
+  | Comment
+
+  /// What `script` and `style` have in them.
+  | Code
+  deriving (Eq)
+
+type At = {
+  place: Place,
+  /// The name of the tag, in small letters.
+  tag: String,
+  /// The name of the attribute, in small letters.
+  attribute: String,
+  /// Whether the name of the attribute has ended.
+  is_named: Bool,
+  /// The value of the attribute up to here, in small letters.
+  so_far: String,
+}
+
+fn start() -> At {
+  At {
+    place: Content,
+    tag: "",
+    attribute: "",
+    is_named: false,
+    so_far: "",
+  }
+}
+
+/// Where a text is after `text`, which begins at `at`.
+fn after(at: At, text: String) -> At {
+  let bytes = text.to_bytes()
+  let mut at = at
+  let mut index = 0
+
+  while index < bytes.len() {
+    let from = index
+    let byte = bytes[index]
+    index += 1
+
+    match at.place {
+      Content => {
+        index = until(bytes, from, fn(byte) byte == 60) + 1
+        if follows(bytes, index, "!--") {
+          index += 3
+          at = { at with place: Comment }
+        } else if index <= bytes.len() && begins_tag(bytes.get(index)) {
+          at = { at with place: Name, tag: "" }
+        }
+      }
+
+      Comment if byte == 45 && follows(bytes, index, "->") => {
+        index += 2
+        at = { at with place: Content }
+      }
+
+      Code if byte == 60 && ends_element(bytes, index, at.tag) => {
+        index += at.tag.byte_len() + 1
+        at = { at with place: Tag, tag: "/${at.tag}", attribute: "" }
+      }
+
+      Comment | Code => ()
+      Quoted(quote) if byte == quote => at = { at with place: Tag, attribute: "" }
+
+      Quoted(quote) => {
+        index = until(bytes, index, fn(byte) byte == quote)
+        at = { at with so_far: "${at.so_far}${small(bytes, from, index)}" }
+      }
+
+      _ if byte == 62 => at = opened(at)
+
+      // In `</p>`, the name is `/p`.
+      Name if is_space(byte) || byte == 47 && at.tag != "" => {
+        at = { at with place: Tag, attribute: "" }
+      }
+
+      Name => {
+        index = until(bytes, index, ends_name)
+        at = { at with tag: "${at.tag}${small(bytes, from, index)}" }
+      }
+
+      Tag if byte == 61 => at = { at with place: Before }
+
+      // A space can come before the `=`, so the name goes only when another one begins.
+      Tag if is_space(byte) || byte == 47 => at = { at with is_named: true }
+
+      Tag => {
+        index = until(bytes, index, ends_name)
+        let before = if at.is_named { "" } else { at.attribute }
+        let attribute = "${before}${small(bytes, from, index)}"
+        at = { at with attribute, is_named: false }
+      }
+
+      Before if byte == 34 || byte == 39 => at = { at with place: Quoted(byte), so_far: "" }
+      Before => if !is_space(byte) { at = { at with place: Bare } }
+      Bare => if is_space(byte) { at = { at with place: Tag, attribute: "" } }
+    }
+  }
+
+  at
+}
+
+/// Whether a `<` begins a tag, from the byte after it. At the end, a value would come there.
+fn begins_tag(next: Option[u8]) -> Bool {
+  match next {
+    Some(byte) => is_letter(byte) || byte == 47 || byte == 33
+    None => true
+  }
+}
+
+/// The first position from `from` on whose byte is one that ends something, or the end.
+fn until(bytes: Array[u8], from: usize, ends: fn(u8) -> Bool) -> usize {
+  let mut index = from
+  while index < bytes.len() && !ends(bytes[index]) { index += 1 }
+  index
+}
+
+/// Whether a byte ends the name of a tag or of an attribute.
+fn ends_name(byte: u8) -> Bool {
+  is_space(byte) || byte == 47 || byte == 61 || byte == 62
+}
+
+/// A part of a text in small letters. Its ends are never inside of a character.
+fn small(bytes: Array[u8], from: usize, to: usize) -> String {
+  String.from_bytes(bytes.slice(from, to)).unwrap_or("").to_lower()
+}
+
+/// Where a text is after the `>` of a tag.
+fn opened(at: At) -> At {
+  let has_code = at.tag == "script" || at.tag == "style"
+  { at with place: if has_code { Code } else { Content } }
+}
+
+/// Whether the tag that ends an element begins at `index`, after its `<`. `</scripts>` does not end a
+/// `script`.
+fn ends_element(bytes: Array[u8], index: usize, tag: String) -> Bool {
+  let after = index + tag.byte_len() + 1
+  follows(bytes, index, "/${tag}") && bytes.get(after).map(ends_name).unwrap_or(false)
+}
+
+/// Whether `text` comes in `bytes` from `index` on, in small or in large letters.
+fn follows(bytes: Array[u8], index: usize, text: String) -> Bool {
+  let end = index + text.byte_len()
+  end <= bytes.len() && small(bytes, index, end) == text
+}
+
+fn is_letter(byte: u8) -> Bool {
+  byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+}
+
+fn is_space(byte: u8) -> Bool {
+  byte == 32 || byte >= 9 && byte <= 13
+}
+
+/// Whether the value of an attribute is code or a page of its own, whatever is in it.
+pub(pkg) fn is_code(attribute: String) -> Bool {
+  attribute.starts_with("on") || attribute == "srcdoc"
+}
+
+/// The value of an attribute, or `about:invalid` in place of an address that is code, such as
+/// `javascript:alert(1)`.
+pub(pkg) fn safe_value(attribute: String, value: String) -> String {
+  if is_address(attribute) && !is_harmless(value) {
+    "about:invalid"
+  } else {
+    value
+  }
+}
+
+/// What a value is at `at`.
+fn placed(at: At, value: HtmlPart) -> String {
+  let Quoted(quote) = at.place else {
+    if at.place == Content { return text_of(value) }
+    return panic("a value of `html\"...\"` stands in ${name_of(at)}: it can stand in the text of an element, and in an attribute between quotes")
+  }
+
+  if is_code(at.attribute) || scheme(at.so_far) == Some("javascript") {
+    return panic("a value of `html\"...\"` stands in the attribute `${at.attribute}`, whose value is code: put it into another one, such as `data-value`, and read that in the script")
+  }
+
+  let text = text_of(value)
+
+  // The text of the template may have named the scheme, such as `data:`.
+  let makes_scheme =
+    is_address(at.attribute) && scheme(at.so_far).is_none() && !is_harmless("${at.so_far}${text}")
+  if makes_scheme { return "about:invalid" }
+
+  if quote == 34 {
+    text.replace("\"", "&quot;")
+  } else {
+    text.replace("'", "&#39;")
+  }
+}
+
+fn name_of(at: At) -> String {
+  match at.place {
+    Content => "the text of an element"
+    Name => "the name of a tag"
+    Tag => "the tag `${at.tag}`"
+    Before | Bare => "the attribute `${at.attribute}`, which has no quotes"
+    Quoted(_) => "the attribute `${at.attribute}`"
+    Comment => "a comment"
+    Code => "the element `${at.tag}`"
+  }
+}
+
+/// Whether the value of an attribute is an address that the browser opens or loads.
+fn is_address(attribute: String) -> Bool {
+  [
+    "href",
+    "src",
+    "action",
+    "formaction",
+    "poster",
+    "data",
+    "xlink:href",
+  ].contains(attribute)
+}
+
+/// Whether an address leads to the web, a mail, or a number, or has no scheme at all.
+fn is_harmless(address: String) -> Bool {
+  match scheme(address) {
+    Some(scheme) => ["http", "https", "mailto", "tel"].contains(scheme)
+    None => true
+  }
+}
+
+/// What stands before the `:` of an address, in small letters, if that is a scheme.
+fn scheme(address: String) -> Option[String] {
+  // A browser leaves these out, also inside of the scheme.
+  let seen = address.chars().filter(fn(character) character > ' ')
+  let before = seen.take_while(fn(character) character != ':')
+  let is_part = fn(character: Char) character == '/' || character == '?' || character == '#'
+  if before.len() == seen.len() || before.any(is_part) { return None }
+  Some(String.from_chars(before).to_lower())
+}

@@ -14,7 +14,6 @@ const SOON: Duration = Duration::from_secs(4);
 const ECHO: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, HttpSetup, Request
 import std/http/route
-import std/string
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let settings = { http.settings() with connections: 2 }
@@ -23,7 +22,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   HttpServer.stop(probe)
   print_line(address)
   http.serve_with(address, settings, [route.all(fn(request: Request) {
-    http.response(200, "${string.from_bytes(request.body).unwrap_or("?")}${request.url}")
+    http.response(200, "${String.from_bytes(request.body).unwrap_or("?")}${request.url}")
   })])?
 }
 "#;

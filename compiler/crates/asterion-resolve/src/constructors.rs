@@ -3,14 +3,14 @@
 use std::slice;
 
 use asterion_diag::{ErrorReported, Location, Report};
-use asterion_span::{Anchor, FileId, NodeId, Symbol};
+use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::paths;
 use crate::lowering::{self, After, Lowering};
 use crate::modules::elsewhere::Missing;
-use crate::modules::item_tree::Item;
+use crate::modules::item_tree::{Item, ItemKind};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
 use crate::modules::other_names::Parts;
@@ -268,19 +268,38 @@ fn creates_nothing(
     names: &Names<'_>,
     place: Location,
 ) -> Option<Report> {
-    let is_hidden = |item: &Item| match place {
-        Location::Node(anchor) => !item.is_open_to(anchor.item.file),
-        Location::Text(_) => false,
-    };
-    if let Definition::Type(id) = definition
-        && names.program.item(id).is_some_and(is_hidden)
+    if let (Definition::Type(id), Location::Node(anchor)) = (definition, place)
+        && let Some(item) = names.program.item(id)
+        && !item.is_open_to(anchor.item.file)
     {
         let message = format!("only the module that declares `{text}` can create or open it");
-        return Some(Report::new(SpecRule::MOD_14, place, message));
+        let report = Report::new(SpecRule::MOD_14, place, message);
+        let advice = made_by(id, text, names, anchor.item.file);
+        return Some(advice.into_iter().fold(report, Report::note));
     }
     let what = kind(definition)?;
     let message = format!("`{text}` is {what}, not a value");
     Some(Report::new(SpecRule::MOD_24, place, message))
+}
+
+/// The functions that make a value of an `opaque` type, if its module has no other type that they could
+/// be for.
+fn made_by(ty: ItemId, text: &str, names: &Names<'_>, from: FileId) -> Option<String> {
+    let others = visible_types(names, ty.file, from).into_iter();
+    let mut others = others.filter(|item| matches!(item.kind, ItemKind::Type(..)) && item.id != ty);
+    if others.next().is_some() {
+        return None;
+    }
+    let program = names.program;
+    let is_there = |name: &&str| {
+        let given = program.given(ty.file, program.symbols.intern(name));
+        given.is_some_and(|given| given.is_for(from, program.modules))
+    };
+    let functions = ["new", "from_array", "parse"].into_iter().filter(is_there);
+    let calls: Vec<_> = functions
+        .map(|name| format!("{text}.{name}(...)"))
+        .collect();
+    (!calls.is_empty()).then(|| format!("write {}", suggest::either(&calls)))
 }
 
 /// What a name that is not a value is: `a trait`.

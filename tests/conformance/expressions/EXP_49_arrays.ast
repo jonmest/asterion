@@ -1,3 +1,5 @@
+import std/core/list with List
+
 fn describe(items: Array[i32]) -> String {
   match items {
     [] => "none"
@@ -37,5 +39,5 @@ test "what is expected decides between lists and arrays" {
   let array = [1, 2]
   let list: List[i32] = [1, 2]
   let nested: Array[List[i32]] = [[1], []]
-  assert(array.to_list() == list && nested[0] == [1] && nested.len() == 2)
+  assert(List.from_array(array) == list && nested[0] == [1] && nested.len() == 2)
 }

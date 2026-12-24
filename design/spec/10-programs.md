@@ -253,7 +253,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
   - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `save`, `save_text`, `save_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
-    Files.save_text("service.key", crypto.key_to_text(key), private: true)?
+    Files.save_text("service.key", key.to_text(), private: true)?
     let log = Files.open("sign-ins.log", Private(Append))?
     ```
     A file that is there already becomes private too. `Replace` puts a private file in its place. The other modes go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be saved with `save`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
@@ -624,21 +624,20 @@ Each effect is in the module of the standard library with its name, such as `std
   - `pick(items)` returns one of the elements, or `None` for an empty array.
   - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty. `checked_text` gives `None` for that.
   - `seeded(seed, body)` runs `body` with bytes that follow from `seed`, so that a test gets the same ones every time, on every target. Whoever knows `seed` knows them all, so a program SHALL NOT make secrets with it.
-- **[PRG-30]** **Passwords:** `std/crypto/password` makes what a service keeps of a password, so that whoever reads the stored text cannot learn the password from it:
+- **[PRG-30]** **Passwords:** `std/crypto/passwords` makes what a service keeps of a password, so that whoever reads the stored text cannot learn the password from it:
 
   | Function | Type |
   |---|---|
-  | `hash` | `fn(String) -> String does (Random, Async)` |
+  | `hash` | `fn(String, method: Option[PasswordMethod] = None) -> String does (Random, Async)` |
   | `matches` | `fn(String, Option[String]) -> Bool does Async`, with the stored text, or `None` for a name that is not known |
-  | `needs_new` | `fn(String) -> Bool`: whether a stored text has less work than `hash` gives it now, or cannot be read |
-  | `hash_with`, `needs_new_with` | The same with a `Method` that the program chooses; `hash_with` gives an `Option` |
-  | `key` | `fn(String, Array[u8], Method, usize) -> Option[Array[u8]] does Async`: a key from a password and a salt |
+  | `needs_new` | `fn(String, method: Option[PasswordMethod] = None) -> Bool`: whether a stored text has less work than `hash` gives it now, or cannot be read |
+  | `key` | `fn(String, Array[u8], usize, method: Option[PasswordMethod] = None) -> Array[u8] does Async`: a key of so many bytes from a password and a salt |
 
-  - A `Method` is `Argon2id { memory, passes, lanes }` (RFC 9106), with the memory in KiB, or `Pbkdf2 { hash, rounds }` (RFC 8018). `usual()` is the one of `hash`: Argon2id with 19456 KiB, 2 passes, and 1 lane. A later version MAY make it stronger, and SHALL still read what earlier ones made.
+  - A `PasswordMethod` is `Argon2id { memory, passes, lanes }` (RFC 9106), with the memory in KiB, or `Pbkdf2 { hash, rounds }` (RFC 8018). Without one it is Argon2id with 19456 KiB, 2 passes, and 1 lane. A later version MAY make it stronger, and SHALL still read what earlier ones made.
   - `hash` gives `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>`, with a random salt of 16 bytes and a key of 32 bytes in base64 without `=`. `Pbkdf2` gives `$pbkdf2-sha256$i=<rounds>,l=<length>$<salt>$<key>`. The same password gives another text each time.
-  - `matches(password, hash)` reads these texts, also from other systems, `$pbkdf2-sha256$<rounds>$<salt>$<key>` with `.` in place of `+`, and what the first version of this rule made, `pbkdf2-sha512:210000:<salt>:<key>` in hexadecimal digits. It compares the keys in constant time. For `None` and for any other text it is `false`, and so it is for one with a salt below 8 bytes or a key below 16 bytes; that takes as long as `hash`, so that the time does not tell which names exist. A text with another method takes its own time until it is made again.
+  - `matches(password, hash)` reads these texts, also from other systems, and `$pbkdf2-sha256$<rounds>$<salt>$<key>` with `.` in place of `+`. It compares the keys in constant time. For `None` and for any other text it is `false`, and so it is for one with a salt below 8 bytes or a key below 16 bytes; that takes as long as `hash`, so that the time does not tell which names exist. A text with another method takes its own time until it is made again. The library does not read bcrypt and scrypt.
   - `needs_new` compares the memory times the passes for Argon2id, and wants at least 7168 KiB unless the method has less.
-  - More than 1 GiB of memory, 4 GiB for all passes together, 255 lanes, or five million rounds, counted again for each digest that the key is long, are refused, so that a stored text costs seconds at most: `matches` is `false`, and `hash_with` and `key` give `None`, as they do for numbers that are too small for the function.
+  - More than 1 GiB of memory, 4 GiB for all passes together, 255 lanes, or five million rounds, counted again for each digest that the key is long, are refused, so that a stored text costs seconds at most: `matches` is `false`. In the code of a program such a method is a mistake, as is one with too little work: `hash` and `key` panic. So does `key` for no bytes and for more than 1024, and with Argon2id for a salt below 8 bytes and a key below 4 bytes.
   - The work is slow on purpose, so that trying many passwords takes long, and other tasks run meanwhile. Only as many keys are made at once as there are processors. A task that is cancelled while it waits for its turn leaves the queue; work that has begun goes on to its end.
 - **[PRG-16]** **`Http`:**
   ```ml
@@ -950,11 +949,11 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Texts as values:** In a path, a query, headers, and a form everything is text. A value is read as the text that `[TYP-26]` writes, else as a number, as `true` (`true`, `on`, `yes`, `1`) or `false` (`false`, `off`, `no`, `0`), or as a variant without values by its name. A name that comes several times is an array. If a field does not come, an `Option` is `None`, an array is empty, and a `Bool` is `false`, as for a box in a form that is not ticked. An empty text is `None` for a number that may be missing.
   - **Bodies:** The body is read before the function runs, at most 2 MiB (2,097,152 bytes); a larger one gets 413 without reaching the function. `at_most` sets another limit for a route. With `in_parts`, the function reads the body itself (`[PRG-19]`). The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. A request with the header `expect` is answered at once.
   - **Around routes:** `around` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as its text. `around_all` is also around the answers that the server gives on its own. `http.adding_headers(headers, body)` adds headers to the answer of `body`, also to one in parts, whose headers are sent before `body` returns; those that the answer has already stay, except that `vary` and `set-cookie` are added to them.
-  - `std/http/around` has what is often put around routes, each to be written with `with`: `cors` for pages of other sites, `within` for a time limit (503), `safe_headers` (`x-content-type-options`, `x-frame-options`, `referrer-policy`), and `same_site`, which refuses with 403 a change that a page of another site asks for. `bearer` reads the token of the header `authorization` or refuses with 401. `log.request`, `metrics.request`, and `trace.request` are used in the same way.
+  - `std/http/around` has what is often put around routes, each to be written with `with`: `cors` for pages of other sites, `within` for a time limit (503), `safe_headers` (`x-content-type-options`, `x-frame-options`, `referrer-policy`), and `same_site`, which refuses with 403 a change that a page of another site asks for. `bearer` reads the token of the header `authorization` or refuses with 401. `logged`, `measured`, and `traced` of `std/net/http/observed` are used in the same way.
   - **Smaller answers:** `around.packed(request)` packs an answer with the form that the header `accept-encoding` of the request prefers, of `br`, `zstd`, and `gzip` in this order when it likes them the same. It packs text (`text/*`, JSON, XML, scripts, and WebAssembly) from 1 KiB to 4 MiB that is not packed yet and does not have `cache-control: no-transform`, and an answer in parts only if its `content-length` is known, as for `route.files`; what comes over time is not held up. The answer has `vary: accept-encoding`, no ranges, and an `etag` that starts with `W/`. How long a packed answer is can tell a page of another site what secret is in it. So an answer to a request with a cookie, or with an `authorization` other than `Bearer`, is packed only if `sec-fetch-site` is `same-origin` or `none`. It keeps the whole answer in memory to pack it (`[PRG-73]`).
   - `route.files(path, folder)` answers with the files of a folder, as `static.page` does. `route.list` gives the method and the path of each route as text.
   - **The files of a folder:** `page(folder, request)` of `std/http/static` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.link_info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. A request with the header `range` for one part of the file gets 206 with that part and `content-range`, or 416 if the file does not have it, unless `if-range` names another tag. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
-- **[PRG-101]** **HTML that a service writes:** `std/html` has the type `Html` and the tag `html"..."` that makes it (`[EXP-29]`). What stands in a `${}` never changes what is around it, as with `sql"..."` (`[PRG-28]`):
+- **[PRG-101]** **HTML that a service writes:** `std/text/html` has the type `Html` and the tag `html"..."` that makes it (`[EXP-29]`). What stands in a `${}` never changes what is around it, as with `sql"..."` (`[PRG-28]`):
   ```ml
   fn hello(who: String, notes: Array[String]) -> Response {
     let items = notes.map(fn(note) html"<li>${note}</li>")
@@ -1417,7 +1416,7 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|
   | `observed.logged(longest: Duration = duration"500ms")` | A warning in `Log` for each statement that took longer, with its text, its rows, how long it ran, and apart from that how long it waited for a connection; and for each transaction and stream that was open for longer |
   | `observed.measured` | In `Metrics`, the time and the waiting of statements and how many failed, by `select`, `insert`, `update`, `delete`, or `other`, and the time that transactions were open |
-  | `observed.traced` | In `Trace`, a span for each statement, stream, and transaction |
+  | `observed.traced` | In `Trace`, a span for each statement, stream, and transaction, which is a part of the one around `traced` and not of one inside of the body, so in a service it stands in the code of a request (`[PRG-174]`) |
 - **[PRG-224]** **Postgres:** `std/database/postgres` has the system effect `Postgres`.
   - `postgres.connect(url, connections: usize = 10, wait: Duration = duration"5s", within: Duration = duration"30s") { .. }` handles `Database` with a server. It opens one connection at once, so that a wrong address fails there, and more when they are needed. A statement waits for a free one for at most `wait`, and may take `within`. One that takes longer, or whose task is cancelled, is stopped on the server (`[PRG-126]`, `[PRG-127]`). A pool whose last reference goes is closed then. Connections are encrypted and the certificate of the server is checked, unless the address says something else (`[PRG-128]`).
   - `Postgres.listen(url, channel)` is a `Stream[Option[String], (Postgres, Fail[DatabaseError])]` with the texts that others send with `notify`. It has a connection of its own, and a new one after it was lost. `None` says that the program has to look for itself: at first, after each new connection, when more than 1000 texts wait that it did not take, and once a minute. Behind a pooler, where none would arrive, it fails at once.
@@ -1626,27 +1625,27 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Repeating:** A request that fails is sent again after a random wait below a limit that grows from 50 milliseconds to 2 seconds, until `limit` (15 seconds) is over; one request can take `request_limit` (5 seconds). After a failure that says that nothing was done, such as too many requests, everything is sent again. When it is not known whether a request was done, only that is sent again which is the same when it is done twice: reads, puts and deletes without a condition whose old item is not asked for, and transactions, which have a token for this. An update or a write with a condition fails with `NoAnswer` then.
   - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
   - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4. `sign_url` puts the signature into the URL instead, so that somebody without keys can send the request for some time. For the service `s3` both have the form that S3 wants: the path is signed as it is, and the digest of the body goes into a header. No answer to a signed request or to a request for keys that points to another address is followed (`[PRG-16]`), so nobody else gets the items, the session token, or the token of the container: it is a failure. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. While keys are valid, no request waits for new ones: one task asks for at most two seconds, at most once a minute, and all others use the old ones. Without valid keys, tasks wait for the same answer, and share its failure. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. An address in `AWS_CONTAINER_CREDENTIALS_FULL_URI` with `http` instead of `https` SHALL be one of this machine or of the services that ECS and EKS have for this. A region has only letters of English, digits, and `-`, because it is a part of the address; with another one, every operation fails with `NotSetUp`. The secret key is in no text that these modules make.
-- **[PRG-33]** **Logs:** `std/log` has the application effect `Log`, whose one operation `write` takes an `Entry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with the system effect `StandardError` of `std/console`:
+- **[PRG-33]** **Logs:** `std/observe/log` has the application effect `Log`, whose one operation `write` takes a `LogEntry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with the system effect `StandardError` of `std/console`:
   ```ml
   fn place(item: String, count: i32) -> Unit does Log {
-    log.info("order placed", [log.field("item", item), log.field("count", count)])
+    log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
   }
 
   fn main() {
-    with log.to_standard_error(Info, ByTerminal)
+    with log.to_standard_error
     place("tea", 2)
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `detail`, `info`, `warning`, `error` | `fn(String, Array[Field]) -> Unit does Log`, an entry with the level `Debug`, `Info`, `Warning`, or `Error` |
-  | `field[T: Debug]` | `fn(String, T) -> Field` |
-  | `name`, `value` | `fn(Field) -> String`, `fn(Field) -> Value` |
-  | `with_fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
-  | `to_standard_error[T, E]` | `fn(Level, Shape, fn() -> T does (Log, E)) -> T does (StandardError, Clock, E)` |
-  | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[Entry]) does E` |
-  | `request[X: Display, E]` | `fn(Request, fn() -> Response does (Fail[X], Log, E)) -> Response does (Log, Clock, E)` |
+  | `debug`, `info`, `warning`, `error` | `fn(String, fields: Array[Field] = []) -> Unit does Log`, an entry with the level `Debug`, `Info`, `Warning`, or `Error` |
+  | `Field.new[T: Debug]` | `fn(String, T) -> Field` |
+  | `field.name()`, `field.value()` | The name, and the value as `DebugParts` (`[TYP-26]`) |
+  | `fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
+  | `to_standard_error[T, E]` | `fn(least: LogLevel = Info, style: LogStyle = ByTerminal, most: usize = 100, fn() -> T does (Log, E)) -> T does (StandardError, Clock, E)` |
+  | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E` |
+  | `LogLevel.parse` | `fn(String) -> LogLevel does Fail[String]`. A `LogLevel` has `Encode` and `Decode` too, so a setting can be one (`[PRG-66]`): `debug`, `info`, `warning` or `warn`, and `error` |
 
   - **Values:** A field takes every value whose type has `Debug`, and what `Debug` hides, the log does not have either. Its JSON is that of `[TYP-26]`, with these differences, because people search a log and no program reads the values back:
     - An `i64` or `u64` between -10^15 and 10^15 is a number, and a longer one is the text of its digits, so that no digit is lost.
@@ -1654,59 +1653,80 @@ Each effect is in the module of the standard library with its name, such as `std
     - `Some(x)` is `x`, and `{"some": null}` if `x` is `null`.
     - If a variant has a field `type`, its fields are in an object `values`, because `type` is the name of the variant.
     - A type whose `Debug` is written by hand is the text of it, unless it has `debug_parts` too (`[TYP-50]`).
-  - **Fields** become JSON only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
-  - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
+  - **Fields** become JSON only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields, and waits for no other task. `fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
+  - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. Only the fields `trace_id`, `span_id`, and `trace_flags` are beside the message, where OpenTelemetry looks for them. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
   - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
-  - **Secrets:** `Secret[T]` of `std/secret` hides a value: `Secret.new(value)` makes one, and `secret.reveal()` gives the value. Its `Debug` is `***`, so a record that holds one can be logged, and the log has `"password":"***"`. It has no `Encode` and no `Display`, so a program that puts one into a text, or into JSON for a file or another program, does not compile: `***` in place of the password would lose it. It has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
-  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `Clock.elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
-- **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
+  - **Secrets:** `Secret[T]` of `std/core/secret` hides a value: `Secret.new(value)` makes one, and `secret.reveal()` gives the value. Its `Debug` is `***`, so a record that holds one can be logged, and the log has `"password":"***"`. It has no `Encode` and no `Display`, so a program that puts one into a text, or into JSON for a file or another program, does not compile: `***` in place of the password would lose it. It has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
+- **[PRG-172]** **A log never holds up the program:** A mistake can come thousands of times in a second, and whoever reads the log can be slow or gone.
+  - **The same again and again:** Of the entries with the level `Warning` or `Error` and the same message, `to_standard_error` writes `most` in a second. An entry below `Warning` counts as the same only if its fields are those of the last one with its message too, so what a service says of each request is never left out. When the second is over, the next entry, or the end of the body, comes after one with the level of those that were left out, the message `the same came too often`, and the fields `message` and `left_out`, their number.
+  - **Nobody reads it:** Text for the standard error that cannot be written, because it is closed or its disk is full, is lost, and the program goes on (`[PRG-11]`). If it is a pipe or a connection whose reader stops, a write waits for at most one second. From then on text is lost without waiting, until there is room again: then a line `nobody read the standard error for a while: 912 texts are lost` comes first. A terminal that a person stopped with Ctrl-S holds the program, as it holds every command.
+- **[PRG-34]** **Measurements:** `std/observe/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `Metrics.text()`:
   ```ml
-  let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
+  let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
   fn answer(request: Request) -> Response does Metrics {
-    if request.path() == "/metrics" { return metrics.page() }
-    metrics.count(orders, ["tea"])
+    if request.path() == "/metrics" { return http.response(200, Metrics.text()) }
+    orders.count(labels: ["tea"])
     http.response(201, "placed")
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `counter`, `gauge` | `fn(String, String, Array[String]) -> Counter`, or `Gauge`, with a name, a description, and the names of the labels |
-  | `histogram` | `fn(String, String, Array[String], Array[f64]) -> Histogram`, with the upper ends of the ranges as well |
-  | `count`, `add` | `fn(Counter, Array[String]) -> Unit`, which adds 1, and with an `f64` that is not negative as a third parameter |
-  | `set`, `move_by` | `fn(Gauge, Array[String], f64) -> Unit` |
-  | `observe` | `fn(Histogram, Array[String], f64) -> Unit` |
-  | `page` | `fn() -> Response` |
-  | `in_memory[T, E]` | `fn(fn() -> T does (Metrics, E)) -> T does E` |
-  | `request[X, E]` | `fn(Request, fn() -> Response does (Fail[X], Metrics, E)) -> Response does (Metrics, Clock, Fail[X], E)` |
+  | `Counter.new`, `Gauge.new` | `fn(String, String, labels: Array[String] = [])`, with a name, a description, and the names of the labels |
+  | `Histogram.new` | `fn(String, String, Array[f64], labels: Array[String] = []) -> Histogram`, with the upper ends of the ranges as well |
+  | `counter.count` | `fn(Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit` |
+  | `gauge.set`, `gauge.move_by` | `fn(Gauge, f64, labels: Array[String] = []) -> Unit` |
+  | `histogram.observe` | `fn(Histogram, f64, labels: Array[String] = []) -> Unit` |
+  | `in_memory[T, E]` | `fn(most: usize = 2000, fn() -> T does (Metrics, E)) -> T does E` |
 
-  Those from `count` to `page` have the effect `Metrics`. The array after a metric has the values of its labels, in the order of their names.
-  - `page` writes all metrics in the text format 0.0.4 of Prometheus, sorted by name and by the values of the labels. A metric is there from its first change on.
-  - A name that Prometheus does not take, ends of ranges that do not grow, another number of values than labels, a counter that goes down, and two different metrics with one name are mistakes in the code, and panic.
-  - `request` goes around the code of one request, as that of `[PRG-33]`. It keeps the histogram `http_request_duration_seconds` with the labels `method` and `status`, and the gauge `http_requests_running`. A failure counts as status 500 and goes on. A request whose task is cancelled is not in the histogram.
-- **[PRG-35]** **Traces:** `std/trace` has the application effect `Trace`. A **span** is a named piece of work with its start and its end, and a trace is all spans of one request, also those of other services:
+  The functions with a metric before the dot have the effect `Metrics`. Their `labels` are the values of the labels, in the order of their names.
+  - `Metrics.text()` writes all metrics in the text format 0.0.4 of Prometheus, sorted by name and by the values of the labels. A metric is there from its first change on, so `orders.count(by: 0.0, labels: ["tea"])` puts it there as 0.
+  - **Names** are those that Prometheus and OpenMetrics give a meaning: the name of a counter ends with `_total`. No other name ends with `_total`, `_count`, `_sum`, `_bucket`, `_info`, or `_created`, which would be a part of another metric. No label is `le` or `quantile` or starts with `__`.
+  - Another name, ends of ranges that do not grow or are no numbers, another number of values than labels, a counter that goes down, and two different metrics with one name are mistakes in the code, and panic.
+- **[PRG-173]** **Labels that come from outside** SHALL NOT fill the memory. `in_memory` keeps `most` different values of the labels for each metric. Every other one is counted with those that had no room either, as one number whose only label is `otel_metric_overflow="true"`, as in the SDKs of OpenTelemetry. So the sum over all labels stays right. The values that were there first keep their numbers.
+- **[PRG-35]** **Traces:** `std/observe/trace` has the application effect `Trace`. A **span** is a named piece of work with its start and its end, and a trace is all spans of one request, also those of other services:
   ```ml
   fn left(item: String) -> Response does Trace, Http, Fail[HttpError] {
-    with trace.span("ask the stock", [log.field("item", item)])
-    with trace.passed_on
+    with trace.span("ask the stock", fields: [Field.new("item", item)])
+    with observed.calls_traced
     http.get("http://127.0.0.1:8090/left?item=${http.encode_segment(item)}")?
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `span[T, E]` | `fn(String, Array[Field], fn() -> T does (Trace, E)) -> T does (Trace, E)` |
-  | `request[E]` | `fn(Request, fn() -> Response does (Trace, E)) -> Response does (Trace, E)` |
-  | `passed_on[T, E]` | `fn(fn() -> T does (Http, E)) -> T does (Http, Trace, E)` |
-  | `sent_to[T, E]` | `fn(String, String, fn() -> T does (Trace, Async, E)) -> T does (Http, Async, Clock, Random, Log, E)`, with the URL of a collector and the name of the service |
+  | `span[T, E]` | `fn(String, fields: Array[Field] = [], kind: SpanKind = Internal, fn() -> T does (Trace, E)) -> T does (Trace, E)` |
   | `ignored[T, E]` | `fn(fn() -> T does (Trace, E)) -> T does E` |
   | `collected[T, E]` | For tests: `fn(fn() -> T does (Trace, E)) -> (T, Array[Span]) does E` |
+  | `context.to_text()`, `SpanContext.parse` | A place in a trace as the header `traceparent` of W3C Trace Context, and back: `fn(String, state: String = "") -> SpanContext does Fail[String]`, where `state` is the header `tracestate`, of which the first entries stay that have 512 bytes together |
 
-  - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a field of a log.
-  - **Between services:** `request` goes around the code of one request, as that of `[PRG-33]`. Its span is a part of the one that the header `traceparent` of the request names, in the form of W3C Trace Context; without one, or if its form is wrong, it starts a trace. `passed_on` gives each request that its body sends with `Http` that header, with the span around `passed_on`. A trace whose caller does not keep it is not kept here either, and `ignored` still passes the header of a caller on.
-  - **Sending:** `sent_to` sends the spans that ended once a second, and at the end of its body, also when that is stopped, to the URL as OTLP over HTTP with JSON. At most 10000 spans wait, and a request to the collector may take 5 seconds. What cannot be sent is lost, which never stops the program: the log has a warning when that starts, and an entry when it is over. Spans that end while 10000 wait are lost too, and the log has a warning with their number each time that some were.
-- **[PRG-55]** **What every task does:** `std/inspect` has the system effect `Inspect`, with which a native program looks into itself while it runs. `Inspect.tasks()` gives a text for a person:
+  - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a message that goes to another program in a way that the library does not know.
+  - A handler of `Trace` can say that a trace is not kept. Then its spans go to nobody, and `Trace.current()` still gives the place, whose `is_kept` is `false`, so that other services do not keep it either.
+- **[PRG-174]** **What is observed:** A module `observed` beside a part of the library shows what that part does, with the same three names everywhere: `logged` writes entries, `measured` counts and measures, and `traced` makes spans. Each is written with `with` around the code that it is about. The names of the numbers and of the fields of a span are those of the semantic conventions of OpenTelemetry, those of the numbers in the form of Prometheus. Nothing that a stranger can choose freely is a label or the name of a span.
+  - **`std/net/http/observed`, for the requests of a service:** The three functions take the `Request` and go around the function of a route. `traced` stands first, so that the entries of the others have the trace:
+
+    | Function | What it does |
+    |---|---|
+    | `logged` | Writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. This entry and all of the body have the field `request_id`, which is the ID of the request (`[PRG-21]`) or else 16 random hexadecimal digits. A failure of the body gives status 500 and its text in the field `failure`. A request whose task is cancelled gives the entry `request stopped`, without a status |
+    | `measured` | Keeps the histogram `http_server_request_duration_seconds` with the labels `http_request_method` and `http_response_status_code`, and the gauge `http_server_active_requests` with the first one. A failure counts as status 500. A request whose task is cancelled is not in the histogram |
+    | `traced` | Makes a span of the kind `Server` with the method as its name, a part of the one that the headers `traceparent` and `tracestate` name. Without them, or if their form is wrong, it starts a trace. Its field `url.path` has at most 1000 characters. All entries of the body have the field `trace_id`. The span has failed from status 500 on, and then has the status as `error.type` too |
+
+    A `Refusal` of the body is an answer for all three (`[PRG-61]`), and any other failure goes on.
+  - **For the requests that a program sends:** `with observed.calls_traced` makes a span of the kind `Client` of each request of its body with `Http`, up to the head of the answer, and gives the request the headers `traceparent` and `tracestate`. It has failed without an answer and from status 400 on, and has the address without its query. Its span is a part of the one around `calls_traced` and not of one inside of the body, because a handler runs where it stands. So it stands after `traced`: in `main`, each call would begin a trace of its own. `with observed.calls_measured` keeps the histogram `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`, which is empty for one below 400. What went wrong, `error.type` in a span, is the status, or without an answer the name of the variant of `HttpProblem`, such as `TimedOut`.
+- **[PRG-175]** **Sending traces:** `observed.traces_sent` of `std/net/http/observed` handles `Trace` and sends the spans to a collector, as OTLP over HTTP with JSON:
+  ```ml
+  fn main() -> Unit does Http, Async, Clock, Random, StandardError {
+    with log.to_standard_error
+    with observed.traces_sent("http://127.0.0.1:4318/v1/traces", "orders", part: 0.1)
+    serve()
+  }
+  ```
+  - Its parameters are the URL, the name of the service, `part: f64 = 1.0`, and `headers: Array[Header] = []` that go with each request, as for a key.
+  - **Which traces:** A trace whose caller keeps it is kept, and one whose caller does not keep it is not. For one that starts here, the last 7 bytes of its random ID decide, so that `part` of all are kept. Another number than one from 0 to 1 is a panic.
+  - **When:** The spans that ended are sent once a second, at most 1000 in one request, and at the end of the body, also when that is stopped. A request may take 5 seconds, and so may everything at the end.
+  - **If the collector is away**, does not answer, or answers with 429, 502, 503, or 504, the spans wait, and the pause until the next try doubles, up to 30 seconds. 10000 spans wait at most, and more are lost. Spans that the collector refuses with another status are lost too. None of this stops the program: the log has a warning `traces cannot be sent` when it starts, and an entry when it is over, with the number of the lost spans.
+- **[PRG-55]** **What every task does:** `std/observe/inspect` has the system effect `Inspect`, with which a native program looks into itself while it runs. `Inspect.tasks()` gives a text for a person:
   ```text
   1204 tasks
 
@@ -1722,16 +1742,16 @@ Each effect is in the module of the standard library with its name, such as `std
   - When the system sends a program with `main` the signal `SIGQUIT`, as Ctrl-\\ and `kill -QUIT` do, the program writes this text to the standard error and goes on, whatever effects `main` has. Tests do not.
   - **Who may see it:** What `Inspect` gives shows the insides of a program: its functions, its files, and how much it has to do. It has no values of the program. The library opens no route for it. A program that answers a request with it SHALL let only the people who run it ask for it. `Inspect` in the row of a function says that it can see this.
   - Only the native target has the module (`[PKG-03]`). Any program can handle the effect itself, as in a test (`[PRG-07]`).
-- **[PRG-56]** **Where the processor time goes:** `Inspect.processor(time)` waits for `time` and gives a profile of what the program did meanwhile, as a file in the format of pprof, which `go tool pprof` and speedscope read:
+- **[PRG-56]** **Where the processor time goes:** `Inspect.cpu_profile(time)` waits for `time` and gives a profile of what the program did meanwhile, as a file in the format of pprof, which `go tool pprof` and speedscope read:
   ```ml
   fn answer(request: Request) -> Response does Inspect {
     match (request.path(), is_operator(request)) {
       ("/inspect/tasks", true) => http.response(200, Inspect.tasks())
-      ("/inspect/processor", true) => match Inspect.processor(Duration.seconds(10)) {
+      ("/inspect/processor", true) => match Inspect.cpu_profile(Duration.seconds(10)) {
         Ok(profile) => file(profile)
         Err(error) => http.response(503, "${error}")
       }
-      ("/inspect/memory", true) => file(Inspect.memory())
+      ("/inspect/memory", true) => file(Inspect.memory_profile())
       _ => http.response(404, "")
     }
   }
@@ -1739,10 +1759,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - The profile has a sample for each 10 milliseconds that a thread used the processor: the calls of the program and of the standard library, the innermost first. Time in the runtime library is there as `the runtime library`, under the function that called it. At most 128 calls are kept, the innermost ones.
   - One profile is made at a time. Another one fails with `Busy`, and with `NoTimer` if the system gives no timer. Cancelling the task ends the profile.
   - While no profile is made, this costs next to nothing: the program only notes each call into the runtime library.
-- **[PRG-57]** **What fills the memory:** `Inspect.memory()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
+- **[PRG-57]** **What fills the memory:** `Inspect.memory_profile()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
   - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
-  - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.
-  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/database/postgres`, and each file of `std/database/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
+  - Only a program that can call `cpu_profile` or `memory_profile` contains the names that these need, and only its objects are sampled.
+  - `Inspect.usage()` gives a record `Usage`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/database/postgres`, and each file of `std/database/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `Metrics.text()`.
 - **[PRG-76]** **A debugger:** `asterion debug [<path>] [<arguments>...]` builds a native program and starts the debugger that is installed, gdb or else lldb, with the program and its arguments. The person goes on with the commands of the debugger:
   ```text
   $ asterion debug
@@ -1764,77 +1784,84 @@ Each effect is in the module of the standard library with its name, such as `std
   - **What is different:** The program is not optimized, a variable keeps its value longer than it would, and all tasks run on one thread, so that a step stays with its task. It does the same otherwise. Ctrl-C stops the program for the debugger. `asterion build` and `asterion run` do not change.
 
 ## 8. Cryptography
-- **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:
+- **[PRG-36]** **`std/crypto`** hides bytes with a key, makes digests, and compares secrets, with nothing to choose where one answer is right:
   ```ml
-  fn main() {
-    let key = crypto.new_key()
-    let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
-    print_line(base64.encode_url(sealed))
-    print_line(crypto.open(key, sealed, bound: "customer 7").debug())
+  fn main() -> Unit does Random, Console {
+    let key = Key.new()
+    let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
+    print_line(key.open(sealed, bound: "customer 7").debug())
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `new_key` | `fn() -> Key does Random` |
-  | `seal`, `open` | `fn(Key, Array[u8], bound: String = "") -> Array[u8] does Random`, and `-> Option[Array[u8]]` |
-  | `derive` | `fn(Key, String) -> Key`: another key for each purpose |
-  | `new_signing_key`, `verifying_key` | `fn() -> SigningKey does Random`, and `fn(SigningKey) -> VerifyingKey` |
-  | `sign`, `verify` | `fn(SigningKey, Array[u8]) -> Array[u8]`, and `fn(VerifyingKey, Array[u8], Array[u8]) -> Bool` |
-  | `key_to_text`, `key_from_text`, and the same for `signing_key` and `verifying_key` | Each key as text, and back with `Fail[KeyError]`; `key_to_bytes` and `key_from_bytes` have its bytes |
-  | `sha256`, `hmac_sha256` | `fn(Array[u8]) -> Array[u8]`, and with a key first |
+  | `Key.new` | `fn() -> Key does Random` |
+  | `key.seal`, `key.open` | `fn(Key, Array[u8], bound: String = "") -> Array[u8] does Random`, and `-> Option[Array[u8]]` |
+  | `key.seal_stream`, `key.open_stream` | The same for a `Stream` (`[PRG-170]`) |
+  | `key.derive` | `fn(Key, String) -> Key`: another key for each purpose |
+  | `Key.parse`, `key.to_text` | A key from a text, with `Fail[KeyError]`, and back |
+  | `Key.from_bytes`, `key.to_bytes` | `fn(Array[u8]) -> Option[Key]`, and back |
+  | `digest`, `digest_stream`, `hmac` | See `[PRG-37]` |
   | `is_same` | `fn(Array[u8], Array[u8]) -> Bool`, whose time says nothing about where the two differ |
 
-  - `seal` gives the byte 1, a nonce of 12 random bytes, and what AES-256-GCM makes of the bytes, with its 16 bytes at the end. One key is good for 2^32 calls. A handler of `Random` that gives the same bytes twice shows what was sealed. `bound` is protected and not in the result. Signatures are those of Ed25519 (RFC 8032). `derive` is HKDF-SHA-256 without a salt, with the purpose as its `info`.
-  - `is_same` is also in `std/crypto/comparing`, which is the one part that works in a page (`[PKG-03]`). Bytes as text are in `std/encoding` (`[PRG-146]`). What a browser has for the others, `crypto.subtle`, gives every result later, so each of these functions would need `Async` everywhere for the sake of pages. A page that needs `crypto.subtle` calls it as a foreign function.
-  - **Refusing:** A function that checks something says only that it is wrong, not why, except for tokens (`[PRG-41]`). A key, a nonce, or a signature with the wrong length is `None` or `false`, never a panic. A text that should be a key also says why it is none, because who starts the service has to repair it.
-  - **Keys as text:** The text of a key is its 32 bytes in base64, written as `base64.encode_url` does. It is read in both forms of base64, with and without the `=` at its end and with space around it, so what `openssl rand -base64 32` prints is a key. Another text fails with a `KeyError`, which says that it is not base64 or how many bytes it has, and nothing of the text. A `Key` also has `Decode`, so a setting can be one (`[PRG-66]`).
-  - **Secrets:** The types of keys are opaque, and their `Debug` text does not have the key. The runtime library overwrites arrays that hold a key when they are freed. Copies inside `ring` and on the stack may stay, and so does a `String` or an `Array[u8]` that the program makes of a key.
-- **[PRG-37]** **Digests:** `std/crypto/digest` has `of(hash, bytes)` and `hmac(hash, key, bytes)` for a `Hash`, which is `Sha256`, `Sha384`, `Sha512`, or, for old formats only, `Sha1`. `start(hash)` or `start_hmac(hash, key)`, then `add(digest, bytes)` for each part, and `finish(digest)` give the same for bytes that come in parts, such as those of a large file. An `Unfinished` digest is a value: `add` gives a new one, so one start can have several ends. `length(hash)` is the number of bytes. `sha256`, `hmac_sha256`, `is_same`, and `hex` are those of `[PRG-36]`.
-- **[PRG-38]** **Hiding bytes with a chosen algorithm:** `std/crypto/aead` has the algorithms `Aes128Gcm`, `Aes256Gcm`, and `ChaCha20Poly1305` (RFC 8439). `new_key(algorithm)` or `key(algorithm, bytes)` makes a `Key`, `seal(key, nonce, bytes, bound)` gives the hidden bytes with the 16 bytes that protect them at the end, and `open(key, nonce, sealed, bound)` gives them back. All but `new_key` give an `Option`. A nonce has 12 bytes. Who sees two results of one key with the same nonce can find out what was hidden and change it unseen, so the program SHALL give another one each time: it counts them, or makes them with `Random.bytes(12)` and uses one key for at most 2^32 calls.
-- **[PRG-39]** **Keys and signatures:** `std/crypto/keys` has a `PrivateKey` and a `PublicKey` of the kinds `Ed25519`, `X25519`, `P256`, `P384`, and `Rsa`, and `std/crypto/signature` signs with them:
+  - `seal` gives the byte 1, a nonce of 12 random bytes, and what AES-256-GCM makes of the bytes, with its 16 bytes at the end. The program does not see the nonce and cannot choose one, because two results with the same one would show what was sealed. A handler of `Random` that gives the same bytes twice shows it as well, so it is for tests. One key is good for 2^32 calls. `bound` is protected and not in the result. `derive` is HKDF-SHA-256 without a salt, with the purpose as its `info`.
+  - Only the native target has it (`[PKG-03]`). What a browser has, `crypto.subtle`, gives every result later, so each of these functions would need `Async` everywhere for the sake of pages. A page that needs it calls it as a foreign function.
+  - **Refusing:** A function that checks something says only that it is wrong, not why, except for tokens (`[PRG-41]`). Bytes with the wrong length are `None` or `false`, never a panic. A text that should be a key also says why it is none, because who starts the service has to repair it, and shows nothing of the text.
+  - **Keys as text:** The text of a key is its 32 bytes in base64, written with `-` and `_` and without `=`. It is read in both forms of base64, with and without the `=` at its end and with space around it, so what `openssl rand -base64 32` prints is a key. Another text fails with a `KeyError`. A `Key` also has `Decode`, so a setting can be one (`[PRG-66]`).
+  - **Secrets:** The types of keys are opaque, have no `Encode`, and their `Debug` text has `***` in place of the key, so neither a log nor JSON nor the message of a failed test shows it. The runtime library overwrites arrays that hold a key or what was opened with one when they are freed. Copies inside `ring` and on the stack may stay, and so does a `String` or an `Array[u8]` that the program makes of a key.
+  - **What is not there:** other algorithms for hiding bytes, a nonce as a parameter, agreeing on a secret with the key of somebody else, and encrypted tokens. A program needs them only for a format that others have set, and one that chooses them itself chooses wrongly.
+- **[PRG-170]** **Sealing a stream:** `key.seal_stream(bytes, bound: "")` seals bytes that come in parts, such as those of a large file, with one of them in memory, and `key.open_stream(sealed, bound: "")` gives them back:
+  ```ml
+  fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+    with out = Files.write_stream("backup.sealed")?
+    for part in key.seal_stream(Files.parts("orders.db"))? { out.write(part)? }
+  }
+  ```
+  - What it makes is the format `AES256_GCM_HKDF_4KB` of Tink, which other languages have: the byte 40, a salt of 32 bytes, 7 bytes for the nonces, and segments of 4 KiB. HKDF-SHA-256 makes a key of its own for each stream, with the salt, and `bound` as its `info`. Each segment is sealed with AES-256-GCM, and its nonce has its number and whether it is the last one.
+  - So nobody can change a segment, leave one out, change their order, add one, or cut the end off: `open_stream` fails with `WrongKey`. The parts before the wrong one were genuine, and the program has them already. Whether something is missing at the end shows only at the end, so a program keeps what it wrote only if the loop ends without a failure.
+- **[PRG-171]** **Changing a key:** The text of a key can have several keys with a `,` between them. The first one seals, and each of them opens. So a service gets a new key without a change of its code: the new key goes in front of the old one in the same variable, and the old one goes when nothing that it sealed is left. `derive` keeps this: the key for a purpose opens what those of all the keys sealed. `to_text` gives all of them, and `to_bytes` the first one. For tokens, `jwt.check` takes several keys (`[PRG-41]`).
+- **[PRG-37]** **Digests:** `crypto.digest(hash, bytes)` and `crypto.hmac(hash, key, bytes)` take a `Hash`, which is `Sha256`, `Sha384`, `Sha512`, or, for old formats only, `Sha1`. `digest_stream(hash, stream)` gives the same as `digest` for bytes that come in parts, such as those of a large file, and has the effects of the stream.
+- **[PRG-39]** **Keys and signatures:** `std/crypto/keys` has a `PrivateKey` and a `PublicKey` of the kinds `Ed25519`, `P256`, `P384`, and `Rsa`:
 
   | Function | What it does |
   |---|---|
-  | `new_ed25519`, `new_x25519`, `new_p256`, `new_p384` | `fn() -> PrivateKey does Random` |
-  | `public_key`, `private_kind`, `public_kind` | The other half, and the kind of each |
-  | `private_from_pem`, `private_from_der` | From PKCS#8, from PKCS#1 for RSA, and from the form of SEC 1 for `P256` and `P384` |
-  | `public_from_pem`, `public_from_der` | From SubjectPublicKeyInfo, and from PKCS#1 for RSA |
-  | `private_from_bytes`, `public_from_bytes`, `rsa_public_key` | From the plain bytes of a kind; from the two numbers of an RSA key |
-  | `private_to_pem`, `private_to_der`, `private_to_bytes`, and the same for `public` | PKCS#8, SubjectPublicKeyInfo, and the plain bytes |
-  | `signature.sign`, `signature.verify` | `fn(PrivateKey, Scheme, Array[u8]) -> Option[Array[u8]] does Random`, and `fn(PublicKey, Scheme, Array[u8], Array[u8]) -> Bool` |
+  | `PrivateKey.new` | `fn(KeyKind) -> PrivateKey does Random` |
+  | `key.kind()`, `key.public_key()` | The kind, and the other half |
+  | `key.sign` | `fn(PrivateKey, Array[u8], scheme: Option[Scheme] = None) -> Array[u8] does Random` |
+  | `key.verify` | `fn(PublicKey, Array[u8], Array[u8], scheme: Option[Scheme] = None) -> Bool`, with the bytes and the signature |
+  | `PrivateKey.from_pem`, `PrivateKey.from_der` | From PKCS#8, from PKCS#1 for RSA, and from the form of SEC 1 for `P256` and `P384`, with `Fail[KeyError]` |
+  | `PublicKey.from_pem`, `PublicKey.from_der` | From SubjectPublicKeyInfo, and from PKCS#1 for RSA, with `Fail[KeyError]` |
+  | `from_bytes` of both, `PublicKey.from_rsa` | From the plain bytes of a kind, and from the two numbers of an RSA key: an `Option` |
+  | `to_pem`, `to_der`, `to_bytes` of both, `key.rsa_numbers()` | PKCS#8, SubjectPublicKeyInfo, the plain bytes, and the two numbers |
 
-  - What reads a key gives an `Option`. A file with a password is `None`.
-  - A `Scheme` is `EdDsa`, `EcDsa(form)`, `RsaPkcs1(hash)`, or `RsaPss(hash)`, whose salt is as long as the digest. ECDSA has SHA-256 for `P256` and SHA-384 for `P384`, and the `Form` of its signature is `Fixed`, the two numbers one after the other, or `Der`. A scheme that is not for the kind of the key, or an RSA one with `Sha1`, gives `None` or `false`.
+  - The failure of `from_pem` says what to do about a file that is something else: a key with a password, the other half of a pair, a certificate, or a key of OpenSSH.
+  - A `Scheme` is `EdDsa`, `EcDsaFixed`, `EcDsaDer`, `RsaPkcs1(hash)`, or `RsaPss(hash)`, whose salt is as long as the digest. ECDSA has SHA-256 for `P256` and SHA-384 for `P384`, and its two numbers are written one after the other, or as DER. Without a scheme it is `EdDsa`, `EcDsaDer`, or `RsaPkcs1(Sha256)`, which most other programs have for these keys. A scheme that is not for the kind of the key, or an RSA one with `Sha1`, is a panic for `sign`, and `false` for `verify`.
   - `EdDsa` takes no signature of a public key of small order, for which one signature would be right for many messages.
-  - An RSA key that signs has 2048 to 4096 bits, and one that checks 2048 to 8192. The library does not make RSA keys: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` does.
+  - An RSA key that signs has 2048 to 4096 bits, and one that checks 2048 to 8192. One whose private half can be calculated, because the library of a chip made it (CVE-2017-15361), is no key. The library does not make RSA keys, and `PrivateKey.new(Rsa)` panics: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` does.
   - ECDSA and PSS take their random bytes from the system, also when `Random` has another handler, because bytes that somebody can guess would give the key away.
-- **[PRG-40]** **Agreeing on a secret:** `std/crypto/agreement` has `shared_secret(private, public)`, which gives both sides the same bytes for two keys of the kind `X25519` (RFC 7748), `P256`, or `P384` (ECDH), and `hkdf(hash, secret, salt, info, length)` (RFC 5869), which makes keys of a secret. `agreed_key(private, public, info, length: 32)` does both, with SHA-256. Several public keys can give the same secret, so `info` SHOULD have both of them, next to the use and the direction. Each gives an `Option`: `None` for keys of two kinds, for a public key that is not a point of the curve or gives only zeros, and for a length of 0 or more than 255 digests.
-- **[PRG-41]** **Signed tokens:** `std/crypto/token` makes and checks JSON Web Tokens (RFC 7519):
+- **[PRG-41]** **Signed tokens:** `std/crypto/jwt` makes and checks JSON Web Tokens (RFC 7519):
   ```ml
-  fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-    token.check(text, [key], token.rules(audience: "board")).subject
+  fn who(text: String, key: TokenKey) -> Option[String] does Clock, Fail[TokenError] {
+    jwt.check(text, [key], "board")?.subject
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `shared_key` | `fn(Array[u8], hash: Hash = Sha256, allow_short: Bool = false) -> Option[SigningKey]` |
-  | `signing_key`, `checking_key` | `fn(PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]`, and `fn(PublicKey, String, rsa: Option[Scheme] = None) -> Option[CheckingKey]` with the issuer |
-  | `checking` | `fn(SigningKey, String) -> CheckingKey` with the issuer |
-  | `of_any_issuer` | `fn(CheckingKey) -> CheckingKey` |
-  | `named`, `checking_named` | The key with a name, the `kid` of its tokens |
-  | `claims`, `sign` | `fn(String, Time) -> Claims` for a subject and an end, and `fn(Claims, SigningKey, kind: String = "JWT") -> String does Random` |
-  | `rules`, `check` | `fn(String) -> Rules` for an audience, and `fn(String, Array[CheckingKey], Rules) -> Claims does (Clock, Fail[TokenError])` |
-  | `read_without_checking` | `fn(String) -> Option[(Value, Claims)]`: the header and the claims, which anyone can have written |
+  | `TokenKey.shared` | `fn(Array[u8], String, id: Option[String] = None, hash: Hash = Sha256) -> TokenKey does Fail[KeyError]`, with a secret that both sides have and the issuer |
+  | `TokenKey.signing`, `TokenKey.checking` | `fn(PrivateKey, String, id: Option[String] = None, scheme: Option[Scheme] = None) -> TokenKey`, and the same with a `PublicKey` for a key that only checks |
+  | `TokenKey.from_json`, `TokenKey.to_json` | Sets of public keys (`[PRG-176]`) |
+  | `Claims.new` | `fn(String, String, Duration) -> Claims does Clock`: a subject, an audience, and how long the token is good |
+  | `sign` | `fn(Claims, TokenKey, kind: String = "JWT") -> String does Random` |
+  | `check` | `fn(String, Array[TokenKey], String, kind: String = "JWT", needs_end: Bool = true, leeway: Duration = duration"60s") -> Claims does (Clock, Fail[TokenError])`, with the audience |
 
-  - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `rsa` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest is `None` unless `allow_short` is `true`.
-  - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with a name takes no token with another name.
-  - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, `WrongKind`, and `WrongAudience`. A number of 2^53 or more among the other claims is `Unreadable`, because it could stand for another one.
-  - **A key belongs to an issuer:** a token is taken only if its `iss` is that of the key that signed it, so with the keys of several issuers none can speak for another one.
-  - The kind (`typ`) is `JWT`, or missing, unless `kind` in the rules says another one, so that a token to renew others is not taken as one to sign in with.
-  - **Sets of keys:** `std/crypto/key_set` has `read`, `fn(Value, Option[String]) -> Array[CheckingKey]`, for the public keys that an issuer publishes as JSON (RFC 7517), and `write`, `fn(Array[(String, PublicKey)]) -> Json`, for those of the program. `read` leaves out keys that do not check signatures, that cannot be read, and all after the first 100. An RSA key that names no algorithm is for RS256. A key that names its own issuer checks only the tokens of that one.
-  - The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
+  - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, which RFC 9864 calls `Ed25519`, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `scheme` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest fails with `TooShort`.
+  - **A key belongs to an issuer:** `sign` writes it into the token, and a token is taken only if its `iss` is that of the key that signed it, so with the keys of several issuers none can speak for another one. Claims that name another issuer than their key are a panic, and so is signing with a key that only checks.
+  - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with an `id` takes no token that names another one (`kid`).
+  - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, `WrongKind`, and `WrongAudience`. No check but the end can be turned off. A number of 2^53 or more among the other claims is `Unreadable`, because it could stand for another one.
+  - The kind (`typ`) is `JWT`, or missing, unless the program asks for another one, so that a token to renew others is not taken as one to sign in with.
+- **[PRG-176]** **Sets of keys:** `TokenKey.from_json(set, issuer)` reads the public keys that an issuer publishes as JSON (RFC 7517), and `TokenKey.to_json(keys)` writes the public halves of those of the program, without secrets that both sides have.
+  - `from_json` leaves out what does not check signatures: a key whose `use` is not `sig`, whose `key_ops` do not have `verify`, or whose `alg` is not one for its kind and curve, and with these every key that cannot be read and all after the first 100. An RSA key that names no algorithm is for RS256. A key that names its own issuer checks only the tokens of that one.
 
 ## 9. Text in Other Forms
 - **[PRG-50]** **CSV:** `std/encoding/csv` reads and writes comma-separated values in the form of RFC 4180 (`[PRG-140]`). A field in quotes keeps its separator, its doubled quotes, and its line ends; `\n` and `\r\n` both end a row; a byte order mark at the start and empty lines are left out.
@@ -1843,7 +1870,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - `parse` gives a `CsvRow` for each row, with `line`, `values`, and `get(column)`, for columns that are known only while the program runs. All functions take `separator: ';'`.
   - A row with another number of fields than the header is a mistake, because a separator without quotes moves the values after it to other columns. Without a header, `parse` takes rows of any length.
   - Quotes are written where they are needed, also `""` for a row of one empty field, because an empty line is no row. With `guard_formulas: true`, a text that begins with `=`, `+`, `-`, `@`, a tab, or a carriage return gets a `'` before it, unless it is a number, so that a spreadsheet does not run it as a formula.
-- **[PRG-51]** **Regular expressions:** `std/regex` searches and changes text with patterns in the syntax of the Rust crate `regex`. On the native target every pattern of the crate works, in time that grows at most in proportion to the pattern and the text, and `std/regex` adds no expression that can take longer. On JavaScript only patterns that mean the same there work: a pattern that starts with `^` and ends with `$`, with characters, classes such as `[0-9]`, `.`, groups, and one of `*`, `+`, and `?` at most, without `\`, `|`, or `{}`; another pattern fails when it is made and says that only the native target has it. `regex"..."` is a tag (`[EXP-29]`) that makes a pattern from its text; when the pattern is written there with no values, the compiler checks it and reports an error where it is written. Another pattern, including one with values, is checked when it is made, and `compile` checks one from a value. A text in a `${}` stands for itself: each character that means something in a pattern gets a `\`, so a text from outside cannot change the pattern. A `Pattern` in a `${}` stays one, as a group. `find_all`, `replace`, and `split` take time in proportion to the text and the matches. `find`, `find_all`, and `captures` give character positions counted as `String.take` and `String.skip` count, and `captures` gives the named groups as well. `replace` calls a function with each match and uses the text that it gives back, `split` gives the pieces around the matches, and `is_match` says whether there is one.
+- **[PRG-51]** **Regular expressions:** `std/text/regex` searches and changes text with patterns in the syntax of the Rust crate `regex`. On the native target every pattern of the crate works. A search takes a time that grows at most in proportion to the pattern and the text, whatever they are. `find_all`, `replace`, and `split` search again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time can grow with the square of the text. On JavaScript only patterns that mean the same there work: a pattern that starts with `^` and ends with `$`, with characters, classes such as `[0-9]`, `.`, groups, and one of `*`, `+`, and `?` at most, without `\`, `|`, or `{}`; another pattern fails when it is made and says that only the native target has it.
+  - `regex"..."` is a tag (`[EXP-29]`) that makes a `Regex` from its text; when the pattern is written there with no values, the compiler checks it and reports an error where it is written. Another pattern, including one with values, is checked when it is made, and `Regex.parse(text)` checks one that is not in the code. A text in a `${}` stands for itself: each character that means something in a pattern gets a `\`, so a text from outside cannot change the pattern. A `Regex` in a `${}` stays a pattern, as a group.
+  - `is_match(text)` says whether a part of the text fits, `find(text)` gives the first `Match`, and `find_all(text)` all of them from the left, which never overlap. A `Match` has its `text()`, `start()` and `end()`, counted in characters as `String.take` and `String.skip` count, `group(number)`, where 0 is the whole match, and `named(name)`. Both give `None` for a group that no part of the text stands for.
+  - `replace(text, change)` calls a function with each `Match` and uses the text that it gives back, and `split(text)` gives the pieces around the matches.
 - **[PRG-68]** **Object storage:** `std/objects` has the application effect `Objects`, which code that keeps files under a key performs, and three modules below it have a handler named `keep` for it: `std/objects/server` for a server that speaks the protocol of S3, `std/objects/folder` for development, and `std/objects/memory` for tests:
   ```ml
   fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
@@ -2124,7 +2154,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Names that no field has** in the default values or in a file are problems, with the name that is most like them. This holds inside of records, lists, maps, and variants. `Decode` elsewhere ignores them (`[TYP-39]`), because other programs may send more than was asked for, but a person who writes `limitt` made a mistake.
   - **Environment:** The variable for `database_url`, and for `url` in the record `database`, is `SHOP_DATABASE_URL` with the prefix `SHOP`; the prefix can be written with its `_`. The shape of the field says how the text is read: a text as it is, also for a `Date`, a `Decimal`, or an `i64`; a number; a `Bool` from `true`, `false`, `1`, or `0`; a variant of a type whose variants hold nothing from its name, as in `[PRG-52]`; and everything else as YAML, as in `[1, 2]`. An empty variable is `None` for an `Option`. A variable that is not set says nothing.
   - **Command line:** `--database-url x` and `--database-url=x` are read in the same way, and `_` and `-` are the same in a name. A `Bool` may stand without a value, for `true`. A value that begins with `--` needs the `=`. An unknown name, a value that is missing, and an argument that is no option are problems.
-  - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` of `std/log` (`[PRG-33]`).
+  - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` of `std/core/secret` (`[PRG-33]`).
 
 ## 11. Accounts
 - **[PRG-71]** **OAuth 2 and OpenID Connect:** `std/oauth` and the modules below it sign people in with an account at a provider, check the tokens of requests to an API, and get tokens for requests to other services, as RFC 9700 asks for:
@@ -2146,7 +2176,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `oauth.app`, `public_app`, `app_with_key` | `fn(Provider, String, String) -> App` with the id and the secret, without a secret, and with a `SigningKey` in place of it |
+  | `oauth.app`, `public_app`, `app_with_key` | `fn(Provider, String, String) -> App` with the id and the secret, without a secret, and with a `TokenKey` in place of it, whose issuer is the id |
   | `oauth.connect[T, E]` | `fn(fn() -> T does (OAuth, E)) -> T does (Http, Async, Clock, Random, E)`, the handler of `OAuth` |
   | `providers.google`, `github`, `apple` | `fn() -> Provider` |
   | `providers.microsoft`, `auth0`, `openid`, `keycloak` | `fn(String) -> Provider` with a tenant, a domain, and an issuer, and `keycloak` with an address and a realm |
@@ -2158,7 +2188,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `sign_in.sign_out` | `fn(App, Option[String], String) -> Response` with the ID token and the address to go to |
   | `api.guard`, `api.asking` | `fn(Provider, String) -> Guard` and `fn(App, String) -> Guard`, with the name of the API |
   | `api.checked[E]`, `api.needs` | `fn(Guard, Request, fn() -> Response does (Bearer, E)) -> Response does (OAuth, Clock, Fail[Refusal], E)`, and `fn(String) -> Unit does (Bearer, Fail[Refusal])` |
-  | `api.access_of`, `api.check` | `fn(Guard, Request) -> Access`, and `fn(Provider, String, Rules) -> Claims` |
+  | `api.access_of`, `api.check` | `fn(Guard, Request) -> Access`, and `fn(Provider, String, String, kind: String = "JWT", leeway: Duration = duration"60s") -> Claims` with the token and the audience |
   | `access.service`, `token`, `to[T, E]` | `fn(App, String, Array[String]) -> Service`, `fn(Service) -> Tokens`, and `fn(Service, fn() -> T does (Http, E)) -> T does (Http, OAuth, Clock, E)` |
   | `access.renewed`, `revoke` | `fn(App, Tokens) -> Tokens`, and `fn(App, Tokens) -> Unit` |
   | `access.on_device[E]` | `fn(App, Array[String], fn(DeviceCode) -> Unit does E) -> Tokens` |

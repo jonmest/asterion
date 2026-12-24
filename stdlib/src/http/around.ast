@@ -1,5 +1,5 @@
 /// What goes around the function of a route. Each is written with `with` before the answer, like
-/// `log.request`, `metrics.request`, and `trace.request`:
+/// those of `std/net/http/observed`:
 ///
 /// ```ml
 /// import std/async with Async
@@ -7,14 +7,16 @@
 /// import std/http with Route
 /// import std/http/around
 /// import std/http/route
-/// import std/log with Log
+/// import std/net/http/observed
+/// import std/observe/log with Log
+/// import std/random with Random
 ///
-/// effect App = Async, Clock, Log
+/// effect App = Async, Clock, Log, Random
 ///
 /// fn service() -> Array[Route[App]] {
 ///   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
 ///   orders |> route.around_all(fn(request, next) {
-///     with log.request(request)
+///     with observed.logged(request)?
 ///     with around.safe_headers
 ///     with around.within(Duration.seconds(20))
 ///     next()?
@@ -23,6 +25,7 @@
 /// ```
 
 import std/async with Async
+import std/core/list with List
 import std/encoding/compress with Format
 import std/http with Asked, Header, HttpError, HttpParts, Refusal, Request, Response
 import std/time with Duration
@@ -159,7 +162,7 @@ pub fn same_site[E](
 }
 
 /// The token in the header `authorization: Bearer <token>`, or a refusal with status 401 that asks for
-/// one. Who it belongs to is for the program to say, as with `std/crypto/token`.
+/// one. Who it belongs to is for the program to say, as with `std/crypto/jwt`.
 pub fn bearer(request: Request) -> String does Fail[Refusal] {
   let given = http.header(request, "authorization").unwrap_or("")
   match given.split_once(" ") {

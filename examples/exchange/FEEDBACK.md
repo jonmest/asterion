@@ -128,6 +128,8 @@ engine state reads `seen` and builds a new array; it must not consume the actor'
 the loop pushes to `seen` again in the next round. We wrote:
 
 ```ml
+import std/core/list with List
+
 fn snapshot_of(
   ...,
   seen: local List[Seen],
