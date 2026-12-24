@@ -126,3 +126,91 @@ test "records and maps in branches" {
   assert(row.items == [0, 0, 5, 6, 5, 6, 2, 2, 5, 6, 5, 6] && row.name == "02")
   assert(first.items == [] && counts.to_array() == [(1, 1), (7, 1)])
 }
+
+type Seen = {
+  words: Map[String, i32],
+  ids: Set[i32],
+  text: String,
+  count: i32,
+} deriving (Eq, Debug)
+
+type Around = { seen: Seen, name: String } deriving (Eq, Debug)
+
+test "a record stays as it was if another of its fields fails" {
+  let words = Map.from_array([("a", 1)])
+  let mut seen = Seen { words, ids: Set.from_array([1]), text: "a", count: 1 }
+  let mut around = Around { seen, name: "a" }
+
+  // The variables have their values for themselves after this.
+  for number in 2..4 {
+    seen = { seen with
+      words: seen.words.insert("b", number),
+      ids: seen.ids.insert(number),
+      text: "${seen.text}b",
+      count: seen.count + failing(1),
+    }
+    around.seen = { around.seen with
+      text: "${around.seen.text}b",
+      ids: around.seen.ids.remove(1),
+    }
+  }
+
+  let (before, before_around) = (seen.debug(), around.debug())
+  let is_same = fn() seen.debug() == before && around.debug() == before_around
+  let fails = fn(step: fn() -> Unit) assert_panics(step).contains("too much")
+
+  assert(
+    fails(fn() {
+      seen = { seen with words: seen.words.insert("c", 9), count: failing(2) }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      seen = { seen with words: seen.words.remove("a"), count: failing(2) }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      seen = { seen with ids: seen.ids.insert(9), text: "${failing(2)}" }
+    })
+      && is_same(),
+  )
+
+  assert(fails(fn() { seen = { seen with text: "${seen.text}c", count: failing(2) } }) && is_same())
+
+  assert(fails(fn() { seen = { seen with count: failing(2), text: "${seen.text}c" } }) && is_same())
+
+  assert(
+    fails(fn() {
+      seen = { seen with
+        words: seen.words.update("a", fn(_) failing(2)),
+        text: "${seen.text}c",
+      }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      around.seen = { around.seen with text: "${around.seen.text}c", count: failing(2) }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      around = { around with
+        seen: { around.seen with ids: around.seen.ids.insert(7) },
+        name: "${failing(2)}",
+      }
+    })
+      && is_same(),
+  )
+
+  assert(seen.words.get("b") == Some(3) && seen.ids.len() == 3 && seen.text == "abb")
+  assert(around.seen.text == "abb" && words.len() == 1)
+}
