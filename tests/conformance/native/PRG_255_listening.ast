@@ -14,14 +14,14 @@ fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) ->
 
 test "a listener hears what is published while it listens" {
   let seen: Array[TopicEvent] = in_memory {
-    let _ = redis.publish("news", "too early")?
+    let _ = Redis.publish("news", "too early")?
     async.scope(fn(scope) {
-      let listening = scope.spawn { redis.listen([Like("n?ws")]).take(2).to_array()? }
+      let listening = scope.spawn { Redis.listen([Like("n?ws")]).take(2).to_array()? }
       Async.sleep(Duration.seconds(1))
-      assert(redis.publish("news", "now")? == 1 && redis.publish("others", "now")? == 0)
+      assert(Redis.publish("news", "now")? == 1 && Redis.publish("others", "now")? == 0)
       let heard = listening.wait()
       // Nobody listens any more.
-      assert(redis.publish("news", "too late")? == 0)
+      assert(Redis.publish("news", "too late")? == 0)
       heard.unwrap_or([])
     })?
   }

@@ -4478,7 +4478,7 @@ fn in_test[T, E](
 
 ## `std/database/redis/hashes`
 Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
-one. The key ends as a whole, with `redis.expire`.
+one. The key ends as a whole, with `Redis.expire`.
 
 ```ml
 import std/database/redis with Redis, RedisError
@@ -4618,8 +4618,8 @@ fn connect[T, E](
 /// test "each visit counts" {
 ///   with async.simulate
 ///   with redis.in_memory
-///   let _ = redis.increment("visits:Ada")?
-///   assert(redis.increment("visits:Ada")? == 2)
+///   let _ = Redis.increment("visits:Ada")?
+///   assert(Redis.increment("visits:Ada")? == 2)
 /// }
 /// ```
 ///
@@ -4654,7 +4654,7 @@ pub type Expiry =
 /// import std/database/redis with Redis
 ///
 /// fn greeting(name: String) -> String does Redis {
-///   redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
+///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
 /// }
 /// ```
 ///
@@ -4751,7 +4751,7 @@ fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
 /// import std/database/redis with Redis, RedisError
 ///
 /// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
-///   for heard in redis.listen([Named("news")])? {
+///   for heard in Redis.listen([Named("news")])? {
 ///     match heard {
 ///       Listening => print_line("listening")
 ///       Message { content, .. } => {
@@ -4775,7 +4775,6 @@ fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[Redis
 
 - `CommandParts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
 - `RedisCommand`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its `Debug` text has `$1` where a value is. Traits: `Eq`, `Debug`, `ToParts`.
-- `no_wait: Duration`, a value. How long the server waits for a command that does not ask it to.
 - `Subscription`, an opaque type. Somebody who listens. `Redis.unsubscribe` ends it.
 
 ```ml
@@ -4788,7 +4787,7 @@ pub trait ToParts {
   fn array_to_parts(items: Array[Self]) -> Array[Array[u8]]
 }
 
-/// Types that a reply can be read as, as in `let size: usize = redis.ask(cmd"strlen ${key}")?`.
+/// Types that a reply can be read as, as in `let size: usize = Redis.ask(cmd"strlen ${key}")?`.
 pub trait FromReply {
   /// Reads a reply that is no refusal.
   fn from_reply(reply: Reply) -> Self does Fail[RedisError]
@@ -4856,13 +4855,13 @@ fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand
 /// Makes the parts of what stands in a `${}` of `cmd`.
 fn embed[T: ToParts](value: T) -> CommandParts
 
-/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")?`. For a
+/// Sends a command and reads its reply, as in `let count: i64 = Redis.ask(cmd"strlen ${key}")?`. For a
 /// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
 /// connection beside the others. A command that changes the connection, such as `select`, is a
 /// `BadValue`.
 fn ask[T: FromReply](
   command: RedisCommand,
-  wait: Duration = no_wait,
+  wait: Duration = duration"0s",
 ) -> T does Redis, Fail[RedisError]
 
 /// Sends several commands at once, which takes about the time of one, and gives the reply to each.
@@ -4881,7 +4880,7 @@ fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, Fail[Redis
 /// /// Takes one from the stock if there is one.
 /// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
 ///   let text = "if tonumber(redis.call('get', KEYS[1]) or 0) < 1 then return 0 end; redis.call('decr', KEYS[1]); return 1"
-///   redis.script(text, ["stock:${item}"], [])?
+///   Redis.script(text, ["stock:${item}"], [])?
 /// }
 /// ```
 ///
@@ -4895,7 +4894,7 @@ fn script[T: FromReply](
 /// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
 /// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
 /// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
-/// nothing back. What depends on a value that is there needs `redis.script`.
+/// nothing back. What depends on a value that is there needs `Redis.script`.
 ///
 /// Also known as `multi`, `exec`, `atomic`.
 fn transaction(
@@ -4908,7 +4907,7 @@ fn transaction(
 ```ml
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
 /// than `longest`, with how long it ran and how long it waited for a connection. It also shows
-/// what `redis.cached` says to nobody, such as that Redis is away.
+/// what `Redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
 /// import std/database/redis
@@ -4919,7 +4918,7 @@ fn transaction(
 ///   with log.to_standard_error
 ///   with redis.connect(Env.var("REDIS_URL")?)?
 ///   with redis.logged
-///   redis.set("greeting", "Good evening")?
+///   Redis.set("greeting", "Good evening")?
 /// }
 /// ```
 fn logged[T, E](
