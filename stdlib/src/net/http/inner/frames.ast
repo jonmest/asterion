@@ -51,9 +51,9 @@ fn wrong[T](reason: String) -> Read[T] {
   Wrong(Mistake { code: 1002, reason })
 }
 
-/// What stands at the start of some bytes.
+/// What stands at a place in some bytes.
 pub(pkg) type Read[T] =
-  /// It has so many bytes.
+  /// What comes after it begins at this place.
   | Here(T, usize)
   | NotWhole
   | Wrong(Mistake)
@@ -108,11 +108,16 @@ fn masked(content: local Array[u8], mask: local Array[u8]) -> Array[u8] {
 /// The head of a frame.
 type Head = { kind: Kind, is_last: Bool, length: usize, mask: Option[Array[u8]] }
 
-/// The frame at the start of `bytes`, if all of it is there. Its content may have `most` bytes. `wants_mask` says whether
-/// the other side is a client, whose frames have a mask.
-pub(pkg) fn read_frame(bytes: local Array[u8], wants_mask: Bool, most: usize) -> Read[Frame] {
-  let (head, size) = match read_head(bytes, wants_mask) {
-    Here(head, size) => (head, size)
+/// The frame at `at` in `bytes`, if all of it is there. Its content may have `most` bytes. `wants_mask` says whether the
+/// other side is a client, whose frames have a mask.
+pub(pkg) fn read_frame(
+  bytes: local Array[u8],
+  at: usize,
+  wants_mask: Bool,
+  most: usize,
+) -> Read[Frame] {
+  let (head, start) = match read_head(bytes, at, wants_mask) {
+    Here(head, start) => (head, start)
     NotWhole => return NotWhole
     Wrong(mistake) => return Wrong(mistake)
   }
@@ -121,10 +126,10 @@ pub(pkg) fn read_frame(bytes: local Array[u8], wants_mask: Bool, most: usize) ->
     return Wrong(Mistake { code: 1009, reason: "a message is too large" })
   }
 
-  let end = size + head.length
+  let end = start + head.length
   if bytes.len() < end { return NotWhole }
 
-  let content = bytes.slice(size, end)
+  let content = bytes.slice(start, end)
   let content = match head.mask {
     Some(mask) => masked(content, mask)
     None => content
@@ -133,10 +138,10 @@ pub(pkg) fn read_frame(bytes: local Array[u8], wants_mask: Bool, most: usize) ->
   Here(Frame { kind: head.kind, is_last: head.is_last, content }, end)
 }
 
-fn read_head(bytes: local Array[u8], wants_mask: Bool) -> Read[Head] {
-  if bytes.len() < 2 { return NotWhole }
+fn read_head(bytes: local Array[u8], at: usize, wants_mask: Bool) -> Read[Head] {
+  if bytes.len() < at + 2 { return NotWhole }
 
-  let (first, second) = (bytes[0], bytes[1])
+  let (first, second) = (bytes[at], bytes[at + 1])
   if first / 16 % 8 != 0 {
     return wrong("a frame uses what nobody agreed on")
   }
@@ -158,17 +163,17 @@ fn read_head(bytes: local Array[u8], wants_mask: Bool) -> Read[Head] {
   }
 
   let more: usize = if short == 127 { 8 } else if short == 126 { 2 } else { 0 }
-  let size = 2 + more + (if is_masked { 4 } else { 0 })
-  if bytes.len() < size { return NotWhole }
+  let start = at + 2 + more + (if is_masked { 4 } else { 0 })
+  if bytes.len() < start { return NotWhole }
 
   let mut length = short.to_usize()
   if more > 0 {
-    if bytes[2] >= 128 && more == 8 {
+    if bytes[at + 2] >= 128 && more == 8 {
       return wrong("a length is too large")
     }
 
     length = 0
-    for byte in bytes.slice(2, 2 + more) {
+    for byte in bytes.slice(at + 2, at + 2 + more) {
       // No message is as long as this, and more would not fit into a `usize`.
       length = (length * 256 + byte.to_usize()).min(4294967296)
     }
@@ -178,8 +183,8 @@ fn read_head(bytes: local Array[u8], wants_mask: Bool) -> Read[Head] {
     }
   }
 
-  let mask = if is_masked { Some(bytes.slice(size - 4, size)) } else { None }
-  Here(Head { kind, is_last, length, mask }, size)
+  let mask = if is_masked { Some(bytes.slice(start - 4, start)) } else { None }
+  Here(Head { kind, is_last, length, mask }, start)
 }
 
 /// What a frame `Close` says: the code to answer with, or what is wrong with it. A frame without a code gets one without

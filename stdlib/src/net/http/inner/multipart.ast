@@ -26,8 +26,10 @@ pub(pkg) opaque type Form[E] = {
 }
 
 type State = {
-  /// What came and was not read yet.
+  /// What came, of which the bytes from `at` on were not read yet. Cutting off what was read for each part would make
+  /// a form of many small parts cost far more than its size.
   bytes: Array[u8],
+  at: usize,
   /// How many bytes may still come.
   left: usize,
   /// How many parts began.
@@ -82,6 +84,7 @@ pub(pkg) fn form[E](
   // The first boundary may be the first thing in the body, without a line end before it.
   let state = State {
     bytes: [13, 10],
+    at: 0,
     left: limits.whole,
     count: 0,
     place: BeforeTheFirst,
@@ -108,10 +111,10 @@ pub(pkg) fn next_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
 
   if let AtTheEnd = state.place { return None }
 
-  while state.bytes.len() < 2 { state = with_more(form, state)? }
+  while state.bytes.len() < state.at + 2 { state = with_more(form, state)? }
 
   // Two `-` after a boundary are the end.
-  if state.bytes[0] == 45 && state.bytes[1] == 45 {
+  if state.bytes[state.at] == 45 && state.bytes[state.at + 1] == 45 {
     let _ = form.state.swap({ state with place: AtTheEnd })
     return None
   }
@@ -121,26 +124,26 @@ pub(pkg) fn next_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
   }
 
   let blank = "\r\n\r\n".to_bytes()
-  let mut end = found_at(state.bytes, blank, 0)
+  let mut end = found_at(state.bytes, blank, state.at)
 
   while end == None {
-    if state.bytes.len() > most_of_head {
+    if state.bytes.len() - state.at > most_of_head {
       Fail.raise(too_large("the headers of a part are too long"))
     }
     state = with_more(form, state)?
-    end = found_at(state.bytes, blank, 0)
+    end = found_at(state.bytes, blank, state.at)
   }
 
-  let end = end.unwrap_or(0)
-  if end > most_of_head {
+  let end = end.unwrap_or(state.at)
+  if end - state.at > most_of_head {
     Fail.raise(too_large("the headers of a part are too long"))
   }
 
-  let head = head_of(state.bytes.take(end))?
+  let head = head_of(state.bytes.slice(state.at, end))?
   let most = if head.file == None { form.limits.text } else { form.limits.file }
 
   let _ = form.state.swap({ state with
-    bytes: state.bytes.skip(end + blank.len()),
+    at: end + blank.len(),
     count: state.count + 1,
     place: Inside { name: head.name, most, left: most },
   })
@@ -153,8 +156,7 @@ fn after_the_first_line[E](form: Form[E], state: State) -> State does Fail[Refus
   let mut state = state
   while true {
     if let Some(start) = found_at(state.bytes, form.line, 0) {
-      let bytes = state.bytes.skip(start + form.line.len())
-      return { state with bytes, place: AfterALine }
+      return { state with at: start + form.line.len(), place: AfterALine }
     }
     if state.bytes.len() > most_of_head {
       Fail.raise(broken("it does not start with its boundary"))
@@ -175,18 +177,18 @@ pub(pkg) fn next_content[E](form: Form[E]) -> Array[u8] does Fail[Refusal], E {
   let mut is_over = false
 
   while given.is_empty() && !is_over {
-    match found_at(state.bytes, form.line, 0) {
-      Some(at) => {
-        given = state.bytes.take(at)
-        state = { state with bytes: state.bytes.skip(at + size) }
+    match found_at(state.bytes, form.line, state.at) {
+      Some(end) => {
+        given = state.bytes.slice(state.at, end)
+        state = { state with at: end + size }
         is_over = true
       }
 
       // The end of what is here can be the start of a boundary.
-      None if state.bytes.len() > size => {
+      None if state.bytes.len() > state.at + size => {
         let ready = state.bytes.len() - size
-        given = state.bytes.take(ready)
-        state = { state with bytes: state.bytes.skip(ready) }
+        given = state.bytes.slice(state.at, ready)
+        state = { state with at: ready }
       }
 
       None => state = with_more(form, state)?
@@ -215,7 +217,8 @@ fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
     Fail.raise(too_large("it has more than ${form.limits.whole} bytes"))
   }
   { state with
-    bytes: state.bytes.concat(came),
+    bytes: state.bytes.skip(state.at).concat(came),
+    at: 0,
     left: state.left - came.len(),
   }
 }
@@ -278,11 +281,11 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
 /// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.
 fn value_in(header: String, name: String) -> Option[String] {
   let mut characters = header.chars().to_list()
-  let mut key = ""
-  let mut value = ""
+  let mut key: Array[Char] = []
+  let mut value: Array[Char] = []
   let mut is_value = false
   let mut is_quoted = false
-  let is_found = fn() is_value && key.trim().to_lower() == name
+  let is_found = fn() is_value && String.from_chars(key).trim().to_lower() == name
 
   while true {
     match characters {
@@ -290,7 +293,7 @@ fn value_in(header: String, name: String) -> Option[String] {
 
       // Browsers write a `\` as it is, so it only stands for something else before a quote.
       ['\\', '"', ..rest] if is_quoted => {
-        value = "${value}\""
+        value = value.push('"')
         characters = rest
       }
 
@@ -300,9 +303,9 @@ fn value_in(header: String, name: String) -> Option[String] {
       }
 
       [';', ..rest] if !is_quoted => {
-        if is_found() { return Some(value.trim()) }
-        key = ""
-        value = ""
+        if is_found() { return Some(String.from_chars(value).trim()) }
+        key = []
+        value = []
         is_value = false
         characters = rest
       }
@@ -314,16 +317,16 @@ fn value_in(header: String, name: String) -> Option[String] {
 
       [next, ..rest] => {
         if is_value {
-          value = "${value}${next}"
+          value = value.push(next)
         } else {
-          key = "${key}${next}"
+          key = key.push(next)
         }
         characters = rest
       }
     }
   }
 
-  if is_found() { Some(value.trim()) } else { None }
+  if is_found() { Some(String.from_chars(value).trim()) } else { None }
 }
 
 /// The name of a file without folders, characters that change a terminal, and dots at its start.

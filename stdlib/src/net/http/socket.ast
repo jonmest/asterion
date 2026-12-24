@@ -309,20 +309,26 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
   let { incoming, outgoing } = socket
   defer incoming.close()
 
+  // What came, of which the bytes from `at` on were not read yet. Cutting off each frame would make many small ones cost
+  // far more than their size.
   let mut bytes: Array[u8] = []
-  let mut parts: List[Array[u8]] = []
+  let mut at = 0
+
+  // The message whose frames come now.
+  let mut whole: Array[u8] = []
   let mut kind: Option[Kind] = None
-  let mut size = 0
 
   while true {
-    let found = match read_frame(bytes, link.secret == None, link.most_bytes - size) {
-      Here(found, length) => {
-        bytes = bytes.skip(length)
+    let found = match read_frame(bytes, at, link.secret == None, link.most_bytes - whole.len()) {
+      Here(found, end) => {
+        at = end
         found
       }
 
       NotWhole => match more(link, outgoing) {
         Some(part) => {
+          if at > 0 { bytes = bytes.skip(at) }
+          at = 0
           bytes = bytes.concat(part)
           continue
         }
@@ -348,28 +354,21 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
         }
 
         let of_message = kind.unwrap_or(found.kind)
-        size += found.content.len()
-        parts = [found.content, ..parts]
+        whole = if whole.is_empty() { found.content } else { whole.concat(found.content) }
 
         if !found.is_last {
           kind = Some(of_message)
           continue
         }
 
-        let whole = match parts {
-          [only] => only
-          _ => parts.reverse().to_array().flatten()
-        }
-
-        parts = []
-        kind = None
-        size = 0
-
         let message = if of_message == OfBytes {
           Some(SocketMessage.Bytes(whole))
         } else {
           String.from_bytes(whole).map(SocketMessage.Text)
         }
+
+        whole = []
+        kind = None
 
         let Some(message) = message else {
           return stopped(link, incoming, Mistake { code: 1007, reason: "a text is not UTF-8" })
@@ -457,7 +456,7 @@ pub fn collected[E](
   let sent: Cell[Messages] = Cell { value: Messages { list: [] } }
 
   let write = fn(bytes: Array[u8]) -> Result[Unit, HttpError] {
-    let message = match read_frame(bytes, false, bytes.len()) {
+    let message = match read_frame(bytes, 0, false, bytes.len()) {
       Here({ kind: OfText, content, .. }, _) => String.from_bytes(content).map(SocketMessage.Text)
       Here({ kind: OfBytes, content, .. }, _) => Some(SocketMessage.Bytes(content))
       _ => None

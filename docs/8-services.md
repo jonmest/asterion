@@ -531,7 +531,7 @@ fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectEr
 fn main() {
   with server.keep(server.options_from_env()?)
   keep_letter("tea.txt", "Dear Ada")?
-  print_line(Objects.get("letters/tea.txt")?.read_text()?)
+  print_line(Objects.get("letters/tea.txt")?.text()?)
   print_line(Objects.download_link("letters/tea.txt", Duration.minutes(10))?)
 }
 ```
@@ -735,7 +735,7 @@ fn main() {
 
 In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `log.field("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
 
-`std/metrics` counts and measures for Prometheus, and `Metrics.page()` is the answer to it:
+`std/metrics` counts and measures for Prometheus, and `Metrics.text()` is what it reads:
 
 <!-- with
 fn _answered(request: Request) -> Response does Metrics { answer(request) }
@@ -747,7 +747,7 @@ import std/net/http with Request, Response
 let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
 
 fn answer(request: Request) -> Response does Metrics {
-  if request.path() == "/metrics" { return Metrics.page() }
+  if request.path() == "/metrics" { return http.text(Metrics.text()) }
   Metrics.count(orders, ["tea"])
   http.text("placed", status: 201)
 }
@@ -948,7 +948,6 @@ fn numbers(_request: Request) -> Response does HttpStream {
 import std/async with Async
 import std/core/stream with Stream
 import std/net/http with HttpStream, Request, Response
-import std/net/http/events
 import std/net/http/events with Event
 import std/time with Duration
 
@@ -965,7 +964,6 @@ On a **web socket**, both sides send messages whenever they want. `socket.accept
 ```ml
 import std/async with Async
 import std/net/http with Http, HttpStream, Refusal, Request, Response
-import std/net/http/socket
 import std/net/http/socket with SocketError, SocketMessage
 import std/random with Random
 
@@ -1006,7 +1004,6 @@ Whoever records an encrypted connection today may have a quantum computer later.
 `std/net/tcp` carries bytes from one program to another:
 
 ```ml
-import std/async with Async
 import std/net/tcp with Connection, Tcp, TcpError
 
 fn repeat(connection: Connection) -> Unit does Tcp, Fail[TcpError] {

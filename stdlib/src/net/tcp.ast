@@ -1,7 +1,6 @@
 /// Connections to other programs (TCP), also with TLS: for a protocol that the library does not have.
 ///
 /// ```ml
-/// import std/async with Async
 /// import std/net/tcp with Connection, Tcp, TcpError
 ///
 /// fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {

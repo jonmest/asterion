@@ -296,11 +296,8 @@ fn cut(text: String, sign: String) -> (String, Option[String]) {
 }
 
 fn without_slashes(text: String) -> String {
-  let mut text = text
-  while text.starts_with("/") || text.starts_with("\\") {
-    text = text.skip(1)
-  }
-  text
+  let count = text.to_bytes().take_while(fn(byte) byte == 47 || byte == 92).len()
+  text.skip(count)
 }
 
 /// The host and the port of a server such as `example.com:8080` or `[::1]:80`.
@@ -351,21 +348,25 @@ fn made(url: local Url) -> Url does Fail[UrlError] {
 /// The path after following its steps of dots, of which each can be a `%` code.
 fn followed(path: String) -> String {
   let steps = path.skip(1).split("/")
-  let mut taken: Array[String] = []
+  // The last step that was taken comes first.
+  let mut taken: List[String] = []
 
   for (at, step) in steps.enumerate() {
     let is_last = at + 1 == steps.len()
     match step.to_lower().replace("%2e", ".") {
       ".." => {
-        taken = taken.take(taken.len().max(1) - 1)
-        if is_last { taken = taken.push("") }
+        taken = match taken {
+          [_, ..before] => before
+          [] => []
+        }
+        if is_last { taken = ["", ..taken] }
       }
-      "." => if is_last { taken = taken.push("") }
-      _ => taken = taken.push(step)
+      "." => if is_last { taken = ["", ..taken] }
+      _ => taken = [step, ..taken]
     }
   }
 
-  "/${taken.join("/")}"
+  "/${taken.reverse().to_array().join("/")}"
 }
 
 /// The path up to its last `/`.

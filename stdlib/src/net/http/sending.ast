@@ -197,23 +197,15 @@ pub(pkg) fn whole(
     Fail.raise(failed(request, TooLarge { most_bytes }))
   }
 
-  let mut parts: List[Array[u8]] = []
-  let mut left = most_bytes
-  let mut part = Http.download(incoming, 1048576)?
+  let mut body = Http.download(incoming, 1048576)?
+  let mut part = body
 
   while !part.is_empty() {
-    if part.len() > left {
+    if body.len() > most_bytes {
       Fail.raise(failed(request, TooLarge { most_bytes }))
     }
-    left -= part.len()
-    parts = [part, ..parts]
     part = Http.download(incoming, 1048576)?
-  }
-
-  let body = match parts {
-    [] => []
-    [only] => only
-    _ => parts.reverse().to_array().flatten()
+    body = body.concat(part)
   }
 
   Response { status, headers, body, url: request.url }

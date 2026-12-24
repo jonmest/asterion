@@ -1,7 +1,6 @@
 /// Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
 /// which Prometheus reads them.
 
-
 /// A number that only grows, such as the orders since the program started. `counter` makes one.
 pub opaque type Counter = { of: Metric }
 

@@ -308,20 +308,14 @@ fn whole_body(
 ) -> Option[Array[u8]] does HttpServer, Fail[HttpError] {
   if !has_body(request) { return Some([]) }
 
-  let mut parts: List[Array[u8]] = []
-  let mut left = most
-  let mut part = HttpServer.read_request(arrival, 65536)?
+  let mut body = HttpServer.read_request(arrival, 65536)?
+  let mut part = body
 
   while !part.is_empty() {
-    if part.len() > left { return None }
-    left -= part.len()
-    parts = [part, ..parts]
+    if body.len() > most { return None }
     part = HttpServer.read_request(arrival, 65536)?
+    body = body.concat(part)
   }
 
-  Some(match parts {
-    [] => []
-    [only] => only
-    _ => parts.reverse().to_array().flatten()
-  })
+  Some(body)
 }

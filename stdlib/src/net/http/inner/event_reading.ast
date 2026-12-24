@@ -71,7 +71,8 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
       if size + (end - start) > longest { return TooLong }
       match reader.body.next()? {
         Some(part) => {
-          bytes = bytes.skip(start).concat(part)
+          if start > 0 { bytes = bytes.skip(start) }
+          bytes = bytes.concat(part)
           scanned = end - start
           start = 0
         }
