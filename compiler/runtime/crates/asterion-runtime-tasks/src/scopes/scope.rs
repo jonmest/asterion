@@ -23,7 +23,6 @@ use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 use super::super::{hand_fiber_to, hand_over, registry, suspend, with};
 use super::ending::{Ending, reply};
-use super::panicked;
 use super::task::{self, Cancel, Closure, Code, Reason, State};
 
 /// How many parts the tasks of a scope are in.
@@ -429,8 +428,9 @@ fn add(running: &Running, opening: &Opening, new: NewScope) -> (Arc<Scope>, Arc<
     (opened, task)
 }
 
-/// All tasks of a scope ended: the task that opened it goes on.
-pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
+/// All tasks of a scope ended: the task that opened it goes on. If a panic ends that one as well, gives
+/// it back instead.
+pub(super) fn finish_scope(world: &mut World, ended: &Scope) -> Option<Arc<Cell>> {
     registry::remove_scope(ended.id);
     let (channels, timeout, failure, result, suspended) = {
         let mut details = ended.details();
@@ -449,14 +449,11 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
         scheduler::remove_timer(world, ended.origin.scheduler, key);
     }
     world.released.push(ended.handlers);
-    let Some(parent) = registry::task(ended.parent) else {
-        return;
-    };
+    let parent = registry::task(ended.parent)?;
     // A panic goes on also to a task that is cancelled, as it does on JavaScript (MOD-30).
     let panicked = failure.is_some_and(|failed| failed.status == PANICKED);
     if panicked && ended.caught == Caught::No {
-        panicked::end(world, &parent);
-        return;
+        return Some(parent);
     }
     let (cancel, signal) = {
         let mut hot = parent.hot();
@@ -474,4 +471,5 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     };
     let (reply, results) = reply(world, ended, ending);
     wake_cell(world, &parent, reply, results, place);
+    None
 }

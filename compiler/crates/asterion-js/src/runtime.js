@@ -2298,19 +2298,28 @@ const $ = (() => {
   const stopsNow = (task) =>
     task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0;
 
-  const cancelTask = (scheduler, task) => {
-    if (task.state === "done" || task.unwinding) return;
+  const cancelTask = (scheduler, task) => cancelAll(scheduler, [task]);
+
+  // Cancels tasks, the last one first, each with the tasks of the scope that it waits for. This is a
+  // loop, because scopes can be nested more deeply than there is room for calls.
+  const cancelAll = (scheduler, tasks) => {
+    while (tasks.length > 0) {
+      const child = cancelOne(scheduler, tasks.pop());
+      if (child !== null) for (const task of beginCancel(child)) tasks.push(task);
+    }
+  };
+
+  // Cancels a task alone, and gives back the scope that it waits for, which is cancelled next.
+  const cancelOne = (scheduler, task) => {
+    if (task.state === "done" || task.unwinding) return null;
     task.cancelRequested = true;
     if (task.deferDepth > 0) {
       task.stopsAfterDefers = true;
-      return;
+      return null;
     }
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
-      if (task.childScope !== null) {
-        cancelScope(scheduler, task.childScope);
-        return;
-      }
+      if (task.childScope !== null) return task.childScope;
       let finishLater = false;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
@@ -2321,7 +2330,7 @@ const $ = (() => {
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
-        return;
+        return null;
       }
       if (!(task.nextKind === "throw" && task.nextIsPanic)) {
         if (task.handed !== null) {
@@ -2334,6 +2343,7 @@ const $ = (() => {
         task.nextIsPanic = false;
       }
     }
+    return null;
   };
 
   // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
@@ -2343,17 +2353,18 @@ const $ = (() => {
     cancelTask(task.scheduler, task);
   };
 
-  const cancelScope = (scheduler, scope) => {
-    if (scope.closed || scope.cancelling) return;
+  const cancelScope = (scheduler, scope) => cancelAll(scheduler, beginCancel(scope));
+
+  // Notes that a scope is cancelled, and gives back the tasks to cancel in it, the last one first.
+  const beginCancel = (scope) => {
+    if (scope.closed || scope.cancelling) return [];
     scope.cancelling = true;
     if (scope.cancelTimer !== null) {
       const stop = scope.cancelTimer;
       scope.cancelTimer = null;
       stop();
     }
-    for (const task of [...scope.tasks]) {
-      cancelTask(scheduler, task);
-    }
+    return [...scope.tasks].reverse();
   };
 
   const finishScope = (scheduler, scope) => {
@@ -2471,11 +2482,15 @@ const $ = (() => {
 
   // Ends the tasks below `task` that have not ended, without the rest of their deferred code, so
   // that a panic goes on from the scopes that wait for them. Skips those that got the panic already.
-  const giveUpTasks = (scheduler, task) => {
-    if (task.childScope !== null) {
-      for (const child of [...task.childScope.tasks]) giveUpTasks(scheduler, child);
-    } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
-      finishTask(scheduler, task, "cancelled");
+  const giveUpTasks = (scheduler, first) => {
+    const left = [first];
+    while (left.length > 0) {
+      const task = left.pop();
+      if (task.childScope !== null) {
+        for (const child of [...task.childScope.tasks].reverse()) left.push(child);
+      } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
+        finishTask(scheduler, task, "cancelled");
+      }
     }
   };
 
@@ -2684,15 +2699,18 @@ const $ = (() => {
   // is the task that opened it, and a task that waits for its scope has no line of its own.
   const waitLines = (scheduler) => {
     const lines = [];
-    const visit = (task, number) => {
+    const left = scheduler.rootTask === null ? [] : [{ task: scheduler.rootTask, number: 0 }];
+    while (left.length > 0) {
+      const { task, number } = left.pop();
       if (task.childScope !== null) {
-        const scope = task.childScope;
-        for (const child of scope.tasks) visit(child, child === scope.bodyTask ? number : child.number);
+        const { bodyTask, tasks } = task.childScope;
+        for (const child of [...tasks].reverse()) {
+          left.push({ task: child, number: child === bodyTask ? number : child.number });
+        }
       } else if (task.state === "waiting") {
         lines.push({ number, waitsFor: task.waitsFor });
       }
-    };
-    if (scheduler.rootTask !== null) visit(scheduler.rootTask, 0);
+    }
     lines.sort((left, right) => left.number - right.number);
     const first = scheduler.isSim ? "the body of `async.simulate`" : "`main`";
     const name = (number) => (number === 0 ? first : `task ${number}`);

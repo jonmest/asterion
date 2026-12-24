@@ -44,7 +44,7 @@ fn message(world: &World, scheduler: Id, with_calls: With) -> String {
         ),
     };
     let mut lines = Vec::new();
-    visit(world, found.root, 0, &mut lines);
+    visit(world, found.root, &mut lines);
     lines.sort_by_key(|line| line.number);
     let shared = if with_calls == With::Calls {
         shared_calls(&mut lines)
@@ -82,34 +82,35 @@ fn shared_calls(lines: &mut [Line]) -> Vec<u64> {
     shared
 }
 
-/// Adds a line for the task, or for the tasks of the scope that it waits for. The body of a scope
-/// is the task that opened it.
-fn visit(world: &World, task: Id, number: u64, lines: &mut Vec<Line>) {
-    let Some(found) = registry::task(task) else {
-        return;
-    };
-    let (state, child, fiber) = {
-        let hot = found.hot();
-        (hot.state, hot.child, hot.fiber)
-    };
-    if let Some(scope) = child.and_then(registry::scope) {
-        for inner in scope.tasks() {
-            let inner_number = if inner == scope.body {
-                number
-            } else {
-                registry::task(inner).map_or(0, |found| found.number)
-            };
-            visit(world, inner, inner_number, lines);
+/// Adds a line for the task `root`, or for the tasks of the scope that it waits for, and so on inward.
+/// The body of a scope is the task that opened it.
+fn visit(world: &World, root: Id, lines: &mut Vec<Line>) {
+    let mut left = vec![(root, 0)];
+    while let Some((task, number)) = left.pop() {
+        let Some(found) = registry::task(task) else {
+            continue;
+        };
+        let (state, child, fiber) = {
+            let hot = found.hot();
+            (hot.state, hot.child, hot.fiber)
+        };
+        if let Some(scope) = child.and_then(registry::scope) {
+            for inner in scope.tasks().into_iter().rev() {
+                let inner_number = if inner == scope.body {
+                    number
+                } else {
+                    registry::task(inner).map_or(0, |found| found.number)
+                };
+                left.push((inner, inner_number));
+            }
+        } else if let State::Waiting(reason) = state {
+            lines.push(Line {
+                number,
+                text: text(world, reason),
+                // Nothing goes on with a task while every task waits.
+                calls: asleep::waiting(fiber).map_or_else(Vec::new, |waiting| waiting.calls),
+            });
         }
-        return;
-    }
-    if let State::Waiting(reason) = state {
-        lines.push(Line {
-            number,
-            text: text(world, reason),
-            // Nothing goes on with a task while every task waits.
-            calls: asleep::waiting(fiber).map_or_else(Vec::new, |waiting| waiting.calls),
-        });
     }
 }
 

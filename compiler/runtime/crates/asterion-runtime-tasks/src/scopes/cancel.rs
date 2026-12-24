@@ -51,12 +51,29 @@ fn stop_timer(world: &mut World, scope: &Scope) {
 
 /// Cancels every task of a scope.
 pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
+    let tasks = begin_cancel(world, scope);
+    cancel_all(world, tasks);
+}
+
+/// Notes that a scope is cancelled, and gives back the tasks to cancel in it, the last one first.
+fn begin_cancel(world: &mut World, scope: &Scope) -> Vec<Id> {
     if !scope.begin_cancel() {
-        return;
+        return Vec::new();
     }
     stop_timer(world, scope);
-    for task in scope.tasks() {
-        cancel_task(world, task);
+    let mut tasks = scope.tasks();
+    tasks.reverse();
+    tasks
+}
+
+/// Cancels tasks, the last one first, each with the tasks of the scope that it waits for. This is a
+/// loop, because scopes can be nested more deeply than a thread has room for calls.
+fn cancel_all(world: &mut World, tasks: Vec<Id>) {
+    let mut left = tasks;
+    while let Some(task) = left.pop() {
+        if let Some(child) = cancel_one(world, task) {
+            left.extend(begin_cancel(world, &child));
+        }
     }
 }
 
@@ -71,33 +88,33 @@ pub(crate) fn stop_task(world: &mut World, task: Id) {
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
 pub(crate) fn cancel_task(world: &mut World, task: Id) {
-    let Some(cell) = registry::task(task) else {
-        return;
-    };
+    cancel_all(world, vec![task]);
+}
+
+/// Cancels a task alone, and gives back the scope that it waits for, which is cancelled next.
+fn cancel_one(world: &mut World, task: Id) -> Option<Arc<Scope>> {
+    let cell = registry::task(task)?;
     let (state, child) = {
         let mut hot = cell.hot();
         if matches!(hot.state, State::Done) || hot.cancel == Cancel::Unwinding {
-            return;
+            return None;
         }
         cell.ask_to_cancel(&mut hot);
         if hot.defers > 0 {
             hot.stops = Stops::AfterDefers;
-            return;
+            return None;
         }
         (hot.state, hot.child)
     };
     match state {
-        State::Waiting(_) if child.is_some() => {
-            if let Some(child) = child.and_then(registry::scope) {
-                cancel_scope(world, &child);
-            }
-        }
+        State::Waiting(_) if child.is_some() => return child.and_then(registry::scope),
         // A task that waits for a turn stops at its next operation of `Async`, after its clause
         // gave the turn back.
         State::Waiting(reason) if !matches!(reason, Reason::Turn) => stop_waiting(world, &cell),
         State::Ready => stop_waiting(world, &cell),
         State::Waiting(_) | State::Running | State::Done => {}
     }
+    None
 }
 
 /// Gives the stop signal to a task that waits or is ready. A task that never started never does,

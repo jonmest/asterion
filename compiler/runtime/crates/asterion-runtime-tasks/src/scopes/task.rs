@@ -19,6 +19,7 @@ use super::super::scheduler::{Place, TimerKey};
 use super::super::waking::{wake_waiter, wake_waiter_alone};
 use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
 use super::cancel::{cancel_scope, first_failure};
+use super::panicked;
 use super::scope::{Scope, finish_scope};
 
 /// The code of a task.
@@ -209,13 +210,22 @@ fn end_alone(task: &Cell, value: u64) -> bool {
         }
     }
     if left == Some(0) {
-        with(|world| finish_scope(world, scope));
+        with(|world| {
+            let parent = finish_scope(world, scope);
+            panicked::end(world, parent);
+        });
     }
     true
 }
 
 /// A task ended: its scope and the tasks that wait for it learn how.
 pub(crate) fn finish(world: &mut World, task: &Cell, outcome: Outcome) {
+    let parent = finish_one(world, task, outcome);
+    panicked::end(world, parent);
+}
+
+/// The same, and gives back the task that waited for the scope, if a panic goes on there.
+pub(super) fn finish_one(world: &mut World, task: &Cell, outcome: Outcome) -> Option<Arc<Cell>> {
     let waiters = {
         let mut hot = task.hot();
         hot.state = State::Done;
@@ -235,10 +245,9 @@ pub(crate) fn finish(world: &mut World, task: &Cell, outcome: Outcome) {
         wake_waiter(world, waiter, outcome, task);
     }
     keep(world, task, kept);
-    if left == Some(0)
-        && let Some(scope) = &task.scope
-    {
-        finish_scope(world, scope);
+    match &task.scope {
+        Some(scope) if left == Some(0) => finish_scope(world, scope),
+        _ => None,
     }
 }
 

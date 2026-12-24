@@ -78,6 +78,10 @@ Two mistakes need real cores, because in a simulation tasks take turns. Both are
 
 Random programs that run at the same time found them once they also had `async.first`, `async.both`, tasks that start in the middle of a scope, and a handler that all of them share.
 
+## Scopes inside of scopes
+A task that starts a task in a scope, and so on, can go as deep as the memory allows, because each task has a stack of its own. Cancelling them, a panic in the innermost one, and the message when all of them wait went from scope to scope by calls, so 13,000 of them ended a native program with a memory error at a time limit, and 10,000 a program on JavaScript. They are loops now.
+
+
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.
 - Each type of failure that takes part in `async.retry` has one more line.
