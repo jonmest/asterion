@@ -98,7 +98,9 @@ pub fn alone[T, E](
 
   // Somebody can have removed the lock after the last time that it was kept.
   let was_kept: Result[Bool, RedisError] = give(lock, ticket)
-  is_over = true
+
+  // If the server was not reached, the block above asks it once more.
+  is_over = was_kept.is_ok()
   if was_kept == Ok(false) { Fail.raise(Lost(name)) }
   value
 }

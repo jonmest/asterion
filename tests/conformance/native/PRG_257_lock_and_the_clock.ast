@@ -89,3 +89,39 @@ test "a lock is asked for again while a server only reads" {
 
   assert(ended == Ok(true))
 }
+
+test "a lock is given back once more if the first try did not get through" {
+  let ended = async.simulate {
+    with redis.in_memory
+    let mut asked = 0
+
+    let work = fn() {
+      let first: Result[Unit, LockError] = locks.alone("a", body: fn(_) ())?
+      let second: Result[Unit, LockError] = locks.alone("a", wait: Duration.zero(), body: fn(_) ())?
+      (first, second)
+    }
+
+    let result: Result[
+      (Result[Unit, LockError], Result[Unit, LockError]),
+      RedisError,
+    ] = handle work() {
+      Redis.send_commands(commands, wait) => {
+        asked += 1
+        // The ticket, the lock, and giving it back.
+        if asked == 3 {
+          resume(Err(ConnectionLost("cut")))
+        } else {
+          resume(Redis.send_commands(commands, wait))
+        }
+      }
+
+      Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+      Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+      Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    }
+
+    result
+  }
+
+  assert(ended == Ok((Ok(()), Ok(()))))
+}

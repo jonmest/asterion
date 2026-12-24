@@ -8992,7 +8992,7 @@ fn alone[T, E](#0 name: String, #1 lives: Duration, #2 wait: Duration, #3 body: 
     #17
   })
   let #20 was_kept: Result[Bool, RedisError] = try #19 handler: Fail[RedisError] give(#4, #6) with #19
-  #7 = true
+  #7 = is_ok[Bool, RedisError](#20)
   match impl Eq for Result[T,E].eq[Bool, RedisError] by {impl Eq for Bool, impl Eq for RedisError}(#20, Result[Bool, RedisError].Ok { _0: false }) {
     true => perform Fail[LockError].raise(LockError.Lost { _0: #0 })
     false => ()
