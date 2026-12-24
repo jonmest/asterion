@@ -107,7 +107,9 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
 
   handle body() {
     Http.open(request) => {
+      // Other calls can begin while the service works on this one.
       count += 1
+      let number = count
 
       let (head, values) = match respond(api, request, serve, [], longest_body, sends_feeds: true) {
         None => (problem(404, "there is no such call"), None)
@@ -125,8 +127,8 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
         }
       }
 
-      open = open.push(Open { number: count, bytes: head.body, values })
-      resume(Ok(http.stream(count, head.status, head.headers)))
+      open = open.push(Open { number, bytes: head.body, values })
+      resume(Ok(http.stream(number, head.status, head.headers)))
     }
 
     Http.read(stream, wanted) => {
