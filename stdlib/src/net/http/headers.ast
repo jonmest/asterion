@@ -66,16 +66,22 @@ fn can_be_secret(name: String) -> Bool {
     name.split("-").any(fn(word) word == "key" || word == "auth")
 }
 
+/// Whether a header has the name `wanted`, which is in small letters. The lengths say no for most of them, and a server
+/// asks this many times for each request.
+fn is_named(header: Header, wanted: String) -> Bool {
+  header.name.byte_len() == wanted.byte_len() && header.name.to_lower() == wanted
+}
+
 /// The value of the first header with `name`, without regard to case.
 pub(pkg) fn found(headers: Array[Header], name: String) -> Option[String] {
   let wanted = name.to_lower()
-  headers.find(fn(header) header.name.to_lower() == wanted).map(fn(header) header.value)
+  headers.find(fn(header) is_named(header, wanted)).map(fn(header) header.value)
 }
 
 /// The values of all headers with `name`, in order.
 pub(pkg) fn all(headers: Array[Header], name: String) -> Array[String] {
   let wanted = name.to_lower()
-  headers.filter(fn(header) header.name.to_lower() == wanted).map(fn(header) header.value)
+  headers.filter(fn(header) is_named(header, wanted)).map(fn(header) header.value)
 }
 
 /// The words of a header that has a list, such as `connection`, in small letters.
@@ -87,7 +93,7 @@ pub(pkg) fn words(headers: Array[Header], name: String) -> Array[String] {
 pub(pkg) fn replaced(headers: Array[Header], name: String, value: String) -> Array[Header] {
   let new = checked(name, value)
   let wanted = name.to_lower()
-  let is_other = fn(header: Header) header.name.to_lower() != wanted
+  let is_other = fn(header: Header) !is_named(header, wanted)
   match headers.position(fn(header) !is_other(header)) {
     None => headers.push(new)
     Some(at) => headers.take(at).push(new).concat(headers.skip(at).filter(is_other))
@@ -100,7 +106,7 @@ pub(pkg) fn added(headers: Array[Header], name: String, value: String) -> Array[
 
 /// The header, if one can be like that. What is wrong is a mistake of the program, or a text from
 /// outside that wants to add a header of its own, so it panics.
-fn checked(name: String, value: String) -> Header {
+pub(pkg) fn checked(name: String, value: String) -> Header {
   if !is_name(name) {
     panic("no header can have the name ${name.debug()}")
   }
@@ -112,13 +118,21 @@ fn checked(name: String, value: String) -> Header {
 
 /// Whether `text` can be the name of a header or a cookie: letters of English, digits, and a few signs.
 pub(pkg) fn is_name(text: String) -> Bool {
-  let signs = "!#$%&'*+-.^_`|~".to_bytes()
   !text.is_empty()
     && text.to_bytes().all(fn(byte) {
-      byte >= 48 && byte <= 57 ||
+      byte >= 97 && byte <= 122 ||
+        byte == 45 ||
         byte >= 65 && byte <= 90 ||
-        byte >= 97 && byte <= 122 ||
-        signs.contains(byte)
+        byte >= 48 && byte <= 57 ||
+        // ! # $ % & ' * + . ^ _ ` | ~
+        byte == 33 ||
+        byte >= 35 && byte <= 39 ||
+        byte == 42 ||
+        byte == 43 ||
+        byte == 46 ||
+        byte >= 94 && byte <= 96 ||
+        byte == 124 ||
+        byte == 126
     })
 }
 
