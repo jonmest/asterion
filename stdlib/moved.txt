@@ -192,6 +192,140 @@ std/yaml.{parse parse_all} -> std/encoding/yaml.*
 std/yaml.decode_text -> std/encoding/yaml.decode
 std/yaml.to_text -> std/encoding/yaml.encode
 std/yaml.encode_text -> std/encoding/yaml.encode
+std/net.Net.{read write} -> std/net/tcp.*
+std/net.Net.{listen accept stop} !> std/net/tcp.serve   # `tcp.serve(address) fn(connection) { .. }`
+std/net.Net.{connect connect_tls close} !> std/net/tcp.connected   # `with connection = tcp.connected(address, tls: true)?`
+std/http.Http.* !> std/net/http.answered   # a handler by hand
+std/http.HttpServer.* !> std/net/http.answer   # a handler by hand
+std/http.HttpParts.* !> std/net/http.answer   # a handler by hand
+std/http.HttpsClient.* !> std/net/http.answered   # a handler by hand
+std/http.HttpSetup.* !> std/net/http.answer   # a handler by hand
+std/http.Request.parts -> std/net/http.Request.params
+std/http.Request.follows_redirects !> std/net/http.Client   # `Client.new(address, follows_redirects: false)`
+std/http.HttpProblem.{Refused NameNotFound} !> std/net/http.HttpProblem.NotConnected   # both are one
+std/http.HttpProblem.{Closed NoAnswer} !> std/net/http.HttpProblem.ConnectionLost   # both are one
+std/http.HttpProblem.Unexpected -> std/net/http.HttpProblem.Status
+std/http.Cookie.* !> std/net/http.Cookie   # opaque: the parameters of `Cookie.new`; `is_secure` is `https_only`, `is_http_only` is `hidden_from_scripts`
+std/http.Route.* !> std/net/http.Route   # opaque: `Route.get(path, answer)`
+std/http.Tls.keys !> std/net/http.serve   # `tls:`
+std/http.Tls.clients !> std/net/http.serve   # `clients:`
+std/http/client.Client.* !> std/net/http.Client   # opaque: the parameters of `Client.new`
+std/http/events.EventError.Broke -> std/net/http/events.EventError.NoAnswer
+std/http/events.EventError.Overlong -> std/net/http/events.EventError.TooLong
+std/http/form.FormError.{NotAForm Broken TooLarge} !> std/net/http.Refusal.status   # 415, 400, 413
+std/http/socket.SocketError.Broke -> std/net/http/socket.SocketError.NoAnswer
+std/http/url.Url.* !> std/net/urls.Url   # opaque: `url.host()`
+label std/http.at_most most: -> most_bytes:
+label std/http/around.within limit: -> within:
+std/http.{Method Header Request Response HttpError HttpProblem Http HttpServer with_header add_header with_json with_form client_address header header_values SameSite with_cookie without_cookie path query Refusal refusal refuse read_query read_json read_form Route answer serve answered at_most} -> std/net/http.*
+std/http.request !> std/net/http.new   # `Request.new(method, url)`
+std/http.send !> std/net/http.send   # a status from 400 on is a failure now: `error.status()`
+std/http.get !> std/net/http.get   # a status from 400 on is a failure now: `error.status()`
+std/http.is_ok -> -   # a status from 400 on is a failure; `error.status()`
+std/http.cookie !> std/net/http.cookie   # `Cookie.new` makes one; this reads one of a request
+std/http.Cookie !> std/net/http.Cookie   # opaque: `Cookie.new`
+std/http.new_cookie !> std/net/http.new   # `Cookie.new(name, value)`
+std/http.without_server -> std/net/http.without_server
+std/http.Stream !> std/net/http.Download   # or `body_stream`
+std/http.{Server Asked writer writer_number stream number status headers server asked with_client client request_of from address} -> -   # inside; tests use `http.answered`
+std/http.{Writer write write_text} -> std/core/stream.*
+std/http.HttpParts -> std/net/http.HttpStream
+std/http.TlsKeys -> std/net/http.Tls
+std/http.Settings !> std/net/http.serve   # parameters of `serve`
+std/http.Tls !> std/net/http.Tls   # `tls:` and `clients:` of `serve`
+std/http.Clients -> std/net/http.ClientCertificates
+std/http.HttpsClient -> std/net/http.Http
+std/http.HttpSetup -> std/net/http.HttpServer
+std/http.settings !> std/net/http.serve   # parameters of `serve`
+std/http.with_keys !> std/net/http.serve   # `tls: Some(..)`
+std/http.without_redirects !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.HasHeaders -> -   # `Request` and `Response` each have these functions
+std/http.with_body !> std/net/http.with_body   # the kind of the body as well
+std/http.with_text !> std/net/http.with_body   # with "text/plain; charset=utf-8"
+std/http.with_form_parts -> std/net/http/upload.with_files
+std/http.opened !> std/net/http.open   # gives a Download
+std/http.send_at_most !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.with_certificate !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.send_stream !> std/net/http.send_stream   # a function of a Client
+std/http.reading !> std/net/http.body_stream   # a Stream
+std/http.each_part !> std/net/http/upload.parts   # `for (part, bytes) in upload.parts(request)? { }`, or `upload.save`
+std/http.client_name -> std/net/http.certificate_name
+std/http.response_stream !> std/net/http.stream_answer   # `kind` first
+std/http.{go_on adding_headers refused or_refused title Path Step Body most_of_body unmatched_route check is_from_another_site} -> -   # inside
+std/http.post !> std/net/http.post   # takes a value and sends JSON
+std/http.text !> std/net/http.read_text   # `text` makes an answer now
+std/http.decode -> std/net/http.read_json
+std/http.decode_of !> std/net/http.read_json   # a Response knows its URL
+std/http.bytes !> std/net/http.bytes   # (content, kind, status: ..)
+std/http.response !> std/net/http.text   # `http.text(text, status: 404)`
+std/http.html !> std/net/http.html   # (page, status: ..)
+std/http.json !> std/net/http.json   # `http.json(201, x)` is `http.json(x, status: 201)`; 200 goes
+std/http.empty !> std/net/http.empty   # `status:`; 204 goes
+std/http.redirect !> std/net/http.redirect   # `status:`; 303 goes
+std/http.part -> std/net/http.param
+std/http.read_headers -> -   # one use, in a test; `header`
+std/http.media_type !> std/net/http.header   # the header `content-type`
+std/http.{decode_query encode_query} -> std/net/urls.*
+std/http.decode_segment -> std/net/urls.decode
+std/http.encode_segment -> std/net/urls.encode
+std/http.in_parts -> std/net/http.streamed
+std/http.serve_with !> std/net/http.serve   # parameters
+std/http/around.Cors !> std/net/http/around.cors   # parameters
+std/http/around.cors !> std/net/http/around.cors   # `around.cors(request, origins)`, and parameters
+std/http/around.{same_site} -> std/net/http/around.*
+std/http/around.for_pages_of !> std/net/http/around.cors   # `around.cors(request, origins)`
+std/http/around.within -> std/net/http/around.timeout
+std/http/around.safe_headers -> std/net/http/around.secure_headers
+std/http/around.bearer -> std/net/http.bearer_token
+std/http/around.signed_out -> -   # `http.refusal(401, ..)`
+std/http/around.packed -> std/net/http/around.compressed
+std/http/client.Client !> std/net/http.Client   # opaque: `Client.new`
+std/http/client.{with_header with_bearer} -> std/net/http.*
+std/http/client.send !> std/net/http.send   # a status from 400 on is a failure now: `error.status()`
+std/http/client.at !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http/client.prepared -> -   # inside
+std/http/client.ask !> std/net/http.send   # then `.read_json()?`
+std/http/client.get !> std/net/http.get   # gives a Response: `.read_json()?` after it
+std/http/client.post !> std/net/http.post   # gives a Response: `.read_json()?` after it
+std/http/client.put !> std/net/http.put   # gives a Response: `.read_json()?` after it
+std/http/client.patch !> std/net/http.patch   # gives a Response: `.read_json()?` after it
+std/http/client.delete !> std/net/http.delete   # gives a Response
+std/http/client.opened !> std/net/http.open   # gives a Download
+std/http/events.{Event text json EventError} -> std/net/http/events.*
+std/http/events.{written headers} -> -   # inside
+std/http/events.response !> std/net/http/events.answer   # takes a Stream, such as `channel.stream()`
+std/http/events.response_from !> std/net/http/events.answer   # takes a Stream
+std/http/events.send_from !> std/net/http/events.answer   # takes a Stream
+std/http/events.next !> std/net/http/events.listen   # a Stream
+std/http/fields.* -> -   # inside now: std/encoding/word.ast and std/net/http/fields.ast
+std/http/form.Part -> std/net/http/upload.FormPart
+std/http/form.Limits !> std/net/http/upload.save   # parameters
+std/http/form.limits !> std/net/http/upload.save   # parameters
+std/http/form.{text file} -> std/net/http/upload.*
+std/http/form.FormError -> std/net/http.Refusal
+std/http/form.read !> std/net/http/upload.parts   # `for (part, bytes) in upload.parts(request)? { }`, or `upload.save`
+std/http/form.{texts Boundary boundary content_type start finish whole} -> -   # inside
+std/http/route.{get post put patch delete on all group around around_all list} -> std/net/http.*
+std/http/route.files !> std/net/http/static.files   # `static.files(path, folder)`
+std/http/socket.Message -> std/net/http/socket.SocketMessage
+std/http/socket.{SocketError Socket send send_text} -> std/net/http/socket.*
+std/http/socket.accept !> std/net/http/socket.accept   # settings are parameters
+std/http/socket.connect !> std/net/http/socket.connect   # settings are parameters
+std/http/socket.Settings !> std/net/http/socket.accept   # parameters
+std/http/socket.settings !> std/net/http/socket.accept   # parameters
+std/http/socket.next !> std/net/http/socket.messages   # `for message in socket.messages()? { }`
+std/http/socket.tried -> std/net/http/socket.collected
+std/http/url.Url !> std/net/urls.Url   # opaque: `url.host()`, `url.path()`
+std/http/url.{UrlError parse join} -> std/net/urls.*
+std/http/url.with_query !> std/net/urls.with_query   # takes pairs: `urls.pairs(value)` for a record
+std/http/url.path !> std/net/urls.encode   # `"/books/${urls.encode(id)}"`; a Client refuses a step `..`
+std/http/url.below !> std/net/urls.below   # can fail: `?`
+std/net.{Listener Connection address peer connected read_line write_text} -> std/net/tcp.*
+std/net.{listener connection number} -> -   # inside
+std/net.NetError -> std/net/tcp.TcpError
+std/net.NetProblem -> std/net/tcp.TcpProblem
+std/net.Net -> std/net/tcp.Tcp
+std/net.serve !> std/net/tcp.serve   # a failure of one connection no longer ends the server
 std/regex.Match.{start end text} -> std/text/regex.*
 std/regex.{RegexError Match ToRegex embed regex find find_all is_match replace split} -> std/text/regex.*
 std/regex.Part -> std/text/regex.RegexPart

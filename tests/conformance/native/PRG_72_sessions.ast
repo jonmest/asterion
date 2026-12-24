@@ -1,8 +1,7 @@
 // Sessions in a sealed cookie and in a store: starting, renewing, ending, and forms.
 
 import std/crypto with Key
-import std/http with HttpParts, Request, Response, Route
-import std/http/route
+import std/net/http with HttpStream, Request, Response, Route
 import std/oauth/pretend with with_cookies_of
 import std/random with Random
 import std/session with Kept, Session, SessionStore, Settings
@@ -56,26 +55,26 @@ fn settings() -> Settings { session.settings(key("board")) }
 
 type Theme = { name: String } deriving (Eq, Debug, Codec)
 
-fn pages() -> Array[Route[(Session[Theme], HttpParts)]] {
+fn pages() -> Array[Route[(Session[Theme], HttpStream)]] {
   [
-    route.post("/in/:who", fn(request) {
-      Session.start(request.part("who")?, Theme { name: "light" })
-      http.empty(204)
+    Route.post("/in/:who", fn(request) {
+      Session.start(request.param("who")?, Theme { name: "light" })
+      http.empty()
     }),
-    route.post("/theme/:name", fn(request) {
-      Session.change(Theme { name: request.part("name")? })
-      http.empty(204)
+    Route.post("/theme/:name", fn(request) {
+      Session.change(Theme { name: request.param("name")? })
+      http.empty()
     }),
-    route.post("/out", fn(_) {
+    Route.post("/out", fn(_) {
       Session.stop()
-      http.empty(204)
+      http.empty()
     }),
-    route.get("/me", fn(_) http.response(200, shown(Session.current()))),
-    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("parts")?)?),
-    route.get("/form", fn(_) http.response(200, Session.form_token())),
-    route.post("/form", fn(request) {
+    Route.get("/me", fn(_) http.text(shown(Session.current()))),
+    Route.get("/parts", fn(_) http.stream_answer("text/plain", fn(out) out.write_text("parts"))),
+    Route.get("/form", fn(_) http.text(Session.form_token())),
+    Route.post("/form", fn(request) {
       session.check_form(request)?
-      http.empty(204)
+      http.empty()
     }),
   ]
 }
@@ -88,7 +87,7 @@ fn shown(found: Option[session.SignedIn[Theme]]) -> String {
 type Browser = { cookies: String, answer: Response }
 
 fn new_browser() -> Browser {
-  Browser { cookies: "", answer: http.empty(200) }
+  Browser { cookies: "", answer: http.empty(status: 200) }
 }
 
 /// What the browser has after the answer of `serve`.
@@ -97,7 +96,7 @@ fn go[E](
   request: Request,
   serve: fn(Request) -> Response does E,
 ) -> Browser does E {
-  let request = request |> http.with_header("cookie", browser.cookies)
+  let request = request.with_header("cookie", browser.cookies)
   let answer = serve(request)
   let next = with_cookies_of(request, answer)
   Browser { cookies: next.header("cookie").unwrap_or(""), answer }
@@ -105,7 +104,7 @@ fn go[E](
 
 fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
   with http.without_server
-  http.answer(pages(), request)?
+  http.answer(pages(), request).map_err(fn(error) "${error}")?
 }
 
 fn by_cookie(request: Request) -> Response does Clock, Random, World {
@@ -128,9 +127,9 @@ fn text(browser: Browser) -> String {
   String.from_bytes(browser.answer.body).unwrap_or("")
 }
 
-fn post(path: String) -> Request { http.request(Post, path) }
+fn post(path: String) -> Request { Request.new(Post, path) }
 
-fn get(path: String) -> Request { http.request(Get, path) }
+fn get(path: String) -> Request { Request.new(Get, path) }
 
 /// What holds for both kinds of sessions.
 fn check_both[E](
@@ -274,7 +273,7 @@ test "a form counts only from a page of this service for the same browser" {
   world {
     let page = new_browser().go(get("/form"), by_cookie)
     let send = fn(browser: Browser, token: String) {
-      let form = post("/form") |> http.with_form(FormOf { form_token: token, more: "a" })
+      let form = post("/form").with_form(FormOf { form_token: token, more: "a" })
       browser.go(form, by_cookie).answer.status
     }
 
@@ -292,7 +291,7 @@ test "a form counts only from a page of this service for the same browser" {
     let own = ada.go(get("/form"), by_cookie)
     assert(send(own, text(own)) == 204)
 
-    let script = post("/form") |> http.with_header("x-form-token", text(own))
+    let script = post("/form").with_header("x-form-token", text(own))
     assert(own.go(script, by_cookie).answer.status == 204)
   }
 }

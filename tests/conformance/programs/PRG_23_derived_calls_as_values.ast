@@ -1,7 +1,7 @@
 // The same program as `PRG_23_calls_as_values.ast`, with what carries the calls written by
 // `deriving (Remote)`.
 
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/remote with Api, Problem
 import std/testing
 
@@ -35,7 +35,7 @@ type Msg =
 fn route(request: Request) -> Response does Notes {
   match remote.answer(api(), request, Notes.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
@@ -43,16 +43,17 @@ test "the request is the call that the code makes, and the answer becomes the me
   let (request, answered) = remote.exchange(api(), Notes.through, fn() Notes.count(), Counted)
   assert(remote.call_of(api(), request) == Some(Count))
   assert(request.url == "/api/notes/count")
-  assert(answered(Ok(http.response(200, "4"))) == Counted(Ok(4)))
+  assert(answered(Ok(http.text("4"))) == Counted(Ok(4)))
 
   let down = Err(HttpError {
     url: "/api/notes/count",
-    problem: NoAnswer("refused"),
+    problem: NotConnected("refused"),
     repeatable: false,
   })
-  assert(answered(down) == Counted(Err(OnTheWay(Unreachable("`/api/notes/count`: refused")))))
 
-  match answered(Ok(http.response(200, "\"four\""))) {
+  assert(answered(down) == Counted(Err(OnTheWay(Unreachable("refused")))))
+
+  match answered(Ok(http.text("\"four\""))) {
     Counted(Err(OnTheWay(Unreadable(_)))) => ()
     other => panic("expected an unreadable answer, got ${other.debug()}")
   }
@@ -66,14 +67,14 @@ test "the failure of an operation is in the message, apart from the problems on 
   assert(
     answered(Ok(refused)) == Added(Err(Failed(NoteProblem { reason: "a note needs a title" }))),
   )
-  let older = http.response(409, "{}").with_header("api-version", "2")
+  let older = http.text("{}", status: 409).with_header("api-version", "2")
   assert(answered(Ok(older)) == Added(Err(OnTheWay(OtherVersion { caller: "1", service: "2" }))))
 }
 
 test "a body that makes a second call gets a problem, and one without a call panics" {
   let (_, answered) =
     remote.exchange(api(), Notes.through, fn() Notes.count() + Notes.count(), Counted)
-  let message = answered(Ok(http.response(200, "4")))
+  let message = answered(Ok(http.text("4")))
   assert(message == Counted(Err(OnTheWay(Unreadable("the body of `exchange` made a second call")))))
   let panicked = testing.assert_panics { remote.exchange(api(), Notes.through, fn() 1, Counted) }
   assert(panicked == "the body of `exchange` makes no call")

@@ -4,7 +4,7 @@ import std/async with Async
 import std/encoding/compress
 import std/grpc/status as statuses with Status, status
 import std/grpc/stream with Stream, pulled
-import std/http with Header
+import std/net/http with Header
 import std/proto with Message, ProtoError
 
 extern "intrinsic" {

@@ -19,8 +19,7 @@ import std/async with Async, Publisher
 import std/console with Console
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpParts, Request, Response, Route
-import std/http/route
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Versioned
 import std/time with Clock
 import std/web/page/server
@@ -54,9 +53,9 @@ fn address() -> String does Env {
 /// HTTP.
 pub(pkg) fn all_routes(
   folder: Option[String],
-) -> Array[Route[(Requests, Store, Changes, Http, HttpParts, Async, Files)]] {
+) -> Array[Route[(Requests, Store, Changes, Http, HttpStream, Async, Files)]] {
   let api = ["/api/*path", "/import"].flat_map(fn(path) {
-    [route.get(path, routes.route), route.post(path, routes.route)]
+    [Route.get(path, routes.route), Route.post(path, routes.route)]
   })
 
   let pages = match folder {
@@ -75,13 +74,13 @@ pub(pkg) fn all_routes(
 /// Writes one line about `request` and the answer that `answer` gives.
 fn logged[E](
   request: Request,
-  answer: fn() -> Response does (Fail[String], E),
-) -> Response does Clock, Console, Fail[String], E {
+  answer: fn() -> Response does (Fail[HttpError], E),
+) -> Response does Clock, Console, Fail[HttpError], E {
   let started = Clock.now().to_unix_millis()
   let response = answer()?
   let elapsed = Clock.now().to_unix_millis() - started
   let line =
-    "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms"
+    "${routes.method_name(request.method)} ${request.path()} ${response.status} ${elapsed}ms"
 
   // A call names its operation, and the request-id that the page sent, by which a problem that a
   // person reports is found here.
@@ -108,5 +107,5 @@ fn main() {
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  http.serve(address(), all_routes(page_folder) |> route.around_all(logged))?
+  HttpServer.serve(address(), Route.around_all(all_routes(page_folder), logged))?
 }

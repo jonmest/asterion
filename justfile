@@ -272,8 +272,8 @@ autobahn:
     cp target/tmp/suite_sockets_native/dist/main "$folder/server"
     docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$folder:/work" \
         --workdir /work "$image" sh -c '
-            ./server >address & sleep 1
-            echo "{\"outdir\": \"/work\", \"servers\": [{\"agent\": \"asterion\", \"url\": \"ws://$(cat address)\"}],
+            ./server 127.0.0.1:9001 & sleep 1
+            echo "{\"outdir\": \"/work\", \"servers\": [{\"agent\": \"asterion\", \"url\": \"ws://127.0.0.1:9001\"}],
                 \"cases\": [\"*\"], \"exclude-cases\": [\"9.*\", \"12.*\", \"13.*\"]}" >client.json
             wstest --mode fuzzingclient --spec client.json >/dev/null'
     jq -r '.asterion | "\(length) cases", (to_entries[]

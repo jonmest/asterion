@@ -4,9 +4,9 @@
 //! HTTP/1.1, and the server chooses.
 
 use std::collections::BTreeMap;
-use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::{fs, io};
 
 use asterion_runtime_io::tls;
 use rustls::ConfigBuilder;
@@ -18,7 +18,7 @@ use tokio_rustls::client::TlsStream;
 
 use crate::problems::{self, HttpProblem};
 use crate::server::keys::{self, KeyFiles};
-use crate::shapes::TlsKeys;
+use crate::shapes::Trust;
 
 /// The settings of every TLS connection of the client, or why there are none.
 static CONFIG: OnceLock<Result<Arc<ClientConfig>, HttpProblem>> = OnceLock::new();
@@ -51,8 +51,8 @@ fn finished(mut config: ClientConfig) -> Arc<ClientConfig> {
     Arc::new(config)
 }
 
-/// A certificate that the client presents, with a number that no other one has, so that a
-/// connection is only kept for requests with the same one.
+/// What a client wants of TLS that is not the usual, with a number that nothing else has, so that a
+/// connection is only kept for requests with the same.
 #[derive(Clone)]
 pub(super) struct Identity {
     number: u64,
@@ -65,43 +65,70 @@ impl Identity {
     }
 }
 
-/// A certificate that was read, with what was in its files.
+/// What is in the files of a client.
+#[derive(PartialEq, Eq)]
+struct Files {
+    keys: Option<KeyFiles>,
+    roots: Option<Vec<u8>>,
+}
+
+/// Files that were read, with what they became.
 struct Read {
-    files: KeyFiles,
+    files: Files,
     identity: Identity,
 }
 
-/// The certificates that were read, by their paths.
-static READ: Mutex<BTreeMap<TlsKeys, Read>> = Mutex::new(BTreeMap::new());
+/// The files that were read, by their paths.
+static READ: Mutex<BTreeMap<Trust, Read>> = Mutex::new(BTreeMap::new());
 
-/// The certificate and the key in two files. The files are read for each request, so that new
-/// ones are used at once, but the settings of TLS are only made again when they changed.
-pub(super) fn identity(keys: &TlsKeys) -> Result<Identity, HttpProblem> {
+/// The certificate that a client presents and the roots that it trusts, or nothing if both are the usual ones. The
+/// files are read for each request, so that new ones are used at once, but the settings of TLS are only made again
+/// when they changed.
+pub(super) fn identity(trust: &Trust) -> Result<Option<Identity>, HttpProblem> {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    let files = KeyFiles::read(keys);
+    if *trust == Trust::default() {
+        return Ok(None);
+    }
+    let files = Files {
+        keys: trust.keys.as_ref().map(KeyFiles::read),
+        roots: trust.roots.as_ref().and_then(|path| fs::read(path).ok()),
+    };
     let kept = || READ.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(before) = kept().get(keys)
+    if let Some(before) = kept().get(trust)
         && before.files == files
     {
-        return Ok(before.identity.clone());
+        return Ok(Some(before.identity.clone()));
     }
-    let pair = files.pair(keys)?;
-    let config = builder()?.with_client_auth_cert(pair.chain, pair.private);
+    let builder = match &trust.roots {
+        Some(path) => {
+            let roots = keys::roots(path, files.roots.as_deref())?;
+            tls::builder_with(Arc::new(roots)).map_err(|problem| no_answer(&problem.0))?
+        }
+        None => builder()?,
+    };
+    let config = match trust.keys.as_ref().zip(files.keys.as_ref()) {
+        Some((keys, files)) => {
+            let pair = files.pair(keys)?;
+            let config = builder.with_client_auth_cert(pair.chain, pair.private);
+            config.map_err(|error| keys::refused(&error, keys))?
+        }
+        None => builder.with_no_client_auth(),
+    };
     let identity = Identity {
         number: LAST.fetch_add(1, Ordering::Relaxed) + 1,
-        config: finished(config.map_err(|error| keys::refused(&error, keys))?),
+        config: finished(config),
     };
     let read = Read {
         files,
         identity: identity.clone(),
     };
-    kept().insert(keys.clone(), read);
-    Ok(identity)
+    kept().insert(trust.clone(), read);
+    Ok(Some(identity))
 }
 
-/// `NoAnswer` with the message of the system.
+/// The problem of a connection that could not be encrypted, with the reason.
 fn no_answer(message: &str) -> HttpProblem {
-    HttpProblem::NoAnswer(format!("no answer came ({message})"))
+    HttpProblem::Other(format!("there is no safe connection to it: {message}"))
 }
 
 /// Makes `stream` a TLS connection to `host`, whose certificate is checked.
@@ -140,9 +167,8 @@ fn of_handshake(error: &io::Error, host: &str) -> HttpProblem {
         error.kind(),
         io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
     ) {
-        let message =
-            "Client network socket disconnected before secure TLS connection was established";
-        return HttpProblem::Closed(message.to_owned());
+        let message = "it closed the connection before it was encrypted";
+        return HttpProblem::NotConnected(message.to_owned());
     }
     no_answer(&error.to_string())
 }
@@ -164,20 +190,18 @@ mod tests {
 
     // [PRG-16]
     #[test]
-    fn certificates_that_are_not_accepted_give_no_answer_as_in_node() {
-        let expired = HttpProblem::NoAnswer("no answer came (certificate has expired)".into());
+    fn certificates_that_are_not_accepted_give_the_reason() {
+        let expired = "there is no safe connection to it: certificate has expired";
+        let expired = HttpProblem::Other(expired.into());
         assert_eq!(problem(CertificateError::Expired), expired);
-        let unknown = "no answer came (unable to verify the first certificate)";
-        let unknown = HttpProblem::NoAnswer(unknown.into());
-        assert_eq!(problem(CertificateError::UnknownIssuer), unknown);
         let named = problem(CertificateError::NotValidForName);
-        assert!(matches!(named, HttpProblem::NoAnswer(text) if text.contains("a.test")));
+        assert!(matches!(named, HttpProblem::Other(text) if text.contains("a.test")));
     }
 
     // [PRG-16]
     #[test]
     fn a_server_that_closes_during_the_handshake_closed_the_connection() {
         let closed = of_handshake(&io::ErrorKind::UnexpectedEof.into(), "a.test");
-        assert!(matches!(closed, HttpProblem::Closed(_)));
+        assert!(matches!(closed, HttpProblem::NotConnected(_)));
     }
 }

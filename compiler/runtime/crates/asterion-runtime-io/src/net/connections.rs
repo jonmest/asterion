@@ -1,12 +1,13 @@
 //! Connections: opening, reading, writing, and closing them.
 
 use std::collections::BTreeMap;
+use std::future::{Future, ready};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 #[cfg(feature = "tls")]
@@ -14,6 +15,7 @@ use tokio::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex as Lock;
+use tokio::time;
 
 use super::problems::{self, NetProblem};
 use crate::addresses;
@@ -38,8 +40,6 @@ pub(super) struct Connection {
     peer: String,
     reader: Lock<Box<dyn AsyncRead + Send + Unpin>>,
     writer: Lock<Box<dyn AsyncWrite + Send + Unpin>>,
-    /// The other side ended its sending: writing fails from then on, as on JavaScript.
-    ended: AtomicBool,
     /// The connection was lost: reading fails from then on.
     lost: AtomicBool,
     closed: Stopper,
@@ -48,15 +48,11 @@ pub(super) struct Connection {
 /// The connections that are open, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Connection>>> = Mutex::new(BTreeMap::new());
 
-/// Keeps a stream as an open connection, and gives back its `Connection`.
+/// Keeps a stream as an open connection, and gives back its `Open`.
 pub(super) fn opened(stream: TcpStream) -> u64 {
+    drop(stream.set_nodelay(true));
     let peer = peer(&stream);
-    let (reader, writer) = stream.into_split();
-    let halves = Halves {
-        reader: Box::new(reader),
-        writer: Box::new(writer),
-    };
-    kept(&peer, halves)
+    kept(&peer, plain(stream))
 }
 
 /// The address of the other side.
@@ -66,13 +62,12 @@ fn peer(stream: &TcpStream) -> String {
         .map_or_else(|_| "unknown".to_owned(), addresses::text)
 }
 
-/// Keeps both directions as an open connection, and gives back its `Connection`.
+/// Keeps both directions as an open connection, and gives back its `Open`.
 fn kept(peer: &str, halves: Halves) -> u64 {
     let connection = Connection {
         peer: peer.to_owned(),
         reader: Lock::new(halves.reader),
         writer: Lock::new(halves.writer),
-        ended: AtomicBool::new(false),
         lost: AtomicBool::new(false),
         closed: Stopper::new(),
     };
@@ -83,19 +78,31 @@ fn kept(peer: &str, halves: Halves) -> u64 {
     values::fields(0, &[number, text::new(peer), held], 0b110)
 }
 
-/// The message of the panic for the use of a connection that was closed.
-const CLOSED: &str = "the connection was closed";
+/// The failure for the use of a connection that was closed. Another task can have closed it, so it is no panic.
+fn closed(connection: u64) -> Pair {
+    let peer = text::string(objects::field(connection, 1));
+    results::answer(reactor::Waited::Done(()), |()| {
+        NetProblem::Closed.failure(&peer)
+    })
+}
 
-/// The open connection of a `Connection`, or `None` for one that was closed.
+/// The open connection of an `Open`, or `None` for one that was closed.
 fn connection_of(connection: u64) -> Option<Arc<Connection>> {
     let number = objects::field(connection, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.get(&number).map(Arc::clone)
 }
 
-/// `Net.connect(address)`.
-#[must_use]
-pub fn connect(address: u64) -> Pair {
+/// Opens a connection to `address`, and makes the two directions of it with `encrypt`, all of it in at most
+/// `millis` milliseconds.
+fn connect_with<Encrypting>(
+    address: u64,
+    millis: u64,
+    encrypt: impl FnOnce(String, TcpStream) -> Encrypting + Send + 'static,
+) -> Pair
+where
+    Encrypting: Future<Output = Result<Halves, NetProblem>> + Send,
+{
     let address = text::string(address);
     let Some(parsed) = addresses::parse(&address) else {
         return results::answer(reactor::Waited::Done(()), |()| {
@@ -103,39 +110,16 @@ pub fn connect(address: u64) -> Pair {
         });
     };
     let target = address.clone();
-    let waited = reactor::wait(Work::Connection, async move {
-        let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
-        connected.map_err(|error| problems::of(&error, "connect", &target))
-    });
-    results::answer(waited, |connected| match connected {
-        Ok(stream) => results::ok_object(opened(stream)),
-        Err(problem) => problem.failure(&address),
-    })
-}
-
-/// `Net.connect_tls(address)`.
-#[cfg(feature = "tls")]
-#[must_use]
-pub fn connect_tls(address: u64) -> Pair {
-    let address = text::string(address);
-    let Some(parsed) = addresses::parse(&address) else {
-        return results::answer(reactor::Waited::Done(()), |()| {
-            NetProblem::BadAddress.failure(&address)
-        });
-    };
-    let target = address.clone();
-    let waited = reactor::wait(Work::Connection, async move {
+    let connecting = async move {
         let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
         let stream = connected.map_err(|error| problems::of(&error, "connect", &target))?;
+        drop(stream.set_nodelay(true));
         let peer = peer(&stream);
-        let encrypted = tls::connect(&parsed.host, stream).await;
-        let encrypted = encrypted.map_err(|problem| NetProblem::Other(problem.0))?;
-        let (reader, writer) = io::split(encrypted);
-        let halves = Halves {
-            reader: Box::new(reader),
-            writer: Box::new(writer),
-        };
-        Ok((peer, halves))
+        Ok((peer, encrypt(parsed.host, stream).await?))
+    };
+    let waited = reactor::wait(Work::Connection, async move {
+        let connected = time::timeout(Duration::from_millis(millis), connecting).await;
+        connected.unwrap_or(Err(NetProblem::TimedOut))
     });
     results::answer(waited, |connected: Result<_, NetProblem>| match connected {
         Ok((peer, halves)) => results::ok_object(kept(&peer, halves)),
@@ -143,22 +127,52 @@ pub fn connect_tls(address: u64) -> Pair {
     })
 }
 
-/// `Net.connect_tls(address)` of a start program without TLS, which `asterion` gives to no program
-/// that calls this.
-#[cfg(not(feature = "tls"))]
+/// The two directions of a connection without TLS.
+fn plain(stream: TcpStream) -> Halves {
+    let (reader, writer) = stream.into_split();
+    Halves {
+        reader: Box::new(reader),
+        writer: Box::new(writer),
+    }
+}
+
+/// `Tcp.open_plain(address, millis)`.
 #[must_use]
-pub fn connect_tls(address: u64) -> Pair {
-    let missing = NetProblem::Other("this start program has no TLS".to_owned());
-    results::answer(reactor::Waited::Done(()), |()| {
-        missing.failure(&text::string(address))
+pub fn connect(address: u64, millis: u64) -> Pair {
+    connect_with(address, millis, |_, stream| ready(Ok(plain(stream))))
+}
+
+/// `Tcp.open_tls(address, millis)`.
+#[cfg(feature = "tls")]
+#[must_use]
+pub fn connect_tls(address: u64, millis: u64) -> Pair {
+    connect_with(address, millis, |host, stream| async move {
+        let encrypted = tls::connect(&host, stream).await;
+        let encrypted = encrypted.map_err(|problem| NetProblem::Other(problem.0))?;
+        let (reader, writer) = io::split(encrypted);
+        Ok(Halves {
+            reader: Box::new(reader),
+            writer: Box::new(writer),
+        })
     })
 }
 
-/// `Net.read(connection, count)`: at most `count` bytes, and none at the end.
+/// `Tcp.open_tls(address, millis)` of a start program without TLS, which `asterion` gives to no program
+/// that calls this.
+#[cfg(not(feature = "tls"))]
+#[must_use]
+pub fn connect_tls(address: u64, millis: u64) -> Pair {
+    connect_with(address, millis, |_, _| {
+        let missing = "this start program has no TLS".to_owned();
+        ready(Err(NetProblem::Other(missing)))
+    })
+}
+
+/// `Tcp.read(connection, count)`: at most `count` bytes, and none at the end.
 #[must_use]
 pub fn read(connection: u64, count: u64) -> Pair {
     let Some(found) = connection_of(connection) else {
-        return failure::raised(CLOSED);
+        return closed(connection);
     };
     let peer = found.peer.clone();
     if count == 0 {
@@ -176,10 +190,8 @@ pub fn read(connection: u64, count: u64) -> Pair {
             let mut reader = found.reader.lock().await;
             let mut part = vec![0; count];
             match reader.read(&mut part).await {
-                Ok(0) => {
-                    found.ended.store(true, Ordering::Relaxed);
-                    Ok(Vec::new())
-                }
+                // The other side ended its sending, and can still wait for an answer.
+                Ok(0) => Ok(Vec::new()),
                 Ok(read) => {
                     part.truncate(read);
                     Ok(part)
@@ -200,16 +212,16 @@ pub fn read(connection: u64, count: u64) -> Pair {
     })
 }
 
-/// `Net.write(connection, bytes)`: writes all bytes.
+/// `Tcp.write(connection, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(connection: u64, bytes: u64) -> Pair {
     let Some(found) = connection_of(connection) else {
-        return failure::raised(CLOSED);
+        return closed(connection);
     };
     let peer = found.peer.clone();
     let bytes = bytes::to_vec(bytes);
     let waited = reactor::wait(Work::Connection, async move {
-        if found.ended.load(Ordering::Relaxed) || found.lost.load(Ordering::Relaxed) {
+        if found.lost.load(Ordering::Relaxed) {
             return Err(NetProblem::Closed);
         }
         if bytes.is_empty() {
@@ -238,14 +250,11 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
     })
 }
 
-/// `Net.close(connection)`. Closing a connection that was closed is a panic.
+/// `Tcp.close_open(open)`. Closing a connection again does nothing.
 #[must_use]
 pub fn close(connection: u64) -> Pair {
-    if remove(objects::field(connection, 0)) {
-        results::unit()
-    } else {
-        failure::raised(CLOSED)
-    }
+    remove(objects::field(connection, 0));
+    results::unit()
 }
 
 /// Closes the connection with a number if it is open, when the last reference to its `Connection`
@@ -254,14 +263,13 @@ pub fn unused(number: u64) {
     remove(number);
 }
 
-/// Closes the connection with a number, and says whether it was open.
-fn remove(number: u64) -> bool {
+/// Closes the connection with a number, if it is open.
+fn remove(number: u64) {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
-    removed.is_some_and(|found| {
+    if let Some(found) = removed {
         found.closed.stop();
-        true
-    })
+    }
 }

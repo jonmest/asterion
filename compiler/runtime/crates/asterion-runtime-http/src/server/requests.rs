@@ -5,7 +5,7 @@
 
 use std::mem;
 
-use asterion_abi::{Kind, PANICKED, SHAPE, Shape};
+use asterion_abi::{PANICKED, SHAPE, Shape};
 use asterion_runtime_fibers::calls;
 use asterion_runtime_fibers::fibers::{self, Caught};
 use asterion_runtime_objects::pair::Pair;
@@ -16,39 +16,33 @@ use asterion_runtime_values::{bytes, handlers, text, values};
 
 use super::answers;
 use super::ending::finishing;
-use crate::{shapes, streams};
-
-/// The field of `Asked` with the request.
-const REQUEST: u32 = 1;
-
-/// The fields of `Request` with its method and its URL.
-const METHOD: u32 = 0;
-const URL: u32 = 1;
+use crate::shapes::{self, Header};
+use crate::streams;
 
 /// The status of the answer to a request whose function failed or panicked.
 const FAILED: u64 = 500;
 
-/// `http_call_handler(asked, handler)`: calls the request function `handler` with the request of
-/// `asked` and `handlers`, while the task keeps its request (`tasks::keep`), with a mark for
+/// `http_call_handler(request, handler)`: calls the request function `handler` with `request` and
+/// `handlers`, while the task keeps its request (`tasks::keep`), with a mark for
 /// whether `response_stream` answered it, so that the response of the function is not sent. The
 /// request is shared only if the function starts tasks. Gives back `Some(response)`, `None`
 /// if the function answered in parts and that answer has begun, or the stop signal of the function, after which the request
 /// waits no more. A failure of the
 /// function, which the closure gives as `Err` with its text, is an answer with the status 500, and
-/// its text goes to the standard error output, except in tests. So does the text of one after an
+/// its text goes to the standard error output with the method and the path, except in tests. So does the text of one after an
 /// answer in parts has begun, unless it failed because the client went away. A panic is such an answer as well,
 /// and was written where it happened (PRG-100).
 #[must_use]
-pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
+pub fn call_handler(request: u64, handler: u64, handlers: u64) -> Pair {
     let task = tasks::running_task().unwrap_or(0);
-    objects::retain(asked);
+    let number = shapes::number_of(request);
+    objects::retain(request);
     let before = tasks::keep(Some(tasks::Kept {
-        value: asked,
+        value: request,
         handlers,
         flag: false,
     }));
-    let request = objects::field(asked, REQUEST);
-    let watch = answers::watch_of(objects::field(asked, 0));
+    let watch = answers::watch_of(number);
     if let Some(watch) = &watch {
         watch.answered_by(task);
     }
@@ -56,13 +50,13 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     if let Some(watch) = &watch {
         watch.answered_by(0);
     }
-    let number = objects::field(asked, 0);
     // An answer in parts whose headers could not be sent did not begin.
     let answered =
         tasks::keep(before).is_some_and(|after| after.flag) && !answers::is_waiting(number);
     streams::end_body(number);
     finishing::ended(number);
-    objects::release(asked);
+    let name = name_of(request);
+    objects::release(request);
     match ended {
         Ended::Panicked if answered => answer_of(text::none()),
         Ended::Panicked => answer_of(text::some_object(failed())),
@@ -72,12 +66,12 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
         }
         Ended::Other(ended) if answered => {
             if !watch.is_some_and(|watch| watch.has_left()) {
-                note_failure(ended.value);
+                note_failure(&name, ended.value);
             }
             objects::release(ended.value);
             answer_of(text::none())
         }
-        Ended::Other(ended) => answer_of(response(ended.value)),
+        Ended::Other(ended) => answer_of(response(&name, ended.value)),
     }
 }
 
@@ -116,12 +110,16 @@ fn border(call: impl FnOnce() -> Pair) -> Ended {
     Ended::Panicked
 }
 
-/// The method and the path of the request that runs, without the query, which can hold what nobody
-/// else should read.
+/// The method and the path of the request that runs.
 fn name() -> Option<String> {
-    let request = objects::field(find(|_| true)?, REQUEST);
-    let method = shapes::method(objects::field(request, METHOD));
-    let url = text::string(objects::field(request, URL));
+    find(|_| true).map(name_of)
+}
+
+/// The method and the path of a `Request`, without the query, which can hold what nobody else should
+/// read.
+fn name_of(request: u64) -> String {
+    let method = shapes::method(objects::field(request, shapes::METHOD));
+    let url = text::string(objects::field(request, shapes::URL));
     let path = url.split(['?', '#']).next().unwrap_or_default();
     let path: String = path
         .chars()
@@ -133,7 +131,7 @@ fn name() -> Option<String> {
             }
         })
         .collect();
-    Some(format!("{method} {path}"))
+    format!("{method} {path}")
 }
 
 /// Called when the clause of an operation stopped with `signal`. After a panic in a clause of a
@@ -164,31 +162,35 @@ fn answer_of(value: u64) -> Pair {
 }
 
 /// `Some` of the response for the result of a request function, which it takes.
-fn response(result: u64) -> u64 {
+fn response(name: &str, result: u64) -> u64 {
     let inside = objects::field(result, 0);
     if tag(result) == 0 {
         objects::retain(inside);
         objects::release(result);
         return text::some_object(inside);
     }
-    note_failure(result);
+    note_failure(name, result);
     objects::release(result);
     text::some_object(failed())
 }
 
 /// Writes the text of the failure of a request function, if its result is one.
-fn note_failure(result: u64) {
+fn note_failure(name: &str, result: u64) {
     if tag(result) != 0 {
-        write_failure(objects::field(result, 0));
+        let reason = text::string(objects::field(result, 0));
+        write_line(&format!("{name}: {reason}"));
     }
 }
 
 /// `http_write_failure(text)`: writes why a request or a connection failed to the standard error, as for
 /// the failure of a request function. A test has nobody who reads it.
 pub fn write_failure(text: u64) {
+    write_line(&text::string(text));
+}
+
+fn write_line(text: &str) {
     if !failure::in_tests() {
-        let line = format!("error: {}", text::string(text));
-        console::print_error_line(line.as_bytes());
+        console::print_error_line(format!("error: {text}").as_bytes());
     }
 }
 
@@ -197,11 +199,18 @@ fn tag(object: u64) -> u16 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
 }
 
-/// The answer to a request whose function failed or panicked: 500, without headers or a body.
+/// What the client learns when the request function failed or panicked.
+const NO_ANSWER: &[u8] = b"{\"title\":\"Internal Server Error\",\"status\":500,\
+    \"detail\":\"the server could not answer this request\"}";
+
+/// The answer to a request whose function failed or panicked.
 fn failed() -> u64 {
-    let headers = objects::new_array(0, Kind::Objects);
-    let body = bytes::array(&[]);
-    values::fields(0, &[FAILED, headers, body], 0b110)
+    let headers = shapes::headers(&[Header {
+        name: "content-type".to_owned(),
+        value: shapes::PROBLEM.to_owned(),
+    }]);
+    let made = [FAILED, headers, bytes::array(NO_ANSWER), text::new("")];
+    values::fields(0, &made, 0b1110)
 }
 
 /// `http_asked()`: the request of the task, or of a task that waits for the scope that it is in.
@@ -220,7 +229,7 @@ pub fn answering() -> u64 {
     })
 }
 
-/// The `Asked` of the nearest task with a request, if `take` agrees to give it.
+/// The `Request` of the nearest task with one, if `take` agrees to give it.
 fn find(take: impl FnOnce(&mut tasks::Kept) -> bool) -> Option<u64> {
     tasks::find_kept(take)
 }
@@ -235,7 +244,7 @@ mod tests_of_requests {
     fn a_failed_request_is_answered_with_500() {
         let response = failed();
         assert_eq!(objects::field(response, 0), 500);
-        assert_eq!(objects::field_count(objects::field(response, 1)), 0);
+        assert_eq!(objects::field_count(objects::field(response, 1)), 1);
         objects::release(response);
     }
 }

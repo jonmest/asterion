@@ -43,7 +43,16 @@ pub fn provider() -> Arc<CryptoProvider> {
 /// # Errors
 /// There are no root certificates.
 pub fn builder() -> Result<ConfigBuilder<ClientConfig, WantsClientCert>, TlsProblem> {
-    let roots = roots()?;
+    builder_with(roots()?)
+}
+
+/// The same with other root certificates than those of the system.
+///
+/// # Errors
+/// The versions of TLS do not fit the cryptography, which is a mistake of this crate.
+pub fn builder_with(
+    roots: Arc<RootCertStore>,
+) -> Result<ConfigBuilder<ClientConfig, WantsClientCert>, TlsProblem> {
     let builder = ClientConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .map_err(|error| TlsProblem(error.to_string()))?;

@@ -2,7 +2,7 @@
 //! server.
 
 import std/async with Async
-import std/http with Header, Http, HttpError, HttpProblem, Request
+import std/net/http with Header, HttpError, HttpProblem, Request
 import std/objects with ObjectError, Objects, Upload, about
 import std/objects/requests with Options
 import std/objects/server
@@ -44,40 +44,26 @@ fn against[T](
   options: Options,
 ) -> (Result[T, ObjectError], Array[Request]) {
   let mut asked: Array[Request] = []
-  let mut answer: Array[u8] = []
   with async.simulate
 
-  handle server.keep(options, fn() body()) {
-    Http.open(request) => {
-      let reply = replies.get(asked.len()).unwrap_or(Says(500, [], ""))
-      asked = asked.push(request)
+  let storage = fn(request: Request) {
+    let reply = replies.get(asked.len()).unwrap_or(Says(500, [], ""))
+    asked = asked.push(request)
 
-      match reply {
-        Says(status, headers, text) => {
-          answer = text.to_bytes()
-          resume(Ok(http.stream(
-            1,
-            status,
-            headers.map(fn(pair) Header { name: pair.0, value: pair.1 }),
-          )))
-        }
-
-        Breaks(problem) => resume(Err(HttpError { url: request.url, problem, repeatable: false }))
-
-        Hangs => {
-          Async.sleep(Duration.seconds(600))
-          resume(Ok(http.stream(1, 200, [])))
-        }
+    match reply {
+      Says(status, headers, text) => {
+        let headers = headers.map(fn(pair) Header { name: pair.0, value: pair.1 })
+        { http.empty(status:) with headers, body: text.to_bytes() }
+      }
+      Breaks(problem) => Fail.raise(HttpError { url: "", problem, repeatable: false })
+      Hangs => {
+        Async.sleep(Duration.seconds(600))
+        http.empty(status: 200)
       }
     }
+  }
 
-    Http.read(_, _) => {
-      let bytes = answer
-      answer = []
-      resume(Ok(bytes))
-    }
-
-    Http.close(_) => resume(())
+  handle http.answered(storage, fn() server.keep(options, fn() body())) {
     Clock.now() => resume(Time.from_unix_millis(1369353600000))
     Clock.elapsed() => resume(Duration.zero())
     Clock.zone() => resume(Ok(Zone.utc()))
@@ -129,7 +115,7 @@ test "where a request goes, and its headers" {
 test "a request is sent again when it got no answer, or the server has too much to do" {
   let remove = fn() objects.delete("a")?
   let replies = [
-    Breaks(Closed("gone")),
+    Breaks(ConnectionLost("gone")),
     Hangs,
     failure(503, "SlowDown"),
     Says(204, [], ""),
@@ -212,7 +198,7 @@ test "an object in parts whose last answer was lost" {
       == "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;v&quot;</ETag></Part></CompleteMultipartUpload>",
   )
 
-  let gone = [Breaks(Closed("gone")), failure(404, "NoSuchUpload")]
+  let gone = [Breaks(ConnectionLost("gone")), failure(404, "NoSuchUpload")]
   let (answer, _) = against(gone.push(Says(200, [mark()], "")), finish, options())
   assert(answer == Ok(()))
 

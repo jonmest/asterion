@@ -184,7 +184,9 @@ impl Found {
         for diagnostic in &compilation.diagnostics {
             let report = diagnostic.report();
             if let Some(span) = sources.span(report.location()) {
-                let path = disk::full_path(Path::new(sources.files[span.file].path()))?;
+                let path = Path::new(sources.files[span.file].path());
+                // A file of the library that this program brings is nowhere on the disk.
+                let path = disk::full_path(path).unwrap_or_else(|_| path.to_owned());
                 let is_asked_about = self.only.as_ref().is_none_or(|only| path.starts_with(only));
                 if !is_asked_about {
                     continue;

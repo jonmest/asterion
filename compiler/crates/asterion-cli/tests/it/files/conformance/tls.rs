@@ -51,84 +51,77 @@ Promise.all(servers.map(listen)).then((ports) => console.log(ports.join(" ")));
 
 /// The client: one request to each server, and one to the first under a name that its certificate
 /// does not have.
-const CLIENT: &str = r#"import std/http with HttpError, Http, HttpProblem, Response
+const CLIENT: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Response
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
-    BadUrl => "BadUrl"
-    Refused(_) => "Refused"
-    NameNotFound(_) => "NameNotFound"
-    TimedOut(_) => "TimedOut"
-    Closed(_) => "Closed"
-    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
-    NotText => "NotText"
-    InUse => "InUse"
-    NotAllowed => "NotAllowed"
-    Unexpected(_) => "Unexpected"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut => "TimedOut"
+    Status({ status, .. }) => "Status ${status}"
+    TooLarge { .. } => "TooLarge"
     Unreadable(_) => "Unreadable"
+    Other(_) => "Other"
+    problem => problem.debug()
   }
 }
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${http.text(response).unwrap_or("?")}"
+    Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
     Err(error) => kind(error.problem)
   }
 }
 
-fn main() -> Unit does Http, Console {
-  print_line(shown(http.get("https://localhost:GOOD/good")))
-  print_line(shown(http.get("https://127.0.0.1:GOOD/wrong")))
-  print_line(shown(http.get("https://localhost:STRANGER/stranger")))
-  print_line(shown(http.get("https://localhost:EXPIRED/expired")))
-  print_line(shown(http.get("https://localhost:CLOSER/closer")))
+fn main() {
+  print_line(shown(Http.get("https://localhost:GOOD/good")))
+  print_line(shown(Http.get("https://127.0.0.1:GOOD/wrong")))
+  print_line(shown(Http.get("https://localhost:STRANGER/stranger")))
+  print_line(shown(Http.get("https://localhost:EXPIRED/expired")))
+  print_line(shown(Http.get("https://localhost:CLOSER/closer")))
 }
 "#;
 
-/// The client against a server that offers HTTP/2: whole bodies, headers that come twice, and a stream of events whose first event comes before the server sends the rest.
-const BOTH: &str = r#"import std/http with HttpError, Http, Response
+/// The client against a server that offers HTTP/2: whole bodies, headers that come twice, and a stream of events whose
+/// first event comes before the server sends the rest.
+const BOTH: &str = r#"import std/net/http with Client, Http, HttpError, Request, Response
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
     Ok(response) => {
-      let many = http.header_values(response, "x-many").debug()
-      "${response.status} ${many} ${http.text(response).unwrap_or("?")}"
+      let many = response.header_values("x-many").debug()
+      "${response.status} ${many} ${response.read_text().unwrap_or("?")}"
     }
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   let base = "https://localhost:BOTH"
-  print_line(shown(http.get("${base}/a")))
-  print_line(shown(http.post("${base}/b", "hello")))
-  http.opened(http.request(Get, "${base}/events"), fn(stream) {
-    let kinds = http.headers(stream).filter(fn(header) header.name == "content-type")
-    print_line("events: ${http.status(stream)} ${kinds.map(fn(header) header.value).debug()}")
-    let first = Http.read(stream, 100)?
-    print_line("first: ${String.from_bytes(first).unwrap_or("?").trim()}")
-    print_line(shown(http.get("${base}/release")))
-    let mut rest = ""
-    let mut part = Http.read(stream, 100)?
-    while part.len() > 0 {
-      rest = "${rest}${String.from_bytes(part).unwrap_or("?")}"
-      part = Http.read(stream, 100)?
-    }
-    print_line("rest: ${rest.trim().replace("\n\n", " ")}")
-  })?
+  print_line(shown(Http.get("${base}/a")))
+  print_line(shown(Http.send(Request.new(Post, "${base}/b").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))))
+  let events = Client.new(base).open(Request.new(Get, "/events"))?
+  let kind = events.header("content-type")
+  print_line("events: ${events.status} ${kind.debug()}")
+  let first = events.body.next()?.unwrap_or([])
+  print_line("first: ${String.from_bytes(first).unwrap_or("?").trim()}")
+  print_line(shown(Http.get("${base}/release")))
+  let mut rest = ""
+  for part in events.body? { rest = "${rest}${String.from_bytes(part).unwrap_or("?")}" }
+  print_line("rest: ${rest.trim().replace("\n\n", " ")}")
 }
 "#;
 
 /// The same with a body in parts, which only the native target sends.
-const PARTS: &str = r#"import std/http with HttpError, Http, HttpParts
+const PARTS: &str = r#"import std/net/http with Client, Request
 
-fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
-  let request = http.request(Put, "https://localhost:BOTH/c")
-  let response = http.send_stream(request, fn(out) {
-    http.write_text(out, "abcde")?
-    http.write_text(out, "fgh")?
+fn main() {
+  let client = Client.new("https://localhost:BOTH")
+  let response = client.send_stream(Request.new(Put, "/c"), fn(out) {
+    out.write_text("abcde")?
+    out.write_text("fgh")?
   })?
-  print_line("${response.status} ${http.text(response)?}")
+  print_line("${response.status} ${response.read_text()?}")
 }
 "#;
 
@@ -150,11 +143,11 @@ Promise.all(["X25519MLKEM768", "X25519", "P-384"].map(listen)).then((ports) => c
 "#;
 
 /// A client that asks each of them.
-const ASKING: &str = r#"import std/http with Http, HttpError
+const ASKING: &str = r#"import std/net/http with Http
 
-fn main() -> Unit does Http, Console, Fail[HttpError] {
+fn main() {
   for port in [PORTS] {
-    print_line(http.get("https://localhost:${port}/")?.text()?)
+    print_line(Http.get("https://localhost:${port}/")?.read_text()?)
   }
 }
 "#;
@@ -228,10 +221,10 @@ fn the_client_over_tls_on_native_does_what_fetch_of_node_does() {
     let (javascript, native) = run_both("native_tls", &source);
     let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
     let expected = "200 hello over TLS at /good\n\
-                    NoAnswer\n\
-                    NoAnswer\n\
-                    NoAnswer\n\
-                    Closed\n";
+                    Other\n\
+                    Other\n\
+                    Other\n\
+                    NotConnected\n";
     assert_eq!(printed(&javascript), expected);
     assert_eq!(
         (printed(&native), native.status.code()),
@@ -275,7 +268,7 @@ fn the_client_speaks_http2_where_the_server_offers_it_as_fetch_of_node_does() {
     let expected = format!(
         "200 [\"a, b\"] GET /a 0 bytes, HTTP 2.0, {host}\n\
          200 [\"a, b\"] POST /b 5 bytes, HTTP 2.0, {host}\n\
-         events: 200 [\"text/event-stream\"]\n\
+         events: 200 Some(\"text/event-stream\")\n\
          first: data: first\n\
          200 [\"a, b\"] GET /release 0 bytes, HTTP 2.0, {host}\n\
          rest: data: second data: last\n"
@@ -306,23 +299,23 @@ fn the_client_agrees_on_keys_that_a_quantum_computer_cannot_find_if_the_server_c
     assert_eq!(printed, "X25519MLKEM768\nX25519\nP-384\n", "{errors}");
 }
 
-/// A client that is written with `Net`: a request over an encrypted connection, and certificates
+/// A client that is written with `Tcp`: a request over an encrypted connection, and certificates
 /// that are not accepted.
-const NET: &str = r#"import std/net with Connection, Net, NetError
+const NET: &str = r#"import std/net/tcp with Tcp, TcpError
 
-fn answer(address: String) -> String does Net, Fail[NetError] {
-  let connection = Net.connect_tls(address)?
-  Net.write(connection, "GET /net HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n".to_bytes())?
+fn answer(address: String) -> String does Tcp, Fail[TcpError] {
+  let connection = tcp.open(address, tls: true)?
+  connection.write("GET /net HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n".to_bytes())?
   let mut text = ""
-  let mut part = Net.read(connection, 1000)?
+  let mut part = connection.read(most_bytes: 1000)?
   while !part.is_empty() {
     text = "${text}${String.from_bytes(part).unwrap_or("?")}"
-    part = Net.read(connection, 1000)?
+    part = connection.read(most_bytes: 1000)?
   }
   text
 }
 
-fn main() -> Unit does Net, Console {
+fn main() {
   let answered = answer("localhost:GOOD")
   print_line("${answered.unwrap_or("nothing").contains("hello over TLS at /net")}")
   for address in ["127.0.0.1:GOOD", "localhost:STRANGER", "localhost:EXPIRED"] {

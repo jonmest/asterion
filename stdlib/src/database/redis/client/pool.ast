@@ -7,7 +7,7 @@ import std/database/redis/client/address with Target
 import std/database/redis/client/opening with Link, exchange
 import std/database/redis/command with cmd
 import std/database/redis/error with RedisError
-import std/net with Net
+import std/net/tcp with Tcp
 import std/time with Clock, Duration, duration
 
 /// The connections to a server.
@@ -115,18 +115,18 @@ pub(pkg) fn give_place(pool: local Pool) -> Unit does Async {
 }
 
 /// Keeps a connection for whoever comes next.
-pub(pkg) fn give(pool: local Pool, link: Link) -> Unit does Net {
+pub(pkg) fn give(pool: local Pool, link: Link) -> Unit does Tcp {
   let has_room = pool.state.change(fn(state) {
     if state.idle.len() >= pool.connections { return (state, false) }
     ({ state with idle: state.idle.push(link) }, true)
   })
-  if !has_room { Net.close(link.connection) }
+  if !has_room { link.connection.close() }
 }
 
 /// Closes the connections that nobody uses.
-pub(pkg) fn close_idle(pool: local Pool) -> Unit does Net {
+pub(pkg) fn close_idle(pool: local Pool) -> Unit does Tcp {
   let idle = pool.state.change(fn(state) ({ state with idle: [] }, state.idle))
-  for link in idle { Net.close(link.connection) }
+  for link in idle { link.connection.close() }
 }
 
 /// Notes that a connection was lost.
@@ -139,7 +139,7 @@ pub(pkg) fn doubt(pool: local Pool) -> Unit does Clock {
 pub(pkg) fn ready(
   pool: local Pool,
   asked_at: Duration,
-) -> (Link, Bool) does Net, Async, Clock, Fail[RedisError] {
+) -> (Link, Bool) does Tcp, Async, Clock, Fail[RedisError] {
   match idle_link(pool) {
     Some(link) => (link, true)
     None => (new_link(pool, asked_at)?, false)
@@ -147,12 +147,12 @@ pub(pkg) fn ready(
 }
 
 /// A connection that nobody uses and that works.
-fn idle_link(pool: local Pool) -> Option[Link] does Net, Async, Clock {
+fn idle_link(pool: local Pool) -> Option[Link] does Tcp, Async, Clock {
   while let Some(link) = pool.state.change(taken_from) {
     if is_alive(pool, link) { return Some(renewed(pool, link)) }
 
     // Those below it were not used for longer, so what ended this one most likely ended them.
-    Net.close(link.connection)
+    link.connection.close()
     close_idle(pool)
   }
   None
@@ -168,7 +168,7 @@ fn taken_from(state: PoolState) -> (PoolState, Option[Link]) {
 
 /// Whether a connection works. The server, or something on the way, may have closed it, and only an
 /// answer shows that it did not.
-fn is_alive(pool: local Pool, link: local Link) -> Bool does Net, Async, Clock {
+fn is_alive(pool: local Pool, link: local Link) -> Bool does Tcp, Async, Clock {
   let is_fresh = Clock.elapsed() - link.used < trusted
   let is_doubted = pool.state.now().doubt.map(fn(lost) link.used <= lost) == Some(true)
   if is_fresh && !is_doubted { return true }
@@ -179,11 +179,11 @@ fn is_alive(pool: local Pool, link: local Link) -> Bool does Net, Async, Clock {
 }
 
 /// The connection, or a new one in its place if it is old and one can be opened.
-fn renewed(pool: local Pool, link: Link) -> Link does Net, Async, Clock {
+fn renewed(pool: local Pool, link: Link) -> Link does Tcp, Async, Clock {
   if Clock.elapsed() - link.opened < lifetime { return link }
   match opening.opened(pool.target, trusted) {
     Ok(newer) => {
-      Net.close(link.connection)
+      link.connection.close()
       newer
     }
     Err(_) => link
@@ -195,7 +195,7 @@ fn renewed(pool: local Pool, link: Link) -> Link does Net, Async, Clock {
 pub(pkg) fn new_link(
   pool: local Pool,
   asked_at: Duration,
-) -> Link does Net, Async, Clock, Fail[RedisError] {
+) -> Link does Tcp, Async, Clock, Fail[RedisError] {
   let mut pause = duration"50ms"
   while true {
     if let Some({ since, why }) = pool.state.now().away {
@@ -240,7 +240,7 @@ fn note_away(pool: local Pool, tried_at: Duration, why: RedisError) -> Unit does
 }
 
 /// Looks for a server that is away until it is there again, so that no task has to wait for that.
-pub(pkg) fn watch(pool: local Pool) -> Unit does Net, Async, Clock {
+pub(pkg) fn watch(pool: local Pool) -> Unit does Tcp, Async, Clock {
   for _ in pool.alarm {
     let mut pause = duration"100ms"
     while pool.state.now().away.is_some() {

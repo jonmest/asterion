@@ -6,6 +6,7 @@
 #[cfg(not(feature = "tls"))]
 use std::future::{self, Ready};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
@@ -18,10 +19,13 @@ use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
-use tokio::task::AbortHandle;
+use tokio::task::{AbortHandle, JoinSet};
+use tokio::time;
 #[cfg(feature = "tls")]
 use tokio_rustls::client::TlsStream;
 
+use super::pool::Coming;
+use super::proxies;
 #[cfg(feature = "tls")]
 use super::refusals::Listening;
 use super::target::{Scheme, Target};
@@ -45,9 +49,25 @@ pub(super) struct Connection {
 /// tells the server that nobody listens any more: hyper notices it when more of the body comes, which
 /// can be never. An answer over HTTP/2 needs nothing, because hyper ends its request alone.
 #[derive(Clone)]
-pub(crate) struct Leaving(Arc<Mutex<Option<AbortHandle>>>);
+pub(crate) struct Leaving {
+    running: Arc<Mutex<Option<AbortHandle>>>,
+    /// Tells the pool that the connection comes back soon.
+    coming: Arc<OnceLock<Coming>>,
+}
 
 impl Leaving {
+    /// The program read the answer to its end, so the connection takes the next request in a moment.
+    pub(crate) fn is_read(&self) {
+        if let Some(coming) = self.coming.get() {
+            coming.begins();
+        }
+    }
+
+    /// Notes who hears that the answer was read.
+    pub(super) fn tell(&self, coming: Coming) {
+        drop(self.coming.set(coming));
+    }
+
     /// Closes the connection, unless its answer came whole.
     pub(crate) fn leave(&self) {
         if let Some(running) = self.take() {
@@ -61,7 +81,8 @@ impl Leaving {
     }
 
     fn take(&self) -> Option<AbortHandle> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        running.take()
     }
 }
 
@@ -135,7 +156,10 @@ impl Connection {
             #[cfg(feature = "tls")]
             Sender::Http2(_) => None,
         };
-        Leaving(Arc::new(Mutex::new(running)))
+        Leaving {
+            running: Arc::new(Mutex::new(running)),
+            coming: Arc::default(),
+        }
     }
 
     /// Waits until the connection can take the next request, which with HTTP/1.1 is after the
@@ -153,7 +177,6 @@ impl Connection {
 /// then the handshake of HTTP.
 pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
     let stream = connect(target).await?;
-    drop(stream.set_nodelay(true));
     match target.scheme {
         Scheme::Plain => {
             let sender = http1_on(Io(stream)).await?;
@@ -194,18 +217,64 @@ fn secure(_: &Target, _: TcpStream) -> Ready<Result<Connection, HttpProblem>> {
     future::ready(tls::config(None).map(|never| match never {}))
 }
 
-/// Connects to the target, trying each of its addresses.
+/// Connects to the target, or to the proxy in front of it, which then connects to it if what comes is encrypted.
 pub(super) async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
-    let found = lookup_host((target.host.as_str(), target.port)).await;
-    let addresses = found.map_err(|_| problems::name_not_found(&target.host))?;
-    let mut last = Err(problems::name_not_found(&target.host));
-    for address in addresses {
-        match TcpStream::connect(address).await {
-            Ok(stream) => return Ok(stream),
-            Err(error) => last = Err(problems::of_connecting(&error, address)),
+    let Some(proxy) = &target.proxy else {
+        return reach(&target.host, target.port).await;
+    };
+    let mut stream = reach(&proxy.host, proxy.port).await.map_err(|problem| {
+        let HttpProblem::NotConnected(reason) = problem else {
+            return problem;
+        };
+        HttpProblem::NotConnected(format!("the proxy cannot be reached: {reason}"))
+    })?;
+    if target.scheme == Scheme::Tls || target.goes_on {
+        proxies::tunnel(&mut stream, proxy, target).await?;
+    }
+    Ok(stream)
+}
+
+/// How long one address may take before the next one is tried as well. So a server with an address that nobody can
+/// reach from here, as often one of IPv6, is reached as fast as any other one (RFC 8305).
+const NEXT_ADDRESS: Duration = Duration::from_millis(250);
+
+/// Connects to the first address of a host that answers.
+async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
+    let found = lookup_host((host, port)).await;
+    let mut addresses = found.map_err(|_| problems::name_not_found())?;
+    let mut last = Err(problems::name_not_found());
+    let mut trying = JoinSet::new();
+    let mut has_more = true;
+    loop {
+        if has_more {
+            match addresses.next() {
+                Some(address) => {
+                    drop(trying.spawn_on(TcpStream::connect(address), reactor::tokio().handle()));
+                }
+                None => has_more = false,
+            }
+        }
+        let connected = if has_more {
+            // After this time, the next address is tried as well.
+            let connected = time::timeout(NEXT_ADDRESS, trying.join_next()).await;
+            let Ok(connected) = connected else {
+                continue;
+            };
+            connected
+        } else {
+            trying.join_next().await
+        };
+        match connected {
+            Some(Ok(Ok(stream))) => {
+                drop(stream.set_nodelay(true));
+                return Ok(stream);
+            }
+            Some(Ok(Err(error))) => last = Err(problems::of_connecting(&error)),
+            Some(Err(_)) => {}
+            None if has_more => {}
+            None => return last,
         }
     }
-    last
 }
 
 /// How large the head of an answer may be, including the status line: the default of Node.

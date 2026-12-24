@@ -2,7 +2,7 @@
 // place and the reason as data, which the caller reads as `Invalid`: [PRG-20], [PRG-21], [PRG-23],
 // [MOD-21], [TYP-56]. An answer 400 without them is `Refused`, as from an older service.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api, CallProblem, Problem
 
 opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))
@@ -31,12 +31,14 @@ fn route(request: Request) -> Response {
   }
   match answered {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
 fn post(body: String) -> Response {
-  route(http.request(Post, "/api/shop/place").with_text(body))
+  route(
+    Request.new(Post, "/api/shop/place").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+  )
 }
 
 fn text(response: Response) -> String {
@@ -79,9 +81,9 @@ test "a call of the wrong form is still refused without data" {
     message: "order.items[0].count: expected a whole number, found a string",
   }))
 
-  let older = http.response(
-    400,
+  let older = http.text(
     "{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}",
+    status: 400,
   )
 
   assert(remote.read(api(), Ok(older)).err() == Some(Refused {

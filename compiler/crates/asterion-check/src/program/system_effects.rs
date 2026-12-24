@@ -9,14 +9,12 @@ pub(crate) const SYSTEM_EFFECTS: &[Known] = &[
     // Other programs (PRG-60).
     names::PROCESSES,
     // Network connections (PRG-17).
-    names::NET,
-    // Requests to web servers, also with a certificate (PRG-16).
+    names::TCP,
+    // Requests to other services (PRG-16).
     names::HTTP,
-    names::HTTPS_CLIENT,
     // Web servers that answer requests (PRG-18), and what comes and goes in parts.
     names::HTTP_SERVER,
-    names::HTTP_SETUP,
-    names::HTTP_PARTS,
+    names::HTTP_STREAM,
     names::POSTGRES,
     names::GRPC,
     names::SQLITE,

@@ -1,7 +1,7 @@
 // [PRG-21]: the name of an operation is in lower case, so `Small` names no operation: the answer
 // is 404, and no handler runs.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/remote with Api
 
 effect Shop {
@@ -13,7 +13,7 @@ fn api() -> Api { Api { path: "/api/borders", version: "1" } }
 fn route(request: Request) -> Response does Shop {
   match remote.answer(api(), request, Shop.serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
@@ -22,7 +22,7 @@ fn text(response: Response) -> String {
 }
 
 fn post(path: String, body: String) -> (Response, Array[String]) {
-  let request = http.request(Post, path).with_text(body)
+  let request = Request.new(Post, path).with_body(body.to_bytes(), "text/plain; charset=utf-8")
   let mut reached: Array[String] = []
   let response = handle route(request) {
     Shop.small(_) => {

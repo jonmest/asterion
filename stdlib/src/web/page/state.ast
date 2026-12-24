@@ -2,7 +2,7 @@
 
 import std/encoding with Decode, Encode, Value
 import std/encoding/json
-import std/http/fields
+import std/net/inner/fields
 import std/web/page/inner/cell with Cell
 import std/web/page/inner/effects with Acting, Drawing, Reading, Remembered, View, wish
 

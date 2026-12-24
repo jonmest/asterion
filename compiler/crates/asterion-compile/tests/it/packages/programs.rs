@@ -129,7 +129,7 @@ fn a_module_cannot_have_the_name_of_a_dependency() {
 #[test]
 fn a_name_that_a_dependency_has_names_the_import_to_write() {
     let compilation = compile(
-        "//! package: shop -> shapes\n//! file: main\nimport std/http with Square\n\
+        "//! package: shop -> shapes\n//! file: main\nimport std/net/http with Square\n\
          fn one(square: Square, side: Side) -> Unit { paint_twice(1) }\n\
          //! package: shapes\n//! file: lib\npub type Square = { side: i32 }\n\
          //! file: parts\npub type Side = { length: i32 }\n\

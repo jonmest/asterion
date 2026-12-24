@@ -18,7 +18,7 @@ files, the network, other programs, the reactor that they wait on, and the effec
 - **`results.rs`.** The `Result` values that operations of system effects give back.
 - **`addresses.rs`.** Addresses of the network as text, `host:port`, as the JavaScript target reads
   and writes them.
-- **`handles.rs`.** The numbers of files, connections, and the values of `std/http`, and the object
+- **`handles.rs`.** The numbers of files, connections, and the values of `std/net/http`, and the object
   `Held` in each of these values, which tells the runtime library when its last reference goes.
 - **`files.rs` and `files/`.** The file system (PRG-13, PRG-53, PRG-110 to PRG-113, decision 0069):
   open files with their positions, buffers, and locks (`opened/`), files that take the place of others

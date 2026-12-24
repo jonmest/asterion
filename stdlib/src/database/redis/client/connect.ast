@@ -7,7 +7,7 @@ import std/database/redis/client/pool with Pool, close_idle, give, new_link, new
 import std/database/redis/client/sending with send
 import std/database/redis/driver with Redis
 import std/database/redis/error with RedisError
-import std/net with Net
+import std/net/tcp with Tcp
 import std/time with Clock, Duration, duration
 
 /// Connects to the server at `url`, such as `rediss://user:password@redis.example.com:6379/0`, runs
@@ -29,7 +29,7 @@ pub(pkg) fn connect[T, E](
   within: Duration = duration"5s",
   most_bytes: usize = 67108864,
   body: fn() -> T does (Redis, E),
-) -> T does Net, Async, Clock, Fail[RedisError], E {
+) -> T does Tcp, Async, Clock, Fail[RedisError], E {
   if connections == 0 {
     panic("`redis.connect` needs at least one connection")
   }
@@ -69,7 +69,7 @@ pub(pkg) fn connect[T, E](
 
     Redis.unsubscribe(subscription) => {
       if let Server { connection, .. } = subscription.source() {
-        Net.close(connection)
+        connection.close()
       }
       resume(())
     }

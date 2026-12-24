@@ -1,6 +1,6 @@
 /// Fields and forms, and what a person does with them without a mouse.
 
-import std/http
+import std/net/http with Http
 import std/testing
 import std/web/page with
   State, View, button, checkbox, choice, each, field, focus, form, li, long_field, p, route, state,
@@ -73,10 +73,7 @@ test "a form that is sent again while its code runs does nothing, and says why i
     let count = state(0)
     let send = fn() {
       count.update(fn(old) old + 1)
-      let answer = http.get("/x")?
-      if answer.status != 200 {
-        Fail.raise("the answer was ${answer.status}")
-      }
+      let _ = Http.get("/x").map_err(fn(error) "the answer was ${error.status().unwrap_or(0)}")?
     }
 
     form(send) {
@@ -90,7 +87,7 @@ test "a form that is sent again while its code runs does nothing, and says why i
   assert(call.is_some() && half.shows("sent 1"))
   assert(half.html().contains("aria-disabled=\"true\" aria-busy=\"true\">Send</button>"))
 
-  let (done, _) = page.click_until_call("Send", answers: [Ok(http.empty(500))])
+  let (done, _) = page.click_until_call("Send", answers: [Ok(http.empty(status: 500))])
   assert(done.html().ends_with("<p class=\"problem\" role=\"alert\">the answer was 500</p></form>"))
 }
 

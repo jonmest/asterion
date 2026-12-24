@@ -4,21 +4,21 @@
 /// ```ml
 /// import std/async with Async
 /// import std/time with Clock
-/// import std/http with Http, HttpError
-/// import std/http/client
+/// import std/net/http with Client, Http, HttpError
 /// import std/oauth with App, OAuth
 /// import std/oauth/access
 ///
 /// fn orders(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
 ///   let orders = access.service(app, "https://orders.example.com", ["orders:read"])
 ///   with access.to(orders)
-///   client.at(orders.address).get("/orders")?
+///   Client.new(orders.address).get("/orders")?.read_json()?
 /// }
 /// ```
 
 import std/async with Async
 import std/encoding with Value
-import std/http with Http, HttpError, Request, Stream
+import std/net/http with Http, HttpCall, HttpError, HttpOpen
+import std/net/http/sending with failed, request_of, url_of, with_call_header, without_redirects
 import std/oauth with Answer, App, OAuth, OAuthError
 import std/time with Clock, Duration, Time
 
@@ -125,19 +125,44 @@ fn asked(service: Service, keep: oauth.Keep) -> Answer does OAuth, Fail[OAuthErr
 /// no answer.
 pub fn to[T, E](service: Service, body: fn() -> T does (Http, E)) -> T does Http, OAuth, Clock, E {
   handle body() {
-    Http.open(request) => {
-      let is_ours =
-        is_below(service.address, request.url) && http.header(request, "authorization") == None
-      resume(if is_ours {
-        opened(service, request)
-      } else {
-        Http.open(request)
-      })
-    }
+    Http.ask(call) => resume(if needs_token(service, call) {
+      opened(service, call)
+    } else {
+      Http.ask(call)
+    })
 
-    Http.read(stream, count) => resume(Http.read(stream, count))
-    Http.close(stream) => resume(Http.close(stream))
+    // A body in parts cannot be sent again with a newer token.
+    Http.begin_call(call) => resume(if needs_token(service, call) {
+      begun(service, call)
+    } else {
+      Http.begin_call(call)
+    })
+
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.reply(upload) => resume(Http.reply(upload))
+    Http.drop_call(upload) => resume(Http.drop_call(upload))
+    Http.download(incoming, count) => resume(Http.download(incoming, count))
+    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
   }
+}
+
+fn begun(service: Service, call: HttpCall) -> HttpOpen does Http, OAuth, Fail[HttpError] {
+  let answer = asked(service, UntilEnd).map_err(fn(error) no_token(call, error))?
+  Http.begin_call(signed(service, call, answer)?)?
+}
+
+fn needs_token(service: Service, call: HttpCall) -> Bool {
+  is_below(service.address, call.url_of()) && request_of(call).header("authorization") == None
+}
+
+fn no_token(call: HttpCall, error: OAuthError) -> HttpError {
+  failed(request_of(call), Other("there is no token for it: ${error}"))
+}
+
+/// The call with the token of `answer`. An answer that points elsewhere would take the token along.
+fn signed(service: Service, call: HttpCall, answer: Answer) -> HttpCall does Fail[HttpError] {
+  let tokens = tokens_of(answer, service.scopes).map_err(fn(error) no_token(call, error))?
+  call.without_redirects().with_call_header("authorization", "Bearer ${tokens.access}")
 }
 
 /// Whether `url` is `address` or below it, and not only an address that starts with the same letters,
@@ -150,26 +175,15 @@ fn is_below(address: String, url: String) -> Bool {
   }
 }
 
-fn opened(service: Service, request: Request) -> Stream does Http, OAuth, Clock, Fail[HttpError] {
-  let failed = fn(error: OAuthError) {
-    http.failed(request, NoAnswer("there is no token for it: ${error}"))
-  }
-
-  let send = fn(answer: Answer) {
-    let tokens = tokens_of(answer, service.scopes).map_err(failed)?
-    // An answer that points elsewhere would take the token along.
-    let signed =
-      request.without_redirects()
-      |> http.with_header("authorization", "Bearer ${tokens.access}")
-    Http.open(signed)?
-  }
-
+fn opened(service: Service, call: HttpCall) -> HttpOpen does Http, OAuth, Clock, Fail[HttpError] {
+  let failed = fn(error: OAuthError) no_token(call, error)
   let first = asked(service, UntilEnd).map_err(failed)?
-  let stream = send(first)?
+  let incoming = Http.ask(signed(service, call, first)?)?
   let is_old = Clock.elapsed() - first.asked_at > Duration.seconds(10)
-  if stream.status() != 401 || !is_old { return stream }
-  Http.close(stream)
-  send(asked(service, After(first.asked_at)).map_err(failed)?)?
+  if incoming.status() != 401 || !is_old { return incoming }
+  Http.drop_answer(incoming)
+  let second = asked(service, After(first.asked_at)).map_err(failed)?
+  Http.ask(signed(service, call, second)?)?
 }
 
 /// The tokens of a person, renewed if they end within half a minute. Tasks that do this at the same

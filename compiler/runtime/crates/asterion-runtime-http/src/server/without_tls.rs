@@ -17,7 +17,7 @@ pub(crate) enum Keys {}
 /// Why there are no keys.
 pub(crate) fn keys(_: &Tls) -> Result<Keys, HttpProblem> {
     let message = "this start program has no TLS";
-    Err(HttpProblem::NoAnswer(message.into()))
+    Err(HttpProblem::Other(message.into()))
 }
 
 /// Never called, as there are no keys.

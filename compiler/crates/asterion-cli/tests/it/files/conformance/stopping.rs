@@ -15,66 +15,60 @@ use std::time::Duration;
 use super::same;
 
 /// A web server that says where it listens, with a `defer` outside of the scope of `serve`.
-const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+const SERVER: &str = r#"import std/time with Duration
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let _ = request
-  http.response(200, "ok")
+  http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)], idle: Duration.seconds(5))?
 }
 "#;
 
 /// A web server whose request function waits, and says when it ends and whether it finished.
 const WAITING: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 import std/time with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
 
 fn handler(request: Request) -> Response does Async, Console {
   defer print_line("ended ${request.url}")
   Async.sleep(Duration.millis(300))
   print_line("finished ${request.url}")
-  http.response(200, "ok")
+  http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 
 /// A web server whose request function waits, and prints nothing.
-const QUIET: &str = r#"import std/async with Async
+const QUIET: &str = r"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 import std/time with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
 
 fn handler(request: Request) -> Response does Async {
   Async.sleep(Duration.millis(300))
-  http.response(200, request.url)
+  http.text(request.url)
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
-"#;
+";
 
 /// Builds the server for the native target, starts it, and gives back the process, its output,
 /// and the address where it listens.
@@ -161,7 +155,7 @@ fn connected(address: &str) -> TcpStream {
     connection.unwrap()
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     let (mut server, _, address) = started("native_idle");
@@ -187,7 +181,7 @@ fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     assert_eq!(rest.ok(), Some(0), "the connection was closed");
 }
 
-// [PRG-18]
+// [PRG-19]
 #[test]
 fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
     let (mut server, mut output, address) = started_from("native_gone", WAITING, Memory::Checked);
