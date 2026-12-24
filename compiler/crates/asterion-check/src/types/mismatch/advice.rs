@@ -133,19 +133,24 @@ impl Checker<'_, '_> {
                           `fn(_) ...` always gives the same";
             return Some(advice.to_owned());
         }
+        self.wrap_advice(want, found)
+    }
+
+    /// The constructor for a value of the type `found`, where an `Option` or a `Result` of one is needed.
+    fn wrap_advice(&self, want: TyId, found: TyId) -> Option<String> {
+        let Ty::Named(item, arguments) = self.unifier.get(want) else {
+            return None;
+        };
+        let inside = *arguments.first()?;
         let is_open_number = self.unifier.kind(found).is_some() && self.is_number(found);
-        if let Ty::Named(item, arguments) = self.unifier.get(want)
-            && let [first, ..] = arguments[..]
-            && (same(first, found) || is_open_number && self.is_number(first))
-        {
-            let wrap = match self.text(item.name).as_str() {
-                "Option" => "Some",
-                "Result" => "Ok",
-                _ => return None,
-            };
-            return Some(format!("write `{wrap}(...)` around it"));
-        }
-        None
+        let fits = self.unifier.resolve(inside) == self.unifier.resolve(found)
+            || is_open_number && self.is_number(inside);
+        let wrap = match self.text(item.name).as_str() {
+            "Option" if fits => "Some",
+            "Result" if fits => "Ok",
+            _ => return None,
+        };
+        Some(format!("write `{wrap}(...)` around it"))
     }
 
     /// What to write for a call such as `items.push(1)` at the end of a block that has no value.
@@ -232,18 +237,21 @@ impl Checker<'_, '_> {
 
     /// How to ask something about a value of the type `ty`, which stands where a `Bool` is needed.
     pub(super) fn advice_for_condition(&self, ty: TyId) -> &'static str {
-        const IS_EMPTY: &str = "`!value.is_empty()` says whether something is in it";
-        match self.unifier.get(ty) {
-            Ty::Primitive(Primitive::String) | Ty::Array(_) => IS_EMPTY,
-            Ty::Named(item, _) => match self.text(item.name).as_str() {
-                "Option" => {
-                    "`value.is_some()` says whether there is a value, `if let Some(value) = ...` \
-                     takes it out, and `value.unwrap_or(other)` gives another one if there is none"
-                }
-                "Map" | "Set" | "List" | "Queue" => IS_EMPTY,
-                _ => "write a comparison, as in `value == 1`",
-            },
-            _ => "write a comparison, as in `value == 1`",
+        let name = if let Ty::Named(item, _) = self.unifier.get(ty) {
+            self.text(item.name)
+        } else {
+            String::new()
+        };
+        let has_elements = matches!(self.unifier.get(ty), Ty::Array(_))
+            || self.unifier.is(ty, Primitive::String)
+            || ["Map", "Set", "List", "Queue"].contains(&name.as_str());
+        if name == "Option" {
+            "`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it \
+             out, and `value.unwrap_or(other)` gives another one if there is none"
+        } else if has_elements {
+            "`!value.is_empty()` says whether something is in it"
+        } else {
+            "write a comparison, as in `value == 1`"
         }
     }
 
