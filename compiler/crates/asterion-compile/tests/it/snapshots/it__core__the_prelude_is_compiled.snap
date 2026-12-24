@@ -311,7 +311,7 @@ fn run[T: Arguments, E](#0 program: Program, #1 body: fn(T) -> ExitCode does E) 
       _ => break loop0
     }
   }
-  match parse_with[T] by {#0}(#0, perform Env.args(), array_share(#2)) {
+  match parse_with[T] by {#0}(#0, perform Env.args(), #2) {
     Ok{_0: #9 options: T} => #1(#9)
     (Err{_0: Help{_0: #10 text: String}} | Err{_0: Version{_0: #10 text: String}}) => {
       perform Console.print_line(#10)
@@ -370,41 +370,38 @@ fn below(#0 program: Program, #1 level: Level, #2 variant: Variant) does Fail[St
   with_parts(#0, #3, #2.parts)
 }
 fn with_parts(#0 program: Program, #1 level: Level, #2 parts: Array[Described]) does Fail[String] {
-  let mut #3 level: Level = #1
+  let mut #3 arguments: Array[Argument] = #1.arguments
+  let mut #4 level: Level = #1
   {
-    let #4 items: Array[Described] = #2
-    let mut #5 state: usize = impl Iter for Array[T].start[Described](#4)
-    loop0 match impl Iter for Array[T].next[Described](#4, #5) {
-      Some{_0: (#7 part: Described, #6 next: usize)} => {
-        #5 = #6
-        {
-          match #7.shape {
-            Single{_0: _} if is_empty(#7.name) => #3 = perform Fail[String].raise(join("`", #3.path, "` holds a value without a name: give it a field"))
-            Single{_0: #8 kind: Kind} => {
-              let #9 argument: Argument = argument_of(#0, #7, #8)
-              #3 = {
-                let #10 record: Level = #3
-                Level { arguments: array_push_owned(#3.arguments, #9), path: #10.path, about: #10.about, commands: #10.commands, needs_command: #10.needs_command }
-              }
-            }
-            Group{_0: _, _1: #11 inside: Array[Described]} => #3 = with_parts(#0, {
-              array_share(#3.arguments)
-              #3
-            }, #11)
-            Commands{_0: _, _1: _, _2: _} if not(is_empty[Variant](#3.commands)) => #3 = perform Fail[String].raise(join("`", #3.path, "` has two fields with commands"))
-            Commands{_0: _, _1: #12 commands: Array[Variant], _2: #13 needs_command: Bool} => #3 = Level { commands: #12, needs_command: #13, path: #3.path, about: #3.about, arguments: #3.arguments }
-            Impossible{_0: #14 why: String} => #3 = perform Fail[String].raise(join("`", #7.name, "`: ", #14))
+    let #5 items: Array[Described] = #2
+    let mut #6 state: usize = impl Iter for Array[T].start[Described](#5)
+    loop0 match impl Iter for Array[T].next[Described](#5, #6) {
+      Some{_0: (#8 part: Described, #7 next: usize)} => {
+        #6 = #7
+        match #8.shape {
+          Single{_0: _} if is_empty(#8.name) => perform Fail[String].raise(join("`", #4.path, "` holds a value without a name: give it a field"))
+          Single{_0: #9 kind: Kind} => {
+            let #15 item: Argument = argument_of(#0, #8, #9)
+            #3 = array_push_owned(#3, #15)
           }
-          ()
+          Group{_0: _, _1: #10 inside: Array[Described]} => {
+            #4 = with_parts(#0, {
+              let #11 record: Level = #4
+              Level { arguments: Array[Argument].of(), path: #11.path, about: #11.about, commands: #11.commands, needs_command: #11.needs_command }
+            }, #10)
+            let #16 others: Array[Argument] = #4.arguments
+            #3 = array_concat_owned(#3, #16)
+            ()
+          }
+          Commands{_0: _, _1: _, _2: _} if not(is_empty[Variant](#4.commands)) => perform Fail[String].raise(join("`", #4.path, "` has two fields with commands"))
+          Commands{_0: _, _1: #12 commands: Array[Variant], _2: #13 needs_command: Bool} => #4 = Level { commands: #12, needs_command: #13, path: #4.path, about: #4.about, arguments: #4.arguments }
+          Impossible{_0: #14 why: String} => perform Fail[String].raise(join("`", #8.name, "`: ", #14))
         }
       }
       _ => break loop0
     }
   }
-  {
-    array_share(#3.arguments)
-    #3
-  }
+  Level { arguments: array_share(#3), path: #4.path, about: #4.about, commands: #4.commands, needs_command: #4.needs_command }
 }
 fn argument_of(#0 program: Program, #1 part: Described, #2 kind: Kind) {
   let mut #3 argument: Argument = Argument { name: #1.name, about: #1.about, kind: #2, letter: Option[Char].None { }, default: Option[String].None { }, variable: Option[String].None { }, is_positional: false }
@@ -545,54 +542,44 @@ fn checked_names(#0 program: Program, #1 level: Level) does Fail[String] {
   array_share(#2)
 }
 fn found_in(#0 program: Program, #1 top: Level, #2 arguments: Array[String]) does Fail[Stop] {
-  let mut #3 found: Found = Found { left: from_array[String](#2), values: new[String, Array[Word]](), plain: Array[String].of(), commands: Array[String].of(), level: #1 }
-  let mut #4 has_options: Bool = true
+  let mut #3 found: Found = Found { left: from_array[String](#2), words: List[(String, Word)].of(), commands: Array[String].of(), level: #1 }
+  let mut #4 plain: Array[String] = Array[String].of()
+  let mut #5 has_options: Bool = true
   loop0 match #3.left {
-    Link{_0: #5 argument: String, _1: #6 left: List[String]} => {
-      #3 = Found { left: #6, values: #3.values, plain: #3.plain, commands: #3.commands, level: #3.level }
-      match match #4 {
-        true => String.equal(#5, "--")
+    Link{_0: #6 argument: String, _1: #7 left: List[String]} => {
+      #3 = Found { left: #7, words: #3.words, commands: #3.commands, level: #3.level }
+      match match #5 {
+        true => String.equal(#6, "--")
         false => false
       } {
         true => {
-          #4 = false
+          #5 = false
           ()
         }
-        false => match match #4 {
-          true => starts_with(#5, "--")
+        false => match match #5 {
+          true => starts_with(#6, "--")
           false => false
         } {
           true => {
-            #3 = with_named(#0, {
-              array_share(#3.plain)
-              #3
-            }, #5)
+            #3 = with_named(#0, #3, #6)
             ()
           }
-          false => match match #4 {
-            true => is_option(#5)
+          false => match match #5 {
+            true => is_option(#6)
             false => false
           } {
             true => {
-              #3 = with_letters(#0, {
-                array_share(#3.plain)
-                #3
-              }, skip(#5, 1usize))
+              #3 = with_letters(#0, #3, skip(#6, 1usize))
               ()
             }
             false => match is_empty[Variant](#3.level.commands) {
               true => {
-                #3 = {
-                  let #7 record: Found = #3
-                  Found { plain: array_push_owned(#3.plain, #5), left: #7.left, values: #7.values, commands: #7.commands, level: #7.level }
-                }
+                let #10 item: String = #6
+                #4 = array_push_owned(#4, #10)
                 ()
               }
               false => {
-                #3 = with_command(#0, {
-                  array_share(#3.plain)
-                  #3
-                }, #5)
+                #3 = with_command(#0, #3, #6)
                 ()
               }
             }
@@ -609,10 +596,7 @@ fn found_in(#0 program: Program, #1 top: Level, #2 arguments: Array[String]) doe
     }
     false => ()
   }
-  with_plain({
-    array_share(#3.plain)
-    #3
-  })
+  with_plain(#3, array_share(#4))
 }
 fn is_option(#0 argument: String) match chars(take(#0, 2usize)) {
   ['-', #1 second: Char] => not(is_digit(#1))
@@ -677,7 +661,7 @@ fn with_option(#0 found: Found, #1 option: Argument, #2 written: Option[String])
   (true, None{}, _) => with_value(#0, #1, "true")
   (true, Some{_0: _}, _) => wrong(#0.level, join("`--", #1.name, "` takes no value"))
   (false, Some{_0: #3 text: String}, _) => with_value(#0, #1, #3)
-  (false, None{}, Link{_0: #4 next: String, _1: #5 left: List[String]}) if not(is_option(#4)) => with_value(Found { left: #5, values: #0.values, plain: #0.plain, commands: #0.commands, level: #0.level }, #1, #4)
+  (false, None{}, Link{_0: #4 next: String, _1: #5 left: List[String]}) if not(is_option(#4)) => with_value(Found { left: #5, words: #0.words, commands: #0.commands, level: #0.level }, #1, #4)
   (false, None{}, Link{_0: #6 next: String, _1: _}) => wrong(#0.level, join("`--", #1.name, "` needs a value: if that is `", #6, "`, write `--", #1.name, "=", #6, "`"))
   (false, None{}, Empty{}) => wrong(#0.level, join("`--", #1.name, "` needs a value"))
 }
@@ -686,7 +670,7 @@ fn with_command(#0 program: Program, #1 found: Found, #2 word: String) does Fail
   match impl Iter for Array[T].find[Variant, ()](#3, fn(#4 command: Variant) String.equal(#4.word, #2)) {
     Some{_0: #5 command: Variant} => {
       let #7 level: Level = expect[Level, String] by {impl Debug for String}(try #6 handler: Fail[String] below(#0, #1.level, #5) with #6, "a command without mistakes")
-      Found { commands: push[String](#1.commands, #5.name), level: #7, left: #1.left, values: #1.values, plain: #1.plain }
+      Found { commands: push[String](#1.commands, #5.name), level: #7, left: #1.left, words: #1.words }
     }
     None{} => {
       let #9 words: Array[String] = impl Iter for Array[T].map[Variant, String, ()](#3, fn(#8 command: Variant) #8.word)
@@ -698,93 +682,101 @@ fn with_command(#0 program: Program, #1 found: Found, #2 word: String) does Fail
     }
   }
 }
-fn with_value(#0 found: Found, #1 argument: Argument, #2 text: String) Found { values: with_word(#0.values, #1, Word { text: #2, from: quoted(#1) }), left: #0.left, plain: #0.plain, commands: #0.commands, level: #0.level }
-fn with_word(#0 values: Map[String, Array[Word]], #1 argument: Argument, #2 word: Word) update[String, Array[Word], ()] by {impl Ord for String}(#0, #1.name, fn(#3 words: Option[Array[Word]]) push[Word](unwrap_or[Array[Word]](#3, Array[Word].of()), #2))
-fn with_plain(#0 found: Found) does Fail[Stop] {
-  let mut #1 found: Found = #0
-  let mut #2 left: Array[String] = #1.plain
-  let #4 positional: Array[Argument] = impl Iter for Array[T].filter[Argument, ()](#1.level.arguments, fn(#3 argument: Argument) #3.is_positional)
-  let #6 is_needed: fn(Argument) -> Bool = fn(#5 argument: Argument) match impl Eq for Count.eq(#5.kind.count, Count.Once { }) {
-    true => is_none[String](#5.default)
+fn with_value(#0 found: Found, #1 argument: Argument, #2 text: String) {
+  let #3 word: Word = Word { text: #2, from: quoted(#1) }
+  Found { words: List[(String, Word)].of((#1.name, #3)).before(#0.words), left: #0.left, commands: #0.commands, level: #0.level }
+}
+fn with_plain(#0 found: Found, #1 plain: Array[String]) does Fail[Stop] {
+  let mut #2 found: Found = #0
+  let mut #3 left: Array[String] = #1
+  let #5 positional: Array[Argument] = impl Iter for Array[T].filter[Argument, ()](#2.level.arguments, fn(#4 argument: Argument) #4.is_positional)
+  let #7 is_needed: fn(Argument) -> Bool = fn(#6 argument: Argument) match impl Eq for Count.eq(#6.kind.count, Count.Once { }) {
+    true => is_none[String](#6.default)
     false => false
   }
   {
-    let #7 items: Array[(usize, Argument)] = enumerate[Argument](#4)
-    let mut #8 state: usize = impl Iter for Array[T].start[(usize, Argument)](#7)
-    loop0 match impl Iter for Array[T].next[(usize, Argument)](#7, #8) {
-      Some{_0: ((#10 position: usize, #11 argument: Argument), #9 next: usize)} => {
-        #8 = #9
+    let #8 items: Array[(usize, Argument)] = enumerate[Argument](#5)
+    let mut #9 state: usize = impl Iter for Array[T].start[(usize, Argument)](#8)
+    loop0 match impl Iter for Array[T].next[(usize, Argument)](#8, #9) {
+      Some{_0: ((#11 position: usize, #12 argument: Argument), #10 next: usize)} => {
+        #9 = #10
         {
-          let #12 later: usize = impl Iter for Array[T].count[Argument, ()](skip[Argument](#4, usize.add(#10, 1usize)), #6)
-          let #13 free: usize = match usize.greater(len[String](#2), #12) {
-            true => usize.subtract(len[String](#2), #12)
+          let #13 later: usize = impl Iter for Array[T].count[Argument, ()](skip[Argument](#5, usize.add(#11, 1usize)), #7)
+          let #14 free: usize = match usize.greater(len[String](#3), #13) {
+            true => usize.subtract(len[String](#3), #13)
             false => 0usize
           }
-          let #14 wanted: usize = match impl Eq for Count.eq(#11.kind.count, Count.AnyNumber { }) {
-            true => #13
-            false => match #6(#11) {
-              true => impl Ord for usize.min(len[String](#2), 1usize)
-              false => impl Ord for usize.min(#13, 1usize)
+          let #15 wanted: usize = match impl Eq for Count.eq(#12.kind.count, Count.AnyNumber { }) {
+            true => #14
+            false => match #7(#12) {
+              true => impl Ord for usize.min(len[String](#3), 1usize)
+              false => impl Ord for usize.min(#14, 1usize)
             }
           }
           {
-            let #15 items: Array[String] = take[String](#2, #14)
-            let mut #16 state: usize = impl Iter for Array[T].start[String](#15)
-            loop1 match impl Iter for Array[T].next[String](#15, #16) {
-              Some{_0: (#18 text: String, #17 next: usize)} => {
-                #16 = #17
+            let #16 items: Array[String] = take[String](#3, #15)
+            let mut #17 state: usize = impl Iter for Array[T].start[String](#16)
+            loop1 match impl Iter for Array[T].next[String](#16, #17) {
+              Some{_0: (#19 text: String, #18 next: usize)} => {
+                #17 = #18
                 {
-                  #1 = with_value(#1, #11, #18)
+                  #2 = with_value(#2, #12, #19)
                   ()
                 }
               }
               _ => break loop1
             }
           }
-          #2 = skip[String](#2, #14)
+          #3 = skip[String](#3, #15)
           ()
         }
       }
       _ => break loop0
     }
   }
-  match first[String](#2) {
-    Some{_0: #19 text: String} => wrong(#1.level, join("nothing takes the argument `", #19, "`"))
-    None{} => #1
+  match first[String](#3) {
+    Some{_0: #20 text: String} => wrong(#2.level, join("nothing takes the argument `", #20, "`"))
+    None{} => #2
   }
 }
 fn with_sources(#0 found: Found, #1 variables: Map[String, String]) does Fail[Stop] {
-  let mut #2 values: Map[String, Array[Word]] = #0.values
+  let #3 named: Map[String, Array[(String, Word)]] = group_by[(String, Word), String, ()] by {impl Ord for String}(impl Iter for List[T].to_array[(String, Word)](reverse[(String, Word)](#0.words)), fn(#2 word: (String, Word)) #2.0)
+  let mut #6 values: Map[String, Array[Word]] = map_values[String, Array[(String, Word)], Array[Word], ()](#3, fn(#4 words: Array[(String, Word)]) impl Iter for Array[T].map[(String, Word), Word, ()](#4, fn(#5 word: (String, Word)) #5.1))
   {
-    let #3 items: Array[Argument] = #0.level.arguments
-    let mut #4 state: usize = impl Iter for Array[T].start[Argument](#3)
-    loop0 match impl Iter for Array[T].next[Argument](#3, #4) {
-      Some{_0: (#6 argument: Argument, #5 next: usize)} => {
-        #4 = #5
+    let #7 items: Array[Argument] = #0.level.arguments
+    let mut #8 state: usize = impl Iter for Array[T].start[Argument](#7)
+    loop0 match impl Iter for Array[T].next[Argument](#7, #8) {
+      Some{_0: (#10 argument: Argument, #9 next: usize)} => {
+        #8 = #9
         {
-          let #7 given: usize = len[Word](get_or[String, Array[Word]] by {impl Ord for String}(#2, #6.name, Array[Word].of()))
-          let {is_flag: #8 is_flag: Bool, count: #9 count: Count} = #6.kind
-          match match match usize.greater(#7, 1usize) {
-            true => not(impl Eq for Count.eq(#9, Count.AnyNumber { }))
+          let #11 given: usize = len[Word](get_or[String, Array[Word]] by {impl Ord for String}(#6, #10.name, Array[Word].of()))
+          let {is_flag: #12 is_flag: Bool, count: #13 count: Count} = #10.kind
+          match match match usize.greater(#11, 1usize) {
+            true => not(impl Eq for Count.eq(#13, Count.AnyNumber { }))
             false => false
           } {
-            true => not(#8)
+            true => not(#12)
             false => false
           } {
-            true => wrong(#0.level, join(quoted(#6), " is given ", usize.text(#7), " times, and takes one value"))
+            true => wrong(#0.level, join(quoted(#10), " is given ", usize.text(#11), " times, and takes one value"))
             false => ()
           }
-          match usize.equal(#7, 0usize) {
+          match usize.equal(#11, 0usize) {
             true => {
-              let #10 variable: String = unwrap_or[String](#6.variable, "")
-              let #13 word: Option[Word] = match (get[String, String] by {impl Ord for String}(#1, #10), #6.default) {
-                (Some{_0: #11 text: String}, _) => Option[Word].Some { _0: Word { text: #11, from: join("`", #10, "`") } }
-                (None{}, Some{_0: #12 text: String}) => Option[Word].Some { _0: Word { text: #12, from: join("the default of ", quoted(#6)) } }
+              let #14 variable: String = unwrap_or[String](#10.variable, "")
+              let #17 word: Option[Word] = match (get[String, String] by {impl Ord for String}(#1, #14), #10.default) {
+                (Some{_0: #15 text: String}, _) => Option[Word].Some { _0: Word { text: #15, from: join("`", #14, "`") } }
+                (None{}, Some{_0: #16 text: String}) => Option[Word].Some { _0: Word { text: #16, from: join("the default of ", quoted(#10)) } }
                 (None{}, None{}) => Option[Word].None { }
               }
-              match #13 {
-                Some{_0: #14 word: Word} => #2 = with_word(#2, #6, #14)
-                None{} if impl Eq for Count.eq(#9, Count.Once { }) => wrong(#0.level, join(quoted(#6), " is missing"))
+              match #17 {
+                Some{_0: #18 word: Word} => {
+                  let #19 key: String = #10.name
+                  let #20 value: Array[Word] = Array[Word].of(#18)
+                  let #21 place: usize = map_find(#6, #19, compare[String] by {impl Ord for String})
+                  #6 = map_put_owned(#6, #21, #19, #20)
+                }
+                None{} if impl Eq for Count.eq(#13, Count.Once { }) => wrong(#0.level, join(quoted(#10), " is missing"))
                 None{} => ()
               }
             }
@@ -795,7 +787,7 @@ fn with_sources(#0 found: Found, #1 variables: Map[String, String]) does Fail[St
       _ => break loop0
     }
   }
-  #2
+  array_share(#6)
 }
 fn quoted(#0 argument: Argument) join("`", shown(#0), "`")
 fn shown(#0 argument: Argument) match #0.is_positional {
@@ -866,7 +858,7 @@ fn help(#0 program: Program, #1 level: Level) {
     }
     false => ()
   }
-  let #20 parts: Array[String] = Array[String].of(#1.about, #6, section("Commands", impl Iter for Array[T].map[Variant, (String, String), ()](#1.commands, fn(#18 command: Variant) (#18.word, #18.about))), section("Arguments", impl Iter for Array[T].map[Argument, (String, String), ()](#3, fn(#19 one: Argument) (form(#19), about_with_sources(#19)))), section("Options", array_share(#15)))
+  let #20 parts: Array[String] = Array[String].of(#1.about, #6, section("Commands", impl Iter for Array[T].map[Variant, (String, String), ()](#1.commands, fn(#18 command: Variant) (#18.word, #18.about))), section("Arguments", impl Iter for Array[T].map[Argument, (String, String), ()](#3, fn(#19 one: Argument) (form(#19), about_with_sources(#19)))), section("Options", #15))
   join(impl Iter for Array[T].filter[String, ()](#20, fn(#21 part: String) not(is_empty(#21))), "\n\n")
 }
 fn form(#0 argument: Argument) {
@@ -6138,19 +6130,20 @@ fn next_line[E](#0 rest: Rest, #1 most: usize, #2 more: fn() -> Option[Array[u8]
         true => u8.equal(array_element(#4, #5), 10u8)
         false => false
       }
-      let #8 text_of_line: Array[u8] = without_return(array_share(#3))
-      match match #7 {
-        true => usize.less_or_equal(len[u8](#8), #1)
-        false => false
-      } {
-        true => return Option[(String, Rest)].Some { _0: (text(#8), Rest { part: #4, at: usize.add(#5, 1usize) }) }
-        false => ()
-      }
       match match #7 {
         true => true
         false => usize.equal(len[u8](#3), usize.add(#1, 2usize))
       } {
-        true => return Option[(String, Rest)].Some { _0: piece(array_share(#3), #1, Rest { part: #4, at: #5 }) }
+        true => {
+          let #8 without_end: Array[u8] = without_return(array_share(#3))
+          return Option[(String, Rest)].Some { _0: match match #7 {
+            true => usize.less_or_equal(len[u8](#8), #1)
+            false => false
+          } {
+            true => (text(#8), Rest { part: #4, at: usize.add(#5, 1usize) })
+            false => piece(array_share(#3), #1, Rest { part: #4, at: #5 })
+          } }
+        }
         false => ()
       }
       match #2() {
@@ -9165,7 +9158,7 @@ fn written(#0 query: Query) {
               ()
             }
             NoItems{} => {
-              match ends_with_not_in(join(array_share(#1), "")) {
+              match ends_with_not_in(#1) {
                 true => {
                   #3 = or[String](#3, Option[String].Some { _0: not_in_nothing() })
                   ()
@@ -9188,9 +9181,22 @@ fn written(#0 query: Query) {
   }
   Written { text: join(array_share(#1), ""), values: array_share(#2), problem: #3 }
 }
-fn ends_with_not_in(#0 text: String) {
-  let #1 words: Array[String] = words(replace(replace(to_lower(#0), "(", " ( "), ",", " "))
-  impl Eq for Array[T].eq[String] by {impl Eq for String}(skip[String](#1, usize.subtract(len[String](#1), impl Ord for usize.min(len[String](#1), 3usize))), Array[String].of("not", "in", "("))
+fn ends_with_not_in(#0 pieces: Array[String]) {
+  let mut #1 text: String = ""
+  let mut #2 at: usize = len[String](#0)
+  loop0 match match usize.greater(#2, 0usize) {
+    true => usize.less(len[String](words(#1)), 4usize)
+    false => false
+  } {
+    true => {
+      #2 = usize.subtract(#2, 1usize)
+      #1 = join(array_element(#0, #2), #1)
+      ()
+    }
+    false => break loop0
+  }
+  let #3 words: Array[String] = words(replace(replace(to_lower(#1), "(", " ( "), ",", " "))
+  impl Eq for Array[T].eq[String] by {impl Eq for String}(skip[String](#3, usize.subtract(len[String](#3), impl Ord for usize.min(len[String](#3), 3usize))), Array[String].of("not", "in", "("))
 }
 fn not_in_nothing() "`not in` without items finds nothing, because `null` stands for them: leave the condition out if there are none"
 fn text(#0 query: Query) written(#0).text
@@ -17534,7 +17540,7 @@ fn object(#0 text: Source, #1 at: usize, #2 depth: usize) does Fail[Wrong] {
   loop0 match true {
     true => {
       let #6 name: Characters = name_at(#0, #3)
-      match has(#5, array_share(#4), #6.text) {
+      match has(#5, #4, #6.text) {
         true => fail(#3, join("the field `", #6.text, "` is there twice"))
         false => ()
       }
@@ -17546,7 +17552,7 @@ fn object(#0 text: Source, #1 at: usize, #2 depth: usize) does Fail[Wrong] {
       let #8 field: Read = read_value(#0, space(#0, usize.add(#7, 1usize)), usize.add(#2, 1usize))
       let #9 item: (String, Value) = (#6.text, #8.value)
       #4 = array_push_owned(#4, #9)
-      #5 = with_name(#5, array_share(#4), #6.text)
+      #5 = with_name(#5, #4, #6.text)
       #3 = space(#0, #8.end)
       match unit(#0, #3) {
         44u32 => #3 = space(#0, usize.add(#3, 1usize))
@@ -17613,7 +17619,7 @@ fn place(#0 text: Source, #1 at: usize) does Fail[Wrong] {
   }
   (match #2 {
     true => Place { at: #1, inside: array_share(#6) }
-    false => list(#1, array_share(#5))
+    false => list(#1, #5)
   }, usize.add(#4, 1usize))
 }
 fn decode_stream[T: Decode, E](#0 bytes: Stream[Array[u8], E], #1 in_list: Bool, #2 strict: Bool, #3 most_bytes: usize) {
@@ -18761,7 +18767,7 @@ fn places_of(#0 all: Tables, #1 table: usize, #2 place: fn(usize) -> Place does 
                 _ => break loop1
               }
             }
-            list(#9, array_share(#13))
+            list(#9, #13)
           }
         }
         #4 = List[Inside].of(Inside { name: #6, name_at: #7, value: #18 }).before(#4)
@@ -18950,7 +18956,7 @@ fn place(#0 text: Source, #1 at: usize) does Fail[Wrong] {
         }
         false => break loop0
       }
-      return (list(#1, array_share(#2)), usize.add(#3, 1usize))
+      return (list(#1, #2), usize.add(#3, 1usize))
     }
     false => ()
   }
@@ -20153,7 +20159,7 @@ fn object(#0 pairs: Array[Pair], #1 before: Before) does Fail[Wrong] {
           }
           false => {
             let (#11 name: String, #12 after: Before) = name_of(#9.name, #2)
-            match has(#4, array_share(#3), #11) {
+            match has(#4, #3, #11) {
               true => fail(#9.name.at, join("the name `", #11, "` is there twice"))
               false => ()
             }
@@ -20161,7 +20167,7 @@ fn object(#0 pairs: Array[Pair], #1 before: Before) does Fail[Wrong] {
             #2 = #13.before
             let #20 item: (String, Value) = (#11, #13.value)
             #3 = array_push_owned(#3, #20)
-            #4 = with_name(#4, array_share(#3), #11)
+            #4 = with_name(#4, #3, #11)
             ()
           }
         }
@@ -20175,11 +20181,11 @@ fn object(#0 pairs: Array[Pair], #1 before: Before) does Fail[Wrong] {
     loop1 match impl Iter for Array[T].next[(String, Value)](#14, #15) {
       Some{_0: ((#17 name: String, #18 value: Value), #16 next: usize)} => {
         #15 = #16
-        match not(has(#4, array_share(#3), #17)) {
+        match not(has(#4, #3, #17)) {
           true => {
             let #21 item: (String, Value) = (#17, #18)
             #3 = array_push_owned(#3, #21)
-            #4 = with_name(#4, array_share(#3), #17)
+            #4 = with_name(#4, #3, #17)
             ()
           }
           false => ()
@@ -31996,21 +32002,21 @@ fn read_line(#0 connection: Connection, #1 most_bytes: usize) does (Tcp, Fail[Tc
       let #12 others: Array[u8] = slice[u8](#7, #8, #9)
       #2 = array_concat_owned(#2, #12)
       let #10 is_whole: Bool = usize.less(#9, len[u8](#7))
-      let #11 line_only: Array[u8] = match match #10 {
+      let #11 length: usize = match match #10 {
         true => impl Eq for Option[T].eq(last[u8](#2), Option[u8].Some { _0: 13u8 })
         false => false
       } {
-        true => take[u8](array_share(#2), usize.subtract(len[u8](#2), 1usize))
-        false => array_share(#2)
+        true => usize.subtract(len[u8](#2), 1usize)
+        false => len[u8](#2)
       }
-      match usize.greater(len[u8](#11), #1) {
+      match usize.greater(#11, #1) {
         true => perform Fail[TcpError].raise(failed(#0, TcpProblem.TooLong { }))
         false => ()
       }
       match #10 {
         true => {
           put_back(#0, #7, usize.add(#9, 1usize))
-          return Option[String].Some { _0: text_of(#0, #11) }
+          return Option[String].Some { _0: text_of(#0, take[u8](array_share(#2), #11)) }
         }
         false => ()
       }
@@ -36032,7 +36038,7 @@ fn copy_parts(#0 options: Options, #1 found: Info, #2 to: String, #3 about: Abou
     }
     false => break loop0
   }
-  finish(#0, #5, array_share(#9), Condition.Always { })
+  finish(#0, #5, #9, Condition.Always { })
   #6 = true
   ()
 }
@@ -42193,7 +42199,7 @@ fn shown(#0 lines: Array[Line]) {
           }
           Both{_0: #11 text: String} => {
             {
-              let #12 items: Array[String] = changed(#2, array_share(#3))
+              let #12 items: Array[String] = changed(#2, #3)
               let mut #13 state: usize = impl Iter for Array[T].start[String](#12)
               loop1 match impl Iter for Array[T].next[String](#12, #13) {
                 Some{_0: (#15 line: String, #14 next: usize)} => {
@@ -42239,7 +42245,7 @@ fn shown(#0 lines: Array[Line]) {
       _ => break loop0
     }
   }
-  concat[String](array_share(#1), changed(#2, array_share(#3)))
+  concat[String](array_share(#1), changed(#2, #3))
 }
 fn is_near(#0 lines: Array[Line], #1 position: usize) {
   match usize.greater_or_equal(#1, len[Line](#0)) {
@@ -45420,11 +45426,11 @@ fn opened(#0 name: String, #1 class: String, #2 id: String) {
     true => #3
     false => push[Attribute](#3, Attribute.Property { name: "id", value: #2 })
   }
-  Open { name: #0, key: Option[String].None { }, row: Option[String].None { }, attributes: #4, children: Array[Html].of() }
+  Open { name: #0, key: Option[String].None { }, row: Option[String].None { }, attributes: #4, children: List[Html].of() }
 }
 fn closed(#0 open: Open) {
-  let {name: #1 name: String, key: #2 key: Option[String], row: #3 row: Option[String], attributes: #4 attributes: Array[Attribute], children: #5 children: Array[Html]} = #0
-  Html.Element { name: #1, key: #2, row: #3, attributes: #4, children: #5 }
+  let {name: #1 name: String, key: #2 key: Option[String], row: #3 row: Option[String], attributes: #4 attributes: Array[Attribute], children: #5 children: List[Html]} = #0
+  Html.Element { name: #1, key: #2, row: #3, attributes: #4, children: impl Iter for List[T].to_array[Html](reverse[Html](#5)) }
 }
 fn is_same(#0 one: Attribute, #1 other: Attribute) match (#0, #1) {
   (Property{name: #2 name: String}, Property{name: #3 second: String}) => String.equal(#2, #3)
@@ -45469,7 +45475,7 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
   let mut #12 loads: Array[Question] = Array[Question].of()
   let mut #13 appears: Array[Appears] = Array[Appears].of()
   let mut #14 first: Map[String, Array[String]] = new[String, Array[String]]()
-  let #75 is_missing: Bool = handle {
+  let #78 is_missing: Bool = handle {
     #1() with #22
     false
   } {
@@ -45479,11 +45485,8 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
           true => usize.equal(#5.depth, len[Open](#2))
           false => false
         }
-        let #76 item: Open = {
-          array_share(#3.children)
-          #3
-        }
-        #2 = array_push_owned(#2, #76)
+        let #79 item: Open = #3
+        #2 = array_push_owned(#2, #79)
         #3 = opened(#15, #16, #17)
         match #18 {
           true => {
@@ -45506,10 +45509,7 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
         resume(())
       }
       close() => {
-        let #23 done: Html = closed({
-          array_share(#3.children)
-          #3
-        })
+        let #23 done: Html = closed(#3)
         match match is_void(#3.name) {
           true => not(is_empty[Html](#3.children))
           false => false
@@ -45519,143 +45519,144 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
         }
         let #24 last: usize = usize.subtract(len[Open](#2), 1usize)
         #3 = array_element(#2, #24)
-        let #77 count: usize = #24
-        #2 = array_take_owned(#2, #77)
+        let #80 count: usize = #24
+        #2 = array_take_owned(#2, #80)
         #3 = {
           let #25 record: Open = #3
-          Open { children: array_push_owned(#3.children, #23), name: #25.name, key: #25.key, row: #25.row, attributes: #25.attributes }
+          Open { children: List[Html].of(#23).before(#3.children), name: #25.name, key: #25.key, row: #25.row, attributes: #25.attributes }
         }
         resume(())
       }
       write(#26 content: String) => {
         match not(is_empty(#26)) {
           true => {
-            #3 = {
-              let #27 record: Open = #3
-              Open { children: with_text(array_share(#3.children), #26), name: #27.name, key: #27.key, row: #27.row, attributes: #27.attributes }
+            let #30 children: List[Html] = match #3.children {
+              Link{_0: Text{_0: #27 before: String}, _1: #28 others: List[Html]} => List[Html].of(Html.Text { _0: join(#27, #26) }).before(#28)
+              #29 others: List[Html] => List[Html].of(Html.Text { _0: #26 }).before(#29)
             }
+            #3 = Open { children: #30, name: #3.name, key: #3.key, row: #3.row, attributes: #3.attributes }
             ()
           }
           false => ()
         }
         resume(())
       }
-      add(#28 detail: Detail) => {
+      add(#31 detail: Detail) => {
         match is_empty[Open](#2) {
-          true => panic(join(named(attribute_of(#28)), " is not inside of an element"))
+          true => panic(join(named(attribute_of(#31)), " is not inside of an element"))
           false => ()
         }
-        let #29 attribute: Attribute = attribute_of(#28)
+        let #32 attribute: Attribute = attribute_of(#31)
         #3 = {
-          let #30 record: Open = #3
-          Open { attributes: with_attribute(#3.name, #3.attributes, #29), name: #30.name, key: #30.key, row: #30.row, children: #30.children }
+          let #33 record: Open = #3
+          Open { attributes: with_attribute(#3.name, #3.attributes, #32), name: #33.name, key: #33.key, row: #33.row, children: #33.children }
         }
         resume(())
       }
-      list(#31 at: String, #32 keys: Array[String]) => {
-        match match usize.greater(len[String](#32), 1usize) {
-          true => usize.less(len[String](from_array[String] by {impl Ord for String}(#32)), len[String](#32))
+      list(#34 at: String, #35 keys: Array[String]) => {
+        match match usize.greater(len[String](#35), 1usize) {
+          true => usize.less(len[String](from_array[String] by {impl Ord for String}(#35)), len[String](#35))
           false => false
         } {
           true => {
-            let #34 twice: Option[(usize, String)] = impl Iter for Array[T].find[(usize, String), ()](enumerate[String](#32), fn(#33 entry: (usize, String)) contains[String] by {impl Eq for String}(take[String](#32, #33.0), #33.1))
-            panic(join("two items of the list at ", #31, " have the key `", unwrap_or[String](map[(usize, String), String, ()](#34, fn(#35 entry: (usize, String)) #35.1), ""), "`: each item needs one of its own"))
+            let #37 twice: Option[(usize, String)] = impl Iter for Array[T].find[(usize, String), ()](enumerate[String](#35), fn(#36 entry: (usize, String)) contains[String] by {impl Eq for String}(take[String](#35, #36.0), #36.1))
+            panic(join("two items of the list at ", #34, " have the key `", unwrap_or[String](map[(usize, String), String, ()](#37, fn(#38 entry: (usize, String)) #38.1), ""), "`: each item needs one of its own"))
           }
           false => ()
         }
-        let (#36 count: i32, #37 after: Part) = again(#5, #31)
-        #5 = #37
-        resume(match i32.equal(#36, 0i32) {
-          true => join(#5.place, "@", #31)
-          false => join(#5.place, "@", #31, "#", i32.text(#36))
+        let (#39 count: i32, #40 after: Part) = again(#5, #34)
+        #5 = #40
+        resume(match i32.equal(#39, 0i32) {
+          true => join(#5.place, "@", #34)
+          false => join(#5.place, "@", #34, "#", i32.text(#39))
         })
       }
-      enter(#38 place: String, #39 key: String) => {
-        let #78 item: Part = #5
-        #4 = array_push_owned(#4, #78)
-        #5 = Part { place: join(#38, "/", usize.text(byte_len(#39)), ":", #39), key: Option[String].Some { _0: #39 }, depth: len[Open](#2), count: 0i32, drawn: Array[(String, i32)].of() }
+      enter(#41 place: String, #42 key: String) => {
+        let #81 item: Part = #5
+        #4 = array_push_owned(#4, #81)
+        #5 = Part { place: join(#41, "/", usize.text(byte_len(#42)), ":", #42), key: Option[String].Some { _0: #42 }, depth: len[Open](#2), count: 0i32, drawn: Array[(String, i32)].of() }
         resume(())
       }
       leave() => {
-        let #40 last: usize = usize.subtract(len[Part](#4), 1usize)
-        #5 = array_element(#4, #40)
-        let #79 count: usize = #40
-        #4 = array_take_owned(#4, #79)
+        let #43 last: usize = usize.subtract(len[Part](#4), 1usize)
+        #5 = array_element(#4, #43)
+        let #82 count: usize = #43
+        #4 = array_take_owned(#4, #82)
         resume(())
       }
-      place(#41 at: String) => {
-        let (#42 count: i32, #43 after: Part) = again(#5, #41)
-        match i32.greater(#42, 0i32) {
-          true => panic(join("the code at ", #41, " made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`, so that each has its own"))
+      place(#44 at: String) => {
+        let (#45 count: i32, #46 after: Part) = again(#5, #44)
+        match i32.greater(#45, 0i32) {
+          true => panic(join("the code at ", #44, " made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`, so that each has its own"))
           false => ()
         }
-        #5 = #43
-        let #44 place: String = join(#5.place, "@", #41)
-        let #80 item: String = #44
-        let #81 place: usize = map_find(#6, #80, compare[String] by {impl Ord for String})
-        #6 = map_put_owned(#6, #81, #80, ())
-        resume(#44)
+        #5 = #46
+        let #47 place: String = join(#5.place, "@", #44)
+        let #83 item: String = #47
+        let #84 place: usize = map_find(#6, #83, compare[String] by {impl Ord for String})
+        #6 = map_put_owned(#6, #84, #83, ())
+        resume(#47)
       }
-      code(#45 at: String) => {
-        let (#46 count: i32, #47 after: Part) = again(#5, #45)
-        #5 = #47
-        let #48 place: String = join(#5.place, "@", #45)
-        let #49 key: String = match i32.equal(#46, 0i32) {
-          true => #48
-          false => join(#48, "#", i32.text(#46))
+      code(#48 at: String) => {
+        let (#49 count: i32, #50 after: Part) = again(#5, #48)
+        #5 = #50
+        let #51 place: String = join(#5.place, "@", #48)
+        let #52 key: String = match i32.equal(#49, 0i32) {
+          true => #51
+          false => join(#51, "#", i32.text(#49))
         }
-        let #50 problem: Option[String] = get[String, String] by {impl Ord for String}(#0.failures, #49)
-        match is_some[String](#50) {
+        let #53 problem: Option[String] = get[String, String] by {impl Ord for String}(#0.failures, #52)
+        match is_some[String](#53) {
           true => {
-            let #82 item: String = #49
-            #10 = array_push_owned(#10, #82)
+            let #85 item: String = #52
+            #10 = array_push_owned(#10, #85)
             ()
           }
           false => ()
         }
-        resume((#49, contains[String] by {impl Eq for String}(#0.running, #49), #50))
+        resume((#52, contains[String] by {impl Eq for String}(#0.running, #52), #53))
       }
       name_element() => {
         #9 = i32.add(#9, 1i32)
         resume(join("a", i32.text(#9)))
       }
-      part_of_address(#51 name: String) => resume(map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](#0.parts, fn(#52 part: (String, String)) String.equal(#52.0, #51)), fn(#53 part: (String, String)) #53.1))
-      target(#54 address: String) => resume(#0.target(#54))
-      tell(#55 wish: Wish) => {
-        match wanted_of(#55) {
-          Asks{_0: #56 question: Question} => {
-            let #83 item: Question = #56
-            #12 = array_push_owned(#12, #83)
+      part_of_address(#54 name: String) => resume(map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](#0.parts, fn(#55 part: (String, String)) String.equal(#55.0, #54)), fn(#56 part: (String, String)) #56.1))
+      target(#57 address: String) => resume(#0.target(#57))
+      tell(#58 wish: Wish) => {
+        match wanted_of(#58) {
+          Asks{_0: #59 question: Question} => {
+            let #86 item: Question = #59
+            #12 = array_push_owned(#12, #86)
           }
-          Appear{place: #57 place: String, run: #58 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)} => {
-            let #84 item: Appears = Appears { place: #57, run: #58 }
-            #13 = array_push_owned(#13, #84)
+          Appear{place: #60 place: String, run: #61 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)} => {
+            let #87 item: Appears = Appears { place: #60, run: #61 }
+            #13 = array_push_owned(#13, #87)
           }
-          Title{_0: #59 content: String} => #11 = Option[String].Some { _0: #59 }
-          Named{place: #60 place: String, first: #61 texts: Array[String]} => {
-            match not(impl Eq for Array[T].eq[String] by {impl Eq for String}(unwrap_or[Array[String]](get[String, Array[String]] by {impl Ord for String}(#14, #60), #61), #61)) {
-              true => panic(join("the state `", #60, "` has two first values on this page: give it one, or two names"))
+          Title{_0: #62 content: String} => #11 = Option[String].Some { _0: #62 }
+          Named{place: #63 place: String, first: #64 texts: Array[String]} => {
+            match not(impl Eq for Array[T].eq[String] by {impl Eq for String}(unwrap_or[Array[String]](get[String, Array[String]] by {impl Ord for String}(#14, #63), #64), #64)) {
+              true => panic(join("the state `", #63, "` has two first values on this page: give it one, or two names"))
               false => ()
             }
-            let #85 key: String = #60
-            let #86 value: Array[String] = #61
-            let #87 place: usize = map_find(#14, #85, compare[String] by {impl Ord for String})
-            #14 = map_put_owned(#14, #87, #85, #86)
+            let #88 key: String = #63
+            let #89 value: Array[String] = #64
+            let #90 place: usize = map_find(#14, #88, compare[String] by {impl Ord for String})
+            #14 = map_put_owned(#14, #90, #88, #89)
             ()
           }
-          Drafted{place: #62 place: String, reasons: #63 reasons: Array[(String, String)], other: #64 other: Option[String]} => {
-            let #88 item: DraftSeen = DraftSeen { place: #62, reasons: #63, other: #64, is_told: false }
-            #7 = array_push_owned(#7, #88)
+          Drafted{place: #65 place: String, reasons: #66 reasons: Array[(String, String)], other: #67 other: Option[String]} => {
+            let #91 item: DraftSeen = DraftSeen { place: #65, reasons: #66, other: #67, is_told: false }
+            #7 = array_push_owned(#7, #91)
             ()
           }
-          DraftField{place: #65 place: String, name: #66 name: String} => {
-            let #89 item: (String, String) = (#65, #66)
-            #8 = array_push_owned(#8, #89)
+          DraftField{place: #68 place: String, name: #69 name: String} => {
+            let #92 item: (String, String) = (#68, #69)
+            #8 = array_push_owned(#8, #92)
           }
-          DraftProblem{_0: #67 place: String} => {
-            #7 = impl Iter for Array[T].map[DraftSeen, DraftSeen, ()](#7, fn(#68 draft: DraftSeen) match String.equal(#68.place, #67) {
-              true => DraftSeen { is_told: true, place: #68.place, reasons: #68.reasons, other: #68.other }
-              false => #68
+          DraftProblem{_0: #70 place: String} => {
+            #7 = impl Iter for Array[T].map[DraftSeen, DraftSeen, ()](#7, fn(#71 draft: DraftSeen) match String.equal(#71.place, #70) {
+              true => DraftSeen { is_told: true, place: #71.place, reasons: #71.reasons, other: #71.other }
+              false => #71
             })
             ()
           }
@@ -45663,18 +45664,14 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
         resume(())
       }
       count_draft_fields() => resume(len[(String, String)](#8))
-      unsaid(#69 from: usize) => {
-        let #70 drawn: Array[(String, String)] = skip[(String, String)](array_share(#8), #69)
-        let #73 here: Array[DraftSeen] = impl Iter for Array[T].filter[DraftSeen, ()](#7, fn(#71 draft: DraftSeen) impl Iter for Array[T].any[(String, String), ()](#70, fn(#72 field: (String, String)) String.equal(#72.0, #71.place)))
-        resume(impl Iter for Array[T].flat_map[DraftSeen, String, ()](#73, fn(#74 draft: DraftSeen) unsaid(#74, array_share(#8))))
+      unsaid(#72 from: usize) => {
+        let #73 drawn: Array[(String, String)] = skip[(String, String)](array_share(#8), #72)
+        let #76 here: Array[DraftSeen] = impl Iter for Array[T].filter[DraftSeen, ()](#7, fn(#74 draft: DraftSeen) impl Iter for Array[T].any[(String, String), ()](#73, fn(#75 field: (String, String)) String.equal(#75.0, #74.place)))
+        resume(impl Iter for Array[T].flat_map[DraftSeen, String, ()](#76, fn(#77 draft: DraftSeen) unsaid(#77, #8)))
       }
       no_page() => true
   }
-  Drawn { nodes: array_share(#3.children), title: #11, is_missing: #75, loads: array_share(#12), appears: array_share(#13), places: array_share(#6), named: array_share(#14), failed: array_share(#10) }
-}
-fn with_text(#0 children: Array[Html], #1 content: String) match last[Html](#0) {
-  Some{_0: Text{_0: #2 before: String}} => push[Html](take[Html](#0, usize.subtract(len[Html](#0), 1usize)), Html.Text { _0: join(#2, #1) })
-  _ => push[Html](#0, Html.Text { _0: #1 })
+  Drawn { nodes: impl Iter for List[T].to_array[Html](reverse[Html](#3.children)), title: #11, is_missing: #78, loads: array_share(#12), appears: array_share(#13), places: array_share(#6), named: array_share(#14), failed: array_share(#10) }
 }
 fn unsaid(#0 draft: DraftSeen, #1 fields: Array[(String, String)]) {
   let #3 hidden: Array[(String, String)] = impl Iter for Array[T].filter[(String, String), ()](#0.reasons, fn(#2 reason: (String, String)) not(contains[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#1, (#0.place, #2.0))))
@@ -46399,25 +46396,23 @@ fn ran_until_call(#0 page: Pretended, #1 story: fn() -> Unit does (Now, Flow, As
 fn waited(#0 page: Pretended, #1 limit: Duration) does Http {
   let #2 end: Time = plus(#0.time, #1)
   let mut #3 after: Pretended = Pretended { beside: Array[Beside].of(), now: #0.now, time: #0.time, seed: #0.seed, files: #0.files }
+  let mut #4 running: Array[Beside] = Array[Beside].of()
   {
-    let #4 items: Array[Beside] = #0.beside
-    let mut #5 state: usize = impl Iter for Array[T].start[Beside](#4)
-    loop0 match impl Iter for Array[T].next[Beside](#4, #5) {
-      Some{_0: (#7 beside: Beside, #6 next: usize)} => {
-        #5 = #6
+    let #5 items: Array[Beside] = #0.beside
+    let mut #6 state: usize = impl Iter for Array[T].start[Beside](#5)
+    loop0 match impl Iter for Array[T].next[Beside](#5, #6) {
+      Some{_0: (#8 beside: Beside, #7 next: usize)} => {
+        #6 = #7
         {
-          let #10 answer: fn(Request) -> Option[Result[Response, HttpError]] does Http = fn(#8 request: Request) does Http Option[Result[Response, HttpError]].Some { _0: try #9 handler: Fail[HttpError] exchange(#8, usual_ways()) with #9 }
-          let (#11 next: Pretended, #12 left: Option[Beside]) = went_on[Http]({
-            array_share(#3.beside)
-            #3
-          }, #7, Option[Time].Some { _0: #2 }, #7.story, #10)
-          #3 = #11
-          match #12 {
-            Some{_0: #13 left: Beside} => {
-              #3 = {
-                let #14 record: Pretended = #3
-                Pretended { beside: array_push_owned(#3.beside, #13), now: #14.now, time: #14.time, seed: #14.seed, files: #14.files }
-              }
+          let #11 answer: fn(Request) -> Option[Result[Response, HttpError]] does Http = fn(#9 request: Request) does Http Option[Result[Response, HttpError]].Some { _0: try #10 handler: Fail[HttpError] exchange(#9, usual_ways()) with #10 }
+          let (#12 next: Pretended, #13 left: Option[Beside]) = went_on[Http](#3, #8, Option[Time].Some { _0: #2 }, #8.story, #11)
+          let #15 others: Array[Beside] = #12.beside
+          #4 = array_concat_owned(#4, #15)
+          #3 = Pretended { beside: Array[Beside].of(), now: #12.now, time: #12.time, seed: #12.seed, files: #12.files }
+          match #13 {
+            Some{_0: #14 left: Beside} => {
+              let #16 item: Beside = #14
+              #4 = array_push_owned(#4, #16)
               ()
             }
             _ => ()
@@ -46427,7 +46422,7 @@ fn waited(#0 page: Pretended, #1 limit: Duration) does Http {
       _ => break loop0
     }
   }
-  Pretended { time: #2, now: #3.now, seed: #3.seed, beside: array_share(#3.beside), files: #3.files }
+  Pretended { time: #2, beside: array_share(#4), now: #3.now, seed: #3.seed, files: #3.files }
 }
 fn went_on[E](#0 page: Pretended, #1 beside: Beside, #2 end: Option[Time], #3 code: fn() -> Unit does (E, Now, Flow, Halt, Async, Clock, Random), #4 answer: fn(Request) -> Option[Result[Response, HttpError]] does E) does E {
   let mut #5 after: Pretended = #0
@@ -47909,6 +47904,24 @@ fn impl Ord for usize.min(#0 self: usize, #1 other: usize) match usize.less(#0, 
   true => #0
   false => #1
 }
+fn impl Iter for List[T].to_array[T](#0 self: List[T]) {
+  let mut #1 result: Array[T] = Array[T].of()
+  {
+    let #2 items: List[T] = #0
+    let mut #3 state: List[T] = impl Iter for List[T].start[T](#2)
+    loop0 match impl Iter for List[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: List[T])} => {
+        #3 = #4
+        {
+          #1 = array_grow(#1, #5)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
 fn impl Iter for Array[T].any[T, E](#0 self: Array[T], #1 condition: fn(T) -> Bool does E) does E {
   {
     let #2 items: Array[T] = #0
@@ -48088,24 +48101,6 @@ fn impl Numeric for usize.to_u64(#0 self: usize) convert_usize_to_u64(#0)
 fn impl Numeric for u64.try_to_usize(#0 self: u64) match u64.less_or_equal(#0, 9007199254740991u64) {
   true => Option[usize].Some { _0: narrow_u64_to_usize(#0) }
   false => Option[usize].None { }
-}
-fn impl Iter for List[T].to_array[T](#0 self: List[T]) {
-  let mut #1 result: Array[T] = Array[T].of()
-  {
-    let #2 items: List[T] = #0
-    let mut #3 state: List[T] = impl Iter for List[T].start[T](#2)
-    loop0 match impl Iter for List[T].next[T](#2, #3) {
-      Some{_0: (#5 item: T, #4 next: List[T])} => {
-        #3 = #4
-        {
-          #1 = array_grow(#1, #5)
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #1
 }
 fn impl Numeric for u64.to_i64(#0 self: u64) impl Numeric for u64._to_i64_at("", #0)
 fn impl Numeric for u64.to_u32(#0 self: u64) impl Numeric for u64._to_u32_at("", #0)
