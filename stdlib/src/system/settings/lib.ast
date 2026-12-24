@@ -25,8 +25,8 @@
 /// ```
 ///
 /// `SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once, with its
-/// place and never with the value, which may be secret: a setting that is missing, a value that does
-/// not fit, and a name that no field has.
+/// place: a setting that is missing, a value that does not fit, and a name that no field has. What
+/// is wrong with a `Secret` is told without its text.
 
 pub import std/system/settings/problem with SettingsError, SettingsProblem
 pub import std/system/settings/sources with Settings

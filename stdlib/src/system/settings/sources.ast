@@ -150,6 +150,8 @@ pub fn args[T](settings: Settings[T]) -> Settings[T] does Env {
     let Some(setting) = known.find(fn(setting) flag(setting.at) == option.replace("_", "-")) else {
       let near = nearest(option, known.map(fn(setting) flag(setting.at)))
       settings = with_problem(settings, "command line", unknown(option, near))
+      // What comes next is its value, and no mistake of its own.
+      if written.is_none() && next.is_some() { position += 1 }
       continue
     }
 

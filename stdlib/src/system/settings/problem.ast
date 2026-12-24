@@ -16,8 +16,8 @@ impl Display for SettingsProblem {
   }
 }
 
-/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
-/// a setting.
+/// Everything that is wrong with the settings. Its text has a line for each problem, and never the
+/// text of a `Secret`.
 pub(pkg) type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
 
 impl Display for SettingsError {

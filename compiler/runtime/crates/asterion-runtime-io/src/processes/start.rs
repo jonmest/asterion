@@ -25,6 +25,11 @@ pub(super) fn start(command: Command) -> Result<Child, Problem> {
         starting.env_clear();
     }
     for variable in &command.variables {
+        // With `A=B` as the name, the program would get the variable `A`.
+        if variable.name.is_empty() || variable.name.contains('=') {
+            let message = format!("`{}` cannot be the name of a variable", variable.name);
+            return Err(Problem::Other(message));
+        }
         starting.env(bytes_of(&variable.name), bytes_of(&variable.value));
     }
     if let Some(folder) = &folder {

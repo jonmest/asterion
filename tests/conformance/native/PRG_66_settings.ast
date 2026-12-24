@@ -267,7 +267,6 @@ test "all problems at once, each with where it came from, and no secret in any" 
     "environment variable APP_PORT: expected a number",
     "environment variable APP_IS_OPEN: expected `true` or `false`",
     "command line: there is no setting `--prot`: did you mean `--port`?",
-    "command line: argument 2 is no setting, which begins with `--`",
     "command line: argument 3 is no setting, which begins with `--`",
     "command line `--ratio`: expected a number",
     "command line `--host`: the value is missing",

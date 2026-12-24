@@ -18,6 +18,7 @@ folder: /usr
 only: A=1
 B=2
 added: 1 yes
+no name failed: `env`: `A=1;B` cannot be the name of a variable
 input: hello
 input that nobody reads: 
 both outputs: 300000 400000
