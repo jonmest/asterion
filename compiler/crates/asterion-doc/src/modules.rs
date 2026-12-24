@@ -311,6 +311,7 @@ pub(crate) fn place(module: &str) -> Option<String> {
     Some(match effects.split_last() {
         None => format!("Works only {program}."),
         Some((only, [])) => format!("{only} works only {program}."),
+        Some((last, [first])) => format!("{first} and {last} work only {program}."),
         Some((last, before)) => {
             format!("{}, and {last} work only {program}.", before.join(", "))
         }
@@ -360,7 +361,15 @@ fn cut(node: &SyntaxNode) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Kind, Module, ModuleText};
+    use super::{Item, Kind, Module, ModuleText, place};
+
+    #[test]
+    fn the_target_of_a_module_is_said_in_a_sentence() {
+        let text = "`HttpServer` and `HttpStream` work only in native programs.";
+        assert_eq!(place("std/net/http").as_deref(), Some(text));
+        let text = "Works only in the browser.";
+        assert_eq!(place("std/web/page/browser").as_deref(), Some(text));
+    }
 
     fn read(text: &str) -> Module {
         let module = ModuleText {

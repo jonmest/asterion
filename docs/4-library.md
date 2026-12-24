@@ -8504,7 +8504,7 @@ A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` a
 routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
 sockets are in `static`, `upload`, `events`, and `socket` below this module.
 
-`HttpServer`, and `HttpStream` work only in native programs.
+`HttpServer` and `HttpStream` work only in native programs.
 
 ### Requests and answers
 

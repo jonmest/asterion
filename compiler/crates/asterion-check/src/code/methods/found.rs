@@ -115,6 +115,12 @@ impl<'program> Checker<'program, '_> {
             return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), ty, &need));
         }
         if let Some(found) = self.function_on_value(ty, name) {
+            if self.lacks_a_trait(found, ty)
+                && let Some(report) = self.report_own_name(ty, name, node)
+            {
+                let error = self.report(report);
+                return Err(self.poison(error));
+            }
             return Ok(found);
         }
         if let Some(found) = self.beside_trait(ty, name, Form::Value, node) {
@@ -130,7 +136,7 @@ impl<'program> Checker<'program, '_> {
         let report = if let Some(report) = self.hidden_module(call) {
             report
         } else if !has_field && let Some(report) = self.report_other_first(ty, name, node) {
-            report
+            self.report_own_name(ty, name, node).unwrap_or(report)
         } else if !has_field && let Some(beside) = self.function_beside(call, ty) {
             let message = self.no_function(ty, name);
             Report::new(SpecRule::EXP_39, self.place(node), message).note(beside)
