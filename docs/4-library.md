@@ -8548,7 +8548,7 @@ pub type HttpError = {
   /// Whether sending the request again does no more than sending it once: it is no `Post` or `Patch`, or
   /// it has the header `idempotency-key`, by which the server knows it again.
   repeatable: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Display, Debug, CanRetry
 
 pub type HttpProblem =

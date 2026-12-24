@@ -22,7 +22,7 @@ pub(pkg) opaque type Client = {
 /// Without the address of the proxy, which can have a password.
 impl Debug for Client {
   fn debug(self) -> String {
-    "Client { address: ${self.address.debug()}, headers: ${self.headers.debug()} }"
+    "Client { address: ${urls.without_password(self.address).debug()}, headers: ${self.headers.debug()} }"
   }
 }
 
