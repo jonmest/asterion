@@ -33,9 +33,10 @@
 - **`Notes.route(serving)` in place of `Notes.receive(request, serving)`.** A server is a list of routes, and `receive` had other effects as soon as an operation gave a feed. `calling.answer` is there for code that has one request.
 - **`Notes.answered(serving)` is new,** so that the test of a page needs one line for its service.
 - **`Caller.request()` in place of `Caller.header(name)`,** which gives everything that `Request` has, such as `cookie`, once.
-- **`Invalid(mistakes)` has every value that a check refused,** in place of `Invalid { at, reason }` with the first one: a form with two wrong fields shows both reasons at once. If the call is of the wrong form as well, the caller is broken, and it gets `Refused` with the whole text.
+- **`Invalid(mistakes)` has every value that a check refused,** in place of `Invalid { at, reason }` with the first one: a form with two wrong fields shows both reasons at once, and `draft.send` of `std/web/page` puts each beside its field. If the call is of the wrong form as well, the caller is broken, and it gets `Refused` with the whole text.
 - **`Caller.sign_in()` and `SignedOut` with the status 401.** A page wants to show a form for signing in, and could not tell that from a call that this person may not make: both were `Denied` with a text.
 - **An answer has at most 16 MiB.** A request had a limit and an answer had none. A longer one is `Unreadable` and not `Unreachable`, because another try does not make it shorter. `most_bytes` and `origins` are parameters, in place of six functions.
+- **Calls of several tasks go at the same time.** `Notes.at` gives a function to `Notes.through`, so its clause has a turn (`[EFF-33]`), and the native target kept that turn while the function waited: five calls of 0.3 s took 1.5 s. The turn was wrong and not this module, so it was changed there, for every handler (`0029-the-native-spine.md`).
 - **Every caller has the version of the service on its answers, and says its own.** This stays as it was: one that is older gets 409 and `OtherVersion`, and a `curl` without a version is served.
 
 ### What left the library
