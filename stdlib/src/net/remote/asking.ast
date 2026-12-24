@@ -5,8 +5,9 @@ import std/core/stream with Stream
 import std/encoding with DecodeError, Encode, Mistake, Value
 import std/encoding/json
 import std/net/http with Http, HttpError, HttpOpen, Request, Response
+import std/net/http/events
 import std/net/http/headers with kind_of
-import std/net/http/inner/event_reading with Reader, next_event, reader
+import std/net/http/inner/event_reading with Reader, reader
 import std/net/http/response with reason
 import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
 import std/net/remote/answer with Answer
@@ -123,20 +124,17 @@ pub(pkg) fn opens_stream(incoming: local HttpOpen) -> Bool {
 
 /// The JSON values in the events of an answer, which ends when the service has ended it.
 fn events_of(incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
-  let next = fn(events: Reader) {
-    let found = next_event(events).map_err(lost)?
-    match found {
-      One(_, _, data) => {
-        let value = json.parse(data).map_err(fn(error) CallProblem.Unreadable(error.display()))?
-        Some((value, events))
-      }
-      AtTheEnd => None
-      TooLong => Fail.raise(CallProblem.Unreadable("an event of the stream is longer than 1 MiB"))
-      Cut => Fail.raise(CallProblem.Unreadable("the stream ended in the middle of an event"))
+  let next = fn(coming: Reader) match events.next_of(coming) {
+    Ok(Some(event)) => {
+      let value = json.parse(event.data).map_err(fn(error) CallProblem.Unreadable(error.display()))?
+      Some((value, coming))
     }
+    Ok(None) => None
+    Err(NoAnswer(error)) => Fail.raise(lost(error))
+    Err(error) => Fail.raise(CallProblem.Unreadable(error.display()))
   }
 
-  Stream.unfold(reader(body_of(incoming)), next, fn(events) events.close().map_err(lost)?)
+  Stream.unfold(reader(body_of(incoming)), next, fn(coming) coming.close().map_err(lost)?)
 }
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a

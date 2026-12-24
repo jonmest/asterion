@@ -142,15 +142,16 @@ pub fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventEr
     reader(answer.body)
   }
 
-  let next = fn(reader: Reader) {
-    let read = next_event(reader).map_err(NoAnswer)?
-    match read {
-      One(name, id, data) => Some(Event { name, id, data })
-      AtTheEnd => None
-      TooLong => Fail.raise(EventError.TooLong)
-      Cut => Fail.raise(EventError.Cut)
-    }
-  }
+  Stream.new(open, next_of, fn(reader) reader.close().map_err(NoAnswer)?)
+}
 
-  Stream.new(open, next, fn(reader) reader.close().map_err(NoAnswer)?)
+/// Waits for the next event of an answer. `None` at its end.
+pub(pkg) fn next_of(reader: Reader) -> Option[Event] does Http, Fail[EventError] {
+  let read = next_event(reader).map_err(NoAnswer)?
+  match read {
+    One(name, id, data) => Some(Event { name, id, data })
+    AtTheEnd => None
+    TooLong => Fail.raise(EventError.TooLong)
+    Cut => Fail.raise(EventError.Cut)
+  }
 }

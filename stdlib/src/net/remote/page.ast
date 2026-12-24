@@ -4,8 +4,9 @@ import std/core/stream with Stream
 import std/encoding with Encode, Value
 import std/encoding/json
 import std/net/http with Http, HttpError, Request, Response
+import std/net/http/events
 import std/net/http/headers with kind_of
-import std/net/http/inner/event_reading with next_event, reader
+import std/net/http/inner/event_reading with reader
 import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, Problem
@@ -201,16 +202,15 @@ pub(pkg) fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit 
   let (status, headers) = (incoming.status(), incoming.headers())
   each(Answered(Response { status, headers, body: [], url: request.url }))
 
-  let events = reader(body_of(incoming))
-  defer { let _ = events.close() }
+  let coming = reader(body_of(incoming))
+  defer { let _ = coming.close() }
 
   while true {
-    match next_event(events) {
-      Ok(One(_, _, data)) => each(Data(data))
-      Ok(AtTheEnd) => return each(End)
-      Ok(TooLong) => return each(Garbled("an event of the stream is longer than 1 MiB"))
-      Ok(Cut) => return each(Garbled("the stream ended in the middle of an event"))
-      Err(error) => return each(Broken(error))
+    match events.next_of(coming) {
+      Ok(Some(event)) => each(Data(event.data))
+      Ok(None) => return each(End)
+      Err(NoAnswer(error)) => return each(Broken(error))
+      Err(error) => return each(Garbled(error.display()))
     }
   }
 }
