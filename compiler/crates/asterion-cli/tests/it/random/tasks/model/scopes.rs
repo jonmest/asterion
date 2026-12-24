@@ -69,7 +69,11 @@ impl Model {
         }
         for waiter in mem::take(&mut self.tasks[task].waiters) {
             // The body waits, which is cancelled before any of them if one fails.
-            assert_eq!(exit, Exit::Value, "nobody waits for a task without a result");
+            assert_eq!(
+                exit,
+                Exit::Value,
+                "nobody waits for a task without a result"
+            );
             self.wake(waiter, Waited::Yes);
         }
         if let Some(scope) = scope.filter(|scope| self.scopes[*scope].tasks.is_empty()) {
