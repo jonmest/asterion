@@ -1111,7 +1111,8 @@ fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
 
 /// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
 /// time: the others wait, and get the same value or the same failure. A failure is not kept, so
-/// whoever asks later tries again.
+/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
+/// panic.
 ///
 /// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
 fn get[K: Ord, V, X, E](
