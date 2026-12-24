@@ -110,7 +110,12 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
   li {
     h2 { text(note.title) }
     if is_editing.get() {
-      note_editor(note, close: fn() is_editing.set(false), on_changed: on_changed)
+      let close = fn() {
+        is_editing.set(false)
+        // Whoever uses a keyboard goes on where the edit began.
+        focus("Edit")
+      }
+      note_editor(note, close, on_changed)
     } else {
       p { text(note.text) }
       div(class: "actions") {

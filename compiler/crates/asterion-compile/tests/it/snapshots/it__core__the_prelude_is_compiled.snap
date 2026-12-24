@@ -45743,6 +45743,12 @@ fn below(#0 node: Html, #1 around: Array[Html], #2 path: Array[usize]) {
   let #5 inside: Array[Spot] = impl Iter for Array[T].flat_map[(usize, Html), Spot, ()](enumerate[Html](children(#0)), fn(#4 child: (usize, Html)) below(#4.1, #3, push[usize](#2, #4.0)))
   concat[Spot](Array[Spot].of(Spot { node: #0, within: #3, path: #2 }), #5)
 }
+fn hearing_always(#0 spots: Array[Spot]) unwrap_or[Array[Html]](map[Spot, Array[Html], ()](first[Spot](#0), fn(#1 top: Spot) push[Html](hearing_below(#1.node), #1.node)), Array[Html].of())
+fn hearing_below(#0 node: Html) impl Iter for Array[T].flat_map[Html, Html, ()](impl Iter for Array[T].filter[Html, ()](children(#0), fn(#1 child: Html) is_none[String](list_key(#1))), fn(#2 child: Html) push[Html](hearing_below(#2), #2))
+fn list_key(#0 node: Html) match #0 {
+  Element{key: #1 key: Option[String]} => #1
+  Text{_0: _} => Option[String].None { }
+}
 fn name_of(#0 node: Html) match #0 {
   Element{name: #1 name: String} => #1
   Text{_0: _} => ""
@@ -46974,7 +46980,6 @@ fn text_of_node(#0 node: Html, #1 chosen: Option[String]) match #0 {
     Element{} => ""
   }
 }
-fn escaped(#0 content: String) replace(replace(replace(replace(#0, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
 fn text_of(#0 nodes: Array[Html]) join(impl Iter for Array[T].map[Html, String, ()](#0, fn(#1 node: Html) match #1 {
   Text{_0: #2 content: String} => #2
   Element{children: #3 children: Array[Html]} => text_of(#3)
@@ -47363,21 +47368,26 @@ fn done(#0 visit: Visit, #1 order: Order) does Http match #1 {
     Visit { history: set[(String, String)](#0.history, #0.at, (#3, #2)), page: #0.page, focus: #0.focus, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   }
   Arrive{address: #4 address: String, entry: #5 entry: String} => {
-    let #6 history: Array[(String, String)] = push[(String, String)](take[(String, String)](#0.history, usize.add(#0.at, 1usize)), (#5, #4))
-    Visit { history: #6, at: usize.add(#0.at, 1usize), focus: Option[Focused].None { }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    let #6 is_shown: Bool = String.equal(array_element(#0.history, #0.at).1, #4)
+    let #7 at: usize = match #6 {
+      true => #0.at
+      false => usize.add(#0.at, 1usize)
+    }
+    let #8 history: Array[(String, String)] = push[(String, String)](take[(String, String)](#0.history, #7), (#5, #4))
+    Visit { history: #8, at: #7, focus: Option[Focused].None { }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   }
   Return{} => Visit { focus: Option[Focused].None { }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
-  Leave{_0: #7 address: String} => Visit { left_for: Option[String].Some { _0: #7 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
-  Focus{_0: #8 label: String} => moved(#0, Option[Spot].Some { _0: nearest(spots(#0), focused_spot(#0), #8) })
-  FocusField{_0: #9 place: String} => {
-    let #11 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#10 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#10.node), Option[String].Some { _0: #9 }))
-    match is_some[Spot](#11) {
-      true => moved(#0, #11)
+  Leave{_0: #9 address: String} => Visit { left_for: Option[String].Some { _0: #9 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
+  Focus{_0: #10 label: String} => moved(#0, Option[Spot].Some { _0: nearest(spots(#0), focused_spot(#0), #10) })
+  FocusField{_0: #11 place: String} => {
+    let #13 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#12 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#12.node), Option[String].Some { _0: #11 }))
+    match is_some[Spot](#13) {
+      true => moved(#0, #13)
       false => #0
     }
   }
-  Copy{_0: #12 content: String} => Visit { copied: Option[String].Some { _0: #12 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
-  Download{name: #13 name: String, bytes: #14 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#13, #14)), page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
+  Copy{_0: #14 content: String} => Visit { copied: Option[String].Some { _0: #14 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
+  Download{name: #15 name: String, bytes: #16 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#15, #16)), page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
   Store{} => #0
 }
 fn spots(#0 visit: Visit) {
@@ -47486,7 +47496,7 @@ fn press(#0 page: Visit, #1 key: String) does Http {
   let #4 from: Option[Spot] = focused_spot(#0)
   let #6 around: Array[Html] = match #4 {
     Some{_0: #5 spot: Spot} => reverse[Html](#5.within)
-    None{} => #0.page.now.drawn.nodes
+    None{} => hearing_always(#3)
   }
   let #10 heard: Option[Event] = impl Iter for Array[T].find_map[Attribute, Event, ()](impl Iter for Array[T].flat_map[Html, Attribute, ()](#6, attributes), fn(#7 attribute: Attribute) match #7 {
     OnKey{key: #8 name: String, event: #9 event: Event} if String.equal(#8, #1) => Option[Event].Some { _0: #9 }
