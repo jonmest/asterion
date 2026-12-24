@@ -61,11 +61,12 @@ pub(pkg) fn session_store[T, E](
 
     SessionStore.add(id, record) => {
       let at = record.ends.to_unix_millis()
+      // First of all, so that `delete_all` finds it, also if the program ends in the middle.
+      noted(id, record)?
       done([
         cmd"set ${about(id)} ${stored({ record with value: "" })} pxat ${at}",
         cmd"set ${value_of(id)} ${record.value} pxat ${at}",
       ])?
-      noted(id, record)?
       resume(())
     }
 
@@ -97,7 +98,10 @@ pub(pkg) fn session_store[T, E](
     SessionStore.delete_all(person) => {
       let ids: Array[String] = ask(cmd"zrange ${all_of(person)} 0 -1")?
       let keys = ids.map(fn(id) [about(id), value_of(id)]).flatten()
-      let _ = remove_all(keys.push(all_of(person)))?
+      // Only those that were found: somebody can have signed in meanwhile.
+      if !ids.is_empty() {
+        done([cmd"unlink ${keys}", cmd"zrem ${all_of(person)} ${ids}"])?
+      }
       resume(())
     }
   }

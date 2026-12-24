@@ -3,7 +3,8 @@ import std/database/redis with Answers, Redis, RedisCommand, RedisError, Reply, 
 import std/encoding/json
 import std/log with Entry
 import std/metrics with Metrics
-import std/time with Duration
+import std/session with Kept, SessionStore
+import std/time with Duration, Time
 import std/trace
 
 /// Runs `body` with a server that takes the milliseconds that its commands name, as in `get 200`, after
@@ -99,4 +100,39 @@ test "each question is a span" {
   )
 
   assert(spans.map(fn(span) span.has_failed) == [false, false, true, true, false])
+}
+
+test "whoever is signed out everywhere is not signed in under a session that began meanwhile" {
+  let now = Time.from_unix_millis(1798104600250)
+  let ends = now.plus(Duration.hours(1))
+  let record = Kept { person: "Ada", value: "", started: now, used: now, ends }
+
+  with async.simulate(now)
+  with redis.in_memory
+
+  // The last command of `delete_all` finds a session that was not there when it began.
+  let add_and_delete = fn() {
+    redis.session_store {
+      SessionStore.add("first", record)
+      SessionStore.delete_all("Ada")
+    }?
+  }
+
+  let result: Result[Unit, RedisError] = handle add_and_delete() {
+    Redis.send_commands(commands, wait) => {
+      if commands.any(fn(command) command.text().starts_with("zrem")) {
+        redis.session_store { SessionStore.add("second", record) }?
+      }
+      resume(Redis.send_commands(commands, wait))
+    }
+    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+  }
+  assert(result.is_ok())
+
+  with redis.session_store?
+  assert(SessionStore.find("first").is_none() && SessionStore.find("second").is_some())
+  SessionStore.delete_all("Ada")
+  assert(SessionStore.find("second").is_none())
 }
