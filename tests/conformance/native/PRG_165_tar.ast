@@ -288,6 +288,7 @@ test "nothing comes after a file that is not whole" {
     assert(archive.add_stream("log", 10, parts(4)).is_err())
     assert(archive.add("b", [98]).is_err())
   }
+
   let reason = "it was not written whole, so nothing can follow"
   assert(packed == Err(Damaged { name: "log", reason }))
 }
@@ -310,5 +311,6 @@ test "two tasks do not mix the bytes of their files" {
     }
     packed
   }
+
   assert(message.contains("two tasks use one archive at the same time"))
 }

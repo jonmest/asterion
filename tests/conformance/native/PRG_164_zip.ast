@@ -330,6 +330,7 @@ test "a file that fails in its middle is left out" {
     assert(archive.add_stream("log", parts) == Err(Missing("more")))
     archive.add("b", [98])?
   }
+
   let archive = zip.open(packed?)?
   assert(names(archive) == ["a", "b"] && archive.read("b") == Ok([98]))
 }
@@ -352,5 +353,6 @@ test "two tasks do not mix the bytes of their files" {
     }
     packed
   }
+
   assert(message.contains("two tasks use one archive at the same time"))
 }

@@ -326,7 +326,9 @@ test "a default of a record inside, and one with a wrong name or value" {
 opaque type Range = { low: u32, high: u32 } deriving (Decode(in_order), Debug)
 
 fn in_order(range: Range) -> Range does Fail[String] {
-  if range.low > range.high { Fail.raise("`low` is larger than `high`") }
+  if range.low > range.high {
+    Fail.raise("`low` is larger than `high`")
+  }
   range
 }
 

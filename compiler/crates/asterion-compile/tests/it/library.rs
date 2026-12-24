@@ -241,7 +241,8 @@ fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
 #[test]
 fn several_programs_share_what_any_of_them_can_reach() {
     let first = "import std/time with Duration\nfn a() -> Duration { Duration.seconds(1) }\n";
-    let second = "import std/system/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
+    let second =
+        "import std/system/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
     let whole = Library::new();
     let shared = Library::for_texts([first, second].into_iter());
     for text in [first, second] {

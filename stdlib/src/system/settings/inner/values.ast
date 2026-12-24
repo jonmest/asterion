@@ -122,12 +122,24 @@ pub(pkg) fn origins_of(
   match value {
     Object(fields) => {
       let is_shared = old.map(has_fields).unwrap_or(false) && origins.get(at) != Some(source)
-      let own = if is_shared { origins.remove(at) } else { origins.insert(at, source) }
+      let own = if is_shared {
+        origins.remove(at)
+      } else {
+        origins.insert(at, source)
+      }
+
       fields.fold(own, fn(origins, field) {
         let (name, value) = field
-        origins_of(value, old.and_then(fn(old) old.field(name)), source, at.push(name), origins)
+        origins_of(
+          value,
+          old.and_then(fn(old) old.field(name)),
+          source,
+          at.push(name),
+          origins,
+        )
       })
     }
+
     _ => origins.insert(at, source)
   }
 }
@@ -142,6 +154,8 @@ fn has_fields(value: local Value) -> Bool {
 /// The source of the value at `at`, or of the one around it.
 pub(pkg) fn origin_of(origins: Origins, at: Array[String]) -> String {
   let mut at = at
-  while !at.is_empty() && !origins.contains(at) { at = at.take(at.len() - 1) }
+  while !at.is_empty() && !origins.contains(at) {
+    at = at.take(at.len() - 1)
+  }
   origins.get(at).unwrap_or("settings")
 }

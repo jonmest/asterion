@@ -138,6 +138,8 @@ pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
 ///
 /// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
 /// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+/// In `style`, a value is a word or a number, such as `red` or `12`. One with other characters, such as
+/// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
@@ -196,6 +198,8 @@ type At = {
   attribute: String,
   /// The value of the attribute up to here, in small letters.
   so_far: String,
+  /// What the template itself has of it.
+  own: String,
 }
 
 fn start() -> At {
@@ -204,6 +208,7 @@ fn start() -> At {
     tag: "",
     attribute: "",
     so_far: "",
+    own: "",
   }
 }
 
@@ -248,7 +253,8 @@ fn after(at: At, text: String) -> At {
 
       Quoted(quote) => {
         index = until(bytes, index, fn(byte) byte == quote)
-        at = { at with so_far: "${at.so_far}${part(bytes, from, index)}" }
+        let more = part(bytes, from, index)
+        at = { at with so_far: "${at.so_far}${more}", own: "${at.own}${more}" }
       }
 
       _ if byte == 62 => at = opened(at)
@@ -273,7 +279,10 @@ fn after(at: At, text: String) -> At {
         at = { at with attribute: part(bytes, from, index) }
       }
 
-      Before if byte == 34 || byte == 39 => at = { at with place: Quoted(byte), so_far: "" }
+      Before if byte == 34 || byte == 39 => {
+        at = { at with place: Quoted(byte), so_far: "", own: "" }
+      }
+
       Before => if !is_space(byte) { at = { at with place: Bare } }
       Bare => if is_space(byte) { at = { at with place: Tag, attribute: "" } }
     }
@@ -331,6 +340,11 @@ fn is_letter(byte: u8) -> Bool {
   byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
 }
 
+/// Whether a byte cannot end a rule of CSS or begin another one.
+fn is_plain(byte: u8) -> Bool {
+  is_letter(byte) || byte >= 48 && byte <= 57 || " #%.,+-_".to_bytes().contains(byte)
+}
+
 fn is_space(byte: u8) -> Bool {
   byte == 32 || byte >= 9 && byte <= 13
 }
@@ -357,16 +371,23 @@ fn placed(at: At, value: HtmlPart) -> String {
     return panic("a value of `html\"...\"` stands in ${name_of(at)}: it can stand in the text of an element, and in an attribute between quotes")
   }
 
-  if is_code(at.attribute) || scheme(at.so_far) == Some("javascript") {
+  if is_code(at.attribute) || scheme(at.own) == Some("javascript") {
     return panic("a value of `html\"...\"` stands in the attribute `${at.attribute}`, whose value is code: put it into another one, such as `data-value`, and read that in the script")
   }
 
   let text = text_of(value)
 
-  // The text of the template may have named the scheme, such as `data:`.
-  let makes_scheme =
-    is_address(at.attribute) && scheme(at.so_far).is_none() && !is_harmless("${at.so_far}${text}")
-  if makes_scheme { return "about:invalid" }
+  if at.attribute == "style" && !text.to_bytes().all(is_plain) {
+    return "invalid"
+  }
+
+  // The template may name any scheme, such as `data:`, but only with its own text.
+  let named = scheme(at.so_far)
+  let is_named = named.is_some() && named == scheme(at.own)
+
+  if is_address(at.attribute) && !is_named && !is_harmless("${at.so_far}${text}") {
+    return "about:invalid"
+  }
 
   if quote == 34 {
     text.replace("\"", "&quot;")
