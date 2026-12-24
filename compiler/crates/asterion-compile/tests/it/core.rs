@@ -1,6 +1,7 @@
 //! What code becomes in Core.
 
 use std::collections::BTreeMap;
+use std::iter;
 
 use asterion_core::{
     Body, Definition, EffectDeclaration, Entry, Expr, FieldType, FunctionType, Program,
@@ -328,13 +329,13 @@ pub fn name(around: Around[i32]) -> String { around.name }
 /// Checks for functions, each with its parameter `start`, a step that changes `value` in a loop, and the
 /// built-in function that makes the change in place, that this one is in its code.
 fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {
-    let mut program = types.to_owned();
-    for (position, (signature, step, _)) in functions.iter().enumerate() {
-        program.push_str(&format!(
+    let written = functions.iter().enumerate().map(|(position, (signature, step, _))| {
+        format!(
             "fn f{position}{signature} {{\n  let mut value = start\n  for _ in 0..9 {{ {step} }}\n  value\n}}\n"
-        ));
-    }
-    let declarations = declarations(&core(&program));
+        )
+    });
+    let program: Vec<String> = iter::once(types.to_owned()).chain(written).collect();
+    let declarations = declarations(&core(&program.concat()));
     for (position, (_, step, owned)) in functions.iter().enumerate() {
         let start = format!("fn f{position}(");
         let found = declarations.iter().find(|text| text.starts_with(&start));

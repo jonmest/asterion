@@ -16,7 +16,7 @@ use crate::in_place::branches;
 use crate::in_place::exits;
 use crate::in_place::library::Library;
 use crate::in_place::refusals::Holds;
-use crate::in_place::tree::{Tree, root};
+use crate::in_place::tree::{self, Tree};
 use crate::in_place::users::Region;
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
@@ -159,7 +159,7 @@ fn append_text(body: &mut Body, variable: VariableId, id: ExprId) {
     let (Some((&first, more)), parts) = (parts.split_first(), parts.len()) else {
         return;
     };
-    if root(body, first) != &Expr::Variable(variable) || parts < 2 {
+    if tree::root(body, first) != &Expr::Variable(variable) || parts < 2 {
         return;
     }
     let more = match *more {

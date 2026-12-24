@@ -14,7 +14,7 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::copies::{self, Inside};
 use crate::in_place::library::Library;
-use crate::in_place::tree::{self, is_read, root};
+use crate::in_place::tree;
 use crate::in_place::variables::Code;
 use crate::in_place::{branches, chains, exits};
 use crate::pattern::Pattern;
@@ -97,7 +97,7 @@ impl Changers {
         let changes = |value: ExprId| self.is_change(body, library, variable, value);
         let expr = &body.expressions[value];
         if let Expr::Join(parts) = expr {
-            let first = parts.first().map(|first| root(body, *first));
+            let first = parts.first().map(|first| tree::root(body, *first));
             return first == Some(&Expr::Variable(variable));
         }
         if let Some(fields) = branches::new_record(body, value) {
@@ -151,7 +151,7 @@ impl Changers {
     ) -> Option<ExprId> {
         // The first change of several, as in `items.skip_last(1).push(x)`.
         if let Some(changing) = library.changing(body, value)
-            && !is_read(body, changing.array)
+            && !tree::is_read(body, changing.array)
         {
             return self.call_in(body, library, variable, changing.array);
         }
@@ -162,11 +162,12 @@ impl Changers {
         {
             let position = self.functions.get(&used.function)?.changed;
             let receiver = *arguments.get(position)?;
-            let is_own = root(body, receiver) == &Expr::Variable(variable);
+            let is_own = tree::root(body, receiver) == &Expr::Variable(variable);
             return (used.member.is_none() && is_own).then_some(value);
         }
-        let stays =
-            |read| root(body, read) == &Expr::Variable(variable) || exits::is_constant(body, read);
+        let stays = |read| {
+            tree::root(body, read) == &Expr::Variable(variable) || exits::is_constant(body, read)
+        };
         // A change of the variable that cannot fail can run later as well.
         let can_wait = |field| {
             library.changing(body, field).is_some_and(|changing| {

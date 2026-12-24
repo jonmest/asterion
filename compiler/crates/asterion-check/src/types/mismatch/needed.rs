@@ -392,10 +392,8 @@ impl Checker<'_, '_> {
             Because::Left(id) | Because::Assigned(id) => {
                 let ty = self.writer().text(want.ty);
                 let report = report.label(self.place(self.node(id)), format!("this is `{ty}`"));
-                let advice = match want.because {
-                    Because::Left(_) => self.advice_for_wrapped(want.ty),
-                    _ => None,
-                };
+                let is_compared = matches!(want.because, Because::Left(_));
+                let advice = self.advice_for_wrapped(want.ty).filter(|_| is_compared);
                 advice.into_iter().fold(report, Report::note)
             }
             Because::NoElse => report.note("an `if` without `else` has no value"),
