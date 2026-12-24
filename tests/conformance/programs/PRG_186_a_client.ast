@@ -95,6 +95,19 @@ test "nobody else gets the headers of a client" {
   }?
 }
 
+test "nothing comes after the query or the fragment of an address" {
+  asking {
+    for address in [
+      "https://shop.example/api/large?a=1",
+      "https://shop.example/api/large#a",
+    ] {
+      let client = Client.new(address)
+      assert(client.get("")?.status == 200)
+      assert(problem_of(client.get("/books/7")) == Some(BadUrl))
+    }
+  }?
+}
+
 test "a path that leads up is refused, however it is written" {
   asking {
     for path in [

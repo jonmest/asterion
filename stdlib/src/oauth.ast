@@ -397,7 +397,9 @@ pub fn check_address(address: String) -> Unit does Fail[OAuthError] {
       url.scheme() == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(url.host())
     Err(_) => false
   }
-  if !is_safe { Fail.raise(NotSecure(shown(address))) }
+  if !is_safe {
+    Fail.raise(NotSecure(shown(urls.without_password(address))))
+  }
 }
 
 fn addresses_of(facts: Facts, provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
@@ -439,7 +441,7 @@ fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
   let first = asked(Request.new(Get, address))?
 
   let said = if first.status == 404 {
-    let place = Url.parse(issuer).ok_or(OAuthError.NotSecure(issuer))?
+    let place = Url.parse(issuer).ok_or(OAuthError.NotSecure(shown(urls.without_password(issuer))))?
     let path = place.path_text().strip_suffix("/").unwrap_or(place.path_text())
     let address = "${place.origin()}/.well-known/oauth-authorization-server${path}"
     json_of(address, asked(Request.new(Get, address))?)?

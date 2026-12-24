@@ -289,7 +289,7 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
 /// The text of the answer to a request that changes nothing. What it says is only for this address,
 /// so no redirect is followed.
 fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
-  let url = request.url
+  let url = urls.without_password(request.url)
   let mut problem = ""
   let limit = Duration.seconds(2)
 

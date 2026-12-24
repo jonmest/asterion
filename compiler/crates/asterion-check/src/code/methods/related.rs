@@ -2,8 +2,8 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Definition, Expr, ExprId, Item, Listing, Primitive, Signature, SignatureKind, TypeId, TypeRef,
-    Visibility,
+    Definition, Expr, ExprId, Item, Listing, Primitive, Signature, SignatureKind, TypeDefinition,
+    TypeId, TypeRef, Visibility,
 };
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -52,8 +52,16 @@ impl Checker<'_, '_> {
             return report;
         }
         if form == Form::Value && self.has_field(ty, name) {
-            let advice = format!("to call the function in the field, write `(value.{text})(...)`");
-            return report.note(advice);
+            let report = report.note(self.advice_for_called_field(ty, name));
+            let names = self.own_names(ty, &text);
+            let called: Vec<_> = names
+                .iter()
+                .map(|name| self.example_call(ty, name))
+                .collect();
+            return match &called[..] {
+                [] => report,
+                called => report.note(format!("there is also `{}`", called.join("` and `"))),
+            };
         }
         if let Ty::Primitive(from) = *self.unifier.get(ty)
             && let Some(note) = conversion(from, &text)
@@ -75,6 +83,31 @@ impl Checker<'_, '_> {
             return with_traits;
         }
         self.with_nearest(report, ty, &text)
+    }
+
+    /// What to write in place of `value.body()`, where `body` is a field.
+    fn advice_for_called_field(&self, ty: TyId, name: Symbol) -> String {
+        let text = self.text(name);
+        let declared = if let Ty::Named(item, _) = *self.unifier.get(ty) {
+            self.context.declared(item)
+        } else {
+            None
+        };
+        let is_function = declared.is_none_or(|declared| {
+            let TypeDefinition::Record(fields) = declared.definition else {
+                return true;
+            };
+            let mut fields = fields.iter();
+            fields.any(|field| {
+                let written = without_modes(declared.signature, field.ty);
+                field.name == name && matches!(written, TypeRef::Function(_) | TypeRef::Param(_))
+            })
+        });
+        if is_function {
+            format!("to call the function in the field, write `(value.{text})(...)`")
+        } else {
+            format!("`{text}` is a field, so write `value.{text}`")
+        }
     }
 
     /// What people mean by the function `written` of the type `ty` who know another language.
@@ -175,7 +208,7 @@ impl Checker<'_, '_> {
 
     /// How a function of the type `ty` is called: `value.skip(count)`, or `Map.new()` if it takes no
     /// value of the type.
-    fn example_call(&self, ty: TyId, name: &str) -> String {
+    pub(super) fn example_call(&self, ty: TyId, name: &str) -> String {
         let symbol = self.context.program().symbols.intern(name);
         let mut modules = self.modules_of(ty);
         let function = modules.find_map(|module| Some(self.function_of_module(module, symbol)?.id));
@@ -223,7 +256,7 @@ impl Checker<'_, '_> {
     }
 
     /// What the functions of the type `ty` are called that people may call `written`.
-    fn other_names(&self, ty: TyId, written: &str) -> Vec<String> {
+    pub(super) fn other_names(&self, ty: TyId, written: &str) -> Vec<String> {
         let program = self.context.program();
         let mut names = Vec::new();
         for module in self.modules_of(ty) {
@@ -252,7 +285,7 @@ impl Checker<'_, '_> {
     }
 
     /// The modules with the functions of a type.
-    fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
+    pub(super) fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
         let homes = self.homes(ty);
         let mut own = self.own_modules(ty);
         own.retain(|own| !homes.contains(own));
@@ -381,7 +414,7 @@ impl Checker<'_, '_> {
     }
 
     /// The type of the first parameter of a function.
-    fn first_type(&self, function: ItemId) -> Option<&TypeRef> {
+    pub(super) fn first_type(&self, function: ItemId) -> Option<&TypeRef> {
         let signature = (self.context.signatures)(function)?;
         let SignatureKind::Function(declared) = &signature.kind else {
             return None;
@@ -410,7 +443,7 @@ impl Checker<'_, '_> {
 }
 
 /// A type without words such as `local` before it.
-fn without_modes(signature: &Signature, ty: TypeId) -> &TypeRef {
+pub(super) fn without_modes(signature: &Signature, ty: TypeId) -> &TypeRef {
     let mut content = &signature.types[ty].content;
     while let TypeRef::WithModes(_, inner) | TypeRef::Own(inner) = content {
         content = &signature.types[*inner].content;

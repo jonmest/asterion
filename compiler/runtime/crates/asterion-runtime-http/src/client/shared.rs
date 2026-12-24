@@ -44,7 +44,13 @@ impl Address {
             if matches!(problem, HttpProblem::Other(_)) {
                 return Problem(problem);
             }
-            let text = format!("`{url}` is not a URL such as `https://example.com:443`");
+            // Someone may have written a password into it, which no message shows.
+            let text = if url.contains('@') {
+                "the URL of a server of gRPC has no name and no password in front of the server"
+                    .to_owned()
+            } else {
+                format!("`{url}` is not a URL such as `https://example.com:443`")
+            };
             Problem(HttpProblem::Other(text))
         })?;
         let trust = Trust {
