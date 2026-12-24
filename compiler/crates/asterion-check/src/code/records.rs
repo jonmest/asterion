@@ -391,7 +391,9 @@ impl Checker<'_, '_> {
             }
         };
         if !self.context.is_open(item, self.item) {
-            let error = self.closed(item, node);
+            let report = self.closed(item, node);
+            let report = self.with_advice_for_field(report, ty, node);
+            let error = self.report(report);
             return Err(self.poison(error));
         }
         let creator = Creator {
@@ -406,22 +408,30 @@ impl Checker<'_, '_> {
     fn no_record(&mut self, ty: TyId, node: NodeId) -> TyId {
         let text = self.writer().text(ty);
         let message = format!("this is `{text}`, which is not a record");
-        let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
-        if let Some(advice) = self.advice_for_wrapped(ty) {
-            report = report.note(advice);
-        } else if let Some((name, whole)) = self.field_of(node) {
-            let advice = self.advice_for_field(ty, name);
-            report = advice.map_or(report.clone(), |advice| report.note(advice));
-            if self.has_function(ty, name) {
-                let edit = Edit::Follow {
-                    location: self.place(whole),
-                    text: "()".to_owned(),
-                };
-                report = report.fix(Fix::new("call the function", edit));
-            }
-        }
+        let report = Report::new(SpecRule::TYP_06, self.place(node), message);
+        let report = match self.advice_for_wrapped(ty) {
+            Some(advice) => report.note(advice),
+            None => self.with_advice_for_field(report, ty, node),
+        };
         let error = self.report(report);
         self.poison(error)
+    }
+
+    /// Says how a function is called, if the code at `node` stands before the name of one without `()`.
+    fn with_advice_for_field(&mut self, report: Report, ty: TyId, node: NodeId) -> Report {
+        let Some((name, whole)) = self.field_of(node) else {
+            return report;
+        };
+        let advice = self.advice_for_field(ty, name);
+        let report = advice.map_or(report.clone(), |advice| report.note(advice));
+        if !self.has_function(ty, name) {
+            return report;
+        }
+        let edit = Edit::Follow {
+            location: self.place(whole),
+            text: "()".to_owned(),
+        };
+        report.fix(Fix::new("call the function", edit))
     }
 
     /// The name after the dot, if the code at `node` is what stands before it, and the place of the

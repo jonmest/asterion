@@ -1,6 +1,5 @@
 /// Programs that a test plays: `processes.answered`.
 
-import std/map with Map
 import std/system/processes/command with Command, programs
 import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
 import std/system/processes/running with Process, Processes, number_of, numbered

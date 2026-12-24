@@ -13,6 +13,9 @@ use crate::ty::{Integer, Ty};
 pub struct Known {
     /// The trait `Ord`.
     pub ord: Option<ItemId>,
+    /// The functions `compare` of `Ord` for the types that the language itself compares. The implementations
+    /// are not in a program that has no other use for them.
+    pub orders: Vec<OrderOf>,
     /// The trait `Iter`.
     pub iter: Option<ItemId>,
     /// The functions of traits that a number in generic code calls, such as `Numeric.from_u64`.
@@ -29,6 +32,15 @@ pub struct Known {
     pub enumerate: Option<ItemId>,
     /// `zip` of an array.
     pub zip: Option<ItemId>,
+}
+
+/// How a type is compared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderOf {
+    /// The type.
+    pub ty: Ty,
+    /// Its function `compare`.
+    pub compare: ItemId,
 }
 
 /// The implementation of `Iter` for a collection of the library.

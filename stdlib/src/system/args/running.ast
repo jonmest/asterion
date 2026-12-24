@@ -1,6 +1,5 @@
 /// Reading the arguments of a program: functions of `std/system/args`.
 
-import std/map with Map
 import std/system/args/inner/completion with candidates
 import std/system/args/inner/found with found_in, with_sources, wrong
 import std/system/args/inner/level with Level, checked_top

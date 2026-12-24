@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Pages = { count: i32 }
 
 impl Iter for Pages {
@@ -61,6 +63,6 @@ test "they stop at the first element that decides" {
 test "a set and a list keep their own functions" {
   assert(Set.from_array([3, 1, 2]).filter(fn(number) number > 1) == Set.from_array([2, 3]))
   let numbers: List[i32] = [1, 2, 3]
-  let filtered: List[i32] = numbers.filter(fn(number) number > 1)
+  let filtered: Array[i32] = numbers.filter(fn(number) number > 1)
   assert(filtered == [2, 3])
 }

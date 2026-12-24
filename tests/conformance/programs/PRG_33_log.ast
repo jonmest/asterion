@@ -2,73 +2,77 @@
 //! secrets. The tests play the standard error and the clock.
 
 import std/async with Async
+import std/console with StandardError
+import std/core/secret with Secret
+import std/encoding with Decode, DecodeError
 import std/encoding/json
-import std/http with Response
-import std/log with Entry, Log, Shape
-import std/secret with Secret
-import std/system/console
+import std/observe/log with Field, Log, LogEntry, LogLevel, LogStyle
 import std/time with Clock, Duration, Time, Zone
 
 type Order = { item: String, count: i32 } deriving (Debug)
 
 /// The lines that `body` writes to a standard error that is a terminal or not. Each look at the
-/// clock is a second after the last one, and each measurement a millisecond and a half.
+/// clock is a second after the last one.
 fn lines[E](
   is_terminal: Bool,
-  body: fn() -> Unit does (Console, Clock, E),
+  body: fn() -> Unit does (StandardError, Clock, E),
 ) -> Array[String] does E {
+  let mut written: Array[String] = []
   let mut seconds: i64 = 0
-  let mut elapsed = Duration.zero()
 
-  let columns = if is_terminal { Some(80) } else { None }
-  let (_, written) = console.collected(columns: columns) {
-    handle body() {
-      Clock.now() => {
-        let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
-        seconds = seconds + 1
-        resume(time)
-      }
-
-      Clock.elapsed() => {
-        elapsed = elapsed + Duration.micros(1500)
-        resume(elapsed)
-      }
-
-      Clock.zone() => resume(Ok(Zone.utc()))
+  handle body() {
+    StandardError.print_line(line) => {
+      written = written.push(line)
+      resume(())
     }
+
+    StandardError.print(_) => resume(())
+    StandardError.is_terminal() => resume(is_terminal)
+
+    Clock.now() => {
+      let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
+      seconds = seconds + 1
+      resume(time)
+    }
+
+    Clock.elapsed() => resume(Duration.seconds(seconds))
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
-  written.errors.lines()
+  written
 }
 
 fn place(order: Order) -> Unit does Log {
-  log.detail("looking", [])
-  log.info("order placed", [log.field("order", order), log.field("customer", "Ada B")])
-  log.warning("the stock is low", [log.field("left", 2), log.field("share", 0.5)])
-  log.error("no more", [log.field("item", order.item)])
+  log.debug("looking")
+  log.info("order placed", fields: [Field.new("order", order), Field.new("customer", "Ada B")])
+  log.warning("the stock is low", fields: [Field.new("left", 2), Field.new("share", 0.5)])
+  log.error("no more", fields: [Field.new("item", order.item)])
 }
 
 test "a test sees the entries with their levels and fields" {
   let ((), entries) = log.collected(fn() place(Order { item: "tea", count: 2 }))
   assert(entries.map(fn(entry) entry.level) == [Debug, Info, Warning, Error])
 
-  let expected = Entry {
+  let expected = LogEntry {
     level: Warning,
     message: "the stock is low",
     fields: [
-      log.field("left", 2),
-      log.field("share", 0.5),
+      Field.new("left", 2),
+      Field.new("share", 0.5),
     ],
   }
 
   assert(entries[2] == expected)
-  assert(entries[3].debug() == "Entry { level: Error, message: \"no more\", fields: [item=tea] }")
+  assert(
+    entries[3].debug() == "LogEntry { level: Error, message: \"no more\", fields: [item=tea] }",
+  )
+
   assert(entries[3].fields[0].name() == "item" && entries[3].fields[0].value() == Text("tea"))
 }
 
 test "lines are JSON where no person reads them, and leave out what matters less" {
   let written = lines(false) {
-    with log.to_standard_error(Info, ByTerminal)
+    with log.to_standard_error
     place(Order { item: "tea", count: 2 })
   }
   assert(written == [
@@ -80,9 +84,9 @@ test "lines are JSON where no person reads them, and leave out what matters less
 
 test "lines are easy to read in a terminal" {
   let written = lines(true) {
-    with log.to_standard_error(Warning, ByTerminal)
+    with log.to_standard_error(least: Warning, style: ByTerminal)
     place(Order { item: "tea", count: 2 })
-    log.error("two\nlines", [log.field("text", "a \"b\"\nc"), log.field("none", "")])
+    log.error("two\nlines", fields: [Field.new("text", "a \"b\"\nc"), Field.new("none", "")])
   }
   assert(written == [
     "2025-12-17T19:33:20.000000Z WARNING the stock is low left=2 share=0.5",
@@ -92,9 +96,9 @@ test "lines are easy to read in a terminal" {
 }
 
 test "the code can choose how lines look, whatever reads them" {
-  let hello = fn(shape: Shape) lines(true) {
-    with log.to_standard_error(Info, shape)
-    log.info("hello", [])
+  let hello = fn(shape: LogStyle) lines(true) {
+    with log.to_standard_error(style: shape)
+    log.info("hello")
   }
   assert(hello(Readable) == ["2025-12-17T19:33:20.000000Z INFO hello"])
   assert(hello(JsonLines)[0].ends_with("\"message\":\"hello\",\"fields\":{}}"))
@@ -111,8 +115,8 @@ impl Debug for Costly {
 
 test "a value does not become JSON for an entry that is left out" {
   let written = lines(false) {
-    with log.to_standard_error(Info, ByTerminal)
-    log.detail("left out", [log.field("costly", Costly { panics: true })])
+    with log.to_standard_error
+    log.debug("left out", fields: [Field.new("costly", Costly { panics: true })])
   }
   assert(written == [])
 }
@@ -120,15 +124,15 @@ test "a value does not become JSON for an entry that is left out" {
 test "fields of a block come first, hold in its tasks, and give way to a later one with their name" {
   let written = async.simulate {
     lines(false) {
-      with log.to_standard_error(Info, Readable)
-      with log.with_fields([log.field("user", "ada"), log.field("step", 1)])
+      with log.to_standard_error(style: Readable)
+      with log.fields([Field.new("user", "ada"), Field.new("step", 1)])
       with scope = async.scope
       scope.spawn {
         Async.sleep(Duration.seconds(1))
-        with log.with_fields([log.field("task", "slow")])
-        log.info("in a task", [])
+        with log.fields([Field.new("task", "slow")])
+        log.info("in a task")
       }
-      log.info("outside", [log.field("step", 2)])
+      log.info("outside", fields: [Field.new("step", 2)])
     }
   }
 
@@ -150,63 +154,32 @@ test "a secret is read from JSON, shows nothing, and gives its value where it is
   assert(found.password.reveal() == "hunter2")
 }
 
-/// The answer and the entries of a service that does `body` for a request with an ID.
-fn asked(body: fn() -> Response does (Log, Fail[String])) -> (Response, Array[Entry]) {
-  let asking = http.request(Get, "/orders/7?key=abc").with_header("request-id", "f00d-1")
-  let mut result: Option[(Response, Array[Entry])] = None
-  let _ = lines(false) {
-    result = Some(log.collected(fn() log.request(asking, body)))
+test "the fields that name a trace are where others look for them" {
+  let written = lines(false) {
+    with log.to_standard_error
+    with log.fields([Field.new("trace_id", "0af7"), Field.new("user", "ada")])
+    log.info("hello", fields: [Field.new("time", "noon")])
   }
-  result.expect("the body ran")
+  assert(written == [
+    "{\"time\":\"2025-12-17T19:33:20.000000Z\",\"level\":\"info\",\"message\":\"hello\",\"trace_id\":\"0af7\",\"fields\":{\"user\":\"ada\",\"time\":\"noon\"}}",
+  ])
 }
 
-test "a request has one entry with what was asked and answered, and its ID is in all entries" {
-  let (response, entries) = asked {
-    log.info("looking", [])
-    http.response(404, "no")
-  }
-  assert(response.status == 404)
+type Config = { level: LogLevel } deriving (Decode)
 
-  let id = log.field("request_id", "f00d-1")
-  let expected = [
-    Entry { level: Info, message: "looking", fields: [id] },
-    Entry {
-      level: Info,
-      message: "request",
-      fields: [
-        id,
-        log.field("method", "GET"),
-        log.field("path", "/orders/7"),
-        log.field("status", 404),
-        log.field("millis", 1.5),
-      ],
-    },
-  ]
-
-  assert(entries == expected)
-}
-
-test "a failure of a request is in its entry, and the answer has status 500 without the reason" {
-  let (response, entries) = asked { Fail.raise("the disk is full") }
-  assert(response == Response { status: 500, headers: [], body: [] })
-  assert(entries.len() == 1 && entries[0].level == Error)
-  assert(entries[0].fields.last() == Some(log.field("failure", "the disk is full")))
-  assert(entries[0].fields[3] == log.field("status", 500))
-}
-
-test "a request that is stopped has an entry too" {
-  let mut entries: Array[Entry] = []
-  let _ = async.simulate {
-    lines(false) {
-      let (_, written) = log.collected {
-        with async.timeout(Duration.seconds(1))
-        with log.request(http.request(Get, "/slow"))
-        Async.sleep(Duration.seconds(9))
-        http.response(200, "done")
-      }
-      entries = written
-    }
+test "a setting can be a level" {
+  let read = fn(name: String) {
+    let config: Result[Config, DecodeError] = json.decode("{\"level\":\"${name}\"}")
+    config.map(fn(config) config.level).map_err(fn(error) "${error}")
   }
 
-  assert(entries.map(fn(entry) entry.message) == ["request stopped"])
+  assert(read("debug") == Ok(Debug) && read("Info") == Ok(Info) && read("error") == Ok(Error))
+  assert(read("warning") == Ok(Warning) && read("WARN") == Ok(Warning))
+
+  assert(
+    read("loud")
+      == Err("line 1, column 10: level: this is no level: there are debug, info, warning, and error"),
+  )
+
+  assert(attempt { LogLevel.parse("")? }.is_err())
 }

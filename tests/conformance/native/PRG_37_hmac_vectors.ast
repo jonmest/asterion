@@ -1,7 +1,7 @@
 //! HMAC with rows of Project Wycheproof: the algorithm, the key, the message, the first bytes of the
 //! code, and whether it is the right one.
 
-import std/crypto/digest with Hash
+import std/crypto with Hash, hmac, is_same
 import std/encoding/hex
 
 test "HMAC makes the codes of Project Wycheproof" {
@@ -10,8 +10,8 @@ test "HMAC makes the codes of Project Wycheproof" {
       [name, key, message, code, result] => (name, key, message, code, result)
       _ => panic("a row has the wrong length")
     }
-    let made = digest.hmac(hash(name), bytes(key), bytes(message))
-    let is_right = digest.is_same(made.take(bytes(code).len()), bytes(code))
+    let made = hmac(hash(name), bytes(key), bytes(message))
+    let is_right = is_same(made.take(bytes(code).len()), bytes(code))
     assert(is_right == (result == "valid"))
   }
 }

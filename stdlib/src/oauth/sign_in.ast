@@ -28,8 +28,7 @@
 /// What has to be known between the two requests is sealed in a cookie, so that a service needs no
 /// store for it.
 
-import std/crypto with Key
-import std/crypto/token
+import std/crypto with Key, digest, hmac
 import std/encoding with DecodeError, Value
 import std/encoding/base64
 import std/encoding/hex
@@ -65,7 +64,7 @@ pub type SignIn = {
 
 /// Signing in with `app`, whose browser comes back to the address `back`, such as
 /// `https://shop.example.com/sign-in/google/back`, within 10 minutes. The provider has to have the
-/// same address in its list. `key` is the secret of the service, as `crypto.key_from_text` reads it.
+/// same address in its list. `key` is the secret of the service, as `Key.parse` reads it.
 pub fn at(app: App, back: String, key: Key) -> SignIn {
   SignIn {
     app,
@@ -214,7 +213,7 @@ pub fn start(
     ("nonce", secret_of(plan, "nonce", attempt)),
     (
       "code_challenge",
-      base64.encode_url(crypto.sha256(secret_of(plan, "verifier", attempt).to_bytes())),
+      base64.encode_url(digest(Sha256, secret_of(plan, "verifier", attempt).to_bytes())),
     ),
     ("code_challenge_method", "S256"),
   ]
@@ -244,8 +243,8 @@ fn is_path(text: String) -> Bool {
 
 /// A secret for one use of one attempt, which only who has the key can make.
 fn secret_of(plan: SignIn, purpose: String, attempt: Attempt) -> String {
-  let key = plan.key.derive("std/oauth ${purpose}").key_to_bytes()
-  base64.encode_url(crypto.hmac_sha256(key, attempt.state.to_bytes()))
+  let key = plan.key.derive("std/oauth ${purpose}").to_bytes()
+  base64.encode_url(hmac(Sha256, key, attempt.state.to_bytes()))
 }
 
 fn is_plain(plan: SignIn) -> Bool { plan.back.starts_with("http://") }
@@ -253,7 +252,7 @@ fn is_plain(plan: SignIn) -> Bool { plan.back.starts_with("http://") }
 /// Each provider has its own cookie. A browser takes a name with `__Host-` only from this host and
 /// over `https`, so that no neighbour can set it.
 fn cookie_name(plan: SignIn) -> String {
-  let name = "oauth-${hex.encode(crypto.sha256(plan.back.to_bytes())).take(8)}"
+  let name = "oauth-${hex.encode(digest(Sha256, plan.back.to_bytes())).take(8)}"
   if is_plain(plan) { name } else { "__Host-${name}" }
 }
 
@@ -385,8 +384,7 @@ pub fn check(
   id: String,
   nonce: Option[String],
 ) -> Person does OAuth, Clock, Fail[OAuthError] {
-  let rules = { token.rules(app.id) with leeway: Duration.seconds(60) }
-  let claims = api.check(app.provider, id, rules)?
+  let claims = api.check(app.provider, id, app.id)?
   let text = fn(name: String) text_of(claims.more, name)
 
   // A token for several is only for the one that it names.

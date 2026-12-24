@@ -1,14 +1,25 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/core/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## The prelude: what needs no import
 What every module can use without importing it. It also has the effect `Console` and the
-functions `print` and `print_line` of `std/core/output`.
+functions `print` and `print_line` of `std/console`.
 
 ### Functions of `Ordering`
+
+How values compare: `Eq`, `Ord`, and `Ordering`, for numbers, texts, arrays, lists, options, and
+tuples.
+
+```ml
+type Size = Small | Large deriving (Eq, Ord, Debug)
+
+let (tea, cake) = (Small, Large)
+assert(tea < cake && cake.compare(tea) == Greater)
+assert([1, 2] < [1, 3] && None < Some(1))
+```
 
 ```ml
 /// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
@@ -16,7 +27,7 @@ functions `print` and `print_line` of `std/core/output`.
 ///
 /// ```ml
 /// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
-/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// let sorted = people.sort_with(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
 /// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
 /// ```
 fn then(order: Ordering, next: Ordering) -> Ordering
@@ -25,7 +36,273 @@ fn then(order: Ordering, next: Ordering) -> Ordering
 fn reverse(order: Ordering) -> Ordering
 ```
 
+### Functions of `Map`
+
+Values that are found by their keys.
+
+```ml
+let mut prices = Map.from_array([("tea", 3), ("bread", 2)])
+prices = prices.insert("milk", 1).update("tea", fn(old) old.unwrap_or(0) + 1)
+assert(prices.get("tea") == Some(4))
+assert(prices.keys() == ["bread", "milk", "tea"])
+assert(prices.map(fn((name, price)) "${name}: ${price}") == ["bread: 2", "milk: 1", "tea: 4"])
+```
+
+A map keeps its entries in the order of their keys, and everything that goes through one uses this
+order. Finding, adding, and removing a key takes a time that grows with the logarithm of the
+number of entries. A changed map is a new one, and whoever has the old one keeps it as it was.
+`map = map.insert(key, value)` still changes the map in place if only this variable has it.
+
+A map has also what `Iter` gives, such as `map` and `any`, where an element is a pair of a key and
+its value.
+
+```ml
+/// A map without entries.
+///
+/// Also known as `empty`.
+fn new[K, V]() -> Map[K, V]
+
+/// The map with these pairs of a key and its value. Of several pairs with the same key, the last one
+/// counts.
+///
+/// Also known as `from`, `from_entries`, `from_list`, `of`.
+fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
+
+/// How many entries there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[K, V](map: local Map[K, V]) -> usize
+
+/// Whether there are no entries.
+fn is_empty[K, V](map: local Map[K, V]) -> Bool
+
+/// The value of a key, or `None` if the key is not there.
+///
+/// Also known as `lookup`, `find`.
+fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
+
+/// The value of a key, or `default` if the key is not there.
+///
+/// ```ml
+/// assert(Map.from_array([("a", 2)]).get_or("b", 0) == 0)
+/// ```
+///
+/// Also known as `get_or_default`, `get_default`, `unwrap_or`.
+fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
+
+/// Whether there is a value for a key.
+///
+/// Also known as `contains_key`, `has`, `has_key`, `includes`.
+fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
+
+/// The map with `value` for `key`, in place of the one that it had.
+///
+/// ```ml
+/// assert(Map.new().insert("tea", 3).insert("tea", 4).to_array() == [("tea", 4)])
+/// ```
+///
+/// Also known as `set`, `put`, `add`.
+fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
+
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already.
+///
+/// ```ml
+/// let mut latest = Map.from_array([("ada", 3)])
+/// latest = latest.insert_with("ada", 2, Ord.max).insert_with("bo", 5, Ord.max)
+/// assert(latest.to_array() == [("ada", 3), ("bo", 5)])
+/// ```
+///
+/// Also known as `merge_value`, `accumulate`, `upsert`.
+fn insert_with[K: Ord, V, E](
+  map: local Map[K, V],
+  key: K,
+  value: V,
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E
+
+/// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
+/// once.
+///
+/// ```ml
+/// let counts = Map.from_array([("a", 2)])
+/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
+/// ```
+///
+/// Also known as `upsert`, `modify`, `alter`, `entry`.
+fn update[K: Ord, V, E](
+  map: local Map[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> Map[K, V] does E
+
+/// The map without `key`, or the same map if the key is not there.
+///
+/// Also known as `delete`, `pop`, `erase`, `without`.
+fn remove[K: Ord, V](map: local Map[K, V], key: local K) -> Map[K, V]
+
+/// The entry with the smallest key, or `None` if there is none.
+///
+/// Also known as `min`, `min_key`.
+fn first[K, V](map: local Map[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key, or `None` if there is none.
+///
+/// Also known as `max`, `max_key`.
+fn last[K, V](map: local Map[K, V]) -> Option[(K, V)]
+
+/// The keys, in their order.
+fn keys[K, V](map: local Map[K, V]) -> Array[K]
+
+/// The values, in the order of their keys.
+fn values[K, V](map: local Map[K, V]) -> Array[V]
+
+/// The entries for which `condition` is true.
+///
+/// ```ml
+/// let prices = Map.from_array([("tea", 3), ("bread", 2)])
+/// assert(prices.filter(fn((_, price)) price > 2).keys() == ["tea"])
+/// ```
+fn filter[K, V, E](
+  map: local Map[K, V],
+  condition: fn((K, V)) -> Bool does E,
+) -> Map[K, V] does E
+
+/// The same keys with what `change` gives for their values. `map` gives an array.
+///
+/// ```ml
+/// let groups = ["tea", "bread", "toast"].group_by(fn(word) word.take(1))
+/// assert(groups.map_values(fn(words) words.len()).to_array() == [("b", 1), ("t", 2)])
+/// ```
+///
+/// Also known as `map`, `transform_values`.
+fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -> Map[K, B] does E
+
+/// The entries of both maps. If both have a key, the value of `other` counts.
+///
+/// Also known as `union`, `extend`, `concat`, `plus`, `put_all`.
+fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
+
+/// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
+///
+/// ```ml
+/// let mine = Map.from_array([("a", 1), ("b", 1)])
+/// let both = mine.merge_with(Map.from_array([("b", 2)]), fn(one, two) one + two)
+/// assert(both.to_array() == [("a", 1), ("b", 3)])
+/// ```
+///
+/// Also known as `union_with`.
+fn merge_with[K: Ord, V, E](
+  map: Map[K, V],
+  other: Map[K, V],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E
+```
+
+### Functions of `Option`
+
+A value that may be missing.
+
+```ml
+let ports = [("web", 80), ("mail", 25)]
+let port = ports.find(fn((name, _)) name == "web").map(fn((_, port)) port)
+assert(port == Some(80))
+assert(port.unwrap_or(8080) == 80)
+```
+
+```ml
+/// Whether there is a value.
+///
+/// Also known as `is_present`, `has_value`.
+fn is_some[T](option: local Option[T]) -> Bool
+
+/// Whether there is no value.
+///
+/// Also known as `is_empty`, `is_null`.
+fn is_none[T](option: local Option[T]) -> Bool
+
+/// Changes the value, if there is one.
+///
+/// ```ml
+/// assert(Some(2).map(fn(number) number + 1) == Some(3))
+/// ```
+fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E
+
+/// What `next` gives for the value, if there is one. For a step that may give nothing itself.
+///
+/// ```ml
+/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
+/// ```
+///
+/// Also known as `flat_map`, `bind`, `chain`.
+fn and_then[A, B, E](
+  option: local Option[A],
+  next: fn(A) -> Option[B] does E,
+) -> Option[B] does E
+
+/// Keeps the value only if `condition` is true for it.
+///
+/// ```ml
+/// assert(Some("").filter(fn(name) !name.is_empty()) == None)
+/// ```
+fn filter[T, E](option: local Option[T], condition: fn(T) -> Bool does E) -> Option[T] does E
+
+/// The option inside of an option.
+///
+/// ```ml
+/// assert(["a"].first().map(fn(name) name.chars().get(1)).flatten() == None)
+/// ```
+fn flatten[T](option: local Option[Option[T]]) -> Option[T]
+
+/// This option, or `other` if this one is `None`.
+fn or[T](option: local Option[T], other: Option[T]) -> Option[T]
+
+/// This option, or what `make` gives if this one is `None`.
+fn or_else[T, E](option: local Option[T], make: fn() -> Option[T] does E) -> Option[T] does E
+
+/// The value, or `default` if there is none.
+///
+/// ```ml
+/// assert(["a"].get(4).unwrap_or("none") == "none")
+/// ```
+///
+/// Also known as `get_or`, `with_default`, `value_or`.
+fn unwrap_or[T](option: local Option[T], default: T) -> T
+
+/// The value, or what `make` gives if there is none.
+///
+/// Also known as `get_or_else`.
+fn unwrap_or_else[T, E](option: local Option[T], make: fn() -> T does E) -> T does E
+
+/// The value as `Ok`, or `error` as `Err` if there is none. A `?` after it passes the error on.
+///
+/// ```ml
+/// assert(["a"].get(4).ok_or("too few") == Err("too few"))
+/// ```
+///
+/// Also known as `to_result`, `ok_or_else`.
+fn ok_or[T, X](option: local Option[T], error: X) -> Result[T, X]
+
+/// The value. Panics with `message` if there is none.
+///
+/// Only for a value that can be missing because of a bug. For a value that input can make missing,
+/// `unwrap_or` gives a default, and `ok_or` an error.
+///
+/// Also known as `unwrap`, `get`.
+fn expect[T](option: local Option[T], message: local String) -> T
+```
+
 ### Functions of `Range`
+
+Ranges, such as `0..10`: the numbers from one to another. A loop over a range makes no array, also
+not when the range goes backwards or leaves numbers out.
+
+```ml
+let mut countdown: Array[i32] = []
+for seconds in (0..=10).reverse().step_by(5) { countdown = countdown.push(seconds) }
+assert(countdown == [10, 5, 0])
+assert((1..=100).sum() == 5050 && (0u8..200).contains(199) && (3..10).len() == 7)
+```
 
 ```ml
 /// How many numbers there are. Panics if they are more than a `usize` can say.
@@ -78,10 +355,200 @@ fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
 fn contains[T: Step](range: local Range[T], number: T) -> Bool
 ```
 
+### Functions of `Result`
+
+What a call gives that can fail.
+
+```ml
+let price = i32.parse("12").map(fn(number) number * 2)
+assert(price == Ok(24))
+assert(i32.parse("x").unwrap_or(0) == 0)
+assert(i32.parse("x").is_err())
+```
+
+```ml
+/// Whether there is a value.
+///
+/// Also known as `is_success`.
+fn is_ok[T, X](result: local Result[T, X]) -> Bool
+
+/// Whether there is an error.
+///
+/// Also known as `is_error`, `is_failure`.
+fn is_err[T, X](result: local Result[T, X]) -> Bool
+
+/// Changes the value, if there is one.
+///
+/// ```ml
+/// let price: Result[i32, String] = Ok(3)
+/// assert(price.map(fn(number) number * 2) == Ok(6))
+/// ```
+fn map[A, B, X, E](
+  result: local Result[A, X],
+  change: fn(A) -> B does E,
+) -> Result[B, X] does E
+
+/// Changes the error, if there is one.
+///
+/// Also known as `map_error`.
+fn map_err[T, X, Y, E](
+  result: local Result[T, X],
+  change: fn(X) -> Y does E,
+) -> Result[T, Y] does E
+
+/// What `next` gives for the value, if there is one. For a step that can fail itself.
+///
+/// Also known as `flat_map`, `bind`, `chain`.
+fn and_then[A, B, X, E](
+  result: local Result[A, X],
+  next: fn(A) -> Result[B, X] does E,
+) -> Result[B, X] does E
+
+/// The value, or `default` in place of an error.
+///
+/// Also known as `get_or`, `with_default`, `value_or`.
+fn unwrap_or[T, X](result: local Result[T, X], default: T) -> T
+
+/// The value, or what `make` gives for the error.
+///
+/// Also known as `get_or_else`.
+fn unwrap_or_else[T, X, E](result: local Result[T, X], make: fn(X) -> T does E) -> T does E
+
+/// The value, or `error` in place of the error that is there. `map_err` makes one from the old one.
+///
+/// ```ml
+/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
+/// ```
+///
+/// Also known as `or_error`, `with_error`.
+fn ok_or[T, X, Y](result: local Result[T, X], error: Y) -> Result[T, Y]
+
+/// The value without the reason why there is none.
+///
+/// ```ml
+/// assert(i32.parse("12").ok() == Some(12))
+/// assert(i32.parse("x").ok() == None)
+/// ```
+///
+/// Also known as `to_option`.
+fn ok[T, X](result: local Result[T, X]) -> Option[T]
+
+/// The error, or `None` if there is a value.
+///
+/// Also known as `error`.
+fn err[T, X](result: local Result[T, X]) -> Option[X]
+
+/// The value. Panics with `message` and the error if there is none. A `Secret` in the error is shown
+/// as `***`.
+///
+/// Only for what can fail because of a bug. For what input can make fail, `unwrap_or` gives a default,
+/// and `?` passes the failure on.
+///
+/// Also known as `unwrap`, `get`.
+fn expect[T, X: Debug](result: local Result[T, X], message: local String) -> T
+```
+
+### Functions of `Set`
+
+Different values, for asking whether one of them is there.
+
+```ml
+let mut seen = Set.from_array(["tea", "bread", "tea"])
+assert(seen.len() == 2)
+seen = seen.insert("milk")
+assert(seen.contains("milk") && !seen.contains("coffee"))
+assert(seen.to_array() == ["bread", "milk", "tea"])
+assert(seen.difference(Set.from_array(["tea"])).len() == 2)
+```
+
+A set is a `Map` whose keys are its elements, and all that holds for one holds for the other: the
+elements are in their order, `contains` is fast, and `set = set.insert(item)` changes the set in
+place if only this variable has it.
+
+A set has also what `Iter` gives. `map` gives an array, so nothing is lost if two results are equal.
+
+```ml
+/// A set without elements.
+///
+/// Also known as `empty`.
+fn new[T]() -> Set[T]
+
+/// The set of these elements. Of several equal ones, the first one stays.
+///
+/// Also known as `from`, `from_list`, `of`.
+fn from_array[T: Ord](items: local Array[T]) -> Set[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](set: local Set[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](set: local Set[T]) -> Bool
+
+/// Whether `item` is in the set.
+///
+/// Also known as `has`, `includes`.
+fn contains[T: Ord](set: local Set[T], item: local T) -> Bool
+
+/// The set with `item`. If it is there already, the set is the same.
+///
+/// Also known as `add`, `push`, `put`.
+fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
+
+/// The set without `item`, or the same set if the item is not there.
+///
+/// Also known as `delete`, `discard`, `erase`.
+fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
+
+/// The smallest element, or `None` if there is none.
+///
+/// Also known as `min`.
+fn first[T](set: local Set[T]) -> Option[T]
+
+/// The largest element, or `None` if there is none.
+///
+/// Also known as `max`.
+fn last[T](set: local Set[T]) -> Option[T]
+
+/// The elements, in their order.
+///
+/// Also known as `values`, `to_list`.
+fn to_array[T](set: local Set[T]) -> Array[T]
+
+/// The elements for which `condition` is true.
+fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
+
+/// The elements that are in one of the sets or in both.
+///
+/// Also known as `merge`, `plus`, `add`, `extend`, `bit_or`.
+fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
+
+/// The elements that are in both sets.
+///
+/// Also known as `intersect`, `bit_and`.
+fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
+
+/// The elements that are not in `other`.
+///
+/// Also known as `minus`, `sub`, `subtract`, `except`.
+fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
+
+/// Whether all elements are in `other` too.
+///
+/// Also known as `is_subset_of`.
+fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
+
+/// Whether no element is in both sets.
+fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
+```
+
 ### More
 
+- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
-- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `ToExitCode`.
+- `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 
 ```ml
 /// Types whose values can be equal. `==` and `!=` call it.
@@ -394,6 +861,7 @@ pub trait Iter {
   fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
 
   /// An array of the elements.
+  /// also: entries, items, pairs, to_vec, to_list
   ///
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
@@ -433,6 +901,8 @@ pub trait Iter {
   fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// An array that `combine` adds to is copied for each element: `map` and `filter` make arrays, and a
+  /// loop with `push`.
   /// also: reduce, foldl, inject, aggregate
   ///
   /// ```ml
@@ -441,6 +911,7 @@ pub trait Iter {
   fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E
 
   /// The first element for which `condition` is true, or `None` if none fits.
+  /// also: detect
   ///
   /// ```ml
   /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
@@ -624,6 +1095,17 @@ pub trait Zero: Add {
   fn zero() -> Self
 }
 
+/// A value that may be missing. `None` comes before every `Some`.
+///
+/// Also known as `Optional`, `Maybe`, `Nullable`.
+pub type Option[T] =
+  /// also: Just
+  | Some(T)
+  /// also: Nothing, Null, Nil
+  | None
+  deriving (Eq)
+// Traits: Eq, Ord, Debug, Arguments, FromColumn, ToSql, FromRow, ToAttribute, FromAttribute, Encode, Decode, Shaped, Arbitrary, FromReply, ToHtml
+
 /// Types whose values come one after the other, as whole numbers do, so that a range can go through
 /// them. `Integer` requires it.
 ///
@@ -636,18 +1118,8 @@ pub trait Step: Ord {
   fn number_at(place: u64) -> Self
 }
 
-/// A value that may be missing.
-///
-/// Also known as `Optional`, `Maybe`, `Nullable`.
-pub type Option[T] =
-  /// also: Just
-  | Some(T)
-  /// also: Nothing, Null, Nil
-  | None
-  deriving (Eq)
-// Traits: Eq, Ord, Debug, FromColumn, ToSql, FromRow, ToAttribute, FromAttribute, Encode, Decode, Shaped, ToHtml, FromReply, Arguments, Arbitrary
-
-/// The result of something that can fail.
+/// The value of a call that can fail, or why it failed. `?` after it gives the value, and passes the
+/// failure on.
 ///
 /// Also known as `Either`.
 pub type Result[T, E] =
@@ -670,7 +1142,7 @@ pub trait Display {
 pub trait Debug {
   fn debug(local self) -> String
 
-  /// The same value as data, for the JSON of a log (`std/log`).
+  /// The same value as data, for the JSON of a log (`std/observe/log`).
   fn debug_parts(local self) -> debug.DebugParts
 }
 
@@ -726,288 +1198,78 @@ fn todo() -> Never
 fn assert(condition: Bool) -> Unit
 ```
 
-## `std/array`
-Arrays, whose elements can be read by their position.
+## `std/args`
+Options, arguments, and commands of a program, read into a type of its own, and their help.
 
-Traits give `Array` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
+Works only in native programs.
+
+- `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
+- `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
+- `Variant`, an opaque type. A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
+- `Part[T]`, an opaque type. A field that `deriving (Arguments)` reads. Traits: `Eq`, `Debug`.
+- `Given`, an opaque type. What was given: the texts for each name, the commands that are not read yet, and what the next value is read from.
+- `Program`, an opaque type. A program: its name, and what the types of its options do not say.
 
 ```ml
-/// The number of elements.
-///
-/// Also known as `length`, `size`.
-fn len[T](items: local Array[T]) -> usize
+/// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
+/// are the options, and for a sum type, whose variants are commands or the choices of an option. A
+/// type that is read from one text needs only one line: `value(parse)`.
+pub trait Arguments {
+  /// How a value is read, and what the help says about it.
+  fn reader() -> Reader[Self]
+}
 
-/// Whether the array has no elements.
-fn is_empty[T](items: local Array[T]) -> Bool
+/// Why the arguments give no options.
+pub type Stop =
+  /// Somebody asked for help, which this is.
+  | Help(String)
+  /// Somebody asked for the version, which this is.
+  | Version(String)
+  /// The one thing that is wrong, and how to get help.
+  | Wrong(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
 
-/// The element at a position, which is counted from zero, or `None` if the position is not in the
-/// array. `items[position]` panics instead.
-///
-/// ```ml
-/// let items = ["a", "b"]
-/// assert(items.get(1) == Some("b"))
-/// assert(items.get(2) == None)
-/// ```
-///
-/// Also known as `at`, `nth`.
-fn get[T](items: local Array[T], position: usize) -> Option[T]
+```ml
+/// Reads a value with a function that takes one text, such as `i32.parse`.
+fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
 
-/// The first element, or `None` if the array is empty.
-///
-/// Also known as `head`, `front`.
-fn first[T](items: local Array[T]) -> Option[T]
+/// A program with the name that its help shows.
+fn program(name: String) -> Program
 
-/// The last element, or `None` if the array is empty.
-///
-/// Also known as `back`, `peek`.
-fn last[T](items: local Array[T]) -> Option[T]
+/// Adds the option `--version`, which shows the name and this version.
+fn version(program: Program, version: String) -> Program
 
-/// The position of the first element for which `condition` is true, counted from zero, or `None`
-/// if none fits.
-///
-/// ```ml
-/// assert(["a", "b"].position(fn(item) item == "b") == Some(1))
-/// ```
-///
-/// Also known as `index_of`, `find_index`.
-fn position[T, E](
-  items: local Array[T],
-  condition: fn(T) -> Bool does E,
-) -> Option[usize] does E
+/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
+fn short(program: Program, field: String, letter: Char) -> Program
 
-/// Whether `item` is one of the elements.
-///
-/// Also known as `includes`, `has`.
-fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
+/// The text that a field is read from if nothing is given, which the help shows.
+fn default(program: Program, field: String, text: String) -> Program
 
-/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
-/// elements differ.
-///
-/// ```ml
-/// assert(Array.repeat(0, 3) == [0, 0, 0])
-/// ```
-///
-/// Also known as `filled`, `fill`, `replicate`.
-fn repeat[T](item: T, count: usize) -> Array[T]
+/// The environment variable that a field is read from if the arguments do not have it.
+fn variable(program: Program, field: String, name: String) -> Program
 
-/// An array with the elements of `items`, and then those of `others`.
-///
-/// Also known as `extend`, `append_all`.
-fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
+/// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
+fn positional(program: Program, field: String) -> Program
 
-/// An array with the same elements in the opposite order.
-///
-/// Also known as `reversed`.
-fn reverse[T](items: local Array[T]) -> Array[T]
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0.
+fn run[T: Arguments, E](
+  program: Program,
+  body: fn(T) -> ExitCode does E,
+) -> ExitCode does Env, Console, StandardError, E
 
-/// The first `count` elements, or all elements if there are fewer. Others that have the array
-/// keep it as it was, but `items = items.take(count)` makes it shorter in place when nothing but
-/// the variable can reach it.
-///
-/// Also known as `limit`.
-fn take[T](items: local Array[T], count: usize) -> Array[T]
+/// Reads arguments as `run` does, without any effect and without environment variables.
+fn parse[T: Arguments](program: Program, arguments: Array[String]) -> Result[T, Stop]
 
-/// The elements after the first `count`, or an empty array if there are fewer.
-///
-/// Also known as `drop`, `slice_from`.
-fn skip[T](items: local Array[T], count: usize) -> Array[T]
-
-/// The elements before the first one for which `condition` is false.
-///
-/// ```ml
-/// assert([1, 2, 9, 3].take_while(fn(number) number < 5) == [1, 2])
-/// ```
-fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// The elements from the first one for which `condition` is false.
-///
-/// ```ml
-/// assert([1, 2, 9, 3].skip_while(fn(number) number < 5) == [9, 3])
-/// ```
-///
-/// Also known as `drop_while`.
-fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
-
-/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
-/// Panics if `size` is 0.
-///
-/// ```ml
-/// assert([1, 2, 3, 4, 5].chunks(2) == [[1, 2], [3, 4], [5]])
-/// ```
-///
-/// Also known as `batched`, `chunked`, `each_slice`.
-fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]]
-
-/// Each run of `size` elements that are next to each other, from the left. There is none if the
-/// array has fewer. Panics if `size` is 0.
-///
-/// ```ml
-/// assert([3, 5, 9].windows(2).map(fn(pair) pair[1] - pair[0]) == [2, 4])
-/// ```
-///
-/// Also known as `windowed`, `sliding`, `pairwise`, `each_cons`.
-fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
-
-/// The elements without those that are equal to an earlier one by `Ord`.
-///
-/// ```ml
-/// assert(["b", "a", "b"].distinct() == ["b", "a"])
-/// ```
-///
-/// Also known as `unique`, `uniq`, `dedup`.
-fn distinct[T: Ord](items: local Array[T]) -> Array[T]
-
-/// The elements in groups with the same key. In each group, they are in their order.
-///
-/// ```ml
-/// let words = ["tea", "bread", "toast"]
-/// let by_letter = words.group_by(fn(word) word.take(1))
-/// assert(by_letter.get("t") == Some(["tea", "toast"]))
-/// ```
-fn group_by[T, K: Ord, E](
-  items: local Array[T],
-  key: fn(T) -> K does E,
-) -> Map[K, Array[T]] does E
-
-/// How many elements have each key.
-///
-/// ```ml
-/// let counts = "hello".chars().count_by(fn(letter) letter)
-/// assert(counts.get('l') == Some(2))
-/// ```
-///
-/// Also known as `frequencies`, `tally`, `value_counts`.
-fn count_by[T, K: Ord, E](
-  items: local Array[T],
-  key: fn(T) -> K does E,
-) -> Map[K, usize] does E
-
-/// Pairs of elements from both arrays, up to the end of the shorter one.
-///
-/// ```ml
-/// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
-/// ```
-fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
-
-/// Pairs of each element's position, counted from zero, and the element itself.
-///
-/// ```ml
-/// for (position, item) in ["a", "b"].enumerate() {
-///   assert(["a", "b"][position] == item)
-/// }
-/// ```
-///
-/// Also known as `with_index`, `indexed`, `each_with_index`.
-fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
-
-/// The elements ordered from smallest to largest. Equal elements keep their order.
-///
-/// ```ml
-/// assert([3, 1, 2].sort() == [1, 2, 3])
-/// ```
-///
-/// Also known as `sorted`.
-fn sort[T: Ord](items: local Array[T]) -> Array[T]
-
-/// The elements ordered by `compare`. Equal elements keep their order.
-///
-/// ```ml
-/// assert([1, 3, 2].sort_by(fn(a, b) b.compare(a)) == [3, 2, 1])
-/// ```
-///
-/// Also known as `sorted_by`, `sort_with`.
-fn sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
-
-/// An array with the same elements, and `item` at the end. Others that have the array keep it as
-/// it was. `items = items.push(item)` in a loop takes time in proportion to the length: when
-/// nothing but the variable can reach the array, it gets longer in place instead of being copied.
-///
-/// ```ml
-/// assert([1, 2].push(3) == [1, 2, 3])
-/// ```
-///
-/// Also known as `append`, `add`, `push_back`.
-fn push[T](items: local Array[T], item: T) -> Array[T]
-
-/// An array with `item` at `position`, and the other elements as they are. Others that have the
-/// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
-/// place when nothing but the variable can reach it. Panics if the position is not in the array;
-/// `checked_set` gives `None` instead.
-///
-/// Also known as `update`, `replace_at`.
-fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
-
-/// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
-/// or `to` is larger than the length; `checked_slice` gives `None` instead.
-///
-/// ```ml
-/// assert(["a", "b", "c", "d"].slice(1, 3) == ["b", "c"])
-/// ```
-///
-/// Also known as `sublist`, `subarray`.
-fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
-
-/// `set`, or `None` if the position is not in the array.
-fn checked_set[T](items: local Array[T], position: usize, item: T) -> Option[Array[T]]
-
-/// `slice`, or `None` if `from` is larger than `to`, or `to` is larger than the length.
-fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Array[T]]
-
-/// A list with the same elements.
-fn to_list[T](items: local Array[T]) -> List[T]
-
-/// An array with the elements of each inner array, in order.
-///
-/// ```ml
-/// assert([[1, 2], [3]].flatten() == [1, 2, 3])
-/// ```
-///
-/// Also known as `flat`.
-fn flatten[T](items: local Array[Array[T]]) -> Array[T]
-
-/// A pair of the elements for which `condition` is true and those for which it is false, each in
-/// order.
-///
-/// ```ml
-/// let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
-/// assert(small == [1, 2])
-/// assert(large == [9])
-/// ```
-///
-/// Also known as `split_by`.
-fn partition[T, E](
-  items: local Array[T],
-  condition: fn(T) -> Bool does E,
-) -> (Array[T], Array[T]) does E
-
-/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
-///
-/// ```ml
-/// assert(["ccc", "a", "bb"].sort_by_key(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
-/// ```
-///
-/// Also known as `order_by`.
-fn sort_by_key[T, K: Ord](items: local Array[T], key: fn(T) -> K) -> Array[T]
-
-/// The smallest element by `compare`, whose function has no effects, or `None` if the array is
-/// empty. If several are equal, it gives the first one.
-fn min_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The largest element by `compare`, whose function has no effects, or `None` if the array is
-/// empty. If several are equal, it gives the first one.
-fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The elements joined with `separator` between them.
-///
-/// ```ml
-/// assert(["a", "b", "c"].join(" + ") == "a + b + c")
-/// ```
-///
-/// Also known as `implode`, `intercalate`.
-fn join(items: local Array[String], separator: local String) -> String
+/// Reads arguments as `parse` does, with these names and values of environment variables.
+fn parse_with[T: Arguments](
+  program: Program,
+  arguments: Array[String],
+  variables: Array[(String, String)],
+) -> Result[T, Stop]
 ```
 
 ## `std/async/cache`
@@ -1078,7 +1340,7 @@ import std/time with duration
 
 fn price(name: String) -> usize does Async {
   Async.sleep(duration"200ms")
-  name.char_count()
+  name.char_len()
 }
 
 fn main() {
@@ -1152,12 +1414,12 @@ fn new(at_once: usize = 1) -> Lock does Async
 ///
 /// ```ml
 /// import std/async with Async, Lock
-/// import std/system/files with FileError, Files
+/// import std/files with FileError, Files
 ///
 /// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
 ///   with saving.run
 ///   let notes = Files.read_text("notes.txt")?
-///   Files.write_text("notes.txt", "${notes}${note}\n")?
+///   Files.save_text("notes.txt", "${notes}${note}\n")?
 /// }
 /// ```
 ///
@@ -1406,7 +1668,7 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
 ///   Async.sleep(duration"1s")
-///   word.char_count()
+///   word.char_len()
 /// }
 /// assert(lengths == [3, 5])
 /// ```
@@ -1555,42 +1817,528 @@ fn sign_url(
 ) -> String
 ```
 
-## `std/char`
-Functions for `Char`.
+## `std/compress/zip`
+Zip files: what is in them, reading and writing one file of them after the other, and unpacking
+them into a folder. A name that leads out of that folder is refused.
+
+Works only in native programs.
+
+- `Archive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs.
+
+```ml
+/// One file in a zip file, or a folder, whose name ends with `/`.
+pub type Entry = {
+  /// The path, with `/` between folders.
+  name: String,
+  size: u64,
+  /// How many bytes it takes in the zip file.
+  packed: u64,
+  /// When it was changed last, if the zip file says so. Old programs write their local time.
+  changed: Option[Time],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a zip file could not be read or written.
+pub type ZipError =
+  /// The bytes are not a whole zip file, with the reason.
+  | NotZip(String)
+
+  /// The name leads out of the folder, or is one that no file can have.
+  | BadName(String)
+
+  /// The name is there twice.
+  | Twice(String)
+
+  /// There is no file with this name.
+  | NotThere(String)
+
+  /// The file with this name is kept in a way that this module does not read.
+  | Unknown { name: String, reason: String }
+
+  /// The bytes of the file with this name are broken.
+  | Damaged { name: String, reason: String }
+
+  /// The files have more bytes than the limit.
+  | TooLarge { most: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// Opens a zip file that is in memory.
+fn open(bytes: Array[u8]) -> Archive[()] does Fail[ZipError]
+
+/// Opens a zip file on the disk. Only its list is read now, and each file when it is asked for.
+fn open_file(
+  path: String,
+) -> Archive[(Files, Fail[FileError])] does Files, Fail[FileError], Fail[ZipError]
+
+/// Opens a zip file of `size` bytes that is somewhere else. `read_at` gives as many bytes of it as
+/// it is asked for, from a position on, and is never asked for bytes behind the end.
+fn open_parts[E](
+  size: u64,
+  read_at: kept fn(u64, usize) -> Array[u8] does E,
+) -> Archive[E] does Fail[ZipError], E
+
+/// The files and folders of a zip file, by name.
+fn entries[E](archive: local Archive[E]) -> Array[Entry]
+
+/// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most`.
+fn read[E](
+  archive: Archive[E],
+  name: String,
+  most: usize = 16777216,
+) -> Array[u8] does Fail[ZipError], E
+
+/// Gives `out` the bytes of the file `name`, at most 64 KiB at once. `out` can do what reading the zip
+/// file needs. `Damaged` can come after `out` got everything.
+fn read_parts[E](
+  archive: Archive[E],
+  name: String,
+  out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
+  most: usize = 1073741824,
+) -> Unit does Fail[ZipError], E
+
+/// Unpacks every file into `folder`, which is created if it is missing. A file that is there already
+/// is replaced. Fails with `TooLarge` before the files have more than `most` bytes together. A link
+/// is a failure, because it could lead out of the folder. After a failure, the files before it are
+/// there.
+fn extract[E](
+  archive: Archive[E],
+  folder: String,
+  most: usize = 1073741824,
+) -> Unit does Files, Fail[FileError], Fail[ZipError], E
+
+/// A zip file with these files, each with its name.
+fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
+
+/// Writes a zip file in parts, which `out` gets, without a whole file in memory. `body` gets a function
+/// that adds a file, with its name and a function that writes its bytes:
+/// `add("letter.txt", fn(write) write("Hello".to_bytes()))`. A name that ends with `/` is a folder. All
+/// files have the time `changed`, or the first day that a zip file can name.
+fn pack_parts[T, E](
+  out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
+  changed: Option[Time] = None,
+  body: fn(fn(
+    String,
+    fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
+  ) -> Unit does (Fail[ZipError], E)) -> T does (Fail[ZipError], E),
+) -> T does Fail[ZipError], E
+```
+
+## `std/console`
+The text that a program writes and reads.
+
+```ml
+/// Standard input and output.
+pub effect Console {
+  /// Writes text to the standard output.
+  fn print(text: String) -> Unit
+
+  /// Writes text to the standard output, and a line end after it.
+  /// also: println, writeln, log
+  fn print_line(text: String) -> Unit
+
+  /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
+  fn is_terminal() -> Bool
+
+  /// The next line of the standard input, without its line end. `None` at the end of the input.
+  /// also: readline, input, prompt
+  fn read_line() -> Option[String]
+
+  /// The rest of the standard input.
+  /// also: read_to_end, read_to_string
+  fn read_all() -> String
+}
+
+/// The standard error, where a program writes what is about its work and not its result, such as a
+/// log.
+pub effect StandardError {
+  /// Writes text without a line end, at once, as for a number that goes up in one place:
+  /// `StandardError.print("\r${percent}%")`.
+  fn print(text: String) -> Unit
+  /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
+  fn print_line(text: String) -> Unit
+  /// Whether the standard error is a terminal, so that a person reads the lines as they come.
+  fn is_terminal() -> Bool
+}
+
+/// What a function wrote, for `collected`.
+pub type Written = { output: String, errors: String } deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Writes the text of a value for people, its `Display`, to the standard output. The prelude has
+/// this function, so `print(12)` needs no import.
+fn print[T: Display](value: local T) -> Unit does Console
+
+/// Writes the text of a value for people, its `Display`, and a line end after it. The prelude has
+/// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
+/// array, write `print_line(items.debug())`.
+///
+/// Also known as `println`, `printf`, `puts`, `writeln`.
+fn print_line[T: Display](value: local T) -> Unit does Console
+
+/// Runs `body` for a test, and gives its result and what it wrote: the text of `Console` and that of
+/// `StandardError`. It reads `input` as its standard input, and neither output is a terminal.
+fn collected[T, E](
+  input: String = "",
+  body: fn() -> T does (Console, StandardError, E),
+) -> (T, Written) does E
+```
+
+## `std/core/array`
+Values in a row, whose places are counted from zero.
+
+```ml
+let words = ["tea", "bread", "toast", "tea"]
+assert(words.len() == 4 && words[1] == "bread")
+assert(words.filter(fn(word) word.starts_with("t")).distinct() == ["tea", "toast"])
+assert(words.sort_by(fn(word) word.char_len(), descending: true).first() == Some("bread"))
+assert(words.count_by(fn(word) word).get("tea") == Some(2))
+```
+
+An array has also what `Iter` gives, such as `map` and `find`. Nothing here changes the array that
+it gets. `items = items.push(item)` still copies nothing if only this variable has the array, and
+the same holds for `set`, `insert`, `remove`, `concat`, `take`, and `skip_last`.
+
+Traits give `Array` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
+
+```ml
+/// An array with `item` in each of `count` places.
+///
+/// Also known as `fill`, `filled`, `replicate`.
+fn repeat[T](item: T, count: usize) -> Array[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](items: local Array[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](items: local Array[T]) -> Bool
+
+/// The element at a position, or `None` if there is none. `items[position]` panics instead.
+///
+/// ```ml
+/// let items = ["a", "b"]
+/// assert(items.get(1) == Some("b"))
+/// assert(items.get(2) == None)
+/// ```
+///
+/// Also known as `at`, `nth`.
+fn get[T](items: local Array[T], position: usize) -> Option[T]
+
+/// The first element, or `None` if there is none.
+///
+/// Also known as `head`, `front`.
+fn first[T](items: local Array[T]) -> Option[T]
+
+/// The last element, or `None` if there is none.
+///
+/// Also known as `back`, `peek`.
+fn last[T](items: local Array[T]) -> Option[T]
+
+/// Whether one of the elements is `item`.
+///
+/// Also known as `includes`, `has`.
+fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
+
+/// The position of the first element for which `condition` is true, or `None`.
+///
+/// Also known as `index_of`, `find_index`.
+fn position[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> Option[usize] does E
+
+/// The elements, and `item` after them.
+///
+/// Also known as `append`, `add`, `push_back`.
+fn push[T](items: local Array[T], item: T) -> Array[T]
+
+/// The elements with another one at `position`. Panics if there is none at this position.
+/// `items[position] = item` does the same to a variable.
+///
+/// Also known as `update`, `replace_at`.
+fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
+
+/// The elements with `item` before the one at `position`, or at the end if `position` is the length.
+/// Panics if `position` is larger than the length. All elements after it move, which takes time.
+///
+/// ```ml
+/// assert(["a", "c"].insert(1, "b") == ["a", "b", "c"])
+/// ```
+///
+/// Also known as `insert_at`, `add_at`, `splice`.
+fn insert[T](items: local Array[T], position: usize, item: T) -> Array[T]
+
+/// The elements without the one at `position`. Panics if there is none. All elements after it move,
+/// which takes time: `Queue` of `std/core/queue` takes elements from the front.
+///
+/// ```ml
+/// assert(["a", "b", "c"].remove(1) == ["a", "c"])
+/// ```
+///
+/// Also known as `remove_at`, `delete`, `delete_at`, `splice`.
+fn remove[T](items: local Array[T], position: usize) -> Array[T]
+
+/// The elements, and those of `others` after them.
+///
+/// Also known as `extend`, `append_all`, `plus`, `add`.
+fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
+
+/// The elements of all inner arrays, one array after the other.
+///
+/// Also known as `flat`.
+fn flatten[T](items: local Array[Array[T]]) -> Array[T]
+
+/// The elements from the last one to the first.
+///
+/// Also known as `reversed`.
+fn reverse[T](items: local Array[T]) -> Array[T]
+
+/// The first `count` elements, or all if there are fewer.
+///
+/// Also known as `truncate`, `limit`.
+fn take[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements without the first `count`, or none if there are fewer.
+///
+/// Also known as `drop`, `offset`, `slice_from`, `tail`.
+fn skip[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The last `count` elements, or all if there are fewer.
+///
+/// Also known as `tail`, `take_right`.
+fn take_last[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements without the last `count`, or none if there are fewer.
+///
+/// Also known as `drop_last`, `drop_right`, `but_last`.
+fn skip_last[T](items: local Array[T], count: usize) -> Array[T]
+
+/// The elements before the first one for which `condition` is false.
+fn take_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements from the first one for which `condition` is false.
+///
+/// Also known as `drop_while`.
+fn skip_while[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// The elements from the position `from` up to the one before `to`. Panics if `from` is larger than
+/// `to`, or `to` larger than the length.
+///
+/// Also known as `sublist`, `subarray`.
+fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
+
+/// Pairs of the elements at the same position, up to the end of the shorter array.
+///
+/// ```ml
+/// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
+/// ```
+fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
+
+/// Pairs of each position and its element.
+///
+/// Also known as `with_index`, `indexed`, `each_with_index`.
+fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
+
+/// The elements for which `condition` is true, and the others.
+///
+/// ```ml
+/// assert([1, 9, 2].partition(fn(number) number < 5) == ([1, 2], [9]))
+/// ```
+///
+/// Also known as `split_by`.
+fn partition[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> (Array[T], Array[T]) does E
+
+/// The texts, with `separator` between them.
+///
+/// Also known as `implode`, `intercalate`.
+fn join(items: local Array[String], separator: local String) -> String
+
+/// The elements from the smallest to the largest, or the other way round with `descending: true`.
+/// Equal ones keep their order.
+///
+/// ```ml
+/// assert([3, 1, 2].sort() == [1, 2, 3])
+/// assert([3, 1, 2].sort(descending: true) == [3, 2, 1])
+/// ```
+///
+/// Also known as `sorted`.
+fn sort[T: Ord](items: local Array[T], descending: Bool = false) -> Array[T]
+
+/// The elements in the order of what `key` gives for them, or the other way round with
+/// `descending: true`. Those with equal keys keep their order. `key` is called once for each element.
+///
+/// ```ml
+/// assert(["ccc", "a", "bb"].sort_by(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
+/// ```
+///
+/// Also known as `sorted_by`, `order_by`, `sort_by_key`.
+fn sort_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+  descending: Bool = false,
+) -> Array[T] does E
+
+/// The elements in the order that `compare` says, for an order that has no key. Equal ones keep their
+/// order.
+///
+/// ```ml
+/// let players = [("ada", 3), ("bo", 5), ("cy", 5)]
+/// let best = players.sort_with(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(best.map(fn((name, _)) name) == ["bo", "cy", "ada"])
+/// ```
+///
+/// Also known as `sort_by`, `sorted_with`.
+fn sort_with[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
+
+/// The element for which `key` gives the least, the first one of several, or `None` if there is none.
+fn min_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E
+
+/// The element for which `key` gives the most, the first one of several, or `None` if there is none.
+fn max_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E
+
+/// The elements in groups with the same key, each in the order of the array.
+///
+/// ```ml
+/// let words = ["tea", "bread", "toast"]
+/// assert(words.group_by(fn(word) word.take(1)).get("t") == Some(["tea", "toast"]))
+/// ```
+fn group_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, Array[T]] does E
+
+/// How many elements have each key.
+///
+/// ```ml
+/// assert("hello".chars().count_by(fn(letter) letter).get('l') == Some(2))
+/// ```
+///
+/// Also known as `frequencies`, `tally`, `value_counts`, `counter`.
+fn count_by[T, K: Ord, E](
+  items: local Array[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E
+
+/// The elements by their key, for finding one of them. Of several with the same key, the last one
+/// stays; `group_by` keeps all.
+///
+/// ```ml
+/// let users = [(7, "ada"), (9, "bo")].index_by(fn((id, _)) id)
+/// assert(users.get(9) == Some((9, "bo")))
+/// ```
+///
+/// Also known as `key_by`, `associate_by`, `to_map`.
+fn index_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Map[K, T] does E
+
+/// The elements without those that are equal to an earlier one, also if they are not next to each
+/// other.
+///
+/// ```ml
+/// assert([3, 1, 3, 2, 1].distinct() == [3, 1, 2])
+/// ```
+///
+/// Also known as `unique`, `uniq`, `dedup`, `nub`.
+fn distinct[T: Ord](items: local Array[T]) -> Array[T]
+
+/// The elements without those whose key an earlier one has.
+///
+/// ```ml
+/// assert(["tea", "bread", "toast"].distinct_by(fn(word) word.take(1)) == ["tea", "bread"])
+/// ```
+///
+/// Also known as `unique_by`, `uniq_by`.
+fn distinct_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Array[T] does E
+
+/// The elements in arrays of `size`, of which the last one can have fewer. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3].chunks(2) == [[1, 2], [3]])
+/// ```
+///
+/// Also known as `batches`, `batched`, `chunked`, `each_slice`, `in_groups_of`.
+fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]]
+
+/// Each `size` elements that are next to each other. Panics if `size` is 0.
+///
+/// ```ml
+/// assert([1, 2, 3].windows(2) == [[1, 2], [2, 3]])
+/// ```
+///
+/// Also known as `windowed`, `sliding`, `pairwise`, `each_cons`.
+fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
+```
+
+## `std/core/char`
+Characters.
+
+```ml
+assert('é'.is_letter() && !'é'.is_ascii_letter())
+assert('f'.to_digit(base: 16) == Some(15))
+assert('a'.code() == 97 && Char.from_code(97) == Some('a'))
+```
+
+A `Char` is a scalar value of Unicode: a number with a letter, a sign, an emoji, or a mark that
+changes the character before it. What people see as one character can be several of them.
 
 Traits give `Char` more functions, which need no import either:
 - `Debug`: `debug_parts`
 - `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
-/// The number of the character in Unicode: `'a'.code()` is 97.
+/// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
+/// those from `0xD800` to `0xDFFF`, which are halves of a character in UTF-16.
+///
+/// Also known as `chr`, `from_code_point`, `from_u32`.
+fn from_code(code: u32) -> Option[Char]
+
+/// The number of the character in Unicode.
 ///
 /// Also known as `ord`, `code_point`, `to_code`.
 fn code(character: Char) -> u32
 
-/// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
-/// those from `0xD800` to `0xDFFF`, which are halves of a character.
-///
-/// Also known as `chr`, `from_code_point`.
-fn from_code(code: u32) -> Option[Char]
-
-/// Whether the character is one of `0` to `9`.
+/// Whether the character is one of `0` to `9`. Digits of other scripts are not.
 ///
 /// Also known as `is_numeric`, `is_number`, `is_ascii_digit`.
 fn is_digit(character: Char) -> Bool
-
-/// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
-///
-/// Also known as `is_space`, `is_blank`.
-fn is_whitespace(character: Char) -> Bool
 
 /// Whether the character is a letter of any language, such as `é` or `日`.
 ///
 /// Also known as `is_alpha`, `is_alphabetic`.
 fn is_letter(character: Char) -> Bool
 
+/// Whether the character is one of `a` to `z` or `A` to `Z`.
+fn is_ascii_letter(character: Char) -> Bool
+
+/// Whether the character is white space in Unicode, which `String.trim` removes: a space of any kind,
+/// a tab, or a line end.
+///
+/// Also known as `is_space`, `is_blank`.
+fn is_whitespace(character: Char) -> Bool
+
+/// The value of the character as a digit, or `None` if it is none. A `base` above 10 has the letters
+/// from `a` on as digits, large or small. Panics if `base` is not from 2 to 36.
+///
+/// ```ml
+/// assert('7'.to_digit() == Some(7))
+/// assert('F'.to_digit(base: 16) == Some(15))
+/// assert('8'.to_digit(base: 8) == None)
+/// ```
+fn to_digit(character: Char, base: u32 = 10) -> Option[u32]
+
 /// The capital letter, by the rules of Unicode that do not depend on a language. A character
-/// without one, or with several, such as `ß`, stays as it is.
+/// without one, or with several, stays as it is; `String.to_upper` gives all of them.
 ///
 /// ```ml
 /// assert('é'.to_upper() == 'É')
@@ -1601,12 +2349,6 @@ fn to_upper(character: Char) -> Char
 /// The small letter, by the rules of Unicode that do not depend on a language. A character without
 /// one, or with several, stays as it is.
 fn to_lower(character: Char) -> Char
-
-/// Whether the character is one of `a` to `z` or `A` to `Z`.
-fn is_ascii_letter(character: Char) -> Bool
-
-/// The number of the character when it is one of `0` to `9`, or `None` otherwise.
-fn to_digit(character: Char) -> Option[u32]
 ```
 
 ## `std/core/decimal`
@@ -1704,7 +2446,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arguments`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
@@ -1712,123 +2454,136 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
 ```
 
-## `std/core/output`
-What a program writes and reads: its standard output, its standard error, and its standard
-input. Every module knows `Console`, `print`, and `print_line` without an import.
+## `std/core/list`
+Lists, whose first element is taken off and put on without a copy.
 
 ```ml
-// The words of the input, each once: `words < letter.txt | wc -l`
-fn main() {
-  let mut words: Set[String] = Set.new()
-  for line in Console.input().lines() {
-    for word in line.split(" ") { words = words.insert(word) }
+import std/core/list with List
+
+fn depth(open: List[Char], text: List[Char]) -> usize {
+  match text {
+    [] => open.len()
+    ['(', ..rest] => depth(['(', ..open], rest)
+    [_, ..rest] => depth(open, rest)
   }
-  for word in words { print_line(word) }
-  Console.print_error("${words.len()} words")
-}
-```
-
-```ml
-/// The standard output, the standard error, and the standard input. In a test, `console.collected`
-/// of `std/system/console` has what was written.
-///
-/// Also known as `stdout`, `stderr`, `stdin`, `Terminal`.
-pub effect Console {
-  /// Writes text to the standard output, without a line end.
-  fn write(text: String) -> Unit
-
-  /// Writes bytes to the standard output, for another program that reads them.
-  fn write_bytes(bytes: Array[u8]) -> Unit
-
-  /// Writes text to the standard error at once: what is about the work of a program and not its
-  /// result, such as a log or a number that goes up in one place, as
-  /// `Console.write_error("\r40%")`.
-  fn write_error(text: String) -> Unit
-
-  /// The next line of the standard input, without its line end. `None` at the end of the input.
-  /// also: readline, input, prompt
-  fn read_line() -> Option[String]
-
-  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended.
-  /// At the end, the array is empty.
-  fn read_bytes(count: usize) -> Array[u8]
-
-  /// The next line, which nobody sees while it is typed.
-  /// also: getpass, read_password
-  fn read_secret() -> Option[String]
-
-  /// The terminal that a person sits at, or `None` if this part leads to a file or another program.
-  /// also: isatty, is_terminal
-  fn terminal(part: ConsolePart) -> Option[Terminal]
 }
 
-/// A part of `Console`.
-pub type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What is known about a terminal.
-pub type Terminal = {
-  /// How many characters fit into a line.
-  columns: usize,
-
-  /// Whether it shows colors, and nobody asked for none with the variable `NO_COLOR`.
-  has_colors: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How a text looks in a terminal.
-///
-/// Also known as `Color`, `ansi`, `chalk`.
-pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan deriving (Eq, Debug)
-// Traits: Eq, Debug
+assert(depth([], List.from_array("a(b(c".chars())) == 2)
 ```
 
+`List` is for a function that takes a value apart from its front, as above, and for a stack whose
+older states stay. Everything else is easier and faster with an `Array`: `to_array` makes one.
+
+Traits give `List` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
+
+- `List[T]`, an opaque type. Elements that are linked one to the next. It has also what `Iter` gives. Also known as `LinkedList`, `Stack`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+
 ```ml
-/// Writes the text of a value for people, its `Display`, to the standard output.
-fn print[T: Display](value: local T) -> Unit does Console
-
-/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with
-/// only `Debug`, such as an array, write `print_line(items.debug())`.
+/// The elements of an array.
 ///
-/// Also known as `println`, `printf`, `puts`, `writeln`.
-fn print_line[T: Display](value: local T) -> Unit does Console
+/// Also known as `to_list`, `from_list`.
+fn from_array[T](items: local Array[T]) -> List[T]
 
-/// Writes a line to the standard error, in one piece, so that lines of several tasks do not mix.
+/// How many elements there are. It counts them each time.
 ///
-/// Also known as `eprintln`, `warn`.
-fn print_error[T: Display](value: local T) -> Unit does Console
+/// Also known as `length`, `size`.
+fn len[T](list: local List[T]) -> usize
 
-/// The rest of the standard input as text. Bytes that are no UTF-8 become `U+FFFD`.
-///
-/// Also known as `read_to_end`, `read_to_string`.
-fn read_all() -> String does Console
+/// Whether there are no elements.
+fn is_empty[T](list: local List[T]) -> Bool
 
-/// The bytes of the standard input, one part after the other: `Console.input().lines()`.
+/// The first element, or `None` if there is none.
 ///
-/// Also known as `stdin`.
-fn input() -> Stream[Array[u8], Console]
+/// Also known as `head`, `peek`.
+fn first[T](list: local List[T]) -> Option[T]
 
-/// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
+/// The elements after the first one, or none if there is none.
 ///
-/// Also known as `stdout`.
-fn output[E]() -> Writer[(Console, E)]
+/// Also known as `tail`, `pop`.
+fn rest[T](list: local List[T]) -> List[T]
 
-/// `text` with the signs that make a terminal show it in a style, and only `text` if the output
-/// leads elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
-///
-/// Also known as `colored`, `color`, `paint`.
-fn styled(text: String, style: TextStyle, part: ConsolePart = Output) -> String does Console
+/// The elements from the last one to the first.
+fn reverse[T](list: local List[T]) -> List[T]
+```
 
-/// Asks a person, and gives the answer. The question goes to the standard error, so that the output
-/// has only the result. `None` if the input has ended.
-///
-/// Also known as `prompt`, `confirm`, `question`.
-fn ask(question: String) -> Option[String] does Console
+## `std/core/queue`
+Queues, from which the element that came first is taken first.
 
-/// `ask` for a password, which nobody sees while it is typed.
+```ml
+import std/core/queue with Queue
+
+// How many steps it is from each number to 0, where a step halves it or takes 1 away.
+let mut steps = Map.from_array([(10, 0)])
+let mut next = Queue.new().push(10)
+while let Some((number, rest)) = next.pop() {
+  next = rest
+  for other in [number / 2, number - 1].filter(fn(other) other >= 0) {
+    if !steps.contains(other) {
+      steps = steps.insert(other, steps.get_or(number, 0) + 1)
+      next = next.push(other)
+    }
+  }
+}
+assert(steps.get(0) == Some(4))
+```
+
+Adding at the end and taking from the front cost the same for a long queue as for a short one. An
+array would move all other elements for each one that is taken from the front.
+
+- `Queue[T]`, an opaque type. Elements in the order in which they came. A queue has also what `Iter` gives. Also known as `Deque`, `FIFO`, `VecDeque`. Traits: `Eq`, `Iter`, `Debug`.
+
+```ml
+/// A queue without elements.
 ///
-/// Also known as `getpass`, `prompt_password`.
-fn ask_secret(question: String) -> Option[String] does Console
+/// Also known as `empty`.
+fn new[T]() -> Queue[T]
+
+/// A queue of these elements, of which the first one is taken first.
+fn from_array[T](items: local Array[T]) -> Queue[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](items: local Queue[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](items: local Queue[T]) -> Bool
+
+/// The queue with `item` at its end.
+///
+/// Also known as `enqueue`, `append`, `add`, `push_back`, `offer`.
+fn push[T](items: Queue[T], item: T) -> Queue[T]
+
+/// The first element and the queue without it, or `None` if there is none.
+///
+/// Also known as `dequeue`, `shift`, `pop_front`, `poll`, `first`, `peek`.
+fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])]
+```
+
+## `std/core/secret`
+Values that nobody sees by accident, such as a password or a key.
+
+```ml
+import std/core/secret with Secret
+
+type Login = { name: String, password: Secret[String] } deriving (Debug)
+
+let login = Login { name: "ada", password: Secret.new("1234") }
+assert(login.debug() == "Login { name: \"ada\", password: *** }")
+assert(login.password.reveal() == "1234")
+```
+
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, also inside of a record, and so in every log. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile: with `***` in its place, a file or another service would get that as the password. `==` compares two secrets, as in a test. It stops at the first difference, and somebody who can measure that finds out a password letter by letter, so what comes from outside is not compared with it, but with `crypto.is_same`. Traits: `Eq`, `Debug`, `Decode`, `Shaped`.
+
+```ml
+/// Hides a value.
+fn new[T](value: T) -> Secret[T]
+
+/// The value of a secret, for the one place that needs it.
+fn reveal[T](secret: Secret[T]) -> T
 ```
 
 ## `std/core/stream`
@@ -1855,13 +2610,13 @@ fn main() {
 ///
 /// ```ml
 /// import std/core/stream with Stream
-/// import std/system/files with FileError, Files
+/// import std/files with FileError, Files
 ///
 /// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
 ///   Stream.new(
 ///     fn() Files.open(path, Read)?,
-///     fn(file) file.read_line()?,
-///     fn(file) file.close(),
+///     fn(file) Files.read_line(file)?,
+///     fn(file) Files.close(file),
 ///   )
 /// }
 /// ```
@@ -1956,12 +2711,6 @@ fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[
 /// A writer that gives each part to `write`.
 fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E]
 
-/// All bytes that `body` writes, for what fits into the memory:
-/// `let page = Writer.in_memory(fn(out) out.write_text("<p>Hello</p>"))`
-///
-/// Also known as `buffer`, `BytesIO`, `to_bytes`.
-fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E
-
 /// Writes the next bytes.
 fn write[E](out: Writer[E], bytes: Array[u8]) -> Unit does E
 
@@ -1974,527 +2723,324 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 - `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
 - `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
-## `std/crypto`
-Cryptography where nothing is left to choose: hiding bytes, signing them, keys, and digests.
-The modules below it, such as `std/crypto/aead`, leave every choice to the program,
-for formats that others have set.
-
-Works only in native programs.
-
-- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
-- `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
-- `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
+## `std/core/string`
+Text.
 
 ```ml
-/// Why a text is not a key. It has nothing of the text, which may be almost all of the key.
-pub type KeyError =
-  /// The text is not in base64.
-  | NotBase64
-
-  /// The text stands for another number of bytes than 32.
-  | WrongLength(usize)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
+let line = "  Ada Lovelace, 1815 "
+let (name, year) = line.trim().split_once(", ").unwrap_or(("", ""))
+assert(name.to_upper() == "ADA LOVELACE")
+assert(i32.parse(year) == Ok(1815))
+assert(name.words() == ["Ada", "Lovelace"])
 ```
 
-```ml
-/// A new random key.
-fn new_key() -> Key does Random
+A text is a row of `Char`, which are the characters that Unicode counts. That is not always what
+people see as one: `é` can be one `Char`, or an `e` and an accent after it, and a flag is two. So
+there is no `len`: `char_len` counts the characters of Unicode, as `take`, `skip`, `pad_start`, and
+`pad_end` do, and `byte_len` the bytes in UTF-8. Two texts are equal if they have the same
+characters, so the two forms of `é` are not.
 
-/// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
-/// of `Files.write_text(path, text, private: true)`.
-fn key_to_text(key: local Key) -> String
+A text has no `text[position]`: `split_once`, `strip_prefix`, and `std/text/regex` give the pieces, and
+`chars` gives an array for what needs positions. Each function takes a time that fits the length of
+its texts, and `text = "${text}${more}"` in a loop only that of what comes after.
 
-/// The key in a text, such as one of `key_to_text` or of `openssl rand -base64 32`. Both forms of
-/// base64 are read, with and without `=` at the end.
-fn key_from_text(text: local String) -> Key does Fail[KeyError]
-
-/// The 32 bytes of the key.
-fn key_to_bytes(key: local Key) -> Array[u8]
-
-/// A key from its 32 bytes, or `None` if it has another length.
-fn key_from_bytes(bytes: local Array[u8]) -> Option[Key]
-
-/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
-/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
-fn derive(key: local Key, purpose: local String) -> Key
-
-/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
-/// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
-/// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
-/// one customer in the place of another one. A key is good for four thousand million calls. A handler
-/// of `Random` that gives the same bytes twice shows what was sealed, so use one only with keys for
-/// tests.
-fn seal(
-  key: local Key,
-  bytes: local Array[u8],
-  bound: local String = "",
-) -> Array[u8] does Random
-
-/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
-/// changed.
-fn open(
-  key: local Key,
-  sealed: local Array[u8],
-  bound: local String = "",
-) -> Option[Array[u8]]
-
-/// A new random key for signatures.
-fn new_signing_key() -> SigningKey does Random
-
-/// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
-fn signing_key_to_text(key: local SigningKey) -> String
-
-/// The key that `signing_key_to_text` made a text of, read as `key_from_text` does.
-fn signing_key_from_text(text: local String) -> SigningKey does Fail[KeyError]
-
-/// The other half, to give to those who check the signatures.
-fn verifying_key(key: local SigningKey) -> VerifyingKey
-
-/// The key as text, to send to others.
-fn verifying_key_to_text(key: local VerifyingKey) -> String
-
-/// The key that `verifying_key_to_text` made a text of, read as `key_from_text` does.
-fn verifying_key_from_text(text: local String) -> VerifyingKey does Fail[KeyError]
-
-/// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
-fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
-
-/// Whether `signature` was made of `bytes` with the other half of `key`.
-fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool
-
-/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
-/// `std/crypto/password` is for.
-fn sha256(bytes: local Array[u8]) -> Array[u8]
-
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
-/// webhook. Compare them with `is_same`.
-fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
-
-/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
-/// so it is the way to compare what someone sent with a secret.
-fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
-```
-
-## `std/crypto/aead`
-Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and
-the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
-
-Works only in native programs.
-
-- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
+Traits give `String` more functions, which need no import either:
+- `Debug`: `debug_parts`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
-/// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
-pub type Algorithm =
-  /// AES in the mode GCM with a key of 16 bytes.
-  | Aes128Gcm
-  /// AES in the mode GCM with a key of 32 bytes.
-  | Aes256Gcm
-  /// ChaCha20 with Poly1305 (RFC 8439), with a key of 32 bytes.
-  | ChaCha20Poly1305
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
+/// The text with these characters.
+fn from_chars(characters: local Array[Char]) -> String
 
-```ml
-/// How many bytes its key has.
-fn key_length(algorithm: Algorithm) -> usize
-
-/// A new random key.
-fn new_key(algorithm: Algorithm) -> Key does Random
-
-/// A key from its bytes, or `None` if the algorithm has keys of another length.
-fn key(algorithm: Algorithm, bytes: local Array[u8]) -> Option[Key]
-
-/// The bytes of the key.
-fn key_to_bytes(key: local Key) -> Array[u8]
-
-/// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
-/// and can be empty. `None` if `nonce`
-/// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
-/// out what was hidden and change it unseen. Count the nonces, or make them with `Random.bytes(12)`
-/// and use one key for at most four thousand million calls. The nonce is no secret, so it is sent
-/// along.
-fn seal(
-  key: local Key,
-  nonce: local Array[u8],
-  bytes: local Array[u8],
-  bound: local Array[u8],
-) -> Option[Array[u8]]
-
-/// The bytes that `seal` hid, or `None` if the key, the nonce, or `bound` is another one, or if
-/// anything was changed.
-fn open(
-  key: local Key,
-  nonce: local Array[u8],
-  sealed: local Array[u8],
-  bound: local Array[u8],
-) -> Option[Array[u8]]
-```
-
-## `std/crypto/agreement`
-Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF),
-with the keys of `std/crypto/keys`.
-
-Works only in native programs.
-
-```ml
-/// The secret that both sides get, each from its own private key and the public key of the other
-/// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
-/// of these kinds, or if `public` is not a point of the curve. The bytes are not random enough to
-/// be a key, so they go through `hkdf` first.
-fn shared_secret(private: local PrivateKey, public: local PublicKey) -> Option[Array[u8]]
-
-/// `length` bytes made of a secret with HKDF (RFC 5869): others for another `info`, which says what
-/// they are for, and for another `salt`, which can be empty. `None` for no bytes, for more than 255 times those of the digest, and for `Sha1`.
-/// It is fast, so the secret cannot be a password, which `std/crypto/password` has `key` for.
-fn hkdf(
-  hash: Hash,
-  secret: local Array[u8],
-  salt: local Array[u8],
-  info: local Array[u8],
-  length: usize,
-) -> Option[Array[u8]]
-
-/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step. The
-/// same pairs give the same key again for the same `info`, so it names the use and the direction, and
-/// has both public keys in an order that both sides know: several public keys can give one secret.
-fn agreed_key(
-  private: local PrivateKey,
-  public: local PublicKey,
-  info: local Array[u8],
-  length: usize = 32,
-) -> Option[Array[u8]]
-```
-
-## `std/crypto/comparing`
-Comparing bytes with a secret. This part of `std/crypto` works in a page as well.
-
-```ml
-import std/crypto/comparing
-
-assert(comparing.is_same([1, 2], [1, 2]))
-assert(!comparing.is_same([1, 2], [1, 3]))
-```
-
-```ml
-/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
-/// so it is the way to compare what someone sent with a secret.
+/// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
 ///
-/// Also known as `constant_time_eq`, `timing_safe_equal`.
-fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
-```
+/// Also known as `from_utf8`, `from_utf8_lossy`, `decode`.
+fn from_bytes(bytes: local Array[u8]) -> Option[String]
 
-## `std/crypto/digest`
-Digests of bytes with an algorithm that the program chooses, and the same with a secret key
-(HMAC), at once or in parts.
-
-Works only in native programs.
-
-- `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
-
-```ml
-/// An algorithm for digests.
-pub type Hash =
-  /// 32 bytes. The usual one.
-  | Sha256
-  /// 48 bytes.
-  | Sha384
-  /// 64 bytes.
-  | Sha512
-  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
-  /// it does not show that a file is the right one.
-  | Sha1
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Its name, such as `sha256`.
-fn name(hash: Hash) -> String
-
-/// How many bytes its digests have.
-fn length(hash: Hash) -> usize
-
-/// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
-fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8]
-
-/// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
-/// make it. Compare it with `is_same`.
-fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
-
-/// A digest without bytes, for `add` and then `finish`.
-fn start(hash: Hash) -> Unfinished
-
-/// The same for the HMAC with the secret `key`.
-fn start_hmac(hash: Hash, key: local Array[u8]) -> Unfinished
-
-/// The digest with more bytes. `digest` stays as it is, so one start can have several ends.
-fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished
-
-/// The digest of all the bytes, the same as if they had come at once.
-fn finish(digest: local Unfinished) -> Array[u8]
-
-/// The 32 bytes that SHA-256 makes of `bytes`.
-fn sha256(bytes: local Array[u8]) -> Array[u8]
-
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
-/// webhook. Compare them with `is_same`.
-fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
-
-/// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
-/// about the first ones.
-fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
-
-/// Bytes as hexadecimal digits in small letters, two for each.
-fn encode(bytes: local Array[u8]) -> String
-```
-
-## `std/crypto/key_set`
-The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a
-provider of accounts has at an address. `std/oauth` asks for them and keeps them.
-
-Works only in native programs.
-
-```ml
-/// The keys of a set that check the tokens of `issuer`, or of any issuer with `None`. Each has the
-/// name that the set gives it, and the algorithm that it says, or for RSA RS256 if it says none.
+/// The characters.
 ///
-/// What the set has besides these is left out: keys that are not for signatures, those of a kind that
-/// `std/crypto/token` does not know, and all after the first hundred. A key that says itself which
-/// issuer it is for, as those of Microsoft do, checks only the tokens of that one.
-fn read(set: Value, issuer: Option[String]) -> Array[CheckingKey]
-
-/// A set of these keys, each with its name (`kid`), for others who check the tokens that this program
-/// signs. The algorithm is the one that `token.signing_key` has for the kind. Keys that cannot sign
-/// are left out.
-fn write(all: Array[(String, PublicKey)]) -> Value
-```
-
-## `std/crypto/keys`
-Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making
-them, and reading and writing them as PEM, as DER, or as plain bytes.
-
-Works only in native programs.
-
-- `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
-- `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
-
-```ml
-/// What a pair of keys is for.
-pub type Kind =
-  /// Signatures. The usual one, small and fast.
-  | Ed25519
-
-  /// Agreeing on a secret. The usual one for that.
-  | X25519
-
-  /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
-  | P256
-
-  /// The same on the larger curve P-384.
-  | P384
-
-  /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
-  /// check.
-  | Rsa
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The kind of a private key.
-fn private_kind(key: local PrivateKey) -> Kind
-
-/// The kind of a public key.
-fn public_kind(key: local PublicKey) -> Kind
-
-/// The other half of a pair.
-fn public_key(key: local PrivateKey) -> PublicKey
-
-/// A new random pair of keys for signatures.
-fn new_ed25519() -> PrivateKey does Random
-
-/// A new random pair of keys for agreeing on a secret.
-fn new_x25519() -> PrivateKey does Random
-
-/// A new random pair of keys on the curve P-256.
-fn new_p256() -> PrivateKey does Random
-
-/// A new random pair of keys on the curve P-384.
-fn new_p384() -> PrivateKey does Random
-
-/// A private key from its plain bytes: 32 for `Ed25519`, `X25519`, and `P256`, 48 for `P384`, and
-/// the DER of PKCS#1 for `Rsa`. `None` if they are not a key of this kind.
-fn private_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PrivateKey]
-
-/// The plain bytes of a private key, as `private_from_bytes` reads them.
-fn private_to_bytes(key: local PrivateKey) -> Array[u8]
-
-/// A public key from its plain bytes: 32 for `Ed25519` and `X25519`, the point with the byte 4 in
-/// front for `P256` (65 bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if
-/// they do not have this form.
-fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey]
-
-/// The plain bytes of a public key, as `public_from_bytes` reads them.
-fn public_to_bytes(key: local PublicKey) -> Array[u8]
-
-/// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
-fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
-
-/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
-fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])]
-
-/// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
-/// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
-/// prints a new RSA key, which this module cannot make.
-fn private_from_pem(text: local String) -> Option[PrivateKey]
-
-/// A private key as PEM, with `PRIVATE KEY` (PKCS#8).
-fn private_to_pem(key: local PrivateKey) -> String
-
-/// A public key from PEM: `PUBLIC KEY` or `RSA PUBLIC KEY`.
-fn public_from_pem(text: local String) -> Option[PublicKey]
-
-/// A public key as PEM, with `PUBLIC KEY`.
-fn public_to_pem(key: local PublicKey) -> String
-
-/// A public key as DER (SubjectPublicKeyInfo).
-fn public_to_der(key: local PublicKey) -> Array[u8]
-
-/// A public key from DER: SubjectPublicKeyInfo, or PKCS#1 for RSA.
-fn public_from_der(bytes: local Array[u8]) -> Option[PublicKey]
-
-/// A private key as DER (PKCS#8).
-fn private_to_der(key: local PrivateKey) -> Array[u8]
-
-/// A private key from DER: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and `P384`.
-fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
-```
-
-## `std/crypto/password`
-What a service keeps of a password.
-
-Works only in native programs.
-
-```ml
-/// A function that makes a key of a password slowly, and how much work that is. The more work, the
-/// fewer passwords can someone try who has stolen the hashes.
-pub type Method =
-  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
-  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
-  | Argon2id { memory: u32, passes: u32, lanes: u32 }
-  /// PBKDF2 with HMAC, for systems that ask for it. OWASP says at least 600000 rounds with SHA-256
-  /// and 220000 with SHA-512.
-  | Pbkdf2 { hash: Hash, rounds: u32 }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The method that `hash` uses: Argon2id with 19 MiB and 2 passes, as OWASP says. A later version
-/// of the library can have a stronger one.
-fn usual() -> Method
-
-/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
-/// run meanwhile. An `é` can be one character or two, so the same password from another keyboard can
-/// be another text; the library takes it as it is.
-fn hash(password: local String) -> String does Random, Async
-
-/// The same with a method that the program chooses, or `None` if its numbers are too small or too
-/// large.
-fn hash_with(password: local String, method: Method) -> Option[String] does Random, Async
-
-/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same
-/// key, so the salt is kept, and is 16 random bytes for each password. `None` if the numbers of the
-/// method are too small or too large, for a salt below 8 bytes or a key below 4 bytes with
-/// Argon2id, and for no bytes or more than 1024. Other tasks run meanwhile.
-fn key(
-  password: local String,
-  salt: local Array[u8],
-  method: Method,
-  length: usize,
-) -> Option[Array[u8]] does Async
-
-/// Whether `stored` was made of `password`. It is an `Option` because the store has nothing for an
-/// unknown name: `None` is `false`, and takes as long as a text of `hash`, so that nobody can find out
-/// from the time which names exist. So does a text that cannot be read. A text with another method
-/// takes its own time, which gives its name away until `needs_new` replaced it. It reads what `hash`
-/// made in every version, and the texts of other systems for Argon2id and PBKDF2 in the usual form,
-/// `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
+/// ```ml
+/// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
+/// ```
 ///
-/// Also known as `verify`, `check`, `compare`.
-fn matches(password: local String, stored: local Option[String]) -> Bool does Async
+/// Also known as `characters`, `to_array`, `to_list`.
+fn chars(text: local String) -> Array[Char]
 
-/// Whether `hash` should be made again, because it has less work than the usual method or another
-/// function, or cannot be read. A service asks this after `matches`, when it has the password, and
-/// then keeps a new hash.
-fn needs_new(hash: local String) -> Bool
+/// The bytes in UTF-8.
+///
+/// Also known as `bytes`, `as_bytes`, `encode`.
+fn to_bytes(text: local String) -> Array[u8]
 
-/// The same for a method that the program chooses. The work of Argon2id is its memory times its
-/// passes, and less than 7 MiB of memory is too little unless the method has less itself.
-fn needs_new_with(hash: local String, method: Method) -> Bool
+/// How many bytes the text has in UTF-8. For the number of characters there is `char_len`.
+///
+/// ```ml
+/// assert("déjà".byte_len() == 6)
+/// assert("déjà".char_len() == 4)
+/// ```
+///
+/// Also known as `len`, `length`, `size`, `byte_length`, `byte_count`.
+fn byte_len(text: local String) -> usize
+
+/// How many characters the text has. It counts them each time.
+///
+/// Also known as `len`, `length`, `size`, `char_count`.
+fn char_len(text: local String) -> usize
+
+/// Whether the text has no characters.
+fn is_empty(text: local String) -> Bool
+
+/// Whether the text has nothing but white space, or nothing at all.
+///
+/// ```ml
+/// assert(" \n".is_blank())
+/// ```
+///
+/// Also known as `is_whitespace`, `is_space`.
+fn is_blank(text: local String) -> Bool
+
+/// Whether `part` is somewhere in the text. An empty part is.
+///
+/// Also known as `includes`, `has`.
+fn contains(text: local String, part: local String) -> Bool
+
+/// Whether the text begins with `start`.
+///
+/// Also known as `has_prefix`.
+fn starts_with(text: local String, start: local String) -> Bool
+
+/// Whether the text ends with `end`.
+///
+/// Also known as `has_suffix`.
+fn ends_with(text: local String, end: local String) -> Bool
+
+/// The text after `start`, or `None` if it does not begin with it.
+///
+/// ```ml
+/// assert("v1.2".strip_prefix("v") == Some("1.2"))
+/// assert("1.2".strip_prefix("v") == None)
+/// ```
+///
+/// Also known as `remove_prefix`, `trim_prefix`.
+fn strip_prefix(text: local String, start: local String) -> Option[String]
+
+/// The text before `end`, or `None` if it does not end with it.
+///
+/// Also known as `remove_suffix`, `trim_suffix`.
+fn strip_suffix(text: local String, end: local String) -> Option[String]
+
+/// The pieces between the separators, also empty ones. Panics if the separator is empty: `chars`
+/// gives the characters.
+///
+/// ```ml
+/// assert("a, b,,c".split(",") == ["a", " b", "", "c"])
+/// ```
+///
+/// Also known as `explode`.
+fn split(text: local String, separator: local String) -> Array[String]
+
+/// What is before the first separator and what is after it, or `None` if there is none. Panics if the
+/// separator is empty.
+///
+/// ```ml
+/// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
+/// assert("name".split_once("=") == None)
+/// ```
+///
+/// Also known as `cut`, `partition`, `split_first`.
+fn split_once(text: local String, separator: local String) -> Option[(String, String)]
+
+/// What is before the last separator and what is after it, or `None` if there is none. Panics if the
+/// separator is empty.
+///
+/// ```ml
+/// assert("photo.old.png".split_last(".") == Some(("photo.old", "png")))
+/// ```
+///
+/// Also known as `rsplit_once`, `rpartition`, `rsplit`.
+fn split_last(text: local String, separator: local String) -> Option[(String, String)]
+
+/// The lines, without the `\n` or `\r\n` at their ends.
+///
+/// ```ml
+/// assert("one\ntwo\n".lines() == ["one", "two"])
+/// ```
+///
+/// Also known as `split_lines`, `splitlines`.
+fn lines(text: local String) -> Array[String]
+
+/// What is between white space, however much of it there is.
+///
+/// ```ml
+/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
+/// ```
+///
+/// Also known as `split_whitespace`, `fields`, `tokenize`.
+fn words(text: local String) -> Array[String]
+
+/// The text without white space at both ends. White space is what Unicode calls so: spaces of all
+/// kinds, tabs, and line ends.
+///
+/// ```ml
+/// assert("  tea \n".trim() == "tea")
+/// ```
+///
+/// Also known as `strip`, `chomp`.
+fn trim(text: local String) -> String
+
+/// The text without white space at its start.
+///
+/// Also known as `trim_left`, `lstrip`.
+fn trim_start(text: local String) -> String
+
+/// The text without white space at its end.
+///
+/// Also known as `trim_right`, `rstrip`.
+fn trim_end(text: local String) -> String
+
+/// The first `count` characters, or the whole text if it has fewer. A substring from the middle is
+/// `text.skip(from).take(count)`.
+///
+/// ```ml
+/// assert("Asterion".take(3) == "Ast")
+/// ```
+///
+/// Also known as `left`, `truncate`.
+fn take(text: local String, count: usize) -> String
+
+/// The text without its first `count` characters, or an empty one if it has fewer.
+///
+/// Also known as `drop`.
+fn skip(text: local String, count: usize) -> String
+
+/// The text with `new` in place of each `part`, from the left. Panics if `part` is empty.
+///
+/// ```ml
+/// assert("1.000.000".replace(".", " ") == "1 000 000")
+/// ```
+///
+/// Also known as `replace_all`, `gsub`.
+fn replace(text: local String, part: local String, new: local String) -> String
+
+/// The text `count` times, one after the other.
+///
+/// Also known as `times`, `mul`.
+fn repeat(text: local String, count: usize) -> String
+
+/// The text with `fill` before it, so that it has at least `count` characters.
+///
+/// ```ml
+/// assert("7".pad_start(3, fill: '0') == "007")
+/// ```
+///
+/// Also known as `pad_left`, `rjust`, `zfill`.
+fn pad_start(text: local String, count: usize, fill: Char = ' ') -> String
+
+/// The text with `fill` after it, so that it has at least `count` characters. It lines up in a
+/// terminal only if each character is as wide as a letter.
+///
+/// ```ml
+/// assert("tea".pad_end(6, fill: '.') == "tea...")
+/// ```
+///
+/// Also known as `pad_right`, `ljust`.
+fn pad_end(text: local String, count: usize, fill: Char = ' ') -> String
+
+/// The text in capital letters, by the rules of Unicode that do not depend on a language. It can get
+/// longer: `ß` becomes `SS`.
+///
+/// Also known as `to_uppercase`, `to_upper_case`, `uppercase`, `upper`, `upcase`.
+fn to_upper(text: local String) -> String
+
+/// The text in small letters, by the rules of Unicode that do not depend on a language.
+///
+/// Also known as `to_lowercase`, `to_lower_case`, `lowercase`, `lower`, `downcase`.
+fn to_lower(text: local String) -> String
 ```
 
-## `std/crypto/signature`
-Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for
-formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
-
-Works only in native programs.
-
-```ml
-/// How a signature is made, and how it is written.
-pub type Scheme =
-  /// Ed25519, for a key of that kind.
-  | EdDsa
-  /// ECDSA, for a key of the kind `P256` with SHA-256, or `P384` with SHA-384.
-  | EcDsa(Form)
-  /// RSA with the padding of PKCS#1 version 1.5, which most old formats have.
-  | RsaPkcs1(Hash)
-  /// RSA with the padding PSS, whose salt is as long as the digest.
-  | RsaPss(Hash)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How the two numbers of a signature of ECDSA are written.
-pub type Form =
-  /// One after the other, each with all of its bytes, as in tokens and in WebCrypto.
-  | Fixed
-  /// As DER, as in certificates and in OpenSSL.
-  | Der
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The signature of `bytes`, or `None` if the scheme is not one for this kind of key, or has SHA-1.
-/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
-/// because a bad one would give the key away.
-fn sign(
-  key: local PrivateKey,
-  scheme: Scheme,
-  bytes: local Array[u8],
-) -> Option[Array[u8]] does Random
-
-/// Whether `signature` was made of `bytes` with the other half of `key` and this scheme.
-fn verify(
-  key: local PublicKey,
-  scheme: Scheme,
-  bytes: local Array[u8],
-  signature: local Array[u8],
-) -> Bool
-```
-
-## `std/crypto/token`
+## `std/crypto/jwt`
 Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
-which only the holder of a key can make.
+which only the holder of a key can make, and everybody can read.
+
+```ml
+import std/time with Clock, Duration
+import std/crypto/jwt with Claims, TokenKey
+import std/crypto/keys with PrivateKey
+import std/random with Random
+
+fn main() -> Unit does Clock, Random, Console {
+  let key = TokenKey.signing(PrivateKey.new(Ed25519), "https://board.example.com")
+  let token = jwt.sign(Claims.new("ada", "orders", Duration.hours(1)), key)
+  print_line("${jwt.check(token, [key], "orders").map(fn(claims) claims.subject).debug()}")
+  print_line("${jwt.check(token, [key], "photos").is_err()}")
+}
+```
+
+Encrypted tokens are not there: what nobody should read stays on the server, or is sealed with a
+`Key` of `std/crypto`. For the tokens of a provider of accounts, `std/oauth/api` asks for its keys.
 
 Works only in native programs.
 
-- `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
-- `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
+### Functions of `Claims`
+
+```ml
+/// Claims about `subject` for the service `audience`, from now until `lives` is over, to change with
+/// `with`. Whoever has the token can use it until then, and can read all of it, so it ends soon and
+/// holds no secret.
+fn new(subject: String, audience: String, lives: Duration) -> Claims does Clock
+```
+
+### Functions of `TokenKey`
+
+```ml
+/// A key from a secret that both sides have (HS256, HS384, or HS512). It fails if the secret is shorter
+/// than the digest, because who has one token could then try secrets until one fits. `id` is the name
+/// that its tokens have for it (`kid`). Panics for `Sha1`.
+///
+/// Also known as `hs256`, `from_secret`.
+fn shared(
+  secret: local Array[u8],
+  issuer: String,
+  id: Option[String] = None,
+  hash: Hash = Sha256,
+) -> TokenKey does Fail[KeyError]
+
+/// A key that signs and checks: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`, and RS256 for
+/// `Rsa`, or what `scheme` says instead for `Rsa`. `id` is the name that its tokens have for it (`kid`),
+/// so that others know which of several keys to check with. Panics for a scheme of another kind of key.
+fn signing(
+  key: PrivateKey,
+  issuer: String,
+  id: Option[String] = None,
+  scheme: Option[Scheme] = None,
+) -> TokenKey
+
+/// A key that only checks, with the parameters of `signing`. With an `id`, it takes no token that names
+/// another one.
+fn checking(
+  key: PublicKey,
+  issuer: String,
+  id: Option[String] = None,
+  scheme: Option[Scheme] = None,
+) -> TokenKey
+
+/// The keys that an issuer publishes to check its tokens with (JSON Web Key Set, RFC 7517).
+///
+/// What is no such key is left out: keys that are not for signatures or not for the algorithm that
+/// they name, those of a kind that this module does not know, and all after the first hundred. So the
+/// result can be empty. A key that says itself which issuer it is for, as those of Microsoft do, checks
+/// only the tokens of that one.
+///
+/// Also known as `jwks`, `key_set`.
+fn from_json(set: Value, issuer: String) -> Array[TokenKey]
+
+/// The public halves of these keys as such a set, for others who check the tokens that this program
+/// signs. A secret that both sides have is left out.
+fn to_json(keys: Array[TokenKey]) -> Value
+```
+
+### More
+
+- `TokenKey`, an opaque type. A key for the tokens of one issuer. It has one algorithm, in which the token has no say, and takes only tokens that name its issuer (`iss`), so that no issuer can speak for another one when a program has the keys of several. To change a key, `jwt.check` takes the old one beside the new one until the last token of the old one has ended. Also known as `SigningKey`, `CheckingKey`, `Jwk`. Traits: `Debug`.
 
 ```ml
 /// What a token says.
@@ -2502,7 +3048,7 @@ pub type Claims = {
   /// Who it is about (`sub`).
   subject: Option[String],
 
-  /// Who made it (`iss`).
+  /// Who made it (`iss`). `sign` fills it in with the issuer of its key.
   issuer: Option[String],
 
   /// Who it is for (`aud`).
@@ -2539,7 +3085,7 @@ pub type TokenError =
   /// It begins at this time.
   | NotYetValid(Time)
 
-  /// It has no end, which the rules ask for.
+  /// It has no end.
   | NoEnd
 
   /// It is for someone else.
@@ -2548,99 +3094,455 @@ pub type TokenError =
   /// The key belongs to another issuer than the token names.
   | WrongIssuer
 
-  /// It is for another use than the rules say, such as `refresh+jwt`.
+  /// It is for another use, such as `refresh+jwt`.
   | WrongKind
 
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
+```
 
-/// What `check` asks of a token, besides its signature and its issuer, which the key has.
-pub type Rules = {
-  /// Who it must be for. `None` takes any audience, also tokens for other services.
-  audience: Option[String],
+```ml
+/// What a token says, after everything about it was checked: that one of `keys` made it, with the
+/// algorithm of the key and for its issuer; that it is for `audience`, which is the name of this
+/// service, and of this `kind`, in small or capital letters; and that it has begun and not ended.
+///
+/// `needs_end: false` also takes tokens that never end. `leeway` is how much the clock of the issuer may
+/// differ.
+///
+/// Also known as `verify`, `decode`, `parse`.
+fn check(
+  token: local String,
+  keys: local Array[TokenKey],
+  audience: local String,
+  kind: local String = "JWT",
+  needs_end: Bool = true,
+  leeway: Duration = duration"60s",
+) -> Claims does Clock, Fail[TokenError]
 
-  /// What it must be for (`typ`), in small or capital letters. `JWT` is also right for a token that
-  /// does not say it.
-  kind: String,
+/// A token that says `claims`, signed with `key`, and with its issuer if they name none. Its `kind`
+/// (`typ`) is for programs that make tokens for several uses, such as `refresh+jwt`: `check` takes only
+/// the kind that it was asked for. Panics for a key that only checks, and for claims that name another
+/// issuer than the key.
+///
+/// Also known as `encode`, `issue`.
+fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> String does Random
+```
 
-  /// Whether its end and its beginning are compared with the clock.
-  times: Bool,
+## `std/crypto/keys`
+Pairs of keys for signatures: who has the private key signs, and everybody with the public one
+can check it. Both are read from and written to the files of OpenSSL.
 
-  /// Whether it must have an end.
-  needs_end: Bool,
+```ml
+import std/crypto/keys with PrivateKey
+import std/random with Random
 
-  /// How much the clock of the issuer may differ. If fresh tokens are refused, this is what to
-  /// change, as to `Duration.seconds(60)`, and not `times`.
-  leeway: Duration,
-} deriving (Eq, Debug)
+fn main() -> Unit does Random, Console {
+  let key = PrivateKey.new(Ed25519)
+  let signature = key.sign("tea for two".to_bytes())
+  print_line(key.public_key().to_pem())
+  assert(key.public_key().verify("tea for two".to_bytes(), signature))
+  assert(!key.public_key().verify("tea for ten".to_bytes(), signature))
+}
+```
+
+There is no way to agree on a secret with the key of somebody else (ECDH). To send something that
+only they can read, use a connection with TLS, which does it, or a tool such as `age`.
+
+Works only in native programs.
+
+### Functions of `PrivateKey`
+
+```ml
+/// A new random key. Panics for `Rsa`, which only other programs make:
+/// `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` prints one for `from_pem`.
+///
+/// Also known as `generate`, `random`.
+fn new(kind: KeyKind) -> PrivateKey does Random
+
+/// What the key was made with.
+fn kind(key: local PrivateKey) -> KeyKind
+
+/// The other half of the pair, for those who check signatures.
+fn public_key(key: PrivateKey) -> PublicKey
+
+/// The signature of `bytes`, which shows that who has the key has seen them. Without `scheme`, it is
+/// `EdDsa` for `Ed25519`, `EcDsaDer` for `P256` and `P384`, and `RsaPkcs1(Sha256)` for `Rsa`, as most
+/// other programs have it. Panics for a scheme of another kind of key, and for one with `Sha1`.
+///
+/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
+/// because bytes that somebody can guess would give the key away.
+fn sign(
+  key: local PrivateKey,
+  bytes: local Array[u8],
+  scheme: Option[Scheme] = None,
+) -> Array[u8] does Random
+
+/// The key in a file with `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`, without a password.
+///
+/// Also known as `parse`, `load`.
+fn from_pem(text: local String) -> PrivateKey does Fail[KeyError]
+
+/// The key as a file with `PRIVATE KEY`, which OpenSSL and most others read.
+fn to_pem(key: local PrivateKey) -> String
+
+/// The key in the bytes of such a file: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and
+/// `P384`.
+fn from_der(bytes: local Array[u8]) -> PrivateKey does Fail[KeyError]
+
+/// The bytes of a file with the key (PKCS#8).
+fn to_der(key: local PrivateKey) -> Array[u8]
+
+/// A key from its plain bytes: 32 for `Ed25519` and `P256`, 48 for `P384`, and the DER of PKCS#1 for
+/// `Rsa`. `None` if they are not a key of this kind.
+fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PrivateKey]
+
+/// The plain bytes, as `from_bytes` reads them.
+fn to_bytes(key: local PrivateKey) -> Array[u8]
+```
+
+### Functions of `PublicKey`
+
+```ml
+/// What the key was made with.
+fn kind(key: local PublicKey) -> KeyKind
+
+/// Whether `signature` was made of `bytes` with the other half of `key`. Without `scheme` it is the
+/// one of `PrivateKey.sign`. A scheme for another kind of key is `false`.
+fn verify(
+  key: local PublicKey,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+  scheme: Option[Scheme] = None,
+) -> Bool
+
+/// The key in a file with `PUBLIC KEY` or `RSA PUBLIC KEY`.
+///
+/// Also known as `parse`, `load`.
+fn from_pem(text: local String) -> PublicKey does Fail[KeyError]
+
+/// The key as a file with `PUBLIC KEY`, which OpenSSL and most others read.
+fn to_pem(key: local PublicKey) -> String
+
+/// The key in the bytes of such a file (SubjectPublicKeyInfo, or PKCS#1 for RSA).
+fn from_der(bytes: local Array[u8]) -> PublicKey does Fail[KeyError]
+
+/// The bytes of a file with the key (SubjectPublicKeyInfo).
+fn to_der(key: local PublicKey) -> Array[u8]
+
+/// A key from its plain bytes: 32 for `Ed25519`, the point with the byte 4 in front for `P256` (65
+/// bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if they do not have this
+/// form.
+fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PublicKey]
+
+/// The plain bytes, as `from_bytes` reads them.
+fn to_bytes(key: local PublicKey) -> Array[u8]
+
+/// An RSA key from its two numbers, the first byte first, as other formats have them.
+fn from_rsa(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
+
+/// The two numbers of an RSA key, the first byte first, or `None` for a key of another kind.
+fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])]
+```
+
+### More
+
+- `PrivateKey`, an opaque type. The secret half of a pair of keys. It never shows itself: its `Debug` has only its kind, it has no `Encode`, and its memory is overwritten when it is freed. Also known as `SigningKey`, `KeyPair`. Traits: `Debug`.
+- `PublicKey`, an opaque type. The half of a pair of keys that everyone can have. It checks signatures. Also known as `VerifyingKey`. Traits: `Eq`, `Debug`.
+
+```ml
+/// What a pair of keys is made with.
+pub type KeyKind =
+  /// The one to choose if nobody else has a say: small, fast, and with one way to sign.
+  | Ed25519
+
+  /// ECDSA on the curve P-256 of NIST, for others who ask for it.
+  | P256
+
+  /// The same on the larger curve P-384.
+  | P384
+
+  /// Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can check.
+  | Rsa
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a signature is made, and how it is written.
+pub type Scheme =
+  /// The one for `Ed25519`.
+  | EdDsa
+
+  /// The two numbers of ECDSA one after the other, as in tokens and in WebCrypto: with SHA-256 for
+  /// `P256`, and with SHA-384 for `P384`.
+  | EcDsaFixed
+
+  /// The same numbers as DER, as in certificates, in OpenSSL, and in most libraries.
+  | EcDsaDer
+
+  /// RSA with the padding of PKCS#1 version 1.5, which most formats have.
+  | RsaPkcs1(Hash)
+
+  /// RSA with the padding PSS, whose salt is as long as the digest.
+  | RsaPss(Hash)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+## `std/crypto`
+Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
+secrets. `std/crypto/passwords` keeps passwords, `std/crypto/jwt` makes signed tokens, and
+`std/crypto/keys` signs with a pair of keys.
+
+```ml
+import std/crypto with Key
+import std/random with Random
+
+fn main() -> Unit does Random, Console {
+  let key = Key.new()
+  let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
+  assert(key.open(sealed, bound: "customer 7") == Some("a letter".to_bytes()))
+  assert(key.open(sealed, bound: "customer 8") == None)
+}
+```
+
+There is one way to hide bytes, and no other algorithm or nonce to choose. What a format of others
+asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
+`std/http`.
+
+Works only in native programs.
+
+### Functions of `Key`
+
+```ml
+/// A new random key.
+///
+/// Also known as `generate`, `random`, `new_key`.
+fn new() -> Key does Random
+
+/// The key in a text of `to_text` or of `openssl rand -base64 32`, or several with a `,` between
+/// them, of which the first one seals and all open. Both forms of base64 are read, with and without
+/// `=` at the end.
+///
+/// Also known as `from_text`, `from_base64`.
+fn parse(text: local String) -> Key does Fail[KeyError]
+
+/// The key as text for `parse`, to keep in a file or a variable of the environment. Whoever sees it
+/// can open everything, so the file is one that only the user can read.
+fn to_text(key: local Key) -> String
+
+/// A key from its 32 bytes, or `None` if there are more or fewer.
+fn from_bytes(bytes: local Array[u8]) -> Option[Key]
+
+/// The 32 bytes of the key that seals.
+fn to_bytes(key: local Key) -> Array[u8]
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+///
+/// Also known as `hkdf`, `subkey`.
+fn derive(key: local Key, purpose: local String) -> Key
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time, and are 29 bytes longer.
+///
+/// `bound` says what they belong to. It is not hidden and not in the result, but `open` needs the
+/// same: with the number of a customer there, nobody can put what belongs to one customer in the place
+/// of what belongs to another one.
+///
+/// A key is good for four thousand million calls, and one of `derive` for as many again.
+///
+/// Also known as `encrypt`.
+fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+///
+/// Also known as `decrypt`, `unseal`.
+fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]]
+
+/// `seal` for bytes that come in parts, such as those of a large file, of which one is in memory.
+/// Nobody can leave a part out, change its place, or cut the end off without `open_stream` seeing
+/// it. What it makes is for `open_stream` only, and for `AES256_GCM_HKDF_4KB` of Tink, which other
+/// languages have.
+///
+/// ```ml
+/// import std/crypto with Key
+/// import std/files with FileError, Files
+/// import std/random with Random
+///
+/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+///   let file = Files.open("orders.sealed", Replace)?
+///   defer Files.close(file)
+///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
+///   Files.keep(file)?
+/// }
+/// ```
+fn seal_stream[E](
+  key: Key,
+  bytes: Stream[Array[u8], E],
+  bound: String = "",
+) -> Stream[Array[u8], (Random, E)]
+
+/// The bytes that `seal_stream` hid, in parts. Each part is genuine, but only the end of the stream
+/// shows that nothing is missing: a program that writes them into a file keeps the file only then.
+fn open_stream[E](
+  key: Key,
+  sealed: Stream[Array[u8], E],
+  bound: String = "",
+) -> Stream[Array[u8], (Fail[KeyError], E)]
+```
+
+### More
+
+- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Eq`, `Ord`, `Debug`, `Decode`, `Shaped`.
+
+```ml
+/// What makes a digest.
+pub type Hash =
+  /// 32 bytes. The usual one.
+  | Sha256
+  /// 48 bytes.
+  | Sha384
+  /// 64 bytes.
+  | Sha512
+  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
+  /// it does not show that a file is the right one.
+  | Sha1
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
+/// all of the key.
+pub type KeyError =
+  /// It does not have the form of a key, for this reason.
+  | NotAKey(String)
+
+  /// It has this many bytes, and a `Key` has 32.
+  | WrongLength(usize)
+
+  /// A secret for signing has this many bytes, and with fewer than `least` somebody could guess it.
+  | TooShort { bytes: usize, least: usize }
+
+  /// It is a key, but another one or another `bound` sealed this, or this was changed or cut off.
+  /// Which of these it is cannot be known.
+  | WrongKey
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
+/// it is not for passwords, which `std/crypto/passwords` is for.
+///
+/// Also known as `sha256`, `sha512`, `sha1`, `checksum`.
+fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8]
+
+/// The digest of bytes that come in parts, such as those of a large file, of which only one part is
+/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
+fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length: a digest that only who has
+/// the key can make, as for the signature of a webhook. Compare it with `is_same`.
+///
+/// Also known as `hmac_sha256`, `mac`.
+fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret. It can say how long the secret is.
+///
+/// Also known as `constant_time_eq`, `timing_safe_equal`, `compare_digest`.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+```
+
+## `std/crypto/passwords`
+What a service keeps of a password, so that who steals it does not learn the password.
+
+```ml
+import std/async with Async
+import std/crypto/passwords
+import std/random with Random
+
+fn main() -> Unit does Random, Async, Console {
+  let kept = passwords.hash("correct horse")
+  assert(passwords.matches("correct horse", Some(kept)))
+  assert(!passwords.matches("battery staple", Some(kept)))
+  assert(!passwords.needs_new(kept))
+}
+```
+
+There is no bcrypt and no scrypt: `matches` is `false` for their texts. A service that has some asks
+for a new password.
+
+Works only in native programs.
+
+```ml
+/// A function that makes a key of a password slowly, and how much work that is. The more work, the
+/// fewer passwords can someone try who has stolen the hashes.
+pub type PasswordMethod =
+  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
+  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
+  | Argon2id { memory: u32, passes: u32, lanes: u32 }
+  /// PBKDF2 with HMAC, for systems that ask for it. OWASP says at least 600000 rounds with SHA-256
+  /// and 220000 with SHA-512.
+  | Pbkdf2 { hash: Hash, rounds: u32 }
+  deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
 ```ml
-/// A key from a secret that both sides have, for the algorithms HS256, HS384, and HS512. `None` if
-/// the secret is shorter than the digest, because who has one token can then try secrets until one
-/// fits. `allow_short` takes it anyway, for a system that has such a secret.
-fn shared_key(
-  secret: local Array[u8],
-  hash: Hash = Sha256,
-  allow_short: Bool = false,
-) -> Option[SigningKey]
+/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
+/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
+/// run meanwhile.
+///
+/// Without `method`, it is Argon2id with 19 MiB and 2 passes. Panics for a method that is no work, or
+/// more than some seconds of it. An `é` can be one character or two, so the same password from another
+/// keyboard can be another text; the library takes it as it is.
+fn hash(
+  password: local String,
+  method: Option[PasswordMethod] = None,
+) -> String does Random, Async
 
-/// A key from the private half of a pair: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`,
-/// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
-fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]
+/// Whether `stored` was made of `password`. It is an `Option` because the store has nothing for an
+/// unknown name: `None` is `false`, and takes as long as a text of `hash`, so that nobody can find out
+/// from the time which names exist. So does a text that cannot be read. A text with another method
+/// takes its own time, which gives its name away until `needs_new` replaced it.
+///
+/// It reads what `hash` makes in every version, and the texts of other systems for Argon2id and PBKDF2
+/// in the usual form, `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
+///
+/// Also known as `verify`, `check`, `compare`.
+fn matches(password: local String, stored: local Option[String]) -> Bool does Async
 
-/// A key to check the tokens of `issuer` with, from the public half of a pair, with the algorithms
-/// of `signing_key`. It takes only tokens that name this issuer (`iss`), so that no issuer can speak
-/// for another one when a program has the keys of several.
-fn checking_key(
-  key: PublicKey,
-  issuer: String,
-  rsa: Option[Scheme] = None,
-) -> Option[CheckingKey]
+/// Whether `hash` should be made again, because it has less work than `method` or another function, or
+/// cannot be read. A service asks this after `matches`, when it has the password, and then keeps a new
+/// hash. The work of Argon2id is its memory times its passes, and less than 7 MiB of memory is too
+/// little unless the method has less itself.
+///
+/// Also known as `needs_rehash`.
+fn needs_new(hash: local String, method: Option[PasswordMethod] = None) -> Bool
 
-/// The key that checks what `key` signs in the name of `issuer`. For a shared secret it is the same secret, which can sign
-/// as well, so only those get it who may.
-fn checking(key: SigningKey, issuer: String) -> CheckingKey
-
-/// The key for the tokens of any issuer, also for those that name none.
-fn of_any_issuer(key: CheckingKey) -> CheckingKey
-
-/// The key with a name, which its tokens then have (`kid`), so that others know which of several
-/// keys to check with.
-fn named(key: SigningKey, id: String) -> SigningKey
-
-/// The same for a key that checks. It takes no token that has another name.
-fn checking_named(key: CheckingKey, id: String) -> CheckingKey
-
-/// The name of a key that checks, if it has one.
-fn name_of_key(key: local CheckingKey) -> Option[String]
-
-/// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
-/// use it until then, and can read all of it, so it ends soon and holds no secret.
-fn claims(subject: String, expires: Time) -> Claims
-
-/// A token that says `claims`, signed with `key`. Its `kind` (`typ`) is for programs that make
-/// tokens for several uses, such as `refresh+jwt`: `check` takes only the kind that it was asked for.
-fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> String does Random
-
-/// The rules that ask for everything: this audience, the kind `JWT`, and an end that is not over. To
-/// ask for something else, change them with `with`.
-fn rules(audience: String) -> Rules
-
-/// What a token says, after its signature was checked with one of `keys`, and then the issuer of that
-/// key and the rules. The key says which algorithm it is, never the token.
-fn check(
-  token: local String,
-  keys: local Array[CheckingKey],
-  rules: local Rules,
-) -> Claims does Clock, Fail[TokenError]
-
-/// What a token says, without any check: anyone can have written it. It is for finding out which
-/// key to check with, or for looking at a token. `None` if it is not a token.
-fn read_without_checking(token: local String) -> Option[(Value, Claims)]
+/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same key,
+/// so the salt is kept, and is 16 random bytes for each password. Other tasks run meanwhile.
+///
+/// Panics as `hash` does, for no bytes and for more than 1024, and with Argon2id for a salt below 8
+/// bytes and a key below 4 bytes.
+///
+/// Also known as `derive_key`, `argon2`, `pbkdf2`.
+fn key(
+  password: local String,
+  salt: local Array[u8],
+  length: usize,
+  method: Option[PasswordMethod] = None,
+) -> Array[u8] does Async
 ```
 
 ## `std/database/driver`
@@ -3303,23 +4205,44 @@ fn transaction[T, E](
 ```
 
 ## `std/database/observed`
-What a program asks of its database, seen in the log, in numbers, and in traces. Each of the three
-stands after the line that connects.
+What a program asks of its database, seen in the log, in numbers, and in traces. `logged` and
+`measured` stand after the line that connects. `traced` stands around the answer to each request,
+because its spans are parts of the span around it.
 
 ```ml
 import std/database with Database, sql
 import std/database/observed
 import std/database/postgres
-import std/log
-import std/system/env with Env
+import std/env with Env
+import std/observe/log
 import std/time with duration
 
 fn main() {
-  with log.to_standard_error(Info, ByTerminal)
+  with log.to_standard_error
   with postgres.connect(Env.var("DATABASE_URL")?)?
   with observed.logged(longest: duration"200ms")
   let count: i64 = Database.query_one(sql"select count(*) from orders")?
   print_line("${count}")
+}
+```
+
+```ml
+import std/database with Database
+import std/database/observed as statements
+import std/http with Route
+import std/http/route
+import std/net/http/observed
+import std/observe/log with Log
+import std/observe/trace with Trace
+
+effect App = Database, Log, Trace
+
+fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
+  orders |> route.around_all(fn(request, next) {
+    with observed.traced(request)
+    with statements.traced
+    next()?
+  })
 }
 ```
 
@@ -3341,12 +4264,12 @@ Works only in native programs.
 /// import std/database with Database, sql
 /// import std/database/observed
 /// import std/database/postgres
-/// import std/log
-/// import std/system/env with Env
+/// import std/env with Env
+/// import std/observe/log
 /// import std/time with duration
 ///
 /// fn main() {
-///   with log.to_standard_error(Info, ByTerminal)
+///   with log.to_standard_error
 ///   with postgres.connect(Env.var("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
@@ -3371,7 +4294,11 @@ fn measured[T, E](
 ) -> T does Database, Metrics, Clock, E
 
 /// Runs `body` with a span for each statement, stream, and transaction in it, each a part of the span
-/// around it. It has the text of the statement in the field `db.query.text`, and never a value.
+/// around this block. It has the text of the statement in the field `db.query.text`, and never a value.
+///
+/// In a service, it stands in `route.around_all` after `observed.traced(request)` of
+/// `std/net/http/observed`. In `main`, where no request is around it, each statement begins a trace of
+/// its own.
 fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database, Trace, E
 ```
 
@@ -3381,7 +4308,7 @@ Postgres: how a program connects to it. Everything else is in `std/database`.
 ```ml
 import std/database with Database, sql
 import std/database/postgres
-import std/system/env with Env
+import std/env with Env
 
 fn main() {
   with postgres.connect(Env.var("DATABASE_URL")?, connections: 20)?
@@ -3647,7 +4574,7 @@ fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 ```
 
 ## `std/debug`
-The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
+The value that `Debug` shows as data, of which `std/observe/log` makes the JSON of a log.
 
 The type has the variants of `Value`, and is not `Value` itself, because every program has the
 prelude, and would have all of `std/encoding` with it.
@@ -4178,7 +5105,7 @@ fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/system/files with Files
+/// import std/files with Files
 ///
 /// fn main() {
 ///   let mut size: usize = 0
@@ -4195,7 +5122,7 @@ fn unpack_stream[E](
 ) -> Stream[Array[u8], (Fail[CompressError], E)]
 
 /// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
-/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
+/// somebody changed on purpose: `crypto.digest` does. For bytes in parts, `before` is the CRC-32
 /// of those that came first.
 fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
 ```
@@ -4243,7 +5170,7 @@ fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/system/files with Files
+/// import std/files with Files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -4440,7 +5367,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/system/files with Files
+/// import std/files with Files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -4853,6 +5780,1017 @@ fn decode[T: Decode](
 ///
 /// Also known as `dump`, `safe_dump`, `to_yaml`, `marshal`.
 fn encode[T: Encode](value: T) -> String
+```
+
+## `std/env`
+What a program is started with.
+
+Works only in native programs.
+
+```ml
+/// Why a variable of the environment could not be read.
+pub type EnvError = | Missing(String) deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// Arguments and environment variables.
+///
+/// Also known as `Environment`.
+pub effect Env {
+  /// The arguments of the program, without the name of the program itself.
+  /// also: argv, arguments
+  fn args() -> Array[String]
+  /// The value of an environment variable.
+  /// also: get, getenv, get_env, variable
+  fn var(name: String) -> String does Fail[EnvError]
+}
+```
+
+## `std/files`
+Files and folders. What the disk is needed for is called with the name of the effect, as in
+`Files.read_text("notes.txt")`. `std/paths` changes paths as text.
+
+Works only in native programs.
+
+- `File`, an opaque type. A file that is open. `Files.close` ends its use. Traits: `Debug`.
+- `Walk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
+- `Watch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
+
+```ml
+/// What a file is opened for: `Read`, `Write`, `Append`, `CreateNew`, `Replace`, `ReadWrite`, or
+/// `Private` around one of them.
+pub type FileMode = kinds.FileMode
+// Traits: Eq, Debug
+
+/// What something in a folder is: `PlainFile`, `Folder`, `Link`, `Pipe`, `Socket`, or `Device`.
+pub type FileKind = kinds.FileKind
+// Traits: Eq, Debug
+
+/// What is directly in a folder: its `path` and its `kind`.
+pub type FileEntry = kinds.FileEntry
+// Traits: Eq, Debug
+
+/// What is known about a file or folder: its `kind`, `size`, dates, `permissions`, owner, and `id`.
+///
+/// Also known as `Stat`, `Metadata`.
+pub type FileInfo = kinds.FileInfo
+// Traits: Eq, Debug
+
+/// Why something could not be done: the `path`, what was `tried`, and the `problem`.
+pub type FileError = kinds.FileError
+// Traits: Eq, Display, Debug, CanRetry
+
+/// The kind of problem that a file or folder operation can have, such as `NotFound`.
+pub type FileProblem = kinds.FileProblem
+// Traits: Eq, Debug
+
+/// Something that is different in a watched folder: its `path`, and `Created`, `Changed`, or
+/// `Removed`.
+pub type FileChange = kinds.FileChange
+// Traits: Eq, Debug
+
+/// How something in a watched folder is different.
+pub type ChangeKind = kinds.ChangeKind
+// Traits: Eq, Debug
+
+/// Who else can have a lock on a file: `Shared` or `Alone`.
+pub type LockKind = kinds.LockKind
+// Traits: Eq, Debug
+
+/// What a copy of a folder does with links: `Kept`, `Followed`, or `LeftOut`.
+pub type LinkRule = kinds.LinkRule
+// Traits: Eq, Debug
+
+/// A folder that a system has for its users: `Current`, `Home`, `Settings`, `Data`, `Caches`, or
+/// `Temporary`.
+pub type Place = kinds.Place
+// Traits: Eq, Debug
+
+/// The room on a disk, in bytes: `free` and `whole`.
+pub type DiskSpace = kinds.DiskSpace
+// Traits: Eq, Debug
+
+/// What `checked` is asked about: a `path`, and whether the use `writes`.
+pub type FileUse = kinds.FileUse
+// Traits: Eq, Debug
+
+/// The file system. A path is text with `/` between folders. If it does not start at the root, it
+/// starts at the folder that the program was started in. A link is followed, except where an
+/// operation says something else.
+pub effect Files {
+  /// Opens a file. A new one has the permissions of the files of other programs, so usually
+  /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
+  /// would wait for another program.
+  fn open(path: String, mode: FileMode) -> File does Fail[FileError]
+
+  /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+  /// array is empty.
+  fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
+
+  /// The next line without its line end, and `None` at the end. Fails with `NotText` if the line
+  /// is not UTF-8.
+  fn read_line(file: local File) -> Option[String] does Fail[FileError]
+
+  /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
+  /// also: pread
+  fn read_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+
+  /// Writes all bytes.
+  fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+
+  /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
+  /// also: pwrite
+  fn write_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+
+  /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+  fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+
+  /// The place of the next `read` or `write`.
+  /// also: tell
+  fn position(file: local File) -> u64 does Fail[FileError]
+
+  /// Cuts the file after `size` bytes, or makes it longer with zeros.
+  /// also: truncate, set_len
+  fn set_size(file: local File, size: u64) -> Unit does Fail[FileError]
+
+  /// Waits until everything that was written is on the disk, where it survives a power failure.
+  /// also: fsync, flush, sync_all
+  fn sync(file: local File) -> Unit does Fail[FileError]
+
+  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+  /// It ends with `unlock`, `close`, and the program, however that ends.
+  /// also: flock
+  fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
+
+  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+  fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
+
+  /// Lets go of the lock of this file.
+  fn unlock(file: local File) -> Unit does Fail[FileError]
+
+  /// Describes a file that is open, whatever is at its path now.
+  /// also: fstat, len, size
+  fn file_info(file: local File) -> FileInfo does Fail[FileError]
+
+  /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
+  /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
+  /// `Private`. A link stays, and the file that it leads to is replaced.
+  fn keep(file: local File) -> Unit does Fail[FileError]
+
+  /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
+  fn close(file: File) -> Unit
+
+  /// Describes a file or folder.
+  /// also: stat, metadata
+  fn info(path: String) -> FileInfo does Fail[FileError]
+
+  /// Describes a link itself, and everything else as `info` does.
+  /// also: lstat, symlink_metadata
+  fn link_info(path: String) -> FileInfo does Fail[FileError]
+
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  /// also: read_dir, readdir, scandir
+  fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
+
+  /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
+  /// also: mkdir, create_dir, make_dir
+  fn create_folder(path: String) -> Unit does Fail[FileError]
+
+  /// Creates a symbolic link at `path` that leads to `to`, whether something is there or not. If
+  /// `to` does not start at the root, it starts at the folder of the link.
+  /// also: symlink
+  fn create_link(path: String, to: String) -> Unit does Fail[FileError]
+
+  /// Gives the file at `to` a second path. Both are the same file then.
+  /// also: link
+  fn create_hard_link(path: String, to: String) -> Unit does Fail[FileError]
+
+  /// Where the link at `path` leads, as it is written in it.
+  /// also: readlink
+  fn read_link(path: String) -> String does Fail[FileError]
+
+  /// The path of something from the root, without links and `..`.
+  /// also: realpath, canonicalize, resolve
+  fn real_path(path: String) -> String does Fail[FileError]
+
+  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
+  /// It keeps its permissions and its date. A link is moved itself.
+  /// also: rename, mv
+  fn move(from: String, to: String) -> Unit does Fail[FileError]
+
+  /// `Files.copy` with all of its parameters.
+  fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
+
+  /// `Files.copy_folder` with all of its parameters.
+  fn copy_tree(
+    from: String,
+    to: String,
+    links: LinkRule,
+    leave_out: Array[String],
+  ) -> Unit does Fail[FileError]
+
+  /// Deletes a file, a link, or a folder that is empty.
+  /// also: delete, unlink, rmdir
+  fn remove(path: String) -> Unit does Fail[FileError]
+
+  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// stays. Does nothing if there is nothing at the path. Fails for `/`.
+  /// also: remove_dir_all, delete_all, rmtree
+  fn remove_all(path: String) -> Unit does Fail[FileError]
+
+  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
+  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  /// also: chmod
+  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+
+  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this.
+  /// also: chown
+  fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
+
+  /// `Files.set_dates` with all of its parameters.
+  fn change_dates(
+    path: String,
+    changed: Option[Time],
+    read: Option[Time],
+  ) -> Unit does Fail[FileError]
+
+  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
+  /// files, and gives its path. Nothing removes it: `temporary_folder` does.
+  /// also: mkdtemp
+  fn create_temporary_folder() -> String does Fail[FileError]
+
+  /// The path of a folder that every system has for its users, which may not exist yet:
+  /// `paths.join(Files.folder(Settings), "my_program")`.
+  /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
+  fn folder(place: Place) -> String does Fail[FileError]
+
+  /// The room on the disk that has the file or folder.
+  /// also: disk_usage, statvfs, free_space
+  fn space(path: String) -> DiskSpace does Fail[FileError]
+
+  /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
+  fn start_walk(
+    folder: String,
+    leave_out: Array[String],
+    depth: Option[usize],
+  ) -> Walk does Fail[FileError]
+
+  /// What a walk finds next, or why a folder could not be read. `None` at the end.
+  fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
+
+  /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
+  fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
+
+  /// Waits until something changes. `None` when nothing is left to watch.
+  fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
+}
+```
+
+```ml
+/// The file with a number. An own handler of `Files` makes its files with it.
+fn file(number: i32) -> File
+
+/// The number of a file, which the handler of `Files` gave it.
+fn number(file: local File) -> i32
+
+/// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
+fn opened[T, E](
+  path: String,
+  mode: FileMode,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// The lines of a file without their line ends, for a file of any size:
+/// `for line in Files.lines("server.log")? { ... }`
+///
+/// Also known as `read_lines`, `readlines`.
+fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
+
+/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
+///
+/// Also known as `chunks`, `read_chunks`.
+fn parts(path: String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]
+
+/// The whole content of a file.
+///
+/// Also known as `read`, `read_file`.
+fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
+
+/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+///
+/// Also known as `read`, `read_file`, `read_to_string`, `slurp`.
+fn read_text(path: String) -> String does Files, Fail[FileError]
+
+/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
+/// program may not open.
+fn exists(path: String) -> Bool does Files, Fail[FileError]
+
+/// Whether two paths lead to the same file or folder.
+///
+/// Also known as `samefile`, `same_file`.
+fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError]
+
+/// The names in a folder, without the path, in the order of `Ord` for `String`.
+///
+/// Also known as `read_dir`, `readdir`, `list_files`, `listdir`.
+fn list(folder: String) -> Array[String] does Files, Fail[FileError]
+
+/// Writes text to a file as UTF-8.
+///
+/// Also known as `write`, `write_file`.
+fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
+/// the user can ever read it. See `save`.
+fn save_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
+/// can ever read it. See `save`.
+fn save_bytes(
+  path: String,
+  bytes: Array[u8],
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
+/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
+/// the new one. So small pieces are written together, and many of them take no longer than a few
+/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
+/// can read and write it, as a file with a key or a token needs it.
+fn save[T, E](
+  path: String,
+  private: Bool = false,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
+/// `private: true`, only the user can read and write the file, also one that is there already.
+///
+/// Also known as `append`.
+fn append_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
+
+/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
+/// has the permissions of the one at `from`. As with `save`, a crash or a failure leaves the whole
+/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
+///
+/// Also known as `cp`, `copy2`.
+fn copy(
+  from: String,
+  to: String,
+  keep_dates: Bool = false,
+) -> Unit does Files, Fail[FileError]
+
+/// Changes when a file or folder was changed and read. `None` keeps a date.
+/// `Files.set_dates(path, changed: Some(Clock.now()))`
+///
+/// Also known as `utime`, `set_times`, `touch`.
+fn set_dates(
+  path: String,
+  changed: Option[Time] = None,
+  read: Option[Time] = None,
+) -> Unit does Files, Fail[FileError]
+
+/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
+/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
+/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+///
+/// Also known as `copytree`, `cp_r`, `copy_dir`.
+fn copy_folder(
+  from: String,
+  to: String,
+  links: LinkRule = Kept,
+  leave_out: Array[String] = [],
+) -> Unit does Files, Fail[FileError]
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
+/// Links are in it and are not followed, so the walk always ends and stays in the folder. Names that
+/// fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all that is in them.
+/// With `depth: Some(1)`, it is only what is directly in the folder. Fails when it comes to a folder
+/// that cannot be read: `walk_results` goes on.
+///
+/// Also known as `walk_dir`, `list_recursive`, `rglob`.
+fn walk(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[FileEntry, (Files, Fail[FileError])]
+
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes its
+/// error, and then what is behind it. If `folder` itself cannot be read, its error is all there is.
+///
+/// Also known as `each`, `onerror`.
+fn walk_results(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[Result[FileEntry, FileError], Files]
+
+/// The paths of the files that fit a pattern of `paths.matches`, in their order:
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that is
+/// in them. A link counts if it leads to a file, and no folder is in the result.
+///
+/// Also known as `glob`, `search`.
+fn find(
+  pattern: String,
+  leave_out: Array[String] = [],
+) -> Array[String] does Files, Fail[FileError]
+
+/// The bytes in all files below a folder. A file with several paths counts once.
+///
+/// Also known as `du`, `dir_size`.
+fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
+
+/// What changes in a folder and everything below it, or in a file. Each value has the changes that
+/// came soon after each other, so a program that saves a file is one value:
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
+///
+/// It begins with this call and not with the loop, so that no change before the loop is lost, and
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A task
+/// that waits for the next changes can be cancelled. Links are not followed, and what the program
+/// changes itself counts too.
+///
+/// Also known as `notify`, `on_change`.
+fn watch(
+  path: String,
+  leave_out: Array[String] = [],
+) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
+
+/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they lead.
+///
+/// Also known as `abspath`.
+fn absolute(path: String) -> String does Files, Fail[FileError]
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an archive.
+/// `None` if it leads out of the folder: from the root, with `..`, or through a link.
+///
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the text
+/// only.
+///
+/// Also known as `safe_join`, `secure_join`.
+fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
+
+/// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
+/// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
+/// program ends.
+///
+/// Also known as `filelock`, `flock`.
+fn locked[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// `locked` that never waits: `None` if somebody else has the lock.
+fn locked_now[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> Option[T] does Files, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+///
+/// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
+fn temporary_folder[T, E](
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+///
+/// Also known as `tempfile`, `mkstemp`.
+fn temporary_file[T, E](
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except that
+/// permissions forbid nothing, and that nothing waits: a watch ends when nothing changed since the
+/// last look, and `lock` fails if another open file has the lock. Each change is one second later
+/// than the one before.
+fn in_memory[T, E](
+  contents: Array[(String, String)] = [],
+  body: fn() -> T does (Files, E),
+) -> T does E
+
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes the
+/// operation fail with this problem. `check` can also note the use, or wait. Everything that it lets
+/// through reaches the files outside, on the disk or `in_memory`. What is done with an open file
+/// counts as a use of the path that it was opened with.
+///
+/// Also known as `spy`, `mock`, `intercept`.
+fn checked[T, E](
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
+  body: fn() -> T does (Files, E),
+) -> T does Files, E
+
+/// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
+/// `body` does with `path`, or with something below it, fails with `problem`. Everything else reaches
+/// the files outside, such as those of `in_memory`.
+fn failing[T, E](
+  path: String,
+  problem: FileProblem,
+  body: fn() -> T does (Files, E),
+) -> T does Files, E
+
+/// Runs `body`, which can read all that the program can read and change nothing: every change fails
+/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
+/// only reads.
+///
+/// Also known as `read_only`, `readonly`.
+fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
+```
+
+## `std/files/disk`
+What `files.in_memory` keeps instead of a disk: folders, files, and links by their paths. Its
+functions fail where a disk does, with the same words.
+
+Works only in native programs.
+
+- `Disk`, an opaque type. Folders, files and links. A file that is open has the number of its node, so it can still be read after somebody removed it or put another one at its path. Paths here start at the root and go through no link.
+- `current: String`, a value. The folder that the program was started in.
+- `home: String`, a value. The folder of the user.
+
+```ml
+/// Whether the last name of a path leads on, if it is a link.
+pub type Last = Through | Itself deriving (Eq)
+// Traits: Eq
+
+/// Who may use a file that is put at a path.
+pub type Access =
+  /// As before if there is a file, and otherwise everybody may read it.
+  | Usual
+  /// Only its user.
+  | Private
+  /// As before if there is a file, and otherwise as a file with these permissions.
+  | Like(u32)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A disk with these files, each a path and a text, and with their folders.
+fn with_files(files: Array[(String, String)]) -> Disk
+
+/// A new file that is at no path yet, and its number.
+fn with_file(disk: Disk) -> (Disk, usize)
+
+/// Where a path leads, link after link: the place of something, or one in a folder where nothing is
+/// yet.
+fn find(disk: local Disk, path: String, last: Last) -> String does Fail[FileProblem]
+
+/// Where a file can be written, and the number of the one that is there.
+fn for_file(
+  disk: local Disk,
+  tried: String,
+  path: String,
+) -> (String, Option[usize]) does Fail[FileError]
+
+/// The number of a file that is there.
+fn file(disk: local Disk, tried: String, path: String) -> usize does Fail[FileError]
+
+/// Whether nothing is at a path, not even a link.
+fn is_free(disk: local Disk, path: String) -> Bool
+
+/// Puts a file at a place, with the permissions of the one that it replaces, or those of a new file
+/// with the umask `0o022`, unless it is private.
+fn put_file(disk: Disk, place: String, number: usize, access: Access) -> Disk
+
+/// The bytes of a file.
+fn bytes(disk: local Disk, number: usize) -> Array[u8]
+
+/// Gives a file other bytes.
+fn with_bytes(disk: Disk, number: usize, bytes: Array[u8]) -> Disk
+
+/// Describes a file or folder by its number.
+fn about(disk: local Disk, number: usize) -> FileInfo
+
+/// Describes what is at a path.
+fn info(disk: local Disk, path: String, last: Last) -> FileInfo does Fail[FileError]
+
+/// The number of what is at a path, and the change of the disk that it had last.
+fn version(disk: local Disk, path: String) -> Option[(usize, i64)]
+
+/// What is directly in a folder, in the order of the names.
+fn entries(
+  disk: local Disk,
+  tried: String,
+  folder: String,
+) -> Array[FileEntry] does Fail[FileError]
+
+/// Creates a folder and those above it that are missing.
+fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
+
+/// Makes a link that leads to `to`, whether something is there or not.
+fn create_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError]
+
+/// Gives a file another path.
+fn create_hard_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError]
+
+/// Where a link leads, as it is written.
+fn read_link(disk: local Disk, path: String) -> String does Fail[FileError]
+
+/// The path of something from the root, without links.
+fn real_path(disk: local Disk, path: String) -> String does Fail[FileError]
+
+/// Gives a file or folder a new path.
+fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileError]
+
+/// Removes a file, a link, or a folder that is empty.
+fn remove(disk: Disk, path: String) -> Disk does Fail[FileError]
+
+/// Removes what is at a path and below it, if there is something.
+fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError]
+
+/// Changes who may do what with a file or folder.
+fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[FileError]
+
+/// Gives a file or folder to a user and a group.
+fn set_owner(disk: Disk, path: String, user: u32, group: u32) -> Disk does Fail[FileError]
+
+/// Changes the dates of a file or folder. `None` keeps one.
+fn set_dates(
+  disk: Disk,
+  path: String,
+  changed: Option[Time],
+  read: Option[Time],
+) -> Disk does Fail[FileError]
+```
+
+## `std/files/kinds`
+What `std/files` works with: what is known about files and folders, and what can go wrong. A
+program names these types as those of `std/files`.
+
+Works only in native programs.
+
+```ml
+/// What a file is opened for.
+pub type FileMode =
+  /// Reads a file that exists.
+  | Read
+
+  /// Creates the file, or empties it.
+  | Write
+
+  /// Creates the file if needed, and writes everything at its end.
+  | Append
+
+  /// Creates the file, and fails with `Exists` if it is there.
+  | CreateNew
+
+  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
+  /// the path is as before. `save` does both.
+  | Replace
+
+  /// Reads and writes the file, and creates it if needed. What is in it stays, as a database needs it.
+  | ReadWrite
+
+  /// As the mode in it, and only the user can read and write the file from the moment it exists:
+  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
+  /// nothing.
+  | Private(FileMode)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What something in a folder is.
+pub type FileKind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+
+  /// A symbolic link to something else, whatever that is.
+  | Link
+
+  /// A named pipe, through which two programs talk.
+  | Pipe
+
+  /// A socket, at which a program answers others.
+  | Socket
+
+  /// A device, such as a disk or a terminal.
+  | Device
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is directly in a folder.
+pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is known about a file or folder.
+///
+/// Also known as `Stat`, `Metadata`.
+pub type FileInfo = {
+  kind: FileKind,
+
+  /// The bytes in the file, and 0 for everything else.
+  size: u64,
+
+  /// When its content changed.
+  changed: Time,
+
+  /// When it was read. Many systems note this only once a day.
+  read: Time,
+
+  /// When it was created, if the disk knows it.
+  created: Option[Time],
+
+  /// Who may do what with it, as Unix has it: `0o644` if everybody reads it and its user writes it.
+  permissions: u32,
+
+  /// The numbers of its user and its group.
+  user: u32,
+  group: u32,
+
+  /// How many paths the file has: more than 1 with hard links.
+  links: u64,
+
+  /// What tells it from every other file: two paths with the same `id` lead to the same one. It says
+  /// nothing after the file was removed.
+  /// also: inode
+  id: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why something could not be done with a file or folder: `cannot open "a.txt": it does not exist`.
+pub type FileError = {
+  path: String,
+
+  /// What the program wanted to do with `path`, in words that go before it, such as `open`.
+  tried: String,
+  problem: FileProblem,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// The kind of problem that a file or folder operation can have.
+pub type FileProblem =
+  /// There is nothing at the path.
+  | NotFound
+
+  /// The folder in which something should be made does not exist.
+  | NoFolder
+
+  /// The system does not give the program permission for this.
+  | NotAllowed
+
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
+
+  /// The path is a folder, where a file was needed.
+  | IsFolder
+
+  /// The path is no folder, where one was needed.
+  | NotFolder
+
+  /// Something is already at the path.
+  | Exists
+
+  /// There is something in the folder.
+  | NotEmpty
+
+  /// The content is not UTF-8.
+  | NotText
+
+  /// There is no room on the disk, or none for this user.
+  | NoSpace
+
+  /// Another problem, in words.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How something in a watched folder is different.
+pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Something that is different in a watched folder. A new name for a file is `Removed` for the old
+/// path and `Created` for the new one.
+pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Who else can have a lock on a file at the same time.
+pub type LockKind =
+  /// Others that share it too, for reading.
+  | Shared
+
+  /// Nobody, for writing.
+  | Alone
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a copy of a folder does with the links in it.
+pub type LinkRule =
+  /// The copy has the same links.
+  | Kept
+
+  /// The copy has what they lead to, wherever that is.
+  | Followed
+  | LeftOut
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A folder that a system has for its users.
+pub type Place =
+  /// The one that the program was started in.
+  | Current
+
+  /// The one of the user: `/home/ada`.
+  | Home
+
+  /// For settings of programs: `/home/ada/.config`.
+  | Settings
+
+  /// For what programs keep: `/home/ada/.local/share`.
+  | Data
+
+  /// For what a program can make again: `/home/ada/.cache`.
+  | Caches
+
+  /// For files that nobody needs for long: `/tmp`.
+  | Temporary
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The room on a disk, in bytes.
+pub type DiskSpace = {
+  /// What this user can still fill.
+  free: u64,
+
+  /// The size of the disk.
+  whole: u64,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `checked` is asked about: a path, and whether something there is written, made, or removed.
+pub type FileUse = { path: String, writes: Bool } deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+## `std/files/memory`
+The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
+`Files`.
+
+Works only in native programs.
+
+- `Memory`, an opaque type. A disk in memory and what is open, by numbers.
+
+```ml
+/// A memory with these files, each a path and a text.
+fn with_files(files: Array[(String, String)]) -> Memory
+
+/// The number of what was opened last.
+fn last(memory: local Memory) -> i32
+
+/// The memory after a change of its disk.
+fn on_disk(
+  memory: Memory,
+  change: fn(Disk) -> Disk does Fail[FileError],
+) -> Memory does Fail[FileError]
+
+/// The disk.
+fn disk_of(memory: local Memory) -> Disk
+
+/// Opens a file, whose number is then `last`.
+fn open(memory: Memory, path: String, mode: FileMode) -> Memory does Fail[FileError]
+
+/// Ends the use of a file.
+fn close(memory: Memory, file: i32) -> Memory
+
+/// The next bytes of a file, and the memory after that.
+fn read(memory: Memory, file: i32, count: usize) -> (Memory, Array[u8]) does Fail[FileError]
+
+/// The bytes at a place in a file.
+fn read_at(
+  memory: local Memory,
+  file: i32,
+  position: u64,
+  count: usize,
+) -> Array[u8] does Fail[FileError]
+
+/// The next line of a file without its line end, and the memory after that, also if it is no text.
+fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[String], FileError])
+
+/// Writes bytes where the program is in the file.
+fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError]
+
+/// Writes bytes at a place in the file.
+fn write_at(
+  memory: Memory,
+  file: i32,
+  position: u64,
+  bytes: Array[u8],
+) -> Memory does Fail[FileError]
+
+/// Cuts a file, or makes it longer with zeros.
+fn set_size(memory: Memory, file: i32, size: u64) -> Memory does Fail[FileError]
+
+/// Sets where the program is in the file.
+fn seek(memory: Memory, file: i32, position: u64) -> Memory
+
+/// Where the program is in the file.
+fn position(memory: local Memory, file: i32) -> u64
+
+/// Describes an open file.
+fn file_info(memory: local Memory, file: i32) -> FileInfo
+
+/// Whether a file is open. Everything is on the disk at once.
+fn sync(memory: local Memory, file: i32) -> Unit
+
+/// Takes a lock, and says whether that worked. The lock that the file had is gone if it did.
+fn lock_now(memory: Memory, file: i32, kind: LockKind) -> (Memory, Bool)
+
+/// Takes a lock. Nothing can wait here, so it fails if another open file has one.
+fn lock(memory: Memory, file: i32, kind: LockKind) -> Memory does Fail[FileError]
+
+/// Lets go of a lock.
+fn unlock(memory: Memory, file: i32) -> Memory
+
+/// Puts a file that was opened with `Replace` at its path.
+fn keep(memory: Memory, file: i32) -> Memory does Fail[FileError]
+
+/// Copies a file, and replaces the one that is there.
+fn copy_file(
+  memory: Memory,
+  from: String,
+  to: String,
+  keep_dates: Bool,
+) -> Memory does Fail[FileError]
+
+/// Begins a walk, whose number is then `last`.
+fn start_walk(
+  memory: Memory,
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Memory does Fail[FileError]
+
+/// The next entry of a walk, and the memory after that.
+fn next_entry(memory: Memory, walk: i32) -> (Memory, Option[Result[FileEntry, FileError]])
+
+/// Begins to watch, with a number that is then `last`.
+fn start_watch(
+  memory: Memory,
+  path: String,
+  leave_out: Array[String],
+) -> Memory does Fail[FileError]
+
+/// What changed since the last look, and the memory after that. `None` if nothing did: nobody else
+/// can change anything here, so the program would wait for ever.
+fn next_changes(memory: Memory, watch: i32) -> (Memory, Option[Array[FileChange]])
+
+/// Makes an empty folder for this program, and gives its path.
+fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fail[FileError]
+
+/// The path of a folder that every system has for its users.
+fn folder(place: Place) -> String
+
+/// The room on the disk: a gibibyte, of which half is free. Fails if there is nothing at the path.
+fn space(memory: local Memory, path: String) -> DiskSpace does Fail[FileError]
+```
+
+## `std/files/trees`
+Folders with everything in them, on the disk of `files.in_memory`: walks, copies, and what
+changed.
+
+Works only in native programs.
+
+- `Walk`, an opaque type. A walk through a folder: what was found and not given yet, each with how deep it is, and the folder that comes next.
+- `Watch`, an opaque type. A folder or a file that is watched, and the state of everything in it at the last look: which file it was, and its version.
+
+```ml
+/// Begins a walk through a folder.
+fn walk(
+  disk: local Disk,
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Walk does Fail[FileError]
+
+/// The next entry of a walk, and the walk after that.
+fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[FileEntry, FileError]])
+
+/// Begins to watch a folder or a file.
+fn watch(
+  disk: local Disk,
+  root: String,
+  leave_out: Array[String],
+) -> Watch does Fail[FileError]
+
+/// What changed since the last look, in the order of the paths, and the watch after that.
+fn changes(disk: local Disk, watch: Watch) -> (Watch, Array[FileChange])
+
+/// Copies a folder with everything in it. Folders that are there already get what is missing.
+fn copy(
+  disk: Disk,
+  from: String,
+  to: String,
+  links: LinkRule,
+  leave_out: Array[String],
+) -> Disk does Fail[FileError]
 ```
 
 ## `std/foreign`
@@ -5724,52 +7662,6 @@ fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Asy
 fn from_channel[T](channel: Channel[T]) -> Stream[T]
 ```
 
-## `std/html`
-HTML that a service writes itself. `html"..."` makes it from text and values, and no value can
-change what stands around it: `<` in a value is shown as `<`, and begins nothing.
-
-```ml
-import std/html
-
-let who = "<script>alert(1)</script>"
-assert("${html"<p>Hello ${who}</p>"}" == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
-```
-
-A page that does something in the browser is made with `std/page`.
-
-- `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
-- `Part`, an opaque type. What stands in a `${}` of `html"..."`. Traits: `Eq`, `Debug`.
-
-```ml
-/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
-/// `impl ToHtml for Price { fn to_html(self) -> Part { html"<b>${self.cents} ct</b>".to_html() } }`.
-pub trait ToHtml {
-  /// What `self` is in HTML.
-  fn to_html(self) -> Part
-}
-```
-
-```ml
-/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
-/// must not have anything in it that somebody else could write.
-fn trusted(text: String) -> Html
-
-/// Makes a part of what stands in a `${}` of `html"..."`.
-fn embed[T: ToHtml](value: T) -> Part
-
-/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
-/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
-/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
-/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
-/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
-///
-/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
-/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
-///
-/// A template ends where text can go on, so that it can stand in another one.
-fn html(fragments: Array[String], values: Array[Part]) -> Html
-```
-
 ## `std/http`
 Requests to web servers, and web servers that answer them. The modules below it have the rest:
 `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
@@ -6292,12 +8184,12 @@ fn bytes(status: u16, kind: String, content: Array[u8]) -> Response
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: local String) -> Response
 
-/// Makes a response with HTML, which `html"..."` of `std/html` makes: no value in it can change the
-/// page. A page that is text already, such as a file, is `html.trusted(text)`.
+/// Makes a response with HTML, which `html"..."` of `std/text/html` makes: no value in it can change the
+/// page. A page that is text already, such as a file, is `Html.trusted(text)`.
 ///
 /// ```ml
-/// import std/html
 /// import std/http with Response
+/// import std/text/html
 ///
 /// fn hello(who: String) -> Response { http.html(200, html"<p>Hello ${who}</p>") }
 /// ```
@@ -6438,7 +8330,7 @@ fn is_from_another_site(request: Request, origins: Array[String]) -> Bool
 
 ## `std/http/around`
 What goes around the function of a route. Each is written with `with` before the answer, like
-`log.request`, `metrics.request`, and `trace.request`:
+those of `std/net/http/observed`:
 
 ```ml
 import std/async with Async
@@ -6446,14 +8338,16 @@ import std/time with Clock, Duration
 import std/http with Route
 import std/http/around
 import std/http/route
-import std/log with Log
+import std/net/http/observed
+import std/observe/log with Log
+import std/random with Random
 
-effect App = Async, Clock, Log
+effect App = Async, Clock, Log, Random
 
 fn service() -> Array[Route[App]] {
   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
   orders |> route.around_all(fn(request, next) {
-    with log.request(request)
+    with observed.logged(request)?
     with around.safe_headers
     with around.within(Duration.seconds(20))
     next()?
@@ -6520,7 +8414,7 @@ fn same_site[E](
 ) -> Response does Fail[Refusal], E
 
 /// The token in the header `authorization: Bearer <token>`, or a refusal with status 401 that asks for
-/// one. Who it belongs to is for the program to say, as with `std/crypto/token`.
+/// one. Who it belongs to is for the program to say, as with `std/crypto/jwt`.
 fn bearer(request: Request) -> String does Fail[Refusal]
 
 /// The refusal of somebody who did not say who they are, or not in a way that holds: status 401.
@@ -6997,7 +8891,7 @@ fn accept[E](
 /// import std/async with Async
 /// import std/http with HttpParts
 /// import std/http/socket with SocketError
-/// import std/system/random with Random
+/// import std/random with Random
 ///
 /// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?
@@ -7133,643 +9027,6 @@ fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 fn with_query[T: Encode](url: Url, value: T) -> Url
 ```
 
-## `std/inspect`
-Looking into a program while it runs: what every task does, where the time of the processor goes,
-and which objects fill the memory.
-
-What these functions give shows the insides of a program: its functions, its files, and how much
-it has to do. A route that answers with it has to be closed to everybody but the people who run
-the program.
-
-Works only in native programs.
-
-```ml
-/// Looking into the program itself. Only a native program can.
-pub effect Inspect {
-  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
-  /// that do the same at the same place are written once.
-  fn tasks() -> String
-
-  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
-  /// is a file in the format of pprof.
-  fn processor(time: Duration) -> Array[u8] does Fail[InspectError]
-
-  /// A profile of the objects that live, by their types and by the code that made them, as a file
-  /// in the format of pprof. It is made from samples, so the numbers are estimates.
-  fn memory() -> Array[u8]
-
-  /// How much of the machine the program uses now.
-  fn numbers() -> Numbers
-}
-
-/// Why there is no profile of the processor.
-pub type InspectError =
-  /// Another one is being made. There can only be one at a time.
-  | Busy
-  /// The system does not give the timers for it.
-  | NoTimer
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// How much of the machine a program uses.
-pub type Numbers = {
-  /// The memory that the program has from the system, in bytes.
-  memory: i64,
-
-  /// The tasks that have not ended.
-  tasks: i64,
-
-  /// The threads that run tasks, and those of them that run one now.
-  threads: i64,
-  busy: i64,
-
-  /// Everything that counts for the limit of open files of the system, and the part of it that are
-  /// connections of the network, also those that wait for others.
-  files: i64,
-  connections: i64,
-
-  /// The databases that the program is connected to, except those in memory.
-  databases: Array[DatabaseNumbers],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How much of the connections to a database a program uses.
-pub type DatabaseNumbers = {
-  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
-  /// the path of the file of SQLite.
-  address: String,
-  /// The connections that are open, and those of them that are used now.
-  connections: i64,
-  busy: i64,
-  /// The tasks that wait for a connection.
-  waiting: i64,
-  /// How many connections can be open.
-  most: i64,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
-/// `metrics.page()`, it puts them on the page.
-fn measure() -> Unit does Inspect, Metrics
-```
-
-## `std/list`
-Linked lists.
-
-Traits give `List` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-
-```ml
-/// The number of elements.
-///
-/// Also known as `length`, `size`.
-fn len[T](items: local List[T]) -> usize
-
-/// Whether the list has no elements.
-fn is_empty[T](items: local List[T]) -> Bool
-
-/// The first element, or `None` if the list is empty.
-///
-/// Also known as `head`, `front`.
-fn first[T](items: local List[T]) -> Option[T]
-
-/// The last element, or `None` if the list is empty.
-///
-/// Also known as `back`, `peek`.
-fn last[T](items: local List[T]) -> Option[T]
-
-/// The first element for which `condition` is true, or `None` if none fits.
-fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[T] does E
-
-/// The position of the first element for which `condition` is true, counted from zero, or `None`
-/// if none fits.
-///
-/// Also known as `index_of`, `find_index`.
-fn position[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-) -> Option[usize] does E
-
-/// Whether `condition` is true for at least one element.
-///
-/// Also known as `some`, `exists`.
-fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// Whether `condition` is true for every element.
-///
-/// Also known as `every`.
-fn all[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
-
-/// How many elements make `condition` true.
-fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usize does E
-
-/// Whether `item` is one of the elements.
-///
-/// Also known as `includes`, `has`.
-fn contains[T: Eq](items: local List[T], item: local T) -> Bool
-
-/// Changes each element.
-fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E
-
-/// Keeps the elements for which `condition` is true.
-///
-/// Also known as `where`, `retain`.
-fn filter[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
-
-/// Changes each element into a list, and joins the results in order.
-///
-/// Also known as `concat_map`.
-fn flat_map[A, B, E](items: local List[A], change: fn(A) -> List[B] does E) -> List[B] does E
-
-/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-///
-/// Also known as `reduce`, `foldl`, `inject`, `aggregate`.
-fn fold[T, R, E](items: local List[T], start: R, combine: fn(R, T) -> R does E) -> R does E
-
-/// A list with the elements of `items`, and then those of `others`.
-///
-/// Also known as `extend`, `append_all`.
-fn concat[T](items: local List[T], others: List[T]) -> List[T]
-
-/// A list with the same elements in the opposite order.
-///
-/// Also known as `reversed`.
-fn reverse[T](items: local List[T]) -> List[T]
-
-/// The first `count` elements, or all elements if there are fewer.
-///
-/// Also known as `limit`.
-fn take[T](items: local List[T], count: usize) -> List[T]
-
-/// The elements after the first `count`, or an empty list if there are fewer.
-///
-/// Also known as `drop`, `slice_from`.
-fn skip[T](items: List[T], count: usize) -> List[T]
-
-/// The elements before the first one for which `condition` is false.
-fn take_while[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
-
-/// The elements from the first one for which `condition` is false.
-///
-/// Also known as `drop_while`.
-fn skip_while[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E
-
-/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
-/// Panics if `size` is 0.
-///
-/// Also known as `batched`, `chunked`, `each_slice`.
-fn chunks[T](items: local List[T], size: usize) -> List[List[T]]
-
-/// Each run of `size` elements that are next to each other, from the first one. There is none if
-/// the list has fewer. Panics if `size` is 0.
-///
-/// Also known as `windowed`, `sliding`, `pairwise`, `each_cons`.
-fn windows[T](items: local List[T], size: usize) -> List[List[T]]
-
-/// The elements without those that are equal to an earlier one by `Ord`.
-///
-/// Also known as `unique`, `uniq`, `dedup`.
-fn distinct[T: Ord](items: local List[T]) -> List[T]
-
-/// The elements in groups with the same key. In each group, they are in their order.
-fn group_by[T, K: Ord, E](
-  items: local List[T],
-  key: fn(T) -> K does E,
-) -> Map[K, List[T]] does E
-
-/// How many elements have each key.
-///
-/// Also known as `frequencies`, `tally`, `value_counts`.
-fn count_by[T, K: Ord, E](
-  items: local List[T],
-  key: fn(T) -> K does E,
-) -> Map[K, usize] does E
-
-/// Pairs of elements from both lists, up to the end of the shorter one.
-fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]
-
-/// Pairs of each element's position, counted from zero, and the element itself.
-///
-/// Also known as `with_index`, `indexed`, `each_with_index`.
-fn enumerate[T](items: local List[T]) -> List[(usize, T)]
-
-/// The elements ordered from smallest to largest. Equal elements keep their order.
-///
-/// Also known as `sorted`.
-fn sort[T: Ord](items: local List[T]) -> List[T]
-
-/// The elements ordered by `compare`. Equal elements keep their order.
-///
-/// Also known as `sorted_by`, `sort_with`.
-fn sort_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> List[T]
-
-/// An array with the same elements.
-///
-/// Also known as `collect`.
-fn to_array[T](items: local List[T]) -> Array[T]
-
-/// The first value that `change` gives as `Some`, or `None` if it never does.
-///
-/// Also known as `map_first`.
-fn find_map[A, B, E](
-  items: local List[A],
-  change: fn(A) -> Option[B] does E,
-) -> Option[B] does E
-
-/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-///
-/// Also known as `compact_map`, `map_not_null`.
-fn filter_map[A, B, E](
-  items: local List[A],
-  change: fn(A) -> Option[B] does E,
-) -> List[B] does E
-
-/// A list with the elements of each inner list, in order.
-///
-/// Also known as `flat`.
-fn flatten[T](items: local List[List[T]]) -> List[T]
-
-/// A pair of the elements for which `condition` is true and those for which it is false, each in
-/// order.
-///
-/// Also known as `split_by`.
-fn partition[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-) -> (List[T], List[T]) does E
-
-/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
-///
-/// Also known as `order_by`.
-fn sort_by_key[T, K: Ord](items: local List[T], key: fn(T) -> K) -> List[T]
-
-/// The smallest element by `compare`, whose function has no effects, or `None` if the list is
-/// empty. If several are equal, it gives the first one.
-fn min_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The largest element by `compare`, whose function has no effects, or `None` if the list is
-/// empty. If several are equal, it gives the first one.
-fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
-
-/// The elements joined with `separator` between them.
-///
-/// Also known as `implode`, `intercalate`.
-fn join(items: local List[String], separator: local String) -> String
-```
-
-## `std/log`
-What a program says about its work: entries with a level, a message, and fields.
-
-- `Field`, an opaque type. A name and a value that belong to an entry. `field` makes one. Traits: `Eq`, `Debug`.
-
-```ml
-/// How much an entry matters. A later one matters more.
-pub type Level =
-  /// Only for somebody who looks for a mistake in the program.
-  | Debug
-  /// What the program did, as expected.
-  | Info
-  /// Something is wrong, and the program goes on with its work.
-  | Warning
-  /// Something could not be done.
-  | Error
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// One entry of a log.
-pub type Entry = { level: Level, message: String, fields: Array[Field] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Writing entries into a log, wherever its handler puts them.
-pub effect Log {
-  /// Writes one entry.
-  fn write(entry: Entry) -> Unit
-}
-
-/// How `to_standard_error` writes an entry.
-pub type Shape =
-  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
-  | Readable
-  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
-  | JsonLines
-  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
-  | ByTerminal
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// A field with the name `name`. The value can be a whole record, and what its `Debug` hides, such
-/// as a `Secret`, is hidden in the log too. It becomes JSON only if the entry is written.
-fn field[T: Debug](name: String, value: T) -> Field
-
-/// The name of a field.
-fn name(field: local Field) -> String
-
-/// The value of a field as JSON.
-fn value(field: local Field) -> Value
-
-/// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
-/// `Debug` for an entry.
-///
-/// Also known as `debug`, `trace`, `verbose`.
-fn detail(message: String, fields: Array[Field]) -> Unit does Log
-
-/// Writes an entry with the level `Info`.
-fn info(message: String, fields: Array[Field]) -> Unit does Log
-
-/// Writes an entry with the level `Warning`.
-///
-/// Also known as `warn`.
-fn warning(message: String, fields: Array[Field]) -> Unit does Log
-
-/// Writes an entry with the level `Error`.
-fn error(message: String, fields: Array[Field]) -> Unit does Log
-
-/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
-/// that it starts.
-fn with_fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E
-
-/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
-/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
-/// name, the last one counts.
-fn to_standard_error[T, E](
-  least: Level,
-  shape: Shape,
-  body: fn() -> T does (Log, E),
-) -> T does Console, Clock, E
-
-/// Runs `body` and gives its result with the entries that it wrote, for a test.
-fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
-
-/// Answers a request with `body`, and writes one entry `request` about it with the fields
-/// `method`, `path`, `status`, and `millis`, the time that `body` took,
-/// with three digits after the point. Its level is `Error` from
-/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
-/// of `body` and this one have the field `request_id`.
-///
-/// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
-/// the text of the failure in the field `failure`. If `body` is stopped, as when the caller went
-/// away, the entry is `request stopped`, without a status.
-fn request[X: Display, E](
-  request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
-) -> Response does Log, Clock, E
-```
-
-## `std/map`
-Maps, which keep values by their keys.
-
-The entries are kept in a balanced tree, so finding, adding, and removing a key take
-logarithmic time. Going through a map visits its entries in the order of the keys.
-
-Traits give `Map` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-
-```ml
-/// An empty map.
-///
-/// Also known as `empty`.
-fn new[K, V]() -> Map[K, V]
-
-/// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
-/// and the last value wins.
-///
-/// ```ml
-/// import std/map
-///
-/// let prices = map.from_array([("tea", 3), ("bread", 2)])
-/// assert(prices.get("tea") == Some(3))
-/// ```
-///
-/// Also known as `from_entries`, `from_list`, `of`.
-fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
-
-/// A map with the same entries, except that `key` is now linked to `value`. If an equal key
-/// by `Ord` is already in the map, that earlier key stays and its value is replaced.
-///
-/// ```ml
-/// import std/map
-///
-/// let prices = map.new().insert("tea", 3).insert("tea", 4)
-/// assert(prices.to_array() == [("tea", 4)])
-/// ```
-///
-/// Also known as `set`, `put`, `add`.
-fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
-
-/// The value linked to `key`, if it is in the map.
-///
-/// Also known as `lookup`, `find`.
-fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
-
-/// The value linked to `key`, or `default` if `key` is not in the map.
-///
-/// ```ml
-/// import std/map
-///
-/// let counts = map.from_array([("a", 2)])
-/// assert(counts.get_or("b", 0) == 0)
-/// ```
-///
-/// Also known as `get_or_default`, `get_default`.
-fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
-
-/// The value linked to `key`, or what `make` gives if `key` is not in the map.
-fn get_or_else[K: Ord, V, E](
-  map: local Map[K, V],
-  key: local K,
-  make: fn() -> V does E,
-) -> V does E
-
-/// A map where the value for `key` is replaced by calling `change` on the old value, if there
-/// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
-///
-/// The map still has the old value while `change` runs, so `change` copies an array that it makes
-/// longer. `items.group_by(key)` puts all elements into groups without that, and a list grows
-/// with `[item, ..old]`, which copies nothing.
-///
-/// ```ml
-/// import std/map
-///
-/// let counts = map.from_array([("a", 2)])
-/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
-/// ```
-///
-/// Also known as `upsert`, `modify`, `alter`, `entry`.
-fn update[K: Ord, V, E](
-  map: local Map[K, V],
-  key: K,
-  change: fn(Option[V]) -> V does E,
-) -> Map[K, V] does E
-
-/// Whether the map has `key`.
-///
-/// Also known as `contains_key`, `has`, `has_key`, `includes`.
-fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
-
-/// A map without `key`, if it had it.
-///
-/// Also known as `delete`, `pop`, `erase`.
-fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V]
-
-/// How many entries the map has.
-///
-/// Also known as `length`, `size`, `count`.
-fn len[K, V](map: local Map[K, V]) -> usize
-
-/// Whether the map has no entries.
-fn is_empty[K, V](map: local Map[K, V]) -> Bool
-
-/// The entry with the smallest key, if the map is not empty.
-fn first[K, V](map: local Map[K, V]) -> Option[(K, V)]
-
-/// The entry with the largest key, if the map is not empty.
-fn last[K, V](map: local Map[K, V]) -> Option[(K, V)]
-
-/// Changes the value of each entry, in the order of the keys.
-fn map_values[K, V, B, E](
-  map: local Map[K, V],
-  change: fn(K, V) -> B does E,
-) -> Map[K, B] does E
-
-/// Keeps the entries for which `condition` is true, in the order of the keys.
-fn filter[K, V, E](
-  map: local Map[K, V],
-  condition: fn(K, V) -> Bool does E,
-) -> Map[K, V] does E
-
-/// Combines all entries into one value, in the order of the keys. It begins with `start`, and
-/// adds one entry at a time.
-fn fold[K, V, R, E](
-  map: local Map[K, V],
-  start: R,
-  combine: fn(R, K, V) -> R does E,
-) -> R does E
-
-/// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
-/// of this map stays and the value from `other` wins.
-///
-/// Also known as `union`, `extend`.
-fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
-
-/// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
-/// have. If two keys are equal by `Ord`, the key of this map stays.
-///
-/// ```ml
-/// import std/map
-///
-/// let mine = map.from_array([("a", 1), ("b", 1)])
-/// let theirs = map.from_array([("b", 2)])
-/// let both = mine.merge_with(theirs, fn(one, other) one + other)
-/// assert(both.to_array() == [("a", 1), ("b", 3)])
-/// ```
-///
-/// Also known as `union_with`.
-fn merge_with[K: Ord, V, E](
-  map: Map[K, V],
-  other: Map[K, V],
-  combine: fn(V, V) -> V does E,
-) -> Map[K, V] does E
-
-/// The entries of the map, in the order of the keys.
-///
-/// Also known as `entries`, `items`, `pairs`, `to_list`.
-fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)]
-
-/// The keys of the map, in order.
-///
-/// ```ml
-/// import std/map
-///
-/// assert(map.from_array([("b", 1), ("a", 2)]).keys() == ["a", "b"])
-/// ```
-fn keys[K, V](map: local Map[K, V]) -> Array[K]
-
-/// The values of the map, in the order of their keys.
-fn values[K, V](map: local Map[K, V]) -> Array[V]
-```
-
-## `std/metrics`
-Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
-which Prometheus reads them.
-
-- `Counter`, an opaque type. A number that only grows, such as the orders since the program started. `counter` makes one.
-- `Gauge`, an opaque type. A number that goes up and down, such as the open connections. `gauge` makes one.
-- `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests. `histogram` makes one.
-- `Metric`, an opaque type. What is measured, as its page describes it. Traits: `Eq`.
-- `Change`, an opaque type. A change of a measurement.
-
-```ml
-/// The measurements of a program, wherever its handler keeps them.
-pub effect Metrics {
-  /// Changes the number of `metric` that has these values as its labels.
-  fn change(metric: Metric, labels: Array[String], change: Change) -> Unit
-  /// All measurements in the text format of Prometheus.
-  fn text() -> String
-}
-```
-
-```ml
-/// A counter. `name` consists of letters of English, digits, and `_`, does not start with a digit,
-/// and ends with `_total` by custom. `help` says what it counts, and `labels` are the names of its
-/// labels, in the order in which `count` gives their values. A label that has very many values,
-/// such as the ID of a user, fills the memory. Panics if a name is not allowed.
-fn counter(name: String, help: String, labels: Array[String]) -> Counter
-
-/// A gauge, with the parameters of `counter`. Panics if a name is not allowed.
-fn gauge(name: String, help: String, labels: Array[String]) -> Gauge
-
-/// A histogram, with the parameters of `counter` and the upper ends of its ranges, such as
-/// `[0.1, 0.5, 1.0]`. One more range has all larger values. Panics if a name is not allowed, or if
-/// the ends do not grow.
-fn histogram(name: String, help: String, labels: Array[String], ends: Array[f64]) -> Histogram
-
-/// Adds 1 to the number of `counter` with these values of its labels. Panics if there are more or
-/// fewer values than labels.
-fn count(counter: Counter, labels: Array[String]) -> Unit does Metrics
-
-/// Adds `amount` to the number of `counter`, as `count` adds 1. Panics if it is negative.
-fn add(counter: Counter, labels: Array[String], amount: f64) -> Unit does Metrics
-
-/// Sets the number of `gauge` with these values of its labels. Panics if there are more or fewer
-/// values than labels.
-fn set(gauge: Gauge, labels: Array[String], number: f64) -> Unit does Metrics
-
-/// Adds `amount`, which can be negative, to the number of `gauge`. Panics as `set` does.
-fn move_by(gauge: Gauge, labels: Array[String], amount: f64) -> Unit does Metrics
-
-/// Puts `number` into its range of `histogram`. Panics if there are more or fewer values than
-/// labels.
-fn observe(histogram: Histogram, labels: Array[String], number: f64) -> Unit does Metrics
-
-/// All measurements so far as the answer to a request of Prometheus. A measurement is there from
-/// its first change on.
-fn page() -> Response does Metrics
-
-/// Runs `body`, and keeps its measurements in memory as long as it runs. Panics if two metrics
-/// that are not the same have one name.
-fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E
-
-/// Answers a request with `body`, and measures it: the histogram `http_request_duration_seconds`
-/// with the labels `method` and `status`, whose `_count` is the number of requests, and the gauge
-/// `http_requests_running`. A failure of `body` counts as status 500 and goes on. A request that is
-/// stopped, as when the caller went away, is not in the histogram.
-fn request[X, E](
-  request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
-) -> Response does Metrics, Clock, Fail[X], E
-```
-
 ## `std/net`
 Network connections (TCP).
 
@@ -7875,6 +9132,119 @@ fn write_text(
   connection: local Connection,
   text: local String,
 ) -> Unit does Net, Fail[NetError]
+```
+
+## `std/net/http/observed`
+What HTTP does, seen in logs, numbers, and traces.
+
+```ml
+import std/time with Clock
+import std/http with Http, Route
+import std/http/route
+import std/net/http/observed
+import std/observe/log with Log
+import std/observe/metrics with Metrics
+import std/observe/trace with Trace
+import std/random with Random
+
+effect App = Clock, Http, Log, Metrics, Random, Trace
+
+fn service() -> Array[Route[App]] {
+  let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
+  orders |> route.around_all(fn(request, next) {
+    with observed.traced(request)
+    with observed.logged(request)?
+    with observed.measured(request)?
+    with observed.calls_traced
+    next()?
+  })
+}
+```
+
+`traced` stands first, so that the entries of the other two have the trace, and `calls_traced` after it
+and not in `main`, where nothing says which request a call belongs to. The names of numbers and spans
+are those of OpenTelemetry, so tools know them.
+
+### The requests of a service
+
+```ml
+/// Answers a request with `body`, and writes one entry `request` about it with the fields `method`,
+/// `path` without the query, `status`, and `millis`, the time that `body` took. Its level is `Error`
+/// from status 500 on, and `Info` otherwise.
+///
+/// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
+/// or else a new one with 16 hexadecimal digits.
+///
+/// If `body` fails, the entry has status 500 and the text of the failure in the field `failure`, and
+/// the failure goes on. If `body` is stopped, as when the caller went away, the entry is
+/// `request stopped`, without a status.
+///
+/// Also known as `access_log`, `logger`.
+fn logged[X: Display, E](
+  request: Request,
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
+) -> Response does Log, Clock, Random, Fail[X], E
+
+/// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
+/// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
+/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as status 500
+/// and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
+fn measured[X, E](
+  request: Request,
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
+) -> Response does Metrics, Clock, Fail[X], E
+
+/// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
+/// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
+/// belongs to a trace. The span has failed if `body` fails, or answers with a status from 500 on.
+fn traced[E](
+  request: Request,
+  body: fn() -> Response does (Trace, Log, E),
+) -> Response does Trace, Log, E
+```
+
+### The requests that the program sends
+
+```ml
+/// Runs `body`, and measures each request that it sends with `Http`: the histogram
+/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`,
+/// `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`: the
+/// status from 400 on, or the name of an `HttpProblem`.
+fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E
+
+/// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
+/// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
+/// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
+/// of the address is left out, because it often has a secret.
+///
+/// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
+/// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
+fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
+```
+
+### Sending what `std/observe/trace` sees
+
+```ml
+/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
+/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
+/// `service` is the name of the program there, and `headers` go with each request, as for the key of a
+/// service that asks for one. The spans that are left are sent when `body` ends or is stopped.
+///
+/// `part` is how many of all traces are kept, from 0 to 1. Whoever starts a trace decides: the traces of
+/// a caller are kept if the caller keeps them, so all programs keep the same ones.
+///
+/// While the collector is away, 10000 spans wait for it, and it is asked less and less often, at least
+/// twice a minute. More spans are lost. The program goes on in any case: the log has a warning when it
+/// starts, and an entry with the number of the lost spans when it is over.
+///
+/// Also known as `exporter`, `otlp`, `opentelemetry`.
+fn traces_sent[T, E](
+  url: String,
+  service: String,
+  part: f64 = 1.0,
+  headers: Array[Header] = [],
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Http, Async, Clock, Random, Log, E
 ```
 
 ## `std/net/kafka`
@@ -8143,7 +9513,7 @@ pub type KafkaMembership = {
 
 /// Something that a person should hear of. The same `about` is said once a minute at most.
 pub type KafkaNotice = {
-  level: Level,
+  level: LogLevel,
   about: String,
   text: String,
   /// The group, the topic, and the place of the message that it is about, or empty texts.
@@ -8196,8 +9566,8 @@ pub type Received = {
 /// import std/crypto
 /// import std/encoding/hex
 /// import std/encoding with DecodeError
+/// import std/files with FileError, Files
 /// import std/net/kafka with Kafka, KafkaError
-/// import std/system/files with FileError, Files
 /// import std/time with duration
 ///
 /// fn archive() -> Unit does Kafka, Async, Files, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
@@ -8205,7 +9575,7 @@ pub type Received = {
 ///   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
 ///   let text = lines.join("\n")
 ///   // The name is made of what is in the file, so a batch that comes twice is one file.
-///   files.write_text("orders/${hex.encode(crypto.sha256(text.to_bytes()))}.jsonl", text)?
+///   files.save_text("orders/${hex.encode(crypto.digest(Sha256, text.to_bytes()))}.jsonl", text)?
 /// }
 /// ```
 ///
@@ -8232,9 +9602,9 @@ fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Ca
 /// the format PEM.
 ///
 /// ```ml
+/// import std/env with Env
 /// import std/net/kafka
-/// import std/secret with Secret
-/// import std/system/env with Env
+/// import std/core/secret with Secret
 ///
 /// fn main() {
 ///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
@@ -8318,12 +9688,12 @@ fn text(topic: String, value: local String) -> Message
 /// servers that go away, members that come, messages that are tried again.
 ///
 /// ```ml
-/// import std/log
+/// import std/env with Env
+/// import std/observe/log
 /// import std/net/kafka
-/// import std/system/env with Env
 ///
 /// fn main() {
-///   with log.to_standard_error(Info, JsonLines)
+///   with log.to_standard_error(style: JsonLines)
 ///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
 ///   with kafka.logged
 ///   with received = kafka.consume("billing", ["orders"])?
@@ -8443,7 +9813,7 @@ they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign
 in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
 
 ```ml
-import std/crypto
+import std/crypto with Key
 import std/http
 import std/oauth
 import std/oauth/providers
@@ -8451,7 +9821,7 @@ import std/oauth/sign_in
 
 fn main() {
   let app = oauth.app(providers.google(), "id", "secret")
-  let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
+  let google = sign_in.at(app, "https://shop.example.com/sign-in/back", Key.new())
   with oauth.connect
   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
     Ok(found) => http.redirect(303, found.to)
@@ -8579,9 +9949,9 @@ pub type Proof =
   /// With a secret that both know.
   | Secret(String)
   /// With a short token that it signs (`private_key_jwt`, RFC 7523).
-  | Signed(SigningKey)
-  /// With such a token as Apple wants it: in place of a secret, from the team with this id.
-  | SignedForTeam(String, SigningKey)
+  | Signed(TokenKey)
+  /// With such a token as Apple wants it: in place of a secret, from the team of the key.
+  | SignedForTeam(TokenKey)
 // Traits: Debug
 
 /// Why something with a provider did not work.
@@ -8628,7 +9998,7 @@ pub effect OAuth {
 
   /// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`,
   /// it is asked again, at most once a minute.
-  fn keys(provider: Provider, id: Option[String]) -> Array[CheckingKey] does Fail[OAuthError]
+  fn keys(provider: Provider, id: Option[String]) -> Array[TokenKey] does Fail[OAuthError]
 
   /// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the
   /// answer, or the same answer again as `keep` says. All that ask the same at one time share one
@@ -8675,9 +10045,10 @@ fn app(provider: Provider, id: String, secret: String) -> App
 /// An app that people have on their machines, as for the command line, and that has no secret.
 fn public_app(provider: Provider, id: String) -> App
 
-/// An app that signs with its own key, whose public half the provider has. `token.named` gives the
-/// key the name that the provider knows it by.
-fn app_with_key(provider: Provider, id: String, key: SigningKey) -> App
+/// An app that signs with its own key, whose public half the provider has: `TokenKey.signing(key, id)`
+/// of `std/crypto/jwt`, with the id of the app as the issuer, and with the name that the provider knows
+/// the key by. Panics for another issuer.
+fn app_with_key(provider: Provider, id: String, key: TokenKey) -> App
 
 /// Runs `body`, which can ask providers. It stands around the whole program, so that all share what
 /// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
@@ -8894,12 +10265,14 @@ fn needs(scope: String) -> Unit does Bearer, Fail[Refusal]
 /// is not taken, because addresses are written down in many places.
 fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fail[Refusal]
 
-/// What a token of `provider` says, after its signature, its issuer, and `rules` were checked with
-/// the keys of the provider. It is what `checked` and `sign_in` do, for a token that came another way.
+/// What a token of `provider` says, after `jwt.check` checked it with the keys of the provider. It is
+/// what `checked` and `sign_in` do, for a token that came another way.
 fn check(
   provider: Provider,
   text: String,
-  rules: Rules,
+  audience: String,
+  kind: String = "JWT",
+  leeway: Duration = duration"60s",
 ) -> Claims does OAuth, Clock, Fail[OAuthError]
 ```
 
@@ -8969,8 +10342,8 @@ fn token_for(
   scopes: Array[String],
 ) -> String does Clock, Random
 
-/// The key of the provider, for tokens that a test makes itself.
-fn signing_key() -> SigningKey
+/// The key of `there`, for tokens that a test makes itself.
+fn signing_key(there: Pretend) -> TokenKey
 ```
 
 ## `std/oauth/providers`
@@ -9005,7 +10378,7 @@ fn github() -> Provider
 fn apple() -> Provider
 
 /// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file
-/// that Apple gives once, read with `keys.private_from_pem`, and its id. `None` if it is a key of
+/// that Apple gives once, read with `PrivateKey.from_pem`, and its id. `None` if it is a key of
 /// another kind than Apple has.
 fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App]
 
@@ -9030,7 +10403,7 @@ import std/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in
-import std/system/random with Random
+import std/random with Random
 import std/session with Session
 
 fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Session[String])]] {
@@ -9111,7 +10484,7 @@ pub type SignedIn = {
 ```ml
 /// Signing in with `app`, whose browser comes back to the address `back`, such as
 /// `https://shop.example.com/sign-in/google/back`, within 10 minutes. The provider has to have the
-/// same address in its list. `key` is the secret of the service, as `crypto.key_from_text` reads it.
+/// same address in its list. `key` is the secret of the service, as `Key.parse` reads it.
 fn at(app: App, back: String, key: Key) -> SignIn
 
 /// The same with tokens that can be renewed while the person is away, as `access.renewed` does.
@@ -9655,91 +11028,843 @@ fn keep[T, E](
 ) -> T does Http, Async, Clock, Random, E
 ```
 
-## `std/option`
-Functions of `Option`. `value.is_some()` finds them without an import.
-
-Traits give `Option` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+## `std/observe/inspect`
+Looking into a program while it runs: what every task does, where the time of the processor goes,
+and which objects fill the memory.
 
 ```ml
-/// Whether the value is `Some`.
+import std/console with Console
+import std/observe/inspect with Inspect
+
+fn main() -> Unit does Inspect, Console {
+  let usage = Inspect.usage()
+  print_line("${usage.tasks} task, and ${usage.memory / 1048576} MiB of memory")
+  print(Inspect.tasks())
+}
+```
+
+What it gives shows the insides of a program: its functions, its files, and how much it has to do.
+The library has no route for it. A service that answers with it listens for that at an address of
+its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
+that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
+
+Works only in native programs.
+
+```ml
+/// Looking into the program itself. Only a native program can.
+pub effect Inspect {
+  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
+  /// that do the same at the same place are written once.
+  fn tasks() -> String
+
+  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
+  /// is a file in the format of pprof.
+  fn cpu_profile(time: Duration) -> Array[u8] does Fail[InspectError]
+
+  /// A profile of the objects that live, by their types and by the code that made them, as a file
+  /// in the format of pprof. It is made from samples, so the numbers are estimates.
+  fn memory_profile() -> Array[u8]
+
+  /// How much of the machine the program uses now.
+  fn usage() -> Usage
+}
+
+/// Why there is no profile of the processor.
+pub type InspectError =
+  /// Another one is being made. There can only be one at a time.
+  | Busy
+  /// The system does not give the timers for it.
+  | NoTimer
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// How much of the machine a program uses.
+pub type Usage = {
+  /// The memory that the program has from the system, in bytes.
+  memory: u64,
+
+  /// The tasks that have not ended.
+  tasks: usize,
+
+  /// The threads that run tasks, and those of them that run one now.
+  threads: usize,
+  busy: usize,
+
+  /// Everything that counts for the limit of open files of the system, and the part of it that are
+  /// connections of the network, also those that wait for others.
+  files: usize,
+  connections: usize,
+
+  /// The databases that the program is connected to, except those in memory.
+  databases: Array[DatabaseUsage],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much of the connections to a database a program uses.
+pub type DatabaseUsage = {
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
+  address: String,
+  /// The connections that are open, and those of them that are used now.
+  connections: usize,
+  busy: usize,
+  /// The tasks that wait for a connection.
+  waiting: usize,
+  /// How many connections can be open.
+  most: usize,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
+/// `Metrics.text()`, it puts them on the page for Prometheus.
+fn measure() -> Unit does Inspect, Metrics
+```
+
+## `std/observe/log`
+What a program says about its work: entries with a level, a message, and fields. A person reads
+them as text, and a program as JSON.
+
+```ml
+import std/observe/log with Field, Log
+
+fn place(item: String, count: i32) -> Unit does Log {
+  log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
+}
+
+fn main() {
+  with log.to_standard_error
+  place("tea", 2)
+}
+```
+
+An entry goes to the standard error and nowhere else: whoever runs the program sends it on, into a
+file, to `journald`, or to a collector.
+
+- `Field`, an opaque type. A name and a value that belong to an entry. Also known as `attribute`, `tag`, `kv`. Traits: `Eq`, `Debug`.
+
+```ml
+/// How much an entry matters. A later one matters more.
+pub type LogLevel =
+  /// Only for somebody who looks for a mistake in the program.
+  | Debug
+  /// What the program did, as expected.
+  | Info
+  /// Something is wrong, and the program goes on with its work.
+  | Warning
+  /// Something could not be done.
+  | Error
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug, Encode, Decode, Shaped
+
+/// One entry of a log.
 ///
-/// Also known as `is_present`, `has_value`.
-fn is_some[T](option: local Option[T]) -> Bool
+/// Also known as `Record`, `Event`.
+pub type LogEntry = {
+  level: LogLevel,
+  message: String,
+  fields: Array[Field],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
 
-/// Whether the value is `None`.
+/// Writing entries into a log, wherever its handler puts them.
 ///
-/// Also known as `is_empty`, `is_null`.
-fn is_none[T](option: local Option[T]) -> Bool
+/// Also known as `Logger`.
+pub effect Log {
+  /// Writes one entry. `log.info` and the others make it.
+  fn write(entry: LogEntry) -> Unit
+}
 
-/// Changes the value, if there is one.
+/// How `to_standard_error` writes an entry.
+pub type LogStyle =
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
+  | Readable
+  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
+  | JsonLines
+  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
+  | ByTerminal
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The level with this name, in small or capital letters. `warn` is one too.
 ///
-/// ```ml
-/// assert(Some(2).map(fn(number) number + 1) == Some(3))
-/// ```
-fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E
+/// Also known as `from_string`.
+fn parse(name: local String) -> LogLevel does Fail[String]
 
-/// Uses `next` to make the next step from the value, if there is one.
+/// A field with a name and a value, which can be a whole record. What the `Debug` of the value hides,
+/// such as a `Secret`, is hidden in the log too. Nothing looks at the value unless the entry is written.
+fn new[T: Debug](name: String, value: T) -> Field
+
+/// The name of a field.
+fn name(field: local Field) -> String
+
+/// The value of a field as data.
+fn value(field: local Field) -> DebugParts
+
+/// Writes an entry with the level `Debug`.
 ///
-/// ```ml
-/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
-/// ```
+/// Also known as `trace`, `verbose`.
+fn debug(message: String, fields: Array[Field] = []) -> Unit does Log
+
+/// Writes an entry with the level `Info`.
+fn info(message: String, fields: Array[Field] = []) -> Unit does Log
+
+/// Writes an entry with the level `Warning`.
 ///
-/// Also known as `flat_map`, `bind`, `chain`.
-fn and_then[A, B, E](
-  option: local Option[A],
-  next: fn(A) -> Option[B] does E,
-) -> Option[B] does E
+/// Also known as `warn`.
+fn warning(message: String, fields: Array[Field] = []) -> Unit does Log
 
-/// Keeps the value only if `condition` is true.
-fn filter[A, E](option: local Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E
+/// Writes an entry with the level `Error`.
+fn error(message: String, fields: Array[Field] = []) -> Unit does Log
 
-/// This option, or `other` if this one is `None`.
-fn or[A](option: local Option[A], other: Option[A]) -> Option[A]
-
-/// The value, or `default` if there is none.
+/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
+/// that it starts: `with log.fields([Field.new("order", id)])`.
 ///
-/// ```ml
-/// assert(["a"].get(4).unwrap_or("none") == "none")
-/// ```
+/// Also known as `with_fields`, `context`, `bind`.
+fn fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E
+
+/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
+/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
+/// name, the last one counts.
 ///
-/// Also known as `get_or`, `with_default`, `value_or`.
-fn unwrap_or[A](option: local Option[A], default: A) -> A
-
-/// The value, or what `make` gives if there is none.
+/// A mistake that comes thousands of times in a second would hide everything else. So of warnings and
+/// errors with the same message, `most` are written in a second, and one more entry says how many were
+/// left out. Of the others, only an entry that is the same as the one before it is left out like this.
 ///
-/// Also known as `get_or_else`.
-fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A does E
-
-/// The value as `Ok`, or `error` as `Err` if there is none.
+/// If nobody reads the standard error, or its disk is full, lines are lost and the program goes on.
 ///
-/// Also known as `to_result`.
-fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
+/// Also known as `init`, `start`, `stderr`.
+fn to_standard_error[T, E](
+  least: LogLevel = Info,
+  style: LogStyle = ByTerminal,
+  most: usize = 100,
+  body: fn() -> T does (Log, E),
+) -> T does StandardError, Clock, E
 
-/// An array with the value if there is one, and no elements otherwise.
-fn to_array[A](option: local Option[A]) -> Array[A]
+/// Runs `body` and gives its result with the entries that it wrote, for a test.
+fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E
+```
 
-/// The value, or stops the program with `message` if there is none.
+## `std/observe/metrics`
+Numbers about a program, for Prometheus: counters, gauges, and histograms, which are kept in memory,
+and the text in which it reads them.
+
+```ml
+import std/observe/metrics with Counter, Metrics
+
+let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
+
+with metrics.in_memory
+orders.count(labels: ["tea"])
+orders.count(labels: ["bread"], by: 2.0)
+assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
+```
+
+A metric stands at the top level of a module, so that all of it can count. A service answers `GET /metrics` with `Metrics.text()`. A name ends with its unit, which is one
+without a prefix, such as `_seconds` and `_bytes`, and that of a counter with `_total` after it.
+
+Numbers are not sent anywhere: Prometheus asks for them, and so can a collector of OpenTelemetry.
+
+### Functions of `Counter`
+
+```ml
+/// A counter. `name` ends with `_total`, `help` says what it counts, and `labels` are the names of its
+/// labels, in the order in which `count` gives their values. Panics if a name is not allowed.
+fn new(name: String, help: String, labels: Array[String] = []) -> Counter
+
+/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, or if there
+/// are more or fewer values than labels.
 ///
-/// Only for a value that can be missing because of a bug. For a value that input can make missing,
-/// `unwrap_or` gives a default, and `ok_or` gives an error.
+/// Also known as `inc`, `increment`, `add`.
+fn count(counter: Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit does Metrics
+```
+
+### Functions of `Gauge`
+
+```ml
+/// A gauge. `help` says what it measures, and `labels` are the names of its labels, in the order in
+/// which `set` gives their values. Panics if a name is not allowed.
+fn new(name: String, help: String, labels: Array[String] = []) -> Gauge
+
+/// Sets the number with these values of the labels. Panics if there are more or fewer values than
+/// labels.
+fn set(gauge: Gauge, number: f64, labels: Array[String] = []) -> Unit does Metrics
+
+/// Adds `amount`, which can be negative, to the number. Panics as `set` does.
 ///
-/// Also known as `unwrap`, `get`.
-fn expect[A](option: local Option[A], message: local String) -> A
+/// Also known as `inc`, `dec`, `add`.
+fn move_by(gauge: Gauge, amount: f64, labels: Array[String] = []) -> Unit does Metrics
+```
 
-/// This option, or what `make` gives if this one is `None`.
-fn or_else[A, E](option: local Option[A], make: fn() -> Option[A] does E) -> Option[A] does E
+### Functions of `Histogram`
 
-/// The value as `Ok`, or `make()` as `Err` if there is none.
-fn ok_or_else[A, E, X](option: local Option[A], make: fn() -> E does X) -> Result[A, E] does X
+```ml
+/// A histogram, with the upper ends of its ranges, such as `[0.1, 0.5, 1.0]`. One more range has all
+/// larger values. The ends of other programs that measure the same are the ones to take, because only
+/// then can the numbers be added. Panics if a name is not allowed, or if the ends do not grow.
+fn new(name: String, help: String, ends: Array[f64], labels: Array[String] = []) -> Histogram
 
-/// Removes one layer of `Option`: the inner option if this one is `Some`, and `None` if it is
-/// `None`.
-fn flatten[T](option: local Option[Option[T]]) -> Option[T]
+/// Puts `number` into its range. Panics if there are more or fewer values than labels.
+///
+/// Also known as `record`.
+fn observe(histogram: Histogram, number: f64, labels: Array[String] = []) -> Unit does Metrics
+```
 
-/// A pair of both values if both are `Some`, and `None` otherwise.
-fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
+### Functions of `Metric`
+
+```ml
+/// The name of a metric.
+fn name(metric: local Metric) -> String
+
+/// The names of its labels.
+fn labels(metric: local Metric) -> Array[String]
+```
+
+### More
+
+- `Counter`, an opaque type. A number that only grows, such as the orders since the program started.
+- `Gauge`, an opaque type. A number that goes up and down, such as the open connections. Also known as `UpDownCounter`.
+- `Histogram`, an opaque type. How often values were in each of several ranges, such as the times of requests, so that Prometheus can say how long the slowest hundredth took. Also known as `Summary`, `Timer`, `Distribution`.
+- `Metric`, an opaque type. What is measured, as Prometheus describes it. Traits: `Eq`.
+
+```ml
+/// A change of a number.
+pub type MetricChange =
+  /// The number is this much larger, or smaller if it is negative.
+  | Added(f64)
+  /// The number is this one now.
+  | Set(f64)
+  /// A histogram has one value more.
+  | Observed(f64)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The numbers of a program, wherever its handler keeps them.
+///
+/// Also known as `Registry`, `Meter`.
+pub effect Metrics {
+  /// Changes the number of `metric` that has these values as its labels. `counter.count()` and the
+  /// functions like it call it.
+  fn change(metric: Metric, labels: Array[String], change: MetricChange) -> Unit
+
+  /// All numbers so far in the text format of Prometheus, for `GET /metrics`. A number is there from
+  /// its first change on, so one that should be there as 0 is counted once with `by: 0.0`.
+  fn text() -> String
+}
+```
+
+```ml
+/// Runs `body`, and keeps its numbers in memory as long as it runs. Panics if two metrics that are not
+/// the same have one name.
+///
+/// Each metric has a number for at most `most` different values of its labels. All others are counted
+/// together, with the one label `otel_metric_overflow="true"`, as OpenTelemetry does it. So labels that
+/// come from outside, such as a path, cannot fill the memory; they are a mistake all the same.
+///
+/// Also known as `registry`.
+fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E)) -> T does E
+```
+
+## `std/observe/trace`
+Traces: which parts the work for a request has, how long each took, and which program did it.
+
+```ml
+import std/observe/log with Field
+import std/observe/trace with Trace
+
+fn total(items: Array[i32]) -> i32 does Trace {
+  with trace.span("add up", fields: [Field.new("items", items.len())])
+  items.fold(0, fn(sum, item) sum + item)
+}
+
+fn main() {
+  let (sum, spans) = trace.collected { total([3, 4]) }
+  assert(sum == 7 && spans[0].name == "add up" && !spans[0].has_failed)
+}
+```
+
+In a service, `std/net/http/observed` makes a span for each request and for each call to another
+service, passes the trace on, and sends the spans to a collector of OpenTelemetry.
+
+```ml
+/// A place in a trace, which is also what one program tells another one about it (W3C Trace Context).
+///
+/// Also known as `TraceContext`, `traceparent`.
+pub type SpanContext = {
+  /// The ID of the trace, with 32 hexadecimal digits.
+  trace: String,
+  /// The ID of the span, with 16.
+  span: String,
+  /// Whether the spans of the trace are kept.
+  is_kept: Bool,
+  /// What other programs say to each other about the trace, which is passed on as it is
+  /// (`tracestate`), and is empty in most programs.
+  state: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a span stands for, for the programs that show it.
+pub type SpanKind =
+  /// A part of the work of a program.
+  | Internal
+
+  /// The answer to a request.
+  | Server
+
+  /// A request to another program, such as a database.
+  | Client
+
+  /// A message that is sent.
+  | Producer
+
+  /// The work on a message that came.
+  | Consumer
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A piece of work that ended.
+pub type Span = {
+  name: String,
+  kind: SpanKind,
+  context: SpanContext,
+
+  /// The ID of the span that it is a part of.
+  parent: Option[String],
+  fields: Array[Field],
+  start: Time,
+
+  /// What `Clock.elapsed()` was at its start, from which its length is measured, because the clock
+  /// of `start` can be set.
+  begun: Duration,
+
+  /// Whether it was left by a failure or stopped, or says itself that it failed.
+  has_failed: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Following the work of a program, wherever its handler sends the spans. Code uses `trace.span`.
+///
+/// Also known as `Tracer`.
+pub effect Trace {
+  /// The place in the trace that the code runs in.
+  fn current() -> Option[SpanContext]
+
+  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
+  /// nobody keeps any.
+  fn begin(parent: Option[SpanContext]) -> Option[(SpanContext, Time, Duration)]
+
+  /// Gives a span that ended now to the handler.
+  fn end(span: Span) -> Unit
+}
+```
+
+```ml
+/// Runs `body` as a span with this name and these fields, a part of the span around it, also in
+/// tasks that `body` starts. The name is the same for all work of a kind, such as `load order`, and
+/// what differs is a field. Nothing looks at the values of the fields unless the span is kept.
+///
+/// Also known as `start_span`, `instrument`.
+fn span[T, E](
+  name: String,
+  fields: Array[Field] = [],
+  kind: SpanKind = Internal,
+  body: fn() -> T does (Trace, E),
+) -> T does Trace, E
+
+/// Runs `body` and keeps none of its spans, for a program that sends them nowhere. The trace of a
+/// caller still goes on to the programs that it asks.
+///
+/// Also known as `disabled`, `noop`.
+fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
+
+/// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
+/// Their IDs are numbers from 1 on, and each starts at the start of 1970.
+fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
+
+/// The place as the header `traceparent` has it. `state` is a header of its own, `tracestate`.
+///
+/// Also known as `traceparent`, `inject`.
+fn to_text(context: SpanContext) -> String
+
+/// The place in the text of the header `traceparent`, with that of `tracestate`, of which the first
+/// entries count that have 512 bytes together. It has the form of W3C Trace Context, whose later
+/// versions may have more parts.
+///
+/// Also known as `extract`, `from_text`.
+fn parse(text: String, state: String = "") -> SpanContext does Fail[String]
+```
+
+## `std/packed`
+Files that are read when a program is built, and that the program then carries inside itself.
+Their paths start at the folder of the modules of the package, `src`, and are literals.
+
+```ml
+/// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+fn text(path: String) -> String
+
+/// The content of a file as bytes, as in `packed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+fn bytes(path: String) -> Array[u8]
+```
+
+## `std/paths`
+Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+
+A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
+character and two digits, which no name has, so such a path works as every other one. `shown` is
+for people.
+
+```ml
+/// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
+/// `..` stays, so a path from outside needs `inside`.
+fn join(folder: String, path: String) -> String
+
+/// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+///
+/// Also known as `dirname`, `directory`.
+fn parent(path: String) -> Option[String]
+
+/// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+///
+/// Also known as `basename`, `file_name`, `filename`.
+fn name(path: String) -> String
+
+/// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
+/// one, and for one that only begins or ends with it, such as `.profile`.
+///
+/// Also known as `extname`, `ext`.
+fn extension(path: String) -> Option[String]
+
+/// The name without its extension: `b` for `a/b.txt`, and `.profile` for `.profile`.
+///
+/// Also known as `file_stem`, `without_extension`.
+fn stem(path: String) -> String
+
+/// The path with another last name: `a/c` for `a/b` and `c`.
+fn with_name(path: String, name: String) -> String
+
+/// The path with another extension: `a/b.md` for `a/b.txt` and `md`. With `""`, it has none.
+///
+/// Also known as `with_suffix`, `set_extension`, `replace_extension`.
+fn with_extension(path: String, extension: String) -> String
+
+/// The names in a path, without `.` and empty ones: `["a", "b"]` for `a//b`. That of a path that
+/// starts at the root has `/` first.
+///
+/// Also known as `components`, `split`.
+fn parts(path: String) -> Array[String]
+
+/// Whether the path starts at the root.
+///
+/// Also known as `is_rooted`.
+fn is_absolute(path: String) -> Bool
+
+/// The folder that all of the paths are in or are: `/a` for `/a/b` and `/a/c/d`. `None` if there is
+/// none, or no path.
+///
+/// Also known as `common_path`, `common_prefix`.
+fn common(paths: Array[String]) -> Option[String]
+
+/// Whether a path is a folder or in it, as text: `a/b` and `a` are in `a`, and `a/../b` is not.
+///
+/// Also known as `is_relative_to`, `starts_with`.
+fn is_inside(path: String, folder: String) -> Bool
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in an archive. `None` if it
+/// starts at the root or goes out of the folder with `..`. `Files.inside` also
+/// looks where links lead.
+///
+/// Also known as `safe_join`, `secure_join`.
+fn inside(folder: String, path: String) -> Option[String]
+
+/// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
+/// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
+/// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
+/// `paths.matches("src/a/b.md", "src/**/*.md")`
+///
+/// Also known as `glob`, `fnmatch`.
+fn matches(path: String, pattern: String) -> Bool
+
+/// The path as text for people: `r\xe9` for a name with the byte `e9`, which is not UTF-8.
+fn shown(path: String) -> String
+
+/// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
+/// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+///
+/// Also known as `clean`.
+fn normalize(path: String) -> String
+
+/// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
+/// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
+/// text does not say.
+///
+/// Also known as `relative_to`.
+fn relative(path: String, folder: String) -> Option[String]
+```
+
+## `std/paths/pattern`
+Patterns for paths, such as `src/**/*.{md,txt}`. `path.matches` uses them.
+
+```ml
+/// How the files that fit a pattern are found.
+pub type Search = {
+  /// The folder to start in.
+  folder: String,
+
+  /// How many folders below it the files can be at most.
+  depth: Option[usize],
+
+  /// What cannot be in the result.
+  leave_out: Array[String],
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Whether a name fits a pattern for one name. `*` stands for any characters, `?` for one, and
+/// `[a-z]` and `[!a-z]` for one that is or is not in a set. A name that starts with a dot needs a
+/// pattern that starts with one.
+///
+/// After a `*`, only the last one is tried again, so the time is at most the product of the two
+/// lengths.
+fn fits_name(name: String, pattern: String) -> Bool
+
+/// Whether the names of a path fit the names of a pattern, in which `**` stands for any number of
+/// folders. As with `*`, only the last `**` is tried again.
+fn fits_names(names: Array[String], pattern: Array[String]) -> Bool
+
+/// The patterns that a pattern with `{a,b}` stands for. Without a `}`, a `{` stands for itself.
+fn choices(pattern: String) -> Array[String]
+
+/// Where to look for the files that fit a pattern, so that nothing is read for nothing.
+fn search(pattern: String) -> Search
+```
+
+## `std/process`
+Other programs: running them, reading what they write, and stopping them.
+
+Works only in native programs.
+
+- `Process`, an opaque type. A program that was started. `Processes.stop` ends its use.
+
+```ml
+/// A program to run, with its arguments and what it gets. `command` makes one, and `with` changes
+/// it, as in `{ git with folder: Some("shop") }`.
+pub type Command = {
+  /// A name, which is looked for in the folders of `PATH`, or a path with a `/`.
+  program: String,
+
+  /// Each argument reaches the program as it is. No shell reads them.
+  arguments: Array[String],
+
+  /// The folder that the program starts in, or `None` for that of this program.
+  folder: Option[String],
+  variables: Variables,
+
+  /// What the program reads from its standard input.
+  input: Array[u8],
+
+  /// Where its standard output goes.
+  output: Destination,
+
+  /// Where its standard error output goes.
+  errors: Destination,
+
+  /// How many bytes of each of the two outputs `run` keeps. With more, it fails.
+  most: usize,
+
+  /// How long `run` lets the program run, or `None` for no limit.
+  within: Option[Duration],
+} deriving (Eq)
+// Traits: Eq, Debug, ToParts
+
+/// The environment variables of a program: names and values.
+pub type Variables =
+  /// Those of this program, and these.
+  | Added(Array[(String, String)])
+  /// These and no others.
+  | Only(Array[(String, String)])
+  deriving (Eq)
+// Traits: Eq
+
+/// Where an output of a program goes.
+pub type Destination =
+  /// This program reads it.
+  | Kept
+  /// Where this program writes its own, such as a terminal.
+  | Shown
+  /// Nowhere.
+  | Dropped
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a program ended.
+pub type Exit =
+  /// On its own, with an exit code. 0 means that all went well.
+  | Code(i32)
+  /// By a signal, such as 9 for `SIGKILL`.
+  | Signal(i32)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A program that has ended, and what it wrote.
+pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which output of a program to read.
+pub type Source = Output | Errors deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a program could not be run or used.
+pub type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// What went wrong with a program.
+pub type ProcessProblem =
+  /// There is no such program.
+  | NotFound
+
+  /// This program may not run it.
+  | NotAllowed
+
+  /// The folder to start in is not there.
+  | NoFolder(String)
+
+  /// It did not end with the exit code 0. `errors` is what it wrote to its error output.
+  | Failed { exit: Exit, errors: String }
+
+  /// It wrote more bytes than `most` of its command.
+  | TooMuchOutput(usize)
+
+  /// It ran longer than `within` of its command.
+  | TookTooLong(Duration)
+
+  /// It reads no more input.
+  | InputEnded
+
+  /// Its output is not UTF-8.
+  | NotText
+
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Other programs. The operations wait, so other tasks can run meanwhile.
+pub effect Processes {
+  /// Runs a program, waits until it has ended, and gives what it wrote. Every exit code is a
+  /// result: `succeed` fails for another one than 0.
+  fn run(command: Command) -> Finished does Fail[ProcessError]
+
+  /// Starts a program and goes on. `started` also stops it.
+  fn start(command: Command) -> Process does Fail[ProcessError]
+
+  /// The next bytes that the program wrote, at most `count`, and at least one unless the output has
+  /// ended. At the end, the array is empty.
+  fn read(process: local Process, from: Source, count: usize) -> Array[u8] does Fail[ProcessError]
+
+  /// The next line that the program wrote, without its line end, and `None` at the end. Fails with
+  /// `NotText` if the line is not UTF-8.
+  fn read_line(process: local Process, from: Source) -> Option[String] does Fail[ProcessError]
+
+  /// Gives the program more input, after that of its command.
+  fn write(process: local Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+
+  /// Ends the input of the program. Does nothing if it has ended.
+  fn end_input(process: local Process) -> Unit
+
+  /// Waits until the program has ended.
+  fn wait(process: local Process) -> Exit
+
+  /// Stops the program with everything that it started, and waits until it is gone. Using the
+  /// process afterwards, or stopping it twice, is a panic.
+  fn stop(process: Process) -> Unit
+}
+```
+
+```ml
+/// The process with a number. An own handler of `Processes` makes its processes with it.
+fn process(number: i32) -> Process
+
+/// The number of a process, which the handler of `Processes` gave it.
+fn number(process: local Process) -> i32
+
+/// A program and its arguments, to run in the folder of this program with its variables, without
+/// input. `run` keeps up to 16 MiB of each output.
+///
+/// Also known as `exec`, `spawn`, `system`.
+fn command(program: String, arguments: Array[String]) -> Command
+
+/// Runs a program. Fails with `Failed` unless its exit code is 0.
+fn succeed(command: Command) -> Finished does Processes, Fail[ProcessError]
+
+/// Runs a program as `succeed` does, and gives its output as text.
+fn output(command: Command) -> String does Processes, Fail[ProcessError]
+
+/// Starts a program, runs `body` with it, and stops it however `body` ends. The process cannot be
+/// kept.
+fn started[T, E](
+  command: Command,
+  body: fn(local Process) -> T does (Processes, E),
+) -> T does Processes, Fail[ProcessError], E
+
+/// Gives a program more input, as UTF-8.
+fn write_text(
+  process: local Process,
+  text: local String,
+) -> Unit does Processes, Fail[ProcessError]
+
+/// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
+fn prints(text: local String) -> Finished
+
+/// Runs `body` without running any program, for a test. `answer` gets each command and says how it
+/// ended and what it wrote, or why it does not run. A program that is started has written
+/// everything at once, and what is written to it goes nowhere.
+fn answered[T, E](
+  answer: fn(Command) -> Result[Finished, ProcessProblem] does E,
+  body: fn() -> T does (Processes, E),
+) -> T does E
+```
+
+## `std/property`
+Tests with many inputs that the computer makes up.
+
+```ml
+/// The numbers that a value is made of.
+pub effect Choices {
+  /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
+  /// stand for what is simplest.
+  fn choose(most: u64) -> u64
+}
+
+/// Types whose values can be made up. `deriving (Arbitrary)` writes it for records and sum types.
+pub trait Arbitrary {
+  /// Makes a value of this type from `Choices`. With only zeros, it should be the simplest one.
+  fn arbitrary() -> Self does Choices
+}
+```
+
+```ml
+/// Calls `property` with 100 inputs that are made up, and panics with a small one for which it
+/// panics or fails. Only a test can call it. The inputs are the same every time, unless
+/// `asterion test --seed` gives another seed.
+fn forall[T: Arbitrary + Debug, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+) -> Unit does E
+
+/// Which of `count` variants a derived `Arbitrary` makes.
+fn variant(count: usize) -> usize does Choices
+
+/// A value for a part of a type with a derived `Arbitrary`.
+fn made[T: Arbitrary]() -> T does Choices
 ```
 
 ## `std/proto`
@@ -9747,7 +11872,7 @@ Protocol Buffers: messages as records, and as the bytes that programs in other l
 `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
 
 - `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. Traits: `Eq`, `Debug`.
-- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`. Traits: `Eq`, `Debug`.
+- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`.
 - `int32: Kind[i32]`, a value. 
 - `int64: Kind[i64]`, a value. 
 - `uint32: Kind[u32]`, a value. 
@@ -9936,7 +12061,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, ToHtml, ToParts, Arguments, Arbitrary
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, Arbitrary, ToParts, ToHtml
 
 /// A message without anything in it.
 pub type Empty = {
@@ -10251,6 +12376,51 @@ fn too_deep() -> Never does Fail[ProtoError]
 
 /// The values in the bytes of a packed field, whose numbers have the form `code`.
 fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError]
+```
+
+## `std/random`
+Random values.
+
+```ml
+/// Secure random numbers.
+pub effect Random {
+  /// Bytes from the secure source of the system. Each byte has every value with the same chance.
+  fn bytes(count: usize) -> Array[u8]
+}
+```
+
+```ml
+/// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
+/// larger than `high`; `checked_between` gives `None` instead.
+///
+/// Also known as `range`, `int`, `next_int`, `randint`, `gen_range`.
+fn between(low: i32, high: i32) -> i32 does Random
+
+/// `between`, or `None` if `low` is larger than `high`.
+fn checked_between(low: i32, high: i32) -> Option[i32] does Random
+
+/// A number that is at least 0 and less than 1.
+///
+/// Also known as `next_float`, `random`.
+fn float() -> f64 does Random
+
+/// One of the elements, each with the same chance. `None` for an empty array.
+///
+/// Also known as `choice`, `choose`, `sample`.
+fn pick[T](items: local Array[T]) -> Option[T] does Random
+
+/// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
+/// empty; `checked_text` gives `None` instead.
+fn text(length: usize, characters: local String) -> String does Random
+
+/// `text`, or `None` if `characters` is empty.
+fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+
+/// Runs `body` with bytes that follow from `seed`, for a test: they are the same every time. Whoever
+/// knows the seed knows them all, so they are no secrets.
+///
+/// Also known as `with_seed`.
+fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
 ```
 
 ## `std/redis`
@@ -10920,96 +13090,6 @@ fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8]
 fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
-## `std/regex`
-Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
-part that means the same there works; another pattern says that only the native target has it.
-
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`, `ToRegex`.
-- `Part`, an opaque type. What stands in a `${}` of `regex"..."`. Traits: `Eq`, `Debug`.
-
-```ml
-/// Why a pattern is not a regular expression.
-pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// A part of text that a pattern matched, with its position counted in characters as `String.take`
-/// and `String.skip` count them.
-pub type Match = { start: usize, end: usize, text: String } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// One capture group of a match, with its name if it has one, and no match if the group did not
-/// take part.
-pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The whole match and its capture groups.
-pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What can stand in a `${}` of `regex"..."`.
-pub trait ToRegex {
-  /// What `self` is in a pattern.
-  fn to_regex(self) -> Part
-}
-```
-
-```ml
-/// The pattern in `text`, or a failure that says what is wrong with it.
-///
-/// Also known as `new`.
-fn compile(text: String) -> Pattern does Fail[RegexError]
-
-/// Makes the value of a `${}`. Every `regex"..."` calls it.
-fn embed[T: ToRegex](value: T) -> Part
-
-/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
-/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
-/// is in it, and a pattern in `${}` stays a pattern. A pattern that is wrong stops the program.
-///
-/// ```ml
-/// import std/regex
-///
-/// assert(regex"^[0-9]+$".is_match("42"))
-///
-/// let name = "a.b"
-/// let number = regex"[0-9]+"
-/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
-/// ```
-fn regex(fragments: Array[String], values: Array[Part]) -> Pattern
-
-/// The text of a pattern, for messages and tests.
-fn text(pattern: local Pattern) -> String
-
-/// The first match of a pattern in text, or `None`.
-fn find(pattern: local Pattern, text: String) -> Option[Match]
-
-/// Every match of a pattern in text, from the left, without overlaps.
-///
-/// Also known as `match_all`, `scan`.
-fn find_all(pattern: local Pattern, text: String) -> Array[Match]
-
-/// Whether a pattern matches a part of text.
-///
-/// Also known as `matches`, `test`, `match`.
-fn is_match(pattern: local Pattern, text: String) -> Bool
-
-/// The first match of a pattern in text and its capture groups, or `None`.
-///
-/// Also known as `groups`, `exec`.
-fn captures(pattern: local Pattern, text: String) -> Option[Captures]
-
-/// The capture group with the name `name`, or `None` if there is none or it did not take part.
-fn named(captures: local Captures, name: local String) -> Option[Match]
-
-/// Replaces each match of a pattern by the text that `change` gives for it.
-///
-/// Also known as `replace_all`, `gsub`, `sub`.
-fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String
-
-/// The pieces of text around the matches of a pattern, from the left.
-fn split(pattern: local Pattern, text: String) -> Array[String]
-```
-
 ## `std/remote`
 Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
 
@@ -11377,118 +13457,6 @@ fn api_service[C: Decode + Call, T, E](
 ) -> T does Async, E
 ```
 
-## `std/result`
-Functions of `Result`. `value.is_ok()` finds them without an import.
-
-Traits give `Result` more functions, which need no import either:
-- `Debug`: `debug_parts`
-
-```ml
-/// Whether the value is `Ok`.
-///
-/// Also known as `is_success`.
-fn is_ok[T, E](result: local Result[T, E]) -> Bool
-
-/// Whether the value is `Err`.
-///
-/// Also known as `is_error`, `is_failure`.
-fn is_err[T, E](result: local Result[T, E]) -> Bool
-
-/// Changes the value if it is `Ok`.
-///
-/// ```ml
-/// let price: Result[i32, String] = Ok(3)
-/// assert(price.map(fn(number) number * 2) == Ok(6))
-/// ```
-fn map[T, U, E, X](
-  result: local Result[T, E],
-  change: fn(T) -> U does X,
-) -> Result[U, E] does X
-
-/// Changes the error if it is `Err`.
-///
-/// Also known as `map_error`.
-fn map_err[T, E, F, X](
-  result: local Result[T, E],
-  change: fn(E) -> F does X,
-) -> Result[T, F] does X
-
-/// Uses `next` to make the next step from the value if it is `Ok`.
-///
-/// Also known as `flat_map`, `bind`, `chain`.
-fn and_then[T, U, E, X](
-  result: local Result[T, E],
-  next: fn(T) -> Result[U, E] does X,
-) -> Result[U, E] does X
-
-/// The value, or `default` if it is `Err`.
-///
-/// Also known as `get_or`, `with_default`, `value_or`.
-fn unwrap_or[T, E](result: local Result[T, E], default: T) -> T
-
-/// The value, or what `make` gives for the error if it is `Err`.
-///
-/// Also known as `get_or_else`.
-fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) -> T does X
-
-/// The value as `Some` if it is `Ok`, and `None` otherwise.
-///
-/// ```ml
-/// assert(i32.parse("12").ok() == Some(12))
-/// assert(i32.parse("x").ok() == None)
-/// ```
-///
-/// Also known as `to_option`.
-fn ok[T, E](result: local Result[T, E]) -> Option[T]
-
-/// The error as `Some` if it is `Err`, and `None` otherwise.
-///
-/// Also known as `error`.
-fn err[T, E](result: local Result[T, E]) -> Option[E]
-
-/// The value, or `error` in place of the error that is there. For an error that is made from the old
-/// one, or that is costly to make, there is `map_err`.
-///
-/// ```ml
-/// assert(i32.parse("x").ok_or("write a number") == Err("write a number"))
-/// ```
-///
-/// Also known as `or_error`, `with_error`.
-fn ok_or[T, E, F](result: local Result[T, E], error: F) -> Result[T, F]
-
-/// The value, or stops the program with `message` and the error if it is `Err`. A `Secret` in the error
-/// is shown as `***`.
-///
-/// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
-/// gives a default, and `?` passes the failure on.
-///
-/// Also known as `unwrap`, `get`.
-fn expect[T, E: Debug](result: local Result[T, E], message: local String) -> T
-
-/// This result, or `other` if this one is `Err`.
-fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E]
-
-/// Uses `next` for the error if this is `Err`. The result that `next` gives may have another
-/// error type.
-fn or_else[T, E, F, X](
-  result: local Result[T, E],
-  next: fn(E) -> Result[T, F] does X,
-) -> Result[T, F] does X
-```
-
-## `std/secret`
-A value that must not be seen by accident, such as a password or a key.
-
-- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`, `Shaped`, `Arguments`.
-
-```ml
-/// Hides a value.
-fn new[T](value: T) -> Secret[T]
-
-/// The value of a secret, for the one place that needs it.
-fn reveal[T](secret: Secret[T]) -> T
-```
-
 ## `std/session`
 Who is signed in: a session for each browser, in a cookie that nobody can read or change, or in a
 store of the program.
@@ -11498,7 +13466,7 @@ import std/time with Clock
 import std/crypto with Key
 import std/http with Request, Response, Route
 import std/http/route
-import std/system/random with Random
+import std/random with Random
 import std/session with Session
 
 fn me(_request: Request) -> Response does Session[String] {
@@ -11521,7 +13489,7 @@ Works only in native programs.
 ```ml
 /// How sessions are kept. `settings` makes one, to change with `with`.
 pub type Settings = {
-  /// The secret of the service, as `crypto.key_from_text` reads it.
+  /// The secret of the service, as `Key.parse` reads it.
   key: Key,
 
   /// Keys that were used before, whose sessions still count.
@@ -11654,2379 +13622,285 @@ fn stored[T: Encode + Decode, E](
 fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T does E
 ```
 
-## `std/set`
-Sets, which keep values without repeats.
-
-A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
-visited in order.
-
-Traits give `Set` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
-
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+## `std/settings`
+Filling a record with the settings of a program, from default values, files, environment
+variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
-/// An empty set.
-///
-/// Also known as `empty`.
-fn new[T]() -> Set[T]
-
-/// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
-/// element stays.
-///
-/// Also known as `from_list`, `of`.
-fn from_array[T: Ord](items: local Array[T]) -> Set[T]
-
-/// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
-/// the set, that earlier element stays.
-///
-/// Also known as `add`, `push`, `put`.
-fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
-
-/// Whether the set has `item`.
-///
-/// Also known as `has`, `includes`.
-fn contains[T: Ord](set: local Set[T], item: local T) -> Bool
-
-/// A set without `item`, if it had it.
-///
-/// Also known as `delete`, `discard`, `erase`.
-fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
-
-/// How many elements the set has.
-///
-/// Also known as `length`, `size`, `count`.
-fn len[T](set: local Set[T]) -> usize
-
-/// Whether the set has no elements.
-fn is_empty[T](set: local Set[T]) -> Bool
-
-/// The smallest element, if the set is not empty.
-fn first[T](set: local Set[T]) -> Option[T]
-
-/// The largest element, if the set is not empty.
-fn last[T](set: local Set[T]) -> Option[T]
-
-/// The elements that are in either set, or in both. If an element is equal by `Ord` to one in
-/// `other`, the element of this set stays.
-///
-/// Also known as `merge`.
-fn union[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
-
-/// The elements that are in both sets. If an element is equal by `Ord` to one in `other`, the
-/// element of this set stays.
-///
-/// Also known as `intersect`.
-fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
-
-/// The elements of the set that `other` does not have.
-///
-/// Also known as `minus`, `subtract`, `except`.
-fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
-
-/// Whether every element of the set is also in `other`.
-///
-/// Also known as `is_subset_of`.
-fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
-
-/// Whether the two sets have no elements in common.
-fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
-
-/// What `change` gives for each element, in order. It is an array, so that equal results are all there,
-/// as in the sum of `items.map(fn(item) item.price)`. `Set.from_array` makes a set of them.
-fn map[T, B, E](set: local Set[T], change: fn(T) -> B does E) -> Array[B] does E
-
-/// Keeps the elements for which `condition` is true, in order.
-fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
-
-/// Combines all elements into one value, in order. It begins with `start`, and adds one element
-/// at a time.
-fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> R does E
-
-/// The elements of the set, in order.
-///
-/// Also known as `values`, `to_list`.
-fn to_array[T](set: local Set[T]) -> Array[T]
-```
-
-## `std/string`
-Functions for text. `text.byte_len()` finds them without an import.
-
-Traits give `String` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `try_clamp`
-
-```ml
-/// How many bytes the text needs in UTF-8. That is not the number of its characters.
-///
-/// ```ml
-/// assert("déjà".byte_len() == 6)
-/// assert("déjà".char_count() == 4)
-/// ```
-///
-/// Also known as `len`, `length`, `size`, `byte_length`, `byte_count`.
-fn byte_len(text: local String) -> usize
-
-/// The characters of the text, each as a Unicode scalar value.
-///
-/// ```ml
-/// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
-/// ```
-///
-/// Also known as `characters`.
-fn chars(text: local String) -> Array[Char]
-
-/// A text made of the characters, in order.
-fn from_chars(characters: local Array[Char]) -> String
-
-/// The bytes of the text in UTF-8.
-///
-/// Also known as `bytes`, `as_bytes`.
-fn to_bytes(text: local String) -> Array[u8]
-
-/// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
-///
-/// Also known as `from_utf8`.
-fn from_bytes(bytes: local Array[u8]) -> Option[String]
-
-/// The text of a part of a longer row of bytes, and the bytes at its end that only begin a character.
-/// They go before the next part. `None` if the part is not UTF-8.
-///
-/// Also known as `from_utf8_lossy`, `decode`.
-fn from_part(bytes: local Array[u8]) -> Option[(String, Array[u8])]
-
-/// Whether the text has no characters.
-fn is_empty(text: local String) -> Bool
-
-/// Whether `part` appears in the text.
-///
-/// Also known as `includes`, `has`.
-fn contains(text: local String, part: local String) -> Bool
-
-/// Whether the text begins with `start`.
-///
-/// Also known as `has_prefix`.
-fn starts_with(text: local String, start: local String) -> Bool
-
-/// Whether the text ends with `end`.
-///
-/// Also known as `has_suffix`.
-fn ends_with(text: local String, end: local String) -> Bool
-
-/// The pieces of the text between the separators, from the left. Panics if the separator is empty;
-/// `checked_split` gives `None` instead.
-///
-/// ```ml
-/// assert("a, b,c".split(",") == ["a", " b", "c"])
-/// ```
-fn split(text: local String, separator: local String) -> Array[String]
-
-/// The two pieces around the first separator, or `None` if there is no separator. Panics if the
-/// separator is empty; `checked_split_once` gives `None` instead.
-///
-/// ```ml
-/// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
-/// assert("name".split_once("=") == None)
-/// ```
-///
-/// Also known as `cut`, `partition`.
-fn split_once(text: local String, separator: local String) -> Option[(String, String)]
-
-/// `split`, or `None` if the separator is empty.
-fn checked_split(text: local String, separator: local String) -> Option[Array[String]]
-
-/// `split_once`, which is also `None` if the separator is empty.
-fn checked_split_once(text: local String, separator: local String) -> Option[(String, String)]
-
-/// The lines of the text. Each line ends with `\n` or `\r\n`.
-///
-/// ```ml
-/// assert("one\ntwo\n".lines() == ["one", "two"])
-/// ```
-///
-/// Also known as `split_lines`, `splitlines`.
-fn lines(text: local String) -> Array[String]
-
-/// The words of the text: what is between spaces, tabs, and line ends, however many there are.
-///
-/// ```ml
-/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
-/// ```
-///
-/// Also known as `split_whitespace`, `fields`, `tokenize`.
-fn words(text: local String) -> Array[String]
-
-/// The text without spaces, tabs, and line ends at both ends.
-///
-/// ```ml
-/// assert("  tea \n".trim() == "tea")
-/// ```
-///
-/// Also known as `strip`.
-fn trim(text: local String) -> String
-
-/// The text without spaces, tabs, and line ends at the start.
-///
-/// Also known as `trim_left`, `lstrip`.
-fn trim_start(text: local String) -> String
-
-/// The text without spaces, tabs, and line ends at the end.
-///
-/// Also known as `trim_right`, `rstrip`.
-fn trim_end(text: local String) -> String
-
-/// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
-/// result is too long (`[TYP-62]`); `checked_replace` gives `None` instead.
-///
-/// ```ml
-/// assert("1.000.000".replace(".", " ") == "1 000 000")
-/// ```
-///
-/// Also known as `replace_all`, `gsub`.
-fn replace(text: local String, part: local String, new: local String) -> String
-
-/// `replace`, or `None` if `part` is empty or the text cannot be that long.
-fn checked_replace(
-  text: local String,
-  part: local String,
-  new: local String,
-) -> Option[String]
-
-/// The parts with `separator` between them.
-///
-/// ```ml
-/// assert(["bread", "tea"].join(", ") == "bread, tea")
-/// ```
-fn join(separator: local String, parts: local Array[String]) -> String
-
-/// The text repeated `count` times. Panics if the result is too long (`[TYP-62]`); `checked_repeat`
-/// gives `None` instead.
-fn repeat(text: local String, count: usize) -> String
-
-/// The text with its characters in the opposite order.
-fn reverse(text: local String) -> String
-
-/// The text in capital letters, by the rules of Unicode that do not depend on a language.
-///
-/// Also known as `to_uppercase`, `to_upper_case`, `uppercase`, `upper`, `upcase`.
-fn to_upper(text: local String) -> String
-
-/// The text in small letters, by the rules of Unicode that do not depend on a language.
-///
-/// Also known as `to_lowercase`, `to_lower_case`, `lowercase`, `lower`, `downcase`.
-fn to_lower(text: local String) -> String
-
-/// The text without `start` at the beginning, or `None` if it does not begin with `start`.
-///
-/// ```ml
-/// assert("v1.2".strip_prefix("v") == Some("1.2"))
-/// assert("1.2".strip_prefix("v") == None)
-/// ```
-///
-/// Also known as `remove_prefix`, `trim_prefix`.
-fn strip_prefix(text: local String, start: local String) -> Option[String]
-
-/// The text without `end` at the end, or `None` if it does not end with `end`.
-///
-/// Also known as `remove_suffix`, `trim_suffix`.
-fn strip_suffix(text: local String, end: local String) -> Option[String]
-
-/// The number of characters in the text.
-///
-/// Also known as `len`, `length`, `size`, `count`.
-fn char_count(text: local String) -> usize
-
-/// The first `count` characters, or the whole text if it has fewer.
-///
-/// ```ml
-/// assert("Asterion".take(3) == "Ast")
-/// ```
-///
-/// Also known as `left`, `truncate`.
-fn take(text: local String, count: usize) -> String
-
-/// The text without its first `count` characters, or empty text if it has fewer.
-///
-/// Also known as `drop`.
-fn skip(text: local String, count: usize) -> String
-
-/// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
-/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
-/// instead.
-///
-/// ```ml
-/// assert("7".pad_start(3, '0') == "007")
-/// ```
-///
-/// Also known as `pad_left`, `rjust`.
-fn pad_start(text: local String, count: usize, fill: Char) -> String
-
-/// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
-/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
-/// instead.
-///
-/// ```ml
-/// assert("tea".pad_end(6, '.') == "tea...")
-/// ```
-///
-/// Also known as `pad_right`, `ljust`.
-fn pad_end(text: local String, count: usize, fill: Char) -> String
-
-/// `repeat`, or `None` if the text cannot be that long.
-fn checked_repeat(text: local String, count: usize) -> Option[String]
-
-/// `pad_start`, or `None` if the text cannot be that long.
-fn checked_pad_start(text: local String, count: usize, fill: Char) -> Option[String]
-
-/// `pad_end`, or `None` if the text cannot be that long.
-fn checked_pad_end(text: local String, count: usize, fill: Char) -> Option[String]
-```
-
-## `std/system/args`
-The options, arguments, and commands of a program, read into a type of its own, and their help.
-`std/system/settings` is for a service, which has a file as well.
-
-```ml
-import std/system/args with Arguments, Program
-import std/system/env with Env
-
-/// Greets people.
-type Options = {
-  /// Writes in capital letters.
-  loud: Bool,
-  /// How often to greet.
-  times: u32,
-  /// Who to greet.
-  names: Array[String],
-} deriving (Arguments)
-
-fn main() -> ExitCode does Env, Console {
-  let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
-  with options: Options = args.run(program)
-  for name in options.names {
-    let greeting = "Hello, ${name}! ".repeat(options.times.to_usize()).trim()
-    print_line(if options.loud { greeting.to_upper() } else { greeting })
-  }
-}
-```
-
-Works only in native programs.
-
-### Functions of `Program`
-
-```ml
-/// A program with the name that its help shows.
-fn new(name: String) -> Program
-
-/// Adds the options `--version` and `-V`, which show the name and this version.
-fn version(program: Program, version: String) -> Program
-
-/// Adds the option `--completions`, which prints what bash, zsh, or fish needs to complete the
-/// commands, options, and values of the program with the Tab key.
-///
-/// Also known as `autocomplete`, `tab_completion`.
-fn completions(program: Program) -> Program
-
-/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
-fn short(program: Program, field: String, letter: Char) -> Program
-
-/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant
-/// is written as on a command line: `default("color", "auto")`.
-fn default[V: Display](program: Program, field: String, value: V) -> Program
-
-/// The environment variable that a field is read from if the arguments do not have it.
-///
-/// Also known as `env`.
-fn variable(program: Program, field: String, name: String) -> Program
-
-/// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
-fn positional(program: Program, field: String) -> Program
-```
-
-### More
-
-- `Program`, an opaque type. A program: its name, and what the types of its options do not say. Also known as `ArgumentParser`, `Command`, `App`.
-- `Reader[T]`, an opaque type. How a value is read. `args.value` makes one from a function that reads text.
-
-```ml
-/// Why the arguments give no options.
-pub type Stop =
-  /// Somebody asked for help, which this is.
-  | Help(String)
-
-  /// Somebody asked for the version, which this is.
-  | Version(String)
-
-  /// Somebody asked for what a shell needs to complete the program, which this is.
-  | Completions(String)
-
-  /// The one thing that is wrong, and how to get help.
-  | Wrong(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
-/// are the options, and for a sum type, whose variants are commands or the choices of an option. A
-/// type that is read from one text needs only one line: `value(parse)`.
-pub trait Arguments {
-  /// How a value is read, and what the help says about it.
-  fn reader() -> Reader[Self]
-}
-
-/// What a program can end with: `Unit`, which is the exit code 0, or an `ExitCode`.
-pub trait ToExitCode {
-  fn to_exit_code(self) -> ExitCode
-}
-```
-
-```ml
-/// Reads a value with a function that takes one text, such as `i32.parse`.
-fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
-
-/// Reads arguments as `run` does, without any effect, for a test. `variables` are those of the
-/// environment.
-fn parse[T: Arguments](
-  program: Program,
-  arguments: Array[String],
-  variables: Array[(String, String)] = [],
-) -> T does Fail[Stop]
-
-/// Reads the arguments that the program was started with, and runs `body` with what they say. If
-/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
-/// and `--version` it writes the text to the standard output and gives 0. `body` gives nothing, or
-/// an exit code.
-///
-/// Also known as `main`, `parse_args`.
-fn run[T: Arguments, R: ToExitCode, E](
-  program: Program,
-  body: fn(T) -> R does E,
-) -> ExitCode does Env, Console, E
-```
-
-## `std/system/console`
-What a test needs of `Console`: what a function wrote, and what it reads.
-
-```ml
-import std/system/console
-
-fn greet() -> Unit does Console {
-  let name = Console.ask("Who are you?").unwrap_or("nobody")
-  print_line("Hello, ${name}!")
-}
-
-test "a person is greeted" {
-  let (_, written) = console.collected(input: "Ada\n") { greet() }
-  assert(written.output == "Hello, Ada!\n" && written.errors == "Who are you? ")
-}
-```
-
-```ml
-/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
-/// are `U+FFFD` here.
-pub type Written = { output: String, errors: String } deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
-/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this
-/// many and shows colors.
-///
-/// Also known as `capture`, `capsys`.
-fn collected[T, E](
-  input: String = "",
-  columns: Option[usize] = None,
-  body: fn() -> T does (Console, E),
-) -> (T, Written) does E
-```
-
-## `std/system/embed`
-Files that are read when a program is built, and that the program then carries inside itself. A
-path starts at the folder of the modules of the package, `src`, and is written out, so that the
-code says which files the program has.
-
-```ml no_run
-import std/system/embed
-
-let schema: String = embed.text("schema.sql")
-
-fn page(name: String) -> Option[Array[u8]] {
-  embed.folder("pages").find(fn(file) file.0 == name).map(fn(file) file.1)
-}
-```
-
-```ml
-/// The content of a file as text, as in `embed.text("schema.sql")`. A file that is missing or not
-/// UTF-8 is an error when the program is built.
-///
-/// The compiler puts the content of the file in the place of its path.
-///
-/// Also known as `include_str`, `read`.
-fn text(path: String) -> String
-
-/// The content of a file as bytes, as in `embed.bytes("logo.png")`. A file that is missing is an
-/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
-///
-/// The compiler puts text in the place of the path: one character for each byte, with its number.
-///
-/// Also known as `include_bytes`.
-fn bytes(path: String) -> Array[u8]
-
-/// All files in a folder and below it, each with its path from there and its bytes, in the order of
-/// the paths. Files and folders whose name begins with a dot are left out. Each call makes the
-/// array again.
-///
-/// The compiler puts the text of `bytes` in the place of the path. It has for each file its path, a
-/// zero, the number of its bytes, a zero, and the bytes.
-///
-/// Also known as `include_dir`, `embed_dir`, `static_files`.
-fn folder(path: String) -> Array[(String, Array[u8])]
-```
-
-## `std/system/env`
-What a program is started with: its arguments and the variables of its environment.
-`std/system/args` reads options, and `std/system/settings` the settings of a service.
-
-```ml
-import std/system/env with Env
-
-fn greeting() -> String does Env {
-  let name = Env.args().first().or(Env.var("USER").ok()).unwrap_or("stranger")
-  "Hello, ${name}!"
-}
-
-test "the first argument is the name" {
-  with env.in_memory(args: ["Ada"], vars: [("USER", "grace")])
-  assert(greeting() == "Hello, Ada!")
-}
-```
-
-Works only in native programs.
-
-```ml
-/// Why a variable of the environment could not be read.
-pub type EnvError = | Missing(String) deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Arguments and environment variables. Bytes of them that are no UTF-8 are written as in the paths
-/// of `Files`, so the name of a file stays that of the same file, also for another program.
-///
-/// Also known as `Environment`.
-pub effect Env {
-  /// The arguments of the program, without the name of the program itself.
-  /// also: argv, arguments
-  fn args() -> Array[String]
-
-  /// The value of an environment variable.
-  /// also: get, getenv, get_env, variable
-  fn var(name: String) -> String does Fail[EnvError]
-
-  /// The names and values of all variables, in the order of the names.
-  /// also: environ, all, list
-  fn vars() -> Array[(String, String)]
-}
-```
-
-```ml
-/// Runs `body` with these variables and arguments and no others, for a test.
-///
-/// Also known as `with_vars`, `set_var`, `mock`.
-fn in_memory[T, E](
-  vars: Array[(String, String)] = [],
-  args: Array[String] = [],
-  body: fn() -> T does (Env, E),
-) -> T does E
-```
-
-## `std/system/files`
-Files and folders. What needs the disk is called with the name of the effect, and what one does
-with an open file stands behind its dot. `std/system/paths` changes paths as text.
-
-```ml
-import std/system/files with Files, FileError
-
-fn count_words(folder: String) -> usize does Files, Fail[FileError] {
-  let mut words: usize = 0
-  for path in Files.find("${folder}/**/*.txt")? {
-    for line in Files.lines(path)? { words += line.split(" ").len() }
-  }
-  words
-}
-
-test "the words of all texts are counted" {
-  with files.in_memory([("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
-  assert(count_words("notes") == Ok(3))
-  Files.write_text("notes/c.txt", "four five")?
-  assert(count_words("notes") == Ok(5))
-}
-```
-
-Works only in native programs.
-
-### Functions of `File`
-
-```ml
-/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
-/// array is empty.
-fn read(file: local File, count: usize) -> Array[u8] does Files, Fail[FileError]
-
-/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is
-/// not UTF-8.
-///
-/// Also known as `readline`, `gets`.
-fn read_line(file: local File) -> Option[String] does Files, Fail[FileError]
-
-/// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
-///
-/// Also known as `pread`.
-fn read_at(
-  file: local File,
-  position: u64,
-  count: usize,
-) -> Array[u8] does Files, Fail[FileError]
-
-/// Writes all bytes.
-fn write(file: local File, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
-
-/// Writes text as UTF-8.
-fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
-
-/// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
-///
-/// Also known as `pwrite`.
-fn write_at(
-  file: local File,
-  position: u64,
-  bytes: Array[u8],
-) -> Unit does Files, Fail[FileError]
-
-/// A `Writer` to the file, for what writes in parts, such as `zip.create`.
-///
-/// Also known as `BufWriter`, `stream`.
-fn writer[E](file: File) -> Writer[(Files, Fail[FileError], E)]
-
-/// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
-fn seek(file: local File, position: u64) -> Unit does Files, Fail[FileError]
-
-/// The place of the next `read` or `write`.
-///
-/// Also known as `tell`.
-fn position(file: local File) -> u64 does Files, Fail[FileError]
-
-/// Cuts the file after `size` bytes, or makes it longer with zeros.
-///
-/// Also known as `truncate`, `set_len`.
-fn set_size(file: local File, size: u64) -> Unit does Files, Fail[FileError]
-
-/// Describes the file that is open, whatever is at its path now.
-///
-/// Also known as `fstat`, `len`, `size`, `metadata`.
-fn info(file: local File) -> FileInfo does Files, Fail[FileError]
-
-/// Waits until everything that was written is on the disk, where it survives a power failure.
-///
-/// Also known as `fsync`, `flush`, `sync_all`.
-fn sync(file: local File) -> Unit does Files, Fail[FileError]
-
-/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
-/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
-/// block.
-///
-/// Also known as `flock`.
-fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError]
-
-/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
-///
-/// Also known as `try_lock`.
-fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError]
-
-/// Lets go of the lock of this file.
-fn unlock(file: local File) -> Unit does Files, Fail[FileError]
-
-/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or
-/// closing it twice, is a panic.
-fn close(file: File) -> Unit does Files
-```
-
-### More
-
-- `OpenFile`, an opaque type. A file that the handler of `Files` opened. A program has a `File` around it.
-- `FileWalk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
-- `FileWatch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
-- `File`, an opaque type. A file that is open. It is closed when nothing in the program has it any more, or by `close`. Also known as `FileHandle`, `fd`. Traits: `Debug`.
-
-```ml
-/// The file system. A path is text with `/` between folders. If it does not start at the root, it
-/// starts at the folder that the program was started in. A link is followed, except where an
-/// operation says something else.
-pub effect Files {
-  /// Opens a file. A new one has the permissions of the files of other programs, so usually
-  /// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
-  /// would wait for another program.
-  fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
-
-  /// Opens a new file, which takes the place of the one at the path with `keep_file`. Until then
-  /// the path is as before, and a file that is not kept leaves no trace. `files.write` does both.
-  fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
-
-  /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
-  /// array is empty.
-  fn read_part(file: local OpenFile, count: usize) -> Array[u8] does Fail[FileError]
-
-  /// The next line without its line end, and `None` at the end. Fails with `NotText` if the line
-  /// is not UTF-8.
-  fn next_line(file: local OpenFile) -> Option[String] does Fail[FileError]
-
-  /// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
-  /// also: pread
-  fn read_part_at(
-    file: local OpenFile,
-    position: u64,
-    count: usize,
-  ) -> Array[u8] does Fail[FileError]
-
-  /// Writes all bytes.
-  fn write_part(file: local OpenFile, bytes: Array[u8]) -> Unit does Fail[FileError]
-
-  /// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
-  /// also: pwrite
-  fn write_part_at(
-    file: local OpenFile,
-    position: u64,
-    bytes: Array[u8],
-  ) -> Unit does Fail[FileError]
-
-  /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
-  fn go_to(file: local OpenFile, position: u64) -> Unit does Fail[FileError]
-
-  /// The place of the next `read` or `write`.
-  /// also: tell
-  fn place_in(file: local OpenFile) -> u64 does Fail[FileError]
-
-  /// Cuts the file after `size` bytes, or makes it longer with zeros.
-  /// also: truncate, set_len
-  fn resize(file: local OpenFile, size: u64) -> Unit does Fail[FileError]
-
-  /// Waits until everything that was written is on the disk, where it survives a power failure.
-  /// also: fsync, flush, sync_all
-  fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
-
-  /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice
-  /// it. It ends with `unlock`, `close`, and the program, however that ends.
-  /// also: flock
-  fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
-
-  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
-  fn lock_file_now(file: local OpenFile, kind: LockKind) -> Bool does Fail[FileError]
-
-  /// Lets go of the lock of this file.
-  fn unlock_file(file: local OpenFile) -> Unit does Fail[FileError]
-
-  /// Describes a file that is open, whatever is at its path now.
-  /// also: fstat, len, size
-  fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
-
-  /// Puts a file of `replace_file` at its path, in one step, so that a crash leaves the whole old
-  /// file or the whole new one. It gets the permissions of the old one, unless its mode is
-  /// `Private`. A link stays, and the file that it leads to is replaced. With `is_lasting`, its
-  /// content is on the disk before, where it survives a power failure.
-  fn keep_file(file: local OpenFile, is_lasting: Bool) -> Unit does Fail[FileError]
-
-  /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
-  fn close_file(file: OpenFile) -> Unit
-
-  /// Describes a file or folder.
-  /// also: stat, metadata
-  fn info(path: String) -> FileInfo does Fail[FileError]
-
-  /// Describes a link itself, and everything else as `info` does.
-  /// also: lstat, symlink_metadata
-  fn link_info(path: String) -> FileInfo does Fail[FileError]
-
-  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
-  /// the folder before its name.
-  /// also: read_dir, readdir, scandir
-  fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
-
-  /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
-  /// also: mkdir, create_dir, make_dir
-  fn create_folder(path: String) -> Unit does Fail[FileError]
-
-  /// Creates a symbolic link at `path` that leads to `to`, whether something is there or not. If
-  /// `to` does not start at the root, it starts at the folder of the link.
-  /// also: symlink
-  fn create_link(path: String, to: String) -> Unit does Fail[FileError]
-
-  /// Gives the file at `to` a second path. Both are the same file then.
-  /// also: link
-  fn create_hard_link(path: String, to: String) -> Unit does Fail[FileError]
-
-  /// Where the link at `path` leads, as it is written in it.
-  /// also: readlink
-  fn read_link(path: String) -> String does Fail[FileError]
-
-  /// The path of something from the root, without links and `..`.
-  /// also: realpath, canonicalize, resolve
-  fn real_path(path: String) -> String does Fail[FileError]
-
-  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this
-  /// path. It keeps its permissions and its date. A link is moved itself.
-  /// also: rename, mv
-  fn move(from: String, to: String) -> Unit does Fail[FileError]
-
-  /// `Files.copy` with all of its parameters.
-  fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
-
-  /// `Files.copy_folder` with all of its parameters.
-  fn copy_tree(
-    from: String,
-    to: String,
-    links: LinkRule,
-    leave_out: Array[String],
-  ) -> Unit does Fail[FileError]
-
-  /// Deletes a file, a link, or a folder that is empty.
-  /// also: delete, unlink, rmdir
-  fn remove(path: String) -> Unit does Fail[FileError]
-
-  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
-  /// stays. Does nothing if there is nothing at the path. Fails for `/`.
-  /// also: remove_dir_all, delete_all, rmtree
-  fn remove_all(path: String) -> Unit does Fail[FileError]
-
-  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
-  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
-  /// also: chmod
-  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
-
-  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this.
-  /// also: chown
-  fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
-
-  /// `Files.set_dates` with all of its parameters.
-  fn change_dates(
-    path: String,
-    changed: Option[Time],
-    read: Option[Time],
-  ) -> Unit does Fail[FileError]
-
-  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
-  /// files, and gives its path. Nothing removes it: `temporary_folder` does.
-  /// also: mkdtemp
-  fn create_temporary_folder() -> String does Fail[FileError]
-
-  /// The path of a folder that every system has for its users, which may not exist yet:
-  /// `paths.join(Files.folder(Settings), "my_program")`.
-  /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
-  fn folder(place: UserFolder) -> String does Fail[FileError]
-
-  /// The room on the disk that has the file or folder.
-  /// also: disk_usage, statvfs, free_space
-  fn space(path: String) -> DiskSpace does Fail[FileError]
-
-  /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
-  fn start_walk(
-    folder: String,
-    leave_out: Array[String],
-    depth: Option[usize],
-  ) -> FileWalk does Fail[FileError]
-
-  /// What a walk finds next, or why a folder could not be read. `None` at the end.
-  fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
-
-  /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
-  fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
-
-  /// Waits until something changes. `None` when nothing is left to watch.
-  fn next_changes(watch: local FileWatch) -> Option[Array[FileChange]] does Fail[FileError]
-}
-
-/// How something in a watched folder is different.
-pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The room on a disk, in bytes.
-pub type DiskSpace = {
-  /// What this user can still fill.
-  free: u64,
-
-  /// The size of the disk.
-  whole: u64,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Something that is different in a watched folder. A new name for a file is `Removed` for the old
-/// path and `Created` for the new one.
-pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What is directly in a folder.
-pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why something could not be done with a file or folder: `cannot open "a.txt": it does not exist`.
-pub type FileError = {
-  path: String,
-
-  /// What the program wanted to do with `path`, in words that go before it, such as `open`.
-  tried: String,
-  problem: FileProblem,
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// What is known about a file or folder.
-///
-/// Also known as `Stat`, `Metadata`.
-pub type FileInfo = {
-  kind: FileKind,
-
-  /// The bytes in the file, and 0 for everything else.
-  size: u64,
-
-  /// When its content changed.
-  changed: Time,
-
-  /// When it was read. Many systems note this only once a day.
-  read: Time,
-
-  /// When it was created, if the disk knows it.
-  created: Option[Time],
-
-  /// Who may do what with it, as Unix has it: `0o644` if everybody reads it and its user writes it.
-  permissions: u32,
-
-  /// The numbers of its user and its group.
-  user: u32,
-  group: u32,
-
-  /// How many paths the file has: more than 1 with hard links.
-  links: u64,
-
-  /// What tells it from every other file: two paths with the same `id` lead to the same one. It says
-  /// nothing after the file was removed.
-  /// also: inode
-  id: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What something in a folder is.
-pub type FileKind =
-  /// A file with content.
-  | PlainFile
-  | Folder
-
-  /// A symbolic link to something else, whatever that is.
-  | Link
-
-  /// A named pipe, through which two programs talk.
-  | Pipe
-
-  /// A socket, at which a program answers others.
-  | Socket
-
-  /// A device, such as a disk or a terminal.
-  | Device
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a file is opened for.
-pub type FileMode =
-  /// Reads a file that exists.
-  | Read
-
-  /// Creates the file, or empties it.
-  | Write
-
-  /// Creates the file if needed, and writes everything at its end.
-  | Append
-
-  /// Creates the file, and fails with `Exists` if it is there.
-  | CreateNew
-
-  /// Reads and writes the file, and creates it if needed. What is in it stays, as a database needs it.
-  | ReadWrite
-
-  /// As the mode in it, and only the user can read and write the file from the moment it exists:
-  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
-  /// nothing.
-  | Private(FileMode)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The kind of problem that a file or folder operation can have.
-pub type FileProblem =
-  /// There is nothing at the path.
-  | NotFound
-
-  /// The folder in which something should be made does not exist.
-  | NoFolder
-
-  /// The system does not give the program permission for this.
-  | NotAllowed
-
-  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
-  | WrongMode
-
-  /// The path is a folder, where a file was needed.
-  | IsFolder
-
-  /// The path is no folder, where one was needed.
-  | NotFolder
-
-  /// Something is already at the path.
-  | Exists
-
-  /// There is something in the folder.
-  | NotEmpty
-
-  /// The content is not UTF-8.
-  | NotText
-
-  /// There is no room on the disk, or none for this user.
-  | NoSpace
-
-  /// Another problem, in words.
-  | Other(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What `checked` is asked about: a path, and whether something there is written, made, or removed.
-pub type FileUse = { path: String, writes: Bool } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a copy of a folder does with the links in it.
-pub type LinkRule =
-  /// The copy has the same links.
-  | Kept
-
-  /// The copy has what they lead to, wherever that is.
-  | Followed
-  | LeftOut
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Who else can have a lock on a file at the same time.
-pub type LockKind =
-  /// Others that share it too, for reading.
-  | Shared
-
-  /// Nobody, for writing.
-  | Alone
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A folder that a system has for its users.
-pub type UserFolder =
-  /// The one that the program was started in.
-  | Current
-
-  /// The one of the user: `/home/ada`.
-  | Home
-
-  /// For settings of programs: `/home/ada/.config`.
-  | Settings
-
-  /// For what programs keep: `/home/ada/.local/share`.
-  | Data
-
-  /// For what a program can make again: `/home/ada/.cache`.
-  | Caches
-
-  /// For files that nobody needs for long: `/tmp`.
-  | Temporary
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
-/// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
-/// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
-/// file counts as a use of the path that it was opened with.
-///
-/// Also known as `spy`, `mock`, `intercept`.
-fn checked[T, E](
-  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
-  body: fn() -> T does (Files, E),
-) -> T does Files, E
-
-/// Runs `body`, which can read all that the program can read and change nothing: every change fails
-/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
-/// only reads.
-///
-/// Also known as `read_only`, `readonly`.
-fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
-
-/// Opens a file. A new one has the permissions of the files of other programs, so usually
-/// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
-/// would wait for another program.
-///
-/// Also known as `fopen`, `OpenOptions`.
-fn open(path: String, mode: FileMode) -> File does Files, Fail[FileError]
-
-/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
-/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
-/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
-///
-/// Also known as `copytree`, `cp_r`, `copy_dir`.
-fn copy_folder(
-  from: String,
-  to: String,
-  links: LinkRule = Kept,
-  leave_out: Array[String] = [],
-) -> Unit does Files, Fail[FileError]
-
-/// The paths of the files that fit a pattern of `paths.matches`, in their order:
-/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
-/// is in them. A link counts if it leads to a file, and no folder is in the result.
-///
-/// Also known as `glob`, `search`.
-fn find(
-  pattern: String,
-  leave_out: Array[String] = [],
-) -> Array[String] does Files, Fail[FileError]
-
-/// The bytes in all files below a folder. A file with several paths counts once.
-///
-/// Also known as `du`, `dir_size`.
-fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
-
-/// The names in a folder, without the path, in the order of `Ord` for `String`.
-///
-/// Also known as `read_dir`, `readdir`, `list_files`, `listdir`.
-fn list(folder: String) -> Array[String] does Files, Fail[FileError]
-
-/// Everything below a folder, a folder before what is in it, and otherwise in the order of
-/// `entries`. Links are in it and are not followed, so the walk always ends and stays in the
-/// folder. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with
-/// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
-/// when it comes to a folder that cannot be read: `walk_results` goes on.
-///
-/// Also known as `walk_dir`, `list_recursive`, `rglob`.
-fn walk(
-  folder: String,
-  leave_out: Array[String] = [],
-  depth: Option[usize] = None,
-) -> Stream[FileEntry, (Files, Fail[FileError])]
-
-/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
-/// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
-/// is.
-///
-/// Also known as `each`, `onerror`.
-fn walk_results(
-  folder: String,
-  leave_out: Array[String] = [],
-  depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError], Files]
-
-/// What changes in a folder and everything below it, or in a file. Each value has the changes that
-/// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
-///
-/// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
-/// task that waits for the next changes can be cancelled. Links are not followed, and what the
-/// program changes itself counts too.
-///
-/// Also known as `notify`, `on_change`.
-fn watch(
-  path: String,
-  leave_out: Array[String] = [],
-) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
-
-/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
-/// text of each one, and their folders are there too. They behave as files on a disk do, except
-/// that permissions forbid nothing, that a file is open until `close`, and that nothing waits: a
-/// watch ends when nothing changed since the last look, and `lock` fails if another open file has
-/// the lock. Each change is one second later than the one before.
-///
-/// What `body` does with a path of `failing`, or with something below it, fails with the problem
-/// that is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
-///
-/// Also known as `mock`, `fake`, `memfs`.
-fn in_memory[T, E](
-  contents: Array[(String, String)] = [],
-  failing: Array[(String, FileProblem)] = [],
-  body: fn() -> T does (Files, E),
-) -> T does E
-
-/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they
-/// lead.
-///
-/// Also known as `abspath`.
-fn absolute(path: String) -> String does Files, Fail[FileError]
-
-/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
-/// program may not open.
-fn exists(path: String) -> Bool does Files, Fail[FileError]
-
-/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an
-/// archive. `None` if it leads out of the folder: from the root, with `..`, or through a link.
-///
-/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the
-/// text only.
-///
-/// Also known as `safe_join`, `secure_join`.
-fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
-
-/// Whether two paths lead to the same file or folder.
-///
-/// Also known as `samefile`, `same_file`.
-fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError]
-
-/// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
-/// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
-/// program ends.
-///
-/// Also known as `filelock`, `mutex`.
-fn locked[T, E](
-  path: String,
-  body: fn() -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// `locked` that never waits: `None` if somebody else has the lock.
-fn locked_now[T, E](
-  path: String,
-  body: fn() -> T does (Files, E),
-) -> Option[T] does Files, Fail[FileError], E
-
-/// Changes when a file or folder was changed and read. `None` keeps a date.
-/// `Files.set_dates(path, changed: Some(Clock.now()))`
-///
-/// Also known as `utime`, `set_times`, `touch`.
-fn set_dates(
-  path: String,
-  changed: Option[Time] = None,
-  read: Option[Time] = None,
-) -> Unit does Files, Fail[FileError]
-
-/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
-/// however `body` ends.
-///
-/// Also known as `tempfile`, `mkstemp`.
-fn temporary_file[T, E](
-  body: fn(String) -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
-/// folder with everything in it however `body` ends.
-///
-/// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
-fn temporary_folder[T, E](
-  body: fn(String) -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
-/// `private: true`, only the user can read and write the file, also one that is there already.
-///
-/// Also known as `append`.
-fn append_text(
-  path: String,
-  text: local String,
-  private: Bool = false,
-) -> Unit does Files, Fail[FileError]
-
-/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
-/// has the permissions of the one at `from`. As with `write`, a crash or a failure leaves the whole
-/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
-///
-/// Also known as `cp`, `copy2`.
-fn copy(
-  from: String,
-  to: String,
-  keep_dates: Bool = false,
-) -> Unit does Files, Fail[FileError]
-
-/// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log")? { ... }`
-///
-/// Also known as `read_lines`, `readlines`.
-fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
-
-/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
-///
-/// Also known as `chunks`, `read_chunks`.
-fn parts(
-  path: String,
-  size: usize = 65536,
-) -> Stream[Array[u8], (Files, Fail[FileError])]
-
-/// The whole content of a file.
-///
-/// Also known as `read`, `read_file`.
-fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
-
-/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
-///
-/// Also known as `read`, `read_file`, `read_to_string`, `slurp`.
-fn read_text(path: String) -> String does Files, Fail[FileError]
-
-/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
-/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
-/// the new one. So small pieces are written together, and many of them take no longer than a few
-/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
-/// can read and write it, as a file with a key or a token needs it.
-fn write[T, E](
-  path: String,
-  private: Bool = false,
-  body: fn(File) -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
-/// can ever read it. See `files.write`.
-fn write_bytes(
-  path: String,
-  bytes: Array[u8],
-  private: Bool = false,
-) -> Unit does Files, Fail[FileError]
-
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
-/// the user can ever read it. See `files.write`.
-fn write_text(
-  path: String,
-  text: local String,
-  private: Bool = false,
-) -> Unit does Files, Fail[FileError]
-```
-
-## `std/system/paths`
-Paths of files as text, with `/` between folders. Nothing here looks at the disk, so it works in
-a page as well.
-
-A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
-character and two digits, which no name has, so such a path works as every other one. `shown` is
-for people.
-
-```ml
-import std/system/paths
-
-fn main() {
-  let page = paths.join("site", "news/today.md")
-  assert(paths.with_extension(page, "html") == "site/news/today.html")
-  assert(paths.matches(page, "site/**/*.{md,txt}"))
-  // A name from outside, which cannot lead out of the folder.
-  assert(paths.inside("site", "../secrets") == None)
-}
-```
-
-```ml
-/// The folder that all of the paths are in or are: `/a` for `/a/b` and `/a/c/d`. `None` if there is
-/// none, or no path.
-///
-/// Also known as `common_path`, `common_prefix`.
-fn common(paths: Array[String]) -> Option[String]
-
-/// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
-/// one, and for one that only begins or ends with it, such as `.profile`.
-///
-/// Also known as `extname`, `ext`.
-fn extension(path: String) -> Option[String]
-
-/// `path` in `folder`, for a path that comes from outside, such as a name in an archive. `None` if it
-/// starts at the root or goes out of the folder with `..`. `Files.inside` also
-/// looks where links lead.
-///
-/// Also known as `safe_join`, `secure_join`.
-fn inside(folder: String, path: String) -> Option[String]
-
-/// Whether the path starts at the root.
-///
-/// Also known as `is_rooted`.
-fn is_absolute(path: String) -> Bool
-
-/// Whether a path is a folder or in it, as text: `a/b` and `a` are in `a`, and `a/../b` is not.
-///
-/// Also known as `is_relative_to`, `starts_with`.
-fn is_inside(path: String, folder: String) -> Bool
-
-/// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
-/// `..` stays, so a path from outside needs `inside`.
-fn join(folder: String, path: String) -> String
-
-/// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
-/// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
-/// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
-/// `paths.matches("src/a/b.md", "src/**/*.md")`
-///
-/// Also known as `glob`, `fnmatch`.
-fn matches(path: String, pattern: String) -> Bool
-
-/// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
-///
-/// Also known as `basename`, `file_name`, `filename`.
-fn name(path: String) -> String
-
-/// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
-/// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
-///
-/// Also known as `clean`.
-fn normalize(path: String) -> String
-
-/// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
-///
-/// Also known as `dirname`, `directory`.
-fn parent(path: String) -> Option[String]
-
-/// The names in a path, without `.` and empty ones: `["a", "b"]` for `a//b`. That of a path that
-/// starts at the root has `/` first.
-///
-/// Also known as `components`, `split`.
-fn parts(path: String) -> Array[String]
-
-/// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
-/// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
-/// text does not say.
-///
-/// Also known as `relative_to`.
-fn relative(path: String, folder: String) -> Option[String]
-
-/// The path as text for people: `r\xe9` for a name with the byte `e9`, which is not UTF-8.
-fn shown(path: String) -> String
-
-/// The name without its extension: `b` for `a/b.txt`, and `.profile` for `.profile`.
-///
-/// Also known as `file_stem`, `without_extension`.
-fn stem(path: String) -> String
-
-/// The path with another extension: `a/b.md` for `a/b.txt` and `md`. With `""`, it has none.
-///
-/// Also known as `with_suffix`, `set_extension`, `replace_extension`.
-fn with_extension(path: String, extension: String) -> String
-
-/// The path with another last name: `a/c` for `a/b` and `c`.
-fn with_name(path: String, name: String) -> String
-```
-
-## `std/system/processes`
-Other programs: running them, reading what they write, and stopping them. No shell is between,
-so an argument reaches the program as it is, with its spaces, quotes, and `*`.
-
-```ml
-import std/system/processes with Command, ProcessError, Processes
-
-fn main() -> Unit does Processes, Fail[ProcessError] {
-  let words = Command.new("printf", ["pear\\napple\\npear\\n"])
-  let sorted = words.pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
-  assert(Processes.output(sorted)?.contains("2 pear"))
-
-  with clock = processes.started(Command.new("sh", ["-c", "while true; do date; sleep 1; done"]))?
-  for part in clock.output_stream().take(1)? { assert(part.len() > 0) }
-}
-```
-
-Works only in native programs.
-
-### Functions of `Command`
-
-```ml
-/// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`,
-/// or a path with a `/`. It starts in `folder`, or in that of this program, and gets the
-/// environment variables of this program and `variables`, or `only_these_variables`. With more than
-/// `most_bytes` in one of its outputs that are `Kept`, or after `within`, it is stopped, and that
-/// is a failure. `Command.new("git", ["status"], folder: Some("shop"), within:
-/// Some(duration"10s"))`
-///
-/// Also known as `exec`, `spawn`, `system`, `subprocess`.
-fn new(
-  program: String,
-  arguments: Array[String],
-  folder: Option[String] = None,
-  variables: Array[(String, String)] = [],
-  only_these_variables: Bool = false,
-  input: ProcessInput = Empty,
-  output: Destination = Kept,
-  errors: Destination = Kept,
-  most_bytes: usize = 16777216,
-  within: Option[Duration] = None,
-) -> Command
-
-/// `next`, which reads what `command` writes, as `command | next` in a shell. The system passes the
-/// bytes on, so none of them come through this program. `next` says what is done with the output
-/// and how long all of them may take.
-///
-/// Also known as `pipeline`, `chain`.
-fn pipe(command: Command, next: Command) -> Command
-
-/// The program that is asked for, for `processes.answered`.
-fn program(command: Command) -> String
-
-/// Its arguments, for `processes.answered`.
-fn arguments(command: Command) -> Array[String]
-
-/// The folder that it starts in, or `None` for that of this program, for `processes.answered`.
-fn folder(command: Command) -> Option[String]
-```
-
-### Functions of `Process`
-
-```ml
-/// What the program writes to its standard output, as it comes: `for line in
-/// process.output_stream().lines()? { }`. A program waits when nobody reads the last 64 KiB.
-///
-/// Also known as `stdout`.
-fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
-
-/// What the program writes to its standard error.
-///
-/// Also known as `stderr`.
-fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
-
-/// The input of the program, after what its command has for it:
-/// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.
-/// `end_input` ends it.
-///
-/// Also known as `stdin`.
-fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)]
-
-/// Ends the input of the program, for which programs such as `sort` wait.
-///
-/// Also known as `close_stdin`.
-fn end_input(process: Process) -> Unit does Processes
-
-/// Ends the input of the program, and waits until it has ended. What it writes meanwhile and nobody
-/// reads is kept, up to `most_bytes` of its command, so it does not wait for somebody who reads it.
-/// Fails if the program had to be stopped for a limit; every exit code is a result.
-fn wait(process: Process) -> Exit does Processes, Fail[ProcessError]
-
-/// Tells the program something with a signal: `server.signal(HangUp)`.
-///
-/// Also known as `kill`, `send_signal`.
-fn signal(process: Process, signal: ProcessSignal) -> Unit does Processes
-```
-
-### More
-
-- `Command`, an opaque type. A program to run, with its arguments and what it gets. `Command.new` makes one. Also known as `Popen`, `ProcessBuilder`. Traits: `Eq`, `Debug`, `ToParts`.
-- `Process`, an opaque type. A program that was started, or a pipe of several. Also known as `Child`, `Popen`.
-
-```ml
-/// Where an output of a program goes.
-pub type Destination =
-  /// This program reads it.
-  | Kept
-
-  /// Where this program writes its own, such as a terminal.
-  | Shown
-
-  /// Nowhere.
-  | Dropped
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a program reads from its standard input.
-pub type ProcessInput =
-  /// Nothing. What `process.input()` writes comes after it, as after `Bytes`.
-  | Empty
-  | Bytes(Array[u8])
-
-  /// What this program itself reads. If that is a terminal, the other program has it until it ends,
-  /// with Ctrl-C and all, as an editor or a program that asks for a password needs it.
-  | Terminal
-  deriving (Eq)
-// Traits: Eq
-
-/// How a program ended.
-pub type Exit =
-  /// On its own, with an exit code. 0 means that all went well.
-  | Code(i32)
-
-  /// By a signal, such as 9 for `SIGKILL`.
-  | Signal(i32)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of
-/// the last one that failed, and `errors` has what all of them wrote there.
-pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a program could not be run or used.
-pub type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// What went wrong with a program.
-pub type ProcessProblem =
-  /// There is no such program.
-  | NotFound
-
-  /// This program may not run it.
-  | NotAllowed
-
-  /// The folder to start in is not there.
-  | NoFolder(String)
-
-  /// It did not end with the exit code 0. `errors` is what it wrote to its error output,
-  /// with `U+FFFD` for bytes that are no UTF-8.
-  | Failed { exit: Exit, errors: String }
-
-  /// It wrote more bytes than `most_bytes` of its command.
-  | TooMuchOutput(usize)
-
-  /// It ran longer than `within` of its command.
-  | TimedOut(Duration)
-
-  /// It reads no more input.
-  | InputEnded
-
-  /// Its output is not UTF-8.
-  | NotText
-
-  /// Another problem, with the message of the system.
-  | Other(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Other programs. A test answers for them with `processes.answered`.
-///
-/// Also known as `subprocess`, `exec`, `shell`.
-pub effect Processes {
-  /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.
-  fn run_to_end(command: Command) -> Array[Finished] does Fail[ProcessError]
-
-  /// Starts a program, or all of a pipe. `processes.started` also stops it.
-  fn start(command: Command) -> Process does Fail[ProcessError]
-
-  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is
-  /// empty.
-  fn read_part(process: Process, errors: Bool, count: usize) -> Array[u8] does Fail[ProcessError]
-
-  /// Writes to the input, after what the command has for it.
-  fn write_part(process: Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
-
-  /// Ends the input, and does nothing if it has ended.
-  fn close_input(process: Process) -> Unit
-
-  /// How each program of a process ended. It waits for them, and keeps what nobody read yet.
-  fn wait_for_end(process: Process) -> Array[Exit] does Fail[ProcessError]
-
-  /// Sends a signal to a program and all that it started.
-  fn send_signal(process: Process, signal: ProcessSignal) -> Unit
-
-  /// Stops a program with everything that it started, and waits until it is gone. Using the process
-  /// afterwards, or stopping it twice, is a panic. `processes.started` does it at the end.
-  fn stop(process: Process) -> Unit
-}
-
-/// What a program can be told with a signal. What it does then is its own decision.
-pub type ProcessSignal =
-  /// `SIGTERM`: please end.
-  | Terminate
-
-  /// `SIGINT`, as Ctrl-C sends it.
-  | Interrupt
-
-  /// `SIGHUP`, at which many servers read their settings again.
-  | HangUp
-  | User1
-  | User2
-
-  /// `SIGKILL`, which ends the program at once, without asking it.
-  | Kill
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Runs `body` without running any program, for a test. `answer` gets each command, also each one
-/// of a pipe, and says how it ended and what it wrote, or why it does not run. A program that is
-/// started has written everything at once, and what is written to it goes nowhere.
-///
-/// ```ml
-/// import std/system/processes with Command, Processes
-///
-/// test "the branch is read from Git" {
-///   with processes.answered(fn(command) {
-///     assert(command.arguments() == ["branch"])
-///     Ok(processes.prints("main\n"))
-///   })
-///   assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
-/// }
-/// ```
-///
-/// Also known as `mock`, `fake`.
-fn answered[T, E](
-  answer: fn(Command) -> Result[Finished, ProcessProblem] does E,
-  body: fn() -> T does (Processes, E),
-) -> T does E
-
-/// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
-fn prints(text: String) -> Finished
-
-/// Runs a program, and gives how it ended and what it wrote. Every exit code is a result here, and
-/// only a program that could not run, or that was stopped for a limit, is a failure.
-fn finish(command: Command) -> Finished does Processes, Fail[ProcessError]
-
-/// Runs a program as `run` does, and gives its output as text.
-///
-/// Also known as `check_output`, `capture`.
-fn output(command: Command) -> String does Processes, Fail[ProcessError]
-
-/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In
-/// a pipe, each program has to end well.
-///
-/// Also known as `check_call`, `exec`.
-fn run(command: Command) -> Unit does Processes, Fail[ProcessError]
-
-/// Starts a program, runs `body` with it, and stops it with everything that it started, however
-/// `body` ends. `with server = processes.started(command)?`
-fn started[T, E](
-  command: Command,
-  body: fn(Process) -> T does (Processes, E),
-) -> T does Processes, Fail[ProcessError], E
-```
-
-## `std/system/random`
-Random values that nobody can guess: they come from the secure source of the system, so they are
-good for a password or a key as well as for a game.
-
-```ml
-import std/system/random with Random
-
-fn main() {
-  let dice = Random.between(1, 6)
-  let greeting = Random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
-  let code = Random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-  assert(dice >= 1 && dice <= 6 && greeting.starts_with("H") && code.char_count() == 8)
-}
-```
-
-```ml
-/// Secure random values.
-pub effect Random {
-  /// Bytes, each of which has every value with the same chance.
-  fn bytes(count: usize) -> Array[u8]
-}
-```
-
-```ml
-/// 64 random bits: a number that has every value of its type with the same chance.
-///
-/// Also known as `next_u64`, `int63`.
-fn number() -> u64 does Random
-
-/// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
-/// larger than `high`.
-///
-/// Also known as `range`, `int`, `next_int`, `randint`, `gen_range`.
-fn between[N: Integer](low: N, high: N) -> N does Random
-
-/// A number that is at least 0 and less than 1.
-///
-/// Also known as `next_float`, `random`.
-fn float() -> f64 does Random
-
-/// One of the elements, each with the same chance. `None` for an empty array.
-///
-/// Also known as `choice`, `choose`, `sample`.
-fn pick[T](items: local Array[T]) -> Option[T] does Random
-
-/// The elements in another order, each order with the same chance.
-///
-/// Also known as `permutation`, `randomize`.
-fn shuffle[T](items: Array[T]) -> Array[T] does Random
-
-/// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
-/// empty.
-///
-/// Also known as `string`, `token`, `alphanumeric`.
-fn text(length: usize, characters: local String) -> String does Random
-
-/// Runs `body` with values that follow from `seed` and are the same every time, on every target.
-/// Only a test can call it: whoever knows the seed knows every value, so a password or a key made
-/// with it would be no secret.
-///
-/// Also known as `with_seed`, `reproducible`.
-fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
-```
-
-## `std/system/settings`
-The settings of a service, read into a record: default values, a file, environment variables, and
-the command line. What comes later replaces what an earlier one says. `std/system/args` is for a
-command that people type.
-
-```ml
-import std/secret with Secret
-import std/system/env
-import std/system/files
-import std/system/settings with Settings
+import std/env with Env
+import std/files with Files
+import std/core/secret with Secret
+import std/settings with SettingsError
 
 type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
   deriving (Decode)
 
-test "variables come after a file" {
-  with env.in_memory(vars: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
-  with files.in_memory([("shop.toml", "port = 80")])
-  let config: Config = Settings.new()
+fn config() -> Config does Env, Files, Fail[SettingsError] {
+  settings.new()
     .default("host", "localhost")
-    .file("shop.toml", optional: true)
-    .env("SHOP")
-    .args()
+    .default("port", 8080)
+    .with_optional_file("shop.toml")
+    .with_env("SHOP")
+    .with_args(Env.args())
     .read()?
-  assert(config.port == 80 && config.log_file == Some("shop.log"))
 }
 ```
 
-`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once, with its
-place: a setting that is missing, a value that does not fit, and a name that no field has. What
-is wrong with a `Secret` is told without its text.
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once: a
+setting that is missing, a value that does not fit, and a name that no field has.
 
 Works only in native programs.
 
-### Functions of `Settings`
+- `Sources[T]`, an opaque type. The sources so far, for a record of type `T`.
+
+```ml
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
+pub type Problem = { source: String, place: String, problem: String } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[Problem] } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
 
 ```ml
 /// No sources yet. The type of the record follows from what `read` gives.
-fn new[T: Decode]() -> Settings[T]
+fn new[T: Decode]() -> Sources[T]
 
 /// The value of a setting that no later source has. `pool.size` is the field `size` of the record
 /// `pool`. A setting without a default has to come from another source, unless its field is an
 /// `Option`.
-fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T]
+fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sources[T]
 
-/// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
-/// not there says nothing.
-///
-/// Also known as `from_file`, `with_file`, `load`.
-fn file[T: Decode](
-  settings: Settings[T],
-  path: String,
-  optional: Bool = false,
-) -> Settings[T] does Files
+/// Adds a file in TOML, YAML, or JSON, as the end of its name says.
+fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// The same as `file`, for the text of a file with this name.
-fn text[T: Decode](settings: Settings[T], name: String, text: local String) -> Settings[T]
+/// The same as `with_file`, but a file that is not there says nothing.
+fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
+
+/// The same as `with_file`, for the text of a file with this name.
+fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
 /// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
 /// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
-/// name as `std/system/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
+/// name as `std/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
 /// `None` for an `Option`.
-///
-/// Also known as `from_env`, `environment`.
-fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env
+fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
-/// Adds the arguments that the program was started with: `--database-url x` or `--database-url=x` for
-/// `database_url`, with values as in the environment. A `Bool` without a value is `true`. A value that
-/// begins with `--` needs the `=`.
-///
-/// Also known as `command_line`, `flags`.
-fn args[T](settings: Settings[T]) -> Settings[T] does Env
+/// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or
+/// `--database-url=x` for `database_url`, with values as in the environment. A `Bool` without a value
+/// is `true`. A value that begins with `--` needs the `=`.
+fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
 /// The record that the sources make together, or everything that is wrong with them.
-fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError]
-```
-
-### More
-
-- `Settings[T]`, an opaque type. The sources so far, for a record of type `T`. Also known as `Config`, `Sources`. Traits: `Eq`, `Debug`.
-
-```ml
-/// Everything that is wrong with the settings. Its text has a line for each problem, and never the
-/// text of a `Secret`.
-pub type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
-/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
-/// it is `settings`.
-pub type SettingsProblem = {
-  source: String,
-  place: String,
-  problem: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-## `std/system/tar`
-Tar files: many files one after the other, as `tar` writes them, in a form that is read and
-written from front to back. `std/system/zip` has the same names for the same things.
-
-A `.tar.gz` is a tar file in `Gzip`: `tar.read(compress.unpack_stream(Gzip, bytes))`, and
-`compress.writer(Gzip, out)` before `tar.create`.
-
-```ml
-import std/encoding/compress
-import std/system/files with FileError, Files
-import std/system/tar with TarError
-
-fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail[TarError] {
-  with file = files.write(to)?
-  with packed = compress.writer(Gzip, file.writer())
-  with archive = tar.create(packed)?
-  archive.add_folder("backup", folder, leave_out: ["*.tmp"])?
-}
-
-test "a folder is there again" {
-  with files.in_memory([("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
-  back_up("notes", "notes.tar.gz")?
-  tar.extract(compress.unpack_stream(Gzip, Files.parts("notes.tar.gz")), "again")?
-  assert(Files.read_text("again/backup/a.txt") == Ok("Buy milk"))
-  assert(Files.exists("again/backup/b.tmp") == Ok(false))
-}
-```
-
-Works only in native programs.
-
-### Functions of `TarWriter`
-
-```ml
-/// Adds a file. A name that ends with `/` is a folder, which needs one only if nothing is in it.
-/// Without `changed`, the date is the start of 1970.
-fn add[E](
-  archive: TarWriter[E],
-  name: String,
-  bytes: Array[u8],
-  changed: Option[Time] = None,
-  is_executable: Bool = false,
-) -> Unit does Fail[TarError], E
-
-/// Adds a file of `size` bytes, which come one part after the other. The size stands before them,
-/// so other than `size` bytes are a failure.
-fn add_stream[E](
-  archive: TarWriter[E],
-  name: String,
-  size: u64,
-  bytes: Stream[Array[u8], E],
-  changed: Option[Time] = None,
-  is_executable: Bool = false,
-) -> Unit does Fail[TarError], E
-
-/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile.
-fn add_file[E](
-  archive: TarWriter[E],
-  name: String,
-  path: String,
-) -> Unit does Files, Fail[TarError], Fail[FileError], E
-
-/// Adds everything in the folder at `path`, with `name/` before each name, or nothing if `name` is
-/// empty. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
-/// that is in them. A link stays a link. A pipe, a socket, or a device is a failure: leave it out.
-///
-/// Also known as `recursive`.
-fn add_folder[E](
-  archive: TarWriter[E],
-  name: String,
-  path: String,
-  leave_out: Array[String] = [],
-) -> Unit does Files, Fail[TarError], Fail[FileError], E
-```
-
-### More
-
-- `TarWriter[E]`, an opaque type. A tar file that is written, one file after the other. `tar.create` makes one. `E` is what writing its bytes needs. Also known as `TarOutputStream`.
-
-```ml
-/// One file, folder, or link in a tar file.
-pub type TarEntry = {
-  /// The path, with `/` between folders. That of a folder has no `/` at its end.
-  name: String,
-  kind: TarKind,
-
-  /// Who may do what with it, as `Files.info` has it: `0o644`.
-  permissions: u32,
-
-  /// The bytes of a file, and 0 for everything else.
-  size: u64,
-  changed: Time,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a tar file could not be read or written.
-pub type TarError =
-  /// The bytes are not a tar file, or not a whole one, with the reason.
-  | NotTar(String)
-
-  /// The name leads out of the folder, or is one that no file can have.
-  | BadName(String)
-
-  /// There is something in this form that is not known.
-  | Unsupported { name: String, reason: String }
-
-  /// The file with this name is broken.
-  | Damaged { name: String, reason: String }
-
-  /// The files have more bytes than the limit.
-  | TooLarge { most_bytes: usize }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// What something in a tar file is.
-pub type TarKind =
-  | PlainFile
-  | Folder
-
-  /// A symbolic link, and where it leads, seen from its folder.
-  | Link(String)
-
-  /// Another name for a file that came before, whose name is here.
-  | HardLink(String)
-
-  /// A device or a named pipe, which `extract` refuses.
-  | Special
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Unpacks every file into `folder`, which is created if it is missing, with its date and its
-/// permissions, except that others than the user may write nothing. A file that is there already is
-/// replaced, and one of the archive is never there by half. Fails with `TooLarge` before the files
-/// have more than `most_bytes` together. After a failure, the files before it are there.
-///
-/// Nothing leads out of the folder: such a name is a failure, and so is a link to something
-/// outside. Links are made at the end, so that no file is written through one of them. A device is
-/// a failure.
-///
-/// Also known as `untar`, `extractall`, `unpack`.
-fn extract[E](
-  bytes: Stream[Array[u8], E],
-  folder: String,
-  most_bytes: usize = 1073741824,
-) -> Unit does Files, Fail[TarError], Fail[FileError], E
-
-/// The files of a tar file, one after the other, each with the stream of its bytes. The bytes can
-/// only be read before the next file; what nobody reads of them is passed over. Only one part of
-/// them is in memory at a time.
-///
-/// ```ml
-/// import std/system/files with Files
-/// import std/system/tar
-///
-/// fn main() {
-///   for (entry, _) in tar.read(Files.parts("backup.tar"))? {
-///     print_line("${entry.name}: ${entry.size} bytes")
-///   }
-/// }
-/// ```
-///
-/// Also known as `open`, `untar`, `TarInputStream`.
-fn read[E](
-  bytes: Stream[Array[u8], E],
-) -> Stream[(TarEntry, Stream[Array[u8], (Fail[TarError], E)]), (Fail[TarError], E)]
-
-/// Writes a tar file to `out`, without the whole of it in memory: `body` adds the files.
-/// `with archive = tar.create(file.writer())?`
-///
-/// It says nothing about the user of a file, so that two archives with the same files are the same.
-///
-/// Also known as `TarFile`, `make`.
-fn create[T, E](
-  out: Writer[E],
-  body: fn(TarWriter[E]) -> T does (Fail[TarError], E),
-) -> T does Fail[TarError], E
-
-/// A tar file with these files, each with its name, for what fits into the memory.
-fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[TarError]
-```
-
-## `std/system/uuid`
-UUIDs: 128 bits that name something, such as the row of a table, so that nobody has to ask which
-names are taken.
-
-```ml
-import std/encoding/json
-import std/system/uuid with Uuid
-
-type Note = { id: Uuid, text: String } deriving (Eq, Encode, Decode)
-
-fn main() {
-  let note = Note { id: Uuid.v7(), text: "Buy milk" }
-  let written = json.encode(note)
-  assert(json.decode(written) == Ok(note))
-  assert(note.id < Uuid.v7() || note.id != Uuid.v7())
-}
-```
-
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. The order is that of its text. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arguments`.
-
-```ml
-/// Text that is not a UUID.
-pub type UuidError = { text: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-```
-
-```ml
-/// A new UUID of random bits (version 4), which says nothing about when it was made.
-///
-/// Also known as `v4`, `new_v4`, `random`, `generate`.
-fn new() -> Uuid does Random
-
-/// A new UUID that begins with the time (version 7). One that is made in a later millisecond is
-/// larger, so new rows of a table are next to each other on the disk. Whoever sees it can read when
-/// it was made.
-///
-/// Also known as `new_v7`, `sortable`, `ulid`.
-fn v7() -> Uuid does Clock, Random
-
-/// The UUID in which every bit is 0, for a place where one has to stand.
-///
-/// Also known as `empty`, `zero`.
-fn nil() -> Uuid
-
-/// Reads a UUID of any version: 32 digits and letters from `a` to `f`, large or small, in groups of
-/// 8, 4, 4, 4, and 12 with `-` between them.
-///
-/// Also known as `from_string`, `from_str`.
-fn parse(text: String) -> Uuid does Fail[UuidError]
-
-/// Its 16 bytes, the first one of the text first.
-///
-/// Also known as `as_bytes`.
-fn to_bytes(uuid: Uuid) -> Array[u8]
-
-/// The UUID with these bytes, as `to_bytes` gives them. `None` for other than 16.
-fn from_bytes(bytes: Array[u8]) -> Option[Uuid]
-```
-
-## `std/system/zip`
-Zip files: what is in them, reading and writing one file of them after the other, and unpacking
-them into a folder. `std/system/tar` has the same names for the same things.
-
-A zip file can come from somebody who means harm: a name that leads out of the folder, two files
-with one name or in the same bytes, and more bytes than a limit are failures.
-
-```ml
-import std/system/files with FileError, Files
-import std/system/zip with ZipError
-
-fn save_notes(path: String) -> Unit does Files, Fail[FileError], Fail[ZipError] {
-  with file = files.write(path)?
-  with archive = zip.create(file.writer())?
-  archive.add("notes/today.txt", "Buy milk".to_bytes())?
-}
-
-test "a note is there again" {
-  with files.in_memory
-  save_notes("notes.zip")?
-  let archive = zip.open_file("notes.zip")?
-  assert(archive.entries().map(fn(entry) entry.name) == ["notes/today.txt"])
-  archive.extract("unpacked")?
-  assert(Files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
-}
-```
-
-Works only in native programs.
-
-### Functions of `ZipArchive`
-
-```ml
-/// The files and folders, in the order of the zip file.
-///
-/// Also known as `infolist`, `namelist`, `files`.
-fn entries[E](archive: local ZipArchive[E]) -> Array[ZipEntry]
-
-/// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most_bytes`.
-fn read[E](
-  archive: ZipArchive[E],
-  name: String,
-  most_bytes: usize = 16777216,
-) -> Array[u8] does Fail[ZipError], E
-
-/// The bytes of the file `name` in parts of at most 64 KiB. Only the end says whether they are
-/// those that were packed, so `Damaged` can come after all of them.
-fn read_stream[E](
-  archive: ZipArchive[E],
-  name: String,
-  most_bytes: usize = 1073741824,
-) -> Stream[Array[u8], (Fail[ZipError], E)]
-
-/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
-/// a program can be run. A file that is there already is replaced, and one of the zip file is never
-/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A
-/// link is a failure, because it could lead out of the folder. After a failure, the files before it
-/// are there.
-///
-/// Also known as `unzip`, `extractall`, `unpack`.
-fn extract[E](
-  archive: ZipArchive[E],
-  folder: String,
-  most_bytes: usize = 1073741824,
-) -> Unit does Files, Fail[FileError], Fail[ZipError], E
-```
-
-### Functions of `ZipWriter`
-
-```ml
-/// Adds a file. A name that ends with `/` is a folder, which needs one only if nothing is in it.
-/// Without `changed`, the date is the first one that a zip file can have.
-///
-/// Also known as `write`, `writestr`.
-fn add[E](
-  archive: ZipWriter[E],
-  name: String,
-  bytes: Array[u8],
-  changed: Option[Time] = None,
-  is_executable: Bool = false,
-) -> Unit does Fail[ZipError], E
-
-/// Adds a file whose bytes come one part after the other, for one of any size.
-fn add_stream[E](
-  archive: ZipWriter[E],
-  name: String,
-  bytes: Stream[Array[u8], E],
-  changed: Option[Time] = None,
-  is_executable: Bool = false,
-) -> Unit does Fail[ZipError], E
-
-/// Adds the file at `path`, with its date, and whether it is a program.
-///
-/// Also known as `write`.
-fn add_file[E](
-  archive: ZipWriter[E],
-  name: String,
-  path: String,
-) -> Unit does Files, Fail[ZipError], Fail[FileError], E
-
-/// Adds everything in the folder at `path`, with `name/` before each name, or nothing if `name` is
-/// empty. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
-/// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out,
-/// or add what they lead to with `add_file`.
-///
-/// Also known as `write_dir`, `zip_folder`, `recursive`.
-fn add_folder[E](
-  archive: ZipWriter[E],
-  name: String,
-  path: String,
-  leave_out: Array[String] = [],
-) -> Unit does Files, Fail[ZipError], Fail[FileError], E
-```
-
-### More
-
-- `ZipArchive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs. Also known as `ZipFile`, `ZipReader`.
-- `ZipWriter[E]`, an opaque type. A zip file that is written, one file after the other. `zip.create` makes one. `E` is what writing its bytes needs. Also known as `ZipOutputStream`.
-
-```ml
-/// One file in a zip file, or a folder.
-pub type ZipEntry = {
-  /// The path, with `/` between folders. That of a folder ends with `/`.
-  name: String,
-  is_folder: Bool,
-
-  /// Whether it is a program, on a system that says so with permissions.
-  is_executable: Bool,
-  size: u64,
-
-  /// How many bytes it takes in the zip file.
-  packed_size: u64,
-
-  /// When it was changed last, if the zip file says so. Old programs write their local time.
-  changed: Option[Time],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a zip file could not be read or written.
-pub type ZipError =
-  /// The bytes are not a whole zip file, with the reason.
-  | NotZip(String)
-
-  /// The name leads out of the folder, or is one that no file can have.
-  | BadName(String)
-
-  /// The name is there twice.
-  | Repeated(String)
-
-  /// There is no file with this name.
-  | Missing(String)
-
-  /// The file with this name is kept in a way that this module does not read.
-  | Unsupported { name: String, reason: String }
-
-  /// The bytes of the file with this name are broken.
-  | Damaged { name: String, reason: String }
-
-  /// The files have more bytes than the limit.
-  | TooLarge { most_bytes: usize }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-```
-
-```ml
-/// Opens a zip file that is in memory.
-///
-/// Also known as `from_bytes`, `parse`.
-fn open(bytes: Array[u8]) -> ZipArchive[()] does Fail[ZipError]
-
-/// Opens a zip file on the disk. Only its list is read now, and each file when it is asked for.
-fn open_file(
-  path: String,
-) -> ZipArchive[(Files, Fail[FileError])] does Files, Fail[FileError], Fail[ZipError]
-
-/// Opens a zip file of `size` bytes that is somewhere else, such as in an object storage. `read_at`
-/// gives as many bytes of it as it is asked for, from a position on, and is never asked for bytes
-/// behind the end.
-fn open_with[E](
-  size: u64,
-  read_at: kept fn(u64, usize) -> Array[u8] does E,
-) -> ZipArchive[E] does Fail[ZipError], E
-
-/// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the
-/// list of them comes after it. `with archive = zip.create(file.writer())?`
-///
-/// Also known as `ZipFile`, `make`, `compress`.
-fn create[T, E](
-  out: Writer[E],
-  body: fn(ZipWriter[E]) -> T does (Fail[ZipError], E),
-) -> T does Fail[ZipError], E
-
-/// A zip file with these files, each with its name, for what fits into the memory.
-fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
+fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError]
 ```
 
 ## `std/testing`
-What only tests can do: expecting a panic, and trying many inputs that the computer makes up.
+What only tests can do.
 
 ```ml
-import std/testing with assert_panics, forall
-
-fn half(number: i32) -> i32 {
-  if number % 2 != 0 { panic("${number} is odd") }
-  number / 2
-}
-
-test "an odd number has no half" {
-  assert(assert_panics { half(3) }.contains("3 is odd"))
-}
-
-test "twice the half is the number" {
-  forall(fn(number: i32) { if number % 2 == 0 { assert(half(number) * 2 == number) } })
-}
-```
-
-```ml
-/// Types whose values can be made up. `deriving (Arbitrary)` writes it for records and sum types.
-pub trait Arbitrary {
-  /// Makes a value of this type from `Choices`. With only zeros, it should be the simplest one.
-  fn arbitrary() -> Self does Choices
-}
-
-/// The numbers that a value is made of.
-pub effect Choices {
-  /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
-  /// stand for what is simplest.
-  fn choose(most: u64) -> u64
-}
-```
-
-```ml
-/// Calls `property` with `inputs` that are made up, and panics with a small one for which it
-/// panics or fails. Only a test can call it. The inputs are the same every time, unless
-/// `asterion test --seed` gives another seed.
-///
-/// Also known as `property`, `quickcheck`, `proptest`, `fuzz`.
-fn forall[T: Arbitrary + Debug, X: Display, E](
-  inputs: usize = 100,
-  property: fn(T) -> Unit does (Fail[X], E),
-) -> Unit does E
-
 /// Runs `body`, which has to panic, and gives the message of the panic. Only a test can call it.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 ///
 /// Also known as `assert_throws`, `expect_panic`, `should_panic`.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/text/html`
+HTML that a service writes itself. No value can change what stands around it: `<` in a value is shown
+as `<`, and begins nothing.
+
+```ml
+import std/text/html
+
+let guests = ["Ada", "<script>"]
+let rows = guests.map(fn(name) html"<li>${name}</li>")
+let page = html"<ul class=\"guests\">${rows}</ul>"
+assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
+```
+
+A page that does something in the browser is made with `std/page`.
+
+- `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
+- `HtmlPart`, an opaque type. What stands in a `${}` of `html"..."`.
+
+```ml
+/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
+/// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
+pub trait ToHtml {
+  /// What `self` is in HTML.
+  fn to_html(self) -> HtmlPart
+}
+```
+
+```ml
+/// Pieces one after the other. An array of them can also stand in a `${}`.
+///
+/// ```ml
+/// import std/text/html with Html
+///
+/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
+/// ```
+///
+/// Also known as `concat`.
+fn join(pieces: Array[Html]) -> Html
+
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+fn trusted(text: String) -> Html
+
+/// Makes a part of what stands in a `${}` of `html"..."`.
+fn embed[T: ToHtml](value: T) -> HtmlPart
+
+/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
+/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
+/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
+/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
+/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
+///
+/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
+/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+///
+/// A template ends where text can go on, so that it can stand in another one.
+fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
+```
+
+## `std/text/regex`
+Regular expressions: patterns for parts of a text.
+
+```ml
+import std/text/regex
+
+let log = "2026-12-24 start, 2027-01-31 stop"
+let date = regex"(?<year>\d{4})-(?<month>\d\d)-\d\d"
+assert(date.find(log).map(fn(found) found.text()) == Some("2026-12-24"))
+assert(date.find_all(log).filter_map(fn(found) found.named("year")) == ["2026", "2027"])
+assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 01 stop")
+```
+
+The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
+text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
+again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with
+the square of it. In a browser only the simple part works that means the same there; another pattern
+stops the program when it is made, and says that only the native target has it.
+
+- `Regex`, an opaque type. A pattern. `regex"..."` makes one, and `Regex.parse` makes one of a text that is not in the code. Also known as `Pattern`, `RegExp`, `Re`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `RegexPart`, an opaque type. What stands in a `${}` of `regex"..."`.
+- `Match`, an opaque type. A part of a text that a pattern fits, with its groups. A group is a part of the pattern between `(` and `)`, and has a name if it begins with `?<name>`. Traits: `Eq`, `Debug`.
+
+```ml
+/// Why a text is not a pattern.
+pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types whose values can stand in a `${}` of `regex"..."`.
+pub trait ToRegex {
+  /// What the value is in a pattern.
+  fn to_regex(self) -> RegexPart
+}
+```
+
+```ml
+/// The pattern that a text is, or what is wrong with it.
+///
+/// ```ml
+/// import std/text/regex with Regex
+///
+/// assert(Regex.parse("(").is_err())
+/// ```
+///
+/// Also known as `compile`, `new`.
+fn parse(pattern: String) -> Regex does Fail[RegexError]
+
+/// Makes the value of a `${}`. Every `regex"..."` calls it.
+fn embed[T: ToRegex](value: T) -> RegexPart
+
+/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
+/// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
+/// is in it, and a pattern in `${}` stays a pattern. The compiler checks a pattern without `${}`;
+/// another one that is wrong stops the program.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// let name = "a.b"
+/// let number = regex"[0-9]+"
+/// assert(regex"^${name}:${number}$".is_match("a.b:42"))
+/// assert(!regex"^${name}:${number}$".is_match("axb:42"))
+/// ```
+fn regex(fragments: Array[String], values: Array[RegexPart]) -> Regex
+
+/// The part of the text.
+fn text(found: local Match) -> String
+
+/// How many characters come before the match, as `String.take` counts them.
+fn start(found: local Match) -> usize
+
+/// How many characters come before the end of the match.
+fn end(found: local Match) -> usize
+
+/// What the group with a number stands for, counted from 1 by the `(` in the pattern; 0 is the whole
+/// match. `None` if it stands for nothing, as `(b)` in `a|(b)` for the text `a`, or if there is no such
+/// group.
+///
+/// Also known as `capture`, `captures`.
+fn group(found: local Match, number: usize) -> Option[String]
+
+/// What the group with a name stands for. `None` if it stands for nothing, or if there is no such group.
+fn named(found: local Match, name: local String) -> Option[String]
+
+/// Whether some part of the text fits. A pattern between `^` and `$` has to fit all of it.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"^[0-9]+$".is_match("42"))
+/// ```
+///
+/// Also known as `matches`, `test`, `match`.
+fn is_match(pattern: local Regex, text: local String) -> Bool
+
+/// The first match, or `None`.
+///
+/// Also known as `search`, `exec`, `captures`, `match`.
+fn find(pattern: local Regex, text: local String) -> Option[Match]
+
+/// All matches from the left. They never overlap.
+///
+/// Also known as `match_all`, `scan`, `captures_iter`, `findall`, `finditer`.
+fn find_all(pattern: local Regex, text: local String) -> Array[Match]
+
+/// The text with what `change` gives in place of each match.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"(\w+) (\w+)".replace("Ada Lovelace", fn(name) {
+///   "${name.group(2).unwrap_or("")}, ${name.group(1).unwrap_or("")}"
+/// }) == "Lovelace, Ada")
+/// ```
+///
+/// Also known as `replace_all`, `gsub`, `sub`.
+fn replace[E](
+  pattern: local Regex,
+  text: local String,
+  change: fn(Match) -> String does E,
+) -> String does E
+
+/// The pieces of the text between the matches, also empty ones.
+///
+/// ```ml
+/// import std/text/regex
+///
+/// assert(regex"[,;] *".split("a, b;c") == ["a", "b", "c"])
+/// ```
+fn split(pattern: local Regex, text: local String) -> Array[String]
 ```
 
 ## `std/time`
@@ -14582,12 +14456,12 @@ fn all() -> Array[Zone]
 
 ### More
 
-- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arguments`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `ToParts`, `Arguments`, `Arbitrary`.
-- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`, `ToRegex`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `ToParts`, `Arguments`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arguments`.
-- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`.
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToParts`, `ToHtml`.
+- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToParts`, `ToHtml`.
+- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
+- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`.
 
 ```ml
 /// The clocks of the machine.
@@ -14670,7 +14544,7 @@ pub type TimeProblem =
 ///
 /// Also known as `PlainDateTime`, `NaiveDateTime`, `DateTime`.
 pub type LocalDateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, ToHtml, Arguments
+// Traits: Eq, Ord, Display, Debug, Arguments, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, ToHtml
 
 /// A piece of a date or a time in a pattern.
 pub type DatePart =
@@ -14840,92 +14714,26 @@ fn offset_seconds(zone: local Zone, time: local Time) -> i64
 fn time(text: Array[String], _values: Array[Never]) -> Time
 ```
 
-## `std/trace`
-Traces: which parts the work for a request has, how long each took, and which program did it.
+## `std/uuid`
+UUIDs: 128 bits that name something, such as the row of a table.
+
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToHtml`.
 
 ```ml
-/// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
-/// digits, the ID of a span with 16, and whether the trace is kept.
-pub type Place = { trace: String, span: String, is_kept: Bool } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a span stands for.
-pub type SpanKind =
-  /// A part of the work of a program.
-  | Internal
-  /// The answer to a request.
-  | Server
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A piece of work that ended.
-pub type Span = {
-  name: String,
-  kind: SpanKind,
-  place: Place,
-
-  /// The ID of the span that it is a part of.
-  parent: Option[String],
-  fields: Array[Field],
-  start: Time,
-
-  /// What `Clock.elapsed()` was at its start, from which its length is measured.
-  begun: Duration,
-
-  /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
-  has_failed: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Following the work of a program, wherever its handler sends the spans.
-pub effect Trace {
-  /// The place in the trace that the code runs in.
-  fn current() -> Option[Place]
-  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
-  /// nobody keeps it.
-  fn begin(parent: Option[Place]) -> Option[(Place, Time, Duration)]
-  /// Gives a span that ended now to the handler.
-  fn end(span: Span) -> Unit
-}
+/// Text that is not a UUID.
+pub type UuidError = { text: String } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
-/// Runs `body` as a span with this name and these fields, a part of the span around it, also in
-/// tasks that `body` starts. The fields become JSON only if the span is sent.
-fn span[T, E](
-  name: String,
-  fields: Array[Field],
-  body: fn() -> T does (Trace, E),
-) -> T does Trace, E
+/// Reads a UUID: 32 digits and letters from `a` to `f`, large or small, in groups of 8, 4, 4, 4,
+/// and 12 with `-` between them.
+///
+/// Also known as `from_string`, `from_str`.
+fn parse(text: String) -> Uuid does Fail[UuidError]
 
-/// Answers a request with `body` as a span with the method and the path as its name, and the
-/// status as a field. If the request has the header `traceparent`, the span is a part of the
-/// caller's.
-fn request[E](
-  request: Request,
-  body: fn() -> Response does (Trace, E),
-) -> Response does Trace, E
-
-/// Runs `body`, and gives each of its requests the header `traceparent` with the span around this
-/// call, so that the spans of the service that is asked are parts of that span.
-fn passed_on[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
-
-/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
-/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
-/// `service` is the name of the program there. The spans of the last second are sent when `body`
-/// ends or is stopped. If they cannot be sent, they are lost, and the log has a warning when that
-/// starts. A trace whose caller does not keep it is not sent.
-fn sent_to[T, E](
-  url: String,
-  service: String,
-  body: fn() -> T does (Trace, Async, E),
-) -> T does Http, Async, Clock, Random, Log, E
-
-/// Runs `body` and keeps none of its spans. `request` and `passed_on` still carry the trace of a
-/// caller on.
-fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
-
-/// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
-/// Their IDs are numbers from 1 on, and each starts at the start of 1970.
-fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
+/// A new UUID of random bits (version 4).
+///
+/// Also known as `v4`, `new_v4`, `random`, `generate`, `new`.
+fn new_random() -> Uuid does Random
 ```

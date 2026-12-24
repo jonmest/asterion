@@ -1,0 +1,106 @@
+//! Scripts on texts and characters.
+
+import arrays with number
+
+/// A key for maps: a text whose order is not that of the number.
+pub fn named(number: i64) -> String { "${number % 7}é${number}" }
+
+/// A number for such a key.
+pub fn mark(key: String) -> i64 {
+  key
+    .split_last("é")
+    .and_then(fn((_, digits)) i64.parse(digits).ok())
+    .unwrap_or(-1)
+}
+
+pub fn run(steps: Array[Array[String]]) -> Array[String] {
+  let mut text = ""
+  let mut kept = ""
+  let mut answers: Array[String] = []
+
+  for step in steps {
+    let part = step.get(1).unwrap_or("")
+    let new = step.get(2).unwrap_or("")
+    let count = number(step, 1).try_to_usize().unwrap_or(0)
+    let mut answer = None
+
+    match step[0] {
+      "keep" => kept = text
+      "kept" => answer = Some(kept)
+      "is" => text = part
+      "append" => text = "${text}${part}"
+      "append twice" => text = "${text}${part}${text}"
+      "prepend" => text = "${part}${text}"
+      "trim" => text = text.trim()
+      "trim_start" => text = text.trim_start()
+      "trim_end" => text = text.trim_end()
+      "take" => text = text.take(count)
+      "skip" => text = text.skip(count)
+      "replace" => text = text.replace(part, new)
+      "repeat" => text = text.repeat(count)
+      "pad_start" => text = text.pad_start(count, fill: '😀')
+      "pad_end" => text = text.pad_end(count)
+      "to_upper" => text = text.to_upper()
+      "to_lower" => text = text.to_lower()
+      "backwards" => text = String.from_chars(text.chars().reverse())
+      name => answer = Some(asked(name, text, part, count))
+    }
+
+    answers = answers.push(answer.unwrap_or(text))
+  }
+
+  answers
+}
+
+/// A step that changes nothing. Pieces of text have U+0003 between them.
+fn asked(name: String, text: String, part: String, count: usize) -> String {
+  match name {
+    "sizes" => (text.byte_len(), text.char_len(), text.is_empty(), text.is_blank()).debug()
+
+    "contains" => {
+      let ends = (text.starts_with(part), text.ends_with(part))
+      (text.contains(part), ends, text == part, text.compare(part)).debug()
+    }
+
+    "strip" => pieces([
+      text.strip_prefix(part).unwrap_or("-"),
+      text.strip_suffix(part).unwrap_or("-"),
+    ])
+
+    "split" => pieces(text.split(part))
+    "split_once" => pair(text.split_once(part))
+    "split_last" => pair(text.split_last(part))
+    "lines" => pieces(text.lines())
+    "words" => pieces(text.words())
+
+    "bytes" => {
+      let bytes = text.to_bytes().skip(count)
+      "${bytes.debug()} ${String.from_bytes(bytes).unwrap_or("none")}"
+    }
+
+    "chars" => text.chars().map(about).join(" ")
+    other => panic("there is no step ${other}")
+  }
+}
+
+fn pieces(texts: Array[String]) -> String { texts.join("\u{3}") }
+
+fn pair(texts: Option[(String, String)]) -> String {
+  match texts {
+    Some((first, second)) => pieces([first, second])
+    None => "none"
+  }
+}
+
+fn about(character: Char) -> String {
+  let kinds = [
+    character.is_digit(),
+    character.is_letter(),
+    character.is_ascii_letter(),
+    character.is_whitespace(),
+  ]
+  let kinds = kinds.map(fn(is_so) if is_so { "1" } else { "0" }).join("")
+  let digit = character.to_digit(base: 16).map(fn(digit) "${digit}").unwrap_or("")
+  let same = Char.from_code(character.code()) == Some(character)
+  "${character.code()}:${kinds}${character.to_upper()}${character.to_lower()}${digit}${same}"
+}

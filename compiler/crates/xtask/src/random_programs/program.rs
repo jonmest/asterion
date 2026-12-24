@@ -22,5 +22,10 @@ pub(crate) fn generate(seed: u64) -> String {
     ));
     let main_body = body::body(&mut rng, features, &decls, &functions);
     writeln!(text, "fn main() -> Unit does Console {{\n{main_body}}}").ok();
-    text
+    let list = if text.contains("List[") {
+        "import std/core/list with List\n"
+    } else {
+        ""
+    };
+    format!("import std/console with Console\n{list}\n{text}")
 }

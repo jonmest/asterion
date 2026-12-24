@@ -127,7 +127,7 @@ impl Walk<'_, '_> {
                     },
                     &at,
                     Danger::Position,
-                    Some("checked_set"),
+                    None,
                 );
             }
             return;

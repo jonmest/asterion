@@ -3,7 +3,8 @@
 /// that somebody puts there is an object. One program at a time uses a folder.
 
 import std/async with Async, Lock
-import std/crypto/digest with sha256
+import std/core/list with List
+import std/crypto with digest
 import std/encoding/hex
 import std/encoding/json
 import std/http
@@ -43,7 +44,7 @@ pub fn keep[T, E](
     Objects.put(key, bytes, about, only) => {
       resume(writing.run(fn() {
         check(path, key, only)?
-        write(path, key, bytes, about, Some(hex.encode(sha256(bytes))))?
+        write(path, key, bytes, about, Some(hex.encode(digest(Sha256, bytes))))?
       }))
     }
 
@@ -53,7 +54,7 @@ pub fn keep[T, E](
 
     Objects.list(search) => resume(failing(path, fn() {
       let items = walk(path, "")?
-      memory.page_of(items.sort_by_key(fn(item) item.key), search)
+      memory.page_of(items.sort_by(fn(item) item.key), search)
     }))
 
     Objects.copy(from, to, about) => {
@@ -86,7 +87,7 @@ pub fn keep[T, E](
       Files.write_bytes("${folder}/${number}", bytes)?
       Part {
         number,
-        version: hex.encode(sha256(bytes)).take(32),
+        version: hex.encode(digest(Sha256, bytes)).take(32),
         size: bytes.len().to_u64(),
       }
     }))
@@ -370,7 +371,7 @@ fn part(folder: String, number: usize) -> Part does Disk, Fail[FileError] {
   let bytes = Files.read_bytes("${folder}/${number}")?
   Part {
     number,
-    version: hex.encode(sha256(bytes)).take(32),
+    version: hex.encode(digest(Sha256, bytes)).take(32),
     size: bytes.len().to_u64(),
   }
 }
@@ -399,7 +400,7 @@ fn finish(
       for wanted in parts {
         let bytes: Result[Array[u8], FileError] = Files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok_or(missing)?
-        if hex.encode(sha256(bytes)).take(32) != wanted.version {
+        if hex.encode(digest(Sha256, bytes)).take(32) != wanted.version {
           Fail.raise(missing)
         }
         file.write(bytes)?

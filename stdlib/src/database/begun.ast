@@ -4,8 +4,6 @@
 /// variable that changes, or a closure, which could share one, they would take turns (`[EFF-33]`), and
 /// all tasks of a program would wait for the statement of one. What the clauses call are functions.
 
-import std/map with Map
-
 pub(pkg) type Key =
   | OfTransaction(i64)
   | OfStream(i64)

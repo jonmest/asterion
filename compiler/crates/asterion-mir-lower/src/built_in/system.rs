@@ -35,11 +35,15 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation(names::INSPECT, "tasks", RuntimeFunction::InspectTasks),
     operation(
         names::INSPECT,
-        "processor",
+        "cpu_profile",
         RuntimeFunction::InspectProcessor,
     ),
-    operation(names::INSPECT, "memory", RuntimeFunction::InspectMemory),
-    operation(names::INSPECT, "numbers", RuntimeFunction::InspectNumbers),
+    operation(
+        names::INSPECT,
+        "memory_profile",
+        RuntimeFunction::InspectMemory,
+    ),
+    operation(names::INSPECT, "usage", RuntimeFunction::InspectNumbers),
     operation(names::ENV, "args", RuntimeFunction::EnvArgs),
     operation(names::ENV, "var", RuntimeFunction::EnvVar),
     operation(names::ENV, "vars", RuntimeFunction::EnvVars),

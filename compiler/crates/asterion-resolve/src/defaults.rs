@@ -141,7 +141,7 @@ impl Lowering<'_> {
             let Some(text) = literals::plain_text_for_tag(&text) else {
                 return Ok(None);
             };
-            // `regex"..."` after `import std/regex` is `regex.regex"..."`.
+            // `regex"..."` after `import std/text/regex` is `regex.regex"..."`.
             let is_module = matches!(self.find(&name), Some(Definition::Module(_)));
             let module = is_module.then_some(&name);
             let Definition::Function(tag) = self.definition(module, &name)? else {

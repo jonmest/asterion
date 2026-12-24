@@ -141,29 +141,39 @@ impl<'program> Checker<'program, '_> {
         Err(self.poison(error))
     }
 
-    /// What to write when an expression that gives back a new array is ignored (EXP-45).
+    /// What to write when an expression that gives back a new value is ignored (EXP-45).
     pub(crate) fn ignored_advice(&self, value: ExprId, ty: TyId) -> String {
-        if let Some(variable) = self.changed_variable(value, ty)
+        if let Some((variable, kind)) = self.changed_variable(value, ty)
             && let Expr::MethodCall { name, .. } = self.body.expressions[value].content
         {
             let function = self.text(name);
             return format!(
-                "the function gives back a new array; write `{variable} = {variable}.{function}(...)`"
+                "the function gives back a new {kind}; write `{variable} = {variable}.{function}(...)`"
             );
         }
         "write `let _ = ...` to ignore it on purpose".to_owned()
     }
 
-    /// The variable with an array for which a call such as `items.push(1)` gives a new one.
-    pub(crate) fn changed_variable(&self, value: ExprId, ty: TyId) -> Option<String> {
+    /// The variable for whose value a call such as `items.push(1)` gives a new one, and what it is.
+    pub(crate) fn changed_variable(&self, value: ExprId, ty: TyId) -> Option<(String, String)> {
         let Expr::MethodCall { receiver, .. } = self.body.expressions[value].content else {
             return None;
         };
         let Expr::Local(local) = self.body.expressions[receiver].content else {
             return None;
         };
-        let is_array = matches!(self.unifier.get(ty), Ty::Array(_));
-        is_array.then(|| self.text(self.body.locals[local].name))
+        let before = self.found.type_of(receiver)?;
+        let kind = match (self.unifier.get(before), self.unifier.get(ty)) {
+            (Ty::Array(_), Ty::Array(_)) => "array".to_owned(),
+            (Ty::Primitive(Primitive::String), Ty::Primitive(Primitive::String)) => {
+                "text".to_owned()
+            }
+            (Ty::Named(before, _), Ty::Named(item, _)) if before == item => {
+                format!("`{}`", self.text(item.name))
+            }
+            _ => return None,
+        };
+        Some((self.text(self.body.locals[local].name), kind))
     }
 
     /// `sql"a ${x}"`, which calls `sql` with the pieces of text and the values.
@@ -380,7 +390,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     /// The modules of its own that a type of the standard library has for its functions, such as
-    /// `std/option`. One module cannot have two functions `map`, for `Option` and for `Result`
+    /// `std/core/option`. One module cannot have two functions `map`, for `Option` and for `Result`
     /// (MOD-41).
     pub(super) fn own_modules(&self, ty: TyId) -> Vec<FileId> {
         let Ty::Named(owner, _) = *self.unifier.get(ty) else {

@@ -6,7 +6,7 @@ import std/database/begun with Begun, Key, remembered
 import std/database/error with DatabaseError
 import std/database/handles with Transaction
 import std/database/shown with millis, shortened
-import std/log as logs with Field, Log
+import std/observe/log with Field, Log
 import std/time with Clock, Duration, duration
 
 /// A transaction or a stream that is open.
@@ -37,17 +37,17 @@ fn counted(within: local Option[Transaction], text: fn() -> String) -> Unit does
 fn about(answer: local Result[Rows, DatabaseError], took: Duration) -> Array[Field] {
   match answer {
     Ok(rows) => [
-      logs.field(
+      Field.new(
         "millis",
         millis(took.try_sub(rows.waited()).unwrap_or(Duration.zero())),
       ),
-      logs.field("waited_millis", millis(rows.waited())),
-      logs.field("rows", rows.count()),
+      Field.new("waited_millis", millis(rows.waited())),
+      Field.new("rows", rows.count()),
     ]
 
     Err(error) => [
-      logs.field("millis", millis(took)),
-      logs.field("failure", "${error}"),
+      Field.new("millis", millis(took)),
+      Field.new("failure", "${error}"),
     ]
   }
 }
@@ -62,8 +62,8 @@ fn ended(
   let Some(work) = work else { return () }
   let took = Clock.elapsed() - work.start
   if took > longest {
-    let fields = [logs.field("millis", millis(took))].concat(fields(work))
-    Log.warning(what, fields.push(logs.field("sql", shortened(work.text))))
+    let fields = [Field.new("millis", millis(took))].concat(fields(work))
+    Log.warning(what, fields: fields.push(Field.new("sql", shortened(work.text))))
   }
 }
 
@@ -76,12 +76,12 @@ fn ended(
 /// import std/database with Database, sql
 /// import std/database/observed
 /// import std/database/postgres
-/// import std/log
+/// import std/observe/log
 /// import std/system/env with Env
 /// import std/time with duration
 ///
 /// fn main() {
-///   with log.to_standard_error(Info, ByTerminal)
+///   with log.to_standard_error
 ///   with postgres.connect(Env.var("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
@@ -100,8 +100,8 @@ pub(pkg) fn logged[T, E](
       let answer = Database.run_query(within, query)
       let took = Clock.elapsed() - start
       if took > longest {
-        let fields = about(answer, took).push(logs.field("sql", shortened(query.text())))
-        Log.warning("slow statement", fields)
+        let fields = about(answer, took).push(Field.new("sql", shortened(query.text())))
+        Log.warning("slow statement", fields:)
       }
       counted(within, fn() query.text())
       resume(answer)
@@ -134,7 +134,7 @@ pub(pkg) fn logged[T, E](
 
     Database.close_rows(rows) => {
       Database.close_rows(rows)
-      ended("slow stream", longest, Begun.end(OfStream(rows.number_of())), fn(work) [logs.field(
+      ended("slow stream", longest, Begun.end(OfStream(rows.number_of())), fn(work) [Field.new(
         "rows",
         work.rows,
       )])
@@ -148,10 +148,10 @@ pub(pkg) fn logged[T, E](
       let took = Clock.elapsed() - start
 
       if took > longest {
-        Log.warning("slow insert_all", [
-          logs.field("millis", millis(took)),
-          logs.field("rows", count),
-          logs.field("table", table),
+        Log.warning("slow insert_all", fields: [
+          Field.new("millis", millis(took)),
+          Field.new("rows", count),
+          Field.new("table", table),
         ])
       }
 
@@ -168,9 +168,9 @@ pub(pkg) fn logged[T, E](
       if let Ok(transaction) = begun {
         let took = Clock.elapsed() - start
         if took > longest {
-          Log.warning("slow begin", [
-            logs.field("millis", millis(took)),
-            logs.field("waited_millis", millis(transaction.waited())),
+          Log.warning("slow begin", fields: [
+            Field.new("millis", millis(took)),
+            Field.new("waited_millis", millis(transaction.waited())),
           ])
         }
         Begun.keep(OfTransaction(transaction.number()), work(Clock.elapsed(), ""))
@@ -185,7 +185,7 @@ pub(pkg) fn logged[T, E](
       let number = transaction.number()
       Database.finish(transaction)
       let work = Begun.end(OfTransaction(number))
-      ended("slow transaction", longest, work, fn(work) [logs.field("statements", work.statements)])
+      ended("slow transaction", longest, work, fn(work) [Field.new("statements", work.statements)])
       resume(())
     }
   }

@@ -2,11 +2,13 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/row_parameters.txt\"))"
 ---
+import std/core/list with List
+
 type Job[E] = { run: fn() -> Unit does E }
 fn a(job: Job[i32]) -> Unit {}
 fn b(job: Job[List[i32]]) -> Unit {}
-=> main:2 error[EFF-38] `i32`: this should be effects, not a type
-=> main:3 error[EFF-38] `List[i32]`: this should be effects, not a type
+=> main:4 error[EFF-38] `i32`: this should be effects, not a type
+=> main:5 error[EFF-38] `List[i32]`: this should be effects, not a type
 
 effect Log { fn write(text: String) -> Unit }
 fn a(x: Option[Log]) -> Unit {}

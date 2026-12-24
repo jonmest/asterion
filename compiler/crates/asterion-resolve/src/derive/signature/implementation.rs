@@ -3,7 +3,7 @@
 use asterion_diag::{Diagnostics, ErrorReported};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::Known;
-use asterion_spec::{SpecRule, library};
+use asterion_spec::{SpecRule, deriving};
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::form;
@@ -33,7 +33,7 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
 /// What the code that `deriving` writes names in a module of the library, even if the module of the
 /// type does not import it.
 pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<ItemId> {
-    declared_in(names, library::written(module, name)?)
+    declared_in(names, deriving::written(module, name)?)
 }
 
 fn declared_in(names: &Names<'_>, known: Known) -> Option<ItemId> {

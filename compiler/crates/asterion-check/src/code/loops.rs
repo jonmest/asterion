@@ -90,8 +90,8 @@ impl Checker<'_, '_> {
             };
             Fix::new(title, edit)
         };
-        let variable = self.changed_variable(value, ty).map(|name| {
-            let title = format!("give the new array to `{name}`");
+        let variable = self.changed_variable(value, ty).map(|(name, kind)| {
+            let title = format!("give the new {kind} to `{name}`");
             before(title, format!("{name} = "))
         });
         let ignored = before(

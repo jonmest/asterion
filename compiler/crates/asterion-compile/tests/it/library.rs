@@ -5,6 +5,7 @@ use std::thread;
 
 use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
 use asterion_diag::Location;
+use asterion_spec::deriving;
 use asterion_spec::library::{self, Known};
 
 use crate::program;
@@ -155,7 +156,7 @@ fn main() -> Unit does Console { print_line(Point { x: 1 }.x.debug()) }
 fn main() -> Unit does Console { print_line([3, 1].sort().debug()) }
 ",
     r"
-import std/regex
+import std/text/regex
 
 fn main() -> Unit does Console { print_line(1.debug()) }
 ",
@@ -426,7 +427,7 @@ fn everything_that_the_compiler_knows_of_the_library_is_there() {
         assert!(whole.has_module(module), "there is no module `{module}`");
     }
     let mut known = library::all_names().to_vec();
-    for written in library::WRITTEN {
+    for written in deriving::WRITTEN {
         let module = written.module;
         known.extend(written.names.iter().map(|name| Known { module, name }));
     }

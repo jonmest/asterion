@@ -2,6 +2,7 @@
 //! print the same.
 
 import std/async with Async
+import std/env with Env
 import std/net with Net
 import std/redis with Heard, Redis, RedisError, Topic, cmd
 import std/redis/hashes
@@ -14,7 +15,6 @@ import std/redis/sets
 import std/redis/streams
 import std/redis/wire with Reply
 import std/session with Kept, SessionStore
-import std/system/env with Env
 import std/time with Clock, Duration, Time
 
 type User = { name: String, visits: i64 } deriving (Eq, Debug, Codec)

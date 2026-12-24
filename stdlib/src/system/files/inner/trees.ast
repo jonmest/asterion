@@ -1,7 +1,7 @@
 /// Folders with everything in them, on the disk of `files.in_memory`: walks, copies, and what
 /// changed.
 
-import std/map with Map
+import std/core/list with List
 import std/system/files/inner/disk with Disk
 import std/system/files/kinds with FileChange, FileEntry, FileError, FileProblem, LinkRule
 import std/system/paths
@@ -34,7 +34,7 @@ pub(pkg) fn walk(
 ) -> Walk does Fail[FileError] {
   let entries = wanted(disk.entries("list", folder)?, leave_out)
   let wanted = if depth == Some(0) { [] } else { entries }
-  let waiting = wanted.map(fn(entry) (1, entry)).to_list()
+  let waiting = List.from_array(wanted.map(fn(entry) (1, entry)))
   Walk { waiting, entering: None, leave_out, depth }
 }
 
@@ -116,7 +116,7 @@ pub(pkg) fn changes(disk: local Disk, watch: Watch) -> (Watch, Array[FileChange]
     Some(_) => None
   })
 
-  let all = removed.concat(others).sort_by(fn(left, right) left.path.compare(right.path))
+  let all = removed.concat(others).sort_by(fn(change) change.path)
   (Watch { root, leave_out, seen: now }, all)
 }
 

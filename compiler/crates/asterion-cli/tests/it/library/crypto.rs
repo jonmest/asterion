@@ -6,9 +6,10 @@ use std::process::Command;
 use crate::files::folder;
 
 const WAITING_PASSWORD: &str = r#"import std/async with Async
-import std/system/random with Random
 import std/time with Duration
-import std/crypto/password
+import std/console with Console
+import std/crypto/passwords
+import std/random with Random
 
 effect Ready {
   fn done() -> Unit
@@ -22,8 +23,8 @@ fn main() -> Unit does Async, Console, Random {
       Async.sleep(Duration.millis(5))
       Ready.done()
     })
-    let hash = password.hash("correct horse")
-    assert(password.matches("correct horse", Some(hash)))
+    let hash = passwords.hash("correct horse")
+    assert(passwords.matches("correct horse", Some(hash)))
     Console.print_line("${Ready.seen()}")
   }) {
     Ready.done() => {
@@ -44,15 +45,16 @@ fn hashing_a_password_lets_other_tasks_run() {
 }
 
 const SLOW_MATCH: &str = r#"import std/async with Async
-import std/system/random with Random
 import std/time with Clock
-import std/crypto/password
+import std/console with Console
+import std/crypto/passwords
+import std/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {
-  let hash = password.hash("correct horse")
+  let hash = passwords.hash("correct horse")
   let a = Clock.now().to_unix_millis()
-  assert(!password.matches("correct horse", None))
+  assert(!passwords.matches("correct horse", None))
   let b = Clock.now().to_unix_millis()
-  assert(password.matches("correct horse", Some(hash)))
+  assert(passwords.matches("correct horse", Some(hash)))
   let c = Clock.now().to_unix_millis()
   Console.print_line("${b - a >= 10 && c - b >= 10}")
 }
@@ -68,19 +70,19 @@ fn an_unknown_name_takes_as_long_as_a_real_one() {
 
 const CANCELLED: &str = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/crypto/password
-import std/system/random with Random
+import std/crypto/passwords
+import std/random with Random
 fn main() -> Unit does Async, Clock, Console, Random {
   let timed = fn() {
     let start = Clock.now()
-    let _ = password.hash("tea")
+    let _ = passwords.hash("tea")
     Clock.now().since(start).to_millis()
   }
   let alone = timed()
   async.scope(fn(scope) {
     for _ in 0..1000 {
       scope.spawn(fn() {
-        let _ = async.timeout(Duration.millis(1), fn() password.hash("tea"))
+        let _ = async.timeout(Duration.millis(1), fn() passwords.hash("tea"))
       })
     }
   })
@@ -109,12 +111,12 @@ fn printed_natively(folder: &Path) -> String {
 }
 
 const HIDING: &str = r#"import std/encoding/hex
-import std/crypto
-import std/system/random with Random
+import std/crypto with Key
+import std/random with Random
 fn main() -> Unit does Random, Console {
-  print_line(hex.encode(crypto.seal(crypto.new_key(), [])))
+  print_line(hex.encode(Key.new().seal([])))
 }
-test "a digest" { assert(crypto.sha256([]).len() == 32) }
+test "a digest" { assert(crypto.digest(Sha256, []).len() == 32) }
 "#;
 
 // [PRG-36]

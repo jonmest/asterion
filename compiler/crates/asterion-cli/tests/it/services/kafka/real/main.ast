@@ -2,10 +2,10 @@
 //! second one names the run, whose messages every reader tells from those of other runs.
 
 import std/async with Async
+import std/core/secret
 import std/encoding with DecodeError
+import std/env with Env, EnvError
 import std/net/kafka with Kafka, KafkaError, Login
-import std/secret
-import std/system/env with Env, EnvError
 import std/time with Duration, duration
 
 type Order = { run: String, customer: i32, number: i32 } deriving (Eq, Debug, Codec)

@@ -19,7 +19,7 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   8 `count`: `count` comes from the request and can be 0
   note: `try_div` gives `None` instead
 
-import std/system/env with Env
+import std/env with Env
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
@@ -33,7 +33,7 @@ fn main() -> Unit does Console, Env {
   7 `position`: `position` comes from a command-line argument and can be outside the array
   note: `get` gives `None` instead
 
-import std/system/env with Env
+import std/env with Env
 
 fn main() -> Unit does Console, Env {
   let mut items = [10, 20, 30]
@@ -43,9 +43,9 @@ fn main() -> Unit does Console, Env {
 }
 => 6 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   6 `position`: `position` comes from a command-line argument and can be outside the array
-  note: `checked_set` gives `None` instead
+  note: compare it with `len()` first
 
-import std/system/env with Env
+import std/env with Env
 
 fn main() -> Unit does Console, Env {
   let width = Env.var("WIDTH").unwrap_or("80")
@@ -69,9 +69,10 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
 }
 => 8 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
   8 `separator`: `separator` comes from the request and can be empty
-  note: `checked_split` gives `None` instead
+  note: ask `is_empty()` first
 
-import std/system/files with FileError, Files
+import std/console with Console
+import std/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let text = files.read_text("settings.txt")?
@@ -81,29 +82,29 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let times = usize.parse(Console.read_line().unwrap_or("1")).unwrap_or(1)
   print_line("ab".repeat(times))
 }
-=> 6 `[1, 2, 3, 4].slice(0, to)` warning[TYP-65] the content of a file can stop the program here
-  6 `to`: `to` comes from a file and can be outside the array
-  note: `checked_slice` gives `None` instead
-=> 9 `"ab".repeat(times)` warning[TYP-65] the standard input can stop the program here
-  9 `times`: `times` comes from the standard input and can be so large that the text is too long
-  note: `checked_repeat` gives `None` instead
+=> 7 `[1, 2, 3, 4].slice(0, to)` warning[TYP-65] the content of a file can stop the program here
+  7 `to`: `to` comes from a file and can be outside the array
+  note: compare it with `len()` first
+=> 10 `"ab".repeat(times)` warning[TYP-65] the standard input can stop the program here
+  10 `times`: `times` comes from the standard input and can be so large that the text is too long
+  note: compare it with a limit first
 
-import std/system/env with Env
-import std/system/random with Random
+import std/env with Env
+import std/random with Random
 
 fn main() -> Unit does Console, Env, Random {
   let arguments = Env.args()
   let bound = i32.parse(arguments.first().unwrap_or("0")).unwrap_or(0)
   let shift = usize.parse(arguments.last().unwrap_or("0")).unwrap_or(0)
-  print_line("${5.clamp(bound, 10)} ${Random.between(0, bound)} ${1.shift_left(shift)}")
+  print_line("${5.clamp(bound, 10)} ${random.between(0, bound)} ${1.shift_left(shift)}")
   print_line("${100 / arguments.len()}")
 }
 => 8 `5.clamp(bound, 10)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be larger than `high`
   note: `try_clamp` gives `None` instead
-=> 8 `Random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
+=> 8 `random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be smaller than `low`
-  note: compare it with `if` before the call
+  note: `checked_between` gives `None` instead
 => 8 `1.shift_left(shift)` warning[TYP-65] a command-line argument can stop the program here
   8 `shift`: `shift` comes from a command-line argument and can be as large as the number of bits of the type
   note: `try_shift_left` gives `None` instead
@@ -183,12 +184,12 @@ fn main() -> Unit {}
 
 import std/http with Http, HttpError
 import std/net with Connection, Net, NetError
-import std/system/random with Random
+import std/random with Random
 
 pub fn talk(connection: local Connection) -> Unit does Console, Net, Random, Fail[NetError] {
   let line = net.read_line(connection)?.unwrap_or("-")
   print_line("a-b".replace(line, "+"))
-  print_line(Random.text(4, line))
+  print_line(random.text(4, line))
   let (left, right) = ("a-b".split_once(line).unwrap_or(("", "")), 0)
   print_line("${left.0} ${right}")
 }
@@ -197,26 +198,26 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
   let response = http.get(url)?
   let text = response.text()?
   let width = usize.parse(text).unwrap_or(4)
-  print_line("ab".pad_start(width, ' '))
+  print_line("ab".pad_start(width))
   print_line("${[1, 2, 3].set(width, 0).len()} ${8.shift_right(width)}")
 }
 
 fn main() -> Unit {}
 => 7 `"a-b".replace(line, "+")` warning[TYP-65] data from the network can stop the program here
   7 `line`: `line` comes from the network and can be empty
-  note: `checked_replace` gives `None` instead
-=> 8 `Random.text(4, line)` warning[TYP-65] data from the network can stop the program here
+  note: ask `is_empty()` first
+=> 8 `random.text(4, line)` warning[TYP-65] data from the network can stop the program here
   8 `line`: `line` comes from the network and can be empty
-  note: compare it with `if` before the call
+  note: `checked_text` gives `None` instead
 => 9 `"a-b".split_once(line)` warning[TYP-65] data from the network can stop the program here
   9 `line`: `line` comes from the network and can be empty
-  note: `checked_split_once` gives `None` instead
-=> 17 `"ab".pad_start(width, ' ')` warning[TYP-65] the answer of another server can stop the program here
+  note: ask `is_empty()` first
+=> 17 `"ab".pad_start(width)` warning[TYP-65] the answer of another server can stop the program here
   17 `width`: `width` comes from the answer of another server and can be so large that the text is too long
-  note: `checked_pad_start` gives `None` instead
+  note: compare it with a limit first
 => 18 `[1, 2, 3].set(width, 0)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be outside the array
-  note: `checked_set` gives `None` instead
+  note: compare it with `len()` first
 => 18 `8.shift_right(width)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be as large as the number of bits of the type
   note: `try_shift_right` gives `None` instead

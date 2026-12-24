@@ -51,7 +51,7 @@ test "other effects of the call stay" {
 }
 
 fn price(prices: Cache[String, i32, Never], name: String) -> i32 does Async, Clock {
-  prices.get(name) { name.char_count().try_to_i32().unwrap_or(0) }
+  prices.get(name) { name.char_len().try_to_i32().unwrap_or(0) }
 }
 
 test "a function does not have to say it" {

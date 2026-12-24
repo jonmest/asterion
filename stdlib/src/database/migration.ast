@@ -41,7 +41,7 @@ pub fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fa
     found = found.push((number, Migration { name, sql }))
   }
 
-  found.sort_by_key(fn(one) one.0).map(fn(one) one.1)
+  found.sort_by(fn(one) one.0).map(fn(one) one.1)
 }
 
 fn fail(name: String, problem: String) -> Never does Fail[DatabaseError] {

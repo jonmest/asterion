@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use asterion_spec::{between, library};
+use asterion_spec::{between, deriving, library};
 
 use super::{files, indexes};
 
@@ -11,7 +11,7 @@ const PRELUDE: &str = "prelude";
 
 /// The modules that files with these texts can reach. It looks at the lines that begin with
 /// `import`, so it can name a module too many, for example from a comment. With a module too few, a
-/// right program would have an error, so [`library::DERIVED`] has every name that needs one. A module whose
+/// right program would have an error, so [`deriving::DERIVED`] has every name that needs one. A module whose
 /// names an index passes on brings that index along, which has the other functions of its types.
 /// Two modules that have a module between them bring that one.
 pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSet<&'static str> {
@@ -23,7 +23,7 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
     left.extend(library::ALWAYS);
     for text in texts {
         left.extend(imports(text));
-        let derived = library::DERIVED.iter();
+        let derived = deriving::DERIVED.iter();
         let derived = derived.filter(|known| text.contains(known.name));
         left.extend(derived.map(|known| known.module));
     }
@@ -50,7 +50,7 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
 fn derived(text: &str) -> impl Iterator<Item = &'static str> + use<'_> {
     text.split("deriving (").skip(1).flat_map(|after| {
         let names = after.split("\n\n").next().unwrap_or(after);
-        let known = library::DERIVED.iter();
+        let known = deriving::DERIVED.iter();
         let known = known.filter(move |known| names.contains(known.name));
         known.map(|known| known.module)
     })

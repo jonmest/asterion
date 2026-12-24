@@ -1,8 +1,9 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
+use asterion_abi::Order;
 use asterion_core::{
     BuiltIn, Choice, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed,
-    Place, Trait, Ty, TypeDeclaration,
+    Place, RunOperation, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -50,6 +51,8 @@ pub(crate) struct Context<'core> {
     pub(crate) member_adapters: UnorderedMap<Adapter, FunctionId>,
     /// The function for each function as a value, by the number of values that it captures.
     pub(crate) adapters: UnorderedMap<Adapter, FunctionId>,
+    /// How the functions compare that are `compare` of `Ord` for a number or a text.
+    pub(crate) orders: UnorderedMap<FunctionId, Order>,
     /// The functions of the program. Those of Core come first, in their order.
     pub(crate) output: Vec<Option<Function>>,
     /// The static objects.
@@ -88,6 +91,7 @@ impl<'core> Context<'core> {
             members: UnorderedMap::default(),
             member_adapters: UnorderedMap::default(),
             adapters: UnorderedMap::default(),
+            orders: UnorderedMap::default(),
             output: Vec::new(),
             statics: Vec::new(),
             variants: UnorderedMap::default(),
@@ -304,8 +308,8 @@ impl<'core> Context<'core> {
     }
 }
 
-/// Whether the program can make a profile: whether code that it reaches performs `processor` or
-/// `memory` of `Inspect` (PRG-56, PRG-57).
+/// Whether the program can make a profile: whether code that it reaches performs `cpu_profile`
+/// or `memory_profile` of `Inspect` (PRG-56, PRG-57).
 fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
     let bodies = core.functions.iter().map(|function| &function.body);
     let mut all = bodies.chain(core.tests.iter().map(|test| &test.body));
@@ -321,7 +325,7 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
                 matches!(effect, Ty::Effect { id, name, .. }
                     if name == "Inspect" && standard.contains(&id.file))
             };
-            ["processor", "memory"].contains(&operation.as_str())
+            ["cpu_profile", "memory_profile"].contains(&operation.as_str())
                 && effects.row.parts().any(is_inspect)
         })
     })
@@ -331,7 +335,7 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
 /// server, if the program answers some. A test is left as every test is.
 fn panics(core: &CoreProgram) -> Panics {
     let calls = |expression: &Expr| {
-        let function = BuiltIn::HttpCallHandler;
+        let function = BuiltIn::Run(RunOperation::HttpCallHandler);
         matches!(expression, Expr::BuiltIn { function: called, .. } if *called == function)
     };
     let mut bodies = core.functions.iter().map(|function| &function.body);

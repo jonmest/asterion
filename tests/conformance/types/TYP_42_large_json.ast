@@ -1,3 +1,4 @@
+import std/core/list with List
 import std/encoding/json
 
 fn problem(text: String) -> String {
@@ -14,7 +15,7 @@ fn fields(count: i32) -> String {
     parts = ["\"f${index}\":${index}", ..parts]
     index = index + 1
   }
-  ",".join(parts.to_array())
+  parts.to_array().join(",")
 }
 
 test "a large object with many fields is read" {

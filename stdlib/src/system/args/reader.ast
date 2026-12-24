@@ -1,7 +1,6 @@
 /// How a value is read from the words of a command line: the trait `Arguments` of
 /// `std/system/args`, and what `deriving (Arguments)` builds on.
 
-import std/map with Map
 import std/system/args/inner/words with dashed, listed
 
 /// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields

@@ -1,7 +1,7 @@
 // An API that takes tokens, a program without a browser, and signing out at the provider.
 
 import std/async with Async
-import std/crypto/token
+import std/crypto/jwt with Claims
 import std/encoding with Value
 import std/http with Request, Response, Route
 import std/http/route
@@ -136,13 +136,9 @@ test "a token that does not hold is refused, and the answer says why" {
     assert(why(asked_with(guard, "a".repeat(16385))) == invalid("the token is too long"))
 
     // A token that belongs to a key of the sender, which is not looked at here.
-    let bound = { token.claims("7", Clock.now().plus(Duration.minutes(1))) with
-      issuer: Some("https://id.test"),
-      audience: [name()],
-      more: [("cnf", Value.Object([]))],
-    }
-
-    let bound = asked_with(guard, token.sign(bound, pretend.signing_key()))
+    let claims = Claims.new("7", name(), Duration.minutes(1))
+    let bound = { claims with more: [("cnf", Value.Object([]))] }
+    let bound = asked_with(guard, jwt.sign(bound, pretend.signing_key(there())))
     assert(why(bound) == invalid("the token is for another use"))
     Later.pass(Duration.minutes(12))
 

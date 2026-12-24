@@ -7,7 +7,6 @@ import std/encoding/json
 import std/encoding/number with written
 import std/encoding/shape with Shape
 import std/encoding/value with Encode, Value, kind
-import std/set with Set
 
 /// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
 /// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for

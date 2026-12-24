@@ -1,5 +1,6 @@
 // A function whose body is one expression can be written with `=` instead of a block.
 
+import std/core/list with List
 import std/testing with assert_panics
 
 pub effect Log {
@@ -103,5 +104,5 @@ fn broken(items: Array[i32], position: usize) -> i32 = items[position]
 
 test "a panic in the expression shows its line" {
   let message = assert_panics { broken([1, 2, 3], 9) }
-  assert(message.contains("EXP_26_functions_with_one_expression.ast:102"))
+  assert(message.contains("EXP_26_functions_with_one_expression.ast:103"))
 }

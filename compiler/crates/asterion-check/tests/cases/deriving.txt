@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Plain = { x: i32 }
 type A = { one: i32, two: Plain, three: fn() -> i32 } deriving (Eq)
 type B[T] = | One(T) | Two(List[Plain], Plain) | Three { plain: Plain } deriving (Eq, Ord)
@@ -33,6 +35,8 @@ type B[once T] = { x: T } deriving (Eq)
 type C[E] = { run: fn() -> Unit does E } deriving (Eq, Ord)
 type D = { x: i32 } deriving (Eq.Ord)
 ----
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 trait Make { fn make() -> Option[Self] }
 trait Each { fn each(self, f: fn(Self) -> Unit) -> Unit }

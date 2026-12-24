@@ -2,7 +2,6 @@
 
 import std/core/stream with Stream
 import std/encoding/compress with CompressError
-import std/map with Map
 import std/system/files with FileError, Files
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/list with Place, read_list

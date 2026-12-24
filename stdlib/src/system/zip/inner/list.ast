@@ -1,7 +1,6 @@
 /// The list of a zip file, which stands at its end: APPNOTE.TXT 4.3.12 to 4.3.16.
 
 import std/encoding/compress
-import std/map with Map
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/numbers with length, number
 import std/system/zip/inner/unpacking with is_inside

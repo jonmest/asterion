@@ -6,14 +6,14 @@ import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 import std/database/observed
 import std/database/postgres with Postgres
+import std/env with Env
 import std/http with Refusal, Request, Response
 import std/http/route
-import std/inspect with Inspect
-import std/log
-import std/metrics with Metrics
-import std/system/env with Env
+import std/observe/inspect with Inspect
+import std/observe/log
+import std/observe/metrics with Metrics
+import std/observe/trace
 import std/time with Clock, duration
-import std/trace
 
 type Note = { id: i64, text: String } deriving (FromRow, Encode)
 
@@ -62,21 +62,21 @@ fn listening(url: String) -> Unit does Postgres, Database, Console, Async, Fail[
 
 /// A million rows, of which only a few are in memory.
 fn large() -> Unit does Database, Console, Inspect, Fail[DatabaseError] {
-  let before = Inspect.numbers().memory
+  let before = Inspect.usage().memory
   let rows: Stream[
     (i64, String),
     (Database, Fail[DatabaseError]),
   ] = Database.query_stream(sql"select n::int8, repeat('x', 100) from generate_series(1, 1000000) as n")
 
   let mut count = 0
-  let mut most: i64 = 0
+  let mut most: u64 = 0
 
   for _ in rows? {
     count += 1
-    if count % 50000 == 0 { most = most.max(Inspect.numbers().memory) }
+    if count % 50000 == 0 { most = most.max(Inspect.usage().memory) }
   }
 
-  print_line("${count} rows, less than 60 MB more: ${most - before < 60000000}")
+  print_line("${count} rows, less than 60 MB more: ${most < before + 60000000}")
 }
 
 /// What the log, the measurements, and the trace say about a statement that is slow and one that fails.

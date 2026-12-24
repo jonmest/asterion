@@ -337,6 +337,9 @@ impl Checker<'_, '_> {
                 advice.unwrap_or_else(|| format!("the type would have to implement `{name}`")),
             );
         }
+        if is_text && let Some(advice) = self.instead_of_operator(ability, ty) {
+            report = report.note(advice);
+        }
         if is_text && adds {
             let place = self.changed_place(id);
             report = report.hint(Hint {

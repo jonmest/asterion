@@ -1,7 +1,7 @@
 //! Lowers `catch_panic`, which runs a function and gives back the message of a panic in it (MOD-30).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{BuiltIn, Effects, ExprId, Ty};
+use asterion_core::{BuiltIn, Effects, ExprId, RunOperation, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -19,10 +19,10 @@ impl Lowering<'_, '_> {
         if let BuiltIn::Async(operation) = function {
             return self.async_operation(operation, arguments, effects);
         }
-        if function == BuiltIn::CatchPanic {
+        if function == BuiltIn::Run(RunOperation::CatchPanic) {
             return self.catch_panic(arguments, effects);
         }
-        if function == BuiltIn::WithSystem {
+        if function == BuiltIn::Run(RunOperation::WithSystem) {
             return self.with_system(arguments, effects);
         }
         if let Some(web) = self.web_built_in(function, arguments, effects) {

@@ -48,6 +48,8 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `proto/protobuf` | github.com/protocolbuffers/protobuf 21.12, BSD-3-Clause | The two files with the messages of the conformance tests |
 | `proto/cases.txt` | The conformance tests of the same version | Their runner is a program in C++, so `proto/make.py` wrote down what it sends, and what the package for Python answers, which passes all 2,017 cases with bytes and JSON. The text format is left out, because the library does not have it |
 
+`collections` has no cases of others: `ours.ast` carries out scripts by chance on arrays, maps, sets, queues, and texts, and `collections.rs` compares each step with `Vec`, `BTreeMap`, `BTreeSet`, and `str` of Rust. `ASTERION_SCRIPTS=4000` runs more of them than the tests do. After that, `python3 tests/suites/collections/compare.py 2000 1 native` compares other scripts with Python.
+
 `web/forms.rs` has cases of our own for forms with files (RFC 7578) and cookies (RFC 6265).
 
 The Autobahn test suite for web sockets is a program for Python 2, which its makers give as an image for Docker. `just autobahn` runs it in a container without a network. `web/sockets.rs` has frames of our own for the same rules, which run with all tests.

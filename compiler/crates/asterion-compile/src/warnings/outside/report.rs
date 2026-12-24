@@ -33,8 +33,19 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
     };
     report.note(match &sink.safe {
         Some(safe) => format!("`{safe}` gives `None` instead"),
-        None => "compare it with `if` before the call".to_owned(),
+        None => first(sink.danger).to_owned(),
     })
+}
+
+/// How the program looks at the value first, where no other function does.
+fn first(danger: Danger) -> &'static str {
+    match danger {
+        Danger::Position => "compare it with `len()` first",
+        Danger::Empty => "ask `is_empty()` first",
+        Danger::Zero | Danger::Large | Danger::Low | Danger::High | Danger::Width | Danger::Fit => {
+            "compare it with a limit first"
+        }
+    }
 }
 
 /// Whether a report is a warning about a value from outside, which the language server shows

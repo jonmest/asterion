@@ -1291,28 +1291,17 @@ const $ = (() => {
   // part: text needs: core
   // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
   // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
+  const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
   const compareText = (left, right) => {
-    const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
     const length = Math.min(left.length, right.length);
-    for (let index = 0; index < length; index += 1) {
-      const [first, second] = [left.charCodeAt(index), right.charCodeAt(index)];
-      if (first !== second) return rank(first) - rank(second);
-    }
-    return left.length - right.length;
+    let index = 0;
+    while (index < length && left.charCodeAt(index) === right.charCodeAt(index)) index += 1;
+    if (index === length) return left.length - right.length;
+    return rank(left.charCodeAt(index)) - rank(right.charCodeAt(index));
   };
 
   // The most units that a text can have is the limit of the engine, which refuses a longer one with
   // a `RangeError` that `panicText` turns into the panic of the program.
-
-  // Runs `make` and gives back `Some` with its text, or `None` if the engine refuses the length.
-  const checkedText = (make) => {
-    try {
-      return { tag: "Some", _0: make() };
-    } catch (error) {
-      if (error instanceof RangeError) return { tag: "None" };
-      throw error;
-    }
-  };
 
   // The position in `text` after `count` characters, starting at `from`. A character above U+FFFF
   // takes two units.
@@ -1326,6 +1315,9 @@ const $ = (() => {
     }
     return position;
   };
+
+  // Whether a unit is white space of Unicode, all of which is one unit long.
+  const isSpace = (unit) => (unit < 128 ? unit === 32 || (unit >= 9 && unit <= 13) : /\p{White_Space}/u.test(String.fromCharCode(unit)));
 
   // How many characters `text` has. A character above U+FFFF takes two units.
   const textCount = (text) => {
@@ -1375,26 +1367,26 @@ const $ = (() => {
       if (last !== "") lines.push(last);
       return lines;
     },
-    text_words: (text) => text.split(/[ \t\n\r]+/).filter((word) => word !== ""),
-    // `trimStart` and `trimEnd` of JavaScript remove more kinds of space.
+    text_split_last: (text, separator) => {
+      const at = text.lastIndexOf(separator);
+      return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
+    },
+    // White space is what Unicode calls so. `trim` of JavaScript removes U+FEFF too, and leaves U+0085.
+    text_words: (text) => text.split(/\p{White_Space}+/u).filter((word) => word !== ""),
     text_trim_start: (text) => {
       let start = 0;
-      while (start < text.length && " \t\n\r".includes(text[start])) start += 1;
+      while (start < text.length && isSpace(text.charCodeAt(start))) start += 1;
       return text.slice(start);
     },
     text_trim_end: (text) => {
       let end = text.length;
-      while (end > 0 && " \t\n\r".includes(text[end - 1])) end -= 1;
+      while (end > 0 && isSpace(text.charCodeAt(end - 1))) end -= 1;
       return text.slice(0, end);
     },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
-    text_replace_checked: (text, part, replacement) =>
-      checkedText(() => text.replaceAll(part, () => replacement)),
     text_join: (separator, parts) => parts.join(separator),
     text_repeat: (text, count) => text.repeat(count),
-    text_repeat_checked: (text, count) => checkedText(() => text.repeat(count)),
-    text_reverse: (text) => Array.from(text).reverse().join(""),
     text_to_upper: (text) => text.toUpperCase(),
     text_to_lower: (text) => text.toLowerCase(),
     text_char_count: (text) => textCount(text),
@@ -1405,23 +1397,11 @@ const $ = (() => {
       if (length >= count) return text;
       return fill.repeat(count - length) + text;
     },
-    text_pad_start_checked: (text, count, fill) =>
-      checkedText(() => {
-        const length = textCount(text);
-        if (length >= count) return text;
-        return fill.repeat(count - length) + text;
-      }),
     text_pad_end: (text, count, fill) => {
       const length = textCount(text);
       if (length >= count) return text;
       return text + fill.repeat(count - length);
     },
-    text_pad_end_checked: (text, count, fill) =>
-      checkedText(() => {
-        const length = textCount(text);
-        if (length >= count) return text;
-        return text + fill.repeat(count - length);
-      }),
     // Positions in units of 16 bits, for the readers of `std/encoding` (PRG-140).
     text_units: (text) => text.length,
     text_unit: (text, at) => (at < text.length ? text.charCodeAt(at) : 0xffffffff),
@@ -1644,29 +1624,27 @@ const $ = (() => {
     }
     return count;
   };
-  const regexFindAll = (pattern, text) => {
+  // A pattern here is between `^` and `$`, so it has one match at most.
+  const regexMatch = (pattern, text) => {
     const built = regexBrowser(pattern);
-    if (built === null) return [];
-    const found = new RegExp(built.source, "u").exec(text);
-    if (found === null) return [];
-    const start = regexPlace(text, found.index);
-    const end = regexPlace(text, found.index + found[0].length);
-    return [start, end];
+    return built === null ? null : new RegExp(built.source, "du").exec(text);
   };
-  const regexCapture = (pattern, text) => {
-    const built = regexBrowser(pattern);
-    if (built === null) return [];
-    const found = new RegExp(built.source, "du").exec(text);
-    if (found === null || found.indices === undefined) return [];
-    const offsets = [];
+  const regexMatches = (pattern, text, most) => {
+    const found = most > 0 ? regexMatch(pattern, text) : null;
+    if (found === null) return [[], [text]];
+    const places = [];
+    const pieces = [text.slice(0, found.index)];
     for (const span of found.indices) {
       if (span === undefined) {
-        offsets.push(-1, -1);
+        places.push(-1n, -1n);
+        pieces.push("");
       } else {
-        offsets.push(regexPlace(text, span[0]), regexPlace(text, span[1]));
+        places.push(BigInt(regexPlace(text, span[0])), BigInt(regexPlace(text, span[1])));
+        pieces.push(text.slice(span[0], span[1]));
       }
     }
-    return offsets;
+    pieces.push(text.slice(found.index + found[0].length));
+    return [places, pieces];
   };
   const regexGroupNames = (pattern) => {
     const built = regexBrowser(pattern);
@@ -1675,8 +1653,8 @@ const $ = (() => {
 
   Object.assign(exported, {
     regex_valid: regexValid,
-    regex_find_all: regexFindAll,
-    regex_capture: regexCapture,
+    regex_is_match: (pattern, text) => regexMatch(pattern, text) !== null,
+    regex_matches: regexMatches,
     regex_group_names: regexGroupNames,
   });
 
@@ -1740,6 +1718,15 @@ const $ = (() => {
     const count = array.length === 1 ? "1 element" : `${array.length} elements`;
     return panicAt(`there is no element at position ${position} in an array with ${count}`, place);
   };
+
+  // A function that compares two values as JavaScript wants it. `compare` of numbers and texts has one,
+  // which makes no `Ordering`.
+  const signBy = (compare) =>
+    compare.sign ??
+    ((left, right) => {
+      const order = compare(left, right).tag;
+      return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
+    });
 
   // The arrays that only one variable can reach, which may therefore be changed in place
   // (EXP-07). The compiler takes an array out with `array_share` whenever the variable gives it to
@@ -1813,6 +1800,33 @@ const $ = (() => {
       if (count < array.length) array.length = count;
       return array;
     },
+    array_insert: (array, position, element) => {
+      const copy = array.slice();
+      copy.splice(position, 0, element);
+      return copy;
+    },
+    array_insert_owned: (array, position, element) => {
+      const changed = owned.has(array) ? array : owning(array.slice());
+      changed.splice(position, 0, element);
+      return changed;
+    },
+    array_remove: (array, position) => {
+      const copy = array.slice();
+      copy.splice(position, 1);
+      return copy;
+    },
+    array_remove_owned: (array, position) => {
+      const changed = owned.has(array) ? array : owning(array.slice());
+      changed.splice(position, 1);
+      return changed;
+    },
+    array_places: (array, compare, descending) => {
+      const sign = signBy(compare);
+      const places = Array.from(array.keys());
+      return places.sort((left, right) =>
+        descending ? sign(array[right], array[left]) : sign(array[left], array[right]),
+      );
+    },
     array_push_held: (outer, array, element) => {
       if (!isHeld(array, outer)) return holding([...array, element], outer);
       array.push(element);
@@ -1833,17 +1847,202 @@ const $ = (() => {
       held.delete(array);
       return array;
     },
-    array_sort_by: (array, compare) =>
-      array.slice().sort((left, right) => {
-        const order = compare(left, right).tag;
-        return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
-      }),
+    array_sort_by: (array, compare) => array.slice().sort(signBy(compare)),
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);
       return array;
     },
 
+  });
+
+  // part: maps needs: arrays, core
+  // The trees of maps and sets (decision 0079), as `std/core/map` declares them: `Leaf` has keys and
+  // values, and `Branch` a key for each child and the children. A place is a number: the lowest bit says
+  // whether the key is there, six bits are the position in the leaf, and each five bits after them the
+  // position of the child in a branch, first in the root. `runtime/crates/asterion-runtime-values/src/maps`
+  // does the same for native programs.
+  const WIDTH = 32;
+  const FEW = WIDTH / 4;
+  const positionIn = (place) => (place % 128) >> 1;
+  const pathOf = (place) => Math.floor(place / 128);
+  const childOf = (path) => path % WIDTH;
+  const belowOf = (path) => Math.floor(path / WIDTH);
+
+  // How many keys, from `from` on, are not larger than `key`, or the position of an equal one, as a
+  // number below 0 with all its bits turned.
+  const searchKeys = (keys, from, key, sign) => {
+    let low = from;
+    let high = keys.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const order = sign(key, keys[middle]);
+      if (order < 0) high = middle;
+      else if (order > 0) low = middle + 1;
+      else return ~middle;
+    }
+    return low;
+  };
+  // The same for numbers. A loop that calls nothing takes half the time, and most keys are numbers or texts.
+  const searchNumbers = (keys, from, key) => {
+    let low = from;
+    let high = keys.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const other = keys[middle];
+      if (key < other) high = middle;
+      else if (key > other) low = middle + 1;
+      else return ~middle;
+    }
+    return low;
+  };
+  const mapFind = (map, key, compare) => {
+    const sign = signBy(compare);
+    // `NaN` is a key as well, which `<` does not know. A comparison that knows it says that it is greater.
+    const isWhole = typeof key === "number" && compare.sign?.(Number.NaN, 0) === 0;
+    const search = isWhole ? searchNumbers : searchKeys;
+    let node = map.root;
+    let path = 0;
+    let scale = 128;
+    while (node.tag === "Branch") {
+      const found = search(node._0, 1, key, sign);
+      const child = found < 0 ? ~found : found - 1;
+      path += child * scale;
+      scale *= WIDTH;
+      node = node._1[child];
+    }
+    const found = search(node._0, 0, key, sign);
+    return path + (found < 0 ? ~found * 2 + 1 : found * 2);
+  };
+  const leafAt = (map, place) => {
+    let node = map.root;
+    for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) node = node._1[childOf(path)];
+    return node;
+  };
+
+  // A map that `owned` has can change in place, and with it each node that has its `owner`, which is an
+  // object of its own for each such map. Others can reach the nodes with another one, or without one.
+  const makeNode = (tag, keys, rest, owner) => ({ tag, _0: keys, _1: rest, owner });
+  const ownNode = (node, owner) =>
+    owner !== null && node.owner === owner ? node : makeNode(node.tag, node._0.slice(), node._1.slice(), owner);
+
+  // Puts an entry into a node that can change, and gives the second half of it if it got too long. `isLast`
+  // says whether the node is the last one of all that are as deep.
+  const putIn = (node, place, path, key, value, owner, isLast) => {
+    let added = positionIn(place);
+    if (node.tag === "Leaf") {
+      if (place % 2 === 1) {
+        node._1[added] = value;
+        return null;
+      }
+      node._0.splice(added, 0, key);
+      node._1.splice(added, 0, value);
+    } else {
+      const child = childOf(path);
+      node._1[child] = ownNode(node._1[child], owner);
+      const isLastChild = isLast && child + 1 === node._1.length;
+      const half = putIn(node._1[child], place, belowOf(path), key, value, owner, isLastChild);
+      if (half === null) return null;
+      added = child + 1;
+      node._0.splice(added, 0, half._0[0]);
+      node._1.splice(added, 0, half);
+    }
+    if (node._0.length <= WIDTH) return null;
+    // Keys that come in their order would leave every node half empty. Anywhere else, a node with one key
+    // would stay one, because the keys after it go to the next.
+    const at = isLast && added === WIDTH ? WIDTH : WIDTH / 2;
+    return makeNode(node.tag, node._0.splice(at), node._1.splice(at), owner);
+  };
+  const putRoot = (map, place, key, value, owner) => {
+    const root = ownNode(map.root, owner);
+    const half = putIn(root, place, pathOf(place), key, value, owner, true);
+    return half === null ? root : makeNode("Branch", [root._0[0], half._0[0]], [root, half], owner);
+  };
+
+  // Puts a child of a branch that can change together with the one after it, or gives both the same number
+  // of keys if that would be too many for one.
+  const joinNodes = (branch, position, owner) => {
+    const [first, second] = [ownNode(branch._1[position], owner), branch._1[position + 1]];
+    const keys = second._0.slice();
+    // The first key of a branch can be any smaller one, but between others it has to be the right one.
+    if (keys.length > 0) keys[0] = second.tag === "Branch" ? branch._0[position + 1] : keys[0];
+    first._0.push(...keys);
+    first._1.push(...second._1);
+    branch._1[position] = first;
+    if (first._0.length <= WIDTH) {
+      branch._0.splice(position + 1, 1);
+      branch._1.splice(position + 1, 1);
+      return;
+    }
+    const half = first._0.length >> 1;
+    const other = makeNode(first.tag, first._0.splice(half), first._1.splice(half), owner);
+    branch._1[position + 1] = other;
+    branch._0[position + 1] = other._0[0];
+  };
+  const removeFrom = (node, place, path, owner) => {
+    if (node.tag === "Leaf") {
+      node._0.splice(positionIn(place), 1);
+      node._1.splice(positionIn(place), 1);
+      return;
+    }
+    const child = childOf(path);
+    node._1[child] = ownNode(node._1[child], owner);
+    removeFrom(node._1[child], place, belowOf(path), owner);
+    const left = node._1[child]._0.length;
+    if (left < FEW && node._0.length > 1) {
+      joinNodes(node, child === 0 ? 0 : child - 1, owner);
+    } else if (left === 0) {
+      node._0.splice(child, 1);
+      node._1.splice(child, 1);
+    }
+  };
+  const removeRoot = (map, place, owner) => {
+    let root = ownNode(map.root, owner);
+    removeFrom(root, place, pathOf(place), owner);
+    while (root.tag === "Branch" && root._1.length <= 1) root = root._1[0] ?? makeNode("Leaf", [], [], owner);
+    return root;
+  };
+
+  // The map itself with another root, if only one variable can reach it, or else a new one that only one
+  // variable can reach.
+  const changedMap = (map, more, change) => {
+    if (owned.has(map)) {
+      map.root = change(map.owner);
+      map.count += more;
+      return map;
+    }
+    const owner = {};
+    return owning({ root: change(owner), count: map.count + more, owner });
+  };
+
+  Object.assign(exported, {
+    map_find: mapFind,
+    map_value: (map, place) => leafAt(map, place)._1[positionIn(place)],
+    map_leaf: leafAt,
+    map_next_leaf: (map, place) => {
+      let next = 0;
+      let passed = 0;
+      let scale = 128;
+      let node = map.root;
+      for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) {
+        const child = childOf(path);
+        if (child + 1 < node._1.length) next = passed + (child + 1) * scale + 1;
+        passed += child * scale;
+        scale *= WIDTH;
+        node = node._1[child];
+      }
+      return next;
+    },
+    map_put: (map, place, key, value) => ({
+      root: putRoot(map, place, key, value, null),
+      count: map.count + (place % 2 === 1 ? 0 : 1),
+    }),
+    map_put_owned: (map, place, key, value) =>
+      changedMap(map, place % 2 === 1 ? 0 : 1, (owner) => putRoot(map, place, key, value, owner)),
+    map_without: (map, place) =>
+      place % 2 === 1 ? { root: removeRoot(map, place, null), count: map.count - 1 } : map,
+    map_without_owned: (map, place) =>
+      place % 2 === 1 ? changedMap(map, -1, (owner) => removeRoot(map, place, owner)) : map,
   });
 
   // part: tasks needs: core, generators

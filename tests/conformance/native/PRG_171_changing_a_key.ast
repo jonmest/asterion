@@ -1,0 +1,56 @@
+//! Changing a key: the new one goes in front of the old one in the same text, and what the old one
+//! sealed still opens.
+
+import std/crypto with Key
+import std/random with Random
+
+fn first() -> Key {
+  Key.from_bytes(Array.repeat(1, 32)).expect("a key")
+}
+
+fn second() -> Key {
+  Key.from_bytes(Array.repeat(2, 32)).expect("a key")
+}
+
+/// `Random` whose bytes are all 7.
+fn fixed[T, E](body: fn() -> T does (Random, E)) -> T does E {
+  handle body() { Random.bytes(count) => resume(Array.repeat(7, count)) }
+}
+
+test "the first key of a text seals, and each of them opens" {
+  fixed {
+    let before = first().seal("tea".to_bytes(), bound: "cup")
+    let both = Key.parse("${second().to_text()}, ${first().to_text()}\n")?
+    assert(both.open(before, bound: "cup") == Some("tea".to_bytes()))
+    assert(both.open(before) == None)
+
+    let after = both.seal("tea".to_bytes(), bound: "cup")
+    assert(after == second().seal("tea".to_bytes(), bound: "cup"))
+    assert(second().open(after, bound: "cup").is_some())
+    assert(first().open(after, bound: "cup").is_none())
+  }?
+}
+
+test "a key for a purpose opens what that of the old key sealed" {
+  fixed {
+    let before = first().derive("cookies").seal("tea".to_bytes())
+    let both = Key.parse("${second().to_text()},${first().to_text()}")?
+    assert(both.derive("cookies").open(before) == Some("tea".to_bytes()))
+    assert(both.derive("mail").open(before) == None)
+    assert(both.derive("mail").to_bytes() == second().derive("mail").to_bytes())
+  }?
+}
+
+test "the text has all keys, and the bytes are those of the first one" {
+  let text = "${second().to_text()},${first().to_text()}"
+  let both = Key.parse(text)?
+  assert(both.to_text() == text && both.to_bytes() == second().to_bytes())
+}
+
+test "each key of a text has to be right" {
+  let text = first().to_text()
+  for wrong in ["${text},", ",${text}", "${text},,${text}"] {
+    assert(Key.parse(wrong).err() == Some(WrongLength(0)))
+  }
+  assert(Key.parse("${text};${text}").is_err())
+}

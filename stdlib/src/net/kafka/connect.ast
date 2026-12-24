@@ -1,11 +1,11 @@
 /// Connections to servers.
 
+import std/core/secret with Secret
 import std/net/kafka/error with KafkaError
 import std/net/kafka/message with Message
 import std/net/kafka/operations with
   Followed, Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart
 import std/net/kafka/received with KafkaPlace, Received
-import std/secret with Secret
 import std/time with Duration, duration
 
 /// How a program says who it is.
@@ -89,7 +89,7 @@ pub(pkg) effect KafkaClient {
 ///
 /// ```ml
 /// import std/net/kafka
-/// import std/secret with Secret
+/// import std/core/secret with Secret
 /// import std/system/env with Env
 ///
 /// fn main() {

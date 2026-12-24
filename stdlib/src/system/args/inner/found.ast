@@ -1,6 +1,5 @@
 /// Taking the words of a command line apart.
 
-import std/map with Map
 import std/system/args/inner/completion with script, shells
 import std/system/args/inner/help_text with help
 import std/system/args/inner/level with Argument, Level, below, quoted

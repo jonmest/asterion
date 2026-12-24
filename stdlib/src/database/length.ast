@@ -1,5 +1,6 @@
 /// Reads an `interval` as Postgres writes it, such as `2 days 03:00:00.5`.
 
+import std/core/list with List
 import std/time with Duration
 
 /// The text is of a length that is not fixed, or of none.
@@ -8,7 +9,7 @@ type NoLength = | NoLength
 /// The length of time in a text, or `None` if it has months, whose length depends on the month, or if
 /// it is negative.
 pub(pkg) fn read(text: local String) -> Option[Duration] {
-  match micros_of(text.split(" ").to_list()) {
+  match micros_of(List.from_array(text.split(" "))) {
     Ok(micros) if micros >= 0 => Some(Duration.micros(micros))
     _ => None
   }
@@ -31,7 +32,7 @@ fn clock_of(text: local String) -> i64 does Fail[NoLength] {
 
   let minutes = sum(product(number(hours)?, 60)?, number(minutes)?)?
   let seconds = sum(product(minutes, 60)?, number(whole)?)?
-  let micros = sum(product(seconds, 1000000)?, number(part.pad_end(6, '0'))?)?
+  let micros = sum(product(seconds, 1000000)?, number(part.pad_end(6, fill: '0'))?)?
   if text.starts_with("-") { -micros } else { micros }
 }
 

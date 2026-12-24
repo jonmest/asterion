@@ -3,7 +3,7 @@
 /// command that people type.
 ///
 /// ```ml
-/// import std/secret with Secret
+/// import std/core/secret with Secret
 /// import std/system/env
 /// import std/system/files
 /// import std/system/settings with Settings

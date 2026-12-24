@@ -258,7 +258,8 @@ impl Main<'_> {
         self.array_functions(&array_var);
         let list = self.array_values();
         let list_var = self.add_typed("List[i32]", Printing::Debug, &list);
-        self.list_functions(&list_var);
+        self.array_functions(&list_var);
+        self.map_functions(&array_var);
         self.for_loops(&array_var, &list_var);
     }
 
@@ -271,6 +272,7 @@ impl Main<'_> {
         format!("[{}]", parts.join(", "))
     }
 
+    /// Functions that arrays and lists have.
     fn array_functions(&mut self, array: &str) {
         let len = format!("{array}.len()");
         self.add_typed("usize", Printing::Text, &len);
@@ -285,18 +287,22 @@ impl Main<'_> {
         self.add_typed("Array[i32]", Printing::Debug, &filtered);
     }
 
-    fn list_functions(&mut self, list: &str) {
-        let len = format!("{list}.len()");
-        self.add_typed("usize", Printing::Text, &len);
-        let factor = self.rng.range(1, 3);
-        let add = self.rng.range(-4, 4);
-        let mapped = format!("{list}.map(fn(x: i32) -> i32 {{ x * {factor} + {add} }})");
-        self.add_typed("List[i32]", Printing::Debug, &mapped);
+    /// A map that changes in place, and an older one that has to stay as it was.
+    fn map_functions(&mut self, array: &str) {
         let divisor = self.rng.range(2, 4);
-        let remainder = self.rng.range(0, divisor - 1);
-        let filtered =
-            format!("{list}.filter(fn(x: i32) -> Bool {{ x % {divisor} == {remainder} }})");
-        self.add_typed("List[i32]", Printing::Debug, &filtered);
+        let grouped = format!("{array}.group_by(fn(x: i32) -> i32 {{ x % {divisor} }})");
+        self.add_typed("Map[i32, Array[i32]]", Printing::Debug, &grouped);
+        let (key, value) = (self.rng.range(-3, 3), self.rng.range(-6, 6));
+        let text = format!(
+            "  let mut counts: Map[i32, i32] = Map.from_array([({key}, {value})])\n  \
+             let before = counts\n  \
+             for item in {array} {{\n    \
+             counts = counts.insert_with(item % {divisor}, item, fn(old, new) old * 3 % 1009 + new)\n  \
+             }}\n  \
+             counts = counts.remove({key})\n  \
+             Console.print_line(\"counts=${{before.debug()}} ${{counts.debug()}}\")"
+        );
+        writeln!(self.text, "{text}").ok();
     }
 
     fn for_loops(&mut self, array: &str, list: &str) {

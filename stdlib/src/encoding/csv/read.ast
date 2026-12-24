@@ -186,7 +186,7 @@ fn record[T: Decode](
     (column.map(fn(column) column.position).unwrap_or(0), mistake)
   })
 
-  Err(together(placed.sort_by_key(fn(one) one.0).map(fn(one) {
+  Err(together(placed.sort_by(fn(one) one.0).map(fn(one) {
     let (number, mistake) = one
     let at = field_start(window.text, row.at, marks, number).unwrap_or(row.at)
     let { line, column } = window.position(at)

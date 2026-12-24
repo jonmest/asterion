@@ -1,15 +1,16 @@
 //! What a log has for each kind of value: data that can be searched, with `***` for a secret.
 
+import std/console with StandardError
 import std/core/decimal with Decimal
+import std/core/list with List
+import std/core/secret with Secret
 import std/debug with DebugParts
 import std/encoding with Number, Value
 import std/encoding/json
 import std/http/url with Url
-import std/log with Field, Log, Shape
-import std/secret with Secret
-import std/system/console
-import std/system/uuid with Uuid
-import std/time with Date, Duration, Time
+import std/observe/log with Field, Log, LogStyle
+import std/time with Clock, Date, Duration, Time, Zone
+import std/uuid with Uuid
 
 type Account = { name: String, password: Secret[String] } deriving (Debug)
 
@@ -21,17 +22,29 @@ type Sent =
   deriving (Debug)
 
 /// The line for an entry with this field, without its time.
-fn line(shape: Shape, field: Field) -> String {
-  let (_, written) = console.collected(columns: Some(80)) {
-    with time.clock_at(Time.from_unix_millis(0))
-    log.to_standard_error(Info, shape, fn() log.info("a", [field]))
+fn line(style: LogStyle, field: Field) -> String {
+  let mut written = ""
+  let body = fn() log.info("a", fields: [field])
+
+  handle log.to_standard_error(style:, body:) {
+    StandardError.print_line(text) => {
+      written = text
+      resume(())
+    }
+    StandardError.print(_) => resume(())
+    StandardError.is_terminal() => resume(true)
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
+    return _ => written.skip(28)
   }
-  written.errors.strip_suffix("\n").unwrap_or("no line").skip(28)
 }
 
 /// The JSON of a value in a log.
 fn logged[T: Debug](value: T) -> String {
-  json.encode(log.field("value", value).value())
+  let line = line(JsonLines, Field.new("value", value))
+  let (_, rest) = line.split_once("\"fields\":{\"value\":").expect("a line with the field")
+  rest.strip_suffix("}}").expect("a whole line")
 }
 
 fn ada() -> Account {
@@ -39,7 +52,7 @@ fn ada() -> Account {
 }
 
 test "a record with a secret is logged with stars in its place" {
-  let account = log.field("account", ada())
+  let account = Field.new("account", ada())
   assert(
     line(JsonLines, account)
       .ends_with("\"fields\":{\"account\":{\"name\":\"Ada\",\"password\":\"***\"}}}"),
@@ -52,9 +65,9 @@ test "a secret shows stars wherever it is" {
   let secret = Secret.new("hunter2")
   let stars = "\"***\""
   assert(logged(secret) == stars)
-  assert(line(Readable, log.field("password", secret)) == "INFO a password=***")
+  assert(line(Readable, Field.new("password", secret)) == "INFO a password=***")
   assert(logged([secret]) == "[${stars}]")
-  assert(logged([secret].to_list()) == "[${stars}]")
+  assert(logged(List.from_array([secret])) == "[${stars}]")
   assert(logged(Some(secret)) == stars)
   assert(logged((1, secret)) == "[1,${stars}]")
   assert(logged(Map.from_array([("key", secret)])) == "{\"key\":${stars}}")
@@ -157,12 +170,11 @@ test "a type that writes its own text is that text, or the parts that it gives" 
 }
 
 fn found[T: Debug](items: Array[T]) -> Unit does Log {
-  log.info("found", [log.field("items", items), log.field("first", items.first())])
+  log.info("found", fields: [Field.new("items", items), Field.new("first", items.first())])
 }
 
 test "a function with a type parameter can log its values" {
   let ((), entries) = log.collected(fn() found([ada()]))
-  let texts = entries[0].fields.map(fn(field) json.encode(field.value()))
-  let account = "{\"name\":\"Ada\",\"password\":\"***\"}"
-  assert(texts == ["[${account}]", account])
+  let account = DebugParts.Object([("name", Text("Ada")), ("password", Text("***"))])
+  assert(entries[0].fields.map(log.value) == [List([account]), account])
 }

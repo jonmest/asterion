@@ -1,6 +1,7 @@
 /// The type `Query` of `std/database`, the tag `sql` that makes one, and what can stand in it.
 
 import std/core/decimal with Decimal
+import std/core/list as lists with List
 import std/database/value with ColumnValue
 import std/encoding with Value
 import std/encoding/json
@@ -244,7 +245,7 @@ fn written(query: local Query) -> Written {
   let mut problem: Option[String] = None
 
   // The queries that are not done, the innermost first, and how many of their parts are.
-  let mut waiting = [(Query { text: query.text, parts: query.parts }, 0)].to_list()
+  let mut waiting = List.from_array([(Query { text: query.text, parts: query.parts }, 0)])
   while let [(current, done), ..rest] = waiting {
     pieces = pieces.push(current.text.get(done).unwrap_or(""))
 

@@ -165,7 +165,7 @@ impl Display for Time {
     let micros = self.to_unix_micros()
     let day = calendar.date_text(floor_div(micros, 86400000000))
     let of_day = micros.modulo(86400000000)
-    let fraction = "${of_day % 1000000}".pad_start(6, '0')
+    let fraction = "${of_day % 1000000}".pad_start(6, fill: '0')
     "${day}T${calendar.clock_text(of_day)}.${fraction}Z"
   }
 }

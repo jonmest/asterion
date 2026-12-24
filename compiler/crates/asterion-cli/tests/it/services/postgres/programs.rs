@@ -132,19 +132,19 @@ const COUNTING: &str = r#"import std/async with Async
 import std/time with Duration
 import std/database with Database, DatabaseError, sql
 import std/database/postgres with Postgres
-import std/system/env with Env, EnvError
-import std/inspect with Inspect
+import std/env with Env, EnvError
+import std/observe/inspect with Inspect
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
   let url = Env.var("DATABASE_URL")?
   postgres.connect(url, connections: 1, within: Duration.millis(500), body: fn() {
-    print_line(Inspect.numbers().databases.debug())
+    print_line(Inspect.usage().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
         scope.spawn(fn() { let _ = Database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
-      print_line(Inspect.numbers().databases.debug())
+      print_line(Inspect.usage().databases.debug())
       for line in Inspect.tasks().split("\n") {
         if line.contains("database") { print_line(line) }
       }
@@ -167,7 +167,7 @@ fn a_program_sees_how_much_of_its_connections_it_uses() {
         let address = url.split(['@', '?']).nth(1).unwrap();
         let numbers = |busy, waiting| {
             format!(
-                "[DatabaseNumbers {{ address: \"{address}\", connections: 1, busy: {busy}, \
+                "[DatabaseUsage {{ address: \"{address}\", connections: 1, busy: {busy}, \
                  waiting: {waiting}, most: 1 }}]\n"
             )
         };
@@ -278,7 +278,8 @@ pub(super) fn ran(name: &str, source: &str, url: &str) -> String {
     text(&output.stdout)
 }
 
-const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
+const CONNECTING: &str = "import std/env with Env, EnvError\n\
+                          import std/console with Console\n\
                           import std/database with DatabaseError, sql\n\
                           import std/database/postgres with Postgres, PostgresPool\n\
                           import std/time with duration\n\n";
@@ -288,7 +289,6 @@ const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
 fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
     Server::during(|server| {
         let body = r#"
-
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let url = Env.var("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
@@ -317,7 +317,6 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 fn a_transaction_does_not_begin_with_a_statement() {
     Server::during(|server| {
         let body = r#"
-
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let url = Env.var("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
@@ -371,7 +370,6 @@ fn main() -> Unit does Postgres, Async, Env, Console, Fail[EnvError], Fail[Datab
 fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
     Server::during(|server| {
         let body = r#"
-
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   let url = Env.var("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?

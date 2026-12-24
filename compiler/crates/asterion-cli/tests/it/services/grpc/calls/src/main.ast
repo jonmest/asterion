@@ -1,6 +1,7 @@
 // A server and its callers in one program. The Rust test beside it compares what it prints.
 
 import std/async with Async, CanRetry, Channel
+import std/env with Env
 import std/grpc with Caller, Grpc, Settings, Status, Target
 import std/grpc/details with RetryInfo
 import std/grpc/health with Health, HealthCheckRequest
@@ -8,7 +9,6 @@ import std/grpc/reflection
 import std/http with Header, Tls, TlsKeys
 import std/proto
 import std/proto/known
-import std/system/env with Env
 import std/time with Duration
 
 import letters with Count, Letter, Post

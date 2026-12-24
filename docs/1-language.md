@@ -96,7 +96,7 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 | `json.parse(text)`, `files.in_memory(...)`, `async.map(...)` | Every other function of a module, after the module |
 | `price(2)` | A function of this file |
 
-`import std/system/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
+`import std/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
 `value |> f(a)` means `f(value, a)`, so steps read from left to right, also for a function that has no dot. `_` puts the value at another place:
 
@@ -198,7 +198,7 @@ Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 "key = value".split_once(" = ")   // Some(("key", "value"))
 " to  be ".words()   // ["to", "be"]
 ["to", "be"].join(" ")   // "to be"
-"7".pad_start(3, '0')   // "007"
+"7".pad_start(3, fill: '0')   // "007"
 "Ada".strip_prefix("A")   // Some("da")
 ```
 
@@ -280,7 +280,8 @@ items[0]   // 3
 items.get(9)   // None
 items.push(5)   // [3, 1, 2, 5]
 items.sort()   // [1, 2, 3]
-items.sort_by_key(fn(item) -item)   // [3, 2, 1]
+items.sort(descending: true)   // [3, 2, 1]
+items.sum()   // 6
 items.find(fn(item) item < 3)   // Some(1)
 items.fold(0, fn(sum, item) sum + item)   // 6
 items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
@@ -304,7 +305,7 @@ fn squares(count: i32) -> Array[i32] {
 squares(4)   // [1, 4, 9, 16]
 ```
 
-A `Map` keeps values by key, and a `Set` keeps different values. Both are in the order of their keys:
+A `Map` keeps values by key, and a `Set` keeps different values. Both are in the order of their keys, and change in place in a loop as an array does:
 
 ```ml
 let stock = Map.from_array([("tea", 4), ("cake", 2)])
@@ -322,15 +323,15 @@ A range can go backwards or in steps, and be mapped:
 (1..=3).map(fn(number) number * number)   // [1, 4, 9]
 ```
 
-`List[T]` is a list whose first element is taken off quickly, for code that calls itself: `[first, ..rest]` is a pattern for it. In all other cases, take an array.
+`Queue[T]` of `std/core/queue` gives back first what came first. `List[T]` of `std/core/list` is a list whose first element is taken off quickly, for code that calls itself: `[first, ..rest]` is a pattern for it. In all other cases, take an array.
 
 ### Patterns
-`std/regex` finds and changes text with regular expressions, which the compiler checks:
+`std/text/regex` finds and changes text with regular expressions, which the compiler checks:
 
 ```ml
-import std/regex
+import std/text/regex
 
-regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text)   // ["1999", "2026"]
+regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text())   // ["1999", "2026"]
 regex"\s+".replace("to   be", fn(_) " ")   // "to be"
 regex"^${"a.b"}$".is_match("axb")          // false
 ```
@@ -434,7 +435,7 @@ answer_to(500)   // Err("the database is gone")
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
 ```ml
-import std/system/env with Env
+import std/env with Env
 
 fn main() {
   let file = Env.args().first().ok_or("name a file, as in `asterion run report sales.csv`")?
@@ -445,13 +446,13 @@ fn main() {
 `defer` runs an expression when its block ends, also after a failure:
 
 <!-- with
-import std/system/files with FileError, Files
+import std/files with FileError, Files
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
   let file = Files.open(path, Read)?
-  defer file.close()
-  file.read_line()?
+  defer Files.close(file)
+  Files.read_line(file)?
 }
 ```
 
@@ -469,6 +470,7 @@ A function that only calculates is called **pure**. Everything else says after `
 You can declare effects of your own. This one says what can be asked for, and not how it is done:
 
 ```ml
+
 type Order = { id: i32, total: i32 } deriving (Eq, Debug)
 
 effect Store {
@@ -578,7 +580,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 | Instead of | A test writes |
 |---|---|
-| `Files` | `with files.in_memory([("a.txt", "old")])`, and `failing: [("b.txt", NoSpace)]` for paths that fail |
+| `Files` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with time.clock_at(moment)` |
 | `Random` | `with random.seeded(7)` |
@@ -588,12 +590,12 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 | `Database` | `with sqlite.in_memory`, a real database without a file |
 
 ```ml
-import std/system/console
-import std/system/files with FileError, Files
+import std/console
+import std/files with FileError, Files
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
   let names = Files.read_text("names.txt")?
-  Files.write_text("names.txt", "${names}${name}\n")?
+  Files.save_text("names.txt", "${names}${name}\n")?
   print_line("added ${name}")
 }
 
@@ -604,9 +606,11 @@ test "a name is added" {
   assert(written.output == "added Ben\n")
 }
 
-test "a disk that is full is a failure" {
-  with files.in_memory(failing: [("names.txt", NoSpace)])
-  let (added, _) = console.collected { add_name("Ben") }
+test "the old names stay when the disk is full" {
+  with files.in_memory([("names.txt", "Ada\n")])
+  let added = files.failing("names.txt", Other("the disk is full")) {
+    console.collected { add_name("Ben")? }?
+  }
   assert(added.is_err())
 }
 ```
@@ -616,7 +620,8 @@ A failure that nothing catches ends a test, and is shown with the calls that led
 `forall` calls a function with 100 made-up values, and shows the simplest one that fails. `assert_panics` runs a function that has to panic:
 
 ```ml
-import std/testing with assert_panics, forall
+import std/property with forall
+import std/testing with assert_panics
 
 test "going back and forth changes nothing" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
@@ -632,10 +637,10 @@ A type of your own needs `deriving (Arbitrary)` for `forall`.
 
 ## 6. Programs
 ### Arguments and Options
-`Env.args()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
+`Env.args()` gives the arguments as text. For options, `std/args` reads them into a record. The comment above a field is its help:
 
 ```ml
-import std/system/args with Program
+import std/args with Program
 
 /// Shrinks pictures.
 type Options = {
@@ -650,9 +655,9 @@ type Options = {
 } deriving (Arguments)
 
 fn program() -> Program {
-  Program.new("shrink")
+  args.program("shrink")
     .short("verbose", 'v')
-    .default("size", 800)
+    .default("size", "800")
     .positional("pictures")
 }
 
@@ -672,22 +677,22 @@ error: there is no option `--sise`: did you mean `--size`?
 `shrink --help` shows what can be given
 ```
 
-A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `.variable("size", "SHRINK_SIZE")` reads an option from the environment if it is not given. With `.completions()`, `shrink --completions bash` (or `zsh`, or `fish`) prints what the shell needs, so that the Tab key completes options, commands, and values. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
-Everything that needs the disk starts with `Files`. `std/system/paths` changes paths as text.
+Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
 
 ```ml
-import std/system/files with Files
-import std/system/paths
+import std/files with Files
+import std/paths
 
 fn main() {
   let report = Files.read_text("sales.csv")?.lines().take(10).join("\n")
-  Files.write_text("report.txt", report)?
-  Files.write_text("token.txt", "a secret", private: true)?
+  Files.save_text("report.txt", report)?
+  Files.save_text("token.txt", "a secret", private: true)?
 
   {
-    with file = files.write("large.csv")?
+    with file = Files.save("large.csv")?
     for number in 0..1000 { file.write_text("${number}\n")? }
   }
 
@@ -709,8 +714,8 @@ fn main() {
 }
 ```
 
-- **Writing:** `write_text` and `write` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
-- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` gives an open file for a program that changes it in the middle: `file.read_at(position, count)`, `file.write_at(position, bytes)`. It is closed when nothing uses it any more.
+- **Saving:** `save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
+- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` with `read_at` and `write_at` is for files that a program changes in the middle.
 - **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `walk_results` gives its error and goes on.
 - **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` is `None` if the path leads out of the folder, with `..`, from the root, or through a link. `paths.join` never leaves its first path for one that starts at the root, but keeps a `..`.
 - **Folders of the user:** `Files.folder(Settings)`, and `Home`, `Data`, `Caches`, `Temporary`, and `Current`.
@@ -720,7 +725,7 @@ fn main() {
 
 <!-- not run -->
 ```ml
-import std/system/files with Files
+import std/files with Files
 
 fn main() {
   for changes in Files.watch("src", leave_out: ["*.tmp"])? {
@@ -732,7 +737,7 @@ fn main() {
 With a lock, a program runs only once at a time, also if the last one was killed:
 
 ```ml
-import std/system/files with Files
+import std/files with Files
 
 fn main() {
   let done = Files.locked_now("backup.lock") { print_line("backing up") }?
@@ -742,33 +747,7 @@ fn main() {
 
 `with files.only_reading` around code lets it read and change nothing. [`examples/backup`](../examples/backup) and [`examples/static_site`](../examples/static_site) are whole programs, whose tests need no disk.
 
-`embed.text("schema.sql")` of `std/system/embed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself. `embed.folder("pages")` has all files of a folder.
-
-### Archives
-`std/system/zip` and `std/system/tar` read and write archives with the same names. Files go through them in parts, so an archive can be larger than the memory:
-
-```ml
-import std/encoding/compress
-import std/system/files with Files
-import std/system/tar
-import std/system/zip
-
-fn main() {
-  {
-    with file = files.write("photos.zip")?
-    with archive = zip.create(file.writer())?
-    archive.add_folder("photos", "photos")?
-    archive.add("read me.txt", "Photos of 2026".to_bytes())?
-  }
-
-  let archive = zip.open_file("photos.zip")?
-  for entry in archive.entries() { print_line("${entry.name}: ${entry.size} bytes") }
-
-  tar.extract(compress.unpack_stream(Gzip, Files.parts("library.tar.gz")), "library")?
-}
-```
-
-An archive from a stranger can write nothing outside of its folder, and stops at `most_bytes`, which is 1 GiB if you say nothing.
+`packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself.
 
 ### JSON
 `deriving (Codec)` lets a type be written as JSON and read from it:
@@ -886,13 +865,13 @@ mistakes[1]   // "line 2, column 1: cont: there is no field with this name. Did 
 For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
 
 ### Settings
-`std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
+`std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
-import std/system/env with Env
-import std/system/files with Files
-import std/system/settings with Settings, SettingsError
-import std/secret with Secret
+import std/env with Env
+import std/files with Files
+import std/core/secret with Secret
+import std/settings with SettingsError
 
 type Config = {
   host: String,
@@ -902,12 +881,12 @@ type Config = {
 } deriving (Decode)
 
 fn config() -> Config does Env, Files, Fail[SettingsError] {
-  Settings.new()
+  settings.new()
     .default("host", "localhost")
     .default("port", 8080)
-    .file("shop.toml", optional: true)
-    .env("SHOP")
-    .args()
+    .with_optional_file("shop.toml")
+    .with_env("SHOP")
+    .with_args(Env.args())
     .read()?
 }
 ```
@@ -940,41 +919,22 @@ Time.parse("2026-12-22T09:00:00Z")? == start   // true
 
 ### Other Programs
 ```ml
-import std/system/processes with Command, ProcessError, Processes
+import std/process with ProcessError, Processes
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
-  let git = Command.new("git", ["branch", "--show-current"], folder: Some(folder))
-  Processes.output(git)?.trim()
-}
-
-fn authors() -> String does Processes, Fail[ProcessError] {
-  let names = Command.new("git", ["log", "--format=%an"])
-  Processes.output(names.pipe(Command.new("sort", ["-u"])))?
+  let git = process.command("git", ["branch", "--show-current"])
+  Processes.output({ git with folder: Some(folder) })?.trim()
 }
 ```
 
-No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead, with all that the program wrote. `within` and `most_bytes` of a `Command` are its limits. In a test, `processes.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
-
-`processes.started` talks with a program while it runs, and stops it when the block ends:
-
-```ml
-import std/system/processes with Command, ProcessError, Processes
-
-fn follow(path: String) -> Unit does Processes, Console, Fail[ProcessError] {
-  with log = processes.started(Command.new("tail", ["-f", path]))?
-  for line in log.output_stream().lines()? {
-    print_line(line)
-    if line.contains("done") { break }
-  }
-}
-```
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
 
 ### How a Program Ends
 Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `Async.check()`.
 
 If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 
-To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.styled("done", Green)` has a color only if a person sees it, and not in a file or a pipe. `Console.write_error("\r${percent} %")` writes a number that goes up in one place. `Console.ask("Name?")` asks a person, and `Console.ask_secret("Password?")` does not show what is typed.
+To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.is_terminal()` says whether colors make sense, and `StandardError.print("\r${percent} %")` writes a number that goes up in one place.
 
 ## 7. Waiting and Tasks
 There is no `await`: a call waits for its result. A function that waits has the effect `Async`. To do something for many items at once, use `async.map`. It works on a few at a time and keeps their order:
@@ -1111,7 +1071,7 @@ The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` r
 
 ```ml
 import std/core/stream with Stream
-import std/system/files with FileError, Files
+import std/files with FileError, Files
 
 /// The names in a list of any size, which has a name in each line.
 fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
@@ -1119,7 +1079,7 @@ fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
 }
 
 fn main() {
-  Files.write_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
+  Files.save_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
   for name in names("guests.txt")? {
     print_line("Hello, ${name}!")
     if name == "Linus" { break }
@@ -1469,7 +1429,7 @@ export BOARD_ADDRESS=0.0.0.0:8443 BOARD_FILES=page BOARD_DATA=/var/lib/board.jso
 BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
 ```
 
-The example also shows accounts. `password.hash` of `std/crypto/password` makes the text to keep instead of a password, and `password.matches` compares a password with it. Whoever signs in gets a session of `std/session`, which the service keeps with its other data. `elsewhere.ast` adds signing in at a provider of OpenID Connect, if the environment names one. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
+The example also shows accounts. `passwords.hash` of `std/crypto/passwords` makes the text to keep instead of a password, and `passwords.matches` compares a password with it. Whoever signs in gets a session of `std/session`, which the service keeps with its other data. `elsewhere.ast` adds signing in at a provider of OpenID Connect, if the environment names one. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
 
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
@@ -1512,7 +1472,6 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
-
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
@@ -1617,7 +1576,7 @@ A function for every type with the trait names it as a **bound**, after a type p
 <!-- goes on -->
 ```ml
 fn cheapest[T: Priced](items: Array[T]) -> Option[T] {
-  items.min_by(fn(a, b) a.price().compare(b.price()))
+  items.min_by(fn(item) item.price())
 }
 
 fn list[T: Priced + Debug](items: Array[T]) -> String {
@@ -1788,7 +1747,7 @@ A program is **machine code** or, for a page, **JavaScript**. `asterion build` w
 Files, web servers, databases, and much of the library are only in native programs. [The library](4-library.md) says for each module where it works, and an import that does not fit is an error:
 
 ```text
-error[PKG-03]: `std/system/files` works only in native programs, and this module is for the browser
+error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
 ```
 
 - `asterion build --target linux-arm64` builds for the other machine, after `just runtime-for linux-arm64`.

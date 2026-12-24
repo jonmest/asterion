@@ -38,14 +38,9 @@
     |---|---|
     | `std/aws` | `native` |
     | `std/crypto` | `native` |
-    | `std/crypto/aead` | `native` |
-    | `std/crypto/agreement` | `native` |
-    | `std/crypto/digest` | `native` |
-    | `std/crypto/key_set` | `native` |
+    | `std/crypto/jwt` | `native` |
     | `std/crypto/keys` | `native` |
-    | `std/crypto/password` | `native` |
-    | `std/crypto/signature` | `native` |
-    | `std/crypto/token` | `native` |
+    | `std/crypto/passwords` | `native` |
     | `std/database` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
@@ -72,6 +67,7 @@
     | `std/database/postgres` | `native` |
     | `std/database/retry` | `native` |
     | `std/database/sqlite` | `native` |
+    | `std/observe/inspect` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |

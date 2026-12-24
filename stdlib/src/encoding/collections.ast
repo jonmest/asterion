@@ -1,14 +1,13 @@
 /// `Encode` and `Decode` for the types that hold other values (TYP-26).
 
-import std/encoding/error with DecodeError, Mistake, inside_of, most_mistakes, together
+import std/core/list with List
+import std/core/secret with Secret
+import std/encoding/error with DecodeError, Mistake, inside_of, most_mistakes, together, wrong
 import std/encoding/inner/derived with elements, mistakes_with, no_mistakes, try_element, without
 import std/encoding/inner/one_text with from_text
 import std/encoding/inner/reading with inside
 import std/encoding/shape with Shape
 import std/encoding/value with Decode, Encode, Shaped, Value, each, expected
-import std/list with List
-import std/map with Map
-import std/set with Set
 
 impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.shape()) } }
 
@@ -59,7 +58,7 @@ impl[T: Encode] Encode for List[T] {
 
 impl[T: Decode] Decode for List[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
-    each(value, fn(item) T.decode(item)?)?.to_list()
+    List.from_array(each(value, fn(item) T.decode(item)?)?)
   }
 }
 
@@ -150,6 +149,24 @@ fn entries[K: Decode + Ord, V: Decode](
 /// what is wrong.
 fn key_of(name: String, shape: Shape) -> Value {
   from_text(name, shape, fn(text) Ok(Text(text))).unwrap_or(Text(name))
+}
+
+impl[T: Shaped] Shaped for Secret[T] { fn shape() -> Shape { T.shape() } }
+
+/// Reads the value and hides it, so that a record with a secret can be read from JSON. A failure does
+/// not say what is wrong with the value or where in it, because it is logged or sent back, and a
+/// secret with one wrong character is still almost all of it. There is no `Encode`.
+impl[T: Decode] Decode for Secret[T] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    match T.decode(value) {
+      Ok(value) => Secret.new(value)
+      Err(error) => {
+        let is_checked = error.mistakes.all(fn(mistake) mistake.by_check)
+        let hidden = wrong([], "the secret does not have the right form")
+        Fail.raise(DecodeError { mistakes: [{ hidden with by_check: is_checked }] })
+      }
+    }
+  }
 }
 
 impl[A: Shaped, B: Shaped] Shaped for (A, B) {

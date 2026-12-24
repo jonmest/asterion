@@ -1,0 +1,22 @@
+/// The type `Counter` of `std/observe/metrics`.
+
+import std/observe/metrics/metric with Metric, Metrics
+
+/// A number that only grows, such as the orders since the program started.
+pub(pkg) opaque type Counter = { of: Metric }
+
+/// A counter. `name` ends with `_total`, `help` says what it counts, and `labels` are the names of its
+/// labels, in the order in which `count` gives their values. Panics if a name is not allowed.
+pub fn new(name: String, help: String, labels: Array[String] = []) -> Counter {
+  Counter { of: metric.described(name, help, labels, Counting) }
+}
+
+/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, or if there
+/// are more or fewer values than labels.
+/// also: inc, increment, add
+pub fn count(counter: Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit does Metrics {
+  if by < 0.0 || !by.is_finite() {
+    panic("the counter `${counter.of.name()}` cannot go down")
+  }
+  metric.changed(counter.of, labels, Added(by))
+}

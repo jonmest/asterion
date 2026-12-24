@@ -225,7 +225,7 @@ pub fn unpack_stream[E](
 type Unpacking = { worker: Held, left: usize, is_last: Bool }
 
 /// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
-/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
+/// somebody changed on purpose: `crypto.digest` does. For bytes in parts, `before` is the CRC-32
 /// of those that came first.
 pub fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32 {
   compress_crc32(before, bytes)

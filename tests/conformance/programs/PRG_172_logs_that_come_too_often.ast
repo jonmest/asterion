@@ -1,0 +1,123 @@
+//! What `to_standard_error` leaves out when the same comes again and again. The tests play the
+//! standard error and the clock.
+
+import std/console with StandardError
+import std/observe/log with Field, Log, LogLevel
+import std/time with Clock, Duration, Time, Zone
+
+/// Lets a program wait a while.
+effect Pause { fn pause(millis: i64) -> Unit }
+
+/// The lines that `body` writes, without the time in front.
+fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String] {
+  let mut written: Array[String] = []
+  let mut elapsed = Duration.seconds(5)
+  let run = fn() log.to_standard_error(style: Readable, most:, body:)
+
+  handle run() {
+    StandardError.print_line(line) => {
+      written = written.push(line.skip(28))
+      resume(())
+    }
+
+    StandardError.print(_) => resume(())
+    StandardError.is_terminal() => resume(false)
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed() => resume(elapsed)
+    Clock.zone() => resume(Ok(Zone.utc()))
+
+    Pause.pause(millis) => {
+      elapsed = elapsed + Duration.millis(millis)
+      resume(())
+    }
+  }
+
+  written
+}
+
+fn times(count: i32, level: LogLevel) -> Unit does Log {
+  for number in 0..count {
+    match level {
+      Warning => log.warning("no disk", fields: [Field.new("try", number)])
+      Error => log.error("no disk", fields: [Field.new("try", number)])
+      _ => log.info("no disk", fields: [Field.new("try", number)])
+    }
+  }
+}
+
+test "a warning or an error comes so often in a second, and then a line says how many there were" {
+  for level in [LogLevel.Warning, Error] {
+    let name = "${level}".to_upper()
+    let written = lines {
+      times(1000, level)
+      log.info("something else")
+      Pause.pause(1000)
+      log.info("later")
+      times(2, level)
+    }
+
+    assert(written == [
+      "${name} no disk try=0",
+      "${name} no disk try=1",
+      "${name} no disk try=2",
+      "INFO something else",
+      "${name} the same came too often message=\"no disk\" left_out=997",
+      "INFO later",
+      "${name} no disk try=0",
+      "${name} no disk try=1",
+    ])
+  }
+}
+
+test "the end of the program says it too, also after a failure" {
+  let written = lines {
+    let _ = attempt {
+      times(5, Error)
+      Fail.raise("the end")
+    }
+  }
+  assert(written.last() == Some("ERROR the same came too often message=\"no disk\" left_out=2"))
+  assert(lines { times(3, Error) }.len() == 3)
+}
+
+test "what a service says of each request is not left out, and the same line is" {
+  assert(lines { times(1000, Info) }.len() == 1000)
+
+  let written = lines {
+    for _ in 0..1000 {
+      log.info("tick", fields: [Field.new("at", "noon")])
+    }
+  }
+
+  assert(written == [
+    "INFO tick at=noon",
+    "INFO tick at=noon",
+    "INFO tick at=noon",
+    "INFO the same came too often message=tick left_out=997",
+  ])
+}
+
+test "two messages and two levels are counted apart, and entries below the level not at all" {
+  let written = lines {
+    for _ in 0..4 {
+      log.error("a")
+      log.warning("a")
+      log.error("b")
+      log.debug("c")
+    }
+  }
+
+  assert(written.filter(fn(line) line == "ERROR a").len() == 3)
+  assert(written.filter(fn(line) line == "WARNING a").len() == 3)
+  assert(written.filter(fn(line) line == "ERROR b").len() == 3)
+  assert(written.filter(fn(line) line.contains("left_out=1")).len() == 3)
+  assert(written.len() == 12)
+}
+
+test "the program says how many it wants" {
+  assert(
+    lines(most: 0) { times(2, Error) }
+      == ["ERROR the same came too often message=\"no disk\" left_out=2"],
+  )
+  assert(lines(most: 9) { times(9, Error) }.len() == 9)
+}

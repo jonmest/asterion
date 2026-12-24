@@ -1,6 +1,6 @@
 //! The functions of cryptography, which only the native target has (decision 0041).
 
-/// A function of cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`,
+/// A function of cryptography (PRG-30, PRG-36, PRG-37, PRG-39). An algorithm is a text such as `sha256`,
 /// and keys, messages, and signatures are arrays of bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CryptoOperation {
@@ -8,7 +8,7 @@ pub enum CryptoOperation {
     Digest,
     /// The digest of bytes with a secret key, HMAC.
     Hmac,
-    /// Starts a digest whose bytes come in parts, with a key for HMAC or without one.
+    /// Starts a digest whose bytes come in parts.
     DigestStart,
     /// Such a digest with more bytes.
     DigestAdd,
@@ -24,8 +24,6 @@ pub enum CryptoOperation {
     Sign,
     /// Whether a signature of bytes is that of a public key.
     Verify,
-    /// The secret that a private key and the public key of someone else have in common.
-    Agree,
     /// Makes keys of a secret, with HKDF.
     Hkdf,
     /// Makes a key of a password, slowly. It waits, so that other tasks run meanwhile.
@@ -38,7 +36,7 @@ pub enum CryptoOperation {
 
 impl CryptoOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 15] = [
+    pub(super) const ALL: [Self; 14] = [
         Self::Digest,
         Self::Hmac,
         Self::DigestStart,
@@ -49,7 +47,6 @@ impl CryptoOperation {
         Self::PublicKey,
         Self::Sign,
         Self::Verify,
-        Self::Agree,
         Self::Hkdf,
         Self::SlowKey,
         Self::Hide,
@@ -69,7 +66,6 @@ impl CryptoOperation {
             Self::PublicKey => "crypto_public_key",
             Self::Sign => "crypto_sign",
             Self::Verify => "crypto_verify",
-            Self::Agree => "crypto_agree",
             Self::Hkdf => "crypto_hkdf",
             Self::SlowKey => "crypto_slow_key",
             Self::Hide => "crypto_hide",

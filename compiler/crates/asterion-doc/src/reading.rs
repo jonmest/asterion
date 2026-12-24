@@ -19,6 +19,8 @@ enum Audience {
 /// A module before it is known what others pass on.
 struct Read {
     path: String,
+    /// What the comment at its top says.
+    about: String,
     names: Names,
     /// What it declares for others.
     own: Vec<(Audience, Item)>,
@@ -46,14 +48,14 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
         .collect();
     let parts: Vec<_> = all.iter().flat_map(|index| parts_of(index, &all)).collect();
     let mut found = Vec::new();
-    for (text, read) in modules.iter().zip(&all) {
+    for read in &all {
         let items = items(read, &all);
         // Nobody imports the prelude, and other packages do not import the parts of an index.
         let is_nothing = items.is_empty() && read.path != "prelude";
         if is_nothing || parts.contains(&&read.path) {
             continue;
         }
-        let mut about = modules::about(text.text);
+        let mut about = read.about.clone();
         about.push_str(&given(&read.path, &traits, &all).unwrap_or_default());
         found.push(Module {
             path: read.path.clone(),
@@ -109,6 +111,7 @@ fn parts(module: &ModuleText<'_>, traits: &Traits) -> Read {
     });
     Read {
         path: module.path.to_owned(),
+        about: modules::about(module.text),
         own: own.collect(),
         passing: file
             .children()
@@ -218,7 +221,7 @@ fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
             };
             found.push(Item {
                 passed_on: Some(PassedOn {
-                    heading: format!("Functions of `{}`", ty.name),
+                    heading: heading_of(&ty.name, part),
                     homes: vec![part.path.clone()],
                     names: part.names.clone(),
                 }),
@@ -243,6 +246,17 @@ fn subject<'types>(code: &str, types: &[&'types Item]) -> Option<&'types Item> {
     named(first)
         .or_else(|| named(result))
         .or_else(|| named(code))
+}
+
+/// The heading of the functions of a type in a part of an index. Nobody can import a part of the prelude,
+/// so what the comment at its top says stands here.
+fn heading_of(ty: &str, part: &Read) -> String {
+    let heading = format!("Functions of `{ty}`");
+    if library::module_with_functions_of(ty) == Some(&part.path) {
+        format!("{heading}\n\n{}", part.about)
+    } else {
+        heading
+    }
 }
 
 /// The declaration behind the name of an import that passes it on, perhaps through other indexes.
@@ -276,7 +290,7 @@ fn passed_on(index: &Read, import: &Passing, name: &str, all: &[Read]) -> Option
 mod tests {
     use crate::modules::{Module, ModuleText};
     use crate::search::{Answer, Found};
-    use crate::{markdown, terminal, website};
+    use crate::{markdown, search, terminal, website};
 
     const PARSER: &str = "/// The parser.\n\n/// What a text holds.\npub(pkg) type Json = | Null\n\n\
         /// Reads one.\n/// also: load\npub(pkg) fn parse(text: String) -> Json { Null }\n\n\
@@ -321,6 +335,41 @@ mod tests {
 
     // [CMD-06]
     #[test]
+    fn a_type_of_the_prelude_has_the_text_and_the_functions_of_its_module() {
+        let texts = [
+            (
+                "prelude",
+                "/// Everything.\n\npub import std/core/map with Map\n",
+            ),
+            (
+                "std/core/map",
+                "/// Values by keys.\n///\n/// It is a tree.\n\n/// Keys with values.\n\
+                 pub(pkg) opaque type Map[K, V] = Unit\n\n/// How many.\n\
+                 pub fn len[K, V](map: Map[K, V]) -> usize { 0 }\n",
+            ),
+        ];
+        let modules = super::read(&texts.map(|(path, text)| ModuleText {
+            package: "std",
+            path,
+            text,
+        }));
+        let page = |name: &str| match search::find(&modules, name) {
+            Answer::Named(found) => found.iter().map(terminal::page).collect(),
+            Answer::Similar(found) => vec![format!("{} similar ones", found.len())],
+        };
+        let expected = "prelude\n\npub opaque type Map[K, V]\n\nKeys with values.\n\nIt is a tree.\n\n\
+                        Functions\n  Map.len  How many.\n";
+        for name in ["Map", "std/core/map"] {
+            assert_eq!(page(name), [expected]);
+        }
+        for name in ["len", "Map.len", "map.len", "std/core/map.len"] {
+            let page = page(name);
+            assert!(page.len() == 1 && page[0].contains("How many."), "{page:?}");
+        }
+    }
+
+    // [CMD-06]
+    #[test]
     fn the_groups_of_an_index_have_the_headings_of_its_imports() {
         let modules = yaml();
         let page = terminal::page(&Found::Module(modules.first().unwrap()));
@@ -361,7 +410,7 @@ mod tests {
                  pub fn step_by[T: Step](range: Range[T], count: usize) -> Range[T] { range }\n",
             ),
             (
-                "std/array",
+                "std/core/array",
                 "/// Arrays.\n\npub fn len[T](items: Array[T]) -> usize { 0 }\n",
             ),
         ];
@@ -371,7 +420,9 @@ mod tests {
             text,
         });
         let modules = super::read(&texts);
-        let array = modules.iter().find(|module| module.path == "std/array");
+        let array = modules
+            .iter()
+            .find(|module| module.path == "std/core/array");
         let about = array.map(|module| &*module.about);
         let expected = "Arrays.\n\nTraits give `Array` more functions, which need no import \
                         either:\n- `Iter`: `map`";

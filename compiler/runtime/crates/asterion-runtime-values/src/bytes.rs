@@ -32,7 +32,11 @@ pub fn secret(bytes: &[u8]) -> u64 {
 pub fn to_vec(array: u64) -> Vec<u8> {
     let length = usize::try_from(arrays::length(array)).unwrap_or(0);
     let words = values::field_words(array, length).iter();
-    words.map(|word| word.to_le_bytes()[0]).collect()
+    let bytes = words.map(|word| {
+        let [low, ..] = word.to_le_bytes();
+        low
+    });
+    bytes.collect()
 }
 
 #[cfg(test)]

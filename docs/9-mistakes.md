@@ -126,6 +126,7 @@ Wrong:
 
 <!-- wrong: TYP-15 -->
 ```ml
+
 fn greeting(names: Map[i32, String], id: i32) -> String {
   "Hello, ${names.get(id).unwrap_or("you")}!"
 }
@@ -138,6 +139,7 @@ fn city(cities: Map[i32, String], id: i32) -> String {
 `get` gives an `Option`, because there may be nothing. The function promises a `String`. Say what to do when it is missing, or give the `Option` to whoever calls:
 
 ```ml
+
 fn city(cities: Map[i32, String], id: i32) -> String {
   cities.get(id).unwrap_or("nowhere")
 }

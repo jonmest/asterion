@@ -2,6 +2,7 @@
 //! the standard library.
 
 pub mod between;
+pub mod deriving;
 #[rustfmt::skip]
 mod generated;
 pub mod library;

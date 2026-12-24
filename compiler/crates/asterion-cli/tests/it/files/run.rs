@@ -48,9 +48,12 @@ fn run_main(folder: &str, text: &str) -> Outcome {
 #[test]
 fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
-    let greeting = "pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
+    let greeting = "import std/console with Console
+
+pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
 ";
     let main = "import greeting
+import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line(\"%s \\\"hello\\\"\")
@@ -78,7 +81,7 @@ fn the_smallest_program_leaves_out_what_main_does() {
 // [PRG-78], [PRG-05]
 #[test]
 fn main_without_effects_has_those_of_its_code() {
-    let program = "import std/system/random
+    let program = "import std/random
 
 type Problem = | Closed
 impl Display for Problem { fn display(self) -> String { \"closed\" } }
@@ -197,17 +200,17 @@ fn a_build_refuses_what_is_still_being_worked_on() {
 fn own_handlers_come_first() {
     let outcome = run_main(
         "run_own_handler",
-        "fn work() -> Unit does Console { Console.print_line(\"a\") }
+        "import std/console with Console
+
+fn work() -> Unit does Console { Console.print_line(\"a\") }
 
 fn main() -> Unit does Console {
   handle work() {
-    Console.write(text) => { Console.write(\"before\\n\"); Console.write(text); resume(()) }
-    Console.write_bytes(_) => resume(())
-    Console.write_error(_) => resume(())
+    Console.print(_) => resume(())
+    Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) }
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
-    Console.read_bytes(_) => resume([])
-    Console.read_secret() => resume(None)
-    Console.terminal(_) => resume(None)
+    Console.read_all() => resume(\"\")
   }
 }
 ",
@@ -226,7 +229,9 @@ fn a_failure_ends_the_program() {
         ("Bool", "true", "true"),
     ] {
         let program = format!(
-            "fn main() -> Unit does Console, Fail[{ty}] {{
+            "import std/console with Console
+
+fn main() -> Unit does Console, Fail[{ty}] {{
   defer Console.print_line(\"closed\")
   Fail.raise({value})
 }}
@@ -242,7 +247,9 @@ fn a_failure_ends_the_program() {
 // [PRG-03], [PRG-05]
 #[test]
 fn every_failure_with_display_can_end_the_program() {
-    let program = "type Problem = | NotFound(i32) | Closed
+    let program = "import std/console with Console
+
+type Problem = | NotFound(i32) | Closed
 type Wrapped[T] = { cause: T }
 
 impl Display for Problem {
@@ -316,8 +323,8 @@ fn splitting_text_once_at_an_empty_separator_panics() {
 #[test]
 fn a_text_that_is_too_long_panics() {
     for program in [
-        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, 'x') }\n",
-        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, fill: 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, fill: 'x') }\n",
         "fn main() -> Unit { let _ = \"ab\".repeat(1125899906842624) }\n",
         // A size that no machine has.
         "fn main() -> Unit { let _ = \"a\".repeat(9007199254740991) }\n",
@@ -389,7 +396,7 @@ fn a_single_file_runs_whatever_its_name_is() {
 #[test]
 fn what_comes_after_two_dashes_is_for_the_program_in_this_folder() {
     let folder = folder::empty("run_passed");
-    let main = "import std/system/env with Env\n\n\
+    let main = "import std/env with Env\n\n\
                 fn main() -> Unit does Console, Env { print_line(Env.args().join(\" and \")) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let run = |arguments: &[&str]| {
@@ -458,6 +465,8 @@ fn main() -> Unit {}
 /// Changes the array `items` 200,000 times in a loop with `CHANGE`, and prints how many
 /// milliseconds that took. Copying the array for each change would take minutes.
 const ARRAY_LOOP: &str = "import std/time with Clock
+import std/core/list with List
+import std/console with Console
 
 fn main() -> Unit does Clock, Console {
   let count: usize = 200000
@@ -522,6 +531,8 @@ fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
 /// milliseconds that took. Copying the array for each one would take minutes.
 const RECORD_LOOP: &str = "import std/time with Clock
+import std/core/list with List
+import std/console with Console
 
 type State = { items: Array[usize], count: usize }
 
@@ -560,6 +571,7 @@ fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
 /// children in each, and prints how many milliseconds that took. Copying the array of the outer
 /// element for each child would take minutes.
 const STACK_LOOP: &str = "import std/time with Clock
+import std/console with Console
 
 type Open = { name: String, children: Array[usize] }
 
@@ -664,7 +676,7 @@ fn left_behind(name: &str, arguments: &[&str], stack: Option<&str>) -> Vec<Strin
 // [PRG-05]
 #[test]
 fn no_run_or_test_leaves_a_file_for_temporary_files() {
-    let ok = "fn main() -> Unit does Console { \
+    let ok = "import std/console with Console\n\nfn main() -> Unit does Console { \
               Console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
     let panics = "fn main() -> Unit { panic(\"x\") }\ntest \"a\" { assert(false) }\n";
     let fails = "fn main() -> Unit does Fail[String] { Fail.raise(\"x\") }\n";
@@ -772,7 +784,8 @@ fn a_panic_of_the_runtime_says_where_it_is() {
 #[test]
 fn arguments_that_start_with_a_minus_reach_the_program() {
     let folder = folder::empty("run_arguments");
-    let program = "import std/system/env with Env
+    let program = "import std/console with Console
+import std/env with Env
 
 fn main() -> Unit does Console, Env {
   for argument in Env.args() { Console.print_line(argument) }
@@ -834,7 +847,9 @@ fn main() -> Unit does Async {
 #[test]
 fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
     let folder = folder::empty("run_exit_code");
-    let program = "fn main() -> ExitCode does Console {
+    let program = "import std/console with Console
+
+fn main() -> ExitCode does Console {
   defer Console.print_line(\"closed\")
   print(\"before\")
   exit_code(7)
@@ -858,6 +873,7 @@ fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
 fn a_main_that_waits_can_choose_the_exit_code_too() {
     let folder = folder::empty("run_exit_code_waiting");
     let program = "import std/async with Async
+import std/console with Console
 import std/time with Duration
 
 fn main() -> ExitCode does Async, Console {

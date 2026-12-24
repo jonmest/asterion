@@ -361,7 +361,7 @@ fn giving_a_trait_function_a_default_body_breaks_nobody() {
 fn an_implementation_that_contains_a_private_type_is_not_public() {
     let trait_only = "pub trait Show { fn show(self) -> String }\ntype Hidden = { a: i32 }\n";
     let list = format!(
-        "{trait_only}impl Show for List[Hidden] {{ fn show(self) -> String {{ \"\" }} }}\n"
+        "{trait_only}impl Show for Array[Hidden] {{ fn show(self) -> String {{ \"\" }} }}\n"
     );
     let tuple = format!(
         "{trait_only}impl Show for (Hidden, i32) {{ fn show(self) -> String {{ \"\" }} }}\n"

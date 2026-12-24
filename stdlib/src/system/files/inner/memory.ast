@@ -1,7 +1,6 @@
 /// The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
 /// `Files`.
 
-import std/map with Map
 import std/system/files/inner/disk with Access, Disk
 import std/system/files/inner/trees with Walk, Watch
 import std/system/files/kinds with

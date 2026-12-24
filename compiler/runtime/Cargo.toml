@@ -53,7 +53,7 @@ full = [
     "dep:asterion-runtime-sqlite",
     "regex",
 ]
-# `regex` gives it `std/regex` (decision 0043).
+# `regex` gives it `std/text/regex` (decision 0043).
 regex = ["asterion-runtime-values/regex"]
 kafka = ["full", "dep:asterion-runtime-kafka"]
 

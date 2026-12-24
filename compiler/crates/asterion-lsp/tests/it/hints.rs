@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
 
-const ALL: &str = r#"import std/system/random with Random
+const ALL: &str = r#"import std/random with Random
 
 pub fn divide(left: i32, right: i32) -> i32 { left / right }
 
@@ -39,11 +39,11 @@ pub fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
 }
 
 pub fn between(low: i32, high: i32) -> i32 does Random {
-  Random.between(low, high)
+  random.between(low, high)
 }
 
 pub fn random_text(length: usize, characters: String) -> String does Random {
-  Random.text(length, characters)
+  random.text(length, characters)
 }
 
 pub fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
@@ -141,22 +141,22 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "items.slice(from, to)",
         "slice",
-        "stops the program when the range is not in the array; `checked_slice` gives `None` instead",
+        "stops the program when the range is not in the array",
     ),
     (
         "text.split(separator)",
         "split",
-        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
     (
         "text.split_once(separator)",
         "split_once",
-        "stops the program when the separator is empty; `checked_split_once` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
     (
         "text.replace(part, \"x\")",
         "replace",
-        "stops the program when the part is empty; `checked_replace` gives `None` instead",
+        "stops the program when the part is empty",
     ),
     (
         "value.clamp(low, high)",
@@ -164,14 +164,14 @@ const EXPECTED: [(&str, &str, &str); 14] = [
         "stops the program when low is above high; `try_clamp` gives `None` instead",
     ),
     (
-        "Random.between(low, high)",
+        "random.between(low, high)",
         "between",
-        "stops the program when low is above high",
+        "stops the program when low is above high; `checked_between` gives `None` instead",
     ),
     (
-        "Random.text(length, characters)",
+        "random.text(length, characters)",
         "text",
-        "stops the program when there are no characters",
+        "stops the program when there are no characters; `checked_text` gives `None` instead",
     ),
     (
         "i32.clamp(value, low, high)",
@@ -181,7 +181,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "String.split(text, separator)",
         "split",
-        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
 ];
 
@@ -494,35 +494,7 @@ struct CallFix {
     new: &'static str,
 }
 
-const CALL_FIXES: [CallFix; 7] = [
-    CallFix {
-        context: "items.slice(from, to)",
-        part: "slice",
-        name: "checked_slice",
-        old: "items.slice(from, to)",
-        new: "items.checked_slice(from, to)",
-    },
-    CallFix {
-        context: "text.split(separator)",
-        part: "split",
-        name: "checked_split",
-        old: "text.split(separator)",
-        new: "text.checked_split(separator)",
-    },
-    CallFix {
-        context: "text.split_once(separator)",
-        part: "split_once",
-        name: "checked_split_once",
-        old: "text.split_once(separator)",
-        new: "text.checked_split_once(separator)",
-    },
-    CallFix {
-        context: "text.replace(part, \"x\")",
-        part: "replace",
-        name: "checked_replace",
-        old: "text.replace(part, \"x\")",
-        new: "text.checked_replace(part, \"x\")",
-    },
+const CALL_FIXES: [CallFix; 4] = [
     CallFix {
         context: "value.clamp(low, high)",
         part: "clamp",
@@ -531,18 +503,25 @@ const CALL_FIXES: [CallFix; 7] = [
         new: "value.try_clamp(low, high)",
     },
     CallFix {
+        context: "random.between(low, high)",
+        part: "between",
+        name: "checked_between",
+        old: "random.between(low, high)",
+        new: "random.checked_between(low, high)",
+    },
+    CallFix {
+        context: "random.text(length, characters)",
+        part: "text",
+        name: "checked_text",
+        old: "random.text(length, characters)",
+        new: "random.checked_text(length, characters)",
+    },
+    CallFix {
         context: "i32.clamp(value, low, high)",
         part: "clamp",
         name: "try_clamp",
         old: "i32.clamp(value, low, high)",
         new: "i32.try_clamp(value, low, high)",
-    },
-    CallFix {
-        context: "String.split(text, separator)",
-        part: "split",
-        name: "checked_split",
-        old: "String.split(text, separator)",
-        new: "String.checked_split(text, separator)",
     },
 ];
 
@@ -572,6 +551,13 @@ fn a_range_that_touches_no_hint_gives_no_actions() {
 // [PKG-24]
 #[test]
 fn expect_and_an_index_assignment_get_no_action() {
+    // No other function takes the same and gives `None`.
+    for (call, name) in [
+        ("items.slice(from, to)", "slice"),
+        ("text.split(separator)", "split"),
+    ] {
+        assert_eq!(actions_at(ALL, call, name), Vec::<Value>::new());
+    }
     assert_eq!(
         actions_at(ALL, "option.expect(message)", "expect"),
         Vec::<Value>::new()
@@ -683,9 +669,10 @@ fn an_import_that_is_missing_can_be_added() {
     assert!(
         changed.starts_with("/// About this module.\n\nimport std/http with Route\n\n/// About f.")
     );
-    let code = "import std/crypto\nimport std/encoding with Value\n\nfn f(a: Route, b: Value) -> Unit {}\n";
+    let code =
+        "import std/args\nimport std/encoding with Value\n\nfn f(a: Route, b: Value) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/crypto\nimport std/encoding with Value\nimport std/http with Route\n\n";
+    let start = "import std/args\nimport std/encoding with Value\nimport std/http with Route\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
@@ -740,7 +727,7 @@ fn an_import_that_is_wrong_can_be_changed() {
             "sleep",
             "import std/async with Async\n",
         ),
-        ("import std/system/console with Some\n", "Some", ""),
+        ("import std/console with Some\n", "Some", ""),
         (
             "import std/time with DecodeError\nimport std/encoding with Value\n",
             "DecodeError",

@@ -139,8 +139,9 @@ fn long_programs_are_fine() {
 #[test]
 fn patterns_for_lists_cannot_be_endless() {
     let elements = vec!["_"; 50_000].join(", ");
-    let program =
-        format!("fn f(x: List[i32]) -> i32 {{ match x {{ [{elements}] => 1, _ => 2 }} }}");
+    let program = format!(
+        "import std/core/list with List\n\nfn f(x: List[i32]) -> i32 {{ match x {{ [{elements}] => 1, _ => 2 }} }}"
+    );
     let problems = Project::new(&program).problems();
     assert!(problems[0].contains("ARC-20"), "{problems:?}");
 }

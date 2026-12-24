@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Order = { id: i32, note: Option[String], lines: List[Line] } deriving (Debug)
 type Line = { product: String, is_paid: Bool } deriving (Debug)
 

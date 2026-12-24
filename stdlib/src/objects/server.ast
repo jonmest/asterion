@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Source
-import std/crypto/digest with sha256
+import std/crypto with digest
 import std/encoding/hex
 import std/http with Http, Method, Request, Response
 import std/objects with
@@ -115,7 +115,7 @@ fn put(
   // If a condition does not hold, `written` says whether it was this write that came before.
   let written = "${uuid.new()}"
   let own = [
-    ("x-amz-meta-sha256", hex.encode(sha256(bytes))),
+    ("x-amz-meta-sha256", hex.encode(digest(Sha256, bytes))),
     ("x-amz-meta-written", written),
   ]
 
@@ -325,7 +325,7 @@ fn copy_parts(
   defer if !is_done { let _ = cancel(options, upload) }
 
   let size: u64 = 1073741824
-  let mut parts: List[Part] = []
+  let mut parts: Array[Part] = []
   let mut from: u64 = 0
 
   while from < found.size {
@@ -333,11 +333,11 @@ fn copy_parts(
     let number = parts.len() + 1
     let headers = source.push(("x-amz-copy-source-range", "bytes=${from}-${end - 1}"))
     let request = request(options, Put, to, part_query(upload, number), headers)?
-    parts = [add(options, upload, number, request, 0)?, ..parts]
+    parts = parts.push(add(options, upload, number, request, 0)?)
     from = end
   }
 
-  finish(options, upload, parts.reverse().to_array(), Always)?
+  finish(options, upload, parts, Always)?
   is_done = true
 }
 

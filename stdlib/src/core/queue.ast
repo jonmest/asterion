@@ -1,0 +1,114 @@
+/// Queues, from which the element that came first is taken first.
+///
+/// ```ml
+/// import std/core/queue with Queue
+///
+/// // How many steps it is from each number to 0, where a step halves it or takes 1 away.
+/// let mut steps = Map.from_array([(10, 0)])
+/// let mut next = Queue.new().push(10)
+/// while let Some((number, rest)) = next.pop() {
+///   next = rest
+///   for other in [number / 2, number - 1].filter(fn(other) other >= 0) {
+///     if !steps.contains(other) {
+///       steps = steps.insert(other, steps.get_or(number, 0) + 1)
+///       next = next.push(other)
+///     }
+///   }
+/// }
+/// assert(steps.get(0) == Some(4))
+/// ```
+///
+/// Adding at the end and taking from the front cost the same for a long queue as for a short one. An
+/// array would move all other elements for each one that is taken from the front.
+
+import std/core/list with List
+import std/debug
+
+/// Elements in the order in which they came. A queue has also what `Iter` gives.
+/// also: Deque, FIFO, VecDeque
+pub opaque type Queue[T] = {
+  /// The first elements.
+  front: List[T],
+  /// The elements after them, the last one first.
+  back: List[T],
+  count: usize,
+}
+
+/// A queue without elements.
+/// also: empty
+pub fn new[T]() -> Queue[T] {
+  Queue { front: [], back: [], count: 0 }
+}
+
+/// A queue of these elements, of which the first one is taken first.
+pub fn from_array[T](items: local Array[T]) -> Queue[T] {
+  Queue { front: List.from_array(items), back: [], count: items.len() }
+}
+
+/// How many elements there are.
+/// also: length, size, count
+pub fn len[T](items: local Queue[T]) -> usize { items.count }
+
+/// Whether there are no elements.
+pub fn is_empty[T](items: local Queue[T]) -> Bool { items.count == 0 }
+
+/// The queue with `item` at its end.
+/// also: enqueue, append, add, push_back, offer
+pub fn push[T](items: Queue[T], item: T) -> Queue[T] {
+  Queue {
+    front: items.front,
+    back: [item, ..items.back],
+    count: items.count + 1,
+  }
+}
+
+/// The first element and the queue without it, or `None` if there is none.
+/// also: dequeue, shift, pop_front, poll, first, peek
+pub fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])] {
+  // Each element is turned around once, so this costs the same for each of them in the long run.
+  let (front, back) = if items.front.is_empty() {
+    (items.back.reverse(), List.from_array([]))
+  } else {
+    (items.front, items.back)
+  }
+  match front {
+    [] => None
+    [first, ..rest] => Some((first, Queue { front: rest, back, count: items.count - 1 }))
+  }
+}
+
+impl[T: Eq] Eq for Queue[T] {
+  fn eq(self, other: Self) -> Bool {
+    self.count == other.count && self.to_array() == other.to_array()
+  }
+}
+
+/// The code that makes the queue, such as `Queue.from_array([1, 2])`.
+impl[T: Debug] Debug for Queue[T] {
+  fn debug(self) -> String {
+    "Queue.from_array(${Debug.debug(self.to_array())})"
+  }
+  fn debug_parts(self) -> debug.DebugParts {
+    Debug.debug_parts(self.to_array())
+  }
+}
+
+/// The state is what is left of the front and of the back, which is turned around when the front ends.
+impl[T] Iter for Queue[T] {
+  type Item = T
+  type State = (List[T], List[T])
+
+  fn start(self) -> (List[T], List[T]) {
+    (Iter.start(self.front), Iter.start(self.back))
+  }
+
+  fn next(self, state: (List[T], List[T])) -> Option[(T, (List[T], List[T]))] {
+    match state {
+      ([first, ..rest], back) => Some((first, (rest, back)))
+      ([], back) => match back.reverse() {
+        [] => None
+        [first, ..rest] => Some((first, (rest, [])))
+      }
+    }
+  }
+}

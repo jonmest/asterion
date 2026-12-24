@@ -9,13 +9,13 @@ import std/database/sqlite
 import std/encoding with DecodeError
 import std/encoding/hex
 import std/encoding/json
+import std/env with Env
+import std/files with FileError, Files
 import std/http with Refusal, Request, Response, Route
 import std/http/route
-import std/log with Entry
-import std/metrics with Metrics
 import std/net/kafka with Kafka, KafkaError
-import std/system/env with Env
-import std/system/files with File, FileError, Files
+import std/observe/log with LogEntry
+import std/observe/metrics with Metrics
 import std/time with Clock, Time, duration
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)
@@ -70,8 +70,8 @@ fn archive(
   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"2s")?
   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
   let content = lines.join("\n")
-  Files.write_text(
-    "${folder}/${hex.encode(crypto.sha256(content.to_bytes()))}.jsonl",
+  files.save_text(
+    "${folder}/${hex.encode(crypto.digest(Sha256, content.to_bytes()))}.jsonl",
     content,
   )?
 }
@@ -136,7 +136,7 @@ fn sum_since(start: Time) -> i64 does Kafka, Fail[KafkaError], Fail[DecodeError]
 fn routes() -> Array[Route[(Kafka, Metrics)]] {
   [
     route.post("/orders", take),
-    route.get("/metrics", fn(_) metrics.page()),
+    route.get("/metrics", fn(_) http.response(200, Metrics.text())),
     route.get("/problems", fn(_) {
       let found = kafka.problems()
       http.json(if found.is_empty() { 200 } else { 503 }, found)
@@ -258,7 +258,7 @@ fn main() {
     work()?
   }?
 
-  let texts = entries.map(fn(entry: Entry) entry.message)
+  let texts = entries.map(fn(entry: LogEntry) entry.message)
   let has = fn(part: String) texts.any(fn(text) text.contains(part))
   print_line("10: ${has("the group `billing` has no place in `orders`")} ${has("was set aside in `orders-failed`")}")
 }

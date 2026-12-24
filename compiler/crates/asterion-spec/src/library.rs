@@ -64,11 +64,11 @@ pub mod paths {
     modules! {
         ARGS = "std/system/args";
         ARGS_READER = "std/system/args/reader";
-        ARRAY = "std/array";
+        ARRAY = "std/core/array";
         ASYNC = "std/async";
         ASYNC_SCOPE = "std/async/scope";
         BROWSER = "std/page/browser";
-        CHAR = "std/char";
+        CHAR = "std/core/char";
         COMPARE = "std/core/compare";
         CONSOLE = "std/core/output";
         DATABASE = "std/database";
@@ -94,18 +94,18 @@ pub mod paths {
         GRPC_HEALTH = "std/grpc/health";
         GRPC_REFLECTION = "std/grpc/reflection";
         HTTP = "std/http";
-        INSPECT = "std/inspect";
+        INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
         JSON_READ = "std/encoding/json/read";
         KAFKA = "std/net/kafka";
-        LIST = "std/list";
-        MAP = "std/map";
+        LIST = "std/core/list";
+        MAP = "std/core/map";
         NET = "std/net";
         NUMBER_ERROR = "std/core/number_error";
         NUMERIC = "std/core/numeric";
         OPERATORS = "std/core/operators";
-        OPTION = "std/option";
+        OPTION = "std/core/option";
         POSTGRES = "std/database/postgres";
         PROCESSES = "std/system/processes";
         PROTO = "std/proto";
@@ -113,16 +113,16 @@ pub mod paths {
         PROTO_SCHEMA = "std/proto/schema";
         RANDOM = "std/system/random";
         RANGE = "std/core/range";
-        REGEX = "std/regex";
+        REGEX = "std/text/regex";
         REMOTE = "std/remote";
-        RESULT = "std/result";
+        RESULT = "std/core/result";
         ROUTE = "std/http/route";
-        SECRET = "std/secret";
-        SET = "std/set";
+        SECRET = "std/core/secret";
+        SET = "std/core/set";
         SETTINGS = "std/system/settings";
         SQLITE = "std/database/sqlite";
         STREAM = "std/core/stream";
-        STRING = "std/string";
+        STRING = "std/core/string";
         SYSTEM_CONSOLE = "std/system/console";
         TAR = "std/system/tar";
         TESTING = "std/testing";
@@ -178,6 +178,7 @@ pub mod names {
         IN_TEST = POSTGRES "in_test";
         IO = FOREIGN "IO";
         KAFKA = KAFKA "KafkaClient";
+        LIST = LIST "List";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
         NET = NET "Net";
@@ -267,183 +268,9 @@ pub const ALWAYS: &[&str] = &[
     paths::TESTING_COMPARED,
 ];
 
-/// What a name after `deriving` needs from the library, also without an import.
-pub const DERIVED: &[Known] = &[
-    names::ARBITRARY,
-    names::ARGUMENTS,
-    names::DECODE,
-    names::ENCODE,
-    names::FROM_ATTRIBUTE,
-    names::FROM_COLUMN,
-    names::FROM_ROW,
-    names::TO_ATTRIBUTE,
-    names::TO_ROW,
-    names::TO_SQL,
-    // The names that stand for several declarations.
-    derived("Codec", paths::ENCODING),
-    derived("Codec", paths::ENCODING_DERIVED),
-    derived("Decode", paths::ENCODING_DERIVED),
-    derived("Encode", paths::ENCODING_DERIVED),
-    derived("Remote", paths::ASYNC),
-    derived("Remote", paths::HTTP),
-    derived("Remote", paths::REMOTE),
-];
-
-const fn derived(name: &'static str, module: &'static str) -> Known {
-    Known { module, name }
-}
-
 /// Where the names of earlier versions of the library are now, one line for each (MOD-42). The top of
 /// the file explains its form.
 pub const MOVED: &str = include_str!("../../../../stdlib/moved.txt");
-
-/// What the code that `deriving` writes names in each module.
-pub const WRITTEN: &[Written] = &[
-    Written {
-        module: paths::ARGS_READER,
-        names: &[
-            "Reader",
-            "choice",
-            "described",
-            "part",
-            "record",
-            "take",
-            "unknown",
-            "variant",
-        ],
-    },
-    Written {
-        module: paths::ASYNC,
-        names: &["Async"],
-    },
-    Written {
-        module: paths::DATABASE,
-        names: &["DatabaseError"],
-    },
-    Written {
-        module: paths::DATABASE_CELL,
-        names: &["ColumnCell"],
-    },
-    Written {
-        module: paths::DATABASE_COLUMN,
-        names: &["checked", "unknown_variant"],
-    },
-    Written {
-        module: paths::DATABASE_QUERY,
-        names: &["SqlPart", "WrittenRow", "embed"],
-    },
-    Written {
-        module: paths::DATABASE_ROW,
-        names: &["Row", "column", "only"],
-    },
-    Written {
-        module: paths::DEBUG,
-        names: &["DebugParts"],
-    },
-    Written {
-        module: paths::DYNAMO,
-        names: &[
-            "Attribute",
-            "as_object",
-            "checked",
-            "decode_choice",
-            "decode_field",
-            "decode_value",
-            "decode_variant",
-            "object",
-            "unknown_variant",
-        ],
-    },
-    Written {
-        module: paths::ENCODING,
-        names: &["DecodeError", "Shape", "Value"],
-    },
-    Written {
-        module: paths::ENCODING_DERIVED,
-        names: &[
-            "as_object",
-            "decode_choice",
-            "decode_field",
-            "decode_value",
-            "decode_variant",
-            "mistakes_with",
-            "no_mistakes",
-            "shape_of",
-            "try_field",
-            "try_value",
-            "unknown_variant",
-            "without",
-        ],
-    },
-    Written {
-        module: paths::ENCODING_READING,
-        names: &["checked"],
-    },
-    Written {
-        module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
-    },
-    Written {
-        module: paths::TESTING_ARBITRARY,
-        names: &["Choices", "made", "variant"],
-    },
-    Written {
-        module: paths::REMOTE,
-        names: &[
-            "Answer",
-            "Api",
-            "Call",
-            "CallProblem",
-            "Caller",
-            "Event",
-            "Heard",
-            "Problem",
-            "Feed",
-            "answer",
-            "answer_in_parts",
-            "exchange",
-            "feed",
-            "listen",
-            "outcome",
-            "reply",
-            "reply_failing",
-            "reply_feed",
-            "send_within",
-            "value",
-            "waiting_time",
-        ],
-    },
-];
-
-/// The names in a module that the code of `deriving` uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Written {
-    /// The module.
-    pub module: &'static str,
-    /// The names.
-    pub names: &'static [&'static str],
-}
-
-/// The declaration `name` of `module` for code that `deriving` writes. `None` if the table does not
-/// have it.
-#[must_use]
-pub fn written(module: &str, name: &str) -> Option<Known> {
-    let mut modules = WRITTEN.iter();
-    let written = modules.find(|written| written.module == module)?;
-    let name = written.names.iter().find(|known| **known == name)?;
-    Some(Known {
-        module: written.module,
-        name,
-    })
-}
-
-/// The modules of the library that the code of `deriving (Remote)` names, with the names that stand
-/// for them there.
-pub const NAMED_BY_REMOTE: &[Known] = &[
-    derived("remote", paths::REMOTE),
-    derived("http", paths::HTTP),
-    derived("async", paths::ASYNC),
-];
 
 /// The types that every module knows and whose functions are in another module than the one that
 /// declares them, with that module (MOD-19).

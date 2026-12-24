@@ -2,10 +2,10 @@
 
 import std/async with Async
 import std/core/cell with Cell
-import std/log with Entry, Log
-import std/metrics with Counter, Gauge, Histogram, Metrics
 import std/net/kafka/error with KafkaError
 import std/net/kafka/operations with Kafka, member_group
+import std/observe/log with Field, Log, LogEntry
+import std/observe/metrics with Counter, Gauge, Histogram, Metrics
 import std/time with Clock, duration
 
 /// What is wrong now, in words: servers that are away, messages that are tried again and again. Empty:
@@ -28,12 +28,12 @@ pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }
 /// servers that go away, members that come, messages that are tried again.
 ///
 /// ```ml
-/// import std/log
+/// import std/observe/log
 /// import std/net/kafka
 /// import std/system/env with Env
 ///
 /// fn main() {
-///   with log.to_standard_error(Info, JsonLines)
+///   with log.to_standard_error(style: JsonLines)
 ///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
 ///   with kafka.logged
 ///   with received = kafka.consume("billing", ["orders"])?
@@ -47,10 +47,10 @@ pub(pkg) fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async
       while let Some({ level, text, group, topic, message, .. }) = Kafka.next_notice() {
         let fields = [("group", group), ("topic", topic), ("message", message)]
         let given = fields.filter(fn(field) !field.1.is_empty())
-        Log.write(Entry {
+        Log.write(LogEntry {
           level,
           message: "kafka: ${text}",
-          fields: given.map(fn(field) log.field(field.0, field.1)),
+          fields: given.map(fn(field) Field.new(field.0, field.1)),
         })
       }
     }
@@ -61,52 +61,54 @@ pub(pkg) fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async
   })
 }
 
-let lag: Gauge = metrics.gauge(
+let lag: Gauge = Gauge.new(
   "kafka_lag_messages",
   "Messages that are not done, of the partitions of this program.",
-  ["group", "topic", "partition"],
+  labels: ["group", "topic", "partition"],
 )
 
-let handled: Counter =
-  metrics.counter("kafka_handled_total", "Messages that are done.", ["group", "topic"])
-
-let handling: Histogram = metrics.histogram(
-  "kafka_handling_duration_seconds",
-  "How long the block for a message or a batch took.",
-  ["group", "topic"],
-  seconds,
-)
-
-let retries: Counter = metrics.counter(
-  "kafka_retries_total",
-  "Messages that have to be tried again.",
-  ["group", "topic"],
-)
-
-let aside: Counter = metrics.counter("kafka_set_aside_total", "Messages that were set aside.", [
+let handled: Counter = Counter.new("kafka_handled_total", "Messages that are done.", labels: [
   "group",
   "topic",
 ])
 
-let rebalances: Counter = metrics.counter(
+let handling: Histogram = Histogram.new(
+  "kafka_handling_duration_seconds",
+  "How long the block for a message or a batch took.",
+  seconds,
+  labels: ["group", "topic"],
+)
+
+let retries: Counter = Counter.new(
+  "kafka_retries_total",
+  "Messages that have to be tried again.",
+  labels: ["group", "topic"],
+)
+
+let aside: Counter = Counter.new("kafka_set_aside_total", "Messages that were set aside.", labels: [
+  "group",
+  "topic",
+])
+
+let rebalances: Counter = Counter.new(
   "kafka_rebalances_total",
   "How often the partitions of this program changed.",
-  ["group"],
+  labels: ["group"],
 )
 
-let sent: Counter = metrics.counter("kafka_sent_total", "Messages that were kept.", ["topic"])
+let sent: Counter = Counter.new("kafka_sent_total", "Messages that were kept.", labels: ["topic"])
 
-let unsent: Counter = metrics.counter(
+let unsent: Counter = Counter.new(
   "kafka_send_failures_total",
   "Messages that were not kept, or for which nobody knows it.",
-  ["topic"],
+  labels: ["topic"],
 )
 
-let sending: Histogram = metrics.histogram(
+let sending: Histogram = Histogram.new(
   "kafka_send_duration_seconds",
   "How long sending took.",
-  ["topic"],
   seconds,
+  labels: ["topic"],
 )
 
 /// The ends of the ranges for lengths of time, which are those of the requests of a service, and a minute.
@@ -156,8 +158,8 @@ pub(pkg) fn measured[T, E](
 
         for (topic, count) in topics {
           let counter = if kept.is_ok() { sent } else { unsent }
-          metrics.add(counter, [topic], count.to_f64())
-          metrics.observe(sending, [topic], took)
+          counter.count(by: count.to_f64(), labels: [topic])
+          sending.observe(took, labels: [topic])
         }
 
         resume(kept)
@@ -167,10 +169,10 @@ pub(pkg) fn measured[T, E](
         let took = Kafka.done(member, place, count, is_handled)
         let labels = [member_group(member), place.topic]
         if is_handled {
-          metrics.add(handled, labels, count.to_f64())
-          metrics.observe(handling, labels, took.to_seconds_f64())
+          handled.count(by: count.to_f64(), labels:)
+          handling.observe(took.to_seconds_f64(), labels:)
         } else {
-          metrics.count(aside, labels)
+          aside.count(labels:)
         }
         resume(took)
       }
@@ -179,7 +181,7 @@ pub(pkg) fn measured[T, E](
         // Without a wait, they belong to somebody else.
         if wait > duration"0s" {
           for { place, .. } in messages {
-            metrics.count(retries, [member_group(member), place.topic])
+            retries.count(labels: [member_group(member), place.topic])
           }
         }
         resume(Kafka.again(member, messages, wait))
@@ -220,15 +222,15 @@ fn count(known: Cell[Counted]) -> Unit does Kafka, Metrics {
 
   let before = known.swap(now)
   for (labels, _) in before.lag {
-    if !now.lag.contains(labels) { metrics.set(lag, labels, 0.0) }
+    if !now.lag.contains(labels) { lag.set(0.0, labels:) }
   }
 
   for (labels, messages) in now.lag {
-    metrics.set(lag, labels, messages.to_f64())
+    lag.set(messages.to_f64(), labels:)
   }
 
   for (group, changes) in now.changes {
     let more = changes - before.changes.get_or(group, 0)
-    if more > 0 { metrics.add(rebalances, [group], more.to_f64()) }
+    if more > 0 { rebalances.count(by: more.to_f64(), labels: [group]) }
   }
 }

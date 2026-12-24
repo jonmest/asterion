@@ -3,7 +3,6 @@
 import std/encoding with Shape, Value
 import std/encoding/inner/one_text with from_text
 import std/encoding/yaml
-import std/map with Map
 import std/system/args/inner/words with dashed, listed
 
 /// A setting that one text can fill: the names of its field and of those around it, from the

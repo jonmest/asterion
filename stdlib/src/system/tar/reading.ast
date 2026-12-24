@@ -1,7 +1,6 @@
 /// Reading tar files: functions of `std/system/tar`.
 
 import std/core/stream with Stream
-import std/map with Map
 import std/system/files with FileError, Files
 import std/system/paths
 import std/system/tar/entry with TarEntry, TarError, TarKind

@@ -8,7 +8,7 @@
 //! ones do, with the array that they are given.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, ExprId, Integer, Length, PatternId, Ty};
+use asterion_core::{BuiltIn, Expr, ExprId, Integer, Length, PatternId, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -17,31 +17,38 @@ use asterion_mir::{Compared, Comparison, Value};
 
 /// A built-in function that makes an array from another with a function of the runtime library.
 #[derive(Debug, Clone, Copy)]
-struct Change {
+pub(crate) struct Change {
     /// The function of the runtime library.
-    runtime: RuntimeFunction,
+    pub(crate) runtime: RuntimeFunction,
     /// How the array reaches it.
-    reached: Reached,
+    pub(crate) reached: Reached,
     /// What it needs after the arguments of the built-in function.
-    extra: Extra,
+    pub(crate) extra: Extra,
 }
 
 /// What a function of the runtime library needs after the arguments of the built-in function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Extra {
+pub(crate) enum Extra {
     /// Nothing.
     Nothing,
     /// Whether the elements are objects.
     Objects,
     /// Nothing, but the position is checked first, and the place in the code is only for that.
     Position,
-    /// The position of the variant `Greater` of `Ordering`.
-    Greater,
+}
+
+/// How a function of the runtime library compares two values.
+pub(crate) struct Compares {
+    /// The closure, or the evidence for `Ord`.
+    pub(crate) function: LocalId,
+    /// The position of the variant `Greater` in bits 0 to 15, and above them the position of `compare` in
+    /// the evidence, counted from 1, or 0 for a closure.
+    pub(crate) how: LocalId,
 }
 
 /// How the array of a built-in function reaches it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reached {
+pub(crate) enum Reached {
     /// As any other argument.
     Shared,
     /// Straight from a `mut` variable or a place inside of one, to be changed in place.
@@ -87,7 +94,7 @@ impl Lowering<'_, '_> {
         function: BuiltIn,
         arguments: &[ExprId],
     ) -> Option<Lowered<Valued>> {
-        use Extra::{Greater, Nothing, Objects, Position};
+        use Extra::{Nothing, Objects, Position};
         use Reached::{Held, Owned, Shared};
         use RuntimeFunction as Runtime;
         let (runtime, reached, extra) = match (function, arguments) {
@@ -106,7 +113,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::ArrayTakeOwned, _) => (Runtime::ArrayTakeOwned, Owned, Nothing),
             (BuiltIn::ArrayReverse, _) => (Runtime::ArrayReverse, Shared, Nothing),
             (BuiltIn::ArraySlice, _) => (Runtime::ArraySlice, Shared, Nothing),
-            (BuiltIn::ArraySortBy, _) => (Runtime::ArraySortBy, Shared, Greater),
+            (BuiltIn::ArraySortBy, _) => return Some(self.sorted(arguments)),
             (BuiltIn::ArrayFromList, [list]) => return Some(self.array_of_list(*list)),
             (BuiltIn::ArrayElement, _) => return Some(self.element_at(arguments)),
             // They give back the array itself.
@@ -124,29 +131,18 @@ impl Lowering<'_, '_> {
     }
 
     /// A new array from another, with a function of the runtime library.
-    fn changed_array(&mut self, change: Change, arguments: &[ExprId]) -> Lowered<Valued> {
+    pub(crate) fn changed_array(
+        &mut self,
+        change: Change,
+        arguments: &[ExprId],
+    ) -> Lowered<Valued> {
         let arguments = match change.reached {
             Reached::Shared | Reached::Owned => arguments,
             // The outer array is a variable.
             Reached::Held => arguments.get(1..).ok_or_else(arity)?,
         };
         let (first, rest) = arguments.split_first().ok_or_else(arity)?;
-        // The other arguments may change an array inside of the variable, which has to be the only
-        // one with a reference to its value then. They do not change the variable itself.
-        let is_variable = change.reached == Reached::Owned && self.is_variable(*first)?;
-        let early = if is_variable {
-            None
-        } else {
-            Some(self.expression(*first)?)
-        };
-        let mut others = Vec::new();
-        for argument in rest {
-            others.push(self.expression(*argument)?);
-        }
-        let array = match early {
-            Some(array) => array,
-            None => self.owned_variable(*first)?,
-        };
+        let (array, others) = self.changed_and_others(change.reached, *first, rest)?;
         let mut values = vec![array.local];
         values.extend(others.iter().map(|other| other.local));
         match change.extra {
@@ -160,13 +156,111 @@ impl Lowering<'_, '_> {
                 };
                 self.check_position(&values, place)?;
             }
-            Extra::Greater => values.push(self.greater(others.first())?),
         }
         if change.reached != Reached::Shared {
             self.empty_place(*first)?;
         }
         let value = Value::Runtime(change.runtime, values);
         self.assign("array", array.ty, value)
+    }
+
+    /// The value that a function of the runtime library changes, and its other arguments, in their order.
+    pub(crate) fn changed_and_others(
+        &mut self,
+        reached: Reached,
+        first: ExprId,
+        rest: &[ExprId],
+    ) -> Lowered<(Valued, Vec<Valued>)> {
+        // The other arguments may change an array inside of the variable, which has to be the only
+        // one with a reference to its value then. They do not change the variable itself.
+        let early = if reached == Reached::Owned && self.is_variable(first)? {
+            None
+        } else {
+            Some(self.expression(first)?)
+        };
+        let mut others = Vec::new();
+        for argument in rest {
+            others.push(self.expression(*argument)?);
+        }
+        let changed = match early {
+            Some(changed) => changed,
+            None => self.owned_variable(first)?,
+        };
+        Ok((changed, others))
+    }
+
+    /// `array_places(keys, compare, descending)`
+    pub(crate) fn places_of(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
+        let [keys, compare, descending] = arguments else {
+            return Err(arity());
+        };
+        let keys = self.expression(*keys)?;
+        let compares = self.compares(*compare)?;
+        let descending = self.expression(*descending)?;
+        let locals = vec![
+            keys.local,
+            compares.function,
+            descending.local,
+            compares.how,
+        ];
+        let ty = Ty::Array(Box::new(Ty::Integer(Integer::Usize)));
+        self.assign(
+            "places",
+            ty,
+            Value::Runtime(RuntimeFunction::ArrayPlaces, locals),
+        )
+    }
+
+    /// `array_sort_by(items, compare)`
+    fn sorted(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
+        let [items, compare] = arguments else {
+            return Err(arity());
+        };
+        let items = self.expression(*items)?;
+        let compares = self.compares(*compare)?;
+        let locals = vec![items.local, compares.function, compares.how];
+        self.assign(
+            "sorted",
+            items.ty,
+            Value::Runtime(RuntimeFunction::ArraySortBy, locals),
+        )
+    }
+
+    /// The function that compares two values, for a function of the runtime library. `compare` of `Ord`
+    /// for a type parameter would be a new closure around the evidence, so the runtime library gets the
+    /// evidence itself, and can see whether it is that of numbers or texts (decision 0079).
+    pub(crate) fn compares(&mut self, compare: ExprId) -> Lowered<Compares> {
+        let body = self.body;
+        if let Expr::Function(used) = &body.expressions[compare]
+            && used.member.is_some()
+            && let [evidence] = self.member_hidden(used)?[..]
+        {
+            let (_, position) = self.context.member(used.function)?;
+            let position = u64::try_from(position).map_err(|_| arity())?;
+            let greater = self.greater(&self.result_type(used)?)?;
+            let how = greater | position.saturating_add(1) << 16;
+            return Ok(Compares {
+                function: evidence,
+                how: self.number(Ty::Unit, how)?.local,
+            });
+        }
+        let function = self.expression(compare)?;
+        let Ty::Function { result, .. } = &function.ty else {
+            return Err(Problem::Broken(
+                "an order from something that is not a function",
+            ));
+        };
+        let greater = self.greater(result)?;
+        Ok(Compares {
+            function: function.local,
+            how: self.number(Ty::Unit, greater)?.local,
+        })
+    }
+
+    /// The position of the variant `Greater` of `Ordering`.
+    fn greater(&self, ordering: &Ty) -> Lowered<u64> {
+        let greater = self.context.fields_of(ordering, Some("Greater"))?;
+        Ok(u64::from(greater.tag))
     }
 
     /// An array with the elements of a list.
@@ -187,18 +281,6 @@ impl Lowering<'_, '_> {
         Ok(self
             .assign("objects", Ty::Unit, Value::Types(vec![bit]))?
             .local)
-    }
-
-    /// The position of the variant `Greater` of the `Ordering` that a closure gives back.
-    fn greater(&mut self, compare: Option<&Valued>) -> Lowered<LocalId> {
-        let compare = compare.ok_or_else(arity)?;
-        let Ty::Function { result, .. } = &compare.ty else {
-            return Err(Problem::Broken(
-                "an order from something that is not a function",
-            ));
-        };
-        let tag = self.context.fields_of(result, Some("Greater"))?.tag;
-        Ok(self.number(Ty::Unit, u64::from(tag))?.local)
     }
 
     /// The element at a position of an array, which panics if there is none (EXP-42).

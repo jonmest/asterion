@@ -2,7 +2,6 @@
 /// mean: the syntax of YAML 1.2.2, chapters 6 to 9.
 
 import std/encoding/inner/units with Source
-import std/map with Map
 
 /// A node, with where it begins in the text.
 pub(pkg) type Node = {

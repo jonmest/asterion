@@ -1,0 +1,161 @@
+/// Keeping the numbers of a program in memory, and writing them as Prometheus reads them (text format
+/// 0.0.4).
+
+import std/observe/metrics/metric with Metric, MetricChange, Metrics
+
+/// Runs `body`, and keeps its numbers in memory as long as it runs. Panics if two metrics that are not
+/// the same have one name.
+///
+/// Each metric has a number for at most `most` different values of its labels. All others are counted
+/// together, with the one label `otel_metric_overflow="true"`, as OpenTelemetry does it. So labels that
+/// come from outside, such as a path, cannot fill the memory; they are a mistake all the same.
+/// also: registry
+pub(pkg) fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E)) -> T does E {
+  let mut families: Map[String, Family] = Map.new()
+  handle body() {
+    Metrics.change(metric, labels, change) => {
+      let family = match families.get(metric.name()) {
+        Some(family) => family
+        None => Family { metric, series: Map.new(), others: None }
+      }
+
+      if family.metric != metric {
+        panic("two metrics have the name `${metric.name()}`")
+      }
+
+      let changed = match family.series.get(labels) {
+        Some(before) => with_series(family, labels, after(before, metric, change))
+
+        None if family.series.len() < most => {
+          with_series(family, labels, after(fresh(metric), metric, change))
+        }
+
+        None => {
+          let before = match family.others {
+            Some(before) => before
+            None => fresh(metric)
+          }
+          { family with others: Some(after(before, metric, change)) }
+        }
+      }
+
+      families = families.insert(metric.name(), changed)
+      resume(())
+    }
+
+    Metrics.text() => resume(families.values().map(family_text).join(""))
+  }
+}
+
+/// A metric with its numbers by the values of its labels, and that of all labels for which there was no
+/// room.
+type Family = {
+  metric: Metric,
+  series: Map[Array[String], Series],
+  others: Option[Series],
+}
+
+fn with_series(family: Family, labels: Array[String], series: Series) -> Family {
+  { family with series: family.series.insert(labels, series) }
+}
+
+/// The number of a counter or a gauge, or the sum of what a histogram got. `counts` says how many
+/// were in each range, and in the one after the last end.
+type Series = { number: f64, counts: Array[u64] }
+
+/// The numbers before the first change.
+fn fresh(metric: Metric) -> Series {
+  let counts = match metric.kind() {
+    Sorting(ends) => ends.map(fn(_) 0).push(0)
+    Counting | Measuring => []
+  }
+  Series { number: 0.0, counts }
+}
+
+fn after(series: Series, metric: Metric, change: MetricChange) -> Series {
+  match change {
+    Added(amount) => { series with number: series.number + amount }
+    Set(number) => { series with number }
+
+    Observed(number) => {
+      let last = series.counts.len() - 1
+      let range = match metric.kind() {
+        Sorting(ends) => ends.position(fn(end) number <= end).unwrap_or(last)
+        Counting | Measuring => last
+      }
+      let counts = series.counts.set(range, series.counts[range] + 1)
+      Series { number: series.number + number, counts }
+    }
+  }
+}
+
+fn family_text(family: Family) -> String {
+  let (metric, name) = (family.metric, family.metric.name())
+  let word = match metric.kind() {
+    Counting => "counter"
+    Measuring => "gauge"
+    Sorting(_) => "histogram"
+  }
+
+  let help = metric.help().replace("\\", "\\\\").replace("\n", "\\n")
+  let own = family.series.to_array().map(fn((values, series)) {
+    (metric.labels().zip(values), series)
+  })
+
+  let others = match family.others {
+    Some(series) => [([("otel_metric_overflow", "true")], series)]
+    None => []
+  }
+
+  let lines = own.concat(others).map(fn((pairs, series)) match metric.kind() {
+    Counting | Measuring => "${name}${label_text(pairs)} ${number_text(series.number)}\n"
+    Sorting(ends) => histogram_text(name, pairs, ends, series)
+  })
+
+  "# HELP ${name} ${help}\n# TYPE ${name} ${word}\n${lines.join("")}"
+}
+
+/// The lines of one histogram. A range on the page has the values of those before it as well.
+fn histogram_text(
+  name: String,
+  pairs: Array[(String, String)],
+  ends: Array[f64],
+  series: Series,
+) -> String {
+  let mut total: u64 = 0
+  let mut lines: Array[String] = []
+
+  for (position, count) in series.counts.enumerate() {
+    total += count
+    let end = match ends.get(position) {
+      Some(end) => number_text(end)
+      None => "+Inf"
+    }
+    lines = lines.push("${name}_bucket${label_text(pairs.push(("le", end)))} ${total}\n")
+  }
+
+  let labels = label_text(pairs)
+  let sum = "${name}_sum${labels} ${number_text(series.number)}\n"
+  "${lines.join("")}${sum}${name}_count${labels} ${total}\n"
+}
+
+fn label_text(pairs: Array[(String, String)]) -> String {
+  if pairs.is_empty() { return "" }
+  let written = pairs.map(fn((name, value)) {
+    let value = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+    "${name}=\"${value}\""
+  })
+  "{${written.join(",")}}"
+}
+
+fn number_text(number: f64) -> String {
+  if number.is_nan() {
+    "NaN"
+  } else if number.is_finite() {
+    "${number}"
+  } else if number > 0.0 {
+    "+Inf"
+  } else {
+    "-Inf"
+  }
+}

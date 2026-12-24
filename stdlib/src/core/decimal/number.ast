@@ -241,9 +241,9 @@ impl Debug for Decimal {
 /// The number as text with `places` digits after the `.`, which are at least as many as it has.
 fn text(value: local Decimal, places: usize) -> String {
   let digits = text_of(value.parts)
-  let digits = digits.pad_end(digits.byte_len() + places - value.places, '0')
+  let digits = digits.pad_end(digits.byte_len() + places - value.places, fill: '0')
   // There is at least one digit before the `.`.
-  let digits = digits.pad_start(places + 1, '0')
+  let digits = digits.pad_start(places + 1, fill: '0')
   let sign = if value.is_negative { "-" } else { "" }
   if places == 0 { return "${sign}${digits}" }
   let point = digits.byte_len() - places

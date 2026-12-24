@@ -176,7 +176,7 @@ fn only_what_a_package_has_for_itself_is_passed_on() {
 //! package: shop -> data
 //! file: main
 pub import data/yaml with Document
-pub import std/list with List, first
+pub import std/core/list with List, first
 pub import order with Order
 
 fn main() -> Unit {}

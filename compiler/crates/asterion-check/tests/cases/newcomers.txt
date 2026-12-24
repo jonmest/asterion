@@ -127,3 +127,72 @@ fn pure(items: Array[i32]) -> i32 {
 fn later() -> String { todo() }
 type Hidden = { a: i32 }
 test "a" { print_line("a"); echo(Hidden { a: 1 }) }
+----
+fn letters(text: String) -> Unit { for letter in text { print_line("${letter}") } }
+fn counted(words: Array[String]) -> Map[String, i32] {
+  let mut counts: Map[String, i32] = Map.new()
+  for word in words { counts[word] += 1 }
+  counts["a"] = 1
+  counts
+}
+fn both(one: Array[i32], two: Array[i32]) -> Array[i32] { one + two }
+fn sets(one: Set[i32], two: Set[i32]) -> Set[i32] { one.bit_or(two) }
+fn without(one: Set[i32], two: Set[i32]) -> Set[i32] { one - two }
+fn all(items: Array[i32]) -> Array[i32] { items.filter(true) }
+----
+fn array(items: Array[i32]) -> Unit {
+  let _ = items.unshift(1)
+  let _ = items.mean()
+  let _ = items.to_set()
+}
+fn map(map: Map[String, i32]) -> Unit {
+  let _ = map.set_default("a", 1)
+  let _ = map.sort()
+}
+fn set(set: Set[i32]) -> Unit {
+  let _ = set.pop()
+  let _ = set.is_superset(set)
+}
+fn text(text: String) -> Unit {
+  let _ = text.last_index_of("a")
+  let _ = text.count("a")
+  let _ = text.capitalize()
+  let _ = text.is_digit()
+}
+----
+import std/core/queue with Queue
+fn beside(map: Map[String, i32], set: Set[i32], queue: Queue[i32], text: String) -> Unit {
+  let _ = map.max_by(fn((_, value)) value)
+  let _ = set.enumerate()
+  let _ = set.each_slice(2)
+  let _ = queue.sort_by(fn(item) item)
+  let _ = (0..10).take(3)
+  let _ = text.filter(fn(letter) letter != ' ')
+  let _ = text.take_last(4)
+  let _ = map.len + set.len
+  let _ = map.size
+}
+fn others(items: Array[i32], option: Option[i32]) -> Unit {
+  let _ = items.clone()
+  let _ = items.iter()
+  let _ = items.tail()
+  let _ = items.sum_by(fn(item) item)
+  let _ = items.split_at(1)
+  let _ = option.map_or(0, fn(value) value + 1)
+  let _ = option.contains(1)
+}
+fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
+  [numbers.join(", "), [1, 2].join(" "), options.join(" "), [fn() 1].join(" ")]
+}
+----
+fn made() -> Unit {
+  let _ = Map()
+  let _ = Set([1, 2])
+}
+fn parts(items: Array[i32], text: String) -> Unit {
+  let _ = items[-1]
+  let _ = [0, ..items]
+  let _ = items.sort(fn(a, b) b - a)
+  let _ = items.first() > 1
+  let _ = text * 3
+}

@@ -322,3 +322,16 @@ fn later(expr: ExprId) -> Link {
         reach: Reach::Later,
     }
 }
+
+/// What an expression reads a field of, or the expression itself if it reads none.
+pub(super) fn root(body: &Body, mut expr: ExprId) -> &Expr {
+    while let Expr::Field { value, .. } = &body.expressions[expr] {
+        expr = *value;
+    }
+    &body.expressions[expr]
+}
+
+/// Whether an expression only reads a variable, or a field of one.
+pub(super) fn is_read(body: &Body, expr: ExprId) -> bool {
+    matches!(root(body, expr), Expr::Variable(_) | Expr::Literal(_))
+}
