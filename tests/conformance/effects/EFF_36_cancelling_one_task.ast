@@ -136,6 +136,51 @@ test "a task that stopped itself still panics, also with deferred code that wait
   assert(message.contains("nobody may lose this"))
 }
 
+test "a task that stopped itself goes on to its next operation, also through deferred code" {
+  let (_, lines) = logged {
+    async.scope(fn(s) {
+      let own: Channel[Task[Unit]] = s.channel(1)
+      let task: Task[Unit] = s.spawn {
+        if let Some(task) = own.receive() { task.cancel() }
+        if true {
+          defer Log.write("a clean up")
+          Log.write("a block")
+        }
+        if true {
+          defer Async.sleep(Duration.millis(1))
+          Log.write("a block with deferred code that waits")
+        }
+        Log.write("after both")
+        Async.check()
+        Log.write("goes on")
+      }
+      let _ = own.send_now(task)
+    })
+  }
+
+  assert(lines == ["a block", "a clean up", "a block with deferred code that waits", "after both"])
+}
+
+test "a task that is cancelled in its deferred code stops where that ends" {
+  let (_, lines) = logged {
+    async.scope(fn(s) {
+      let task = s.spawn {
+        if true {
+          defer {
+            Async.sleep(Duration.millis(2))
+            Log.write("clean")
+          }
+        }
+        Log.write("goes on")
+      }
+      Async.sleep(Duration.millis(1))
+      task.cancel()
+    })
+  }
+
+  assert(lines == ["clean"])
+}
+
 test "waiting for a task that was cancelled is a panic" {
   let expected = "waited on a task that was cancelled"
   let after = assert_panics {

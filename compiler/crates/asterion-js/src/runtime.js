@@ -706,7 +706,7 @@ const $ = (() => {
   const CLOSE_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
   // How many clauses are closed right now, and the depth of the deferred code outside of tasks.
   let closings = 0;
-  const outsideOfTasks = { deferDepth: 0 };
+  const outsideOfTasks = { deferDepth: 0, unwinding: false, stopsAfterDefers: false };
 
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
@@ -871,7 +871,7 @@ const $ = (() => {
     }
     // A panic goes on, whatever else stops the task.
     if (hasPanicked) return;
-    if (task.cancelRequested && task.deferDepth === 0) yield CANCEL_CHECK;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
     if (closings > 0) yield CLOSE_CHECK;
     if (stop !== undefined) throw stop;
   }
@@ -1950,6 +1950,8 @@ const $ = (() => {
     stopped: false,
     unwinding: false,
     deferDepth: 0,
+    // Whether it was cancelled in deferred code, and stops where that ends.
+    stopsAfterDefers: false,
     nextKind: "next",
     nextInput: undefined,
     nextIsPanic: false,
@@ -2066,7 +2068,10 @@ const $ = (() => {
   const cancelTask = (scheduler, task) => {
     if (task.state === "done" || task.unwinding) return;
     task.cancelRequested = true;
-    if (task.deferDepth > 0) return;
+    if (task.deferDepth > 0) {
+      task.stopsAfterDefers = true;
+      return;
+    }
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
       if (task.childScope !== null) {
