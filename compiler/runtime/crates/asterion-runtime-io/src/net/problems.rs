@@ -77,7 +77,9 @@ mod tests {
         let used = io::Error::from_raw_os_error(libc::EADDRINUSE);
         assert_eq!(of(&used, "listen", "a:1"), NetProblem::InUse);
         let late = io::Error::from_raw_os_error(libc::ETIMEDOUT);
-        let expected = NetProblem::Other("connect ETIMEDOUT a:1".to_owned());
-        assert_eq!(of(&late, "connect", "a:1"), expected);
+        assert_eq!(of(&late, "connect", "a:1"), NetProblem::TimedOut);
+        let away = io::Error::from_raw_os_error(libc::EHOSTUNREACH);
+        let expected = NetProblem::Other("connect EHOSTUNREACH a:1".to_owned());
+        assert_eq!(of(&away, "connect", "a:1"), expected);
     }
 }
