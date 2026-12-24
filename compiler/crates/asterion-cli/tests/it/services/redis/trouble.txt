@@ -26,3 +26,4 @@ a secret: Rejected { code: "ERR", message: "unknown command 'nosuch'" }, again: 
 after a failover: Rejected { code: "READONLY", message: "You can't write against a read only replica." }, again: true
 1 more
 three at once: true
+a silent server without TLS: hint

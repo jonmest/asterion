@@ -3,10 +3,12 @@
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::{BuiltIn, CollectionOperation};
+use crate::copies;
 use crate::in_place::tree::Tree;
 use crate::pattern::Pattern;
 use crate::traits::Used;
 use crate::tree::{Body, Expr, ExprId, Function, Program, Step, VariableId};
+use crate::ty::Ty;
 
 /// What calls do with an array that is their first argument.
 pub(super) struct Library {
@@ -16,6 +18,8 @@ pub(super) struct Library {
     /// The functions that only read elements or the length of their first parameter, directly or
     /// through others like them, such as `len` and `get`.
     readers: UnorderedSet<ItemId>,
+    /// The positions of the parameters of each function that are functions.
+    given: UnorderedMap<ItemId, Vec<usize>>,
 }
 
 /// The built-in function that a call runs, directly or through a function that only calls it.
@@ -43,9 +47,16 @@ impl Library {
                 wrappers.insert(function.id, built_in);
             }
         }
+        let mut given = UnorderedMap::default();
+        for function in &program.declared.functions {
+            let parameters = function.parameters.iter().enumerate();
+            let functions = parameters.filter(|(_, ty)| matches!(ty, Ty::Function { .. }));
+            given.insert(function.id, functions.map(|(at, _)| at).collect());
+        }
         Self {
             wrappers,
             readers: readers(&program.functions),
+            given,
         }
     }
 
@@ -102,6 +113,19 @@ impl Library {
         function.filter(|_| used.member.is_none())
     }
 
+    /// The arguments of a call that are functions, if they are the only closures that it gets which can share
+    /// a variable of the code around it. Such a closure is in no other value (MODE-20), and foreign code
+    /// without effects claims to run nothing of the program (FFI-03).
+    pub(super) fn given(&self, used: &Used, arguments: &[ExprId]) -> Option<Vec<ExprId>> {
+        let positions = self.given.get(&used.function)?;
+        // What a type parameter stands for can be a function as well.
+        if !used.types.iter().all(copies::is_whole) || used.types.iter().any(has_function) {
+            return None;
+        }
+        let given = positions.iter().map(|at| arguments.get(*at).copied());
+        given.collect()
+    }
+
     /// What a call runs, if it calls a function or a built-in function.
     fn called<'body>(&self, body: &'body Body, call: ExprId) -> Option<Called<'body>> {
         let expr = &body.expressions[call];
@@ -128,6 +152,11 @@ impl Library {
         }
         None
     }
+}
+
+/// Whether a type is one of functions, or has one in it.
+fn has_function(ty: &Ty) -> bool {
+    matches!(ty, Ty::Function { .. }) || ty.parts().any(has_function)
 }
 
 /// The built-in function that a body only calls, with its parameters in their order.

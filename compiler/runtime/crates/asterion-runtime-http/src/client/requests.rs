@@ -79,7 +79,7 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     } else {
         pool::FRESH
     };
-    if let Some(mut kept) = pool::take_soon(&origin, oldest).await {
+    if let Some(mut kept) = pool::take_ready(&origin, oldest).await {
         asked.is_sent.store(true, Ordering::SeqCst);
         match kept.send(request).await {
             Ok(response) => return Ok(carried(origin, kept, response)),
@@ -109,9 +109,8 @@ fn carried(
     connection: Connection,
     mut response: Response<Incoming>,
 ) -> Response<Incoming> {
-    let leaving = connection.leaving();
-    response.extensions_mut().insert(leaving.clone());
-    pool::keep(origin, connection, leaving);
+    let leaving = pool::keep(origin, connection);
+    response.extensions_mut().insert(leaving);
     response
 }
 
@@ -139,10 +138,11 @@ fn drain(response: Response<Incoming>) {
     let leaving = response.extensions().get::<Leaving>().cloned();
     let body = Limited::new(response.into_body(), DRAINED);
     drop(reactor::tokio().spawn(async move {
-        if body.collect().await.is_err()
-            && let Some(leaving) = leaving
-        {
-            leaving.leave();
+        let is_whole = body.collect().await.is_ok();
+        match leaving {
+            Some(leaving) if is_whole => leaving.is_read(),
+            Some(leaving) => leaving.leave(),
+            None => {}
         }
     }));
 }

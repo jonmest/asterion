@@ -91,9 +91,13 @@ impl Drop for Open {
             Body::Request(_) | Body::Connection(_) => false,
         };
         if let Of::Client(of) = &mut self.of
-            && let Some(leaving) = of.leaving.take_if(|_| is_cut)
+            && let Some(leaving) = of.leaving.take()
         {
-            leaving.leave();
+            if is_cut {
+                leaving.leave();
+            } else {
+                leaving.is_read();
+            }
         }
     }
 }
@@ -192,7 +196,11 @@ pub fn read(stream: u64, count: u64) -> Pair {
                 if reading.ended
                     && let Some(leaving) = leaving
                 {
-                    leaving.is_read();
+                    if read.is_ok() {
+                        leaving.is_read();
+                    } else {
+                        leaving.leave();
+                    }
                 }
                 read
             }

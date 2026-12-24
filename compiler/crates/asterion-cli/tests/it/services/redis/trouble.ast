@@ -1,10 +1,11 @@
 //! What a program is told when a server says nothing, closes the connection, or sends something wrong. The
 //! first word after each command tells the server of the test what to do.
 
-import std/async with CanRetry
+import std/async with Async, CanRetry
 import std/database/redis with Redis, RedisError, Reply, TopicEvent, cmd
+import std/net/tcp with Tcp, TcpError
 import std/system/env with Env
-import std/time with Duration
+import std/time with Clock, Duration
 
 fn show(name: String, result: Result[Reply, RedisError]) -> Unit does Console {
   print_line(match result {
@@ -107,4 +108,14 @@ fn main() {
   }
 
   print_line("three at once: ${has_met}")
+  silent()?
+}
+
+/// A server without TLS waits for the end of a line, and the program for an answer.
+fn silent() -> Unit does Tcp, Async, Clock, Console, Fail[TcpError] {
+  with address = tcp.served(fn(_) Async.sleep(Duration.minutes(1)))?
+  let ended: Result[Unit, RedisError] =
+    redis.connect("rediss://${address}", wait: Duration.millis(300)) { () }
+  let has_hint = ended.debug().contains("without TLS, the address begins with `redis://`")
+  print_line("a silent server without TLS: ${if has_hint { "hint" } else { ended.debug() }}")
 }

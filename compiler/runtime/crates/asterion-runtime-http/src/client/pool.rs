@@ -3,9 +3,9 @@
 //! idle for at most `IDLE_TIME`, and at most `IDLE_PER_ORIGIN` of HTTP/1.1 for each origin. A
 //! program cannot tell, except that it is faster.
 //!
-//! A connection of HTTP/1.1 comes back from a task of its own, a moment after the program read the answer to its end.
-//! A request that is sent in this moment waits for it, so that a program that asks one thing after the other uses
-//! one connection, also on a busy machine.
+//! A connection of HTTP/1.1 comes back when the program read the answer to its end. The thread that runs the connection
+//! may need another moment, for which the next request waits, so that a program that asks one thing after the other
+//! uses one connection, also on a busy machine.
 
 use std::collections::BTreeMap;
 use std::mem;
@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use asterion_runtime_io::reactor;
-use tokio::sync::Notify;
 use tokio::time;
 
 use super::connections::{Connection, Leaving};
@@ -70,71 +69,22 @@ struct Idle {
 /// The kept connections, by origin; the last one is the one used most lately.
 static KEPT: Mutex<BTreeMap<Origin, Vec<Idle>>> = Mutex::new(BTreeMap::new());
 
-/// How many connections come back in a moment, by origin.
-static COMING: Mutex<BTreeMap<Origin, usize>> = Mutex::new(BTreeMap::new());
-
-/// Told each time that one came back, or that it did not.
-static CAME: Notify = Notify::const_new();
-
-/// A connection that carries an answer. It comes back when the answer was read to its end.
-pub(super) struct Coming {
-    origin: Origin,
-    /// Whether it was counted, and whether it came back.
-    state: Arc<(AtomicBool, AtomicBool)>,
-}
-
-impl Coming {
-    /// The answer was read to its end.
-    pub(super) fn begins(&self) {
-        let (is_counted, is_back) = &*self.state;
-        let mut coming = COMING.lock().unwrap_or_else(PoisonError::into_inner);
-        if !is_back.load(Ordering::SeqCst) && !is_counted.swap(true, Ordering::SeqCst) {
-            *coming.entry(self.origin.clone()).or_default() += 1;
-        }
-    }
-
-    /// The connection is among the kept ones now, or closed.
-    fn ends(&self) {
-        let (is_counted, is_back) = &*self.state;
-        let mut coming = COMING.lock().unwrap_or_else(PoisonError::into_inner);
-        is_back.store(true, Ordering::SeqCst);
-        if is_counted.load(Ordering::SeqCst)
-            && let Some(count) = coming.get_mut(&self.origin)
-        {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                coming.remove(&self.origin);
-            }
-        }
-        drop(coming);
-        CAME.notify_waiters();
-    }
-}
-
-/// `take`, which first waits for a moment for a connection that comes back, if one does.
-pub(super) async fn take_soon(origin: &Origin, oldest: Duration) -> Option<Connection> {
-    let found = async {
-        loop {
-            let came = CAME.notified();
-            let taken = take(origin, oldest);
-            let is_coming = || {
-                let coming = COMING.lock().unwrap_or_else(PoisonError::into_inner);
-                coming.contains_key(origin)
-            };
-            if taken.is_some() || !is_coming() {
-                return taken;
-            }
-            came.await;
-        }
-    };
-    time::timeout(COMING_BACK, found).await.ok().flatten()
-}
-
 /// Whether the task that closes old idle connections runs.
 static SWEEPING: AtomicBool = AtomicBool::new(false);
 
-/// A kept connection to `origin` that is still open and was idle for at most `oldest`, if there is one. A connection of HTTP/2 stays
-/// kept for other requests.
+/// A kept connection to `origin` that can take a request now and was idle for at most `oldest`, if there is one.
+pub(super) async fn take_ready(origin: &Origin, oldest: Duration) -> Option<Connection> {
+    while let Some(mut connection) = take(origin, oldest) {
+        // Its answer is here whole, so this waits for a thread of this program and not for the server.
+        if time::timeout(COMING_BACK, connection.ready()).await == Ok(true) {
+            return Some(connection);
+        }
+    }
+    None
+}
+
+/// A kept connection to `origin` that was idle for at most `oldest`, if there is one. A connection of HTTP/2 stays kept
+/// for other requests.
 fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.get_mut(origin)?;
@@ -165,41 +115,27 @@ fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
     found
 }
 
-/// Keeps `connection` for later requests to `origin`: one of HTTP/2 at once, and one of HTTP/1.1
-/// once the answer that it carries was read to its end. A connection that the answer closed, or
-/// that is one too many, is let go. `leaving` closes it until then.
-pub(super) fn keep(origin: Origin, connection: Connection, leaving: Leaving) {
+/// Keeps `connection` for later requests to `origin`: one of HTTP/2 at once, and one of HTTP/1.1 once the program read
+/// the answer that it carries to its end, which it says to the value that this gives back.
+pub(super) fn keep(origin: Origin, connection: Connection) -> Leaving {
     if connection.shared().is_some() {
         put(origin, connection);
-        return;
+        return Leaving::none();
     }
-    let mut connection = connection;
-    let state = Arc::default();
-    let coming = Coming {
-        origin: origin.clone(),
-        state: Arc::clone(&state),
-    };
-    leaving.tell(Coming {
-        origin: origin.clone(),
-        state,
-    });
-    drop(reactor::tokio().spawn(async move {
-        if connection.ready().await {
-            leaving.is_done();
-            put(origin, connection);
-        }
-        coming.ends();
-    }));
+    Leaving::of(origin, connection)
 }
 
-/// Puts a connection among the kept ones.
-fn put(origin: Origin, connection: Connection) {
+/// Puts a connection among the kept ones, unless there are enough.
+pub(super) fn put(origin: Origin, connection: Connection) {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.entry(origin).or_default();
     let shared = connection.shared().is_some();
     let has_shared = idle
         .iter()
         .any(|idle| idle.connection.shared().is_some() && !idle.connection.is_closed());
+    if idle.len() >= IDLE_PER_ORIGIN {
+        idle.retain(|idle| !idle.connection.is_closed());
+    }
     if (shared && has_shared) || idle.len() >= IDLE_PER_ORIGIN {
         return;
     }
