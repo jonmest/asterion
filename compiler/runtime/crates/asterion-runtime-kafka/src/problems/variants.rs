@@ -1,5 +1,6 @@
 //! What went wrong with Kafka: the variants of `KafkaError` that the client makes.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_io::results;
@@ -9,8 +10,9 @@ use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use super::codes::{self, Texts};
 use super::reasons::Reason;
 use crate::member::Partition;
+use crate::messages::Place;
 use crate::notices;
-use crate::settings::{BATCH, Settings};
+use crate::settings::Settings;
 
 /// A failure of Kafka, in the order of the variants of `KafkaError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +20,8 @@ pub(crate) enum Problem {
     NotConnected(String),
     TimedOut(String),
     NoTopic(String),
+    TooLarge { topic: String, size: usize },
+    Damaged { place: Place, reason: String },
     Rejected { code: String, message: String },
 }
 
@@ -38,6 +42,8 @@ pub(crate) struct Sent<'message> {
 pub(crate) struct Damage<'member> {
     pub(crate) group: &'member str,
     pub(crate) partition: &'member Partition,
+    /// The first message that cannot be read, or -1 if nobody knows it.
+    pub(crate) offset: i64,
     pub(crate) code: RDKafkaErrorCode,
     /// What `librdkafka` says about it, or nothing.
     pub(crate) reason: &'member str,
@@ -91,9 +97,9 @@ impl Problem {
         let Sent { topic, size } = *sent;
         let is_large = Some(RDKafkaErrorCode::MessageSizeTooLarge);
         if error.rdkafka_error_code() == is_large {
-            return Problem::Rejected {
-                code: Texts::of(RDKafkaErrorCode::MessageSizeTooLarge).name,
-                message: too_large(topic, size),
+            return Problem::TooLarge {
+                topic: topic.to_owned(),
+                size,
             };
         }
         let problem = Problem::about(topic, error);
@@ -166,19 +172,27 @@ impl Problem {
     /// so the text says how a person does.
     pub(crate) fn of_damage(damage: &Damage<'_>) -> Problem {
         let Partition { topic, number } = damage.partition;
-        let Texts { name, message } = Texts::of(damage.code);
+        let Texts { message, .. } = Texts::of(damage.code);
         let reason = match damage.reason {
             "" => &message,
             reason => reason,
         };
         let group = damage.group;
-        Problem::Rejected {
-            code: name,
-            message: format!(
-                "the next message of `{topic}/{number}` cannot be read: {reason}; when no member of \
-                 the group runs, `kafka-consumer-groups.sh --group {group} --topic {topic}:{number} \
-                 --reset-offsets --shift-by 1 --execute` leaves it out"
-            ),
+        let repair = if group.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; when no member of the group runs, `kafka-consumer-groups.sh --group {group} \
+                 --topic {topic}:{number} --reset-offsets --shift-by 1 --execute` leaves it out"
+            )
+        };
+        Problem::Damaged {
+            place: Place {
+                topic: Arc::clone(topic),
+                partition: *number,
+                offset: damage.offset,
+            },
+            reason: format!("{reason}{repair}"),
         }
     }
 
@@ -188,25 +202,17 @@ impl Problem {
             Problem::NotConnected(message) => results::problem(0, Some(message)),
             Problem::TimedOut(message) => results::problem(1, Some(message)),
             Problem::NoTopic(topic) => results::problem(2, Some(topic)),
+            Problem::TooLarge { topic, size } => {
+                let size = u64::try_from(*size).unwrap_or(u64::MAX);
+                values::fields(3, &[text::new(topic), size], 0b01)
+            }
+            Problem::Damaged { place, reason } => {
+                values::fields(4, &[place.object(), text::new(reason)], 0b11)
+            }
             Problem::Rejected { code, message } => {
-                values::fields(3, &[text::new(code), text::new(message)], 0b11)
+                values::fields(5, &[text::new(code), text::new(message)], 0b11)
             }
         })
-    }
-}
-
-/// Why a topic does not take a message of `size` bytes.
-fn too_large(topic: &str, size: usize) -> String {
-    if size > BATCH {
-        format!(
-            "a message of {size} bytes is too large for the topic `{topic}`: its setting \
-             `max.message.bytes` is smaller"
-        )
-    } else {
-        format!(
-            "the topic `{topic}` takes less than {BATCH} bytes at once, which is what small messages \
-             are sent in together: its setting `max.message.bytes` is smaller"
-        )
     }
 }
 
@@ -277,14 +283,16 @@ mod tests {
                 Fate::NotKept,
                 None,
             );
-            let Problem::Rejected { code, message } = refused else {
-                panic!("{refused:?}");
-            };
-            assert_eq!(code, "MSG_SIZE_TOO_LARGE");
-            message
+            assert_eq!(
+                refused,
+                Problem::TooLarge {
+                    topic: "orders".to_owned(),
+                    size,
+                }
+            );
         };
-        assert!(large(2_000_000).starts_with("a message of 2000000 bytes is too large"));
-        assert!(large(5).starts_with("the topic `orders` takes less than"));
+        large(2_000_000);
+        large(5);
     }
 
     // [PRG-133]
@@ -297,15 +305,17 @@ mod tests {
         let problem = Problem::of_damage(&Damage {
             group: "billing",
             partition: &partition,
+            offset: 17,
             code: RDKafkaErrorCode::BadMessage,
             reason: "",
         });
-        let Problem::Rejected { message, .. } = problem else {
+        let Problem::Damaged { place, reason } = problem else {
             panic!("{problem:?}");
         };
+        assert_eq!((place.partition, place.offset), (3, 17));
         assert!(
-            message.contains("--group billing --topic orders:3 --reset-offsets"),
-            "{message}"
+            reason.contains("--group billing --topic orders:3 --reset-offsets"),
+            "{reason}"
         );
     }
 

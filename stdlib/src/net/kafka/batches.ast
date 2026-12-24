@@ -1,0 +1,102 @@
+/// Handling many messages at once.
+
+import std/async with Async, CanRetry
+import std/net/kafka/error with KafkaError
+import std/net/kafka/handling with Ended, Verdict, Work
+import std/net/kafka/operations with Kafka, KafkaStart
+import std/net/kafka/received with Received
+import std/time with Duration, duration
+
+/// Runs `each` with one batch of messages after the other: up to `most` of all partitions, with up to
+/// 16 MiB, or what came within `wait` after the first one. They are all done when `each` has ended.
+///
+/// What fails is tried again and set aside as by `consume`. A batch in which something is wrong is
+/// halved until the messages are alone that are wrong.
+/// also: bulk
+///
+/// ```ml
+/// import std/async with Async
+/// import std/crypto
+/// import std/encoding/hex
+/// import std/encoding with DecodeError
+/// import std/files with FileError, Files
+/// import std/net/kafka with Kafka, KafkaError
+/// import std/time with duration
+///
+/// fn archive() -> Unit does Kafka, Async, Files, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
+///   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"1m")?
+///   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
+///   let text = lines.join("\n")
+///   // The name is made of what is in the file, so a batch that comes twice is one file.
+///   files.save_text("orders/${hex.encode(crypto.sha256(text.to_bytes()))}.jsonl", text)?
+/// }
+/// ```
+pub(pkg) fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  group: String,
+  topics: Array[String],
+  most: usize,
+  wait: Duration = duration"1s",
+  start: KafkaStart = Oldest,
+  within: Duration = duration"1m",
+  retry_for: Duration = duration"15m",
+  set_aside: Option[String] = None,
+  each: fn(Array[Received]) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E {
+  if most == 0 {
+    panic("`most` is how many messages a batch can have: at least 1")
+  }
+
+  let work = handling.begin(group, topics, start, within, retry_for, set_aside)?
+  defer Kafka.leave(work.member)
+
+  while let Some((messages, tries)) = Kafka.next_batch(work.member, most, wait)? {
+    run(work, messages, tries, each)?
+  }
+}
+
+fn run[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  work: Work,
+  messages: Array[Received],
+  tries: usize,
+  each: fn(Array[Received]) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E {
+  // The parts that still have to be done, the last one first.
+  let mut parts = [messages]
+
+  while let Some(part) = parts.last() {
+    let ended: Ended[X, Y, Z] = handling.attempt(work.within, fn() each(part)?)
+
+    let verdict: Verdict = match handling.judge(work, part, tries, ended) {
+      Finished => {
+        handling.finish(work, part)
+        Finished
+      }
+      Wrong(reason) if part.len() == 1 => {
+        handling.set_aside(work, part[0], tries + 1, reason, ended)?
+      }
+      verdict => verdict
+    }
+
+    let wait = match verdict {
+      Finished => {
+        parts = parts.take(parts.len() - 1)
+        continue
+      }
+
+      Wrong(_) => {
+        let half = part.len() / 2
+        parts = parts
+          .take(parts.len() - 1)
+          .push(part.skip(half))
+          .push(part.take(half))
+        continue
+      }
+
+      Again(wait) => wait
+      Gone => duration"0s"
+    }
+
+    let rest = parts.fold([], fn(all: Array[Received], part) part.concat(all))
+    return Kafka.again(work.member, rest, wait)
+  }
+}

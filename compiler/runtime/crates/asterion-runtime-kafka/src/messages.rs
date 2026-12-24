@@ -1,4 +1,4 @@
-//! The messages of `std/kafka`, as Rust values and as objects of the program.
+//! The messages of `std/net/kafka`, as Rust values and as objects of the program.
 
 use std::sync::Arc;
 
@@ -9,6 +9,7 @@ use rdkafka::message::{self, BorrowedMessage, Message as _, OwnedHeaders};
 
 use crate::member::Partition;
 use crate::native;
+use crate::notices::{Level, Notice};
 
 /// A message to send.
 pub(crate) struct Record {
@@ -22,7 +23,6 @@ pub(crate) struct Record {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Received {
     pub(crate) place: Place,
-    /// In milliseconds since the start of 1970.
     /// The microseconds since 1970, as a `Time` counts them. Kafka has milliseconds.
     time: i64,
     key: Option<Vec<u8>>,
@@ -50,6 +50,40 @@ pub(crate) fn tag(object: u64) -> u16 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
 }
 
+/// The notice in a `Notice` of the program.
+pub(crate) fn notice(notice: u64) -> Notice {
+    let part = |position| text::string(objects::field(notice, position));
+    let level = match tag(objects::field(notice, 0)) {
+        0 => Level::Debug,
+        1 => Level::Info,
+        2 => Level::Warning,
+        _ => Level::Error,
+    };
+    let made = Notice::new(level, &part(1), &part(2));
+    made.of_group(&part(3))
+        .of_topic(&part(4))
+        .of_message(&part(5))
+}
+
+/// A new `Notice` of the program.
+pub(crate) fn notice_object(notice: &Notice) -> u64 {
+    let level = match notice.level {
+        Level::Debug => 0,
+        Level::Info => 1,
+        Level::Warning => 2,
+        Level::Error => 3,
+    };
+    let made = [
+        values::fields(level, &[], 0),
+        text::new(&notice.about),
+        text::new(&notice.text),
+        text::new(&notice.group),
+        text::new(&notice.topic),
+        text::new(&notice.message),
+    ];
+    values::fields(0, &made, 0b11_1111)
+}
+
 /// The elements of an array of objects.
 pub(crate) fn elements(array: u64) -> Vec<u64> {
     let length = arrays::length(array);
@@ -61,6 +95,11 @@ pub(crate) fn elements(array: u64) -> Vec<u64> {
 /// The bytes in an `Option[Array[u8]]`.
 fn some_bytes(option: u64) -> Option<Vec<u8>> {
     (tag(option) == 0).then(|| bytes::to_vec(objects::field(option, 0)))
+}
+
+/// The text in an `Option[String]`.
+pub(crate) fn some_text(option: u64) -> Option<String> {
+    (tag(option) == 0).then(|| text::string(objects::field(option, 0)))
 }
 
 /// An `Option[Array[u8]]`.
@@ -167,6 +206,14 @@ impl Received {
             value: message.payload().map(<[u8]>::to_vec),
             headers: native::headers(message)?,
         })
+    }
+
+    /// How many bytes its key, its value, and its headers have.
+    pub(crate) fn size(&self) -> usize {
+        let length = |bytes: &Option<Vec<u8>>| bytes.as_ref().map_or(0, Vec::len);
+        let headers = self.headers.iter();
+        let headers: usize = headers.map(|one| one.name.len() + one.value.len()).sum();
+        length(&self.key) + length(&self.value) + headers
     }
 
     /// The message in a `Received` of the program, which gives it back.

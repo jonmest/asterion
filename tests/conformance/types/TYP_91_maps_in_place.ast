@@ -212,3 +212,13 @@ test "a change in the middle of another one" {
 
   assert(map.to_array() == [(1, 8), (2, 9)])
 }
+
+test "`NaN` is a key as every other, also between many" {
+  let mut all: Map[f64, i32] = Map.new()
+  for i in 0..200 { all = all.insert(i.to_f64() * 0.5, i) }
+  all = all.insert(f64.nan(), -1).insert(-1.0, -2).insert(f64.nan(), -3)
+  assert(all.len() == 202)
+  assert(all.get(f64.nan()) == Some(-3) && all.get(7.5) == Some(15) && all.get(7.25) == None)
+  assert(all.keys().last().map(fn(key) key.is_nan()) == Some(true))
+  assert(all.remove(f64.nan()).len() == 201)
+}

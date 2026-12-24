@@ -7,6 +7,7 @@
 //! them from there without waiting, and hears from the threads of `librdkafka` when a queue has
 //! some again.
 
+mod batch;
 mod counted;
 mod lines;
 mod membership;
@@ -23,3 +24,4 @@ pub(crate) use lines::Partition;
 pub(crate) use membership::Member;
 pub(crate) use moves::HAND_OVER;
 pub(crate) use notes::Done;
+pub(crate) use queue::is_damage;

@@ -1,4 +1,4 @@
-//! `Options` and `Group` of `std/kafka`: how to reach the servers, and which messages to read.
+//! What `KafkaClient.open` and `KafkaMembership` of `std/net/kafka` say: how to reach the servers, and which messages to read.
 
 use std::env;
 use std::time::Duration;
@@ -46,7 +46,7 @@ pub(crate) const PER_MESSAGE: usize = 256;
 const MOST_MESSAGES: usize = 20_000;
 
 /// How often the client asks which partitions there are, so that new ones are read soon.
-const LOOK_FOR_PARTITIONS: Duration = Duration::from_secs(30);
+pub(crate) const LOOK_FOR_PARTITIONS: Duration = Duration::from_secs(30);
 
 /// How often `librdkafka` counts what it does. The counts show servers that are away, how much is left
 /// to read, and a kind of damage that nothing else shows (`stalls.rs`).
@@ -67,6 +67,8 @@ pub(crate) enum Login {
     Plain(String, String),
     Scram256(String, String),
     Scram512(String, String),
+    /// A certificate with those that signed it, and its key, in the format PEM.
+    Certificate(String, String),
 }
 
 /// The parts of a login that has some, with the name of its kind in Kafka.
@@ -79,7 +81,7 @@ struct LoginParts<'login> {
 impl Login {
     fn parts(&self) -> Option<LoginParts<'_>> {
         let (mechanism, user, password) = match self {
-            Login::Nobody => return None,
+            Login::Nobody | Login::Certificate(..) => return None,
             Login::Plain(user, password) => ("PLAIN", user, password),
             Login::Scram256(user, password) => ("SCRAM-SHA-256", user, password),
             Login::Scram512(user, password) => ("SCRAM-SHA-512", user, password),
@@ -99,25 +101,34 @@ pub(crate) struct Settings {
     pub(crate) servers: String,
     pub(crate) is_encrypted: bool,
     login: Login,
+    /// The roots to trust instead of those of the system, in the format PEM.
+    certificates: Option<String>,
     pub(crate) limit: Duration,
 }
 
 impl Settings {
-    /// The settings of an `Options` of the program.
-    pub(crate) fn from_object(options: u64) -> Result<Settings, Problem> {
-        let login = objects::field(options, 1);
-        let part = |position| text::string(objects::field(login, position));
+    /// The settings that a program gives: a text, a `Login`, an `Option[String]`, and microseconds.
+    pub(crate) fn from_objects(
+        servers: u64,
+        login: u64,
+        certificates: u64,
+        within: u64,
+    ) -> Result<Settings, Problem> {
+        let name = || text::string(objects::field(login, 0));
+        // The second part is a `Secret`.
+        let secret = || text::string(objects::field(objects::field(login, 1), 0));
         let login = match messages::tag(login) {
             0 => Login::Nobody,
-            1 => Login::Plain(part(0), part(1)),
-            2 => Login::Scram256(part(0), part(1)),
-            _ => Login::Scram512(part(0), part(1)),
+            1 => Login::Plain(name(), secret()),
+            2 => Login::Scram256(name(), secret()),
+            3 => Login::Scram512(name(), secret()),
+            _ => Login::Certificate(name(), secret()),
         };
-        Settings::new(
-            &text::string(objects::field(options, 0)),
-            login,
-            Duration::from_micros(objects::field(options, 2)),
-        )
+        let made = Settings::new(&text::string(servers), login, Duration::from_micros(within))?;
+        Ok(Settings {
+            certificates: messages::some_text(certificates),
+            ..made
+        })
     }
 
     /// The settings for servers. Connections are encrypted unless the servers say otherwise.
@@ -133,6 +144,7 @@ impl Settings {
             servers: list.to_owned(),
             is_encrypted: plain.is_none(),
             login,
+            certificates: None,
             limit: limit.max(SHORTEST),
         })
     }
@@ -173,9 +185,16 @@ impl Settings {
                 .set("sasl.password", password);
         }
         // `librdkafka` always checks the certificate of the server and its name.
-        if self.is_encrypted {
+        if let (Some(roots), true) = (&self.certificates, self.is_encrypted) {
+            config.set("ssl.ca.pem", roots);
+        } else if self.is_encrypted {
             let roots = root_certificates();
             config.set("ssl.ca.location", roots.as_deref().unwrap_or("probe"));
+        }
+        if let Login::Certificate(chain, key) = &self.login {
+            config
+                .set("ssl.certificate.pem", chain)
+                .set("ssl.key.pem", key);
         }
         config
     }
@@ -207,15 +226,35 @@ impl Settings {
         config
     }
 
+    /// The client of someone who reads a topic with so many partitions, but is in no group.
+    pub(crate) fn reader(&self, partitions: usize) -> ClientConfig {
+        let mut config = self.reading(partitions);
+        config
+            .set("enable.partition.eof", "true")
+            // `librdkafka` reads nothing without one. The servers never hear of it, because a reader
+            // asks for its partitions itself and notes nothing.
+            .set("group.id", name::of_program());
+        config
+    }
+
     /// The client of a member of a group whose topics have so many partitions. It tells the servers
     /// nothing on its own about what is done.
     pub(crate) fn member(&self, group: &Group, partitions: usize) -> ClientConfig {
-        let mut config = self.config();
-        let share = Share::of(partitions);
+        let mut config = self.reading(partitions);
         config
             .set("group.id", &group.name)
             .set("session.timeout.ms", millis(group.silence))
             .set("heartbeat.interval.ms", millis(group.silence / WORDS))
+            // Only the partitions that go to another member stop meanwhile.
+            .set("partition.assignment.strategy", "cooperative-sticky");
+        config
+    }
+
+    /// What everybody needs who reads.
+    fn reading(&self, partitions: usize) -> ClientConfig {
+        let mut config = self.config();
+        let share = Share::of(partitions);
+        config
             // Where the servers know no place, or one whose message they deleted, no message may be
             // left out. A group that wants only the newest ones notes places before (`starts.rs`).
             .set("auto.offset.reset", "earliest")
@@ -226,8 +265,6 @@ impl Settings {
             .set("isolation.level", "read_committed")
             // The checksum of every batch, which `librdkafka` leaves out otherwise.
             .set("check.crcs", "true")
-            // Only the partitions that go to another member stop meanwhile.
-            .set("partition.assignment.strategy", "cooperative-sticky")
             .set("queued.min.messages", share.messages.to_string())
             .set("queued.max.messages.kbytes", (share.bytes >> 10).to_string())
             .set("max.partition.fetch.bytes", share.bytes.to_string())
@@ -242,6 +279,7 @@ impl Settings {
     /// `None` without TLS.
     pub(crate) fn roots(&self) -> Option<String> {
         self.is_encrypted.then(|| match root_certificates() {
+            _ if self.certificates.is_some() => "`certificates`".to_owned(),
             Some(path) => format!("`{path}`"),
             None => "the usual places of this machine".to_owned(),
         })
@@ -279,7 +317,8 @@ fn root_certificates() -> Option<String> {
     named.find(|path| !path.is_empty())
 }
 
-/// Where a group begins that the servers do not know, in the order of the variants of `Start`.
+/// Where a group begins that the servers do not know, and someone without a group, in the order of the
+/// variants of `Start`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Start {
     Oldest,
@@ -289,29 +328,47 @@ pub(crate) enum Start {
     Since(i64),
 }
 
+impl Start {
+    /// From a `Time`, which counts microseconds. Kafka has milliseconds, and no message before the time
+    /// may come, so a part of one counts as a whole.
+    const fn since(micros: i64) -> Start {
+        let part = if micros.rem_euclid(1000) == 0 { 0 } else { 1 };
+        Start::Since(micros.div_euclid(1000) + part)
+    }
+
+    pub(crate) fn from_object(start: u64) -> Start {
+        match messages::tag(start) {
+            0 => Start::Oldest,
+            1 => Start::Newest,
+            _ => Start::since(objects::field(start, 0).cast_signed()),
+        }
+    }
+}
+
 /// Which messages a member reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Group {
     pub(crate) name: String,
     pub(crate) topics: Vec<String>,
     pub(crate) start: Start,
+    /// How long the program may work on a message, after which it is cancelled.
+    pub(crate) within: Duration,
+    /// Another topic that has to be there.
+    pub(crate) set_aside: Option<String>,
     /// After what time without a word of it this member counts as gone.
     pub(crate) silence: Duration,
 }
 
 impl Group {
-    /// The group in a `Group` of the program.
+    /// The group in a `Membership` of the program.
     pub(crate) fn from_object(group: u64) -> Group {
         let topics = messages::elements(objects::field(group, 1));
-        let start = objects::field(group, 2);
         Group {
             name: text::string(objects::field(group, 0)),
             topics: topics.into_iter().map(text::string).collect(),
-            start: match messages::tag(start) {
-                0 => Start::Oldest,
-                1 => Start::Newest,
-                _ => Start::Since(objects::field(start, 0).cast_signed()),
-            },
+            start: Start::from_object(objects::field(group, 2)),
+            within: Duration::from_micros(objects::field(group, 3)),
+            set_aside: messages::some_text(objects::field(group, 4)),
             silence: SILENCE,
         }
     }
@@ -326,6 +383,15 @@ mod tests {
         Settings, Share, Start,
     };
     use crate::problems::Problem;
+
+    // [PRG-227]
+    #[test]
+    fn a_time_in_microseconds_becomes_the_first_millisecond_that_is_not_before_it() {
+        let times = [1_798_000_000_000_000, 1, -1, 1000, 0];
+        let starts = times.map(Start::since);
+        let expected = [1_798_000_000_000, 1, 0, 1, 0].map(Start::Since);
+        assert_eq!(starts, expected);
+    }
 
     fn settings(servers: &str) -> Result<Settings, Problem> {
         Settings::new(servers, Login::Nobody, Duration::ZERO)
@@ -359,6 +425,8 @@ mod tests {
             name: "billing".to_owned(),
             topics: Vec::new(),
             start: Start::Oldest,
+            within: Duration::from_secs(60),
+            set_aside: None,
             silence: SILENCE,
         };
         for login in [

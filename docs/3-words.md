@@ -156,8 +156,12 @@ Every technical word we use, sorted by where you meet it.
 | **Standby**, **failover** | A copy of a database that follows it and can only be read, and the moment when it takes the place of the first one |
 | **Channel binding** | A login that is bound to the certificate of the server, so that nobody in the middle can pass it on |
 | **`libpq`** | The client of Postgres in C, by its own authors. Most others read the same addresses |
-| **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
+| **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/net/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |
+| **Lag** (of Kafka) | How many messages of a partition a group is not done with yet |
+| **Set aside** (of Kafka) | A message that cannot be handled goes to another topic with the reason, so that the others go on. Others call this a dead letter queue |
+| **CloudEvent** | An event in a form that many services agree on: who says it (`source`), what happened (`type`), its number (`id`), and the data. In Kafka, all of it is in the value, or its attributes are headers |
+| **Schema registry** | A server that keeps the forms of messages. Programs that use one put the number of the form in front of each message |
 | **Protocol Buffers**, **`.proto` file**, **message** | A way to write data as few bytes that programs in all languages read. A *`.proto` file* says which fields each *message* has, each with a number that stands for its name in the bytes. `asterion proto` makes records from it |
 | **gRPC** | Calls between programs in any language, with messages of Protocol Buffers over HTTP/2. A `.proto` file names the calls of a service, and `asterion proto` makes an effect of them |
 | **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
