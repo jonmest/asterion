@@ -313,6 +313,15 @@ mod tests {
         part.prepared.as_ref().unwrap().count()
     }
 
+    // [EXP-39]
+    #[test]
+    fn a_trait_with_a_function_that_the_library_has_as_well_costs_nothing() {
+        let main = "fn main() { print_line(\"hello\") }";
+        let own = "pub trait Cmp {\n  fn compare(self, other: Self) -> i32\n}\n\n\
+                   impl Cmp for i32 {\n  fn compare(self, other: i32) -> i32 { self - other }\n}\n";
+        assert_eq!(looked_at(&format!("{own}\n{main}")), looked_at(main));
+    }
+
     // [PAT-02]
     #[test]
     fn a_program_checks_only_what_it_reaches_of_the_library() {

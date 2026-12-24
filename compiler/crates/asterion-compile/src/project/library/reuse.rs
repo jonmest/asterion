@@ -1,20 +1,17 @@
 //! Whether what the checker found out about the standard library alone also holds in a program.
 //!
 //! The code of the standard library can only name the standard library, so nearly everything the
-//! checker finds out about it is the same in every program. Two lookups see more than that:
+//! checker finds out about it is the same in every program. That includes `value.name()`, which looks
+//! for `name` only in traits that the module of the code can name (EXP-39), and so never in those of
+//! the program. One lookup sees more than that: the search for an implementation looks at all
+//! implementations of a trait (TYP-22). Those of the program come after those of the standard library,
+//! and one for a type of the program can never be one for a type in the standard library. One for another
+//! type is an error (TYP-21), but it is still found.
 //!
-//! - `value.name()` looks for `name` in all traits that are public, also in those of the program
-//!   (EXP-39). A trait of the program with a function that has the name of a function of a trait
-//!   of the standard library can so make a call in the standard library unclear.
-//! - The search for an implementation looks at all implementations of a trait (TYP-22). Those of
-//!   the program come after those of the standard library, and one for a type of the program can
-//!   never be one for a type in the standard library. One for another type is an error
-//!   (TYP-21), but it is still found.
-//!
-//! If a program has neither, the standard library is not checked again.
+//! If a program has no such implementation, the standard library is not checked again.
 
 use asterion_resolve::{Implementation, SignatureKind, TypeDefinition, TypeRef};
-use asterion_span::{ItemId, Symbol, UnorderedSet};
+use asterion_span::ItemId;
 
 use crate::project::Resolved;
 use crate::project::checking::Known;
@@ -29,32 +26,15 @@ pub(crate) enum Reuse {
 }
 
 /// Whether the standard library has to be checked again for the declarations `own`, which are
-/// those outside of it. `trait_functions` are the names of the functions of its traits.
-pub(crate) fn decide(
-    known: Known<'_>,
-    own: &[Resolved<'_>],
-    trait_functions: &UnorderedSet<Symbol>,
-) -> Reuse {
-    let changes_library = |declaration: &Resolved<'_>| match &declaration.signature.kind {
-        SignatureKind::Trait(declared) => declared
-            .members
-            .iter()
-            .any(|member| trait_functions.contains(&member.name)),
-        SignatureKind::Impl(implementation) => {
-            let is_own = is_for_own_type(known, declaration, implementation);
-            !is_own
-                && implementation
-                    .of
-                    .as_ref()
-                    .is_ok_and(|of| is_in_library(known, *of))
-        }
-        SignatureKind::Function(_)
-        | SignatureKind::Type(..)
-        | SignatureKind::Const(_)
-        | SignatureKind::Test
-        | SignatureKind::Effect(_)
-        | SignatureKind::EffectName(_)
-        | SignatureKind::Unsupported => false,
+/// those outside of it.
+pub(crate) fn decide(known: Known<'_>, own: &[Resolved<'_>]) -> Reuse {
+    let changes_library = |declaration: &Resolved<'_>| {
+        let SignatureKind::Impl(implementation) = &declaration.signature.kind else {
+            return false;
+        };
+        let of = implementation.of.as_ref();
+        !is_for_own_type(known, declaration, implementation)
+            && of.is_ok_and(|of| is_in_library(known, *of))
     };
     if own.iter().any(changes_library) {
         Reuse::Again

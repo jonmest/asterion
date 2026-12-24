@@ -60,10 +60,9 @@ All return a `Compilation`:
 2. **Resolve names.** Module scopes, signatures, and bodies are built in rounds. Changes in one
    body do not change another body or any signature.
 3. **Check the program.** Signatures and bodies are checked. What the checker finds out about the
-   standard library alone holds for the program unless it has a trait function with the same name as
-   one in a standard-library trait, or adds an implementation that could change a trait search. In
-   those cases all of the standard library is checked again together with the program
-   (`project/library/reuse.rs`).
+   standard library alone holds for the program unless it adds an implementation that could change a
+   trait search, which is an error. Then all of the standard library is checked again together with the
+   program (`project/library/reuse.rs`).
 4. **Run whole-program checks.** `endless_types`, `circular_values`, `main`, and the shapes of
    foreign calls run over all declarations of the program together. Those of the standard library are
    only among them if its code can call back into the program with types of its own.
