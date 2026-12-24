@@ -4559,10 +4559,15 @@ const $ = (() => {
 
   // What the page orders besides showing elements, by the variants of `Order` of `inner/session`.
   const obey = {
-    Rename: ({ _0: address }) => globalThis.history.replaceState({ asterion: atEntry }, "", address),
+    Rename: ({ _0: address }) => {
+      globalThis.history.replaceState(entryState(), "", address);
+      shownAddress = pageAddress();
+    },
     Arrive: ({ address, entry: name }) => {
       atEntry = name;
-      globalThis.history.pushState({ asterion: atEntry }, "", address);
+      atPlace = name;
+      globalThis.history.pushState(entryState(), "", address);
+      shownAddress = pageAddress();
       wantedScroll = null;
       const target = placeOf(globalThis.location.hash.slice(1));
       if (target === null) globalThis.scrollTo(0, 0);
@@ -4570,7 +4575,7 @@ const $ = (() => {
       tellArrival();
     },
     Return: () => {
-      wantedScroll = scrolled.get(atEntry) ?? [0, 0];
+      wantedScroll = scrolled.get(atPlace) ?? [0, 0];
       tellArrival();
     },
     Leave: ({ _0: address }) => globalThis.location.assign(address),
@@ -4619,10 +4624,16 @@ const $ = (() => {
     heading.focus({ preventScroll: true });
   };
 
-  // Where people were on the pages of the history, by the name of its entry, and where they were on the
-  // one that they come back to.
-  const SCROLLED = "asterion-scrolled";
+  // The names of the entry of the history that is shown: `atEntry` is that of its page, and `atPlace`
+  // another one for each link to a place on the page, which has an entry of its own in the browser.
   let atEntry = "";
+  let atPlace = "";
+  let shownAddress = "";
+  const entryState = () => ({ asterion: atEntry, place: atPlace });
+
+  // Where people were on the pages of the history, by `atPlace`, and where they were on the one that
+  // they come back to.
+  const SCROLLED = "asterion-scrolled";
   let scrolled = new Map();
   let wantedScroll = null;
 
@@ -4646,21 +4657,22 @@ const $ = (() => {
   const pageAddress = () => globalThis.location.pathname + globalThis.location.search;
 
   const startHistory = () => {
-    const known = globalThis.history.state?.asterion;
+    const known = globalThis.history.state;
     // Entries of one visit are sorted by their names in the order in which they were made.
-    atEntry = known ?? `${Date.now().toString(36)}-00000000`;
-    globalThis.history.replaceState({ asterion: atEntry }, "");
+    atEntry = known?.asterion ?? `${Date.now().toString(36)}-00000000`;
+    atPlace = known?.place ?? atEntry;
+    shownAddress = pageAddress();
+    globalThis.history.replaceState(entryState(), "");
     globalThis.history.scrollRestoration = "manual";
     scrolled = readScrolled();
-    wantedScroll = known === undefined ? null : scrolled.get(atEntry) ?? null;
-    return [pageAddress(), atEntry];
+    wantedScroll = scrolled.get(atPlace) ?? null;
+    return [shownAddress, atEntry];
   };
 
   const listenToHistory = () => {
-    let address = pageAddress();
     globalThis.addEventListener("scroll", () => {
-      scrolled.delete(atEntry);
-      scrolled.set(atEntry, [globalThis.scrollX, globalThis.scrollY]);
+      scrolled.delete(atPlace);
+      scrolled.set(atPlace, [globalThis.scrollX, globalThis.scrollY]);
     }, { passive: true });
     // A person who goes on is where that person wants to be.
     for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
@@ -4670,17 +4682,20 @@ const $ = (() => {
       }, { passive: true, capture: true });
     }
     globalThis.addEventListener("popstate", ({ state }) => {
-      const before = address;
-      address = pageAddress();
       if (state?.asterion === undefined) {
         // A link to a place on this page, which the browser went to.
-        globalThis.history.replaceState({ asterion: atEntry }, "");
-      } else {
-        atEntry = state.asterion;
+        atPlace = `${atEntry}#${Date.now().toString(36)}`;
+        globalThis.history.replaceState(entryState(), "");
+        return;
       }
-      if (address !== before || state?.asterion !== undefined) {
-        post({ tag: "Back", address, entry: atEntry });
-      }
+      const isShown = state.asterion === atEntry && pageAddress() === shownAddress;
+      atEntry = state.asterion;
+      atPlace = state.place;
+      shownAddress = pageAddress();
+      if (isShown) {
+        wantedScroll = scrolled.get(atPlace) ?? [0, 0];
+        scrollBack();
+      } else post({ tag: "Back", address: shownAddress, entry: atEntry });
     });
     globalThis.addEventListener("pagehide", () => {
       globalThis.history.scrollRestoration = "auto";

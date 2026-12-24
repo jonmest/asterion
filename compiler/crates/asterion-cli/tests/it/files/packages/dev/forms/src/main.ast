@@ -196,6 +196,7 @@ fn others() -> Unit does View {
 
     ul { for number in 0..200 { li { text("line ${number}") } } }
     link("Far", "/other?show=far")
+    link("To the end", "#end")
   }
 }
 
@@ -224,6 +225,7 @@ fn home() -> Unit does View {
     kept()
     others()
     odd_keys()
+    h2(id: "end") { text("The end") }
   }
 }
 

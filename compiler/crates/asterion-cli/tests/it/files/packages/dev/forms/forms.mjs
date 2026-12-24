@@ -141,6 +141,19 @@ try {
   is(await page.run("return document.title"), "forms", "the title");
   await page.shows("raw k");
   is(await page.run("return document.activeElement.textContent"), "Forms", "the focus after going back");
+  // A link to a place on the same page has a place of its own to go back from.
+  const settle = () => new Promise((done) => setTimeout(done, 100));
+  const before = await page.run(`[...document.querySelectorAll("a")].find((node) => node.textContent === "To the end").scrollIntoView({ block: "center" }); return scrollY`);
+  await settle();
+  await page.press_button("To the end");
+  await until(() => page.run(`return location.hash === "#end" && scrollY > ${before}`), "the end of the page");
+  await settle();
+  await page.run("scrollTo(0, 700)");
+  await settle();
+  await page.run("history.back()");
+  await until(() => page.run(`return location.hash === "" && scrollY === ${before}`), "the place before the link");
+  await page.run("history.forward()");
+  await until(() => page.run(`return location.hash === "#end" && scrollY === 700`), "the place after the link");
   await page.press_button("Fail");
   await page.shows("this cannot be done");
   await stays();
