@@ -200,40 +200,14 @@ fn place_of(
   name: String,
   extra: local Array[u8],
 ) -> Place {
-  let mut size = number(list, at + 24, 4)
-  let mut packed_size = number(list, at + 20, 4)
-  let mut start = number(list, at + 42, 4)
-  let mut changed = time_of(number(list, at + 14, 2), number(list, at + 12, 2))
-  let mut from: usize = 0
-
-  while from + 4 <= extra.len() {
-    let kind = number(extra, from, 2)
-    let mut field = from + 4
-
-    // The numbers that do not fit into four bytes.
-    if kind == 1 {
-      for (wanted, value) in [size, packed_size, start].enumerate() {
-        if value == 4294967295 {
-          let large = number(extra, field, 8)
-          match wanted {
-            0 => { size = large }
-            1 => { packed_size = large }
-            _ => { start = large }
-          }
-          field += 8
-        }
-      }
-    }
-
-    // The time in seconds since 1970, which is negative before.
-    if kind == 21589 && number(extra, field, 1) % 2 == 1 {
-      let seconds = number(extra, field + 1, 4).to_i64()
-      let seconds = if seconds > 2147483647 { seconds - 4294967296 } else { seconds }
-      changed = Some(Time.from_unix_seconds(seconds))
-    }
-
-    from += 4 + length(extra, from + 2)
+  let said = Said {
+    size: number(list, at + 24, 4),
+    packed_size: number(list, at + 20, 4),
+    start: number(list, at + 42, 4),
+    changed: time_of(number(list, at + 14, 2), number(list, at + 12, 2)),
   }
+
+  let { size, packed_size, start, changed } = with_extra(said, extra)
 
   // Only files from Unix and macOS say what they are and who may run them.
   let mode = if [3, 19].contains(list[at + 5]) {
@@ -258,6 +232,46 @@ fn place_of(
     crc: number(list, at + 16, 4).to_u32(),
     start,
   }
+}
+
+/// What the extra part of a file can say better.
+type Said = { size: u64, packed_size: u64, start: u64, changed: Option[Time] }
+
+/// Reads the extra part of a file, in which each piece has a number for its kind and its length.
+fn with_extra(said: Said, extra: local Array[u8]) -> Said {
+  let mut said = said
+  let mut from: usize = 0
+
+  while from + 4 <= extra.len() {
+    let kind = number(extra, from, 2)
+    let mut field = from + 4
+
+    // The numbers that do not fit into four bytes.
+    if kind == 1 {
+      for (wanted, value) in [said.size, said.packed_size, said.start].enumerate() {
+        if value == 4294967295 {
+          let large = number(extra, field, 8)
+          match wanted {
+            0 => { said.size = large }
+            1 => { said.packed_size = large }
+            _ => { said.start = large }
+          }
+          field += 8
+        }
+      }
+    }
+
+    // The time in seconds since 1970, which is negative before.
+    if kind == 21589 && number(extra, field, 1) % 2 == 1 {
+      let seconds = number(extra, field + 1, 4).to_i64()
+      let seconds = if seconds > 2147483647 { seconds - 4294967296 } else { seconds }
+      said.changed = Some(Time.from_unix_seconds(seconds))
+    }
+
+    from += 4 + length(extra, from + 2)
+  }
+
+  said
 }
 
 /// The time in the form of DOS, which counts from 1980 on and has two seconds in one.

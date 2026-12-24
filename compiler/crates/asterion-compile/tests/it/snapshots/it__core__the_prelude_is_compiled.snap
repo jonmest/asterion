@@ -40247,6 +40247,16 @@ fn args[T](#0 settings: Settings[T]) does Env {
         _ => {
           let #21 near: Option[String] = nearest(#8, impl Iter for Array[T].map[Setting, String, ()](#2, fn(#20 setting: Setting) flag(#20.at)))
           #3 = with_problem[T](#3, "command line", unknown(#8, #21))
+          match match is_none[String](#9) {
+            true => is_some[String](#11)
+            false => false
+          } {
+            true => {
+              #4 = usize.add(#4, 1usize)
+              ()
+            }
+            false => ()
+          }
           continue loop0
         }
       }
@@ -41018,30 +41028,7 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
                 #4 = insert[String, String] by {impl Ord for String}(#4, #11, #17)
                 ()
               }
-              HardLink{_0: #18 to: String} => {
-                match not(is_inside(shown(#18))) {
-                  true => perform Fail[TarError].raise(TarError.BadName { _0: #18 })
-                  false => ()
-                }
-                let #20 from: String = match inside(#1, #18) {
-                  Some{_0: #19 value: String} => #19
-                  None{} => perform Fail[TarError].raise(TarError.BadName { _0: #18 })
-                }
-                match not(impl Eq for Result[T,E].eq[FileKind, FileError] by {impl Eq for FileKind, impl Eq for FileError}(map[FileInfo, FileKind, FileError, ()](perform Files.link_info(#20), fn(#21 info: FileInfo) #21.kind), Result[FileKind, FileError].Ok { _0: FileKind.PlainFile { } })) {
-                  true => perform Fail[TarError].raise(TarError.Damaged { name: #11, reason: join("it is a second name of `", #18, "`, which is not there") })
-                  false => ()
-                }
-                match String.not_equal(#20, #13) {
-                  true => {
-                    make_room(#13)
-                    match perform Files.create_hard_link(#13, #20) {
-                      Ok{_0: #22 value: Unit} => #22
-                      Err{_0: #23 error: FileError} => perform Fail[FileError].raise(#23)
-                    }
-                  }
-                  false => ()
-                }
-              }
+              HardLink{_0: #18 to: String} => make_second_name(#1, #11, #13, #18)
               Special{} => perform Fail[TarError].raise(TarError.Unsupported { name: #11, reason: "it is a device or a pipe" })
             }
           }
@@ -41056,55 +41043,82 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
     }
     ()
   }
-  let #26 root: String = match perform Files.real_path(#1) {
-    Ok{_0: #24 value: String} => #24
-    Err{_0: #25 error: FileError} => perform Fail[FileError].raise(#25)
-  }
+  make_links(#1, #4)
   {
-    let #27 items: Map[String, String] = #4
-    let mut #28 state: (Array[(String, String)], usize) = impl Iter for Map[K,V].start[String, String](#27)
-    loop1 match impl Iter for Map[K,V].next[String, String](#27, #28) {
-      Some{_0: ((#30 name: String, #31 to: String), #29 next: (Array[(String, String)], usize))} => {
-        #28 = #29
+    let #19 items: Array[(String, TarEntry)] = reverse[(String, TarEntry)](array_share(#5))
+    let mut #20 state: usize = impl Iter for Array[T].start[(String, TarEntry)](#19)
+    loop1 match impl Iter for Array[T].next[(String, TarEntry)](#19, #20) {
+      Some{_0: ((#22 path: String, #23 entry: TarEntry), #21 next: usize)} => {
+        #20 = #21
         {
-          let #33 path: String = match place_for(#1, #30) {
-            Some{_0: #32 value: String} => #32
-            None{} => perform Fail[TarError].raise(TarError.BadName { _0: #30 })
+          match perform Files.set_permissions(#22, bit_or_u32(bit_and_u32(#23.permissions, 493u32), 448u32)) {
+            Ok{_0: #24 value: Unit} => #24
+            Err{_0: #25 error: FileError} => perform Fail[FileError].raise(#25)
           }
-          let #36 place: String = match perform Files.real_path(unwrap_or[String](parent(#33), #1)) {
-            Ok{_0: #34 value: String} => #34
-            Err{_0: #35 error: FileError} => perform Fail[FileError].raise(#35)
-          }
-          let #37 below: String = unwrap_or[String](relative(#36, #26), #36)
-          match not(stays_inside(join(#37, "link"), #31)) {
-            true => perform Fail[TarError].raise(leads_out(#30))
-            false => ()
-          }
-          make_room(#33)
-          match perform Files.create_link(#33, #31) {
-            Ok{_0: #38 value: Unit} => #38
-            Err{_0: #39 error: FileError} => perform Fail[FileError].raise(#39)
-          }
+          set_dates(#22, Option[Time].Some { _0: #23.changed }, Option[Time].None { })
         }
       }
       _ => break loop1
     }
   }
+}
+fn make_second_name(#0 folder: String, #1 name: String, #2 path: String, #3 to: String) does (Fail[TarError], Files, Fail[FileError]) {
+  match not(is_inside(shown(#3))) {
+    true => perform Fail[TarError].raise(TarError.BadName { _0: #3 })
+    false => ()
+  }
+  let #5 from: String = match inside(#0, #3) {
+    Some{_0: #4 value: String} => #4
+    None{} => perform Fail[TarError].raise(TarError.BadName { _0: #3 })
+  }
+  match not(impl Eq for Result[T,E].eq[FileKind, FileError] by {impl Eq for FileKind, impl Eq for FileError}(map[FileInfo, FileKind, FileError, ()](perform Files.link_info(#5), fn(#6 info: FileInfo) #6.kind), Result[FileKind, FileError].Ok { _0: FileKind.PlainFile { } })) {
+    true => perform Fail[TarError].raise(TarError.Damaged { name: #1, reason: join("it is a second name of `", #3, "`, which is not there") })
+    false => ()
+  }
+  match String.not_equal(#5, #2) {
+    true => {
+      make_room(#2)
+      match perform Files.create_hard_link(#2, #5) {
+        Ok{_0: #7 value: Unit} => #7
+        Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
+      }
+    }
+    false => ()
+  }
+}
+fn make_links(#0 folder: String, #1 links: Map[String, String]) does (Files, Fail[FileError], Fail[TarError]) {
+  let #4 root: String = match perform Files.real_path(#0) {
+    Ok{_0: #2 value: String} => #2
+    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+  }
   {
-    let #40 items: Array[(String, TarEntry)] = reverse[(String, TarEntry)](array_share(#5))
-    let mut #41 state: usize = impl Iter for Array[T].start[(String, TarEntry)](#40)
-    loop2 match impl Iter for Array[T].next[(String, TarEntry)](#40, #41) {
-      Some{_0: ((#43 path: String, #44 entry: TarEntry), #42 next: usize)} => {
-        #41 = #42
+    let #5 items: Map[String, String] = #1
+    let mut #6 state: (Array[(String, String)], usize) = impl Iter for Map[K,V].start[String, String](#5)
+    loop0 match impl Iter for Map[K,V].next[String, String](#5, #6) {
+      Some{_0: ((#8 name: String, #9 to: String), #7 next: (Array[(String, String)], usize))} => {
+        #6 = #7
         {
-          match perform Files.set_permissions(#43, bit_or_u32(bit_and_u32(#44.permissions, 493u32), 448u32)) {
-            Ok{_0: #45 value: Unit} => #45
-            Err{_0: #46 error: FileError} => perform Fail[FileError].raise(#46)
+          let #11 path: String = match place_for(#0, #8) {
+            Some{_0: #10 value: String} => #10
+            None{} => perform Fail[TarError].raise(TarError.BadName { _0: #8 })
           }
-          set_dates(#43, Option[Time].Some { _0: #44.changed }, Option[Time].None { })
+          let #14 place: String = match perform Files.real_path(unwrap_or[String](parent(#11), #0)) {
+            Ok{_0: #12 value: String} => #12
+            Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13)
+          }
+          let #15 below: String = unwrap_or[String](relative(#14, #4), #14)
+          match not(stays_inside(join(#15, "link"), #9)) {
+            true => perform Fail[TarError].raise(leads_out(#8))
+            false => ()
+          }
+          make_room(#11)
+          match perform Files.create_link(#11, #9) {
+            Ok{_0: #16 value: Unit} => #16
+            Err{_0: #17 error: FileError} => perform Fail[FileError].raise(#17)
+          }
         }
       }
-      _ => break loop2
+      _ => break loop0
     }
   }
 }
@@ -41804,40 +41818,49 @@ fn places_in(#0 list: Array[u8]) does Fail[ZipError] {
   array_share(#1)
 }
 fn place_of(#0 list: Array[u8], #1 at: usize, #2 written: Array[u8], #3 name: String, #4 extra: Array[u8]) {
-  let mut #5 size: u64 = number(#0, usize.add(#1, 24usize), 4usize)
-  let mut #6 packed_size: u64 = number(#0, usize.add(#1, 20usize), 4usize)
-  let mut #7 start: u64 = number(#0, usize.add(#1, 42usize), 4usize)
-  let mut #8 changed: Option[Time] = time_of(number(#0, usize.add(#1, 14usize), 2usize), number(#0, usize.add(#1, 12usize), 2usize))
-  let mut #9 from: usize = 0usize
-  loop0 match usize.less_or_equal(usize.add(#9, 4usize), len[u8](#4)) {
+  let #5 said: Said = Said { size: number(#0, usize.add(#1, 24usize), 4usize), packed_size: number(#0, usize.add(#1, 20usize), 4usize), start: number(#0, usize.add(#1, 42usize), 4usize), changed: time_of(number(#0, usize.add(#1, 14usize), 2usize), number(#0, usize.add(#1, 12usize), 2usize)) }
+  let {size: #6 size: u64, packed_size: #7 packed_size: u64, start: #8 start: u64, changed: #9 changed: Option[Time]} = with_extra(#5, #4)
+  let #10 mode: u64 = match contains(Array[u8].of(3u8, 19u8), array_element(#0, usize.add(#1, 5usize))) {
+    true => number(#0, usize.add(#1, 40usize), 2usize)
+    false => 0u64
+  }
+  Place { entry: ZipEntry { name: #3, is_folder: ends_with(#3, "/"), is_executable: match u64.equal(u64.divide(#10, 4096u64), 8u64) {
+    true => u64.not_equal(bit_and_u64(#10, 73u64), 0u64)
+    false => false
+  }, size: #6, packed_size: #7, changed: #9 }, written: #2, method: number(#0, usize.add(#1, 10usize), 2usize), is_hidden: u64.equal(u64.remainder(number(#0, usize.add(#1, 8usize), 2usize), 2u64), 1u64), is_link: u64.equal(u64.divide(#10, 4096u64), 10u64), crc: impl Numeric for u64.to_u32(number(#0, usize.add(#1, 16usize), 4usize)), start: #8 }
+}
+fn with_extra(#0 said: Said, #1 extra: Array[u8]) {
+  let mut #2 said: Said = #0
+  let mut #3 from: usize = 0usize
+  loop0 match usize.less_or_equal(usize.add(#3, 4usize), len[u8](#1)) {
     true => {
-      let #10 kind: u64 = number(#4, #9, 2usize)
-      let mut #11 field: usize = usize.add(#9, 4usize)
-      match u64.equal(#10, 1u64) {
+      let #4 kind: u64 = number(#1, #3, 2usize)
+      let mut #5 field: usize = usize.add(#3, 4usize)
+      match u64.equal(#4, 1u64) {
         true => {
-          let #12 items: Array[(usize, u64)] = enumerate[u64](Array[u64].of(#5, #6, #7))
-          let mut #13 state: usize = impl Iter for Array[T].start[(usize, u64)](#12)
-          loop1 match impl Iter for Array[T].next[(usize, u64)](#12, #13) {
-            Some{_0: ((#15 wanted: usize, #16 value: u64), #14 next: usize)} => {
-              #13 = #14
-              match u64.equal(#16, 4294967295u64) {
+          let #6 items: Array[(usize, u64)] = enumerate[u64](Array[u64].of(#2.size, #2.packed_size, #2.start))
+          let mut #7 state: usize = impl Iter for Array[T].start[(usize, u64)](#6)
+          loop1 match impl Iter for Array[T].next[(usize, u64)](#6, #7) {
+            Some{_0: ((#9 wanted: usize, #10 value: u64), #8 next: usize)} => {
+              #7 = #8
+              match u64.equal(#10, 4294967295u64) {
                 true => {
-                  let #17 large: u64 = number(#4, #11, 8usize)
-                  match #15 {
+                  let #11 large: u64 = number(#1, #5, 8usize)
+                  match #9 {
                     0usize => {
-                      #5 = #17
+                      #2 = Said { size: #11, packed_size: #2.packed_size, start: #2.start, changed: #2.changed }
                       ()
                     }
                     1usize => {
-                      #6 = #17
+                      #2 = Said { packed_size: #11, size: #2.size, start: #2.start, changed: #2.changed }
                       ()
                     }
                     _ => {
-                      #7 = #17
+                      #2 = Said { start: #11, size: #2.size, packed_size: #2.packed_size, changed: #2.changed }
                       ()
                     }
                   }
-                  #11 = usize.add(#11, 8usize)
+                  #5 = usize.add(#5, 8usize)
                   ()
                 }
                 false => ()
@@ -41848,34 +41871,30 @@ fn place_of(#0 list: Array[u8], #1 at: usize, #2 written: Array[u8], #3 name: St
         }
         false => ()
       }
-      match match u64.equal(#10, 21589u64) {
-        true => u64.equal(u64.remainder(number(#4, #11, 1usize), 2u64), 1u64)
+      match match u64.equal(#4, 21589u64) {
+        true => u64.equal(u64.remainder(number(#1, #5, 1usize), 2u64), 1u64)
         false => false
       } {
         true => {
-          let #18 seconds: i64 = impl Numeric for u64.to_i64(number(#4, usize.add(#11, 1usize), 4usize))
-          let #19 seconds: i64 = match i64.greater(#18, 2147483647i64) {
-            true => i64.subtract(#18, 4294967296i64)
-            false => #18
+          let #12 seconds: i64 = impl Numeric for u64.to_i64(number(#1, usize.add(#5, 1usize), 4usize))
+          let #13 seconds: i64 = match i64.greater(#12, 2147483647i64) {
+            true => i64.subtract(#12, 4294967296i64)
+            false => #12
           }
-          #8 = Option[Time].Some { _0: from_unix_seconds(#19) }
+          {
+            let #14 old: Said = #2
+            #2 = Said { changed: Option[Time].Some { _0: from_unix_seconds(#13) }, size: #14.size, packed_size: #14.packed_size, start: #14.start }
+          }
           ()
         }
         false => ()
       }
-      #9 = usize.add(#9, usize.add(4usize, length(#4, usize.add(#9, 2usize))))
+      #3 = usize.add(#3, usize.add(4usize, length(#1, usize.add(#3, 2usize))))
       ()
     }
     false => break loop0
   }
-  let #20 mode: u64 = match contains(Array[u8].of(3u8, 19u8), array_element(#0, usize.add(#1, 5usize))) {
-    true => number(#0, usize.add(#1, 40usize), 2usize)
-    false => 0u64
-  }
-  Place { entry: ZipEntry { name: #3, is_folder: ends_with(#3, "/"), is_executable: match u64.equal(u64.divide(#20, 4096u64), 8u64) {
-    true => u64.not_equal(bit_and_u64(#20, 73u64), 0u64)
-    false => false
-  }, size: #5, packed_size: #6, changed: #8 }, written: #2, method: number(#0, usize.add(#1, 10usize), 2usize), is_hidden: u64.equal(u64.remainder(number(#0, usize.add(#1, 8usize), 2usize), 2u64), 1u64), is_link: u64.equal(u64.divide(#20, 4096u64), 10u64), crc: impl Numeric for u64.to_u32(number(#0, usize.add(#1, 16usize), 4usize)), start: #7 }
+  #2
 }
 fn time_of(#0 date: u64, #1 time: u64) {
   let #3 two: fn(u64) -> String = fn(#2 value: u64) pad_start(join(u64.text(#2)), 2usize, '0')

@@ -12939,8 +12939,8 @@ test "variables come after a file" {
 ```
 
 `SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once, with its
-place and never with the value, which may be secret: a setting that is missing, a value that does
-not fit, and a name that no field has.
+place: a setting that is missing, a value that does not fit, and a name that no field has. What
+is wrong with a `Secret` is told without its text.
 
 Works only in native programs.
 
@@ -12993,8 +12993,8 @@ fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError]
 - `Settings[T]`, an opaque type. The sources so far, for a record of type `T`. Also known as `Config`, `Sources`. Traits: `Eq`, `Debug`.
 
 ```ml
-/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
-/// a setting.
+/// Everything that is wrong with the settings. Its text has a line for each problem, and never the
+/// text of a `Secret`.
 pub type SettingsError = { problems: Array[SettingsProblem] } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 

@@ -14,8 +14,8 @@ use super::facts::Kind;
 use super::paths::{self, Place};
 use super::permissions::Access;
 use super::problems::{self, Failed, FileProblem};
-use super::tree::{self, Folder, Identity, Named, text_array};
 use super::replacing::{self, Moment};
+use super::tree::{self, Folder, Identity, Named, text_array};
 use super::{names, opened};
 use crate::results;
 
