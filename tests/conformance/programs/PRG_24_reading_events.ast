@@ -106,7 +106,8 @@ test "an event longer than 1 MiB is unreadable, with or without the end of its l
 
   assert(
     got.is_empty()
-      && end == "the answer cannot be read: an event of the stream is longer than 1 MiB",
+      && end
+        == "The answer of the service cannot be read: an event of the stream is longer than 1 MiB.",
   )
 
   let (_, whole) = read("${endless}\n\n".to_bytes(), titles)
@@ -132,7 +133,8 @@ test "a body that ends in the middle of a line is unreadable, wherever it ends" 
     let (got, end) = read(body, titles)
     let heard = read(body, followed)
     let right = got.is_empty()
-      && end == "the answer cannot be read: the stream ended in the middle of an event"
+      && end
+        == "The answer of the service cannot be read: the stream ended in the middle of an event."
       && heard.len() == 5
       && heard.last() == Some("garbled: the stream ended in the middle of an event")
     if !right { wrong = wrong.push(at) }

@@ -1,0 +1,33 @@
+import std/async with Async
+import std/database/redis with Redis, RedisError, cmd
+import std/time with Clock, Duration, Time
+
+/// Runs `body` with a server in memory, in a time that goes on when it sleeps.
+fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
+  with async.simulate(Time.from_unix_millis(1798104600250))
+  let ended = redis.in_memory { body() }
+  match ended {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+}
+
+test "a value in memory ends with the time of the simulation" {
+  let seen = in_memory {
+    redis.set("session", "Ada", expires: After(Duration.seconds(1800)))?
+    Async.sleep(Duration.seconds(1799))
+    let before: Option[String] = redis.get("session")?
+    let left = redis.time_left("session")?
+    Async.sleep(Duration.seconds(1))
+    let after: Option[String] = redis.get("session")?
+    (before, left, after)
+  }
+  assert(seen == (Some("Ada"), Some(Duration.seconds(1)), None))
+}
+
+test "a server in memory says which command it does not know" {
+  let refused: Result[Unit, RedisError] = in_memory { redis.script("return 1", ["a"], []) }
+  assert(refused.is_err())
+  let unknown: Result[Unit, RedisError] = in_memory { redis.ask(cmd"geoadd a 1 1 b") }
+  assert(unknown.map_err(fn(error) "${error}".contains("`geoadd`")) == Err(true))
+}

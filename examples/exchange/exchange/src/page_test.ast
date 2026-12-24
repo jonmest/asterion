@@ -3,7 +3,7 @@
 /// sends calls through the API, and reloads its live values from the answer.
 
 import std/net/http with Http
-import std/page/visit
+import std/web/page/visit
 
 import exchange_web/app
 import main
@@ -20,7 +20,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
     http.without_server(fn() {
       without_http(fn() {
         http.answered(fn(request) main.exchange_answer(request), fn() {
-          visit.open(app.app(), "/")
+          visit.open(app.app())
         })
       })
     })
@@ -35,7 +35,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
     http.without_server(fn() {
       without_http(fn() {
         http.answered(fn(request) main.exchange_answer(request), fn() {
-          visit.open(app.app(), "/").type_into("Price", "1.234").click("Submit order")
+          visit.open(app.app()).type_into("Price", "1.234").click("Submit order")
         })
       })
     })
@@ -48,7 +48,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
     http.without_server(fn() {
       without_http(fn() {
         http.answered(fn(request) main.exchange_answer(request), fn() {
-          visit.open(app.app(), "/")
+          visit.open(app.app())
             .type_into("Price", "1.234")
             .click("Submit order")
             .type_into("Price", "10.00")
@@ -66,7 +66,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
     http.without_server(fn() {
       without_http(fn() {
         http.answered(fn(request) main.exchange_answer(request), fn() {
-          visit.open(app.app(), "/")
+          visit.open(app.app())
             .click("Submit order")
             .click("Cancel")
         })

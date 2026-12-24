@@ -1,0 +1,115 @@
+/// Messages that are published for everybody who listens now.
+
+import std/async with Async, CanRetry
+import std/core/cell with Cell
+import std/core/stream with Stream
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis, Subscription, Topic, TopicEvent
+import std/database/redis/encoded with stored
+import std/database/redis/error with RedisError
+import std/encoding with Encode
+import std/time with duration
+
+/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
+/// keeps it: `streams.add` of `std/database/redis/streams` is for what must not be lost.
+pub(pkg) fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"publish ${topic} ${stored(message)}")?
+}
+
+/// Where somebody who listens is.
+type Line =
+  /// Nothing was asked yet.
+  | New
+  /// The connection was lost.
+  | Lost
+  /// With what came last, and how much of it somebody read already.
+  | Open(Subscription, Array[TopicEvent], usize)
+  | Closed
+
+/// What is published to the topics from now on, and `Listening` before that. If the connection is
+/// lost, it connects again, for as long as that takes, and `Listening` comes once more, because
+/// messages can be missing. It fails if the first connection does, or if the server refuses it. A
+/// message that fits several of the topics comes once for each. The `content` is read with
+/// `redis.read`.
+/// also: subscribe, psubscribe, pubsub
+///
+/// ```ml
+/// import std/async with Async
+/// import std/database/redis with Redis, RedisError
+///
+/// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
+///   for heard in redis.listen([Named("news")])? {
+///     match heard {
+///       Listening => print_line("listening")
+///       Message { content, .. } => {
+///         let text: String = redis.read(content)?
+///         print_line(text)
+///       }
+///     }
+///   }
+/// }
+/// ```
+pub(pkg) fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError])] {
+  if topics.is_empty() { panic("there is nothing to listen to") }
+
+  // The place changes as soon as something is opened or closed, so a task that stops in between leaves
+  // nothing open.
+  let line: Cell[Line] = Cell { value: New }
+  let begin = fn(subscription: Subscription) {
+    let _ = line.swap(Open(subscription, [], 0))
+    Some((TopicEvent.Listening, ()))
+  }
+
+  let next = fn(_) {
+    while true {
+      match line.now() {
+        New => return begin(Redis.subscribe(topics)?)
+        Lost => return begin(subscribed_again(topics)?)
+        Closed => return None
+
+        Open(subscription, came, place) => match came.get(place) {
+          Some(heard) => {
+            let _ = line.swap(Open(subscription, came, place + 1))
+            return Some((heard, ()))
+          }
+
+          None => match Redis.next_messages(subscription) {
+            Ok(messages) => { let _ = line.swap(Open(subscription, messages, 0)) }
+            Err(ConnectionLost(_)) => {
+              let _ = line.swap(Lost)
+              Redis.unsubscribe(subscription)
+            }
+            Err(error) => Fail.raise(error)
+          }
+        }
+      }
+    }
+
+    None
+  }
+
+  Stream.unfold(
+    (),
+    next,
+    fn(_) {
+      if let Open(subscription, _, _) = line.swap(Closed) {
+        Redis.unsubscribe(subscription)
+      }
+    },
+  )
+}
+
+/// Connects again for as long as it takes.
+fn subscribed_again(topics: Array[Topic]) -> Subscription does Redis, Async, Fail[RedisError] {
+  let mut pause = duration"100ms"
+  while true {
+    match Redis.subscribe(topics) {
+      Ok(subscription) => return subscription
+      Err(error) if !error.is_temporary() => Fail.raise(error)
+      Err(_) => Async.sleep_about(pause)
+    }
+    pause = pause.times(2).min(duration"5s")
+  }
+  panic("unreachable")
+}

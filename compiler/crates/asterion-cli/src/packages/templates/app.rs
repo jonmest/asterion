@@ -47,46 +47,38 @@ test "a task needs a title" {
 const PAGE: &str = r#"/// The page: the tasks of the service, and a form that adds one.
 
 import PACKAGE_NAME_api with Tasks
-import std/page/components with View, ask, field, form, state, submit
-import std/page/data with load
-import std/page/intent
-import std/page/routes with Routes, route
-import std/page/screen
+import std/web/page with
+  PageRoute, View, ask, field, form, h1, li, load, route, show, state, submit, text, ul
+import std/web/page/browser
 
 fn tasks_page() -> Unit does View {
   let tasks = load(Tasks.exchange) { Tasks.all() }
   let title = state("")
-  let problem = state("")
+
+  // If the service refuses the title, the form says why.
   let add = fn() {
-    let written = title.now()
-    let added = ask(Tasks.exchange) { Tasks.add(written)? }
-    match added {
-      Ok(()) => {
-        title.set("")
-        problem.set("")
-        tasks.reload()
-      }
-      Err(reason) => problem.set("${reason}")
-    }
+    let written = title.get()
+    ask(Tasks.exchange) { Tasks.add(written)? }?
+    title.set("")
+    tasks.reload()
   }
-  intent.screen("Things to do") {
-    form(add) {
-      field("New task", title.now(), fn(text) title.set(text))
-      submit("Add")
-    }
-    if problem.now() != "" { intent.problem(problem.now()) }
-    match tasks.now() {
-      Loading => intent.state("One moment...")
-      Failed(reason) => intent.problem("${reason}")
-      Loaded(titles) => for title in titles { intent.line(title) }
-    }
+
+  h1 { text("Things to do") }
+  form(add) {
+    field("New task", title)
+    submit("Add")
   }
+  show(tasks, fn(titles) {
+    ul {
+      for title in titles { li { text(title) } }
+    }
+  })
 }
 
 /// The pages of the app, each with its address.
-pub fn app() -> Routes { routes.routes([route("/", tasks_page)]) }
+pub fn app() -> Array[PageRoute] { [route("/", tasks_page)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 "#;
 
 /// The page test: the real page code against a service in the same process.
@@ -95,8 +87,8 @@ const PAGE_TEST: &str = r#"/// The page as a person uses it, with a service that
 import PACKAGE_NAME_api with Tasks
 import main
 import std/net/http with Request, Response
-import std/page/visit
 import std/remote
+import std/web/page/visit
 
 fn answer(request: Request) -> Response does Tasks {
   remote.answer(PACKAGE_NAME_api.api(), request, Tasks.serve).unwrap_or(http.text("", status: 404))
@@ -105,7 +97,7 @@ fn answer(request: Request) -> Response does Tasks {
 test "Enter adds a task, and a task without a title says why" {
   let mut titles = ["Buy tea"]
   handle http.answered(answer, fn() {
-    let page = visit.open(main.app(), "/").type_into("New task", "Drink it").press("Enter")
+    let page = visit.open(main.app()).type_into("New task", "Drink it").press("Enter")
     assert(page.shows("Buy tea") && page.shows("Drink it"))
     assert(page.click("Add").shows("Write what there is to do."))
   }) {
@@ -135,12 +127,12 @@ const INDEX: &str = r#"<!doctype html>
 </html>
 "#;
 
-/// How the page looks, by the classes of `std/page/plain`.
+/// How the page looks, by the classes of `std/web/page`.
 const STYLE: &str = r"body { max-width: 32rem; margin: 2rem auto; padding: 0 1rem; font: 1.05rem system-ui; }
 input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem; }
 button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
-.error { color: #b00020; }
-.state { color: #555; }
+.problem { color: #b00020; }
+.waiting { color: #555; }
 ";
 
 /// The service: answers `Tasks`, and sends the files of the page.

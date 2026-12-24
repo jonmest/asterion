@@ -1,10 +1,8 @@
-import std/page
-import std/page/components with View, ask, button, keyed
-import std/page/named with state_with
-import std/page/routes with Routes, route
-import std/page/screen
-import std/page/visit with Visit
 import std/remote with Problem
+import std/web/page with
+  PageRoute, View, ask, button, div, each, h1, h2, li, notice, p, problem, route, state, text, ul
+import std/web/page/browser
+import std/web/page/visit
 
 import shop with Product
 import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
@@ -142,70 +140,50 @@ fn total(lines: Array[Line]) -> shop_api.Money {
 }
 
 fn cart_page() -> Unit does View {
-  let cart = state_with(empty, changed)
-  let { lines, order: status, problems } = cart.now()
+  let cart = state(empty)
+  let { lines, order: status, problems } = cart.get()
   let is_sending = status == Sending
+  let send = fn(change) cart.update(fn(old) changed(old, change))
 
-  page.div {
-    page.class("cart")
-    page.h1 { page.text("Shop") }
-
-    page.ul {
-      page.class("products")
-      for product in shop.products {
-        page.li {
-          page.key(product.name)
-          page.text("${product.name}, ${shop.shown(product.price)} ")
-          keyed(product.name) {
-            button("Add", kind: Plain, disabled: is_sending) { cart.send(Add(product)) }
-          }
+  div(class: "cart") {
+    h1 { text("Shop") }
+    ul(class: "products") {
+      each(shop.products, fn(product) product.name, fn(product) {
+        li {
+          text("${product.name}, ${shop.shown(product.price)} ")
+          button("Add", disabled: is_sending) { send(Add(product)) }
         }
-      }
+      })
     }
 
-    page.h2 { page.text("Cart (${lines.len()})") }
-    page.ul {
-      page.class("items")
-      for line in lines {
-        page.li {
-          page.key(line.product.name)
-          page.text("${line.count} × ${line.product.name} ")
-
-          keyed("${line.product.name} in the cart") {
-            button("-", kind: Plain, disabled: is_sending) { cart.send(Remove(line.product)) }
-          }
-
+    h2 { text("Cart (${lines.len()})") }
+    ul(class: "items") {
+      each(lines, fn(line) line.product.name, fn(line) {
+        li {
+          text("${line.count} × ${line.product.name} ")
+          button("-", disabled: is_sending) { send(Remove(line.product)) }
           if let Some(reason) = problem_of(problems, line.product) {
-            page.span {
-              page.class("error")
-              page.text(reason)
-            }
+            problem(reason)
           }
         }
-      }
+      })
     }
 
-    page.p {
-      page.class("total")
-      page.text("Total: ${shop.shown(total(lines))}")
-    }
+    p(class: "total") { text("Total: ${shop.shown(total(lines))}") }
 
-    button("Pay", kind: Plain, disabled: lines.is_empty()) {
-      let lines = cart.now().lines
+    button("Pay", kind: Main, disabled: lines.is_empty()) {
+      let lines = cart.get().lines
       // Nothing is sent while a line cannot be ordered: each one says why instead.
       match order(lines) {
-        Err(problems) => cart.send(Refused(problems))
+        Err(problems) => send(Refused(problems))
         Ok(order) => {
-          cart.send(Sent)
-          cart.send(outcome(lines, ask(OrderApi.exchange) { OrderApi.place(order)? }))
+          send(Sent)
+          send(outcome(lines, ask(OrderApi.exchange) { OrderApi.place(order)? }))
         }
       }
     }
 
-    page.p {
-      page.class("state")
-      page.text(describe(status))
-    }
+    notice(describe(status))
   }
 }
 
@@ -217,7 +195,7 @@ fn outcome(lines: Array[Line], answer: Result[OrderId, Problem[OrderError]]) -> 
       Some(line) => Refused([LineProblem { product: line.product.name, reason }])
       None => Stopped("The shop refused the order: ${reason}.")
     }
-    Err(OnTheWay(problem)) => Stopped("The order did not reach the shop: ${problem}.")
+    Err(OnTheWay(problem)) => Stopped("The order did not reach the shop. ${problem}")
     Err(Failed(NoItems)) => Stopped("Your cart is empty.")
     Err(Failed(AlreadyPaid)) => Stopped("This order is paid already.")
     Err(Failed(NotFound)) => Stopped("The shop does not know this order.")
@@ -233,10 +211,10 @@ fn describe(order: Order) -> String {
   }
 }
 
-fn app() -> Routes { routes.routes([route("/", cart_page)]) }
+fn app() -> Array[PageRoute] { [route("/", cart_page)] }
 
 fn main() {
-  shop.open_slowly { screen.run(app()) }
+  shop.open_slowly { browser.run(app()) }
 }
 
 let empty: Cart = Cart { lines: [], order: Editing, problems: [] }
@@ -254,26 +232,19 @@ test "adding a product twice gives one line" {
   assert(changed(less, Remove(tea)).lines == [])
 }
 
-/// The cart that `page` keeps.
-fn cart_of(page: Visit) -> Cart {
-  page.state_in("/").unwrap_or(empty)
-}
-
 test "Pay sends the order as JSON, and the answer empties the cart" {
   shop.open {
-    let filled = visit.open(app(), "/").click_in("Tea", "Add")
-    let sending = filled.halfway("Pay", [])
-    assert(cart_of(sending.visit).order == Sending)
-
-    let sent = sending.waiting.and_then(fn(request) String.from_bytes(request.body))
+    let filled = visit.open(app()).click("Add", in_row: "Tea")
+    let (sending, call) = filled.click_until_call("Pay")
+    assert(sending.shows("Sending your order..."))
     assert(
-      sent
+      call.and_then(fn(call) String.from_bytes(call.body))
         == Some("{\"order\":{\"items\":[{\"product\":\"Tea\",\"quantity\":1,\"price\":\"4.5\"}],\"note\":null}}"),
     )
 
     let done = filled.click("Pay")
     assert(done.shows("Thank you! Your order number is ORDER-00000000000000001001."))
-    assert(cart_of(done).lines == [])
+    assert(done.shows("Cart (0)"))
   }
 }
 
@@ -301,15 +272,15 @@ test "counts that the shop does not take are not sent, and each line says why" {
 
 test "a line that the shop would not take says why beside it, and Pay sends nothing" {
   visit.without_calls {
-    let mut page = visit.open(app(), "/")
-    for _ in 0..100 { page = page.click_in("Tea", "Add") }
+    let mut page = visit.open(app())
+    for _ in 0..100 { page = page.click("Add", in_row: "Tea") }
     let refused = page.click("Pay")
     assert(
       refused
-        .written()
-        .contains("100 × Tea <button type=\"button\">-</button><span class=\"error\">the quantity must be 1 to 99</span>"),
+        .html()
+        .contains("100 × Tea <button type=\"button\">-</button><p class=\"problem\" role=\"alert\">the quantity must be 1 to 99</p>"),
     )
-    assert(!refused.click("-").written().contains("class=\"error\""))
+    assert(!refused.click("-").html().contains("problem"))
   }
 }
 

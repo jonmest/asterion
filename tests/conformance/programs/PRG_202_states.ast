@@ -1,0 +1,222 @@
+/// What a page remembers: whose state is whose, what happens to a state that goes and comes back, and
+/// what is kept in the address and in the browser.
+
+import std/testing
+import std/web/page with
+  PageRoute, State, View, button, checkbox, choice, each, field, go, keyed, li, link, p, query,
+  route, state, stored, text, ul
+import std/web/page/visit with Visit
+
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open([route("/", view)]) }
+}
+
+fn pressed(page: Visit, label: String) -> Visit {
+  visit.without_calls { page.click(label) }
+}
+
+/// A part with a state of its own, which a plain function keeps.
+fn counter(name: String) -> Unit does View {
+  let count = state(0)
+  p { text("${name} ${count.get()};") }
+  button("More ${name}") { count.update(fn(old) old + 1) }
+}
+
+test "each item of a list has states of its own, which it keeps when others move" {
+  let page = opened(fn() {
+    let names = state(["a", "b", "c"])
+    each(names.get(), fn(name) name, counter)
+    button("Turn") { names.update(fn(old) old.reverse()) }
+    button("Drop") { names.update(fn(old) old.filter(fn(name) name != "b")) }
+    button("Fill") { names.set(["a", "b", "c"]) }
+  })
+
+  let counted = page |> pressed("More b") |> pressed("More b") |> pressed("Turn")
+  assert(counted.text().starts_with("c 0;More cb 2;More ba 0;"))
+
+  // The state of an item that goes is gone.
+  assert((counted |> pressed("Drop") |> pressed("Fill")).shows("b 0;"))
+}
+
+test "two lists can show items with the same keys" {
+  let page = opened(fn() {
+    each([1, 2], fn(id) id, fn(id) counter("left ${id}"))
+    each([1, 2], fn(id) id, fn(id) counter("right ${id}"))
+  })
+  assert(pressed(page, "More right 2").text().contains("left 2 0;More left 2right 1 0;"))
+  assert(pressed(page, "More right 2").shows("right 2 1;"))
+}
+
+test "a key can have any text, and is never taken for another one" {
+  let page = opened(fn() {
+    each(["", "#1", "a", "a/1:b", "1:a"], fn(key) key, fn(key) {
+      counter("[${key}]")
+      each(["b", "1:b"], fn(inner) inner, fn(inner) counter("[${key}|${inner}]"))
+    })
+  })
+  let counted = page |> pressed("More []") |> pressed("More [a|1:b]") |> pressed("More [a/1:b]")
+  assert(counted.text().split(" 1;").len() == 4 && page.text().split(" 0;").len() == 16)
+  assert(counted.shows("[a|1:b] 1;") && counted.shows("[a|b] 0;") && counted.shows("[a/1:b] 1;"))
+}
+
+test "a state inside of an `if` is its own, and comes back fresh" {
+  let page = opened(fn() {
+    let is_open = state(false)
+    button("Open") { is_open.update(fn(open) !open) }
+    if is_open.get() { keyed("inner") { counter("inner") } }
+    counter("after")
+  })
+  let counted = page |> pressed("More after") |> pressed("Open") |> pressed("More inner")
+  assert(counted.shows("inner 1;") && counted.shows("after 1;"))
+  let again = counted |> pressed("Open") |> pressed("Open")
+  assert(again.shows("inner 0;") && again.shows("after 1;"))
+}
+
+test "`keyed` starts what is in it fresh for another key" {
+  let page = opened(fn() {
+    let note = state(1)
+    button("Next") { note.update(fn(old) old + 1) }
+    keyed("${note.get()}") { counter("note") }
+  })
+  assert((page |> pressed("More note") |> pressed("Next")).shows("note 0;"))
+}
+
+test "states that cannot be told apart are a panic that says what to do" {
+  let twice = testing.assert_panics { opened(fn() { for name in ["a", "b"] { counter(name) } }) }
+  assert(
+    twice.contains("made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`"),
+  )
+  let same = testing.assert_panics { opened(fn() each([1, 2, 1], fn(id) id, fn(_) ())) }
+  assert(same.contains("have the key `1`: each item needs one of its own"))
+}
+
+type Order = { drink: String, cups: i32 } deriving (Eq, Codec)
+
+test "a piece of a state is a state" {
+  let page = opened(fn() {
+    let order = state(Order { drink: "Tea", cups: 1 })
+    let cups = order.piece(fn(order) order.cups, fn(order, cups) { order with cups })
+    field(
+      "Drink",
+      order.piece(fn(order) order.drink, fn(order, drink) { order with drink }),
+    )
+    button("One more") { cups.update(fn(old) old + 1) }
+    p { text("${order.get().cups} ${order.get().drink}") }
+  })
+
+  let two = visit.without_calls { page.type_into("Drink", "Cocoa").click("One more") }
+  assert(two.shows("2 Cocoa"))
+}
+
+type Show =
+  | All
+  | Basket
+  deriving (Eq, Debug, Codec)
+
+impl Display for Show { fn display(self) -> String { self.debug() } }
+
+fn shop() -> Unit does View {
+  let show = query("show", All)
+  let page = query("page", 1)
+  let words = query("words", "")
+  let tag: State[Option[String]] = query("tag", Some("new"))
+  let sizes: State[Array[i32]] = query("sizes", [])
+
+  p {
+    text("${show.get()} ${page.get()} [${words.get()}] ${tag.get().debug()} ${sizes.get().debug()}")
+  }
+
+  field("Words", words)
+  choice("Show", show, [All, Basket])
+  button("Next") { page.update(fn(old) old + 1) }
+  button("Untag") { tag.set(None) }
+  button("Tag") { tag.set(Some("new")) }
+  button("Sizes") { sizes.set([3, 5]) }
+  button("Leave") { go("/other") }
+  link("Second", "?page=2")
+}
+
+fn app() -> Array[PageRoute] {
+  [route("/", shop), route("/other", fn() p { text("other") })]
+}
+
+test "a state in the address changes the address, and is read from it" {
+  visit.without_calls {
+    let page = visit.open(app())
+    let used = page.choose("Show", "Basket").click("Next").type_into("Words", "a & b")
+    assert(used.address() == "/?show=Basket&page=2&words=a%20%26%20b")
+    assert(visit.open(app(), address: used.address()).text() == used.text())
+
+    // The first value is not in the address.
+    assert(used.choose("Show", "All").type_into("Words", "").address() == "/?page=2")
+    assert(used.click("Second").shows("All 2 []") && used.click("Leave").text() == "other")
+
+    let untagged = page.click("Untag").click("Sizes")
+    assert(untagged.address() == "/?tag=&sizes=3&sizes=5" && untagged.shows("None [3, 5]"))
+    assert(visit.open(app(), address: untagged.address()).shows("None [3, 5]"))
+    assert(untagged.click("Tag").address() == "/?sizes=3&sizes=5")
+  }
+}
+
+test "an address with a value that does not fit has the first value" {
+  let page = visit.without_calls { visit.open(app(), address: "/?show=None&page=x&words=5") }
+  assert(page.shows("All 1 [5]"))
+}
+
+test "a stored state is there on the next visit" {
+  let view = fn() {
+    let me = stored("me", "")
+    p { text("I am [${me.get()}]") }
+    field("Name", me)
+  }
+
+  let app = [route("/", view)]
+  visit.without_calls {
+    let page = visit.open(app).type_into("Name", "Ada")
+    assert(page.shows("I am [Ada]") && page.stored("me") == Some("\"Ada\""))
+    assert(visit.open(app, stored: [("me", "\"Ada\"")]).shows("I am [Ada]"))
+    // An older page kept another type.
+    assert(visit.open(app, stored: [("me", "{\"name\":\"Ada\"}")]).shows("I am []"))
+    assert(page.type_into("Name", "").stored("me") == None)
+  }
+}
+
+test "one name with two first values is a panic" {
+  let message = testing.assert_panics {
+    opened(fn() {
+      let _ = query("show", 1)
+      let _ = query("show", 2)
+    })
+  }
+  assert(message.starts_with("the state `?show` has two first values on this page"))
+}
+
+test "a list is an element with rows" {
+  let page = opened(fn() ul { each(["a", "b"], fn(name) name, fn(name) li { text(name) }) })
+  assert(page.html() == "<ul><li>a</li><li>b</li></ul>")
+}
+
+/// Boxes for a list that is one state, with a part of it for each box.
+fn boxes() -> Unit does View {
+  let all: State[Array[Bool]] = state([false, false, false])
+  ul {
+    each(0..all.get().len(), fn(at) at, fn(at) {
+      let is_on = all.piece(fn(all) all[at], fn(all, is_on) all.set(at, is_on))
+      li { checkbox("Box ${at}", is_on) }
+    })
+  }
+  p {
+    text(all.get().map(fn(is_on) if is_on { "x" } else { "." }).join(""))
+  }
+}
+
+test "a page goes on in two ways, and neither knows the other" {
+  visit.without_calls {
+    let page = opened(boxes).click("Box 1")
+    assert(page.shows(".x."))
+    let (first, last) = (page.click("Box 0"), page.click("Box 2"))
+    assert(first.shows("xx.") && last.shows(".xx"))
+    assert(first.click("Box 2").shows("xxx") && last.click("Box 1").shows("..x"))
+    assert(page.click("Box 1").shows("...") && page.shows(".x."))
+  }
+}

@@ -1,8 +1,8 @@
 /// Tests of the page, used as a person uses it, with a pretend service in this process.
 
 import std/net/http with Http, Request, Response
-import std/page/visit
 import std/remote with Versioned
+import std/web/page/visit
 
 import app
 import board_api with Board, Project
@@ -53,10 +53,10 @@ fn route(request: Request) -> Response does Board {
 
 test "a person signs in, and sees the projects" {
   pretend(None) {
-    let page = visit.open(app.app(), "/")
+    let page = visit.open(app.app())
     assert(page.shows("Sign in") && !page.shows("Tea"))
-    assert(page.shows("Sign in with Keycloak") && page.written().contains("href=\"/sign-in\""))
-    assert(page.written().contains("type=\"password\""))
+    assert(page.html().contains("<a href=\"/sign-in\">Sign in with Keycloak</a>"))
+    assert(page.html().contains("type=\"password\" autocomplete=\"current-password\""))
     let filled = page.type_into("Name", "Ada").type_into("Password", "correct horse")
     let inside = filled.press("Enter")
     assert(inside.shows("Signed in as Ada") && inside.shows("Bo, planned"))
@@ -66,33 +66,37 @@ test "a person signs in, and sees the projects" {
 
 test "a form that is wrong sends nothing, and a refused one says why" {
   pretend(None) {
-    let page = visit.open(app.app(), "/").type_into("Name", "Ada").type_into("Password", "short")
-    let wrong = page.halfway("Sign in", [])
-    assert(wrong.waiting == None)
-    assert(wrong.visit.shows("a password has at least 10 characters"))
+    let page = visit.open(app.app()).type_into("Name", "Ada").type_into("Password", "short")
+    let (wrong, call) = page.click_until_call("Sign in")
+    assert(call == None && wrong.shows("a password has at least 10 characters"))
+    assert(wrong.focused() == Some("Password"))
     let refused = page.type_into("Password", "wrong horse").click("Sign in")
     assert(refused.shows("The name or the password is wrong."))
     assert(refused.click("Make an account").shows("This name is taken."))
   }
 }
 
+test "a click on the name of the provider leaves the page for the service" {
+  let page = pretend(None) { visit.open(app.app()).click("Sign in with Keycloak") }
+  assert(page.address() == "/sign-in")
+}
+
 test "the changes of others appear in the list, and leave it" {
   pretend(Some("Ada")) {
-    let page = visit.open(app.app(), "/")
     let cake = Project { id: 2, title: "Cake", owner: "Bo", stage: Active }
-    let added = page.hear(app.changes(), Next(Versioned { version: 1, value: Put(cake) }))
+    let added = visit.open(app.app()).hears(app.news(), Put(cake))
     assert(added.shows("Cake") && added.shows("Bo, active"))
-    let gone = added.hear(app.changes(), Next(Versioned { version: 2, value: Gone(1) }))
+    let gone = added.hears(app.news(), Gone(1))
     assert(!gone.shows("Tea") && gone.shows("Cake"))
   }
 }
 
 test "a new project needs a title, and a project that is gone says so in its row" {
   pretend(Some("Ada")) {
-    let page = visit.open(app.app(), "/")
+    let page = visit.open(app.app())
     assert(page.click("Add").shows("a project needs a title"))
     let added = page.type_into("Title", "Cake").press("Enter")
     assert(!added.shows("a project needs a title"))
-    assert(page.click_in("1", "Start").shows("There is no project 1 any more."))
+    assert(page.click("Start").shows("There is no project 1 any more."))
   }
 }

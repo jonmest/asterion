@@ -1,0 +1,147 @@
+/// One connection to a server.
+
+import std/async with Async
+import std/database/redis/client/address with Target
+import std/database/redis/client/wire with Rest, WireError, no_rest
+import std/database/redis/command with RedisCommand, cmd, parts
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/net/tcp with Connection, Tcp
+import std/time with Clock, Duration, duration
+
+/// A connection that is ready for commands, when it was opened, and when it was used last.
+pub(pkg) type Link = { connection: Connection, opened: Duration, used: Duration }
+
+/// Opens a connection, logs in, and asks whether the server does what it is told. Everything that
+/// goes wrong before a command was sent is a `NotConnected`, but for a login that is refused.
+pub(pkg) fn opened(
+  target: local Target,
+  within: Duration,
+) -> Link does Tcp, Async, Clock, Fail[RedisError] {
+  let address = target.address
+  let hint = if target.tls {
+    "; without TLS, the address begins with `redis://`"
+  } else {
+    ""
+  }
+
+  let too_late = RedisError.NotConnected("`${address}` did not answer within ${within.round(duration"1ms")}${hint}")
+
+  let connected = async.timeout(within) {
+    attempt {
+      tcp.open(address, tls: target.tls, within:)?
+    }
+  }
+
+  let connection = match connected {
+    Some(Ok(connection)) => connection
+    // Trying again gives no other certificate.
+    Some(Err(error)) if target.tls && "${error}".contains("certificate") =>
+      Fail.raise(BadValue("the address of Redis cannot be used: ${error}"))
+    Some(Err(error)) => Fail.raise(NotConnected("${error}"))
+    None => Fail.raise(too_late)
+  }
+
+  let mut is_ready = false
+  defer if !is_ready { connection.close() }
+
+  let commands = target.login.push(cmd"ping")
+  let answered = async.timeout(within) { attempt { exchange(connection, commands, 65536)? } }
+
+  let replies = match answered {
+    Some(Ok(replies)) => replies
+    // Both sides wait for the other one, or close it, if only one of them speaks TLS.
+    Some(Err(_)) if !target.tls => Fail.raise(
+      NotConnected("`${address}` closed the connection; if it wants TLS, the address begins with `rediss://`"),
+    )
+    Some(Err(error)) => Fail.raise(NotConnected("`${address}`: ${reason(error)}"))
+    None => Fail.raise(too_late)
+  }
+
+  for (index, reply) in replies.enumerate() {
+    if let Refused { code, message } = reply {
+      refuse(index + 1 == commands.len(), code, message)?
+    }
+  }
+
+  is_ready = true
+
+  let now = Clock.elapsed()
+  Link { connection, opened: now, used: now }
+}
+
+/// What the text of a failure of `exchange` says.
+fn reason(error: RedisError) -> String {
+  match error {
+    ConnectionLost(message) => message
+    error => "${error}"
+  }
+}
+
+/// Fails because the server refused the login, or the `ping` after it.
+fn refuse(is_ping: Bool, code: String, message: String) -> Unit does Fail[RedisError] {
+  match code {
+    // The user may not send a `ping`, but others.
+    "NOPERM" if is_ping => ()
+    "ERR" if message.contains("max number of clients") => Fail.raise(NotConnected(message))
+
+    "ERR" if message.contains("DB index") => Fail.raise(
+      BadValue("the address of Redis cannot be used: there is no database with this number"),
+    )
+
+    "NOAUTH" => Fail.raise(Rejected {
+      code,
+      message: "the server wants a password, and the address has none",
+    })
+
+    _ => Fail.raise(Rejected { code, message })
+  }
+}
+
+/// Writes commands to a connection and reads a reply for each. A `ConnectionLost` says only that:
+/// `send` knows what became of the commands.
+pub(pkg) fn exchange(
+  connection: Connection,
+  commands: Array[RedisCommand],
+  most_bytes: usize,
+) -> Array[Reply] does Tcp, Fail[RedisError] {
+  write(connection, commands)?
+  let (replies, rest) =
+    read_replies(no_rest, commands.len(), most_bytes, fn() next_bytes(connection)?)?
+  if rest.at < rest.bytes.len() {
+    Fail.raise(ConnectionLost("more came than was asked for"))
+  }
+  replies
+}
+
+pub(pkg) fn write(
+  connection: Connection,
+  commands: Array[RedisCommand],
+) -> Unit does Tcp, Fail[RedisError] {
+  let bytes = wire.written(commands.map(fn(command) command.parts()))
+  connection.write(bytes).map_err(fn(error) ConnectionLost("${error}"))?
+}
+
+/// Reads replies from what came already and what `more` gives, and gives what is left.
+pub(pkg) fn read_replies[E](
+  start: Rest,
+  count: usize,
+  most_bytes: usize,
+  more: fn() -> Array[u8] does (Tcp, Fail[RedisError], E),
+) -> (Array[Reply], Rest) does Tcp, Fail[RedisError], E {
+  let read: Result[(Array[Reply], Rest), WireError] = wire.replies(start, count, most_bytes, more)?
+  match read {
+    Ok(found) => found
+    Err(Broken(problem)) => Fail.raise(ConnectionLost("the server sent ${problem}"))
+    Err(TooMany) => Fail.raise(TooLarge { most_bytes })
+  }
+}
+
+/// The next bytes of a connection, at least one.
+pub(pkg) fn next_bytes(connection: Connection) -> Array[u8] does Tcp, Fail[RedisError] {
+  match connection.read(most_bytes: 65536) {
+    Ok([]) => Fail.raise(ConnectionLost("the server closed the connection"))
+    Ok(part) => part
+    Err(error) => Fail.raise(ConnectionLost("${error}"))
+  }
+}

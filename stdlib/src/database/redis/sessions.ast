@@ -1,0 +1,112 @@
+/// The sessions of `std/session` in Redis.
+
+import std/database/redis/asking with ask, script, transaction
+import std/database/redis/command with RedisCommand, cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read, stored
+import std/database/redis/error with RedisError
+import std/database/redis/scripts
+import std/database/redis/values with get, get_all, remove_all
+import std/session with Kept, SessionStore
+
+/// What a session is besides its value, which has a key of its own: somebody can change the value
+/// while somebody else notes that the session was used, and neither takes back what the other did.
+fn about(id: String) -> String { "session:${id}" }
+
+fn value_of(id: String) -> String { "session:${id}:value" }
+
+/// The sessions of a person, each with its end as the score.
+fn all_of(person: String) -> String { "sessions:${person}" }
+
+/// Notes a session of a person.
+fn noted(id: String, record: Kept) -> Unit does Redis, Fail[RedisError] {
+  let given = [
+    id,
+    "${record.ends.to_unix_millis()}",
+    "${record.used.to_unix_millis()}",
+  ]
+  script(scripts.noting, [all_of(record.person)], given)?
+}
+
+/// Handles `SessionStore` of `std/session` with Redis, so that every machine of a service knows who is
+/// signed in. A session is gone by itself when it ends.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+/// import std/session with SessionStore
+///
+/// fn answered(
+///   request: Request,
+///   service: fn(Request) -> Response does SessionStore,
+/// ) -> Response does Redis, Fail[RedisError] {
+///   with redis.session_store?
+///   service(request)
+/// }
+/// ```
+pub(pkg) fn session_store[T, E](
+  body: fn() -> T does (SessionStore, E),
+) -> T does Redis, Fail[RedisError], E {
+  handle body() {
+    SessionStore.find(id) => {
+      let found: Array[Option[String]] = get_all([about(id), value_of(id)])?
+      resume(match found {
+        [Some(record), Some(value)] => {
+          let record: Kept = read(record.to_bytes())?
+          Some({ record with value: value })
+        }
+        _ => None
+      })
+    }
+
+    SessionStore.add(id, record) => {
+      let at = record.ends.to_unix_millis()
+      // First of all, so that `delete_all` finds it, also if the program ends in the middle.
+      noted(id, record)?
+      done([
+        cmd"set ${about(id)} ${stored({ record with value: "" })} pxat ${at}",
+        cmd"set ${value_of(id)} ${record.value} pxat ${at}",
+      ])?
+      resume(())
+    }
+
+    SessionStore.change(id, value) => {
+      let _: Unit = ask(cmd"set ${value_of(id)} ${value} xx keepttl")?
+      resume(())
+    }
+
+    SessionStore.renew(id, used, ends) => {
+      let found: Option[Kept] = get(about(id))?
+      if let Some(old) = found {
+        let record = { old with used: used, ends: ends }
+        let at = ends.to_unix_millis()
+        done([
+          cmd"set ${about(id)} ${stored(record)} xx pxat ${at}",
+          cmd"pexpireat ${value_of(id)} ${at}",
+        ])?
+        noted(id, record)?
+      }
+
+      resume(())
+    }
+
+    SessionStore.delete(id) => {
+      let _ = remove_all([about(id), value_of(id)])?
+      resume(())
+    }
+
+    SessionStore.delete_all(person) => {
+      let ids: Array[String] = ask(cmd"zrange ${all_of(person)} 0 -1")?
+      let keys = ids.map(fn(id) [about(id), value_of(id)]).flatten()
+      // Only those that were found: somebody can have signed in meanwhile.
+      if !ids.is_empty() {
+        done([cmd"unlink ${keys}", cmd"zrem ${all_of(person)} ${ids}"])?
+      }
+      resume(())
+    }
+  }
+}
+
+/// Runs commands with nothing in between.
+fn done(commands: Array[RedisCommand]) -> Unit does Redis, Fail[RedisError] {
+  let _ = transaction(commands)?
+}

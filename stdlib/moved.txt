@@ -404,6 +404,172 @@ std/string.reverse -> -   # `String.from_chars(text.chars().reverse())`
 std/string.char_count -> std/core/string.char_len
 std/html.{Html ToHtml embed html trusted} -> std/text/html.*
 std/html.Part -> std/text/html.HtmlPart
+std/redis.{RedisError cmd embed ToParts Topic Redis ask ask_all transaction script read get get_all set set_if_absent take remove remove_all time_left publish connect} -> std/database/redis.*
+std/redis.Parts -> std/database/redis.CommandParts
+std/redis.Heard -> std/database/redis.TopicEvent
+std/redis.Redis.* !> std/database/redis.in_memory   # a handler by hand
+std/redis.Command -> std/database/redis.RedisCommand
+std/redis.{parts Listener listener number} -> -   # inside
+std/redis.Ends -> std/database/redis.Expiry
+std/redis.Ends.AsBefore -> std/database/redis.Expiry.Unchanged
+label std/redis.set ends: -> expires:
+label std/redis.set_if_absent ends: -> expires:
+label std/redis.set_end ends: -> expires:
+label std/redis.cached ends: -> expires:
+std/redis.increase -> std/database/redis.increment
+std/redis.has -> std/database/redis.contains
+std/redis.set_end -> std/database/redis.expire
+std/redis.each_key !> std/database/redis.keys   # a Stream: `for key in redis.keys("user:*")? { }`
+std/redis.cached !> std/database/redis.cached   # does not fail because of Redis any more
+std/redis.listen !> std/database/redis.listen   # a Stream: `for heard in redis.listen(topics)? { }`
+std/redis.{Options options} -> -   # parameters of `redis.connect`
+std/redis.connect_with !> std/database/redis.connect   # `redis.connect(url, connections: 20)`
+std/redis/hashes.{set set_all get all remove len} -> std/database/redis/hashes.*
+std/redis/hashes.increase -> std/database/redis/hashes.increment
+std/redis/hashes.has -> std/database/redis/hashes.contains
+std/redis/lists.{push push_all push_first take_first take_last wait_for_first items keep_last len} -> std/database/redis/lists.*
+std/redis/locks.LockError -> std/database/redis/locks.*
+std/redis/locks.alone !> std/database/redis/locks.alone   # `lives:` and `wait:` have names
+std/redis/memory.keep -> std/database/redis.in_memory
+std/redis/scores.{set get rank top between remove remove_between len} -> std/database/redis/sorted_sets.*
+std/redis/scores.increase -> std/database/redis/sorted_sets.increment
+std/redis/sessions.keep -> std/database/redis.session_store
+std/redis/sets.{add remove take items in_all in_any len} -> std/database/redis/sets.*
+std/redis/sets.has -> std/database/redis/sets.contains
+std/redis/stock.* -> -   # inside now
+std/redis/stock_streams.* -> -   # inside now
+std/redis/streams.{decode len} -> std/database/redis/streams.*
+std/redis/streams.Entry -> std/database/redis/streams.StreamEntry
+std/redis/streams.Start -> std/database/redis/streams.GroupStart
+std/redis/streams.{add entries} !> std/database/redis/streams.*   # `most: Some(1000)` and `after: Some(id)`
+std/redis/streams.consume !> std/database/redis/streams.consume   # parameters, and nobody names a member
+std/redis/streams.{Group group} !> std/database/redis/streams.consume   # parameters
+std/redis/values.FromReply -> std/database/redis.*
+std/redis/values.{unfit stored value_of} -> -   # inside
+std/redis/wire.Reply -> std/database/redis.*
+std/redis/wire.{Broken Incoming written reply} -> -   # inside
+std/page.Page.* -> -   # only the library handles it
+std/page/browser.Browser.* -> -   # only the library handles it
+std/page/components.Form.key -> -   # only the library handles it
+std/page/data.Load.Loading !> std/web/page.Load.Loading   # { before }
+std/page/data.Load.Failed !> std/web/page.Load.Failed   # { problem, before }
+std/page/components.Cell.* -> -   # opaque
+std/page/data.Data.* -> -   # opaque
+std/page/data.Listen.* -> -   # opaque
+std/page/routes.Route.* -> -   # opaque
+std/page/routes.Routes.all !> std/web/page.PageRoute   # an Array[PageRoute]
+std/page/visit.Visit.* -> -   # opaque
+std/page.{element div span p h1 h2 ul li section input text attribute} -> std/web/page.*
+std/page.Page -> std/web/page.Drawing
+std/page.button !> std/web/page.element   # `element("button")`; `button` has a label and code
+std/page.label !> std/web/page.element   # `field` has a label
+std/page.textarea !> std/web/page.long_field   # with a label
+std/page.class !> std/web/page.div   # the parameter `class:` of each element
+std/page.placeholder !> std/web/page.field   # `placeholder:`
+std/page.value !> std/web/page.field   # takes a State
+std/page.disabled !> std/web/page.button   # `disabled:`
+std/page.checked !> std/web/page.checkbox   # takes a State
+std/page.selected !> std/web/page.choice   # takes a State
+std/page.on_click !> std/web/page.on_click   # code that runs, not a value
+std/page.on_input !> std/web/page.on_input   # code that runs, not a value
+std/page.on_check !> std/web/page.on_check   # code that runs, not a value
+std/page.on_submit !> std/web/page.form   # `form(run)`
+std/page.on_key !> std/web/page.on_key   # code that runs, not a value
+std/page.on_leave !> std/web/page.on_leave   # code that runs, not a value
+std/page.key !> std/web/page.each   # or `keyed`
+std/page.is_void -> -   # inside
+std/page.late -> -   # attributes may stand anywhere
+std/page/answers.* -> -   # inside now: std/web/page/inner/answers.ast
+std/page/browser.{Browser} -> std/web/page/browser.*
+std/page/browser.Runs -> -   # inside
+std/page/compact.* -> -   # inside now: nowhere: no program could choose it
+std/page/components.{View Action state query stored set keyed Handler Run go focus start Form form submit on_input on_click on_key on_leave link} -> std/web/page.*
+std/page/components.Cell -> std/web/page.State
+std/page/components.now -> std/web/page.get
+std/page/components.change -> std/web/page.update
+std/page/components.{held decoded inside asked} -> -   # inside
+std/page/components.Call !> std/web/page.load_from   # or `Http` in an event
+std/page/components.Exchange -> std/web/page.Calls
+std/page/components.ask !> std/web/page.ask   # a failure is one now: `ask(..) { .. }?`, or match its `Result`
+std/page/components.wait_for !> std/web/page.ask   # or `Http` in an event
+std/page/components.button !> std/web/page.button   # is Plain; `kind: Main` for the main one
+std/page/components.field !> std/web/page.field   # takes the State; no closure
+std/page/components.long_field !> std/web/page.long_field   # takes the State
+std/page/components.secret_field !> std/web/page.field   # `kind: Password`
+std/page/components.checkbox !> std/web/page.checkbox   # takes the State
+std/page/components.choice !> std/web/page.choice   # takes the State
+std/page/data.{Updates Data Load load reload} -> std/web/page.*
+std/page/data.live !> std/web/page.live   # takes Changes
+std/page/data.Listen -> std/web/page.Changes
+std/page/data.Listening -> std/web/page.Streams
+std/page/data.listen !> std/web/page.changes   # the call gives a Feed
+std/page/data.load_call !> std/web/page.load_from   # takes a Request
+std/page/data.{stream key_of} -> -   # inside
+std/page/data.now !> std/web/page.get   # `Loading { before }`, `Failed { problem, before }`; most use `show`
+std/page/data.updates !> std/web/page.updates   # of the Data
+std/page/find.* -> -   # inside now: std/web/page/inner/find.ast
+std/page/flow.* -> -   # inside now: std/web/page/inner/flow.ast
+std/page/html.* -> -   # inside now: std/web/page/inner/tree.ast
+std/page/intent.Kind -> std/web/page.ButtonKind
+std/page/intent.field !> std/web/page.field   # takes the State; no closure
+std/page/intent.long_field !> std/web/page.long_field   # takes the State; no closure
+std/page/intent.checkbox !> std/web/page.checkbox   # takes the State; no closure
+std/page/intent.choice !> std/web/page.choice   # takes the State; no closure
+std/page/intent.{problem} -> std/web/page.*
+std/page/intent.{Part Size Press Ready Piece Intent pressed options name_of} -> -   # the effect Intent is gone
+std/page/intent.screen !> std/web/page.h1   # `h1 { text(title) }`
+std/page/intent.section !> std/web/page.section   # with an `h2` for the title
+std/page/intent.list !> std/web/page.ul   # with `each`
+std/page/intent.row !> std/web/page.each   # `each(items, key, fn(item) li { .. })`
+std/page/intent.actions !> std/web/page.div   # `div(class: "actions")`
+std/page/intent.secret_field !> std/web/page.field   # `kind: Password`
+std/page/intent.action !> std/web/page.button   # `button(label) { .. }`
+std/page/intent.line !> std/web/page.p   # `p { text(..) }`
+std/page/intent.state !> std/web/page.p   # or `show`
+std/page/keys.* -> -   # inside now: std/web/page/inner/keys.ast
+std/page/markup.{escaped_text escaped_value} -> -   # the tag html
+std/page/markup.markup -> -   # `html"..."` of std/text/html
+std/page/named.Named -> -   # `State`
+std/page/named.state_with !> std/web/page.state   # `state` and `update` with your function
+std/page/named.now -> std/web/page.get
+std/page/named.send !> std/web/page.update   # `state.update(fn(old) applied(old, change))`
+std/page/parts.* -> -   # inside now: std/web/page/inner/effects.ast
+std/page/plain.* -> -   # inside now: std/web/page/controls.ast
+std/page/render.{Shown shown written lines as_flow loading most_first_calls settled sent_by} -> -   # inside
+std/page/render.FirstPage !> std/web/page/server.pages   # routes of the service
+std/page/render.first_page !> std/web/page/server.pages   # routes of the service
+std/page/requests.* -> -   # inside now: std/web/page/inner/loop.ast
+std/page/routes.Route -> std/web/page.PageRoute
+std/page/routes.{route} -> std/web/page.*
+std/page/routes.Routes !> std/web/page.PageRoute   # an Array[Route]
+std/page/routes.routes !> std/web/page.PageRoute   # an Array[Route]
+std/page/routes.route_with !> std/web/page.route   # and `param("id")` in the page
+std/page/routes.{view_of has path_of} -> -   # inside
+std/page/screen.run !> std/web/page/browser.run   # an Array[PageRoute]
+std/page/screen.pause_ms -> -   # inside; it grows now
+std/page/session.* -> -   # inside now: std/web/page/inner/session.ast
+std/page/terminal.* -> -   # inside now: nowhere: one test used it
+std/page/tree.* -> -   # inside now: std/web/page/inner/tree.ast
+std/page/visit.{Visit text stored shows focused click type_into choose press} -> std/web/page/visit.*
+std/page/visit.without_calls -> std/web/page/visit.*
+std/page/visit.open !> std/web/page/visit.open   # an Array[PageRoute]
+std/page/visit.Focus -> -   # `in_row:`
+std/page/visit.open_with !> std/web/page/visit.open   # `stored:`
+std/page/visit.written -> std/web/page/visit.html
+std/page/visit.lines -> -   # `shows` or `text`
+std/page/visit.later !> std/web/page/visit.wait   # says how long
+std/page/visit.click_in !> std/web/page/visit.click   # `in_row:`
+std/page/visit.type_in !> std/web/page/visit.type_into   # `in_row:`
+std/page/visit.choose_in !> std/web/page/visit.choose   # `in_row:`
+std/page/visit.follow -> std/web/page/visit.click
+std/page/visit.back_to !> std/web/page/visit.back   # without an address
+std/page/visit.hear !> std/web/page/visit.hears   # only the change, no version
+std/page/visit.listen_again -> -   # `hears` does it
+std/page/visit.Halfway -> -   # a pair
+std/page/visit.halfway !> std/web/page/visit.click_until_call   # gives a pair
+std/page/visit.halfway_while -> -   # no use outside
+std/page/visit.{changes state_at state_in} -> -   # a test sees what a person sees
+std/page/visit.listening -> -   # inside
 std/kafka.Messages.send !> std/net/kafka.send   # one message; `kafka.send_all` for several
 std/kafka.Messages.{join next done again leave} !> std/net/kafka.collected   # a handler by hand
 std/kafka.Kafka.* -> -   # only the library handles it

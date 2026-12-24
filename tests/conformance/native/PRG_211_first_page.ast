@@ -1,0 +1,131 @@
+/// The first page of an app, written by a service: its elements, its title, its data, and its status.
+
+import std/encoding/json
+import std/files
+import std/net/http with Request, Response
+import std/remote with Api
+import std/web/page with
+  PageRoute, View, each, field, h1, li, load, not_found, p, param, query, show, text, title, ul
+import std/web/page/server
+
+effect Notes {
+  fn all() -> Array[String]
+  fn one(id: i32) -> Option[String]
+  fn who() -> String
+  fn forget() -> i32
+} deriving (Remote(all, one, who))
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn notes_page() -> Unit does View {
+  title("All <notes>")
+  let only = query("only", "")
+  h1 { text("Notes") }
+  field("Only", only)
+  show(load(Notes.exchange) { Notes.all() }, fn(all) {
+    ul { each(all, fn(note) note, fn(note) li { text(note) }) }
+  })
+  show(load(Notes.exchange) { Notes.who() }, fn(who) p { text("for ${who}") })
+}
+
+fn note_page() -> Unit does View {
+  let id: i32 = param("id")
+  let note = load(Notes.exchange) { Notes.one(id) }
+  show(note, fn(note) match note {
+    Some(note) => p { text(note) }
+    None => not_found()
+  })
+}
+
+fn app() -> Array[PageRoute] {
+  [
+    page.route("/", notes_page),
+    page.route("/notes/:id", note_page),
+    page.route("*", fn() p { text("Nothing here") }),
+  ]
+}
+
+fn index() -> String {
+  "<!doctype html>\n<title>Notes</title>\n<main class=\"wide\" id=\"app\"></main>\n<script src=\"/main.js\"></script>\n"
+}
+
+/// The answer of the service to `request`, with its API in the same process.
+fn answer(app: Array[PageRoute], request: Request) -> Response {
+  let serve = fn(call: Request) -> Option[Response] {
+    let who = call.cookie("who").unwrap_or("nobody")
+    handle remote.answer(api(), call, Notes.serve) {
+      Notes.all() => resume(["Tea", "</script><b>"])
+      Notes.one(id) => resume(if id == 1 { Some("Tea") } else { None })
+      Notes.who() => resume(who)
+      Notes.forget() => panic("a page that is loaded changes nothing")
+    }
+  }
+
+  with files.in_memory([("web/index.html", index()), ("web/main.js", "run()")])
+  with http.without_server
+
+  http.answer(server.pages(app, "web", serve), request).expect("an answer")
+}
+
+fn get(url: String) -> Request { Request.new(Get, url) }
+
+fn text_of(response: Response) -> String {
+  response.read_text().expect("text")
+}
+
+test "a page has its elements, its title, and the answers to its calls in it" {
+  let response = answer(app(), get("/?only=tea").with_header("cookie", "who=Ada"))
+  let html = text_of(response)
+  assert(response.status == 200 && response.header("cache-control") == Some("no-store"))
+
+  assert(
+    html.starts_with("<!doctype html>\n<title data-own=\"Notes\">All &lt;notes&gt;</title>\n<main class=\"wide\" id=\"app\"><h1>Notes</h1>"),
+  )
+
+  assert(
+    html.contains("name=\"only\" value=\"tea\"")
+      && html.contains("<li>&lt;/script&gt;&lt;b&gt;</li>"),
+  )
+
+  // Each call has the cookies of whoever asked for the page.
+  assert(
+    html.contains("<p>for Ada</p></main><script type=\"application/json\" id=\"page-answers\">"),
+  )
+
+  assert(html.ends_with("</script>\n<script src=\"/main.js\"></script>\n"))
+
+  let script = html.split_once("id=\"page-answers\">").expect("the answers").1
+  let answers = json.parse(script.split_once("</script>").expect("its end").0).expect("JSON")
+  assert(answers.at(["0", "url"]) == Some(Text("/api/notes/all")))
+  assert(answers.at(["1", "answer"]) == Some(Text("\"Ada\"")))
+}
+
+test "the status says whether there is a page" {
+  assert(answer(app(), get("/notes/1")).status == 200)
+  for address in ["/notes/2", "/notes/tea"] {
+    let response = answer(app(), get(address))
+    assert(response.status == 404 && text_of(response).contains("<p>Nothing here</p>"))
+  }
+
+  let nowhere = get("/nowhere").with_header("accept", "text/html,*/*")
+  assert(
+    answer(app(), nowhere).status == 404
+      && text_of(answer(app(), nowhere)).contains("Nothing here"),
+  )
+
+  // Only a person gets a page for what is not there.
+  assert(!text_of(answer(app(), get("/nowhere.png"))).contains("Nothing here"))
+}
+
+test "the files of the page are sent as they are" {
+  let script = answer(app(), get("/main.js"))
+  assert(text_of(script) == "run()" && script.header("cache-control") == Some("no-cache"))
+}
+
+test "a call that changes something is left for the script" {
+  let view = fn() {
+    show(load(Notes.exchange) { Notes.forget() }, fn(count) p { text("${count}") })
+  }
+  let html = text_of(answer([page.route("/", view)], get("/")))
+  assert(html.contains("Loading...") && !html.contains("page-answers"))
+}

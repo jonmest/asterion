@@ -66,7 +66,7 @@ pub mod paths {
         ARRAY = "std/core/array";
         ASYNC = "std/async";
         ASYNC_SCOPE = "std/async/scope";
-        BROWSER = "std/page/browser";
+        BROWSER = "std/web/page/browser";
         CHAR = "std/core/char";
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
@@ -127,7 +127,7 @@ pub mod paths {
         TCP = "std/net/tcp";
         TIME = "std/time";
         URLS = "std/net/urls";
-        VISIT = "std/page/visit";
+        VISIT = "std/web/page/visit";
     }
 }
 

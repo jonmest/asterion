@@ -1,0 +1,486 @@
+/// A page in a test, used as a person uses it: open an address, type into a field, press a button,
+/// follow a link, and read what the page shows.
+///
+/// ```ml
+/// import std/web/page with PageRoute, View, button, p, route, state, text
+/// import std/web/page/visit
+///
+/// fn counter() -> Unit does View {
+///   let count = state(0)
+///   p { text("${count.get()} clicks") }
+///   button("Click") { count.update(fn(old) old + 1) }
+/// }
+///
+/// fn app() -> Array[PageRoute] { [route("/", counter)] }
+///
+/// visit.without_calls {
+///   assert(visit.open(app()).click("Click").click("Click").shows("2 clicks"))
+/// }
+/// ```
+///
+/// Every step gives the page after it, when the code of the event and all loads after it have run to
+/// their end. A call is sent with `Http`, so a test answers it with a pretend service, as with
+/// `http.answered`. Waiting takes no time, the clock starts at noon on the first of January 2026, and
+/// random numbers are the same in every run.
+
+import std/encoding with Encode
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/sending with url_of
+import std/remote with CallProblem, Heard, Versioned
+import std/time with Duration, Time
+import std/web/page/data with Changes, listened
+import std/web/page/inner/effects with ChosenFile, Event, key_of
+import std/web/page/inner/find with Spot
+import std/web/page/inner/flow
+import std/web/page/inner/keys
+import std/web/page/inner/pretend with Pretended
+import std/web/page/inner/session with Order, Session
+import std/web/page/inner/tree
+import std/web/page/inner/wanted
+import std/web/page/routes with PageRoute
+
+/// A page in a test.
+pub opaque type Visit = {
+  page: Pretended,
+  focus: Option[Focused],
+
+  /// The entries of the history and their addresses, and which one is shown.
+  history: Array[(String, String)],
+  at: usize,
+
+  /// The parts whose code for appearing was started.
+  appeared: Array[String],
+  copied: Option[String],
+  downloads: Array[(String, Array[u8])],
+
+  /// Where the browser went when it left the app.
+  left_for: Option[String],
+}
+
+/// What has the focus, by its label and the row that it is in.
+type Focused = { row: Option[String], label: String }
+
+/// How many loads one step does at most, so that a page whose loads never end fails.
+fn most_loads() -> usize { 64 }
+
+/// Runs `body` for a page that calls no service: a request is a panic that names it.
+pub fn without_calls[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  handle body() {
+    Http.ask(call) => panic("the page asked for `${call.url_of()}`")
+    Http.begin_call(call) => panic("the page asked for `${call.url_of()}`")
+    Http.upload(_, _) => panic("the page opened nothing")
+    Http.reply(_) => panic("the page opened nothing")
+    Http.drop_call(_) => panic("the page opened nothing")
+    Http.download(_, _) => panic("the page opened nothing")
+    Http.drop_answer(_) => panic("the page opened nothing")
+  }
+}
+
+/// The page of `app` at `address`, such as `/notes/3?show=text`, with everything that it loads.
+/// `stored` has the names and the JSON of what the browser kept since an earlier visit.
+pub fn open(
+  app: Array[PageRoute],
+  address: String = "/",
+  stored: Array[(String, String)] = [],
+) -> Visit does Http {
+  let entry = "0".pad_start(8, fill: '0')
+  let start = { session.start(app, address, entry) with stored: Map.from_array(stored) }
+
+  settled(Visit {
+    page: Pretended {
+      now: start,
+      time: Time.from_unix_millis(1767268800000),
+      seed: 1,
+      beside: [],
+      files: [],
+    },
+    focus: None,
+    history: [(entry, address)],
+    at: 0,
+    appeared: [],
+    copied: None,
+    downloads: [],
+    left_for: None,
+  })
+}
+
+/// The page after it was drawn and did every load that it wants, with what it ordered done.
+fn settled(visit: Visit) -> Visit does Http {
+  let mut page = { visit.page with now: session.drawn(visit.page.now) }
+  let mut count: usize = 0
+
+  while let Some(next) = session.pending(page.now).first() {
+    count += 1
+    if count > most_loads() {
+      panic("the page wants more than ${most_loads()} loads in a row")
+    }
+    let after = pretend.ran(page, flow.of_load(next))
+    page = { after with now: session.drawn(after.now) }
+  }
+
+  let orders = page.now.orders
+  let after = with_parts({ visit with page: { page with now: session.without_orders(page.now) } })
+  orders.fold(after, done)
+}
+
+/// The page with the code running that belongs to the parts that appeared, and without that of the
+/// parts that went.
+fn with_parts(visit: Visit) -> Visit {
+  let appears = visit.page.now.drawn.appears
+  let is_there = fn(place: String) appears.any(fn(part) part.place == place)
+  let beside = visit.page.beside.filter(fn(beside) beside.part.map(is_there).unwrap_or(true))
+  let fresh = appears.filter(fn(part) !visit.appeared.contains(part.place))
+
+  let started = fresh.enumerate().map(fn(entry) {
+    let (at, part) = entry
+    let seed = visit.page.seed + at.to_u64()
+    pretend.begun(flow.of_code(part.run), Some(part.place), visit.page.time, seed)
+  })
+
+  { visit with
+    appeared: appears.map(fn(part) part.place),
+    page: { visit.page with beside: beside.concat(started) },
+  }
+}
+
+fn done(visit: Visit, order: Order) -> Visit does Http {
+  match order {
+    Rename(address) => {
+      let (entry, _) = visit.history[visit.at]
+      { visit with history: visit.history.set(visit.at, (entry, address)) }
+    }
+
+    Arrive { address, entry } => {
+      let history = visit.history.take(visit.at + 1).push((entry, address))
+      { visit with history, at: visit.at + 1, focus: None }
+    }
+
+    Return { .. } => { visit with focus: None }
+    Leave(address) => { visit with left_for: Some(address) }
+
+    Focus(label) => moved(
+      visit,
+      Some(wanted.nearest(spots(visit), focused_spot(visit), label)),
+    )
+
+    FocusField(place) => {
+      let field = spots(visit).find(fn(spot) find.place_of(spot.node) == Some(place))
+      if field.is_some() { moved(visit, field) } else { visit }
+    }
+
+    Copy(content) => { visit with copied: Some(content) }
+    Download { name, bytes } => { visit with downloads: visit.downloads.push((name, bytes)) }
+    Store { .. } => visit
+  }
+}
+
+/// The page as a tree. After the browser left the app, there is none.
+fn spots(visit: Visit) -> Array[Spot] {
+  if let Some(address) = visit.left_for {
+    panic("the browser left the app for `${address}`")
+  }
+  find.all(visit.page.now.drawn.nodes)
+}
+
+fn with_session(visit: Visit, now: Session) -> Visit {
+  { visit with page: { visit.page with now } }
+}
+
+fn happened(visit: Visit, event: Event) -> Visit does Http {
+  match event {
+    Act { key, overlap, run } => {
+      settled({ visit with page: pretend.ran(visit.page, flow.of_event(key, overlap, run)) })
+    }
+    Go(address) => settled(with_session(visit, session.went(visit.page.now, address)))
+    _ => visit
+  }
+}
+
+/// The element with the focus, if it is still on the page.
+fn focused_spot(visit: Visit) -> Option[Spot] {
+  let Some(focus) = visit.focus else { return None }
+  let all = spots(visit)
+  find.called(all, find.usable(all, wanted.everything()), focus.label).find(fn(spot) {
+    find.row_of(spot) == focus.row
+  })
+}
+
+/// The page after the focus went to `to`, or nowhere, with the code of each element that it left.
+fn moved(visit: Visit, to: Option[Spot]) -> Visit does Http {
+  let all = spots(visit)
+  let focus = to.map(fn(spot) Focused { row: find.row_of(spot), label: find.best_name(all, spot) })
+  let after = { visit with focus }
+  let Some(from) = focused_spot(visit) else { return after }
+  if to.map(fn(to) to.path) == Some(from.path) { return after }
+
+  let kept = to.map(fn(to) find.shared(from, to)).unwrap_or(0)
+  let left = from.within.skip(kept).reverse().flat_map(tree.attributes)
+
+  let events = left.filter_map(fn(attribute) {
+    if let OnLeave(event) = attribute { Some(event) } else { None }
+  })
+
+  events.fold(after, happened)
+}
+
+/// The page after the person went to the element that `target` finds, and after the events that
+/// `events` gives for it.
+fn used(
+  visit: Visit,
+  target: fn(Visit) -> Spot,
+  events: fn(Spot) -> Array[Event],
+) -> Visit does Http {
+  let here = moved(visit, Some(target(visit)))
+  // The code of an element that was left can have changed the page.
+  events(target(here)).fold(here, happened)
+}
+
+/// The page after a click on the button, the link, or the box to tick that is called `label`. If
+/// several rows of a list have one, `in_row` is the key of the row.
+pub fn click(page: Visit, label: String, in_row: String = "") -> Visit does Http {
+  let target = fn(page: Visit) {
+    wanted.only(
+      spots(page),
+      in_row,
+      [Pressed, Ticked, Followed],
+      label,
+      "button or link",
+    )
+  }
+
+  used(page, target, fn(spot) match find.use_of(spot.node) {
+    Some(Followed) if find.click_of(spot.node).is_none() => {
+      [Event.Go(tree.value_of(spot.node, "href").unwrap_or(""))]
+    }
+    _ => find.click_events(spot)
+  })
+}
+
+/// The page after `text` was typed into the field `label`, in place of what was in it. A field is
+/// found by the text of its label, or else by its `aria-label`, `placeholder`, or `name`.
+pub fn type_into(page: Visit, label: String, text: String, in_row: String = "") -> Visit does Http {
+  let target = fn(page: Visit) wanted.only(spots(page), in_row, [Typed], label, "field")
+  used(page, target, fn(spot) find.input_events(spot, text))
+}
+
+/// The page after a person chose `option` in the choice `label`.
+pub fn choose(page: Visit, label: String, option: String, in_row: String = "") -> Visit does Http {
+  let target = fn(page: Visit) wanted.only(spots(page), in_row, [Chosen], label, "choice")
+  used(page, target, fn(spot) {
+    let options = tree.children(spot.node)
+    match options.find(fn(node) tree.text_of([node]) == option) {
+      Some(node) => find.input_events(spot, tree.value_of(node, "value").unwrap_or(option))
+      None => {
+        let names = options.map(fn(node) tree.text_of([node]))
+        panic("the choice `${label}` has no `${option}`: ${wanted.listed(names)}")
+      }
+    }
+  })
+}
+
+/// The page after a person chose the files with these names and bytes in the field `label`.
+pub fn choose_files(
+  page: Visit,
+  label: String,
+  files: Array[(String, Array[u8])],
+  in_row: String = "",
+) -> Visit does Http {
+  let before = page.page.files.len()
+  let chosen = files.enumerate().map(fn(entry) {
+    let (at, (name, bytes)) = entry
+    let number = (before + at).try_to_i32().unwrap_or(0)
+    ChosenFile { number, name, media_type: "", size: bytes.len().to_u64() }
+  })
+
+  let bytes = page.page.files.concat(files.map(fn(file) file.1))
+  let with_files = { page with page: { page.page with files: bytes } }
+
+  let target = fn(page: Visit) {
+    let spot = wanted.only(spots(page), in_row, [Filled], label, "field for files")
+    if files.len() > 1 && tree.value_of(spot.node, "multiple").is_none() {
+      panic("the field `${label}` takes one file, because it is without `several: true`")
+    }
+    spot
+  }
+
+  used(with_files, target, fn(spot) find.file_events(spot, chosen))
+}
+
+/// The page after a press on the key `key`, named as for `on_key`, where the focus is:
+/// `page.type_into("Title", "Tea").press("Enter")`. The code of `on_key` hears it, Escape closes a
+/// dialog, Enter sends the form of a field and presses a button, and Tab goes to the next field,
+/// button, or link. A key that nothing hears is a mistake of the test.
+pub fn press(page: Visit, key: String) -> Visit does Http {
+  if let Some(better) = keys.mistake(key) {
+    panic("there is no key `${key}`: ${better}")
+  }
+
+  let all = spots(page)
+  let from = focused_spot(page)
+
+  let around = match from {
+    Some(spot) => spot.within.reverse()
+    None => page.page.now.drawn.nodes
+  }
+
+  let heard = around.flat_map(tree.attributes).find_map(fn(attribute) match attribute {
+    OnKey { key: name, event } if name == key => Some(event)
+    _ => None
+  })
+
+  let closes = all.flat_map(fn(spot) tree.attributes(spot.node)).filter_map(fn(attribute) {
+    if let OnClose(event) = attribute { Some(event) } else { None }
+  })
+
+  let use_ = from.and_then(fn(spot) find.use_of(spot.node))
+
+  match (heard, key, from) {
+    (Some(event), _, _) if !(use_ == Some(Typed) && keys.is_letter(key)) => happened(page, event)
+    (_, "Escape", _) if !closes.is_empty() => happened(page, closes[closes.len() - 1])
+    (_, "Tab", _) => moved(page, Some(wanted.next(spots(page), from)))
+
+    (_, "Enter", Some(spot)) if use_ == Some(Pressed) || use_ == Some(Followed) => {
+      page.click(find.best_name(all, spot), in_row: find.row_of(spot).unwrap_or(""))
+    }
+
+    (_, "Enter", Some(spot)) if !find.sent_by_enter(spot).is_empty() => {
+      find.sent_by_enter(spot).fold(page, happened)
+    }
+
+    _ => {
+      let place = page.focused().map(fn(label) "the focus is on `${label}`")
+      panic("nothing hears the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
+    }
+  }
+}
+
+/// The page after the button of the browser that goes back.
+pub fn back(page: Visit) -> Visit does Http {
+  if page.at == 0 { panic("the history has no page before this one") }
+  went_to(page, page.at - 1)
+}
+
+/// The page after the button of the browser that goes forward again.
+pub fn forward(page: Visit) -> Visit does Http {
+  if page.at + 1 >= page.history.len() {
+    panic("the history has no page after this one")
+  }
+  went_to(page, page.at + 1)
+}
+
+fn went_to(page: Visit, at: usize) -> Visit does Http {
+  let (entry, address) = page.history[at]
+  let now = session.returned(page.page.now, address, entry)
+  settled(with_session({ page with at }, now))
+}
+
+/// The page after `time` went by, with what `start` and `on_appear` began, and with the streams
+/// heard again that broke.
+pub fn wait(page: Visit, time: Duration) -> Visit does Http {
+  let after = pretend.waited(page.page, time)
+  let now = session.paused(after.now).fold(after.now, fn(now, stream) {
+    session.heard(session.listening_again(now, stream), stream, fn(_) Opened)
+  })
+  settled(with_session({ page with page: after }, now))
+}
+
+/// The page after it heard `change` on the stream `changes`, as the next change after what it shows.
+pub fn hears[C: Encode](page: Visit, changes: Changes[C], change: C) -> Visit does Http {
+  let stream = key_of(listened(changes).request)
+  is_heard(page, stream)
+  let now = session.heard(page.page.now, stream, fn(load) {
+    let version = remote.shown(load.versions).unwrap_or(0) + 1
+    Next(Versioned { version, value: change.encode() })
+  })
+  settled(with_session(page, now))
+}
+
+/// The page after the stream `changes` ended, or broke for the reason `problem`. It is heard again
+/// after a `wait`.
+pub fn hears_end[C: Encode](
+  page: Visit,
+  changes: Changes[C],
+  problem: Option[CallProblem] = None,
+) -> Visit does Http {
+  let stream = key_of(listened(changes).request)
+  is_heard(page, stream)
+  let heard = match problem {
+    Some(problem) => Heard.Lost(problem)
+    None => Ended
+  }
+  settled(with_session(page, session.heard(page.page.now, stream, fn(_) heard)))
+}
+
+fn is_heard(page: Visit, stream: String) -> Unit {
+  if !session.streams(page.page.now).any(fn(open) open.key == stream) {
+    panic("the page does not listen to these changes now")
+  }
+}
+
+/// Presses the button `label` and runs its code until it waits for a call, so that a test sees the
+/// page between a press and the answer, and the request of the call. `answers` answers the calls
+/// before that one. The request is `None` if the code ended. The page does no loads yet, so a test
+/// sees that it waits for them as well.
+pub fn click_until_call(
+  page: Visit,
+  label: String,
+  answers: Array[Result[Response, HttpError]] = [],
+) -> (Visit, Option[Request]) {
+  let events = find.click_events(wanted.only(spots(page), "", [Pressed], label, "button"))
+  let [Act { key, overlap, run }] = events else {
+    return panic("the button `${label}` does not run code of its own")
+  }
+  let story = flow.of_event(key, overlap, run)
+  let (after, waiting) = pretend.ran_until_call(page.page, story, answers)
+  let now = session.drawn(after.now)
+  (with_parts({ page with page: { after with now } }), waiting)
+}
+
+/// Whether the page shows `text` somewhere.
+pub fn shows(page: Visit, text: String) -> Bool {
+  page.text().contains(text)
+}
+
+/// The text of the page, without the elements.
+pub fn text(page: Visit) -> String {
+  tree.text_of(page.page.now.drawn.nodes)
+}
+
+/// The page as HTML, as a service would write it.
+pub fn html(page: Visit) -> String {
+  tree.written(page.page.now.drawn.nodes)
+}
+
+/// The path and the query of the address, or the address for which the browser left the app.
+pub fn address(page: Visit) -> String {
+  page.left_for.unwrap_or(page.page.now.address)
+}
+
+/// The title that the page gave the window, or an empty text.
+pub fn title(page: Visit) -> String {
+  page.page.now.drawn.title.unwrap_or("")
+}
+
+/// Whether the page says that there is no page at this address, which a service answers with status
+/// 404.
+pub fn is_missing(page: Visit) -> Bool {
+  page.page.now.drawn.is_missing
+}
+
+/// The label of the field, the button, or the link that has the focus.
+pub fn focused(page: Visit) -> Option[String] {
+  focused_spot(page).and_then(fn(_) page.focus.map(fn(focus) focus.label))
+}
+
+/// The JSON that the browser keeps as `name`, or `None` while the state has its first value.
+pub fn stored(page: Visit, name: String) -> Option[String] {
+  page.page.now.stored.get(name)
+}
+
+/// What the page put into the clipboard last.
+pub fn copied(page: Visit) -> Option[String] { page.copied }
+
+/// The names and the bytes of the files that the page gave the person.
+pub fn downloads(page: Visit) -> Array[(String, Array[u8])] {
+  page.downloads
+}

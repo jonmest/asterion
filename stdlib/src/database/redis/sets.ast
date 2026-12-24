@@ -1,0 +1,67 @@
+/// Sets of Redis: different values without an order.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/sets
+///
+/// fn visitors(day: String, person: String) -> usize does Redis, Fail[RedisError] {
+///   let _is_new = sets.add("visitors:${day}", person)?
+///   sets.len("visitors:${day}")?
+/// }
+/// ```
+
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read_all, read_optional, stored
+import std/database/redis/error with RedisError
+import std/encoding with Decode, Encode
+
+/// Adds a value, and says whether it was not there before.
+pub fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"sadd ${set} ${stored(value)}")?
+}
+
+/// Removes a value, and says whether it was there.
+pub fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"srem ${set} ${stored(value)}")?
+}
+
+/// Whether a value is there.
+/// also: sismember, has
+pub fn contains[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"sismember ${set} ${stored(value)}")?
+}
+
+/// Takes any one of the values away.
+pub fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError] {
+  read_optional(ask(cmd"spop ${set}")?)?
+}
+
+/// All values, in no order. A large set is read at once, which holds the server up for others.
+pub fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError] {
+  read_all(ask(cmd"smembers ${set}")?)?
+}
+
+/// The values that are in every one of the sets.
+pub fn in_all[T: Decode](keys: Array[String]) -> Array[T] does Redis, Fail[RedisError] {
+  if keys.is_empty() {
+    []
+  } else {
+    read_all(ask(cmd"sinter ${keys}")?)?
+  }
+}
+
+/// The values that are in at least one of the sets.
+pub fn in_any[T: Decode](keys: Array[String]) -> Array[T] does Redis, Fail[RedisError] {
+  if keys.is_empty() {
+    []
+  } else {
+    read_all(ask(cmd"sunion ${keys}")?)?
+  }
+}
+
+/// How many values there are.
+pub fn len(set: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"scard ${set}")?
+}

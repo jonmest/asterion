@@ -40,8 +40,13 @@ pub(pkg) fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[Decod
 
 /// Reads one value from a text in the same way, as a part of a path.
 pub(pkg) fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
-  let value = one(text, T.shape())
-  T.decode(value).map_err(fn(error) worded(error, fn(_) [text]))?
+  read_texts([text])?
+}
+
+/// Reads one value from all texts that a name has, as `read` reads a field.
+pub(pkg) fn read_texts[T: Decode](texts: Array[String]) -> T does Fail[DecodeError] {
+  let value = value_of(texts, T.shape()).unwrap_or(Null)
+  T.decode(value).map_err(fn(error) worded(error, fn(_) texts))?
 }
 
 /// What the words of a field stand for. `None` if it does not come and nothing says so.
@@ -87,15 +92,18 @@ fn one(word: String, shape: Shape) -> Value {
 /// The names and texts that `read` reads the same value from. `None` is left out.
 pub(pkg) fn write[T: Encode](value: T) -> Array[(String, String)] {
   match value.encode() {
-    Object(fields) => fields.flat_map(fn(field) {
-      let (name, value) = field
-      match value {
-        Null => []
-        List(items) => items.map(fn(item) (name, text_of(item)))
-        other => [(name, text_of(other))]
-      }
-    })
+    Object(fields) => fields.flat_map(fn(field) texts_of(field.1).map(fn(text) (field.0, text)))
     _ => []
+  }
+}
+
+/// The texts that `read_texts` reads the same value from: none for `None`, and one for each element
+/// of a list.
+pub(pkg) fn texts_of(value: Value) -> Array[String] {
+  match value {
+    Null => []
+    List(items) => items.map(text_of)
+    other => [text_of(other)]
   }
 }
 

@@ -1,0 +1,125 @@
+/// How values are kept in Redis: a text and bytes as they are, a number as its digits, so that `incr`
+/// can count it and other programs can read it, and everything else as JSON.
+
+import std/database/redis/error with RedisError
+import std/encoding with Decode, DecodeError, Encode, Shape
+import std/encoding/json
+
+/// The bytes that stand for a value.
+pub(pkg) fn stored[T: Encode](value: T) -> Array[u8] {
+  match (T.shape(), value.encode()) {
+    (AnyText, Text(text)) => text.to_bytes()
+    (Binary, Bytes(bytes)) => bytes
+    (shape, Text(text) | Moment(text)) if is_plain(shape, text) => text.to_bytes()
+    (_, value) => json.encode(value).to_bytes()
+  }
+}
+
+/// Whether text that is a value of another type than `String` is read back as that text.
+fn is_plain(shape: Shape, text: local String) -> Bool {
+  match json.parse(text) {
+    // As the digits of a `Decimal`. A type that takes a number as well would read one.
+    Ok(Number(_)) => !takes_all(shape)
+    Ok(_) => false
+    Err(_) => true
+  }
+}
+
+fn takes_all(shape: Shape) -> Bool {
+  match shape {
+    AnyValue => true
+    Nullable(inside) => takes_all(inside())
+    _ => false
+  }
+}
+
+/// Reads what `set` and the other functions kept, or another program did: a text and bytes as they
+/// are, a number as its digits, and everything else as JSON.
+pub(pkg) fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError] {
+  let shape = T.shape()
+  let read = match shape {
+    Binary => T.decode(Bytes(bytes))
+
+    _ => {
+      let text = String.from_bytes(bytes).ok_or(Unreadable("it is no text in UTF-8"))?
+      match (shape, json.parse(text)) {
+        (AnyText, _) | (_, Err(_)) => T.decode(Text(text))
+        (_, Ok(Number(number))) => match T.decode(Number(number)) {
+          Ok(value) => Ok(value)
+          // A text that looks like a number.
+          Err(_) => T.decode(Text(text))
+        }
+        (_, Ok(value)) => T.decode(value)
+      }
+    }
+  }
+
+  read.map_err(fn(error) Unreadable(misfit(shape, error)))?
+}
+
+/// What does not fit the type, without the values that are there: what Redis has can be a secret, and
+/// the text of a failure goes into logs.
+fn misfit(shape: Shape, error: DecodeError) -> String {
+  let texts = error.mistakes.take(5).map(fn(mistake) {
+    let place = known_place(shape, mistake.path)
+    let problem = if mistake.by_check && !mistake.problem.contains("`") {
+      "the function that checks its type refuses it"
+    } else {
+      without_value(mistake.problem)
+    }
+    if place.is_empty() { problem } else { "${place}: ${problem}" }
+  })
+  texts.join("; ")
+}
+
+/// A problem names the value at most once and at first, such as `there is no variant ..`.
+fn without_value(problem: String) -> String {
+  match problem.split("`") {
+    [_] => problem
+    [start, _, end] => "${start}..${end}"
+    [start, _, middle, example, end] => "${start}..${middle}`${example}`${end}"
+    _ => "it has another form"
+  }
+}
+
+/// The names of the fields that lead to a mistake, as far as the type has them. The key of a map is a
+/// value, and so is what is in it.
+fn known_place(shape: Shape, path: Array[String]) -> String {
+  let mut shape = shape
+  let mut place = ""
+
+  for step in path {
+    while let Nullable(inside) = shape { shape = inside() }
+    match shape {
+      Fields(fields) => match fields().find(fn(field) field.0 == step) {
+        Some((_, inside)) => {
+          place = if place.is_empty() { step } else { "${place}.${step}" }
+          shape = inside
+        }
+        None => return place
+      }
+
+      Elements(inside) | Distinct(inside) => {
+        place = "${place}[${step}]"
+        shape = inside()
+      }
+
+      _ => return place
+    }
+  }
+
+  place
+}
+
+/// Reads what may be there.
+pub(pkg) fn read_optional[T: Decode](bytes: Option[Array[u8]]) -> Option[T] does Fail[RedisError] {
+  match bytes {
+    Some(bytes) => Some(read(bytes)?)
+    None => None
+  }
+}
+
+/// Reads several values.
+pub(pkg) fn read_all[T: Decode](found: Array[Array[u8]]) -> Array[T] does Fail[RedisError] {
+  found.map(fn(bytes) read(bytes)?)?
+}

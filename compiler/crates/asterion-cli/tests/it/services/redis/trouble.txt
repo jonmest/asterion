@@ -1,0 +1,28 @@
+a value: ok
+reading, no answer: TimedOut("no reply came within 400ms"), again: true
+counting, no answer: ConnectionLost("no reply came within 400ms"), again: false
+reading, closed: NotConnected("the server closed the connection"), again: true
+counting, closed: ConnectionLost("the server closed the connection"), again: false
+reading, half an answer: NotConnected("the server closed the connection"), again: true
+listening, closed: Err(NotConnected("the server closed the connection"))
+listening, half a message: Some(Ok(Some(Listening)))
+listening, half a message: None
+listening, half a message: Some(Ok(Some(Listening)))
+listening, half a message: Some(Ok(Some(Message { topic: "split", content: [119, 104, 111, 108, 101] })))
+before: ok
+reading, closed once: ok
+before: ok
+counting, closed once: ConnectionLost("the server closed the connection"), again: false
+too large: TooLarge { most_bytes: 100000 }, again: false
+two, too large: Err(ConnectionLost("the replies have more than 100000 bytes"))
+no reply: NotConnected("the server sent something else than a reply of Redis"), again: true
+too deep: NotConnected("the server sent replies that are too deep"), again: true
+of a cluster: Rejected { code: "MOVED", message: "the server is one of a cluster, whose servers share the keys, and only a server on its own is supported" }, again: false
+a script after a failover: Rejected { code: "READONLY", message: "You can't write against a read only replica." }, again: true
+a script with a wrong type: Rejected { code: "WRONGTYPE", message: "Operation against a key holding the wrong kind of value" }, again: false
+a script with a mistake: Rejected { code: "ERR", message: "Error running script (call to f_1): @user_script:1: user_script:1: attempt to compare nil with number" }, again: false
+waiting at a failover: Rejected { code: "UNBLOCKED", message: "force unblock from blocking operation, instance state changed" }, again: true
+a secret: Rejected { code: "ERR", message: "unknown command 'nosuch'" }, again: false
+after a failover: Rejected { code: "READONLY", message: "You can't write against a read only replica." }, again: true
+1 more
+three at once: true

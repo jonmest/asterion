@@ -24,14 +24,21 @@ import std/net/http/inner/conditions with is_known, wanted
 pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let rest: String = request.param("path")?
-    let nothing = http.refusal(404, "there is nothing at this address")
-    // A `/` that is written as `%2F` belongs to a name, and no file has one.
-    let is_plain = !request.path().to_lower().contains("%2f")
-    let steps = if is_plain { below(rest) } else { None }
-    let place = steps.and_then(fn(steps) found(folder, steps))
-    let (path, info) = place.ok_or(nothing)?
-    answer(request, path, info)?
+    file_in(folder, rest, request)?.ok_or(http.refusal(404, "there is nothing at this address"))?
   })
+}
+
+/// The answer to `request` with the file of `folder` that `rest` names, or `None` if it names none.
+pub(pkg) fn file_in(
+  folder: String,
+  rest: String,
+  request: Request,
+) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
+  // A `/` that is written as `%2F` belongs to a name, and no file has one.
+  let is_plain = !request.path().to_lower().contains("%2f")
+  let steps = if is_plain { below(rest) } else { None }
+  let Some((path, info)) = steps.and_then(fn(steps) found(folder, steps)) else { return None }
+  Some(answer(request, path, info)?)
 }
 
 /// The steps from a folder to the file that a path names, or `None` if one of them is empty, starts with a dot, or
@@ -69,7 +76,7 @@ fn found(folder: String, steps: Array[String]) -> Option[(String, FileInfo)] doe
 }
 
 /// Why a file cannot be sent, for the log.
-type Unsent = { path: String, reason: String }
+pub(pkg) type Unsent = { path: String, reason: String }
 
 impl Display for Unsent {
   fn display(self) -> String { "`${self.path}`: ${self.reason}" }

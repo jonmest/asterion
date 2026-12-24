@@ -1,0 +1,142 @@
+import std/async with Async, CanRetry
+import std/database/redis with Redis, RedisError, cmd
+import std/database/redis/lists
+import std/database/redis/locks with LockError
+import std/session with Kept, SessionStore
+import std/time with Clock, Duration, Time
+
+/// Runs `body` with a server in memory, in a time that goes on when it sleeps.
+fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
+  with async.simulate(Time.from_unix_millis(1798104600250))
+  let ended = redis.in_memory { body() }
+  match ended {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+}
+
+test "text and bytes are kept as they are, numbers as digits, and the rest as JSON" {
+  in_memory {
+    let kept_as = fn(key: String) {
+      let text: Option[String] = redis.ask(cmd"get ${key}")?
+      text.unwrap_or("nothing")
+    }
+
+    redis.set("a", "a \"b\"")?
+    redis.set("b", 5)?
+    redis.set("c", 2.5)?
+    redis.set("d", Time.from_unix_millis(0))?
+    redis.set("e", ["a", "b"])?
+
+    // The bytes of a picture are no text.
+    let bytes: Array[u8] = [137, 80, 78, 71, 0, 255]
+    redis.set("g", bytes)?
+
+    let raw: Array[u8] = redis.ask(cmd"get g")?
+    let read: Option[Array[u8]] = redis.get("g")?
+    assert(raw == bytes && read == Some(bytes))
+
+    // The text `null` in an `Option` is not `None`.
+    redis.set("f", Some("null"))?
+    assert(kept_as("a")? == "a \"b\"" && kept_as("b")? == "5" && kept_as("c")? == "2.5")
+    assert(kept_as("d")? == "1970-01-01T00:00:00.000000Z" && kept_as("e")? == "[\"a\",\"b\"]")
+    assert(kept_as("f")? == "\"null\"")
+
+    let (time, text): (Option[Time], Option[Option[String]]) = (redis.get("d")?, redis.get("f")?)
+    assert(time == Some(Time.from_unix_millis(0)) && text == Some(Some("null")))
+
+    let wrong: Result[Option[Array[i32]], RedisError] = redis.get("e")
+    assert(wrong.map_err(fn(error) "${error}".starts_with("what Redis has")) == Err(true))
+  }
+}
+
+test "who waits for work gets it when it comes, or nothing after the time" {
+  let seen = in_memory {
+    let got = async.scope(fn(scope) {
+      let got: async.Task[Option[String]] =
+        scope.spawn { lists.wait_for_first("work", Duration.seconds(60))? }
+      Async.sleep(Duration.seconds(30))
+      let _ = lists.push("work", "tea")?
+      got.wait()
+    })?
+    let start = Clock.now()
+    let none: Option[String] = lists.wait_for_first("work", Duration.seconds(5))?
+    (got, none, Clock.now().since(start))
+  }
+
+  assert(seen == (Some("tea"), None, Duration.seconds(5)))
+}
+
+test "a lock is kept while its code runs, and lost when the server forgets it" {
+  in_memory {
+    let mut first: i64 = 0
+    let long: Result[Unit, LockError] = locks.alone(
+      "a",
+      lives: Duration.seconds(10),
+      body: fn(number) {
+        first = number
+        Async.sleep(Duration.seconds(100))
+        let other: Result[i64, LockError] =
+          locks.alone("a", wait: Duration.seconds(5), body: fn(number) number)?
+        assert(other == Err(NotFree("a")))
+      },
+    )?
+    assert(long == Ok(()))
+
+    let mut is_over = false
+    let lost: Result[Unit, LockError] = locks.alone("a", fn(number) {
+      assert(number > first)
+      let _ = redis.remove("{a}:lock")?
+      Async.sleep(Duration.seconds(100))
+      is_over = true
+    })?
+    assert(lost == Err(Lost("a")) && !is_over)
+
+    // The numbers go on, also after the server lost everything.
+    let _: Unit = redis.ask(cmd"flushall")?
+    let later: Result[i64, LockError] = locks.alone("a", fn(number) number)?
+    assert(later.unwrap_or(0) > first)
+    assert(LockError.NotFree("a").can_retry() && !LockError.Lost("a").can_retry())
+  }
+}
+
+test "sessions are kept until they end, change, and are deleted together" {
+  let record = fn(person: String, used: i64, ends: i64) {
+    let (started, used) = (Time.from_unix_millis(0), Time.from_unix_millis(used))
+    Kept {
+      person,
+      value: "1",
+      started,
+      used,
+      ends: Time.from_unix_millis(ends),
+    }
+  }
+
+  let ended: Result[Unit, RedisError] = attempt {
+    with async.simulate
+    with redis.in_memory
+    with redis.session_store?
+
+    SessionStore.add("a", record("Ada", 0, 1000))
+    SessionStore.add("b", record("Ada", 0, 5000))
+    SessionStore.add("c", record("Bo", 0, 9000))
+    SessionStore.change("a", "2")
+    SessionStore.renew("a", Time.from_unix_millis(10), Time.from_unix_millis(3000))
+    assert(SessionStore.find("a") == Some({ record("Ada", 10, 3000) with value: "2" }))
+    Async.sleep(Duration.millis(4000))
+
+    // One that has ended does not come back.
+    SessionStore.change("a", "3")
+    SessionStore.renew("a", Time.from_unix_millis(4000), Time.from_unix_millis(8000))
+    assert(SessionStore.find("a") == None)
+    assert(SessionStore.find("b") == Some(record("Ada", 0, 5000)))
+    SessionStore.delete_all("Ada")
+    assert(SessionStore.find("b") == None && SessionStore.find("c").is_some())
+    SessionStore.delete("c")
+    assert(SessionStore.find("c") == None)
+    Async.sleep(Duration.millis(5000))
+    for key in redis.keys("*")? { panic("${key} is left") }
+  }
+
+  assert(ended == Ok(()))
+}
