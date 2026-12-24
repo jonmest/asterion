@@ -23,9 +23,6 @@ pub effect Console {
   /// Writes text to the standard output, without a line end.
   fn write(text: String) -> Unit
 
-  /// Writes text and a line end after it to the standard output, in one piece.
-  fn write_line(text: String) -> Unit
-
   /// Writes bytes to the standard output, for another program that reads them.
   fn write_bytes(bytes: Array[u8]) -> Unit
 
@@ -76,7 +73,7 @@ pub fn print[T: Display](value: local T) -> Unit does Console {
 /// only `Debug`, such as an array, write `print_line(items.debug())`.
 /// also: println, printf, puts, writeln
 pub fn print_line[T: Display](value: local T) -> Unit does Console {
-  Console.write_line(value.display())
+  Console.write("${value.display()}\n")
 }
 
 /// Writes a line to the standard error, in one piece, so that lines of several tasks do not mix.

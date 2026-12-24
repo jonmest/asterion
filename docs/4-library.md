@@ -2293,9 +2293,6 @@ pub effect Console {
   /// Writes text to the standard output, without a line end.
   fn write(text: String) -> Unit
 
-  /// Writes text and a line end after it to the standard output, in one piece.
-  fn write_line(text: String) -> Unit
-
   /// Writes bytes to the standard output, for another program that reads them.
   fn write_bytes(bytes: Array[u8]) -> Unit
 

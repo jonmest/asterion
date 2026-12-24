@@ -100,7 +100,6 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub effect Console {
     fn write(text: String) -> Unit
-    fn write_line(text: String) -> Unit
     fn write_bytes(bytes: Array[u8]) -> Unit
     fn write_error(text: String) -> Unit
     fn read_line() -> Option[String]
@@ -122,7 +121,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Console.ask`, `Console.ask_secret` | `fn(String) -> Option[String] does Console` |
   | `console.collected[T, E]` of `std/system/console` | For tests: `fn(input: String = "", columns: Option[usize] = None, fn() -> T does (Console, E)) -> (T, Written) does E` |
 
-  - `print` writes the `Display` text of any value to the standard output, and `print_line` a line end after it: `print_line(12)` writes `12`. A handler of `Console` catches them, because they use `write` and `write_line`. A line is written in one piece, and its text is not copied for the line end. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`). Where output can only be written in whole lines, as in a browser, text without a line end is written with the next one, or when the program ends.
+  - `print` writes the `Display` text of any value to the standard output, and `print_line` a line end after it: `print_line(12)` writes `12`. A handler of `Console` catches them, because they use `write`. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`). Where output can only be written in whole lines, as in a browser, text without a line end is written with the next one, or when the program ends.
   - **The standard error** is for what is about the work of a program and not its result, such as a log. `write_error` writes text there at once, and `Console.print_error(value)` a line in one piece, so that lines of several tasks do not mix.
   - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_bytes` returns the next bytes, at most `count` and at least one, and an empty array at the end. `read_all` returns the rest of the input as text, and `input` gives it as a stream, so that a program can stand in a pipe of any length.
   - Input that is read as text and is not UTF-8 has U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.

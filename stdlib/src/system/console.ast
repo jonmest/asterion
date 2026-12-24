@@ -48,11 +48,6 @@ pub fn collected[T, E](
       resume(())
     }
 
-    Console.write_line(text) => {
-      output = output.concat(text.to_bytes()).push(10)
-      resume(())
-    }
-
     Console.write_bytes(bytes) => {
       output = output.concat(bytes)
       resume(())

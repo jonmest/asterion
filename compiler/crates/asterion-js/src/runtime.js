@@ -3879,7 +3879,6 @@ const $ = (() => {
   };
   const consoleOperations = {
     write: print,
-    write_line: (text) => print(`${text}\n`),
     write_bytes: writeBytes,
     write_error: (text) => writeTo(errorOutput, text),
     terminal,

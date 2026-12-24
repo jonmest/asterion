@@ -26,7 +26,6 @@ const fn operation(effect: Known, name: &'static str, runtime: RuntimeFunction) 
 /// The operations of the system effects that the native target has.
 const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation(names::CONSOLE, "write", RuntimeFunction::Print),
-    operation(names::CONSOLE, "write_line", RuntimeFunction::PrintLine),
     operation(names::CONSOLE, "write_bytes", RuntimeFunction::PrintBytes),
     operation(names::CONSOLE, "write_error", RuntimeFunction::PrintError),
     operation(names::CONSOLE, "read_line", RuntimeFunction::ReadLine),

@@ -5,7 +5,6 @@ fn greet(name: String) -> Unit does Console {
 
 fn count_lines(code: fn() -> Unit does Console) -> i32 {
   handle code() {
-    Console.write(_) => resume(())
     Console.write_bytes(_) => resume(())
     Console.write_error(_) => resume(())
     Console.terminal(_) => resume(None)
@@ -13,7 +12,7 @@ fn count_lines(code: fn() -> Unit does Console) -> i32 {
     Console.read_bytes(_) => resume([])
     Console.read_secret() => resume(None)
 
-    Console.write_line(_) => {
+    Console.write(_) => {
       let rest = resume(())
       rest + 1
     }
@@ -28,14 +27,13 @@ test "a test handles an effect of the system" {
 
 test "a handler can stop the code" {
   let is_stopped = handle greet("Anna") {
-    Console.write(_) => resume(())
     Console.write_bytes(_) => resume(())
     Console.write_error(_) => resume(())
     Console.terminal(_) => resume(None)
     Console.read_line() => resume(None)
     Console.read_bytes(_) => resume([])
     Console.read_secret() => resume(None)
-    Console.write_line(_) => true
+    Console.write(_) => true
     return _ => false
   }
 
