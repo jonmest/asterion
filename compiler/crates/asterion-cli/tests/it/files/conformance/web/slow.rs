@@ -23,7 +23,7 @@ fn main() {
 }
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_body_that_comes_slowly_holds_up_no_other_request() {
     let server = serving("slow_body", ECHO);
@@ -87,7 +87,7 @@ const ask = (socket, path) =>
 })();
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
     let server = serving("slow_resets", ECHO);
@@ -96,7 +96,7 @@ fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
     assert_eq!(server.problems(), "");
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_without_a_whole_head_is_closed() {
     let server = serving("slow_heads", ECHO);
@@ -218,7 +218,7 @@ fn stops(parts: &str) -> Vec<String> {
     server.printed()
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_body_that_stops_loses_its_place() {
     stops("false");

@@ -155,7 +155,7 @@ fn connected(address: &str) -> TcpStream {
     connection.unwrap()
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     let (mut server, _, address) = started("native_idle");
@@ -181,7 +181,7 @@ fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     assert_eq!(rest.ok(), Some(0), "the connection was closed");
 }
 
-// [PRG-18]
+// [PRG-19]
 #[test]
 fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
     let (mut server, mut output, address) = started_from("native_gone", WAITING, Memory::Checked);

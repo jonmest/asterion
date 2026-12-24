@@ -201,11 +201,13 @@ fn decoded(text: &str, plus: u8) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+// [PRG-180], [PRG-181]
 #[test]
 fn urls_in_native_programs() {
     report::check(&suite(), Target::Native);
 }
 
+// [PRG-180], [PRG-181]
 #[test]
 fn urls_in_a_page() {
     report::check(&suite(), Target::Browser);

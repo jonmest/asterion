@@ -67,7 +67,7 @@ fn page_package(name: &str) -> PathBuf {
     place
 }
 
-// [PRG-18]
+// [PRG-185]
 #[test]
 fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
     let native = same::run(&page_package("page_files"), &["--target", "native"]);

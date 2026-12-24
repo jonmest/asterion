@@ -15,13 +15,13 @@ fn connections_carry_lines_and_bytes_and_have_limits() {
     holds("network_tcp", include_str!("programs/tcp.ast"));
 }
 
-// [PRG-19], [PRG-62], [PRG-183], [PRG-184], [PRG-185], [PRG-191]
+// [PRG-19], [PRG-62], [PRG-63], [PRG-183], [PRG-189], [PRG-194]
 #[test]
 fn a_service_keeps_its_limits_whatever_a_client_sends() {
     holds("network_service", include_str!("programs/service.ast"));
 }
 
-// [PRG-186], [PRG-187]
+// [PRG-186], [PRG-187], [PRG-188]
 #[test]
 fn a_client_keeps_connections_and_goes_through_proxies() {
     holds("network_client", include_str!("programs/client.ast"));

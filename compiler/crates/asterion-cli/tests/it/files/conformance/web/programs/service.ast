@@ -15,7 +15,7 @@ effect Here = Async, Clock, Files, HttpStream, Random
 
 fn main() {
   Files.create_folder("photos")?
-  let serve = fn() HttpServer.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1"])?
+  let serve = fn() HttpServer.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1", "10.0.0.0/8"])?
   with url = http.served(serve)?
   let address = url.replace("http://", "")
   form_can_come_in_small_parts_that_cut_everywhere(address)?
@@ -156,6 +156,11 @@ fn address_of_a_proxy_that_is_known_counts(address: String) -> Unit does Tcp, As
   let who = fn(lines: Array[String]) told(address, [asking("GET /who", lines, [])])?.1
   // What the client itself wrote is before what the proxy added.
   assert(who(["x-forwarded-for: 6.6.6.6, 192.0.2.7"])?.ends_with("\n192.0.2.7"))
+  // Two proxies, one after the other, and one of them wrote its port.
+  assert(who(["x-forwarded-for: 6.6.6.6, 192.0.2.7:4711", "x-forwarded-for: 10.1.2.3"])?.ends_with("\n192.0.2.7"))
+  assert(who(["x-forwarded-for: 2001:db8::1"])?.ends_with("\n2001:db8::1"))
+  // Somebody before the proxy wrote no address, so the last one that is known counts.
+  assert(who(["x-forwarded-for: unknown, 10.1.2.3"])?.ends_with("\n10.1.2.3"))
   assert(who([])?.contains("\n127.0.0.1"))
   assert(!who(["x-forwarded-for: nonsense"])?.contains("nonsense"))
 }

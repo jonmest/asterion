@@ -80,7 +80,7 @@ fn rest(mut stream: TcpStream) -> Vec<u8> {
 const SOCKET: &str = "upgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-version: 13\r\n\
     sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
 
-// [PRG-18], [PRG-05], [PRG-62], [PRG-63]
+// [PRG-191], [PRG-05], [PRG-63]
 #[test]
 fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
     let server = started("native_ending", "HttpServer.serve(address, routes)?");
@@ -112,7 +112,7 @@ fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
     assert_eq!(lines, ["the chat is over", "the events are over"]);
 }
 
-// [PRG-18]
+// [PRG-191]
 #[test]
 fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
     let serve =

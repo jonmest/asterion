@@ -55,7 +55,7 @@ pub(super) fn connect(port: &str) -> TcpStream {
     panic!("nobody listens at {address}")
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_over_the_limit_waits_until_another_one_closes() {
     let long = Duration::from_secs(4);
@@ -139,7 +139,7 @@ const get = (session, path) =>
 })();
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn an_unused_connection_of_http2_is_closed() {
     let server = serving("limit_unused", SLOW);

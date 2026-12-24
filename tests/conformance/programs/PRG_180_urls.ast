@@ -1,0 +1,128 @@
+// URLs are read as browsers read them, and no text in them leads elsewhere.
+
+import std/encoding with DecodeError
+import std/encoding/json
+import std/net/urls with Url, UrlError
+
+fn read(text: String) -> Result[String, UrlError] {
+  Url.parse(text).map(fn(url) "${url}")
+}
+
+fn problems(texts: Array[String]) -> Array[Option[UrlError]] {
+  texts.map(fn(text) Url.parse(text).err())
+}
+
+test "a URL has its parts, without % codes" {
+  let url = Url.parse("HTTPS://Shop.Example.com:8443/a%20b/c/?q=tea+cake&q=%26#top%20")?
+  assert(url.scheme() == "https" && url.host() == "shop.example.com" && url.port() == Some(8443))
+  assert(url.path() == ["a b", "c", ""])
+  assert(url.query() == [("q", "tea cake"), ("q", "&")])
+  assert(url.fragment() == Some("top "))
+  assert(url.origin() == "https://shop.example.com:8443")
+  assert("${url}" == "https://shop.example.com:8443/a%20b/c/?q=tea+cake&q=%26#top%20")
+}
+
+test "two texts for one address are equal" {
+  assert(Url.parse("http://a.example")? == Url.parse("HTTP://A.example:80/")?)
+  assert(Url.parse("https://a.example/x/../y/%2E/z")? == Url.parse("https://a.example/y/z")?)
+}
+
+test "dots are followed, and a backslash is a slash" {
+  assert(read("https://a.example/b/c/../d/./e")? == "https://a.example/b/d/e")
+  assert(read("https://a.example/b/%2e%2E/../../c")? == "https://a.example/c")
+  assert(read("https:\\\\a.example\\b\\..\\c")? == "https://a.example/c")
+  // Only the text in front of the first slash of any kind is the server.
+  assert(Url.parse("https://a.example\\@evil.example/")?.host() == "a.example")
+}
+
+test "what would mislead somebody is refused, and it is said why" {
+  assert(
+    problems([
+      "a.example",
+      "/books",
+      "mailto:ada@a.example",
+      "https://",
+      "file:///etc/passwd",
+      "https://a.example:99999/",
+      "https://a.example:-1/",
+      "https://ada:secret@a.example/",
+      "https://shop.example@evil.example/",
+      "https://a.example/a b",
+      "https://a.example/\n",
+      " https://a.example/",
+    ])
+      == [
+        Some(NoScheme),
+        Some(NoScheme),
+        Some(NoScheme),
+        Some(NoHost),
+        Some(NoHost),
+        Some(BadPort),
+        Some(BadPort),
+        Some(HasPassword),
+        Some(HasPassword),
+        Some(BadCharacter),
+        Some(BadCharacter),
+        Some(BadCharacter),
+      ],
+  )
+}
+
+test "a link on a page" {
+  let page = Url.parse("https://a.example/shop/books/7?page=2#end")?
+  let join = fn(to: String) page.join(to).map(fn(url) "${url}")
+  assert(join("8")? == "https://a.example/shop/books/8")
+  assert(join("../news/")? == "https://a.example/shop/news/")
+  assert(join("/")? == "https://a.example/")
+  assert(join("?page=3")? == "https://a.example/shop/books/7?page=3")
+  assert(join("#top")? == "https://a.example/shop/books/7?page=2#top")
+  assert(join("")? == "https://a.example/shop/books/7?page=2")
+  assert(join("//b.example/x")? == "https://b.example/x")
+  assert(join("\\\\b.example\\x")? == "https://b.example/x")
+  assert(join("http://b.example")? == "http://b.example/")
+  assert(join("../../../../x")? == "https://a.example/x")
+}
+
+test "a step from outside stays one step" {
+  let api = Url.parse("https://a.example/api/?key=1")?
+  assert(
+    "${api.below(["users", "a/b?c#d%2e"])?}"
+      == "https://a.example/api/users/a%2Fb%3Fc%23d%252e?key=1",
+  )
+
+  assert("${api.below([])?}" == "${api}")
+  for step in ["", ".", ".."] {
+    assert(api.below(["users", step]) == Err(BadStep))
+  }
+
+  // Its text is read as the same address again.
+  let strange = api.below(["%2e%2e", "\\", "ö"])?
+  assert(Url.parse("${strange}")? == strange && strange.path() == ["api", "%2e%2e", "\\", "ö"])
+}
+
+type Search = { text: String, page: Option[i32], tags: Array[String] } deriving (Encode)
+
+test "a query from a record" {
+  let url = Url.parse("https://a.example/find?old=1")?
+  let search = Search { text: "tea & cake", page: None, tags: ["a", "b"] }
+  let found = url.with_query(urls.pairs(search))
+  assert("${found}" == "https://a.example/find?text=tea%20%26%20cake&tags=a&tags=b")
+  assert(found.query() == [("text", "tea & cake"), ("tags", "a"), ("tags", "b")])
+  assert("${found.with_query([])}" == "https://a.example/find")
+}
+
+test "every text comes back from its % codes, and broken ones are read as in a browser" {
+  for text in ["", "a b+c", "100%", "ö/?#[]@!$&'()*+,;=", "\u{0}\n\u{1F600}"] {
+    assert(urls.decode(urls.encode(text)) == text)
+    assert(urls.decode_query(urls.encode_query([(text, text)])) == [(text, text)])
+  }
+  assert(urls.decode("%zz%4") == "%zz%4" && urls.decode("%41%") == "A%")
+  assert(urls.decode("%FF") == "\u{FFFD}")
+}
+
+test "a URL is a text in JSON, and a wrong one is a mistake at its place" {
+  let url: Url = json.decode("\"https://a.example/x\"")?
+  assert(json.encode(url) == "\"https://a.example/x\"")
+  let wrong: Result[Url, DecodeError] = json.decode("\"a.example\"")
+  assert(wrong.is_err())
+}

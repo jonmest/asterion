@@ -247,7 +247,9 @@ programs/PRG_16_cookies.ast
 programs/PRG_16_headers_and_urls.ast
 programs/PRG_16_http.ast
 programs/PRG_16_method_names.ast
-programs/PRG_16_secrets_in_debug.ast
+programs/PRG_192_secrets_in_debug.ast
+programs/PRG_180_urls.ast
+programs/PRG_181_servers.ast
 programs/PRG_18_json_and_redirect.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast

@@ -173,6 +173,7 @@ fn answers(text: &str) -> Vec<String> {
     answers
 }
 
+// [PRG-18], [PRG-184]
 #[test]
 fn http_1_in_native_programs() {
     let suite = suite();
