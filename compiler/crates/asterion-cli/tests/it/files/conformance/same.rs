@@ -112,7 +112,7 @@ pub(crate) fn serving(name: &str, source: &str, count: usize) -> Serving {
 }
 
 /// The end of a server of the tests: it gives each connection to `answer`, until the test ends.
-const ANSWER_ALL: &str = r#"
+const ANSWER_ALL: &str = r"
 fn main() {
   with address = tcp.served(answer)?
   print_line(address)
@@ -121,7 +121,7 @@ fn main() {
     let _ = never.receive()
   })
 }
-"#;
+";
 
 /// What `run` says that `client` prints. `ADDRESS` in it is the address of `server`, a native program
 /// without `main` whose function `answer` answers a connection.

@@ -974,9 +974,11 @@ fn sent[C: Encode + Call](
   let request = request(api, address, call)
   let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
     .map_err(fn(error) Unreachable(error.display()))?
+
   if opens_stream(incoming) {
     return Values(Read { source: Body(events_of(incoming)), decode: fn(json) Ok(json) })
   }
+
   defer Http.drop_answer(incoming)
   read(api, whole(request, incoming, ways.most_bytes))?
 }

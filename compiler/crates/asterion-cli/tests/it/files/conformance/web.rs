@@ -5,7 +5,6 @@ mod bodies;
 mod clients;
 mod forgotten;
 mod limits;
-mod network;
 mod new_keys;
 mod page_files;
 mod redirects;

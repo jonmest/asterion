@@ -77,9 +77,7 @@ fn answered(request: Request) -> Response does Database, Clock {
 }
 
 fn posted(text: String) -> Response does Database, Clock {
-  answered(
-    Request.new(Post, "/notes").with_body(text.to_bytes(), "application/json"),
-  )
+  answered(Request.new(Post, "/notes").with_body(text.to_bytes(), "application/json"))
 }
 
 /// The titles of the notes that a search finds.

@@ -12,20 +12,20 @@ use hyper::{Response, StatusCode};
 use crate::outgoing::{Broken, Outgoing};
 
 /// The requests of a connection that are open.
-pub(super) struct Requests {
-    pub(super) open: usize,
+pub(crate) struct Requests {
+    pub(crate) open: usize,
     /// When the last one ended, or the connection began.
-    pub(super) since: Instant,
+    pub(crate) since: Instant,
 }
 
 /// The requests of a connection, which its tasks share.
-pub(super) type Shared = Arc<Mutex<Requests>>;
+pub(crate) type Shared = Arc<Mutex<Requests>>;
 
 /// A request that is open until the body of its answer was sent, or broke off.
-pub(super) struct Busy(Option<Shared>);
+pub(crate) struct Busy(Option<Shared>);
 
 impl Busy {
-    pub(super) fn new(requests: &Shared) -> Busy {
+    pub(crate) fn new(requests: &Shared) -> Busy {
         let mut found = requests.lock().unwrap_or_else(PoisonError::into_inner);
         found.open += 1;
         drop(found);
@@ -50,7 +50,7 @@ impl Drop for Busy {
 }
 
 /// The body of an answer, whose request is open until this is dropped.
-pub(super) struct Answer {
+pub(crate) struct Answer {
     body: Outgoing,
     _busy: Busy,
 }
@@ -77,7 +77,7 @@ impl Body for Answer {
 
 impl Requests {
     /// None, on a connection that begins now.
-    pub(super) fn none() -> Shared {
+    pub(crate) fn none() -> Shared {
         Arc::new(Mutex::new(Requests {
             open: 0,
             since: Instant::now(),
@@ -85,13 +85,13 @@ impl Requests {
     }
 
     /// Whether a request is open.
-    pub(super) fn is_busy(requests: &Shared) -> bool {
+    pub(crate) fn is_busy(requests: &Shared) -> bool {
         requests.lock().unwrap_or_else(PoisonError::into_inner).open > 0
     }
 }
 
 /// Counts a request as open while `answering` works on it, and until the body of its answer was sent.
-pub(super) fn counted<Answering>(
+pub(crate) fn counted<Answering>(
     requests: &Shared,
     answering: Answering,
 ) -> impl Future<Output = Result<Response<Answer>, Broken>> + use<Answering>

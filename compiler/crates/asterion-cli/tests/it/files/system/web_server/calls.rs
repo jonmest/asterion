@@ -88,7 +88,7 @@ fn main() {
 }
 "#;
 
-const SERVICE: &str = r#"import std/console with Console
+const SERVICE: &str = r"import std/console with Console
 import std/net/http with HttpServer, Request, Response, Route
 import std/net/tcp
 import std/remote with Answer, Api
@@ -98,7 +98,7 @@ fn main() {
   Console.print_line(address)
   in_memory { HttpServer.serve(address, [Route.all(answer)])? }?
 }
-"#;
+";
 
 // [PRG-20], [PRG-21]
 #[test]

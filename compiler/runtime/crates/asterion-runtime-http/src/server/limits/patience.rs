@@ -18,7 +18,7 @@ const HEAD: Duration = Duration::from_secs(10);
 const STUCK: Duration = Duration::from_secs(60);
 
 /// A connection with limits of time.
-pub(super) struct Patient<S> {
+pub(crate) struct Patient<S> {
     stream: S,
     /// The requests of a connection of HTTP/1.1. HTTP/2 has heads between bodies, and its idle connections are closed.
     requests: Option<Shared>,
@@ -29,7 +29,7 @@ pub(super) struct Patient<S> {
 }
 
 impl<S> Patient<S> {
-    pub(super) fn new(stream: S, requests: Option<Shared>) -> Patient<S> {
+    pub(crate) fn new(stream: S, requests: Option<Shared>) -> Patient<S> {
         Patient {
             stream,
             requests,

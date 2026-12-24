@@ -53,7 +53,7 @@ fn main() {
 "#;
 
 /// A web server whose request function waits, and prints nothing.
-const QUIET: &str = r#"import std/async with Async
+const QUIET: &str = r"import std/async with Async
 import std/net/http with HttpServer, Request, Response, Route
 import std/net/tcp
 import std/time with Duration
@@ -68,7 +68,7 @@ fn main() {
   print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
 }
-"#;
+";
 
 /// Builds the server for the native target, starts it, and gives back the process, its output,
 /// and the address where it listens.

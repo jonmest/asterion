@@ -753,20 +753,18 @@ fn answer(request: Request) -> Response does Metrics {
 }
 ```
 
-`std/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock", [])` makes the rest of a block a part. `trace.sent_to` in `main` sends all of them to an OpenTelemetry Collector, and `trace.ignored` to nobody.
+`std/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock", [])` makes the rest of a block a part. `observed.traces_sent` in `main` sends all of them to an OpenTelemetry Collector, and `trace.ignored` to nobody.
 
-Each of the three has a function for the code of one request. This writes a line for each request, measures it, and traces it:
+`std/net/http/observed` has one function of each of the three for requests. This writes a line for each request, measures it, and traces it:
 
 <!-- from: examples/orders_database/src/main.ast -->
 ```ml
-let orders =
-  orders_routes(settings)
-  |> Route.around_all(fn(request, next) {
-    with observed.logged(request)
-    with observed.measured(request)?
-    with observed.traced(request)
-    next()?
-  })
+let orders = Route.around_all(orders_routes(settings), fn(request, next) {
+  with observed.logged(request)
+  with observed.measured(request)?
+  with observed.traced(request)
+  next()?
+})
 ```
 
 If the request has a `request-id`, all entries of its code have it too.

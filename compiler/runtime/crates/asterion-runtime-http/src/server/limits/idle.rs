@@ -11,11 +11,11 @@ use hyper::service::service_fn;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time;
 
-use super::arrived::{self, Arrival, Peer};
+use super::super::arrived::{self, Arrival, Peer};
+use super::super::ending::finishing::Finishing;
+use super::super::servers;
 use super::busy::{self, Requests, Shared};
-use super::ending::finishing::Finishing;
 use super::patience::Patient;
-use super::servers;
 use crate::executor::Reactor;
 use crate::io::Io;
 use crate::timer;
@@ -48,7 +48,7 @@ async fn unused(requests: &Shared, limit: Duration) {
 /// Answers the requests of one connection with HTTP/2, until the client closes it or no request
 /// was open for the time of the settings, or the server ends. Then the client hears that no more are
 /// taken; if it does not close the connection, it is closed after the same time again without one.
-pub(super) async fn serve_http2<S>(
+pub(crate) async fn serve_http2<S>(
     stream: S,
     peer: Arc<Peer>,
     arrival: Arc<Arrival>,
@@ -92,7 +92,7 @@ mod tests {
     use tokio::time;
 
     use super::unused;
-    use crate::server::busy::{Busy, Requests};
+    use crate::server::limits::busy::{Busy, Requests};
 
     // [PRG-18]
     #[test]

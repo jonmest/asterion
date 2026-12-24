@@ -27,10 +27,10 @@ use tokio::time;
 
 use super::answers::{self, Waiting};
 use super::arrived::{self, Arrival, Arrived, Peer};
-use super::busy::{self, Requests};
 use super::ending::finishing::{Finishing, Open};
+use super::limits::busy::{self, Requests};
+use super::limits::patience::Patient;
 use super::open_files;
-use super::patience::Patient;
 use super::secure::{self, Keys};
 use crate::io::Io;
 use crate::io::upgraded::Running;

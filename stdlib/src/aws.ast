@@ -291,11 +291,10 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
 fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
   let url = request.url
   let mut problem = ""
+  let limit = Duration.seconds(2)
 
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
-
-    let limit = Duration.seconds(2)
     match async.timeout(limit, fn() exchange(request, only_here(limit, 1048576))) {
       Some(Ok(response)) if response.status < 300 => match response.read_text() {
         Ok(text) => return text

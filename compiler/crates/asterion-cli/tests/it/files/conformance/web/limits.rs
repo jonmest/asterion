@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::serving::programs::{by_node, serving};
 
 /// A server that has two connections open at once.
-const TWO: &str = r#"import std/net/http with HttpServer, Request, Route
+const TWO: &str = r"import std/net/http with HttpServer, Request, Route
 import std/net/tcp
 
 fn main() {
@@ -17,7 +17,7 @@ fn main() {
   print_line(address)
   HttpServer.serve(address, [Route.all(fn(request: Request) http.text(request.url))], most: 2)?
 }
-"#;
+";
 
 /// Asks for `path` on `connection`.
 pub(super) fn ask(connection: &mut TcpStream, path: &str) {
