@@ -24,8 +24,7 @@ import std/encoding/value with Decode, Encode
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
