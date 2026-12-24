@@ -212,13 +212,14 @@ fn a_wrong_folder_is_answered_with_the_right_one() {
 #[test]
 fn what_needs_no_import_any_more_says_how_it_is_called() {
     let found = said(
-        "import std/range with reverse\nimport std/ordering\n\nfn f() -> Range[i32] { (0..3).reverse() }\n",
+        "import std/range with reverse\nimport std/ordering\nimport std/array\n\nfn f() -> Range[i32] { (0..3).reverse() }\n",
     );
     assert_eq!(
         found,
         [
             "there is no module `std/range`\n  `reverse` needs no import: it is called on a value, as in `value.reverse(...)`, or on its type, as in `Type.reverse(...)`",
             "there is no module `std/ordering`\n  what it had needs no import now: leave the import out",
+            "there is no module `std/array`\n  what it had needs no import now: leave the import out",
         ]
     );
 }

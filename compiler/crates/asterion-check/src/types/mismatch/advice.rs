@@ -6,6 +6,7 @@ use asterion_span::NodeId;
 
 use crate::checker::Checker;
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::VariableKind;
 
 impl Checker<'_, '_> {
     /// Says that numbers are not converted on their own, and which function converts.
@@ -73,6 +74,9 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.text_advice(found, want) {
             return Some(advice);
         }
+        if let Some(advice) = self.texts_advice(found, want) {
+            return Some(advice);
+        }
         if let Some(advice) = self.bound_for_number(want, node) {
             return Some(advice);
         }
@@ -114,6 +118,34 @@ impl Checker<'_, '_> {
             return Some(format!("write `{wrap}(...)` around it"));
         }
         None
+    }
+
+    /// How to turn the elements of an array into texts where an array of texts is needed, as in
+    /// `[1, 2].join(", ")`.
+    fn texts_advice(&mut self, found: TyId, want: TyId) -> Option<String> {
+        let (Ty::Array(found), Ty::Array(want)) = (self.unifier.get(found), self.unifier.get(want))
+        else {
+            return None;
+        };
+        let (found, want) = (self.unifier.resolve(*found), *want);
+        if !self.unifier.is(want, Primitive::String) {
+            return None;
+        }
+        // A number that is not decided yet is `i32` or `f64`, and both have `Display`.
+        let is_number = self
+            .unifier
+            .kind(found)
+            .is_some_and(|kind| kind != VariableKind::Any);
+        let text = if is_number || self.implements(found, "Display") {
+            "\"${item}\""
+        } else if self.implements(found, "Debug") {
+            "item.debug()"
+        } else {
+            return None;
+        };
+        Some(format!(
+            "the texts of the elements are `items.map(fn(item) {text})`"
+        ))
     }
 
     /// What to write in place of `Ok(...)` and `Err(...)` where no `Result` is needed: a function

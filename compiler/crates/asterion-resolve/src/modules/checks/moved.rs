@@ -84,6 +84,7 @@ fn needs_no_import(program: Program<'_>, module: &str) -> bool {
     let mut primitives = Primitive::ALL.into_iter();
     of_prelude
         || module == paths::CORE
+        || module == paths::ARRAY
         || primitives.any(|primitive| primitive.module() == Some(module))
 }
 

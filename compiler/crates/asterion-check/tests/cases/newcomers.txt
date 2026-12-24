@@ -181,3 +181,6 @@ fn others(items: Array[i32], option: Option[i32]) -> Unit {
   let _ = option.map_or(0, fn(value) value + 1)
   let _ = option.contains(1)
 }
+fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
+  [numbers.join(", "), [1, 2].join(" "), options.join(" "), [fn() 1].join(" ")]
+}
