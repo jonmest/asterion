@@ -36,6 +36,10 @@ test: runtime
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
     if [ -e target/debug/asterion-start-linux-arm64 ]; then just runtime-for linux-arm64; fi
+    @# Some tests start these with cargo, which would build them first if they were built only as a part of the
+    @# workspace, with other features.
+    cargo build --quiet --locked --package xtask
+    cargo build --quiet --locked --package asterion-cli
     cargo nextest run --workspace --locked
     cd runtime && cargo test --workspace --exclude asterion-runtime-kafka --locked --target {{musl}} --quiet
     cargo test --workspace --locked --doc --quiet
