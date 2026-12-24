@@ -258,6 +258,25 @@ pub(pkg) fn leads_up(path: String) -> Bool {
   })
 }
 
+/// The text of a URL for a message or a log, with `***` in place of a name and a password before the server. It may be
+/// wrong in other ways, because a message is about one that nobody could read.
+pub(pkg) fn without_password(text: String) -> String {
+  let (scheme, rest) = match text.split_once("://") {
+    Some((scheme, rest)) => ("${scheme}://", rest)
+    None => ("", text)
+  }
+
+  let end = rest
+    .to_bytes()
+    .take_while(fn(byte) !"/?#\\".to_bytes().contains(byte))
+    .len()
+
+  match rest.take(end).split("@") {
+    [_] => text
+    parts => "${scheme}***@${parts.last().unwrap_or("")}${rest.skip(end)}"
+  }
+}
+
 /// The schemes for which browsers read a `\` as a `/`, with their ports.
 fn usual_port(scheme: String) -> Option[u16] {
   match scheme {
