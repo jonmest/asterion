@@ -61,6 +61,8 @@ effects/EFF_36_cancelling.ast
 effects/EFF_36_cancelling_one_task.ast
 effects/EFF_36_deferred_code_that_waits.ast
 effects/EFF_36_nothing_goes_on_after_cancelling.ast
+effects/EFF_36_scopes_inside_of_scopes.ast
+effects/EFF_36_waiting_for_a_task_of_another_scope.ast
 effects/EFF_37_names_for_several_effects.ast
 effects/EFF_38_row_parameters_of_types.ast
 effects/EFF_40_fail_or_result.ast

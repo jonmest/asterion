@@ -280,6 +280,7 @@ const fn between(module: &'static str, of: [&'static str; 2]) -> Between {
 
 /// All modules of this kind.
 pub const BETWEEN: &[Between] = &[
+    between("std/async/patterns", [paths::ASYNC, paths::REGEX]),
     between("std/database/retry", [paths::ASYNC, paths::DATABASE]),
     between("std/encoding/retry", [paths::ASYNC, paths::ENCODING]),
     between("std/encoding/times", [paths::ENCODING, paths::TIME]),

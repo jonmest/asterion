@@ -1,0 +1,8 @@
+/// Whether it helps to try a wrong pattern again. No module imports this one. A program gets it if it has both
+/// `std/text/regex` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/text/regex with RegexError
+
+/// The same pattern is wrong at every try.
+impl CanRetry for RegexError {}

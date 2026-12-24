@@ -25,6 +25,7 @@ import std/process with ProcessError, ProcessProblem
 import std/proto with Message
 import std/proto/known
 import std/remote with CallProblem
+import std/text/regex with Regex, RegexError
 import std/time with Duration, Time
 import std/uuid with Uuid
 
@@ -41,6 +42,11 @@ fn says[X: CanRetry](failures: Array[X]) -> Array[String] {
 
 fn rejected(code: String) -> DatabaseError {
   Rejected { code, message: "no" }
+}
+
+test "a wrong pattern" {
+  let wrong: Result[Regex, RegexError] = Regex.parse("(")
+  assert(wrong.map_err(fn(error) says([error])) == Err(["no"]))
 }
 
 test "a database" {

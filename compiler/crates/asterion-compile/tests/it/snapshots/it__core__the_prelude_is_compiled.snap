@@ -50335,6 +50335,11 @@ impl Debug for Closed {
 impl Display for Closed {
   display = impl Display for Closed.display
 }
+impl CanRetry for RegexError {
+  can_retry = CanRetry.can_retry[RegexError] by {own}
+  is_temporary = CanRetry.is_temporary[RegexError] by {own}
+  retry_after = CanRetry.retry_after[RegexError] by {own}
+}
 impl Eq for TooMany {
   eq = impl Eq for TooMany.eq
 }
@@ -55817,11 +55822,6 @@ impl Eq for RegexError {
 impl Debug for RegexError {
   debug = impl Debug for RegexError.debug
   debug_parts = impl Debug for RegexError.debug_parts
-}
-impl CanRetry for RegexError {
-  can_retry = CanRetry.can_retry[RegexError] by {own}
-  is_temporary = CanRetry.is_temporary[RegexError] by {own}
-  retry_after = CanRetry.retry_after[RegexError] by {own}
 }
 impl Display for RegexError {
   display = impl Display for RegexError.display
