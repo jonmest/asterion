@@ -318,6 +318,7 @@ pub fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does 
     OnTheWay(Invalid(mistakes)) => mistakes
     _ => []
   }
+
   let reasons =
     mistakes.filter_map(fn(mistake) field_of(draft, mistake).map(fn(name) (name, mistake.problem)))
   let others = mistakes.filter(fn(mistake) field_of(draft, mistake).is_none())
