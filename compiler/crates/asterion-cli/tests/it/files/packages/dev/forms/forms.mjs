@@ -182,6 +182,8 @@ try {
   let first = "";
   let script = Promise.resolve();
   const server = createServer(async ({ url }, answer) => {
+    // A page without a place for the app, and without a body when the script runs.
+    if (url === "/bare") return answer.setHeader("content-type", "text/html").end('<script src="/main.js"></script>');
     const file = url === "/main.js" ? "main.js" : "index.html";
     if (file === "main.js") await script;
     answer.setHeader("content-type", file === "main.js" ? "text/javascript" : "text/html");
@@ -200,6 +202,8 @@ try {
   await built.press("Enter");
   await until(() => built.run("return window.ended === undefined"), "the page again");
   await built.shows("show basket");
+  const bare = await chrome.open(`http://127.0.0.1:${server.address().port}/bare`);
+  await until(() => bare.run(`return document.getElementById("asterion-ended") !== null`), "the end of a page without a place for the app");
   console.log("a panic was shown");
 
   // A first page as a server writes it: what people do before its script runs is kept.

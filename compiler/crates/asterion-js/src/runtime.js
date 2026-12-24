@@ -4332,6 +4332,9 @@ const $ = (() => {
 
   const showScreen = ({ nodes, title, orders }) => {
     if (isFirst) {
+      if (container() === null) {
+        panic("index.html has no element with the id `app` before the script of the page, which draws it there");
+      }
       ownTitle = document.querySelector("title")?.dataset.own ?? document.title;
       listen();
     }
@@ -4723,7 +4726,8 @@ const $ = (() => {
     button.textContent = "Load the page again";
     button.onclick = () => globalThis.location.reload();
     cover.append(text, button);
-    document.body.append(cover);
+    // A script in the head can end before there is a body.
+    (document.body ?? document.documentElement).append(cover);
     button.focus();
   };
 
