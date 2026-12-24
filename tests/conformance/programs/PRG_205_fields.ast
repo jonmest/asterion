@@ -73,10 +73,7 @@ test "a form that is sent again while its code runs does nothing, and says why i
     let count = state(0)
     let send = fn() {
       count.update(fn(old) old + 1)
-      let answer = Http.get("/x")?
-      if answer.status != 200 {
-        Fail.raise("the answer was ${answer.status}")
-      }
+      let _ = Http.get("/x").map_err(fn(error) "the answer was ${error.status().unwrap_or(0)}")?
     }
 
     form(send) {

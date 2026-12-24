@@ -5,8 +5,8 @@
 /// the page, does the loads that the draw wants, and keeps open the streams that the loads follow.
 
 import std/async with Async, Scope, Task
-import std/net/http with Http, HttpError, Request, Response
-import std/net/http/sending with failed
+import std/net/http with HttpError, Request, Response
+import std/net/http/sending with exchange, failed, usual_ways
 import std/random with Random
 import std/remote
 import std/time with Duration
@@ -120,7 +120,10 @@ fn longest() -> Duration { Duration.seconds(30) }
 /// found in the log of the service.
 fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
   let id = random_id()
-  match async.timeout(longest(), fn() Http.send(request.add_header("request-id", id))) {
+  match async.timeout(
+    longest(),
+    fn() exchange(request.add_header("request-id", id), usual_ways()),
+  ) {
     Some(result) => result
     None => {
       let text = "no answer within ${longest().to_seconds()}s, request ${id}"

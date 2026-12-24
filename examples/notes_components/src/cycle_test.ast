@@ -55,7 +55,9 @@ test "a wrong field stays on the page with its reason, and nothing is sent" {
 test "a service that is down gives the reason, and Try again loads the list once it is up" {
   let down = service_down { visit.open(app.app()).type_into("Title", "Lost").click("Add") }
   assert(down.shows("The service cannot be reached: `/api/notes/list?query=%22%22`"))
-  assert(down.shows("The service cannot be reached: `/api/notes/add`: connection refused."))
+  assert(
+    down.shows("The service cannot be reached: `/api/notes/add` cannot be reached: connection refused."),
+  )
   let up = pretend_api(saved()) { down.click("Try again") }
   assert(titles(up) == ["Holiday", "Shopping"])
 }

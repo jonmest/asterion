@@ -98,7 +98,7 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
     _ => ""
   }
 
-  assert(message.ends_with("the time to wait for an answer ran out (no answer within 30s)."))
+  assert(message.ends_with("did not answer in time."))
 }
 
 test "the 503 keeps the request-id of the order, and the stock service does not get it" {
