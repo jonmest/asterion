@@ -10,17 +10,26 @@ pub(pkg) fn stored[T: Encode](value: T) -> Array[u8] {
   match (T.shape(), value.encode()) {
     (AnyText, Text(text)) => text.to_bytes()
     (Binary, Bytes(bytes)) => bytes
-    (_, Text(text) | Moment(text)) if is_plain(text) => text.to_bytes()
+    (shape, Text(text) | Moment(text)) if is_plain(shape, text) => text.to_bytes()
     (_, value) => json.encode(value).to_bytes()
   }
 }
 
 /// Whether text that is a value of another type than `String` is read back as that text.
-fn is_plain(text: local String) -> Bool {
+fn is_plain(shape: Shape, text: local String) -> Bool {
   match json.parse(text) {
-    Ok(Number(_)) => true
+    // As the digits of a `Decimal`. A type that takes a number as well would read one.
+    Ok(Number(_)) => !takes_all(shape)
     Ok(_) => false
     Err(_) => true
+  }
+}
+
+fn takes_all(shape: Shape) -> Bool {
+  match shape {
+    AnyValue => true
+    Nullable(inside) => takes_all(inside())
+    _ => false
   }
 }
 

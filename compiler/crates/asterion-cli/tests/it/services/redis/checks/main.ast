@@ -9,6 +9,7 @@ import std/database/redis/locks with LockError
 import std/database/redis/sets
 import std/database/redis/sorted_sets
 import std/database/redis/streams
+import std/encoding with Value
 import std/env with Env
 import std/session with Kept, SessionStore
 import std/time with Clock, Duration, Time
@@ -38,7 +39,9 @@ fn values() -> Unit does Work {
     let maybe = Some(text)
     redis.set("t:maybe", maybe)?
     let both: Option[Option[String]] = redis.get("t:maybe")?
-    assert(back == Some(text) && both == Some(maybe))
+    redis.set("t:value", Value.Text(text))?
+    let value: Option[Value] = redis.get("t:value")?
+    assert(back == Some(text) && both == Some(maybe) && value == Some(Text(text)))
   }
 
   let wrong: Result[Option[User], RedisError] = redis.get("t:text")
@@ -54,6 +57,7 @@ fn values() -> Unit does Work {
   print_line(code(redis.increment("t:user")))
   print_line(code(attempt { lists.push("t:n", 1)?.to_u64().try_to_i64().unwrap_or(0) }))
 
+  let _ = redis.remove("t:value")?
   let mut seen: Array[String] = []
   for key in redis.keys("t:*")? { seen = seen.push(key) }
   print_line(seen.sort().debug())
