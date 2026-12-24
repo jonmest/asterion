@@ -12871,7 +12871,6 @@ names are taken.
 
 ```ml
 import std/encoding/json
-import std/system/random with Random
 import std/system/uuid with Uuid
 
 type Note = { id: Uuid, text: String } deriving (Eq, Encode, Decode)
