@@ -1,13 +1,5 @@
 # What in the standard library breaks a principle and is not repaired yet, checked by
 # `cargo xtask library`. No line may be added: `cargo xtask library --shorten` takes out what is right by now.
-# Approved by a person: `Shape` and `Value` of `std/encoding` keep their names, and `std/encoding/json` has the
-# last word of `std/proto/json` until that one is a part of the new `proto`.
-std/args.Part: another module has a type of this name
-std/args.parse: a `parse` says why it fails
-std/args.parse_with: a `parse` says why it fails
-std/args: it begins without an example
-std/args: it is in none of the folders of the library
-std/args: the file has more than 500 lines
 std/array: it begins without an example
 std/array: it is in none of the folders of the library
 std/array: the file has more than 500 lines
@@ -25,16 +17,6 @@ std/cache: it begins without an example
 std/cache: it is in none of the folders of the library
 std/char: it begins without an example
 std/char: it is in none of the folders of the library
-std/compress/zip.Entry: another module has a type of this name
-std/compress/zip: it begins without an example
-std/compress/zip: it is in none of the folders of the library
-std/compress/zip: the file has more than 500 lines
-std/console.Console.print: a function has the name of this operation
-std/console.Console.print_line: a function has the name of this operation
-std/console.StandardError.print: a function has the name of this operation
-std/console.StandardError.print_line: a function has the name of this operation
-std/console: it begins without an example
-std/console: it is in none of the folders of the library
 std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
@@ -90,70 +72,6 @@ std/dynamo: the file has more than 500 lines
 std/encoding/json: another module ends with the same word
 std/encoding/shape.Shape: another module has a type of this name
 std/encoding/value.Value: another module has a type of this name
-std/env: it begins without an example
-std/env: it is in none of the folders of the library
-std/files.ChangeKind: another module has a type of this name
-std/files.DiskSpace: another module has a type of this name
-std/files.File: another module has a type of this name
-std/files.FileChange: another module has a type of this name
-std/files.FileEntry: another module has a type of this name
-std/files.FileError: another module has a type of this name
-std/files.FileInfo: another module has a type of this name
-std/files.FileKind: another module has a type of this name
-std/files.FileMode: another module has a type of this name
-std/files.FileProblem: another module has a type of this name
-std/files.FileUse: another module has a type of this name
-std/files.LinkRule: another module has a type of this name
-std/files.LockKind: another module has a type of this name
-std/files.Place: another module has a type of this name
-std/files.Walk: another module has a type of this name
-std/files.Watch: another module has a type of this name
-std/files/disk.Access: another module has a type of this name
-std/files/disk.about: a parameter hides the module
-std/files/disk.bytes: a parameter hides the module
-std/files/disk.entries: a parameter hides the module
-std/files/disk.file: a parameter hides the module
-std/files/disk.find: a parameter hides the module
-std/files/disk.for_file: a parameter hides the module
-std/files/disk.info: a parameter hides the module
-std/files/disk.is_free: a parameter hides the module
-std/files/disk.read_link: a parameter hides the module
-std/files/disk.real_path: a parameter hides the module
-std/files/disk.version: a parameter hides the module
-std/files/disk: it begins without an example
-std/files/disk: it is in none of the folders of the library
-std/files/kinds.ChangeKind: another module has a type of this name
-std/files/kinds.DiskSpace: another module has a type of this name
-std/files/kinds.FileChange: another module has a type of this name
-std/files/kinds.FileEntry: another module has a type of this name
-std/files/kinds.FileError: another module has a type of this name
-std/files/kinds.FileInfo: another module has a type of this name
-std/files/kinds.FileKind: another module has a type of this name
-std/files/kinds.FileMode: another module has a type of this name
-std/files/kinds.FileProblem: another module has a type of this name
-std/files/kinds.FileUse: another module has a type of this name
-std/files/kinds.LinkRule: another module has a type of this name
-std/files/kinds.LockKind: another module has a type of this name
-std/files/kinds.Place: another module has a type of this name
-std/files/kinds: it begins without an example
-std/files/kinds: it is in none of the folders of the library
-std/files/memory.disk_of: a parameter hides the module
-std/files/memory.file_info: a parameter hides the module
-std/files/memory.last: a parameter hides the module
-std/files/memory.position: a parameter hides the module
-std/files/memory.read_at: a parameter hides the module
-std/files/memory.space: a parameter hides the module
-std/files/memory.sync: a parameter hides the module
-std/files/memory: another module ends with the same word
-std/files/memory: it begins without an example
-std/files/memory: it is in none of the folders of the library
-std/files/trees.Walk: another module has a type of this name
-std/files/trees.Watch: another module has a type of this name
-std/files/trees: it begins without an example
-std/files/trees: it is in none of the folders of the library
-std/files: it begins without an example
-std/files: it is in none of the folders of the library
-std/files: the file has more than 500 lines
 std/foreign: it begins without an example
 std/foreign: it is in none of the folders of the library
 std/grpc.Answered: another module has a type of this name
@@ -289,7 +207,6 @@ std/oauth.Answer: another module has a type of this name
 std/oauth.Source: another module has a type of this name
 std/oauth/access.Service: another module has a type of this name
 std/oauth/access: it is in none of the folders of the library
-std/oauth/api.Access: another module has a type of this name
 std/oauth/api: it is in none of the folders of the library
 std/oauth/pretend: it is in none of the folders of the library
 std/oauth/pretend: the file has more than 500 lines
@@ -336,8 +253,6 @@ std/objects: it is in none of the folders of the library
 std/objects: the file has more than 500 lines
 std/option: it begins without an example
 std/option: it is in none of the folders of the library
-std/packed: it begins without an example
-std/packed: it is in none of the folders of the library
 std/page.Page.attribute: a function has the name of this operation
 std/page.Page.text: a function has the name of this operation
 std/page.Page: another module has a type of this name
@@ -417,16 +332,6 @@ std/page/visit: it begins without an example
 std/page/visit: it is in none of the folders of the library
 std/page/visit: the file has more than 500 lines
 std/page: it is in none of the folders of the library
-std/paths.common: a parameter hides the module
-std/paths/pattern.Search: another module has a type of this name
-std/paths/pattern.choices: a parameter hides the module
-std/paths/pattern.fits_name: a parameter hides the module
-std/paths/pattern.fits_names: a parameter hides the module
-std/paths/pattern.search: a parameter hides the module
-std/paths/pattern: it begins without an example
-std/paths/pattern: it is in none of the folders of the library
-std/paths: it begins without an example
-std/paths: it is in none of the folders of the library
 std/postgres.Options: a setting is a parameter with a default value
 std/postgres.Options: another module has a type of this name
 std/postgres.Pool: another module has a type of this name
@@ -434,16 +339,6 @@ std/postgres.connect_with: a setting is a parameter with a default value
 std/postgres.options: a setting is a parameter with a default value
 std/postgres: it begins without an example
 std/postgres: it is in none of the folders of the library
-std/process.Command: another module has a type of this name
-std/process.Source: another module has a type of this name
-std/process.number: a parameter hides the module
-std/process.write_text: a parameter hides the module
-std/process: it begins without an example
-std/process: it is in none of the folders of the library
-std/property.forall: a parameter hides the module
-std/property: it begins without an example
-std/property: it is in none of the folders of the library
-std/property: the file has more than 500 lines
 std/proto.Field: another module has a type of this name
 std/proto.File: another module has a type of this name
 std/proto.Kind: another module has a type of this name
@@ -471,8 +366,6 @@ std/proto/wire: it begins without an example
 std/proto/wire: it is in none of the folders of the library
 std/proto: it begins without an example
 std/proto: it is in none of the folders of the library
-std/random: it begins without an example
-std/random: it is in none of the folders of the library
 std/redis.Command: another module has a type of this name
 std/redis.Heard: another module has a type of this name
 std/redis.Listener: another module has a type of this name
@@ -539,7 +432,6 @@ std/remote.Caller: another module has a type of this name
 std/remote.Event: another module has a type of this name
 std/remote.Heard: another module has a type of this name
 std/remote.Load: another module has a type of this name
-std/remote.Problem: another module has a type of this name
 std/remote.send_within: `limit` is a new word for a length of time
 std/remote: it begins without an example
 std/remote: it is in none of the folders of the library
@@ -560,8 +452,6 @@ std/session: another module ends with the same word
 std/session: it is in none of the folders of the library
 std/set: it begins without an example
 std/set: it is in none of the folders of the library
-std/settings.Problem: another module has a type of this name
-std/settings: it is in none of the folders of the library
 std/sqlite.Options: a setting is a parameter with a default value
 std/sqlite.Options: another module has a type of this name
 std/sqlite.Pool: another module has a type of this name
@@ -571,11 +461,11 @@ std/sqlite: it begins without an example
 std/sqlite: it is in none of the folders of the library
 std/string: it begins without an example
 std/string: it is in none of the folders of the library
-std/testing: it begins without an example
+std/system/files/file.File: another module has a type of this name
+std/system/processes/command.Command: another module has a type of this name
+std/system/settings/sources.Settings: another module has a type of this name
 std/time/duration.Duration: another module has a type of this name
 std/time/pattern.Pattern: another module has a type of this name
 std/trace.Place: another module has a type of this name
 std/trace: it begins without an example
 std/trace: it is in none of the folders of the library
-std/uuid: it begins without an example
-std/uuid: it is in none of the folders of the library

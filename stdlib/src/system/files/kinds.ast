@@ -174,7 +174,7 @@ pub(pkg) type LinkRule =
   deriving (Eq, Debug)
 
 /// A folder that a system has for its users.
-pub(pkg) type Place =
+pub(pkg) type UserFolder =
   /// The one that the program was started in.
   | Current
 

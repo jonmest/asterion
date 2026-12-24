@@ -176,10 +176,10 @@ Each effect is in the module of the standard library with its name, such as `std
   | `variable` | `fn(Program, String, String) -> Program`: an environment variable for a field |
   | `positional` | `fn(Program, String) -> Program`: a field that is given without a name |
   | `args.run[T: Arguments, R: ToExitCode, E]` | `fn(Program, fn(T) -> R does E) -> ExitCode does (Env, Console, E)`, where `R` is `Unit` or `ExitCode` |
-  | `args.parse[T: Arguments]` | `fn(Program, Array[String], variables: Array[(String, String)] = []) -> Result[T, Stop]` |
+  | `args.parse[T: Arguments]` | `fn(Program, Array[String], variables: Array[(String, String)] = []) -> T does Fail[Stop]` |
   | `args.value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
 
-  - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. The fields of a record inside the record are options of the same command.
+  - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, a `Secret` of one of these, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. A message about a `Secret` does not have its text. The fields of a record inside the record are options of the same command.
   - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to.
   - **Writing them:** A value comes after a space or `=`, as in `--port 80` and `--port=80`, and after a letter also directly, as in `-p80`. Letters of options without a value can stand together, as in `-lw`. After `--`, nothing is an option. A value that begins with `-` and is not a number needs the `=`. A field with `positional` takes its values in the order of the fields: each one that has to be given gets one, and an `Array` gets what the others leave.
   - **Sources:** What the arguments say comes first, then the variable, then the default. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
@@ -231,12 +231,12 @@ Each effect is in the module of the standard library with its name, such as `std
 
     // Places, and what goes on for a while.
     fn create_temporary_folder() -> String does Fail[FileError]
-    fn folder(place: Place) -> String does Fail[FileError]
+    fn folder(place: UserFolder) -> String does Fail[FileError]
     fn space(path: String) -> DiskSpace does Fail[FileError]
-    fn start_walk(folder: String, leave_out: Array[String], depth: Option[usize]) -> Walk does Fail[FileError]
-    fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
-    fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
-    fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
+    fn start_walk(folder: String, leave_out: Array[String], depth: Option[usize]) -> FileWalk does Fail[FileError]
+    fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
+    fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
+    fn next_changes(watch: local FileWatch) -> Option[Array[FileChange]] does Fail[FileError]
   }
 
   pub opaque type File = OpenFile
@@ -342,7 +342,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub type FileEntry = { path: String, kind: FileKind }
   pub type LinkRule = Kept | Followed | LeftOut
-  pub type Place = Current | Home | Settings | Data | Caches | Temporary
+  pub type UserFolder = Current | Home | Settings | Data | Caches | Temporary
   pub type DiskSpace = { free: u64, whole: u64 }
   ```
 

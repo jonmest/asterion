@@ -15,7 +15,7 @@
 /// ```
 
 pub import std/system/processes/answered with answered, prints
-pub import std/system/processes/command with Command, Destination, Input
+pub import std/system/processes/command with Command, Destination, ProcessInput
 pub import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
 pub import std/system/processes/running with
   Process, Processes, ProcessSignal, finish, output, run, started

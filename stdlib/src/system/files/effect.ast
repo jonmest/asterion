@@ -2,7 +2,7 @@
 /// functions that check what they get.
 
 import std/system/files/kinds with
-  DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, LinkRule, LockKind, Place
+  DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, LinkRule, LockKind, UserFolder
 import std/time with Time
 
 /// A file that the handler of `Files` opened. A program has a `File` around it.
@@ -13,10 +13,10 @@ pub(pkg) opaque type OpenFile = { number: i32, held: Held }
 type Held = { number: i32 }
 
 /// A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
-pub(pkg) opaque type Walk = { number: i32, held: Held }
+pub(pkg) opaque type FileWalk = { number: i32, held: Held }
 
 /// A folder that the handler of `Files` watches. `Files.watch` uses it.
-pub(pkg) opaque type Watch = { number: i32, held: Held }
+pub(pkg) opaque type FileWatch = { number: i32, held: Held }
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
 /// starts at the folder that the program was started in. A link is followed, except where an
@@ -179,7 +179,7 @@ pub(pkg) effect Files {
   /// The path of a folder that every system has for its users, which may not exist yet:
   /// `paths.join(Files.folder(Settings), "my_program")`.
   /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
-  fn folder(place: Place) -> String does Fail[FileError]
+  fn folder(place: UserFolder) -> String does Fail[FileError]
 
   /// The room on the disk that has the file or folder.
   /// also: disk_usage, statvfs, free_space
@@ -190,16 +190,16 @@ pub(pkg) effect Files {
     folder: String,
     leave_out: Array[String],
     depth: Option[usize],
-  ) -> Walk does Fail[FileError]
+  ) -> FileWalk does Fail[FileError]
 
   /// What a walk finds next, or why a folder could not be read. `None` at the end.
-  fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
+  fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
 
   /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
-  fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
+  fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
 
   /// Waits until something changes. `None` when nothing is left to watch.
-  fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
+  fn next_changes(watch: local FileWatch) -> Option[Array[FileChange]] does Fail[FileError]
 }
 
 /// What a handler of `Files` in this package needs: files, walks, and watches with their numbers.
@@ -211,16 +211,16 @@ pub(pkg) fn number_of_file(file: local OpenFile) -> i32 {
   file.number
 }
 
-pub(pkg) fn numbered_walk(number: i32) -> Walk {
-  Walk { number, held: Held { number } }
+pub(pkg) fn numbered_walk(number: i32) -> FileWalk {
+  FileWalk { number, held: Held { number } }
 }
 
-pub(pkg) fn number_of_walk(walk: local Walk) -> i32 { walk.number }
+pub(pkg) fn number_of_walk(walk: local FileWalk) -> i32 { walk.number }
 
-pub(pkg) fn numbered_watch(number: i32) -> Watch {
-  Watch { number, held: Held { number } }
+pub(pkg) fn numbered_watch(number: i32) -> FileWatch {
+  FileWatch { number, held: Held { number } }
 }
 
-pub(pkg) fn number_of_watch(watch: local Watch) -> i32 {
+pub(pkg) fn number_of_watch(watch: local FileWatch) -> i32 {
   watch.number
 }

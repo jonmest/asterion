@@ -9,7 +9,7 @@
 
 import std/encoding with DecodeError
 import std/encoding/json
-import std/system/files with File, FileProblem, Files
+import std/system/files with FileProblem, Files
 
 import book
 import exchange_api with ClientId, OrderProblem, OrderView, Symbol, TradeView

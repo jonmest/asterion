@@ -22,7 +22,7 @@ pub(pkg) effect Processes {
   fn write_part(process: Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
 
   /// Ends the input, and does nothing if it has ended.
-  fn end_input(process: Process) -> Unit
+  fn close_input(process: Process) -> Unit
 
   /// How each program of a process ended. It waits for them, and keeps what nobody read yet.
   fn wait_for_end(process: Process) -> Array[Exit] does Fail[ProcessError]
@@ -146,14 +146,14 @@ pub fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)] 
 /// Ends the input of the program, for which programs such as `sort` wait.
 /// also: close_stdin
 pub fn end_input(process: Process) -> Unit does Processes {
-  Processes.end_input(process)
+  Processes.close_input(process)
 }
 
 /// Ends the input of the program, and waits until it has ended. What it writes meanwhile and nobody
 /// reads is kept, up to `most_bytes` of its command, so it does not wait for somebody who reads it.
 /// Fails if the program had to be stopped for a limit; every exit code is a result.
 pub fn wait(process: Process) -> Exit does Processes, Fail[ProcessError] {
-  Processes.end_input(process)
+  Processes.close_input(process)
   exit_of_all(Processes.wait_for_end(process)?)
 }
 

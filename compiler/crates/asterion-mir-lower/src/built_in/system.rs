@@ -142,7 +142,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     ),
     operation(
         names::PROCESSES,
-        "end_input",
+        "close_input",
         RuntimeFunction::ProcessesEndInput,
     ),
     operation(

@@ -30,13 +30,9 @@ pub fn secret(bytes: &[u8]) -> u64 {
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {
-    let length = arrays::length(array);
-    (0..length)
-        .map(|position| {
-            let element = arrays::element(array, position);
-            u8::try_from(element & 0xff).unwrap_or(0)
-        })
-        .collect()
+    let length = usize::try_from(arrays::length(array)).unwrap_or(0);
+    let words = values::field_words(array, length).iter();
+    words.map(|word| word.to_le_bytes()[0]).collect()
 }
 
 #[cfg(test)]

@@ -32,7 +32,7 @@ pub enum Handle {
     Pool,
     /// A `Transaction` of `std/database`.
     Transaction,
-    /// A `Process` of `std/process`.
+    /// A `Process` of `std/system/processes`.
     Process,
     /// A `Server` of `std/grpc`.
     GrpcServer,

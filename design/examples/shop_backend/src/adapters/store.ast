@@ -1,7 +1,7 @@
 /// Stores orders in Postgres.
 
 import std/encoding/json
-import std/random with Random
+import std/system/random with Random
 
 import app/orders with OrderStore, StoreError
 import domain/order with Event
@@ -31,7 +31,7 @@ fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[
 }
 
 fn random_id() -> OrderId does Random {
-  match shop_api.order_id(random.text(26, "0123456789abcdefghjkmnpqrstvwxyz")) {
+  match shop_api.order_id(Random.text(26, "0123456789abcdefghjkmnpqrstvwxyz")) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }

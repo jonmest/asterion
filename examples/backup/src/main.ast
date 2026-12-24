@@ -5,7 +5,7 @@
 import std/system/args with Program, Stop
 import std/system/console
 import std/system/env with Env
-import std/system/files with File, FileEntry, FileError, Files
+import std/system/files with FileEntry, FileError, Files
 import std/system/paths
 
 /// Copies a folder to another one, and the next time only what changed.

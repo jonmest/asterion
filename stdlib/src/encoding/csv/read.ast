@@ -54,7 +54,7 @@ pub(pkg) fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/files with Files
+/// import std/system/files with Files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///

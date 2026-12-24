@@ -64,17 +64,13 @@ pub(pkg) fn parse[T: Arguments](
   program: Program,
   arguments: Array[String],
   variables: Array[(String, String)] = [],
-) -> Result[T, Stop] {
+) -> T does Fail[Stop] {
   let reader: Reader[T] = T.reader()
-  let top = level_of(program, reader)
-
-  attempt {
-    let found = found_in(program, top, arguments)?
-    let values = with_sources(found, Map.from_array(variables))?
-    match reader.read_from(Given { values, commands: found.commands, here: Below }) {
-      Ok(value) => value
-      Err(problem) => wrong(found.level, problem)
-    }
+  let found = found_in(program, level_of(program, reader), arguments)?
+  let values = with_sources(found, Map.from_array(variables))?
+  match reader.read_from(Given { values, commands: found.commands, here: Below }) {
+    Ok(value) => value
+    Err(problem) => wrong(found.level, problem)
   }
 }
 

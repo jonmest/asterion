@@ -244,11 +244,11 @@ fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
     for (code, problem) in [
         (
             "embed.text(name)",
-            "the path of a packed file is written out",
+            "the path of an embedded file is written out",
         ),
         (
             "embed.text(\"${name}.txt\")",
-            "the path of a packed file is written out",
+            "the path of an embedded file is written out",
         ),
         (
             "embed.text(\"../secret.txt\")",

@@ -10,7 +10,7 @@ pub(pkg) opaque type Command = {
   folder: Option[String],
   variables: Array[(String, String)],
   only_these_variables: Bool,
-  input: Input,
+  input: ProcessInput,
   output: Destination,
   errors: Destination,
   most_bytes: usize,
@@ -21,7 +21,7 @@ pub(pkg) opaque type Command = {
 } deriving (Eq)
 
 /// What a program reads from its standard input.
-pub(pkg) type Input =
+pub(pkg) type ProcessInput =
   /// Nothing. What `process.input()` writes comes after it, as after `Bytes`.
   | Empty
   | Bytes(Array[u8])
@@ -56,7 +56,7 @@ pub fn new(
   folder: Option[String] = None,
   variables: Array[(String, String)] = [],
   only_these_variables: Bool = false,
-  input: Input = Empty,
+  input: ProcessInput = Empty,
   output: Destination = Kept,
   errors: Destination = Kept,
   most_bytes: usize = 16777216,

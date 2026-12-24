@@ -1,5 +1,6 @@
 //! An option can be each type of the library that has a text.
 
+import std/secret with Secret
 import std/system/args with Program, Stop
 import std/system/uuid with Uuid
 import std/time with Date, Duration, LocalDateTime, TimeOfDay
@@ -43,4 +44,20 @@ test "what does not fit is told with its option" {
     read(usual().concat(["--wait=1s", "--mark=ab"]))
       == "`--mark` cannot be `ab`: it is one character",
   )
+}
+
+type Login = { token: Option[Secret[String]], pin: Secret[u32] } deriving (Arguments, Debug)
+
+fn login(arguments: Array[String], pin: String) -> Result[Login, Stop] {
+  args.parse(Program.new("login").variable("pin", "PIN"), arguments, variables: [("PIN", pin)])
+}
+
+test "a secret is read, and no message shows it" {
+  let found = login(["--token", "x7f"], "1234").map(fn(found) {
+    (found.token.map(fn(token) token.reveal()), found.pin.reveal())
+  })
+  assert(found == Ok((Some("x7f"), 1234)))
+  assert(login([], "1234").debug() == "Ok(Login { token: None, pin: *** })")
+  let Err(Wrong(text)) = login([], "12e4") else { panic("this is no number") }
+  assert(text.lines()[0] == "`PIN` does not have the right form")
 }

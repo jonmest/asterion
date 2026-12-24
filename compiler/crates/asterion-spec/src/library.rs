@@ -69,7 +69,7 @@ pub mod paths {
         BROWSER = "std/page/browser";
         CHAR = "std/char";
         COMPARE = "std/core/compare";
-        CONSOLE = "std/core/console";
+        CONSOLE = "std/core/output";
         DATABASE = "std/database";
         DATABASE_TYPES = "std/database/types";
         DEBUG = "std/debug";

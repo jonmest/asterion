@@ -3,7 +3,7 @@
 
 import std/core/stream with Stream
 import std/map with Map
-import std/system/files/effect with Files, Walk
+import std/system/files/effect with Files, FileWalk
 import std/system/files/kinds with FileChange, FileEntry, FileError, LinkRule
 import std/system/files/places with exists
 import std/system/paths
@@ -55,7 +55,7 @@ pub(pkg) fn walk_results(
 }
 
 /// Where a walk is.
-type Walking = Start | Below(Walk) | Over
+type Walking = Start | Below(FileWalk) | Over
 
 fn walking[E](
   folder: String,

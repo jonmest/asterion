@@ -1,7 +1,7 @@
 /// Looking at each use of a file before it happens: `files.checked` and `files.only_reading`.
 
 import std/map with Map
-import std/system/files/effect with Files, OpenFile, Walk, number_of_file, number_of_walk
+import std/system/files/effect with Files, OpenFile, FileWalk, number_of_file, number_of_walk
 import std/system/files/kinds with FileEntry, FileError, FileProblem, FileUse
 import std/system/paths
 
@@ -229,7 +229,7 @@ pub(pkg) fn checked[T, E](
 
 /// The next entry of a walk that is not in the folder `closed`.
 fn next_outside(
-  walk: local Walk,
+  walk: local FileWalk,
   closed: Option[String],
 ) -> Option[Result[FileEntry, FileError]] does Files {
   let is_closed = fn(found: Option[Result[FileEntry, FileError]]) match (found, closed) {

@@ -18,7 +18,7 @@ import std/encoding/value with Decode, Encode
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/files with Files
+/// import std/system/files with Files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///

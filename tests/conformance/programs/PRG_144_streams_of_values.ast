@@ -1,6 +1,6 @@
 //! Many values, one after the other, from parts that end anywhere.
 
-import std/console
+import std/system/console
 import std/core/stream with Stream
 import std/encoding with DecodeError, Value
 import std/encoding/csv

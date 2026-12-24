@@ -6,7 +6,7 @@ This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit 
 
 ## The prelude: what needs no import
 What every module can use without importing it. It also has the effect `Console` and the
-functions `print` and `print_line` of `std/core/console`.
+functions `print` and `print_line` of `std/core/output`.
 
 ### Functions of `Ordering`
 
@@ -1348,7 +1348,110 @@ fn is_ascii_letter(character: Char) -> Bool
 fn to_digit(character: Char) -> Option[u32]
 ```
 
-## `std/core/console`
+## `std/core/decimal`
+Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
+
+```ml
+import std/core/decimal with Decimal
+
+let prices = [decimal"19.99", decimal"5", decimal"0.01"]
+assert(prices.sum() == decimal"25")
+assert((prices.sum() * decimal"0.19").to_fixed(2) == "4.75")
+assert(decimal"10".divide(decimal"3", 2) == Some(decimal"3.33"))
+assert(Decimal.parse("1,5") == Err(NotANumber))
+```
+
+### Functions of `Decimal`
+
+```ml
+/// A whole number.
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+///
+/// assert("${Decimal.new(-3)}" == "-3")
+/// ```
+///
+/// Also known as `from`, `of`, `from_int`.
+fn new[N: Integer](number: N) -> Decimal
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+fn from_f64(number: f64) -> Option[Decimal]
+
+/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
+/// spaces, and there are digits on both sides of a `.`. There is no limit for their count, and the
+/// time of `*` and `divide` grows with its square: refuse long texts from strangers before.
+///
+/// Also known as `from_string`, `from_str`.
+fn parse(text: local String) -> Decimal does Fail[NumberError]
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+///
+/// Also known as `to_float`, `to_double`.
+fn to_f64(value: local Decimal) -> f64
+
+/// The same number as an `i64`, or `None` if it has a fraction or does not fit.
+/// `value.round().try_to_i64()` leaves the fraction out.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert((decimal"12.34" * decimal"100").try_to_i64() == Some(1234))
+/// assert(decimal"12.34".try_to_i64() == None)
+/// ```
+///
+/// Also known as `to_int`, `to_integer`.
+fn try_to_i64(value: local Decimal) -> Option[i64]
+
+/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
+///
+/// Also known as `scale`.
+fn places(value: local Decimal) -> usize
+
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `round` does if it has more.
+///
+/// Also known as `format`.
+fn to_fixed(value: local Decimal, places: usize) -> String
+
+/// The number without its sign.
+fn abs(value: local Decimal) -> Decimal
+
+/// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
+/// the middle between two, it is the one that is further from 0: `2.345` with two places is `2.35`.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"2.345".round(places: 2) == decimal"2.35" && decimal"2.5".round() == decimal"3")
+/// ```
+fn round(value: local Decimal, places: usize = 0) -> Decimal
+
+/// `value / divisor`, rounded to `places` digits after the `.` as `round` does. `None` if
+/// `divisor` is 0.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"100".divide(decimal"7", 3) == Some(decimal"14.286"))
+/// ```
+///
+/// Also known as `div`, `quotient`.
+fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
+```
+
+### More
+
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arguments`, `Arbitrary`.
+
+```ml
+/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
+/// reads a number from outside.
+fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
+```
+
+## `std/core/output`
 What a program writes and reads: its standard output, its standard error, and its standard
 input. Every module knows `Console`, `print`, and `print_line` without an import.
 
@@ -1465,109 +1568,6 @@ fn ask(question: String) -> Option[String] does Console
 ///
 /// Also known as `getpass`, `prompt_password`.
 fn ask_secret(question: String) -> Option[String] does Console
-```
-
-## `std/core/decimal`
-Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
-
-```ml
-import std/core/decimal with Decimal
-
-let prices = [decimal"19.99", decimal"5", decimal"0.01"]
-assert(prices.sum() == decimal"25")
-assert((prices.sum() * decimal"0.19").to_fixed(2) == "4.75")
-assert(decimal"10".divide(decimal"3", 2) == Some(decimal"3.33"))
-assert(Decimal.parse("1,5") == Err(NotANumber))
-```
-
-### Functions of `Decimal`
-
-```ml
-/// A whole number.
-///
-/// ```ml
-/// import std/core/decimal with Decimal
-///
-/// assert("${Decimal.new(-3)}" == "-3")
-/// ```
-///
-/// Also known as `from`, `of`, `from_int`.
-fn new[N: Integer](number: N) -> Decimal
-
-/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
-/// numbers.
-fn from_f64(number: f64) -> Option[Decimal]
-
-/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
-/// spaces, and there are digits on both sides of a `.`. There is no limit for their count, and the
-/// time of `*` and `divide` grows with its square: refuse long texts from strangers before.
-///
-/// Also known as `from_string`, `from_str`.
-fn parse(text: local String) -> Decimal does Fail[NumberError]
-
-/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
-///
-/// Also known as `to_float`, `to_double`.
-fn to_f64(value: local Decimal) -> f64
-
-/// The same number as an `i64`, or `None` if it has a fraction or does not fit.
-/// `value.round().try_to_i64()` leaves the fraction out.
-///
-/// ```ml
-/// import std/core/decimal
-///
-/// assert((decimal"12.34" * decimal"100").try_to_i64() == Some(1234))
-/// assert(decimal"12.34".try_to_i64() == None)
-/// ```
-///
-/// Also known as `to_int`, `to_integer`.
-fn try_to_i64(value: local Decimal) -> Option[i64]
-
-/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
-///
-/// Also known as `scale`.
-fn places(value: local Decimal) -> usize
-
-/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
-/// `round` does if it has more.
-///
-/// Also known as `format`.
-fn to_fixed(value: local Decimal, places: usize) -> String
-
-/// The number without its sign.
-fn abs(value: local Decimal) -> Decimal
-
-/// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
-/// the middle between two, it is the one that is further from 0: `2.345` with two places is `2.35`.
-///
-/// ```ml
-/// import std/core/decimal
-///
-/// assert(decimal"2.345".round(places: 2) == decimal"2.35" && decimal"2.5".round() == decimal"3")
-/// ```
-fn round(value: local Decimal, places: usize = 0) -> Decimal
-
-/// `value / divisor`, rounded to `places` digits after the `.` as `round` does. `None` if
-/// `divisor` is 0.
-///
-/// ```ml
-/// import std/core/decimal
-///
-/// assert(decimal"100".divide(decimal"7", 3) == Some(decimal"14.286"))
-/// ```
-///
-/// Also known as `div`, `quotient`.
-fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
-```
-
-### More
-
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arguments`, `Arbitrary`.
-
-```ml
-/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
-/// reads a number from outside.
-fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
 ```
 
 ## `std/core/stream`
@@ -3240,7 +3240,7 @@ fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/files with Files
+/// import std/system/files with Files
 ///
 /// fn main() {
 ///   let mut size: usize = 0
@@ -3305,7 +3305,7 @@ fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/files with Files
+/// import std/system/files with Files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -3502,7 +3502,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/files with Files
+/// import std/system/files with Files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -10549,7 +10549,7 @@ fn or_else[T, E, F, X](
 ## `std/secret`
 A value that must not be seen by accident, such as a password or a key.
 
-- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`, `Shaped`.
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`, `Shaped`, `Arguments`.
 
 ```ml
 /// Hides a value.
@@ -11236,7 +11236,7 @@ fn parse[T: Arguments](
   program: Program,
   arguments: Array[String],
   variables: Array[(String, String)] = [],
-) -> Result[T, Stop]
+) -> T does Fail[Stop]
 
 /// Reads the arguments that the program was started with, and runs `body` with what they say. If
 /// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
@@ -11498,8 +11498,8 @@ fn close(file: File) -> Unit does Files
 ### More
 
 - `OpenFile`, an opaque type. A file that the handler of `Files` opened. A program has a `File` around it.
-- `Walk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
-- `Watch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
+- `FileWalk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
+- `FileWatch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
 - `File`, an opaque type. A file that is open. It is closed when nothing in the program has it any more, or by `close`. Also known as `FileHandle`, `fd`. Traits: `Debug`.
 
 ```ml
@@ -11664,7 +11664,7 @@ pub effect Files {
   /// The path of a folder that every system has for its users, which may not exist yet:
   /// `paths.join(Files.folder(Settings), "my_program")`.
   /// also: home_dir, current_dir, getcwd, config_dir, cache_dir, temp_dir
-  fn folder(place: Place) -> String does Fail[FileError]
+  fn folder(place: UserFolder) -> String does Fail[FileError]
 
   /// The room on the disk that has the file or folder.
   /// also: disk_usage, statvfs, free_space
@@ -11675,16 +11675,16 @@ pub effect Files {
     folder: String,
     leave_out: Array[String],
     depth: Option[usize],
-  ) -> Walk does Fail[FileError]
+  ) -> FileWalk does Fail[FileError]
 
   /// What a walk finds next, or why a folder could not be read. `None` at the end.
-  fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
+  fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
 
   /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
-  fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
+  fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
 
   /// Waits until something changes. `None` when nothing is left to watch.
-  fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
+  fn next_changes(watch: local FileWatch) -> Option[Array[FileChange]] does Fail[FileError]
 }
 
 /// How something in a watched folder is different.
@@ -11862,7 +11862,7 @@ pub type LockKind =
 // Traits: Eq, Debug
 
 /// A folder that a system has for its users.
-pub type Place =
+pub type UserFolder =
   /// The one that the program was started in.
   | Current
 
@@ -11881,7 +11881,7 @@ pub type Place =
   /// For files that nobody needs for long: `/tmp`.
   | Temporary
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -12263,7 +12263,7 @@ fn main() -> Unit does Processes, Fail[ProcessError] {
 
 Works only in native programs.
 
-### Functions of `Input`
+### Functions of `ProcessInput`
 
 ```ml
 /// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`,
@@ -12280,7 +12280,7 @@ fn new(
   folder: Option[String] = None,
   variables: Array[(String, String)] = [],
   only_these_variables: Bool = false,
-  input: Input = Empty,
+  input: ProcessInput = Empty,
   output: Destination = Kept,
   errors: Destination = Kept,
   most_bytes: usize = 16777216,
@@ -12365,7 +12365,7 @@ pub type Destination =
 // Traits: Eq, Debug
 
 /// What a program reads from its standard input.
-pub type Input =
+pub type ProcessInput =
   /// Nothing. What `process.input()` writes comes after it, as after `Bytes`.
   | Empty
   | Bytes(Array[u8])
@@ -12444,7 +12444,7 @@ pub effect Processes {
   fn write_part(process: Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
 
   /// Ends the input, and does nothing if it has ended.
-  fn end_input(process: Process) -> Unit
+  fn close_input(process: Process) -> Unit
 
   /// How each program of a process ended. It waits for them, and keeps what nobody read yet.
   fn wait_for_end(process: Process) -> Array[Exit] does Fail[ProcessError]

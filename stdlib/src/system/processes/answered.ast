@@ -78,7 +78,7 @@ pub(pkg) fn answered[T, E](
       resume(Ok(()))
     }
 
-    Processes.end_input(process) => {
+    Processes.close_input(process) => {
       let _ = known(process)
       resume(())
     }
