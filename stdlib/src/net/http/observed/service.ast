@@ -148,10 +148,12 @@ pub(pkg) fn traced[E](
   }
 
   let response = log.fields(place, body)
-  let status = Field.new("http.response.status_code", response.status)
+  let has_failed = response.status >= 500
+  let mut ending = [Field.new("http.response.status_code", response.status)]
 
-  (
-    response,
-    Ended { fields: [status], has_failed: response.status >= 500 },
-  )
+  if has_failed {
+    ending = ending.push(Field.new("error.type", "${response.status}"))
+  }
+
+  (response, Ended { fields: ending, has_failed })
 }

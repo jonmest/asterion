@@ -8313,8 +8313,9 @@ fn traced[E](
 
 ```ml
 /// Runs `body`, and measures each request that it sends with `Http`: the histogram
-/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, and
-/// `http_response_status_code`, which is empty for a request without an answer.
+/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`,
+/// `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`: the
+/// status from 400 on, or the name of an `HttpProblem`.
 fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E
 
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the

@@ -128,7 +128,7 @@ test "a request that is stopped has an entry too" {
   }
 
   assert(entries.map(fn(entry) entry.message) == ["request stopped"])
-  assert(entries[0].fields.last() == Some(Field.new("millis", 250)))
+  assert(entries[0].fields.last() == Some(Field.new("millis", 1000)))
 }
 
 test "requests are measured by method and status, and those that run are counted" {
@@ -226,8 +226,15 @@ test "the trace of the caller goes on through a service to the next one, and int
 
   assert(call.name == "GET" && call.kind == Client)
   assert(call.parent == Some(answer.context.span) && call.context.trace == trace_id)
-  assert(call.fields[1] == Field.new("server.address", "stock.test"))
-  assert(call.fields[2] == Field.new("url.full", "http://stock.test:81/left"))
+
+  assert(call.fields == [
+    Field.new("http.request.method", "GET"),
+    Field.new("url.full", "http://stock.test:81/left"),
+    Field.new("server.address", "stock.test"),
+    Field.new("server.port", 81),
+    Field.new("http.response.status_code", 200),
+  ])
+
   assert(!call.fields.debug().contains("abc"))
 
   assert(http.header(asked[0], "traceparent") == Some("00-${trace_id}-${call.context.span}-01"))
@@ -236,18 +243,24 @@ test "the trace of the caller goes on through a service to the next one, and int
 }
 
 test "a call without a good answer has failed, and so has an answer from status 500 on" {
-  for (given, has_failed) in [
-    (Ok(200), false),
-    (Ok(404), true),
+  for (given, problem) in [
+    (Ok(200), None),
+    (Ok(404), Some("404")),
     (
       Err(HttpError { url: "", problem: Refused("no"), repeatable: false }),
-      true,
+      Some("Refused"),
     ),
   ] {
     let (((answer, _), spans), _) = log.collected {
       trace.collected { against(fn(_) given) { service(http.request(Get, "/")) } }
     }
-    assert(spans.map(fn(span) span.has_failed) == [has_failed, answer.status == 503])
+    assert(spans.map(fn(span) span.has_failed) == [problem.is_some(), answer.status == 503])
+
+    let types = spans.map(fn(span) span.fields.find(fn(field) field.name() == "error.type"))
+    let of_answer = if answer.status == 503 { Some("503") } else { None }
+    assert(types == [problem, of_answer].map(fn(found) {
+      found.map(fn(text) Field.new("error.type", text))
+    }))
   }
 }
 
@@ -301,19 +314,21 @@ test "calls are measured by server and status" {
       with observed.calls_measured
       (
         http.get("http://stock.test/a?b=c").is_ok(),
-        http.get("http://stock.test/no").is_ok(),
+        http.get("https://stock.test/no").is_ok(),
+        http.get("nowhere").is_ok(),
       )
     }
 
     Metrics.text()
   }
 
-  let start = "http_client_request_duration_seconds_count{http_request_method=\"GET\""
-  assert(
-    text.contains("${start},server_address=\"stock.test\",http_response_status_code=\"200\"} 1\n"),
-  )
-
-  assert(
-    text.contains("${start},server_address=\"stock.test\",http_response_status_code=\"\"} 1\n"),
-  )
+  let start =
+    "http_client_request_duration_seconds_count{http_request_method=\"GET\",server_address="
+  for labels in [
+    "\"stock.test\",server_port=\"80\",http_response_status_code=\"200\",error_type=\"\"",
+    "\"stock.test\",server_port=\"443\",http_response_status_code=\"\",error_type=\"Refused\"",
+    "\"\",server_port=\"\",http_response_status_code=\"200\",error_type=\"\"",
+  ] {
+    assert(text.contains("${start}${labels}} 1\n"))
+  }
 }

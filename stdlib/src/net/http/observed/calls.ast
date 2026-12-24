@@ -12,7 +12,13 @@ let durations: Histogram = Histogram.new(
   "http_client_request_duration_seconds",
   "The time from sending a request to the head of its answer.",
   ends,
-  labels: ["http_request_method", "server_address", "http_response_status_code"],
+  labels: [
+    "http_request_method",
+    "server_address",
+    "server_port",
+    "http_response_status_code",
+    "error_type",
+  ],
 )
 
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
@@ -28,11 +34,15 @@ pub(pkg) fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, T
 }
 
 fn open_traced(request: Request) -> Result[Stream, HttpError] does Http, Trace {
+  let server = match server_of(request) {
+    Some((name, port)) => [Field.new("server.address", name), Field.new("server.port", port)]
+    None => []
+  }
+
   let fields = [
     Field.new("http.request.method", "${request.method}"),
-    Field.new("server.address", server_of(request)),
     Field.new("url.full", address_of(request)),
-  ]
+  ].concat(server)
 
   with trace.span_of("${request.method}", Client, fields, Trace.current())
   let answer = Http.open(match Trace.current() {
@@ -47,31 +57,56 @@ fn open_traced(request: Request) -> Result[Stream, HttpError] does Http, Trace {
     None => request
   })
 
-  let ended = match answer {
-    Ok(stream) => Ended {
-      fields: [Field.new("http.response.status_code", stream.status())],
-      has_failed: stream.status() >= 400,
-    }
-    Err(error) => Ended { fields: [Field.new("error.message", "${error}")], has_failed: true }
+  let (status, problem) = outcome(answer)
+  let mut fields: Array[Field] = []
+
+  if let Some(status) = status {
+    fields = fields.push(Field.new("http.response.status_code", status))
   }
 
-  (answer, ended)
+  if !problem.is_empty() {
+    fields = fields.push(Field.new("error.type", problem))
+  }
+
+  if let Err(error) = answer {
+    fields = fields.push(Field.new("error.message", "${error}"))
+  }
+
+  (answer, Ended { fields, has_failed: !problem.is_empty() })
+}
+
+/// The status of an answer, and what went wrong as one of few texts: the status from 400 on, or the
+/// name of the problem. It is empty if nothing did.
+fn outcome(answer: Result[Stream, HttpError]) -> (Option[u16], String) {
+  match answer {
+    Ok(stream) => {
+      let status = stream.status()
+      (Some(status), if status >= 400 { "${status}" } else { "" })
+    }
+    // What the system said stands behind the name.
+    Err(error) => (None, error.problem.debug().split("(")[0].split(" ")[0])
+  }
 }
 
 /// Runs `body`, and measures each request that it sends with `Http`: the histogram
-/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, and
-/// `http_response_status_code`, which is empty for a request without an answer.
+/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`,
+/// `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`: the
+/// status from 400 on, or the name of an `HttpProblem`.
 pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E {
   handle body() {
     Http.open(request) => {
       let start = Clock.elapsed()
       let answer = Http.open(request)
-      let status = match answer {
-        Ok(stream) => "${stream.status()}"
-        Err(_) => ""
-      }
       let seconds = (Clock.elapsed() - start).to_seconds_f64()
-      let labels = ["${request.method}", server_of(request), status]
+      let (status, problem) = outcome(answer)
+      let status = status.map(fn(status) "${status}").unwrap_or("")
+
+      let (name, port) = match server_of(request) {
+        Some((name, port)) => (name, "${port}")
+        None => ("", "")
+      }
+
+      let labels = ["${request.method}", name, port, status, problem]
       durations.observe(seconds, labels:)
       resume(answer)
     }
@@ -90,10 +125,13 @@ fn address_of(request: Request) -> String {
   "${scheme}://${server}/${path}"
 }
 
-/// The name of the server that a request goes to.
-fn server_of(request: Request) -> String {
+/// The name and the port of the server that a request goes to, if its address can be read.
+fn server_of(request: Request) -> Option[(String, u16)] {
   match Url.parse(address_of(request)) {
-    Ok(url) => url.host
-    Err(_) => ""
+    Ok(url) => Some((
+      url.host,
+      url.port.unwrap_or(if url.scheme == "https" { 443 } else { 80 }),
+    ))
+    Err(_) => None
   }
 }
