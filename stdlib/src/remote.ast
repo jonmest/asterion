@@ -137,9 +137,10 @@ impl CanRetry for CallProblem {
   }
 }
 
-/// What it means for a call that its request got no answer.
+/// What it means for a call that its request got no answer. The log of a service has the address, so it is
+/// without a password.
 pub(pkg) fn unreachable(error: HttpError) -> CallProblem {
-  Unreachable { address: error.url, reason: error.reason() }
+  Unreachable { address: urls.without_password(error.url), reason: error.reason() }
 }
 
 /// What a person reads who used a page. `Debug` has every detail for whoever looks for the mistake.
