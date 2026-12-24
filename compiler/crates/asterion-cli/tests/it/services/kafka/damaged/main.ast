@@ -2,7 +2,7 @@
 //! server damages the second one.
 
 import std/async with Async
-import std/env with Env
+import std/system/env with Env
 import std/net/kafka with Kafka, KafkaError, Received
 
 fn read() -> Unit does Kafka, Console, Async {

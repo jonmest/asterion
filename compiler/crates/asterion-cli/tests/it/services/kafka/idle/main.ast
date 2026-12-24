@@ -1,7 +1,7 @@
 //! Is a member of a group for two seconds.
 
 import std/async
-import std/env with Env
+import std/system/env with Env
 import std/net/kafka
 import std/time with duration
 

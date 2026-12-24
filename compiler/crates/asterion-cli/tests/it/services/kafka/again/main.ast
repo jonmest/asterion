@@ -1,7 +1,7 @@
 //! Fails with the first message for a second, for a reason that goes away, and then takes the second one.
 
 import std/async
-import std/env with Env
+import std/system/env with Env
 import std/net/kafka with KafkaError
 import std/time with Clock, duration
 

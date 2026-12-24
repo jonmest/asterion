@@ -1,6 +1,6 @@
 //! Connects to the servers in `KAFKA_SERVERS`, for at most three seconds.
 
-import std/env with Env
+import std/system/env with Env
 import std/net/kafka
 import std/time with duration
 

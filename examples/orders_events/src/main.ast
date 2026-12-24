@@ -2,12 +2,12 @@
 
 import std/async
 import std/encoding with Encode
-import std/env with Env
+import std/system/env with Env
+import std/system/random with Random
+import std/system/uuid
 import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/net/kafka with Kafka, KafkaError, Message
-import std/random with Random
-import std/uuid
 
 import events with OrderPlaced
 
@@ -24,7 +24,7 @@ fn routes() -> Array[Route[(Kafka, Random)]] {
 /// An order is taken when Kafka keeps its event.
 fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[KafkaError] {
   let NewOrder { customer, item, quantity } = request.read_json()?
-  let id = "${uuid.new_random()}"
+  let id = "${uuid.new()}"
   kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))?
   http.json(202, Taken { id })
 }
