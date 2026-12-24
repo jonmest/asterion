@@ -1,0 +1,170 @@
+import std/async with Async, CanRetry
+import std/net/kafka with Kafka, KafkaError, Message, Received
+import std/property with Arbitrary
+import std/time with duration
+
+/// What becomes of a message when its block runs.
+type Fate =
+  | Fine
+  /// Its service is away for the first so many tries.
+  | Away(u8)
+  /// It is wrong.
+  | Wrong
+  /// It takes too long, the first time.
+  | Slow
+  deriving (Eq, Debug, Arbitrary)
+
+type Given = { key: u8, fate: Fate } deriving (Eq, Debug, Arbitrary)
+
+type Problem = Gone | Bad deriving (Eq, Debug)
+
+impl Display for Problem {
+  fn display(self) -> String { self.debug() }
+}
+
+impl CanRetry for Problem {
+  fn is_temporary(self) -> Bool { self == Gone }
+}
+
+effect Notes {
+  /// Counts a try of a message, and gives how many there were before.
+  fn tried(number: usize) -> usize
+  fn handled(number: usize) -> Unit
+}
+
+fn read(value: Option[Array[u8]]) -> usize {
+  usize.parse(String.from_bytes(value.unwrap_or([])).unwrap_or("")).unwrap_or(0)
+}
+
+fn number(received: Received) -> usize { read(received.value) }
+
+/// Works on one message, as its fate wants it.
+fn work(given: Array[Given], number: usize) -> Unit does Notes, Async, Fail[Problem] {
+  let before = Notes.tried(number)
+  match given[number].fate {
+    Fine => ()
+    Away(times) => if before < times.to_usize() % 8 { Fail.raise(Gone) }
+    Wrong => Fail.raise(Bad)
+    Slow => if before == 0 { Async.sleep(duration"1h") }
+  }
+}
+
+/// Handles everything, and gives the numbers that went well, in order, and those that were set aside.
+fn run(
+  given: Array[Given],
+  twice: Bool,
+  body: fn() -> Unit does (Kafka, Async, Notes, Fail[KafkaError], Fail[Problem]),
+) -> (Array[usize], Array[usize]) {
+  let mut tries: Map[usize, usize] = Map.new()
+  let mut handled: Array[usize] = []
+
+  let messages = given.enumerate().map(fn(one) {
+    let (number, { key, .. }) = one
+    kafka.text("in", "${number}").with_key("${key % 6}")
+  })
+
+  let (_, sent) = async.simulate {
+    let all = fn() {
+      handle body()? {
+        Fail[KafkaError].raise(problem) => panic("${problem}")
+        Fail[Problem].raise(problem) => panic("${problem}")
+      }
+    }
+
+    handle kafka.collected(given: messages, twice: twice, body: all) {
+      Notes.tried(number) => {
+        let before = tries.get_or(number, 0)
+        tries = tries.insert(number, before + 1)
+        resume(before)
+      }
+      Notes.handled(number) => {
+        handled = handled.push(number)
+        resume(())
+      }
+    }
+  }
+
+  let aside = sent.map(fn(one: Message) read(one.value))
+  (handled, aside)
+}
+
+/// Whether each number is there so often.
+fn all_are_there(
+  given: Array[Given],
+  numbers: Array[usize],
+  wanted: fn(Fate) -> Bool,
+  times: usize,
+) -> Bool {
+  given.enumerate().all(fn(one) {
+    let (number, { fate, .. }) = one
+    let count = numbers.count(fn(other) other == number)
+    count == if wanted(fate) { times } else { 0 }
+  })
+}
+
+/// Whether the numbers of each key come in order.
+fn are_in_order(given: Array[Given], numbers: Array[usize]) -> Bool {
+  [0, 1, 2, 3, 4, 5].all(fn(key: u8) {
+    let of = numbers.filter(fn(number) given[number].key % 6 == key)
+    of == of.sort()
+  })
+}
+
+/// At most ten in a row are set aside, so tests with more that are wrong are made shorter.
+fn some_wrong(given: Array[Given]) -> Array[Given] {
+  let mut wrong = 0
+  given.filter(fn(one) {
+    if one.fate == Wrong { wrong += 1 }
+    one.fate != Wrong || wrong <= 10
+  })
+}
+
+test "each message is done once or set aside once, and those of a key stay in order" {
+  property.forall(fn(given: Array[Given]) {
+    let given = some_wrong(given)
+    let (handled, aside) = run(given, false) {
+      with received = kafka.consume("a", ["in"], at_once: 2, set_aside: Some("aside"))?
+      work(given, number(received))?
+      Notes.handled(number(received))
+    }
+    assert(all_are_there(given, handled, fn(fate) fate != Wrong, 1))
+    assert(all_are_there(given, aside, fn(fate) fate == Wrong, 1))
+    assert(are_in_order(given, handled))
+  })
+}
+
+test "the same holds for batches of any size" {
+  property.forall(fn(given: (Array[Given], u8)) {
+    let (given, most) = given
+    let given = some_wrong(given)
+
+    let (handled, aside) = run(given, false) {
+      with batch = kafka.consume_batches(
+        "a",
+        ["in"],
+        most: most.to_usize() % 20 + 1,
+        set_aside: Some("aside"),
+      )?
+      // Nothing is noted before all of the batch went well.
+      for received in batch { work(given, number(received))? }
+      for received in batch { Notes.handled(number(received)) }
+    }
+
+    assert(all_are_there(given, handled, fn(fate) fate != Wrong, 1))
+    assert(all_are_there(given, aside, fn(fate) fate == Wrong, 1))
+    assert(are_in_order(given, handled))
+  })
+}
+
+test "with `twice`, each one that is done comes a second time" {
+  property.forall(fn(given: Array[Given]) {
+    let given = given.filter(fn(one) one.fate != Wrong)
+    let (handled, aside) = run(given, true) {
+      with received = kafka.consume("a", ["in"], set_aside: Some("aside"))?
+      work(given, number(received))?
+      Notes.handled(number(received))
+    }
+    assert(all_are_there(given, handled, fn(_) true, 2))
+    assert(aside.is_empty())
+  })
+}

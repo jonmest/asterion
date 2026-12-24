@@ -833,44 +833,87 @@ fn file(bytes: Array[u8]) -> Response {
 ```
 
 ## Kafka
-`std/kafka` sends messages to Kafka and reads them:
+Kafka keeps messages in topics, and other programs read them later. `std/net/kafka` sends them:
 
 ```ml
-import std/env with Env
-import std/kafka with KafkaError, Messages, Received
+import std/net/kafka with Kafka, KafkaError
 
-type Placed = { id: i64, customer: String } deriving (Codec)
+type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
-fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
-  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))?
-}
-
-fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
-  let read: Result[Placed, KafkaError] = received.decode()
-  match read {
-    Ok(order) => print_line("a bill for ${order.customer}")
-    Err(_) => { let _ = kafka.send(received.forward("orders-unread"))? }
-  }
-}
-
-fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  place(Placed { id: 7, customer: "Ada" })?
-  kafka.consume(kafka.group("billing", ["orders"]), bill)?
+fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
+  kafka.send(kafka.json("orders", order).with_key(order.customer))?
 }
 ```
 
-`send` waits until every replica has the message. Messages with the same key stay in order. Programs with the same group share out the messages.
+`send` waits until every replica has the message. Messages with the same key stay in order. Without a key, a correction can come before the order.
 
-A message is done only when the function returned for it. If the program ends before that, the message comes again. So nothing is lost, but a message can come twice, and the function has to be safe to repeat. A failure that the function lets go on ends `consume`, so `bill` sends what it cannot read to a topic of its own.
+This program reads them, and writes a bill for each into a database:
 
-When another member takes a partition over, or the system asks the program to stop, the functions that run have 10 seconds to end. Then they are cut off, and their messages come again. So a function that takes longer is repeated at each deploy: split its work, or note how far it is.
+```ml
+import std/database with sql
+import std/env with Env
+import std/net/kafka
+import std/postgres
 
-The program writes lines that begin with `kafka: ` to the standard error when something happens that a person should see: a server is away, the group is new or has other members, messages were deleted before anybody read them, or a function does not end. A line that says that a group is new, when it is not, means that its name is wrong.
+type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
+
+fn main() {
+  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  with postgres.connect(Env.var("DATABASE_URL")?)?
+  with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
+  let order: Order = received.decode()?
+  database.execute(
+    sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
+  )?
+}
+```
+
+- **Programs with the same group share out the messages.** Start it twice, and each gets some of the partitions. The name of the group is where it goes on after the next start, so a new name begins with the oldest message.
+- **A message is done when the block has ended for it.** After a crash it comes again, so nothing is lost, but one can come twice. The block has to be safe to repeat: `on conflict do nothing` with the number of the order, and not `sum = sum + ..`.
+- **What goes away is tried again.** While the database is away, the message waits for up to 15 minutes (`retry_for`), and nothing of its partition goes before it. The same happens if the block takes longer than a minute (`within`). After an outage that was longer than `retry_for`, look into the topic of `set_aside`: one message of each partition can be there for every 15 minutes, though nothing is wrong with it. After ten, the program stops.
+- **What is wrong is set aside.** A message that is no order goes to the topic `billing-failed`, with the reason in its headers. After ten in a row, the program stops, because then it is not the messages that are wrong. Without `set_aside`, it stops at the first one.
+- **When the program is asked to stop,** or another one takes a partition over, the blocks that run have 10 seconds to end. Then they are cancelled, and their messages come again. So a block that takes longer is repeated at each deploy.
+
+When it is repaired, send what was set aside to a topic that only this program reads, and add that one to its topics: `kafka.send(received.forward("billing-again"))?`. Back in `orders`, every other group would get it again.
+
+`consume_batches` gives its block many messages at once, such as for one file with 10,000 of them. `kafka.read("orders")` is a [stream](1-language.md#streams) of all messages of a topic for a question that is asked once, and `kafka.follow("prices")` goes on with the new ones, for a table in memory. Neither needs a group. `received.cloud_event()` reads CloudEvents in both of their forms.
+
+**To see how it goes:** The program writes lines that begin with `kafka: ` to the standard error when a server is away, members come and go, or a message is tried again. With `with kafka.logged` they go into the log, and `with kafka.measured` counts messages, failures, and what is left to read. `kafka.problems()` has what is wrong now, for an alarm.
+
+A test needs no server. Every topic has three partitions there, and `twice` gives each message a second time, as after a crash:
+
+```ml
+import std/async with Async
+import std/encoding with DecodeError
+import std/net/kafka with Kafka, KafkaError
+
+type Order = { id: i64 } deriving (Codec)
+
+effect Bills { fn add(order: Order) -> Unit }
+
+fn bill_all() -> Unit does Kafka, Async, Bills, Fail[KafkaError], Fail[DecodeError] {
+  with received = kafka.consume("billing", ["orders"])?
+  Bills.add(received.decode()?)
+}
+
+test "an order that comes twice is one bill" {
+  let mut bills: Map[i64, Order] = Map.new()
+  let (_, sent) = async.simulate {
+    with kafka.collected([kafka.json("orders", Order { id: 7 })], twice: true)
+    handle bill_all()? {
+      Bills.add(order) => {
+        bills = bills.insert(order.id, order)
+        resume(())
+      }
+    }
+  }?
+  assert(bills.len() == 1 && sent.is_empty())
+}
+```
 
 A topic often has more kinds of messages than a program wants. End the type of the messages with `| Other as _`: it takes every kind that the type does not have, so that only broken messages are failures ([Other names](1-language.md#json)).
 
-The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. Programs with Kafka need `just runtime-kafka` once. `kafka.in_memory` is for tests. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.
+The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. Programs with Kafka need `just runtime-kafka` once. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.
 
 ## gRPC
 Services in all languages call each other with gRPC. `asterion proto` makes a module from each `.proto` file in the folder `proto` of a package. This is a part of `examples/parcels`:

@@ -1,0 +1,264 @@
+//! What people write with `std/net/kafka`: ten small programs, one after the other, with a real server and
+//! topics that nobody used before. Those that would run for ever get a few seconds. Each prints what
+//! became of its messages.
+
+import std/async with Async
+import std/crypto
+import std/database with Database, DatabaseError, sql
+import std/encoding with DecodeError
+import std/encoding/hex
+import std/encoding/json
+import std/env with Env
+import std/files with FileError, Files
+import std/http with Refusal, Request, Response, Route
+import std/http/route
+import std/net/kafka with Kafka, KafkaError
+import std/observe/log with LogEntry
+import std/observe/metrics with Metrics
+import std/sqlite
+import std/time with Clock, Time, duration
+
+type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)
+
+/// Runs `body` for a few seconds: it reads without an end.
+fn for_a_while[E](body: fn() -> Unit does (Async, E)) -> Unit does (Async, E) {
+  let _ = async.timeout(duration"6s", body)
+}
+
+// 1. A service that says what happened.
+fn take(request: Request) -> Response does Kafka, Fail[Refusal], Fail[KafkaError] {
+  let order: Order = request.read_json()?
+  kafka.send(kafka.json("orders", order).with_key(order.customer))?
+  http.json(202, order)
+}
+
+// 2. A worker with a database. The number of the order is unique, so one that comes twice changes nothing.
+fn bill() -> Unit
+  does Kafka, Database, Async, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError]
+{
+  with received = kafka.consume(
+    "billing",
+    ["orders", "orders-again"],
+    set_aside: Some("orders-failed"),
+  )?
+  let order: Order = received.decode()?
+  database.execute(sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing")?
+}
+
+type AppEvent =
+  | Created as "app.created" { source: String, id: String }
+  | Other as _
+  deriving (Decode)
+
+// 3. Topics with CloudEvents, whose source and number are the key.
+fn register() -> Unit
+  does Kafka, Database, Async, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError]
+{
+  with received = kafka.consume("registry", ["apps"], set_aside: Some("orders-failed"))?
+  match json.decode(received.cloud_event()?)? {
+    Created { source, id } => {
+      database.execute(sql"insert into events values (${source}, ${id}) on conflict do nothing")?
+    }
+    Other => ()
+  }
+}
+
+// 4. An archive: one file for many messages, whose name is what is in it.
+fn archive(
+  folder: String,
+) -> Unit does Kafka, Files, Async, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
+  with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"2s")?
+  let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
+  let content = lines.join("\n")
+  files.save_text(
+    "${folder}/${hex.encode(crypto.digest(Sha256, content.to_bytes()))}.jsonl",
+    content,
+  )?
+}
+
+type Row = { id: i64, topic: String, key: String, value: String } deriving (FromRow)
+
+// 5. The outbox: an event for each change that was kept. The row was written with the change.
+fn empty_outbox() -> usize does Kafka, Database, Fail[KafkaError], Fail[DatabaseError] {
+  database.transaction {
+    let rows: Array[Row] = database.query(sql"select * from outbox order by id limit 500")?
+    kafka.send_all(rows.map(fn(row) kafka.text(row.topic, row.value).with_key(row.key)))?
+    for row in rows {
+      database.execute(sql"delete from outbox where id = ${row.id}")?
+    }
+    rows.len()
+  }?
+}
+
+// 6. From topic to topic. The first message is done when the second one is kept.
+fn price() -> Unit does Kafka, Async, Fail[KafkaError], Fail[DecodeError] {
+  with received = kafka.consume("prices", ["orders"])?
+  let order: Order = received.decode()?
+  kafka.send(kafka.json("priced", { order with sum: order.sum * 2 }).with_key(order.customer))?
+}
+
+// 7. What was set aside, once more after the repair.
+fn repair() -> Unit does Kafka, Async, Fail[KafkaError] {
+  with received = kafka.consume("billing-repair", ["orders-failed"])?
+  kafka.send(received.forward("orders-again"))?
+}
+
+// 8. A table in memory, complete before somebody asks it.
+fn table() -> Map[String, String] does Kafka, Fail[KafkaError] {
+  let mut table: Map[String, String] = Map.new()
+  for step in kafka.follow("prices")? {
+    match step {
+      Came(received) => {
+        let key = received.key_text().unwrap_or("")
+        table = match received.value {
+          Some(value) => table.insert(key, String.from_bytes(value).unwrap_or("?"))
+          None => table.remove(key)
+        }
+      }
+      CaughtUp => break
+    }
+  }
+
+  table
+}
+
+// 9. A question to a topic.
+fn sum_since(start: Time) -> i64 does Kafka, Fail[KafkaError], Fail[DecodeError] {
+  let mut sum = 0
+  for received in kafka.read("orders", from: Since(start))? {
+    let order: Order = received.decode()?
+    sum += order.sum
+  }
+  sum
+}
+
+// 10. The same in production: a log, numbers, and an answer for the alarms.
+fn routes() -> Array[Route[(Kafka, Metrics)]] {
+  [
+    route.post("/orders", take),
+    route.get("/metrics", fn(_) http.response(200, Metrics.text())),
+    route.get("/problems", fn(_) {
+      let found = kafka.problems()
+      http.json(if found.is_empty() { 200 } else { 503 }, found)
+    }),
+  ]
+}
+
+/// The status and the text of an answer.
+fn ask(request: Request) -> (u16, String) does Kafka, Metrics {
+  let answered: Result[Response, String] = http.answer(routes(), request)
+  match answered {
+    Ok(response) => (response.status, String.from_bytes(response.body).unwrap_or("?"))
+    Err(problem) => (500, problem)
+  }
+}
+
+fn count(query: database.Query) -> i64 does Database, Fail[DatabaseError] {
+  database.value(query)?
+}
+
+fn work() -> Unit
+  does Kafka, Database, Files, Async, Clock, Metrics, Console, Fail[KafkaError],
+    Fail[DatabaseError], Fail[DecodeError], Fail[FileError]
+{
+  let start = Clock.now()
+  database.execute(sql"create table bills (id integer primary key, sum integer not null)")?
+  database.execute(sql"create table events (source text, id text, primary key (source, id))")?
+  database.execute(sql"create table outbox (id integer primary key, topic text, key text, value text)")?
+
+  for id in 1..=20 {
+    let order = Order { id, customer: "customer ${id % 5}", sum: id * 10 }
+    let (status, text) = ask(http.request(Post, "/orders").with_json(order))
+    if status != 202 { print_line("1: ${status} ${text}") }
+  }
+
+  print_line("1: 20 orders were taken")
+
+  kafka.send(kafka.text("orders", "tea").with_key("customer 1"))?
+  for_a_while(fn() bill()?)?
+  print_line("2: ${count(sql"select count(*) from bills")?} bills of ${count(sql"select sum(sum) from bills")?}")
+
+  let whole = "{\"specversion\":\"1.0\",\"type\":\"app.created\",\"source\":\"/a\",\"id\":\"1\"}"
+  kafka.send_all([
+    kafka.text("apps", whole).with_header("content-type", "application/cloudevents+json"),
+    kafka.text("apps", whole).with_header("content-type", "application/cloudevents+json"),
+    kafka.text("apps", "{}")
+      .with_header("ce_type", "app.created")
+      .with_header("ce_source", "/a")
+      .with_header("ce_id", "2"),
+    kafka.text("apps", "{}").with_header("ce_type", "app.renamed").with_header("ce_id", "3"),
+  ])?
+
+  for_a_while(fn() register()?)?
+  print_line("3: ${count(sql"select count(*) from events")?} events")
+
+  let folder = Files.create_temporary_folder()?
+  defer { let _ = Files.remove_all(folder) }
+  for_a_while(fn() archive(folder)?)?
+
+  let found = Files.entries(folder)?
+  let mut lines = 0
+
+  for { path, .. } in found {
+    lines += files.read_text(path)?.split("\n").len()
+  }
+
+  print_line("4: ${lines} lines in ${if found.len() <= 3 { "few files" } else { "many files" }}")
+
+  for (key, value) in [("tea", "3"), ("milk", "1"), ("tea", "4")] {
+    database.execute(sql"insert into outbox (topic, key, value) values ('prices', ${key}, ${value})")?
+  }
+
+  print_line("5: ${empty_outbox()?} events were sent, then ${empty_outbox()?}")
+
+  let priced: Result[Unit, DecodeError] = for_a_while(fn() price()?)?
+  print_line("6: ${if priced.is_err() { "it stops at what is no order" } else { "it goes on" }}")
+  print_line("6: ${kafka.read("priced").to_array()?.unwrap_or([]).len() > 0}")
+
+  kafka.send(kafka.json("orders-failed", Order { id: 100, customer: "late", sum: 1 }))?
+  for_a_while(fn() repair()?)?
+  for_a_while(fn() bill()?)?
+  print_line("7: ${count(sql"select count(*) from bills")?} bills, and ${kafka.read("orders-failed").to_array()?.unwrap_or([]).len()} messages were set aside")
+
+  kafka.send(kafka.removal("prices", "milk"))?
+  print_line("8: ${table()?.debug()}")
+
+  let sum: Result[i64, DecodeError] = sum_since(start)?
+  print_line("9: ${if sum.is_err() { "a message is no order" } else { "all are orders" }}")
+
+  let mut orders = 0
+  for received in kafka.read("orders", from: Since(start))? {
+    let order: Result[Order, DecodeError] = received.decode()
+    if let Ok(order) = order { orders += order.sum }
+  }
+
+  print_line("9: ${orders}, and ${kafka.read("orders", from: Newest).to_array()?.unwrap_or([]).len()} from now on")
+
+  let (_, page) = ask(http.request(Get, "/metrics"))
+  for line in [
+    "kafka_sent_total{topic=\"orders\"} 21",
+    "kafka_handled_total{group=\"billing\",topic=\"orders\"} 20",
+    "kafka_set_aside_total{group=\"billing\",topic=\"orders\"} 1",
+    "kafka_handled_total{group=\"archive\",topic=\"orders\"} 21",
+  ] {
+    print_line("10: ${line} ${page.split("\n").any(fn(one) one.starts_with(line))}")
+  }
+
+  let (status, problems) = ask(http.request(Get, "/problems"))
+  print_line("10: ${status} ${problems}")
+}
+
+fn main() {
+  let (_, entries) = log.collected {
+    with metrics.in_memory
+    with sqlite.in_memory
+    with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+    with kafka.logged
+    with kafka.measured
+    work()?
+  }?
+
+  let texts = entries.map(fn(entry: LogEntry) entry.message)
+  let has = fn(part: String) texts.any(fn(text) text.contains(part))
+  print_line("10: ${has("the group `billing` has no place in `orders`")} ${has("was set aside in `orders-failed`")}")
+}

@@ -1,0 +1,245 @@
+/// Topics in memory, which act as the servers do towards one program: what a test does with them, and
+/// the tasks that wait for them.
+
+import std/async with Async, Channel, Lock
+import std/core/cell with Cell
+import std/net/kafka/error with KafkaError
+import std/net/kafka/message with Message
+import std/net/kafka/operations with
+  Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, member_number,
+  reader_number
+import std/net/kafka/received with KafkaPlace, Received
+import std/net/kafka/state as inside with Found, State, Wanted
+import std/time with Clock, Duration, duration
+
+/// How many bytes a message can have if a topic does not say otherwise.
+let largest: usize = 1048588
+
+/// How long nothing has to happen until nothing more is expected: other tasks can be just before
+/// their first operation.
+let calm: Duration = duration"20ms"
+
+pub(pkg) type Memory = {
+  state: Cell[State],
+  /// The tasks that wait for a change.
+  waiting: Cell[Array[Channel[Unit]]],
+  lock: Lock,
+}
+
+pub(pkg) fn new(given: Array[Message], is_twice: Bool) -> Memory does Async, Clock {
+  let state = inside.add({ inside.empty with is_twice }, given, Clock.now())
+  Memory {
+    state: Cell { value: { state with sent: [] } },
+    waiting: Cell { value: [] },
+    lock: Lock.new(),
+  }
+}
+
+/// Looks at the state or changes it, while no other task does.
+fn with_state[R](memory: Memory, step: fn(State) -> (State, R)) -> R does Async {
+  memory.lock.run {
+    // Nobody else has the state then, so what is in it is not copied for each change.
+    let (state, result) = step(memory.state.swap(inside.empty))
+    let _ = memory.state.swap(state)
+    result
+  }
+}
+
+/// The state as it is now.
+fn now(memory: Memory) -> State does Async {
+  memory.with_state(fn(state) (state, state))
+}
+
+/// Changes the state, and wakes the tasks that wait for that.
+fn change[R](memory: Memory, step: fn(State) -> (State, R)) -> R does Async {
+  let result = memory.with_state(fn(state) {
+    let (state, result) = step(state)
+    ({ state with version: state.version + 1 }, result)
+  })
+  for bell in memory.waiting.swap([]) { let _ = bell.send_now(()) }
+  result
+}
+
+/// Asks for something until it is there. `None` if nothing is left that could bring it.
+fn wait_for[T](
+  memory: Memory,
+  ask: fn(State, i64) -> (State, Found[T]),
+) -> Option[T] does Async, Clock {
+  let mut quiet: Option[usize] = None
+  while true {
+    let time = millis()
+    match memory.with_state(fn(state) ask(state, time)) {
+      Given(value) => {
+        memory.change(fn(state) (state, ()))
+        return Some(value)
+      }
+
+      Nothing { version, until } => {
+        memory.wait(version, until.map(fn(until) Duration.millis((until - time).max(0))))
+      }
+
+      Quiet(version) => {
+        if quiet == Some(version) { return None }
+        quiet = Some(version)
+        Async.sleep(calm)
+      }
+    }
+  }
+
+  None
+}
+
+/// Waits for a change since `version`, at most for so long.
+fn wait(memory: Memory, version: usize, most: Option[Duration]) -> Unit does Async {
+  async.scope(fn(scope) {
+    let bell: Channel[Unit] = async.channel(scope, 1)
+    memory.waiting.change(fn(bells) (bells.push(bell), ()))
+    // A change before this does not ring it, and one after this does.
+    if memory.now().version == version {
+      match most {
+        None => { let _ = bell.receive() }
+        Some(most) => { let _ = async.timeout(most, fn() bell.receive()) }
+      }
+    }
+  })
+}
+
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
+
+pub(pkg) fn keep(
+  memory: Memory,
+  messages: Array[Message],
+) -> Result[Unit, KafkaError] does Async, Clock {
+  if let Some(large) = messages.find(fn(one) one.size() > largest) {
+    return Err(TooLarge { topic: large.topic, bytes: large.size() })
+  }
+  let time = Clock.now()
+  memory.change(fn(state) (inside.add(state, messages, time), ()))
+  Ok(())
+}
+
+pub(pkg) fn sent(memory: Memory) -> Array[Message] does Async {
+  memory.now().sent
+}
+
+pub(pkg) fn join(memory: Memory, membership: KafkaMembership) -> KafkaMember does Async {
+  memory.change(fn(state) inside.join(state, membership))
+}
+
+pub(pkg) fn leave(memory: Memory, member: KafkaMember) -> Unit does Async {
+  memory.change(fn(state) (
+    { state with members: state.members.remove(member_number(member)) },
+    (),
+  ))
+}
+
+pub(pkg) fn next(
+  memory: Memory,
+  member: KafkaMember,
+) -> Option[(Received, usize)] does Async, Clock {
+  let wanted = Wanted { most: 1, is_one: true, due: None }
+  let found = memory.wait_for(fn(state, time) inside.take(state, member, wanted, time))
+  match found {
+    Some((messages, tries)) => Some((messages[0], tries))
+    None => None
+  }
+}
+
+pub(pkg) fn next_batch(
+  memory: Memory,
+  member: KafkaMember,
+  most: usize,
+  wait: Duration,
+) -> Option[(Array[Received], usize)] does Async, Clock {
+  let due: Cell[Option[i64]] = Cell { value: None }
+  memory.wait_for(fn(state, time) {
+    if due.now().is_none() && !inside.ready(state, member, time).is_empty() {
+      let _ = due.swap(Some(time + wait.to_millis()))
+    }
+    inside.take(state, member, Wanted { most, is_one: false, due: due.now() }, time)
+  })
+}
+
+pub(pkg) fn done(
+  memory: Memory,
+  member: KafkaMember,
+  place: KafkaPlace,
+) -> Duration does Async, Clock {
+  let since = memory.change(fn(state) inside.done(state, member, place))
+  Duration.millis((millis() - since.unwrap_or(millis())).max(0))
+}
+
+pub(pkg) fn again(
+  memory: Memory,
+  member: KafkaMember,
+  messages: Array[Received],
+  wait: Duration,
+) -> Unit does Async, Clock {
+  let from = millis() + wait.to_millis()
+  memory.change(fn(state) (inside.again(state, member, messages, from), ()))
+}
+
+pub(pkg) fn age(
+  memory: Memory,
+  member: KafkaMember,
+  place: KafkaPlace,
+) -> Option[Duration] does Async, Clock {
+  let since = inside.tried_since(memory.now(), member, place)
+  let time = millis()
+  since.map(fn(since) Duration.millis((time - since).max(0)))
+}
+
+pub(pkg) fn open_reader(
+  memory: Memory,
+  topic: String,
+  from: KafkaStart,
+  is_endless: Bool,
+) -> KafkaReader does Async {
+  memory.change(fn(state) inside.open_reader(state, topic, from, is_endless))
+}
+
+pub(pkg) fn next_read(memory: Memory, reader: KafkaReader) -> Option[Followed] does Async, Clock {
+  memory.wait_for(fn(state, _) inside.next_read(state, reader)).flatten()
+}
+
+pub(pkg) fn close_reader(memory: Memory, reader: KafkaReader) -> Unit does Async {
+  memory.change(fn(state) (
+    { state with readers: state.readers.remove(reader_number(reader)) },
+    (),
+  ))
+}
+
+pub(pkg) fn say(memory: Memory, notice: KafkaNotice) -> Unit does Async {
+  memory.change(fn(state) {
+    let notices = if state.is_taken {
+      state.notices.push(notice)
+    } else {
+      state.notices
+    }
+    ({ state with notices }, ())
+  })
+}
+
+pub(pkg) fn take_notices(memory: Memory, is_taken: Bool) -> Unit does Async {
+  memory.change(fn(state) ({ state with is_taken }, ()))
+}
+
+pub(pkg) fn next_notice(memory: Memory) -> Option[KafkaNotice] does Async, Clock {
+  let found = memory.wait_for(fn(state, _) {
+    let step: Found[Option[KafkaNotice]] = match state.notices.first() {
+      Some(notice) => Given(Some(notice))
+      None if state.is_taken => Nothing { version: state.version, until: None }
+      None => Given(None)
+    }
+    ({ state with notices: state.notices.skip(1) }, step)
+  })
+  found.flatten()
+}
+
+pub(pkg) fn trouble(memory: Memory) -> Array[String] does Async, Clock {
+  inside.trouble(memory.now(), millis())
+}
+
+pub(pkg) fn lag(memory: Memory) -> Array[(String, String, i32, i64)] does Async {
+  inside.lag(memory.now())
+}

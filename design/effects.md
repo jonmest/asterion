@@ -52,7 +52,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
 | `Sqlite` | A SQLite database in a file | no | no | yes | done | |
-| `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
+| `KafkaClient` | Connections to servers of Kafka | no | no | yes | done | |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
 | `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
 
@@ -109,7 +109,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only. A browser cannot send a request body in parts |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
-| `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `again`, `problems`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31`, `PRG-130` to `PRG-134` | done | Machine code only |
+| `KafkaClient` | Send messages, and read them alone or as a member of a group | The operations of `Kafka` with a connection, `open`, and `close`, and `connect` of `std/net/kafka`, which handles `Kafka` | `PRG-31`, `PRG-130` to `PRG-134`, `PRG-225` to `PRG-234` | done | Machine code only |
 | `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |

@@ -60,7 +60,7 @@
     | `std/grpc/health` | `native` |
     | `std/grpc/link` | `native` |
     | `std/grpc/reflection` | `native` |
-    | `std/kafka` | `native` |
+    | `std/net/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |
