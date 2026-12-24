@@ -1006,7 +1006,7 @@ fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
 }
 
 /// A server that does not answer the first try of a request, whose path ends with the number of the
-/// try. For `/busy` it says 503, and for `/half` the body ends too early.
+/// try. For `/busy` it says 503, for `/full` 429, and for `/half` the body ends too early.
 const AGAIN_SERVER: &str = r#"import std/async
 import std/net/tcp with Connection, Tcp, TcpError
 
@@ -1021,6 +1021,8 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
     "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\n\"done\""
   } else if path.starts_with("/busy") {
     "HTTP/1.1 503 Busy\r\nretry-after: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+  } else if path.starts_with("/full") {
+    "HTTP/1.1 429 Full\r\nretry-after: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
   } else if path.starts_with("/half") {
     "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\n\"do"
   } else {
@@ -1052,7 +1054,7 @@ fn main() {
   let server = Client.new("http://ADDRESS")
   let plain = fn(request: Request) request
   let with_key = fn(request: Request) request.with_header("Idempotency-Key", "order-7")
-  for name in ["lost", "half", "busy"] {
+  for name in ["lost", "half", "busy", "full"] {
     ask(server, name, Get, plain)
     ask(server, name, Put, plain)
     ask(server, name, Delete, plain)
@@ -1084,8 +1086,14 @@ fn a_request_is_sent_again_if_the_server_did_not_take_it_or_twice_is_the_same_as
          Get busy: 2, done\n\
          Put busy: 2, done\n\
          Delete busy: 2, done\n\
+         Post busy: 1, failed, and it can work later: true\n\
+         Patch busy: 1, failed, and it can work later: true\n\
          Post busy: 2, done\n\
-         Patch busy: 2, done\n\
-         Post busy: 2, done\n"
+         Get full: 2, done\n\
+         Put full: 2, done\n\
+         Delete full: 2, done\n\
+         Post full: 2, done\n\
+         Patch full: 2, done\n\
+         Post full: 2, done\n"
     );
 }

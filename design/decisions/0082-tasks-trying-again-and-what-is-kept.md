@@ -36,6 +36,11 @@ The price is that a program waits for a person, or for a consumer that comes bac
 ## A lock with places
 `Lock.new(at_once: 5)` took the place of `at_most`. It is what others call a semaphore, and needs no second word: `lock.run { ... }` is the same for one place and for five. A task has one place at most, because two tasks that each have one of two places and want the second wait for each other forever. The body of a limit or a scope inside counts as the same task: with a limit around it, such a mistake was only a wait, which nobody finds.
 
+## A question ends with the scope of its inbox
+`inbox.ask(...)` waits for a channel that another task answers. The first form made this channel in a scope of its own, so a task that asked from outside waited forever when the scope of the inbox had ended, with the question in it. Now the channel is in the scope of the inbox, and `ask` gives `None` when that scope ends. A task that takes a question and forgets it, while its scope goes on, still leaves the one who asked waiting: to see that, the compiler has to know when an answer goes away unused (`design/later/tasks.md`).
+
+A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one.
+
 ## `Rate` and `Cache` are values
 They are made where the program starts, and passed to who needs them, as a lock is. **They need no scope**, other than in the design: nothing in them is a task. The time comes from the clock that never goes back.
 
