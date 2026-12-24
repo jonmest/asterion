@@ -107,7 +107,7 @@ test "the log says at which address the stock service is missing, and the caller
   }
 
   let (answer, entries) = async.simulate {
-    with by_default
+    with env.in_memory
     with taking.in_memory
     with random.seeded(7)
     with log.collected
