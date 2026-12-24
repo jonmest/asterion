@@ -914,6 +914,20 @@ fn what_other_languages_do_with_collections_is_answered() {
             "Map.from_array([(1, 2)]).map_keys(fn(key) key)",
             "`Map.from_array(map.map(fn((key, value)) ...))`",
         ),
+        ("String.new()", "an empty text is `\"\"`"),
+        ("let _ = 'a' + 'b'", "`character.code()`"),
+    ] {
+        let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(answer), "{}", problems[0]);
+    }
+}
+
+// [EXP-39]
+#[test]
+fn a_function_with_a_similar_name_is_not_suggested_if_it_does_something_else() {
+    for (code, answer) in [
         (
             "Map.from_array([(1, 2)]).contains_value(2)",
             "`map.any(fn((_, value)) value == wanted)`",
@@ -924,8 +938,6 @@ fn what_other_languages_do_with_collections_is_answered() {
             "`items.reverse().find(fn(item) ...)`",
         ),
         ("[1].shuffle()", "`items.sort_by(fn(_) random.float())`"),
-        ("String.new()", "an empty text is `\"\"`"),
-        ("let _ = 'a' + 'b'", "`character.code()`"),
     ] {
         let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
         let problems = Project::new(&program).problems();
