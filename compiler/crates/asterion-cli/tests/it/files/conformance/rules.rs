@@ -318,23 +318,43 @@ fn opaque_types_do_what_the_rules_say() {
 }
 
 #[test]
-fn programs_1_of_4_do_what_the_rules_say() {
-    programs_say("programs", 0, 4);
+fn programs_1_of_8_do_what_the_rules_say() {
+    programs_say("programs", 0, 8);
 }
 
 #[test]
-fn programs_2_of_4_do_what_the_rules_say() {
-    programs_say("programs", 1, 4);
+fn programs_2_of_8_do_what_the_rules_say() {
+    programs_say("programs", 1, 8);
 }
 
 #[test]
-fn programs_3_of_4_do_what_the_rules_say() {
-    programs_say("programs", 2, 4);
+fn programs_3_of_8_do_what_the_rules_say() {
+    programs_say("programs", 2, 8);
 }
 
 #[test]
-fn programs_4_of_4_do_what_the_rules_say() {
-    programs_say("programs", 3, 4);
+fn programs_4_of_8_do_what_the_rules_say() {
+    programs_say("programs", 3, 8);
+}
+
+#[test]
+fn programs_5_of_8_do_what_the_rules_say() {
+    programs_say("programs", 4, 8);
+}
+
+#[test]
+fn programs_6_of_8_do_what_the_rules_say() {
+    programs_say("programs", 5, 8);
+}
+
+#[test]
+fn programs_7_of_8_do_what_the_rules_say() {
+    programs_say("programs", 6, 8);
+}
+
+#[test]
+fn programs_8_of_8_do_what_the_rules_say() {
+    programs_say("programs", 7, 8);
 }
 
 #[test]
