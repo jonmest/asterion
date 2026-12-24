@@ -84,16 +84,15 @@ pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
     {
         record = *value;
     }
-    if let Expr::Create {
+    let Expr::Create {
         variant: None,
         fields,
         ..
     } = &body.expressions[record]
-    {
-        Some(fields)
-    } else {
-        None
-    }
+    else {
+        return None;
+    };
+    Some(fields)
 }
 
 /// The code that makes a value, and gives it to the variable at its ends.

@@ -84,38 +84,53 @@ impl Checker<'_, '_> {
         ty
     }
 
+    /// The report about a position that has a meaning in other languages: a range, and a number below 0.
+    fn no_position(&self, position: ExprId) -> Option<Report> {
+        let written = &self.body.expressions[position].content;
+        let (message, advice) = if let Expr::Binary {
+            operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
+            ..
+        } = written
+        {
+            (
+                "a position is one number, and this is a range",
+                "a part of an array is `items.slice(from, to)`",
+            )
+        } else if let Expr::Unary {
+            operator: UnaryOperator::Negate,
+            ..
+        } = written
+        {
+            (
+                "a position is counted from the start, so it is never below 0",
+                "the last element is `items.last()`, and `items.take_last(count)` gives several",
+            )
+        } else {
+            return None;
+        };
+        let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
+        Some(report.note(advice))
+    }
+
     // [EXP-42]
     pub(crate) fn index(&mut self, value: ExprId, position: ExprId, node: NodeId) -> TyId {
         let array = self.expr(value, None);
         let array = self.plain(value, array);
         self.find_out(array, self.node(value));
         let ty = self.unifier.types.primitive(Primitive::Usize);
-        let is_range = matches!(
-            self.body.expressions[position].content,
-            Expr::Binary {
-                operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
-                ..
-            }
+        let because = Because::Position;
+        let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if self.text(owner.name) == "Map");
+        let no_position = self.no_position(position);
+        let want = Want { ty, because };
+        self.expr(
+            position,
+            Some(want).filter(|_| no_position.is_none() && !is_map),
         );
-        if self.is_negative(position)
+        if let Some(report) = no_position
             && let Ty::Array(_) = self.unifier.get(array)
         {
-            return self.no_position(
-                position,
-                "a position is counted from the start, so it is never below 0",
-                "the last element is `items.last()`, and `items.take_last(count)` gives several",
-            );
-        }
-        let because = Because::Position;
-        let want = Want { ty, because };
-        let is_map = self.is_map(array);
-        self.expr(position, Some(want).filter(|_| !is_range && !is_map));
-        if is_range && let Ty::Array(_) = self.unifier.get(array) {
-            return self.no_position(
-                position,
-                "a position is one number, and this is a range",
-                "a part of an array is `items.slice(from, to)`",
-            );
+            let error = self.report(report);
+            return self.poison(error);
         }
         if let Ty::Array(element) = *self.unifier.get(array) {
             self.check_position_in_array(value, position, node);
@@ -132,52 +147,20 @@ impl Checker<'_, '_> {
         }
         let found = self.writer().text(array);
         let message = format!("only an `Array` has elements with positions, and this is `{found}`");
-        let Some(advice) = self.advice_for_elements(array) else {
+        let ty = self.unifier.get(array);
+        let advice = if matches!(ty, Ty::Primitive(Primitive::String)) {
+            "the characters of a text are `text.chars()`, an array; `take` and `skip` give a part \
+             of the text"
+        } else if matches!(ty, Ty::Tuple(_)) {
+            "the parts of a tuple are `pair.0` and `pair.1`"
+        } else if is_map {
+            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and \
+             `map = map.insert(key, value)` gives it another one"
+        } else {
             return self.fail(SpecRule::EXP_42, node, message);
         };
         let report = Report::new(SpecRule::EXP_42, self.place(node), message).note(advice);
         let error = self.report(report);
-        self.poison(error)
-    }
-
-    fn is_map(&self, ty: TyId) -> bool {
-        matches!(self.unifier.get(ty), Ty::Named(owner, _) if self.text(owner.name) == "Map")
-    }
-
-    /// What gives a part of a value that is no array.
-    fn advice_for_elements(&self, ty: TyId) -> Option<&'static str> {
-        if self.is_map(ty) {
-            Some(
-                "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and \
-                 `map = map.insert(key, value)` gives it another one",
-            )
-        } else if self.unifier.is(ty, Primitive::String) {
-            Some(
-                "the characters of a text are `text.chars()`, an array; `take` and `skip` give a part \
-                 of the text",
-            )
-        } else if matches!(self.unifier.get(ty), Ty::Tuple(_)) {
-            Some("the parts of a tuple are `pair.0` and `pair.1`")
-        } else {
-            None
-        }
-    }
-
-    /// Whether the code begins with a `-`.
-    fn is_negative(&self, id: ExprId) -> bool {
-        matches!(
-            self.body.expressions[id].content,
-            Expr::Unary {
-                operator: UnaryOperator::Negate,
-                ..
-            }
-        )
-    }
-
-    /// What stands between the `[` and `]` after an array is never a position.
-    fn no_position(&mut self, position: ExprId, message: &str, advice: &str) -> TyId {
-        let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
-        let error = self.report(report.note(advice));
         self.poison(error)
     }
 
