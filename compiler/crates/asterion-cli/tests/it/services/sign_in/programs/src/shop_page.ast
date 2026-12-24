@@ -1,0 +1,89 @@
+//! 1. A page that says who is signed in, with an account at Google, and that signs out there as well.
+
+import std/core/secret with Secret
+import std/crypto with Key
+import std/net/http with Request, Response, Route
+import std/system/random with Random
+import std/text/html with Html
+import std/time with Clock
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+import std/web/sessions with Session, SessionSettings
+
+import browser
+
+/// What the page knows of somebody.
+type Visitor = { name: String } deriving (Codec)
+
+fn page(content: Html) -> Response {
+  http.html(html"<!doctype html><title>Shop</title>${content}")
+}
+
+fn home(_request: Request) -> Response does Session[Visitor] {
+  match Session.data() {
+    Some(visitor) => page(html"""
+      <p>Hello ${visitor.name}</p>
+      <form method="post" action="/out"><button>Sign out</button></form>
+      """)
+    None => page(html"<a href=\"/in?to=/\">Sign in with Google</a>")
+  }
+}
+
+fn routes(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random, Session[Visitor])]] {
+  let google = SignIn.new(app, "https://shop.test/in/back", key)
+
+  let come_in = sign_in.routes(google, "/in", fn(_, found) match found {
+    Ok({ person, to, .. }) => {
+      Session.start(person.key())
+      Session.keep(Visitor { name: person.name.unwrap_or("you") })
+      http.redirect(to)
+    }
+    Err(Cancelled) => http.redirect("/")
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+
+  come_in.concat([
+    Route.get("/", home),
+    Route.post("/out", fn(_) {
+      Session.stop()
+      sign_in.sign_out(app, None, "https://shop.test/")?
+    }),
+  ])
+}
+
+fn service(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random)]] {
+  let settings = SessionSettings.new(key)
+  routes(app, key) |> Route.around(fn(request, next) {
+    with sessions.in_cookie(settings, request)
+    next()?
+  })
+}
+
+test "somebody signs in and out" {
+  with random.seeded(7)
+  let app = App.new(Provider.google(), "shop", secret: Some(Secret.new("s")))
+  let ada = pretend.person("7", "Ada <3", "ada@shop.test")
+  let there = Pretend.new(app, ["https://shop.test/in/back"], [ada])
+
+  with browser.world
+  with pretend.in_memory([there])
+  with browser.opened
+
+  let serve = fn(request: Request) {
+    http.answer(service(app, browser.key()), request).expect("no failure")
+  }
+
+  assert(browser.text(browser.get(serve, "/")).contains("Sign in with Google"))
+  assert(browser.sign_in(serve, "/in?to=/", "7").header("location") == Some("/"))
+  assert(browser.text(browser.get(serve, "/")).contains("Hello Ada &lt;3"))
+
+  let out = browser.post(serve, "/out").header("location").expect("a way out")
+  assert(out.starts_with("https://accounts.google.com/"))
+  assert(browser.text(browser.get(serve, "/")).contains("Sign in with Google"))
+
+  // Somebody who changes their mind is where they were.
+  let started = browser.get(serve, "/in")
+  let back = browser.send(serve, pretend.decline(started))
+  assert(back.header("location") == Some("/"))
+}

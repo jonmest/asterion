@@ -1,0 +1,158 @@
+// Tokens that a program keeps for a person, tokens for a service with a name of its own, and a program without a browser.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/encoding with Value
+import std/net/http with Http, HttpStream, Request, Response
+import std/system/random with Random
+import std/time with Clock, Duration, Time
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/bearer with Guard
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/tokens as access with TokenService, Tokens
+
+effect World = OAuth, Http, HttpStream, Clock, Random, Async
+
+fn app() -> App {
+  App.new(
+    Provider.openid("https://id.test"),
+    "shop",
+    secret: Some(Secret.new("s")),
+  )
+}
+
+fn world[T](
+  instead: Option[fn(Request) -> Option[Response]] = None,
+  body: fn() -> T does (World, Fail[OAuthError]),
+) -> Result[T, OAuthError] does Random {
+  let there = Pretend.new(
+    app(),
+    ["https://shop.test/back"],
+    [pretend.person("7", "Ada", "ada@shop.test")],
+  )
+
+  with async.simulate(Time.from_unix_seconds(1800000000))
+
+  attempt {
+    with pretend.in_memory(
+      [there],
+      instead: Some(fn(request) match instead {
+        Some(instead) => instead(request)
+        None => None
+      }),
+    )
+    body()?
+  }
+}
+
+/// Tokens of Ada, who agreed on another machine.
+fn of_ada() -> Tokens does World, Fail[OAuthError] {
+  access.on_device(app(), ["openid", "mail"], fn(_) ())?
+}
+
+fn key(name: String) -> Key {
+  Key.from_bytes(crypto.digest(Sha256, name.to_bytes())).expect("32 bytes")
+}
+
+test "tokens are secrets, and a sealed text keeps them" {
+  with random.seeded(7)
+  world {
+    let tokens = of_ada()?
+    let refresh = tokens.refresh.expect("one to renew").reveal()
+    assert(!tokens.debug().contains(refresh) && !tokens.debug().contains(tokens.access.reveal()))
+
+    let kept = tokens.seal(key("shop"))
+    assert(!kept.contains(refresh) && kept != tokens.seal(key("shop")))
+    assert(Tokens.open(kept, key("shop")) == Some(tokens))
+    assert(Tokens.open(kept, key("other")) == None && Tokens.open("${kept}A", key("shop")) == None)
+    assert(Tokens.open("", key("shop")) == None)
+
+    // Also with a key that was changed since.
+    let both = Key.parse("${key("new").to_text()},${key("shop").to_text()}").expect("two keys")
+    assert(Tokens.open(kept, both) == Some(tokens))
+  }?
+}
+
+test "each text to renew with works once, and a second use ends all of them" {
+  with random.seeded(7)
+  world {
+    let first = of_ada()?
+    Async.sleep(Duration.minutes(10))
+
+    // Ten tasks at once, and one a little later, with what they have.
+    let all = async.scope(fn(scope) {
+      let tasks = (0..10).map(fn(_) scope.spawn(fn() first.renewed(app())?))
+      tasks.map(fn(task) task.wait())
+    })?
+
+    let second = all[0]
+    assert(all.all(fn(one) one == second) && second.refresh != first.refresh)
+    Async.sleep(Duration.seconds(30))
+    assert(first.renewed(app())? == second)
+
+    // Another program, or a thief, has the old text: the provider knows that one of the two is wrong.
+    Async.sleep(Duration.minutes(2))
+    assert(first.renewed(app()) == Err(Refused("invalid_grant", "")))
+    Async.sleep(Duration.minutes(10))
+    assert(second.renewed(app()) == Err(Refused("invalid_grant", "")))
+  }?
+}
+
+test "a service gets a token for its own name, and one without `https` gets none" {
+  with random.seeded(7)
+  let api = fn(request: Request) match request.url.starts_with("https://id.test") {
+    true => None
+    false => Some(http.text(request.header("authorization").unwrap_or("nobody")))
+  }
+
+  world(instead: Some(api)) {
+    let more = [("resource", "https://parcels.test")]
+    let parcels = TokenService.new(app(), "https://parcels.test", scopes: ["read"], more:)
+    let sent = access.sent_to(parcels) { Http.get("https://parcels.test/a").expect("an answer") }
+    let request = Request.new(Get, "/a")
+      .with_header("authorization", sent.read_text().unwrap_or(""))
+
+    let by_name = fn(name: String) Guard.new(Provider.openid("https://id.test"), name)
+      .access_of(request)
+      .map(fn(access) access.subject)
+      .ok()
+    assert(by_name("https://parcels.test") == Some(Some("shop")) && by_name("shop") == None)
+
+    let plain = TokenService.new(app(), "http://parcels.test")
+    let refused = access.sent_to(plain) { Http.get("http://parcels.test/a") }
+    let words = refused.map_err(fn(error) "${error}").err().unwrap_or("")
+    assert(words.contains("`http://parcels.test` has to start with `https://`"))
+  }?
+}
+
+fn problem(code: String) -> Option[Response] {
+  Some(http.json(Value.Object([("error", Value.Text(code))]), status: 400))
+}
+
+test "a program without a browser waits as the provider says, and gives up" {
+  with random.seeded(7)
+  let answers = fn(code: String) {
+    fn(request: Request) {
+      if request.path() == "/pretend/tokens" { problem(code) } else { None }
+    }
+  }
+
+  let took = fn(code: String) {
+    world(instead: Some(answers(code))) {
+      let before = Clock.elapsed()
+      let ended = of_ada().map(fn(_) ())
+      (ended, (Clock.elapsed() - before).to_seconds())
+    }.expect("the provider answers")
+  }
+
+  assert(took("access_denied") == (Err(Cancelled), 5))
+  assert(took("expired_token") == (Err(TooLate), 5))
+  assert(took("invalid_client") == (Err(Refused("invalid_client", "")), 5))
+
+  // Every five seconds for ten minutes.
+  assert(took("authorization_pending") == (Err(TooLate), 600))
+
+  // Each time five seconds more, so it asks 14 times and not 120 times.
+  assert(took("slow_down") == (Err(TooLate), 600))
+}

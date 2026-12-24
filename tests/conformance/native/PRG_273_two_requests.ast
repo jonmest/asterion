@@ -1,0 +1,227 @@
+// Two requests of one browser at the same time, in a store that takes a while and in a cookie: which change counts, and
+// what is lost.
+
+import std/async with Async
+import std/crypto with Key
+import std/net/http with Request, Response, Route
+import std/system/random with Random
+import std/time with Clock, Duration, Time
+import std/web/oauth/pretend with with_cookies_of
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+effect World = Async, Clock, Random, SessionStore
+
+/// A page takes a second, and what changes something does it in the middle.
+fn routes() -> Array[Route[(Session[Array[String]], Async)]] {
+  let slowly = fn(change: fn() -> Unit does (Session[Array[String]], Async)) -> Response {
+    Async.sleep(Duration.millis(500))
+    change()
+    Async.sleep(Duration.millis(500))
+    http.empty()
+  }
+
+  [
+    Route.post("/in/:who", fn(request) {
+      let who: String = request.param("who")?
+      slowly(fn() Session.start(who))
+    }),
+    Route.post("/out", fn(_) {
+      Session.stop()
+      http.empty()
+    }),
+    Route.post("/add/:item", fn(request) {
+      let item: String = request.param("item")?
+      slowly(fn() Session.update(fn(items) items.unwrap_or([]).push(item)))
+    }),
+    Route.post("/keep/:item", fn(request) {
+      let item: String = request.param("item")?
+      slowly(fn() Session.keep([item]))
+    }),
+    Route.post("/say/:text", fn(request) {
+      let text: String = request.param("text")?
+      slowly(fn() Session.flash(text))
+    }),
+    Route.get("/all", fn(_) {
+      let who = Session.current().map(fn(found) found.person).unwrap_or("a visitor")
+      let items = Session.data().unwrap_or([]).sort().join(",")
+      http.text("${who} ${items} ${Session.take_flash().join(",")}")
+    }),
+  ]
+}
+
+fn settings() -> SessionSettings {
+  SessionSettings.new(Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes"))
+}
+
+fn in_store(request: Request) -> Response does World {
+  sessions.in_store(settings(), request) {
+    http.answer(routes(), request).expect("no failure")
+  }
+}
+
+fn in_cookie(request: Request) -> Response does World {
+  sessions.in_cookie(settings(), request) {
+    http.answer(routes(), request).expect("no failure")
+  }
+}
+
+/// A store whose every answer takes a while, as one behind a network does.
+fn far_away[T, E](body: fn() -> T does (SessionStore, E)) -> T does SessionStore, Async, E {
+  handle body() {
+    SessionStore.find(id) => {
+      Async.sleep(Duration.millis(20))
+      resume(SessionStore.find(id))
+    }
+
+    SessionStore.add(id, session) => {
+      Async.sleep(Duration.millis(20))
+      resume(SessionStore.add(id, session))
+    }
+
+    SessionStore.change(id, before, after) => {
+      Async.sleep(Duration.millis(20))
+      resume(SessionStore.change(id, before, after))
+    }
+
+    SessionStore.renew(id, used, ends) => resume(SessionStore.renew(id, used, ends))
+
+    SessionStore.remove(id) => {
+      Async.sleep(Duration.millis(20))
+      resume(SessionStore.remove(id))
+    }
+
+    SessionStore.remove_all(person) => resume(SessionStore.remove_all(person))
+  }
+}
+
+fn world[T](body: fn() -> T does World) -> T does Random {
+  with async.simulate(Time.from_unix_seconds(1800000000))
+  with sessions.in_memory
+  with far_away
+  body()
+}
+
+/// The answers to these requests of `browser` at the same time.
+fn together(
+  browser: Request,
+  paths: Array[String],
+  serve: kept fn(Request) -> Response does World,
+) -> Array[Response] does World {
+  with scope = async.scope
+  let tasks = paths.map(
+    fn(path) scope.spawn(fn() {
+      serve(Request.new(Post, path).with_header("cookie", browser.header("cookie").unwrap_or("")))
+    }),
+  )
+  tasks.map(fn(task) task.wait())
+}
+
+/// The browser after an answer.
+fn after(browser: Request, answer: Response) -> Request {
+  with_cookies_of(browser, answer)
+}
+
+fn signed_in(serve: fn(Request) -> Response does World) -> Request does World {
+  let start = Request.new(Get, "/all")
+  after(start, serve(Request.new(Post, "/in/ada")))
+}
+
+fn all(browser: Request, serve: fn(Request) -> Response does World) -> String does World {
+  String.from_bytes(serve(browser).body).unwrap_or("")
+}
+
+test "in a store, ten tabs that put something into the basket at the same time lose nothing" {
+  with random.seeded(7)
+  world {
+    let browser = signed_in(in_store)
+    let paths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(fn(number) "/add/${number}")
+    let before = Clock.now()
+    let _ = together(browser, paths, in_store)
+    assert(all(browser, in_store) == "ada 0,1,2,3,4,5,6,7,8,9 ")
+    // They do not stand in a line: one alone takes a little more than a second.
+    assert(Clock.now().since(before) < Duration.seconds(2))
+  }
+}
+
+test "in a store, a message and a value of two requests both stay, and of two values the later one" {
+  with random.seeded(7)
+  world {
+    let browser = signed_in(in_store)
+    let _ = together(browser, ["/say/hello", "/add/tea"], in_store)
+    assert(all(browser, in_store) == "ada tea hello")
+    let _ = together(browser, ["/keep/cake", "/keep/pie"], in_store)
+    assert(["ada cake ", "ada pie "].contains(all(browser, in_store)))
+  }
+}
+
+test "a request that is on its way does not bring back a session that ended, and does not end a new one" {
+  with random.seeded(7)
+  world {
+    let browser = signed_in(in_store)
+    let answers = together(browser, ["/add/tea", "/out"], in_store)
+    // The session that `/add` wrote into is gone, and its answer sets no cookie.
+    assert(answers[0].status == 204 && answers[0].header("set-cookie") == None)
+    assert(all(browser, in_store) == "a visitor  ")
+
+    // Somebody signs in while another tab with the old cookie is at work.
+    let visitor = after(Request.new(Get, "/all"), in_store(Request.new(Post, "/add/tea")))
+    let answers = together(visitor, ["/in/bo", "/say/late"], in_store)
+    assert(answers[1].header("set-cookie") == None)
+    assert(all(after(after(visitor, answers[0]), answers[1]), in_store).starts_with("bo tea"))
+  }
+}
+
+test "what another tab puts into the basket while somebody signs in is there afterwards" {
+  with random.seeded(7)
+  world {
+    let visitor = after(Request.new(Get, "/all"), in_store(Request.new(Post, "/add/tea")))
+    let late = async.scope(fn(scope) {
+      let sign_in = scope.spawn(fn() {
+        // Checking the password takes a while.
+        Async.sleep(Duration.millis(300))
+        in_store(at(visitor, "/in/bo"))
+      })
+      let _ = in_store(at(visitor, "/add/cake"))
+      sign_in.wait()
+    })
+
+    assert(all(after(visitor, late), in_store) == "bo cake,tea ")
+  }
+}
+
+fn at(browser: Request, path: String) -> Request {
+  { browser with method: Post, url: path }
+}
+
+test "in a cookie, the answer that comes last counts" {
+  with random.seeded(7)
+  world {
+    let browser = signed_in(in_cookie)
+    let answers = together(browser, ["/add/tea", "/add/cake"], in_cookie)
+    let last = after(after(browser, answers[0]), answers[1])
+    assert(all(last, in_cookie) == "ada cake ")
+
+    // Also if it was on its way while the person signed out: `in_store` is for whom this matters.
+    let answers = together(browser, ["/out", "/add/tea"], in_cookie)
+    assert(all(after(after(browser, answers[0]), answers[1]), in_cookie) == "ada tea ")
+    assert(all(after(after(browser, answers[1]), answers[0]), in_cookie) == "a visitor  ")
+  }
+}
+
+test "five requests at once take as long as one" {
+  with random.seeded(7)
+  world {
+    let took = fn(count: usize) {
+      let before = Clock.elapsed()
+      let _ = together(
+        signed_in(in_store),
+        ["/say/a", "/say/a", "/say/a", "/say/a", "/say/a"].take(count),
+        in_store,
+      )
+      Clock.elapsed() - before
+    }
+
+    let (one, five) = (took(1), took(5))
+    assert(five < one.times(2))
+  }
+}

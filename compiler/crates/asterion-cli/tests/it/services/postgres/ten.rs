@@ -29,7 +29,7 @@ fn a_service_listens_reads_a_large_table_and_is_watched_if_there_is_a_server() {
     assert_eq!(printed("ten/main.ast", &url), PRINTED);
 }
 
-// [PRG-215], [PRG-216], [PRG-217], [PRG-219], [PRG-220], [PRG-221], [PRG-222], [PRG-224]
+// [PRG-215], [PRG-216], [PRG-217], [PRG-219], [PRG-220], [PRG-221], [PRG-222], [PRG-224], [PRG-271]
 #[test]
 fn each_test_of_a_service_has_a_database_of_its_own_if_there_is_a_server() {
     let Some(url) = real_server() else {
@@ -38,7 +38,7 @@ fn each_test_of_a_service_has_a_database_of_its_own_if_there_is_a_server() {
     let output = tested(Some(&url));
     let said = text(&output.stdout) + &text(&output.stderr);
     assert!(output.status.success(), "{said}");
-    assert!(said.contains("12 of 12 tests passed"), "{said}");
+    assert!(said.contains("13 of 13 tests passed"), "{said}");
 }
 
 // [PRG-224]
@@ -47,7 +47,7 @@ fn a_test_that_has_no_server_says_how_to_start_one() {
     let output = tested(None);
     let said = text(&output.stdout) + &text(&output.stderr);
     assert!(!output.status.success());
-    assert!(said.contains("0 of 12 tests passed"), "{said}");
+    assert!(said.contains("0 of 13 tests passed"), "{said}");
     for line in [
         "docker run --rm --detach --publish 127.0.0.1:5433:5432 --env POSTGRES_PASSWORD=test ",
         "export TEST_POSTGRES_URL='postgres://postgres:test@127.0.0.1:5433/postgres?sslmode=disable'",

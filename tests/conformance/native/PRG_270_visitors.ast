@@ -1,0 +1,210 @@
+// What a session holds for a visitor, for somebody who signs in, and for the next page, in a cookie and in a store.
+
+import std/async with Async
+import std/crypto with Key
+import std/net/http with Request, Response, Route
+import std/system/random with Random
+import std/time with Clock, Duration, Time
+import std/web/oauth/pretend with with_cookies_of
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+type Basket = { items: Array[String] } deriving (Eq, Debug, Codec)
+
+fn routes() -> Array[Route[Session[Basket]]] {
+  [
+    Route.post("/in/:who", fn(request) {
+      Session.start(request.param("who")?)
+      Session.flash("welcome")
+      http.empty()
+    }),
+    Route.post("/out", fn(_) {
+      Session.stop()
+      Session.flash("goodbye")
+      http.empty()
+    }),
+    Route.post("/add/:item", fn(request) {
+      let item: String = request.param("item")?
+      Session.update(fn(basket) {
+        Basket { items: basket.map(fn(basket) basket.items).unwrap_or([]).push(item) }
+      })
+      http.empty()
+    }),
+    Route.post("/say/:count", fn(request) {
+      let count: i32 = request.param("count")?
+      for number in 0..count { Session.flash("${number}") }
+      http.empty()
+    }),
+    Route.get("/basket", fn(_) {
+      let who = Session.current().map(fn(found) found.person).unwrap_or("a visitor")
+      let items = Session.data().map(fn(basket) basket.items.join(","))
+      http.text("${who} ${items.unwrap_or("nothing")}")
+    }),
+    Route.get("/news", fn(_) http.text(Session.take_flash().join(","))),
+    Route.get(
+      "/plain",
+      fn(_) http.text("hello").with_header("cache-control", "public, max-age=60"),
+    ),
+    Route.post("/plain", fn(_) {
+      Session.flash("a")
+      http.text("hello").with_header("cache-control", "public, max-age=60")
+    }),
+  ]
+}
+
+fn settings() -> SessionSettings {
+  SessionSettings.new(Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes"))
+}
+
+fn in_cookie(request: Request) -> Response does Clock, Random {
+  sessions.in_cookie(settings(), request) {
+    http.answer(routes(), request).expect("no failure")
+  }
+}
+
+fn in_store(request: Request) -> Response does SessionStore, Clock, Random {
+  sessions.in_store(settings(), request) {
+    http.answer(routes(), request).expect("no failure")
+  }
+}
+
+/// What a browser sees that sends these requests one after the other.
+fn seen[E](
+  requests: Array[Request],
+  serve: fn(Request) -> Response does E,
+) -> Array[String] does E {
+  let mut cookies = Request.new(Get, "/")
+  let mut texts: Array[String] = []
+
+  for request in requests {
+    let sent = request.with_header("cookie", cookies.header("cookie").unwrap_or(""))
+    let answer = serve(sent)
+    cookies = with_cookies_of(sent, answer)
+    let text = String.from_bytes(answer.body).unwrap_or("")
+    if !text.is_empty() || request.method == Get {
+      texts = texts.push(text)
+    }
+  }
+
+  texts
+}
+
+fn world[T](body: fn() -> T does (Clock, Random, Async)) -> T does Random {
+  with async.simulate(Time.from_unix_seconds(1800000000))
+  body()
+}
+
+fn post(path: String) -> Request { Request.new(Post, path) }
+
+fn get(path: String) -> Request { Request.new(Get, path) }
+
+fn check[E](serve: fn(Request) -> Response does E) -> Unit does E {
+  // What a visitor put into the basket is there after signing in, and also for the same person again.
+  let kept = seen(
+    [
+      get("/basket"),
+      post("/add/tea"),
+      get("/basket"),
+      post("/in/ada"),
+      post("/add/cake"),
+      post("/in/ada"),
+      get("/basket"),
+    ],
+    serve,
+  )
+  assert(kept == ["a visitor nothing", "a visitor tea", "ada tea,cake"])
+
+  // Another person does not find it, and nobody does after signing out.
+  let other = seen(
+    [post("/in/ada"), post("/add/tea"), post("/in/bo"), get("/basket")],
+    serve,
+  )
+  assert(other == ["bo nothing"])
+
+  let out = seen(
+    [post("/in/ada"), post("/add/tea"), post("/out"), get("/basket")],
+    serve,
+  )
+  assert(out == ["a visitor nothing"])
+
+  // A message is shown once, and also after signing out.
+  let news = seen(
+    [
+      get("/news"),
+      post("/in/ada"),
+      get("/news"),
+      get("/news"),
+      post("/out"),
+      get("/news"),
+    ],
+    serve,
+  )
+  assert(news == ["", "welcome", "", "goodbye"])
+
+  let last = seen([post("/say/12"), get("/news")], serve)
+  assert(last == ["2,3,4,5,6,7,8,9,10,11"])
+
+  // A browser for which nothing is kept has no cookie, and a cache that many use has no answer with one.
+  let page = serve(get("/plain"))
+  assert(page.header("set-cookie") == None)
+  assert(page.header("cache-control") == Some("public, max-age=60"))
+
+  let page = serve(post("/plain"))
+  assert(page.header("set-cookie").is_some() && page.header("cache-control") == Some("private"))
+}
+
+test "a basket and messages go with a visitor" {
+  with random.seeded(7)
+  world { check(in_cookie) }
+  world {
+    with sessions.in_memory
+    check(in_store)
+  }
+}
+
+test "a value that does not fit any more is none, and the person stays signed in" {
+  with random.seeded(7)
+  world {
+    let read = fn(request: Request) -> Response does (SessionStore, Clock, Random) {
+      sessions.in_store(settings(), request) {
+        let who = Session.current().map(fn(found) found.person)
+        let old: Option[i32] = Session.data()
+        http.text("${who.debug()} ${old.debug()}")
+      }
+    }
+
+    with sessions.in_memory
+    let first = in_store(post("/in/ada"))
+    let second = in_store(with_cookies_of(post("/add/tea"), first))
+    let later = read(with_cookies_of(get("/"), first))
+    assert(second.status == 204)
+    assert(String.from_bytes(later.body) == Some("Some(\"ada\") None"))
+  }
+}
+
+test "a full store of this process lets visitors go before people" {
+  with random.seeded(7)
+  world {
+    with sessions.in_memory(3)
+    let ada = in_store(post("/in/ada"))
+    Async.sleep(Duration.seconds(1))
+
+    let bo = in_store(post("/in/bo"))
+    for _ in 0..10 { let _ = in_store(post("/add/tea")) }
+
+    let who = fn(browser: Response) {
+      String.from_bytes(in_store(with_cookies_of(get("/basket"), browser)).body)
+    }
+    assert(who(ada) == Some("ada nothing") && who(bo) == Some("bo nothing"))
+
+    // With nobody else left, the one that ends first goes.
+    let cy = in_store(post("/in/cy"))
+    let dee = in_store(post("/in/dee"))
+    assert(who(ada) == Some("a visitor nothing"))
+
+    assert(
+      who(bo) == Some("bo nothing")
+        && who(cy) == Some("cy nothing")
+        && who(dee) == Some("dee nothing"),
+    )
+  }
+}

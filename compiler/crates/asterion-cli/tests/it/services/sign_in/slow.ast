@@ -1,0 +1,106 @@
+//! What waits really: a provider and an API that take 300 milliseconds for each answer over a real network, and a store
+//! of sessions that is as slow. It prints how often the provider was asked, and whether five tasks that ask at the same
+//! time take less than twice as long as one.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/database/redis with Redis
+import std/encoding with Value
+import std/net/http with Client, HttpServer, Route
+import std/time with Clock, duration
+import std/web/oauth with App, Provider
+import std/web/oauth/tokens with TokenService
+import std/web/sessions with SessionStore
+
+/// How often the provider was asked for a token.
+effect Asked {
+  fn one_more() -> Unit
+  fn count() -> i32
+}
+
+fn counted[T, E](body: fn() -> T does (Asked, E)) -> T does E {
+  let mut count = 0
+  handle body() {
+    Asked.one_more() => {
+      count += 1
+      resume(())
+    }
+    Asked.count() => resume(count)
+  }
+}
+
+fn server() -> Array[Route[(Async, Asked)]] {
+  let token = Value.Object([
+    ("access_token", Value.Text("a")),
+    ("token_type", Value.Text("Bearer")),
+    ("expires_in", 300.encode()),
+  ])
+
+  [
+    Route.post("/tokens", fn(_) {
+      Asked.one_more()
+      Async.sleep(duration"300ms")
+      http.json(token)
+    }),
+    Route.get("/api", fn(request) {
+      Async.sleep(duration"300ms")
+      http.text(request.bearer_token()?)
+    }),
+  ]
+}
+
+/// Whether five tasks that do this take less than twice as long as one that waits for an answer.
+fn together[E](work: kept fn(i32) -> Unit does E) -> Bool does Async, Clock, E {
+  let before = Clock.elapsed()
+  async.scope(fn(tasks) {
+    for number in 0..5 { let _ = tasks.spawn(fn() work(number)) }
+  })
+  Clock.elapsed() - before < duration"600ms"
+}
+
+/// Redis behind a slow network.
+fn far_away[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Async, E {
+  handle body() {
+    Redis.send_commands(commands, wait) => {
+      Async.sleep(duration"300ms")
+      resume(Redis.send_commands(commands, wait))
+    }
+    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+  }
+}
+
+fn in_a_slow_store() -> Unit does Async, Clock, Console {
+  with redis.in_memory
+  with far_away
+  with sessions.in_redis
+  let found = together(fn(number) assert(SessionStore.find("${number}") == Ok(None)))
+  print_line("a session for each in Redis: ${found}")
+}
+
+fn main() {
+  in_a_slow_store()
+
+  with counted
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", server())?)?
+
+  let provider = Provider.new("slow", start: "${url}/start", tokens: "${url}/tokens")
+  let app = App.new(provider, "shop", secret: Some(Secret.new("s")))
+  let service = fn(scope: String) TokenService.new(app, url, scopes: [scope])
+  with oauth.connect
+
+  let same = together(fn(_) assert(service("read").token().is_ok()))
+  print_line("the same token for all: ${same}, asked ${Asked.count()} times")
+
+  let others = together(fn(number) assert(service("read-${number}").token().is_ok()))
+  print_line("another one for each: ${others}, asked ${Asked.count()} times")
+
+  with tokens.sent_to(service("read"))
+  let answers = together(fn(_) {
+    let answer = Client.new(url).get("/api").expect("an answer")
+    assert(answer.read_text() == Ok("a"))
+  })
+
+  print_line("requests with it: ${answers}, asked ${Asked.count()} times")
+}

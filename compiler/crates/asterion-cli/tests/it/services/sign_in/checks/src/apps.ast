@@ -1,0 +1,57 @@
+//! The apps that the provider knows, and what all checks need.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/crypto/jwt with TokenKey
+import std/crypto/keys with PrivateKey
+import std/net/http with Http
+import std/system/random with Random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/pretend with Pretend
+
+import people with Somebody
+
+pub effect Work = OAuth, Http, Somebody, Async, Clock, Random, Console
+
+pub let back: String = "http://127.0.0.1:18911/in/back"
+
+/// The name of the API.
+pub let orders: String = "https://orders.test"
+
+/// The app of a service, with a secret that has to be written in another way on its way.
+pub fn board(provider: Provider) -> App {
+  App.new(provider, "board", secret: Some(Secret.new("s: +%é")))
+}
+
+/// One that signs with its own key.
+pub fn signs(provider: Provider) -> App {
+  let bytes = crypto.digest(Sha256, "the key of the app that signs".to_bytes())
+  let key = PrivateKey.from_bytes(P256, bytes).expect("a key")
+  App.new(provider, "signs").with_key(TokenKey.signing(key, "signs", id: Some("own")))
+}
+
+/// One on the machines of people, which are asked whether they agree.
+pub fn tool(provider: Provider) -> App { App.new(provider, "tool") }
+
+pub fn key() -> Key {
+  Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
+}
+
+/// The same for the tests.
+pub fn all(provider: Provider) -> Array[Pretend] {
+  let ada = pretend.person("7", "Ada Lovelace", "ada@board.test")
+  [board(provider), signs(provider), tool(provider)].map(fn(app) {
+    Pretend.new(app, [back], [ada], lives: duration"10s")
+  })
+}
+
+/// Why something did not work, without the words that each provider has of its own.
+pub fn why[T](result: Result[T, OAuthError]) -> String {
+  match result {
+    Ok(_) => "it worked"
+    Err(Refused(code, _)) => "refused: ${code}"
+    Err(error) => "${error}"
+  }
+}

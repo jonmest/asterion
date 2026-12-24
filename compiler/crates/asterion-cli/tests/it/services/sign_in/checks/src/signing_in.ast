@@ -1,0 +1,116 @@
+//! People who sign in.
+
+import std/net/http with Request, Response
+import std/web/oauth with OAuthError, Provider
+import std/web/oauth/sign_in with Returned, SignIn
+
+import apps with Work, back, board, signs, tool, why
+import people with Somebody
+
+/// What a request to the routes of a sign-in leads to.
+type Came = { found: Option[Result[Returned, OAuthError]], answer: Response }
+
+fn came(plan: SignIn, request: Request) -> Came does Work {
+  with noted
+  let routes = sign_in.routes(plan, "/in", fn(_, found) {
+    Notes.note(found)
+    http.empty()
+  })
+  let answer = http.answer(routes, request).expect("no failure")
+  Came { found: Notes.last(), answer }
+}
+
+effect Notes {
+  fn note(found: Result[Returned, OAuthError]) -> Unit
+  fn last() -> Option[Result[Returned, OAuthError]]
+}
+
+fn noted[T, E](body: fn() -> T does (Notes, E)) -> T does E {
+  let mut last: Option[Result[Returned, OAuthError]] = None
+  handle body() {
+    Notes.note(found) => {
+      last = Some(found)
+      resume(())
+    }
+    Notes.last() => resume(last)
+  }
+}
+
+fn started(plan: SignIn) -> Response does Work {
+  let started = came(plan, Request.new(Get, "/in?to=/orders"))
+  if let Some(Err(error)) = started.found {
+    panic("nobody is sent to the provider: ${error}")
+  }
+  started.answer
+}
+
+/// Who comes back.
+fn arrived(plan: SignIn, request: Request) -> Result[Returned, OAuthError] does Work {
+  came(plan, request).found.expect("the routes say who came")
+}
+
+pub fn signed_in(plan: SignIn) -> Returned does Work, Fail[OAuthError] {
+  arrived(plan, Somebody.agrees(started(plan)))?
+}
+
+fn show(what: String, found: Result[Returned, OAuthError]) -> Unit does Console {
+  print_line(match found {
+    Ok({ person, to, tokens }) => {
+      let name = person.name.unwrap_or("nobody")
+      let mail = if person.has_checked_email { person.email } else { None }
+      "${what}: ${name}, ${mail.debug()}, to ${to}, ${tokens.id.is_some()} ${tokens.refresh.is_some()}"
+    }
+    Err(_) => "${what}: ${why(found)}"
+  })
+}
+
+pub fn run(provider: Provider) -> Unit does Work, Fail[OAuthError] {
+  let plan = SignIn.new(board(provider), back, apps.key())
+  show("with a secret", attempt { signed_in(plan)? })
+
+  show(
+    "with a key",
+    attempt { signed_in(SignIn.new(signs(provider), back, apps.key()))? },
+  )
+
+  // The provider asks only until somebody agreed once.
+  let asks = SignIn.new(tool(provider), back, apps.key())
+  show("who says no", arrived(asks, Somebody.declines(started(asks))))
+
+  show(
+    "without either",
+    attempt { signed_in(SignIn.new(tool(provider), back, apps.key()))? },
+  )
+
+  let pushed = SignIn.new(board(provider), back, apps.key(), pushed: true)
+  show("sent there first", attempt { signed_in(pushed)? })
+
+  let recent = SignIn.new(board(provider), back, apps.key(), more: [("max_age", "300")])
+  show("a moment ago", attempt { signed_in(recent)? })
+
+  // The browser sends the same twice, or a code of another sign-in.
+  let start = started(plan)
+  let request = Somebody.agrees(start)
+  show("once", arrived(plan, request))
+  show("twice", arrived(plan, request))
+
+  let code = fn(request: Request) request.query("code").expect("a code")
+  let (one, other) = (Somebody.agrees(started(plan)), Somebody.agrees(started(plan)))
+  let mixed = { one with url: one.url.replace(code(one), code(other)) }
+  show("a code of another sign-in", arrived(plan, mixed))
+
+  let elsewhere = SignIn.new(board(provider), "https://evil.test/back", apps.key())
+  let link = started(elsewhere).header("location").expect("a link")
+  print_line("an address that is not in the list: ${Somebody.follows(link)}")
+
+  let found = signed_in(plan)?
+  let asked = sign_in.person_of(board(provider), found.tokens)?
+  let checked = sign_in.check(board(provider), found.tokens.id.expect("an ID token"))?
+  print_line("the same person: ${asked.subject == found.person.subject} ${checked.key() == found.person.key()}")
+
+  let other = sign_in.check(tool(provider), found.tokens.id.expect("an ID token"))
+  print_line("an ID token of another app: ${why(other)}")
+
+  let out = sign_in.sign_out(board(provider), found.tokens.id, "https://board.test/")?
+  print_line("signed out, and on to ${Somebody.follows(out.header("location").expect("a link"))}")
+}

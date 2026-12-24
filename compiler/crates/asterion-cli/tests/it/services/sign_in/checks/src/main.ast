@@ -1,0 +1,41 @@
+//! What `std/web/oauth` does with a provider: with a real Keycloak, whose address is the argument, or with
+//! `std/web/oauth/pretend` if the argument is `memory`. Both print the same.
+
+import std/async
+import std/system/env with Env
+import std/time with Clock
+import std/web/oauth with OAuthError, Provider
+import std/web/oauth/pretend
+
+import apps
+import people
+import programs
+import renewed_keys
+import signing_in
+
+fn run(provider: Provider) -> Unit does apps.Work, Fail[OAuthError] {
+  signing_in.run(provider)?
+  programs.run(provider)?
+}
+
+fn main() {
+  let address = Env.args().first().unwrap_or("memory")
+  if address == "memory" {
+    let provider = Provider.keycloak("https://id.test", "shop")
+    async.simulate(Clock.now()) {
+      with pretend.in_memory(apps.all(provider))
+      with people.in_memory
+      run(provider)?
+    }?
+  } else {
+    let provider = Provider.keycloak(address, "shop")
+    oauth.connect {
+      with people.at_keycloak
+      if Env.args().contains("keys") {
+        renewed_keys.run(provider, address)
+      } else {
+        run(provider)?
+      }
+    }?
+  }
+}

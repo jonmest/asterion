@@ -1,0 +1,70 @@
+// A token goes to its service and to what is below its address there, and to nobody else.
+
+import std/async
+import std/core/secret with Secret
+import std/net/http with Http, Request, Response
+import std/system/random with Random
+import std/time with Time
+import std/web/oauth with App, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/tokens with TokenService
+
+/// Whether a request to each address of `urls` has a token for the service at `address`.
+fn token_at(address: String, urls: Array[String]) -> Array[Bool] does Random {
+  with async.simulate(Time.from_unix_seconds(1800000000))
+
+  let provider = Provider.openid("https://id.test")
+  let app = App.new(provider, "shop", secret: Some(Secret.new("a secret of the app")))
+
+  let answer = fn(request: Request) match request.url.starts_with("https://id.test") {
+    true => None
+    false => Some(http.text("${request.header("authorization").is_some()}"))
+  }
+
+  with pretend.in_memory([Pretend.new(app, [], [])], instead: Some(answer))
+  with tokens.sent_to(TokenService.new(app, address))
+
+  urls.map(fn(url) {
+    let answer: Response = Http.get(url).expect("an answer of the service")
+    answer.read_text() == Ok("true")
+  })
+}
+
+test "what is below the address of the service gets a token" {
+  with random.seeded(7)
+  let urls = [
+    "https://parcels.test/api",
+    "https://parcels.test/api/",
+    "https://parcels.test/api/a",
+    "https://parcels.test/api?all=1",
+    "https://parcels.test/api/a?back=/../b",
+    "https://parcels.test/api/a/../b",
+    "https://parcels.test:443/api/a",
+  ]
+
+  for address in ["https://parcels.test/api", "https://parcels.test/api/"] {
+    assert(token_at(address, urls).all(fn(has) has))
+  }
+
+  assert(token_at("https://parcels.test", urls).all(fn(has) has))
+}
+
+test "nobody else gets a token, however the address is written" {
+  with random.seeded(7)
+  let urls = [
+    "https://parcels.test/",
+    "https://parcels.test/admin",
+    "https://parcels.test/apis",
+    "https://parcels.test/api/../admin",
+    "https://parcels.test/api/a/../../admin",
+    "https://parcels.test/api/%2e%2e/admin",
+    "https://parcels.test/api/.%2E/admin",
+    "https://parcels.test/?to=/api/",
+    "http://parcels.test/api/a",
+    "https://parcels.test:8443/api/a",
+    "https://parcels.test.example.org/api/a",
+    "https://other.test/api/a",
+  ]
+
+  assert(!token_at("https://parcels.test/api", urls).any(fn(has) has))
+}

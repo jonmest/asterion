@@ -1,0 +1,71 @@
+//! A provider that begins to sign with a new key while the service runs, which Keycloak does at once.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/encoding with Value
+import std/net/http with Client, HttpError, Request
+import std/time with duration
+import std/web/oauth with Provider
+import std/web/oauth/bearer with Guard
+import std/web/oauth/tokens with TokenService
+
+import apps with Work, board, orders
+
+type Admin = { access_token: Secret[String] } deriving (Decode)
+
+/// Gives the realm one more key, with which it signs from now on.
+fn new_key(address: String, name: String) -> Unit does Work, Fail[HttpError] {
+  let keycloak = Client.new(address)
+  let form = Map.from_array([
+    ("client_id", "admin-cli"),
+    ("grant_type", "password"),
+    ("username", "admin"),
+    ("password", "admin"),
+  ])
+
+  let path = "/realms/master/protocol/openid-connect/token"
+  let admin: Admin = keycloak.send(Request.new(Post, path).with_form(form))?.read_json()?
+
+  let text = fn(text: String) Value.List([Value.Text(text)])
+  let component = Value.Object([
+    ("name", Value.Text(name)),
+    ("providerId", Value.Text("rsa-generated")),
+    ("providerType", Value.Text("org.keycloak.keys.KeyProvider")),
+    (
+      "config",
+      Value.Object([
+        ("priority", text("200")),
+        ("enabled", text("true")),
+        ("active", text("true")),
+        ("algorithm", text("RS256")),
+      ]),
+    ),
+  ])
+
+  let _ = keycloak
+    .with_bearer(admin.access_token.reveal())
+    .post("/admin/realms/shop/components", component)?
+}
+
+pub fn run(provider: Provider, address: String) -> Unit does Work {
+  let guard = Guard.new(provider, orders)
+  let holds = fn(token: Secret[String]) {
+    let request = Request.new(Get, "/").with_header("authorization", "Bearer ${token.reveal()}")
+    guard.access_of(request).is_ok()
+  }
+
+  // Each token of its own.
+  let token = fn(name: String) {
+    let more = [("audience", orders), ("asked", name)]
+    let service = TokenService.new(board(provider), orders, scopes: ["orders:read"], more:)
+    service.token().expect("a token").access
+  }
+
+  let old = token("one")
+  let before = holds(old)
+  new_key(address, "new").expect("Keycloak takes the key")
+  Async.sleep(duration"10s")
+
+  let new = token("two")
+  print_line("with the old key ${before} ${holds(old)}, and with the new one ${holds(new)}")
+}

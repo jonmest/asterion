@@ -13,6 +13,8 @@ many-programs = { max-threads = 1 }
 native-programs = { max-threads = 4 }
 # The conformance programs are cut in many tests, and each one builds one package.
 rule-programs = { max-threads = 4 }
+# One of them gives the Keycloak of the other a new key.
+keycloak = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = 'test(/examples_._of_8_pass_their_tests/)'
@@ -45,3 +47,11 @@ test-group = 'rule-programs'
 [[profile.ci.overrides]]
 filter = 'test(/^files::conformance::rules::conformance_files_of_.*_compile_together$/)'
 test-group = 'rule-programs'
+
+[[profile.default.overrides]]
+filter = 'test(/a_real_keycloak_/)'
+test-group = 'keycloak'
+
+[[profile.ci.overrides]]
+filter = 'test(/a_real_keycloak_/)'
+test-group = 'keycloak'

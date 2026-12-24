@@ -1,0 +1,120 @@
+// How long sessions live when a new version of the program has other settings, and what noting that one is used does.
+
+import std/async with Async
+import std/crypto with Key
+import std/net/http with Request, Response, Route
+import std/system/random with Random
+import std/time with Clock, Duration, Time, duration
+import std/web/oauth/pretend with with_cookies_of
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+effect World = Async, Clock, Random, SessionStore
+
+fn routes() -> Array[Route[Session[i32]]] {
+  [
+    Route.post("/in", fn(_) {
+      Session.start("ada")
+      http.empty()
+    }),
+    Route.post("/add", fn(_) {
+      Session.update(fn(count) count.unwrap_or(0) + 1)
+      http.empty()
+    }),
+    Route.get("/", fn(_) {
+      let who = Session.current().map(fn(found) found.person).unwrap_or("nobody")
+      http.text("${who} ${Session.data().unwrap_or(0)}")
+    }),
+  ]
+}
+
+fn settings(idle: Duration, longest: Duration) -> SessionSettings {
+  let key = Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
+  SessionSettings.new(key, idle:, longest:)
+}
+
+/// A session where it is kept, for a service that is the same in everything else.
+type Serve = { answer: fn(SessionSettings, Request) -> Response does World }
+
+fn both() -> Array[Serve] {
+  let routed = fn(request: Request) http.answer(routes(), request).expect("no failure")
+  [
+    Serve {
+      answer: fn(settings, request) sessions.in_cookie(settings, request) { routed(request) },
+    },
+    Serve {
+      answer: fn(settings, request) sessions.in_store(settings, request) { routed(request) },
+    },
+  ]
+}
+
+fn world(body: fn(Serve) -> Unit does World) -> Unit does Random {
+  for serve in both() {
+    async.simulate(Time.from_unix_seconds(1800000000)) {
+      with sessions.in_memory
+      body(serve)
+    }
+  }
+}
+
+fn at(path: String, browser: Response) -> Request {
+  with_cookies_of(Request.new(if path == "/" { Get } else { Post }, path), browser)
+}
+
+fn text(answer: Response) -> String {
+  String.from_bytes(answer.body).unwrap_or("")
+}
+
+test "shorter times count for sessions that are there already, and longer ones do not bring any back" {
+  with random.seeded(7)
+  world(fn(serve) {
+    let (long, short) = (
+      settings(duration"7d", duration"30d"),
+      settings(duration"1h", duration"2h"),
+    )
+
+    let browser = (serve.answer)(long, Request.new(Post, "/in"))
+    Async.sleep(duration"59m")
+    assert(text((serve.answer)(short, at("/", browser))) == "ada 0")
+
+    let browser = (serve.answer)(short, Request.new(Post, "/in"))
+    Async.sleep(duration"1h")
+    assert(text((serve.answer)(short, at("/", browser))) == "nobody 0")
+    assert(text((serve.answer)(long, at("/", browser))) == "nobody 0")
+  })
+}
+
+test "a session that is used all the time ends after its longest time" {
+  with random.seeded(7)
+  world(fn(serve) {
+    let short = settings(duration"1h", duration"2h")
+    let mut browser = (serve.answer)(short, Request.new(Post, "/in"))
+    for _ in 0..7 {
+      Async.sleep(duration"15m")
+      let answer = (serve.answer)(short, at("/", browser))
+      assert(text(answer) == "ada 0")
+      if answer.header("set-cookie").is_some() { browser = answer }
+    }
+    Async.sleep(duration"15m")
+    assert(text((serve.answer)(short, at("/", browser))) == "nobody 0")
+  })
+}
+
+test "noting that a session is used does not take back what another request kept" {
+  let week = settings(duration"7d", duration"30d")
+
+  with random.seeded(7)
+  with async.simulate(Time.from_unix_seconds(1800000000))
+  with sessions.in_memory
+
+  let serve = both()[1].answer
+  let browser = serve(week, Request.new(Post, "/in"))
+  Async.sleep(duration"8h")
+
+  async.scope(fn(scope) {
+    for path in ["/", "/add", "/", "/add"] {
+      let _ = scope.spawn(fn() serve(week, at(path, browser)))
+    }
+  })
+
+  assert(text(serve(week, at("/", browser))) == "ada 2")
+}

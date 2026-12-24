@@ -1,0 +1,98 @@
+//! Programs that get tokens and take them.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/net/http with Request
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/bearer with Guard
+import std/web/oauth/sign_in with SignIn
+import std/web/oauth/tokens with TokenService, Tokens
+
+import apps with Work, back, board, orders, signs, tool, why
+import people with Somebody
+import signing_in
+
+/// What an API says to a token.
+fn answer(guard: Guard, token: Secret[String]) -> String does OAuth, Clock {
+  let request = Request.new(Get, "/").with_header("authorization", "Bearer ${token.reveal()}")
+  match guard.access_of(request) {
+    Ok(access) => {
+      "${access.client.unwrap_or("nobody")} may ${access.scopes.filter(fn(one) one.contains(":")).join(" ")}"
+    }
+    Err(refusal) => "${refusal.status} ${refusal.message}"
+  }
+}
+
+/// Asks what a program without its own memory of the provider gets.
+fn another_program(app: App, tokens: Tokens) -> String does Work {
+  oauth.connect { why(tokens.renewed(app)) }
+}
+
+fn renewing(provider: Provider) -> Unit does Work, Fail[OAuthError] {
+  let app = board(provider)
+  let first = signing_in.signed_in(SignIn.new(app, back, apps.key()))?.tokens
+
+  let all = async.scope(fn(scope) {
+    let tasks = [1, 2, 3, 4, 5].map(fn(_) scope.spawn(fn() first.renewed(app)?))
+    tasks.map(fn(task) task.wait())
+  })?
+
+  let second = all[0]
+  let is_new = second.access != first.access && second.refresh != first.refresh
+  print_line("five tasks renew: ${all.all(fn(one) one == second)} ${is_new}")
+  print_line("another program renews the old ones: ${another_program(app, first)}")
+  print_line("and then the new ones are over: ${another_program(app, second)}")
+
+  let other = signing_in.signed_in(SignIn.new(app, back, apps.key()))?.tokens
+  other.revoke(app)?
+  print_line("after `revoke`: ${another_program(app, other)}")
+}
+
+fn tokens_of_programs(provider: Provider) -> Unit does Work, Fail[OAuthError] {
+  let by_keys = Guard.new(provider, orders)
+  let by_asking = Guard.asking(board(provider), orders, keeps: duration"1ms")
+  let more = [("audience", orders)]
+
+  for app in [board(provider), signs(provider)] {
+    let service = TokenService.new(app, orders, scopes: ["orders:read"], more:)
+    let token = service.token()?.access
+    print_line("by its keys: ${answer(by_keys, token)}")
+    print_line("by asking: ${answer(by_asking, token)}")
+    print_line("for another API: ${answer(Guard.new(provider, "https://other.test"), token)}")
+  }
+
+  let service = TokenService.new(board(provider), orders, scopes: ["orders:read"], more:)
+  let first = service.token()?
+  Async.sleep(duration"3s")
+
+  let same = service.token()?.access == first.access
+  Async.sleep(duration"5s500ms")
+
+  // It ends after 10 seconds, so this one is still good, and the next one is asked for behind it.
+  let _ = service.token()?
+  Async.sleep(duration"1s")
+  print_line("kept, and new before its end: ${same} ${service.token()?.access != first.access}")
+
+  let tokens = signing_in.signed_in(SignIn.new(board(provider), back, apps.key()))?.tokens
+  let id = tokens.id.expect("an ID token")
+  print_line("an ID token: ${answer(Guard.new(provider, "board"), id)}")
+
+  let wrong = App.new(provider, "board", secret: Some(Secret.new("wrong")))
+  let refused = TokenService.new(wrong, orders).token()
+  print_line("a wrong secret: ${refused.map_err(fn(error) error.is_temporary()).err().debug()}")
+}
+
+fn without_a_browser(provider: Provider) -> Unit does Work, Fail[OAuthError] {
+  let app = tool(provider)
+  let found =
+    tokens.on_device(app, ["openid", "profile", "email"], fn(code) Somebody.opens(code.link))?
+  let person = sign_in.person_of(app, found)?
+  print_line("on another machine: ${person.name.unwrap_or("nobody")}")
+}
+
+pub fn run(provider: Provider) -> Unit does Work, Fail[OAuthError] {
+  renewing(provider)?
+  tokens_of_programs(provider)?
+  without_a_browser(provider)?
+}

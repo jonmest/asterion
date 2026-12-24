@@ -1,0 +1,114 @@
+//! 9. A service for one company, whose people sign in at Microsoft. Who changes the salaries has to have signed in there
+//! a moment ago.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/encoding with Value
+import std/net/http with Refusal, Request, Response, Route
+import std/system/random with Random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with Person, SignIn
+import std/web/sessions with Session, SessionSettings
+
+import browser
+
+/// The id of the company at Microsoft.
+let tenant: String = "5d0a1c1e-0000-4000-8000-000000000001"
+
+type Desk = { is_boss: Bool } deriving (Codec)
+
+fn is_boss(person: Person) -> Bool {
+  match person.claim("roles") {
+    Some(List(roles)) => roles.contains(Value.Text("boss"))
+    _ => false
+  }
+}
+
+fn door(
+  app: App,
+  path: String,
+  more: Array[(String, String)],
+  key: Key,
+) -> Array[Route[(OAuth, Clock, Random, Session[Desk])]] {
+  let plan = SignIn.new(app, "https://desk.test${path}/back", key, more:)
+  sign_in.routes(plan, path, fn(_, found) match found {
+    Ok({ person, to, .. }) => {
+      Session.start(person.key())
+      Session.keep(Desk { is_boss: is_boss(person) })
+      http.redirect(to)
+    }
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+}
+
+fn salaries(_request: Request) -> Response does Session[Desk], Clock, Fail[Refusal] {
+  let Some(found) = Session.current() else {
+    return http.redirect("/in?to=/salaries")
+  }
+  if !Session.data().map(fn(desk) desk.is_boss).unwrap_or(false) {
+    http.refuse(403, "this is for the boss")
+  }
+  if Clock.now().since(found.started) > duration"5m" {
+    return http.redirect("/again?to=/salaries")
+  }
+  http.text("salaries")
+}
+
+fn service(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random)]] {
+  let settings = SessionSettings.new(key)
+  door(app, "/in", [], key)
+    .concat(door(app, "/again", [("max_age", "300")], key))
+    .push(Route.get("/salaries", salaries))
+  |> Route.around(fn(request, next) {
+    with sessions.in_cookie(settings, request)
+    next()?
+  })
+}
+
+test "the boss signs in again before the salaries" {
+  with random.seeded(7)
+  let app = App.new(Provider.microsoft(tenant), "desk", secret: Some(Secret.new("s")))
+
+  let boss = { pretend.person("7", "Ada", "ada@desk.test") with
+    more: [("roles", Value.List([Value.Text("boss")]))],
+  }
+
+  let people = [boss, pretend.person("8", "Bo", "bo@desk.test")]
+  let backs = ["https://desk.test/in/back", "https://desk.test/again/back"]
+
+  with browser.world
+  with pretend.in_memory([Pretend.new(app, backs, people)])
+
+  let serve = fn(request: Request) {
+    http.answer(service(app, browser.key()), request).expect("no failure")
+  }
+
+  let salaries = fn() {
+    let answer = browser.get(serve, "/salaries")
+    (
+      answer.status,
+      answer.header("location").unwrap_or(browser.text(answer)),
+    )
+  }
+
+  browser.opened {
+    assert(salaries() == (303, "/in?to=/salaries"))
+    let back = browser.sign_in(serve, "/in?to=/salaries", "7")
+    assert(back.header("location") == Some("/salaries") && salaries() == (200, "salaries"))
+
+    Async.sleep(duration"10m")
+    assert(salaries() == (303, "/again?to=/salaries"))
+    let started = browser.get(serve, "/again?to=/salaries")
+    assert(started.header("location").unwrap_or("").contains("max_age=300"))
+    let _ = browser.send(serve, pretend.agree(started, "7"))
+    assert(salaries() == (200, "salaries"))
+  }
+
+  browser.opened {
+    let _ = browser.sign_in(serve, "/in", "8")
+    assert(salaries().0 == 403)
+  }
+}

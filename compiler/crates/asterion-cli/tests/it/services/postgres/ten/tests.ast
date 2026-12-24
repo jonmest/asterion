@@ -10,6 +10,7 @@ import std/encoding with Value
 import std/encoding/csv
 import std/system/uuid with Uuid
 import std/time with Clock, Duration, Time, duration
+import std/web/sessions with SessionError, SessionStore, StoredSession
 
 fn tables() -> Array[Migration] {
   let files = [
@@ -408,4 +409,55 @@ test "the clock and the tasks of a test are real" {
   let _ = async.map([1, 2, 3, 4], 4, fn(_) Database.execute(sql"select pg_sleep(0.3)")?)?
   let took = Clock.elapsed() - start
   assert(took >= duration"300ms" && took < duration"1s")
+}
+
+fn session(person: Option[String], used: Time) -> StoredSession {
+  let ends = used.plus(duration"1h")
+  StoredSession { person, value: "0", started: used, used, ends }
+}
+
+/// Adds one to the number in a session, however many do it at the same time.
+fn count_up(id: String) -> Unit does SessionStore, Fail[SessionError] {
+  let found = SessionStore.find(id)?.expect("the session is there")
+  let next = i32.parse(found.value).expect("a number") + 1
+  if !SessionStore.change(id, found.value, "${next}")? { count_up(id)? }
+}
+
+test "sessions in a table are found by all machines, lose nothing, and go when they are over" {
+  with postgres.in_test([sessions.migration()])
+  with sessions.in_database
+
+  let now = Clock.now()
+  let ada = session(Some("Ada"), now)
+  SessionStore.add("a", ada)?
+  SessionStore.add("b", session(None, now))?
+  assert(SessionStore.find("a")? == Some(ada))
+
+  let _ = async.map((0..20).to_array(), 5, fn(_) count_up("a")?)?
+  let used = now.plus(duration"10m")
+  SessionStore.renew("a", used, used.plus(duration"1h"))?
+
+  let ends = used.plus(duration"1h")
+  assert(SessionStore.find("a")? == Some({ ada with value: "20", used, ends }))
+
+  // The one of the visitor is over, and the next one that begins takes it along.
+  SessionStore.add("c", session(Some("Bo"), now.plus(duration"65m")))?
+  assert(SessionStore.find("b")? == None && SessionStore.find("a")?.is_some())
+
+  SessionStore.remove_all("Ada")?
+  assert(SessionStore.find("a")? == None && SessionStore.find("c")?.is_some())
+
+  // Five that begin at the same time do not wait for each other, however slow the table is.
+  Database.execute(sql"""
+    create function slowly() returns trigger language plpgsql
+      as 'begin perform pg_sleep(0.3); return new; end'
+    """)?
+
+  Database.execute(sql"""
+    create trigger slow before insert on web_sessions for each row execute function slowly()
+    """)?
+
+  let start = Clock.elapsed()
+  let _ = async.map((0..5).to_array(), 5, fn(id) SessionStore.add("${id}", ada)?)?
+  assert(Clock.elapsed() - start < duration"1s")
 }

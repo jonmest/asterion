@@ -1,0 +1,190 @@
+// Where sessions are: every store does the same, one that is away ends one request, and each has its limit of size.
+
+import std/async
+import std/crypto with Key
+import std/database with Database, sql
+import std/database/redis
+import std/database/sqlite
+import std/net/http with Request, Response, Route
+import std/system/random with Random
+import std/time with Clock, Duration, Time
+import std/web/oauth/pretend with with_cookies_of
+import std/web/sessions with Session, SessionError, SessionSettings, SessionStore, StoredSession
+
+fn start() -> Time { Time.from_unix_seconds(1800000000) }
+
+fn session(person: Option[String], hours: i64) -> StoredSession {
+  StoredSession {
+    person,
+    value: "{}",
+    started: start(),
+    used: start(),
+    ends: start().plus(Duration.hours(hours)),
+  }
+}
+
+/// What every store does.
+fn check_store() -> Unit does SessionStore, Fail[SessionError] {
+  assert(SessionStore.find("a")? == None)
+  SessionStore.add("a", session(Some("Ada"), 5))?
+  SessionStore.add("b", session(Some("Ada"), 5))?
+  SessionStore.add("c", session(Some("Bo's"), 5))?
+  SessionStore.add("d", session(None, 5))?
+  assert(SessionStore.find("a")? == Some(session(Some("Ada"), 5)))
+  assert(SessionStore.find("d")? == Some(session(None, 5)))
+
+  // A value changes only if it is still what was read.
+  assert(SessionStore.change("a", "{}", "{\"a\":1}")?)
+  assert(!SessionStore.change("a", "{}", "{\"b\":1}")?)
+
+  let changed = { session(Some("Ada"), 5) with value: "{\"a\":1}" }
+  assert(SessionStore.find("a")? == Some(changed))
+
+  let (used, ends) = (start().plus(Duration.hours(1)), start().plus(Duration.hours(6)))
+  SessionStore.renew("a", used, ends)?
+  assert(SessionStore.find("a")? == Some({ changed with used, ends }))
+
+  // Nothing brings back what is over.
+  SessionStore.remove("b")?
+  assert(!SessionStore.change("b", "{}", "{\"a\":1}")?)
+  SessionStore.renew("b", used, ends)?
+  assert(SessionStore.find("b")? == None)
+
+  SessionStore.add("b", session(Some("Ada"), 5))?
+  SessionStore.remove_all("Ada")?
+  assert(SessionStore.find("a")? == None && SessionStore.find("b")? == None)
+  assert(SessionStore.find("c")? == Some(session(Some("Bo's"), 5)))
+  assert(SessionStore.find("d")? == Some(session(None, 5)))
+  SessionStore.remove_all("nobody")?
+}
+
+test "a store in memory, in a table, and in Redis do the same" {
+  with async.simulate(start())
+  sessions.in_memory { check_store()? }?
+
+  sqlite.in_memory {
+    Database.migrate([sessions.migration()])?
+    with sessions.in_database
+    check_store()?
+  }?
+
+  redis.in_memory {
+    with sessions.in_redis
+    check_store()?
+  }?
+}
+
+test "a table does not grow for ever" {
+  with sqlite.in_memory
+  Database.migrate([sessions.migration()])?
+
+  with sessions.in_database
+
+  for number in 0..150 {
+    SessionStore.add("${number}", session(None, 1))?
+  }
+
+  let later = start().plus(Duration.hours(2))
+  let count = fn() -> i64 { Database.query_one(sql"select count(*) from web_sessions")? }
+  let new = { session(None, 9) with used: later }
+  SessionStore.add("x", new)?
+  assert(count()? == 51)
+  SessionStore.add("y", new)?
+  assert(count()? == 2 && SessionStore.find("x")? == Some(new))
+}
+
+type Note = { text: String } deriving (Codec)
+
+fn routes() -> Array[Route[Session[Note]]] {
+  [
+    Route.get("/", fn(_) http.text("hello")),
+    Route.post("/in", fn(_) {
+      Session.start("ada")
+      http.empty()
+    }),
+    Route.post("/keep/:size", fn(request) {
+      let size: usize = request.param("size")?
+      Session.keep(Note { text: "a".repeat(size.min(100000)) })
+      http.empty()
+    }),
+    Route.post("/out", fn(_) {
+      Session.stop()
+      http.empty()
+    }),
+  ]
+}
+
+fn served(request: Request) -> Response does SessionStore, Clock, Random {
+  let settings = SessionSettings.new(
+    Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes"),
+  )
+  sessions.in_store(settings, request) { http.answer(routes(), request).expect("no failure") }
+}
+
+/// A store of which these operations do not answer.
+fn without[T, E](
+  away: Array[String],
+  body: fn() -> T does (SessionStore, E),
+) -> T does SessionStore, E {
+  let or_away = fn(name: String) if away.contains(name) {
+    Err(SessionError.NoStore("no route to host"))
+  } else {
+    Ok(())
+  }
+
+  handle body() {
+    SessionStore.find(id) => resume(or_away("find").and_then(fn(_) SessionStore.find(id)))
+    SessionStore.add(id, one) => resume(or_away("add").and_then(fn(_) SessionStore.add(id, one)))
+    SessionStore.change(id, before, after) =>
+      resume(or_away("change").and_then(fn(_) SessionStore.change(id, before, after)))
+    SessionStore.renew(id, used, ends) =>
+      resume(or_away("renew").and_then(fn(_) SessionStore.renew(id, used, ends)))
+    SessionStore.remove(id) => resume(or_away("remove").and_then(fn(_) SessionStore.remove(id)))
+    SessionStore.remove_all(person) =>
+      resume(or_away("remove_all").and_then(fn(_) SessionStore.remove_all(person)))
+  }
+}
+
+test "a store that is away ends one request with 503, whatever it does" {
+  with async.simulate(start())
+  with random.seeded(7)
+  with sessions.in_memory
+
+  let post = fn(path: String) Request.new(Post, path)
+  let known = fn(path: String, browser: Response) with_cookies_of(post(path), browser)
+  let ada = served(post("/in"))
+
+  // Somebody who has no session needs no store.
+  let page = without(["find", "add"]) { served(Request.new(Get, "/")) }
+  assert(page.status == 200)
+
+  for (away, request) in [
+    ("find", known("/", ada)),
+    ("add", post("/in")),
+    ("add", post("/keep/1")),
+    ("find", known("/keep/1", ada)),
+    ("change", known("/keep/1", ada)),
+    ("remove", known("/out", ada)),
+    ("remove", known("/in", ada)),
+  ] {
+    let answer = without([away]) { served(request) }
+    assert(answer.status == 503 && answer.header("set-cookie") == None)
+    // Why is for the log of the service, and not for the person.
+    let words = "the store of the sessions does not answer: no route to host"
+    assert(answer.cause == Some(words))
+    assert(!String.from_bytes(answer.body).unwrap_or("").contains("host"))
+  }
+
+  // And the next one goes on.
+  assert(served(known("/keep/1", ada)).status == 204)
+}
+
+test "a session in a store has room for 64 KiB" {
+  with async.simulate(start())
+  with random.seeded(7)
+  with sessions.in_memory
+  assert(served(Request.new(Post, "/keep/65000")).status == 204)
+  let large = served(Request.new(Post, "/keep/65536"))
+  assert(large.status == 500 && large.header("set-cookie") == None)
+  assert(large.cause == Some("the session has 65576 bytes, and there is room for 65536"))
+}

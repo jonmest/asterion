@@ -1,0 +1,205 @@
+// What a sign-in asks for besides the usual, a key that is changed while somebody signs in, and what a browser brings
+// that nobody expects.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/encoding with Value
+import std/net/http with Http, HttpStream, Request, Response
+import std/net/urls with Url
+import std/system/random with Random
+import std/time with Clock, Time
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+
+effect World = OAuth, Http, HttpStream, Clock, Random, Async
+
+fn key(name: String) -> Key {
+  Key.from_bytes(crypto.digest(Sha256, name.to_bytes())).expect("32 bytes")
+}
+
+fn app() -> App {
+  App.new(
+    Provider.openid("https://id.test"),
+    "board",
+    secret: Some(Secret.new("secret")),
+  )
+}
+
+fn back() -> String { "https://board.test/in/back" }
+
+/// Runs `body` with a provider that signed Ada in `ago` seconds before, and that answers `broken` in place of tokens.
+fn world[T](
+  ago: i64 = 0,
+  broken: Option[fn(Request) -> Response] = None,
+  body: fn() -> T does World,
+) -> T does Random {
+  let ada = { pretend.person("7", "Ada", "ada@board.test") with
+    more: [("auth_time", (1800000000 - ago).encode())],
+  }
+
+  let there = Pretend.new(app(), [back()], [ada])
+  let instead = fn(request: Request) match broken {
+    Some(broken) if request.path() == "/pretend/tokens" => Some(broken(request))
+    _ => None
+  }
+
+  with async.simulate(Time.from_unix_seconds(1800000000))
+  with pretend.in_memory([there], instead: Some(instead))
+
+  body()
+}
+
+/// What the program answers: where somebody comes from and goes to, or why nobody came.
+fn answered(plan: SignIn, request: Request) -> Response does World {
+  let routes = sign_in.routes(plan, "/in", fn(_, found) match found {
+    Ok(found) => http.text("${found.person.subject} to ${found.to}")
+    Err(error) => {
+      let refusal = sign_in.refusal(error)
+      http.text("${refusal.status}: ${error}", status: refusal.status)
+    }
+  })
+  http.answer(routes, request).expect("no failure")
+}
+
+fn text(answer: Response) -> String {
+  String.from_bytes(answer.body).unwrap_or("")
+}
+
+/// The query of the address that a browser is sent to.
+fn asked(started: Response) -> Array[(String, String)] {
+  Url.parse(started.header("location").expect("a link")).expect("a URL").query()
+}
+
+fn value(query: Array[(String, String)], name: String) -> Option[String] {
+  query.find(fn(pair) pair.0 == name).map(fn(pair) pair.1)
+}
+
+fn start() -> Request { Request.new(Get, "/in?to=%2Forders") }
+
+test "the key of the service can be changed while somebody signs in" {
+  with random.seeded(7)
+  world {
+    let started = answered(SignIn.new(app(), back(), key("old")), start())
+    let returned = pretend.agree(started, "7")
+    let both = Key.parse("${key("new").to_text()},${key("old").to_text()}").expect("two keys")
+    assert(text(answered(SignIn.new(app(), back(), both), returned)) == "7 to /orders")
+  }
+}
+
+test "the start goes to the provider first if the program wants it" {
+  with random.seeded(7)
+  world {
+    let plan = SignIn.new(app(), back(), key("board"), pushed: true)
+    let started = answered(plan, start())
+    let query = asked(started)
+    assert(query.map(fn(pair) pair.0) == ["client_id", "request_uri"])
+    assert(text(answered(plan, pretend.agree(started, "7"))) == "7 to /orders")
+  }
+}
+
+test "a program cannot change with `more` what keeps a sign-in safe" {
+  with random.seeded(7)
+  world {
+    let more = [
+      ("state", "a"),
+      ("redirect_uri", "https://evil.test"),
+      ("prompt", "login"),
+    ]
+
+    let plan = SignIn.new(app(), back(), key("board"), scopes: ["orders", "openid"], more:)
+    let query = asked(answered(plan, start()))
+    assert(value(query, "redirect_uri") == Some(back()) && value(query, "state") != Some("a"))
+    assert(value(query, "prompt") == Some("login"))
+    assert(value(query, "scope") == Some("openid profile email orders"))
+    assert(Set.from_array(query.map(fn(pair) pair.0)).len() == query.len())
+
+    // What one that is to be renewed asks for.
+    let renewing = SignIn.new(app(), back(), key("board"), renewing: true)
+    let query = asked(answered(renewing, start()))
+    assert(value(query, "scope") == Some("openid profile email offline_access"))
+    assert(value(query, "prompt") == Some("consent"))
+  }
+}
+
+test "a person who signed in at the provider too long ago has to do it again" {
+  with random.seeded(7)
+  let plan = SignIn.new(app(), back(), key("board"), more: [("max_age", "300")])
+  let came = fn(ago: i64) world(ago:) {
+    let started = answered(plan, start())
+    assert(value(asked(started), "max_age") == Some("300"))
+    text(answered(plan, pretend.agree(started, "7")))
+  }
+
+  // A minute more is for clocks that differ.
+  assert(came(0) == "7 to /orders" && came(360) == "7 to /orders")
+  assert(came(361) == "403: the person signed in at the provider too long ago")
+}
+
+test "a browser that brings something else is not signed in" {
+  with random.seeded(7)
+  world {
+    let plan = SignIn.new(app(), back(), key("board"))
+    let over = "400: this browser started no sign-in here, or it is over already"
+    let started = answered(plan, start())
+    let returned = pretend.agree(started, "7")
+
+    for url in [
+      "/in/back",
+      "/in/back?state",
+      "${returned.url}&state=other",
+      "${returned.url}&code=other",
+      "/in/back?code=a&state=${"a".repeat(5000)}",
+    ] {
+      let answer = answered(plan, { returned with url })
+      assert((url.take(60), text(answer), answer.status) == (url.take(60), over, 400))
+      // Nothing of it goes on to another site, and no cache keeps it.
+      assert(answer.header("referrer-policy") == Some("no-referrer"))
+      assert(answer.header("cache-control") == Some("no-store"))
+    }
+
+    // None of these ended the sign-in that was started.
+    assert(text(answered(plan, returned)) == "7 to /orders")
+  }
+}
+
+test "a path in other letters is one of this service as well" {
+  with random.seeded(7)
+  world {
+    let plan = SignIn.new(app(), back(), key("board"))
+    let started = answered(plan, Request.new(Get, "/in?to=%2Fcaf%C3%A9%3Fa%3D1%26b"))
+    assert(text(answered(plan, pretend.agree(started, "7"))) == "7 to /café?a=1&b")
+  }
+}
+
+test "an answer of the provider is not shown to the person, and the log gets no secret of it" {
+  with random.seeded(7)
+  let broken = fn(request: Request) {
+    let form = String.from_bytes(request.body).unwrap_or("")
+    let said = [
+      ("detail", Value.Text(form)),
+      ("access_token", Value.Text("a-token")),
+    ]
+    http.json(Value.Object(said), status: 500)
+  }
+
+  with world(broken: Some(broken))
+  let plan = SignIn.new(app(), back(), key("board"))
+  let returned = pretend.agree(answered(plan, start()), "7")
+
+  let routes = sign_in.routes(plan, "/in", fn(_, found) {
+    let error = found.err().expect("nobody comes")
+    let refusal = sign_in.refusal(error)
+    http.text(
+      "${error} ${error.debug()} ${refusal.debug()}",
+      status: refusal.status,
+    )
+  })
+
+  let answer = http.answer(routes, returned).expect("no failure")
+  let words = "${text(answer)} ${plan.debug()} ${returned.debug()}"
+  assert(answer.status == 502 && words.contains("https://id.test/pretend/tokens"))
+  assert(!words.contains("a-token") && !words.contains("code_verifier"))
+  assert(!words.contains("\"secret\""))
+}

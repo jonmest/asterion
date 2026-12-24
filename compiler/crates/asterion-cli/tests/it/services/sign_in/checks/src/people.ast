@@ -1,0 +1,116 @@
+//! What a person does in a browser: at the provider for tests, and at the pages of a real Keycloak.
+
+import std/net/http with Client, Http, Request, Response
+import std/net/urls with Url
+import std/text/regex
+import std/web/oauth/pretend with with_cookies_of
+
+/// Somebody at a browser. Each time, they sign in anew.
+pub effect Somebody {
+  /// What the browser sends to the service after they signed in and agreed.
+  fn agrees(started: Response) -> Request
+  /// The same after they signed in and said no.
+  fn declines(started: Response) -> Request
+  /// They open the link of a program without a browser, sign in, and agree.
+  fn opens(link: Option[String]) -> Unit
+  /// The address where a link leads, or the status of a page that leads nowhere.
+  fn follows(link: String) -> String
+}
+
+fn link_of(started: Response) -> String {
+  started.header("location").expect("the answer sends nobody to a provider")
+}
+
+/// Runs `body` with somebody whose provider is `std/web/oauth/pretend`.
+pub fn in_memory[T, E](body: fn() -> T does (Somebody, E)) -> T does Http, E {
+  handle body() {
+    Somebody.agrees(started) => resume(pretend.agree(started, "7"))
+    Somebody.declines(started) => resume(pretend.decline(started))
+    // This provider agrees without anybody.
+    Somebody.opens(_) => resume(())
+    Somebody.follows(link) => resume(place_of(asked(Request.new(Get, "${link}&person=7"))))
+  }
+}
+
+/// Runs `body` with somebody whose account is in a real Keycloak.
+pub fn at_keycloak[T, E](body: fn() -> T does (Somebody, E)) -> T does Http, E {
+  handle body() {
+    Somebody.agrees(started) => resume(back(started, says: "accept"))
+    Somebody.declines(started) => resume(back(started, says: "cancel"))
+    Somebody.opens(link) => {
+      let _ = walked(link.expect("the provider gives a link"), "accept")
+      resume(())
+    }
+    Somebody.follows(link) => resume(place_of(asked(Request.new(Get, link))))
+  }
+}
+
+fn place_of(answer: Response) -> String {
+  answer.header("location").unwrap_or("${answer.status}")
+}
+
+/// One answer, also with a status that says no, and without going where it leads.
+fn asked(request: Request) -> Response does Http {
+  let home = Url.parse(request.url).expect("a link").origin()
+  let path = request.url.strip_prefix(home).unwrap_or("/")
+  match Client.new(home, follows_redirects: false).send({ request with url: path }) {
+    Ok(answer) => answer
+    Err({ problem: Status(answer), .. }) => answer
+    Err(error) => panic("${error}")
+  }
+}
+
+fn back(started: Response, says: String) -> Request does Http {
+  let place = walked(link_of(started), says)
+  let path = Url.parse(place).ok().and_then(fn(url) place.strip_prefix(url.origin()))
+  with_cookies_of(Request.new(Get, path.expect("an address to come back to")), started)
+}
+
+/// Goes from page to page as Ada until one leads away from Keycloak, or until none asks for anything more. Gives the
+/// address of the last one.
+fn walked(link: String, says: String) -> String does Http {
+  let home = Url.parse(link).expect("a link").origin()
+  let mut next = Request.new(Get, link)
+
+  for _ in 0..12 {
+    let answer = asked(next)
+    let kept = with_cookies_of(next, answer).header("cookie").unwrap_or("")
+    let at = next.url
+
+    let further = match answer.header("location") {
+      Some(place) if place.starts_with("/") => Request.new(Get, "${home}${place}")
+      Some(place) if place.starts_with(home) => Request.new(Get, place)
+      Some(place) => return place
+      None => match form_in(answer, says) {
+        Some((address, form)) => {
+          let address = if address.starts_with("/") { "${home}${address}" } else { address }
+          Request.new(Post, address).with_form(form)
+        }
+        None => return at
+      }
+    }
+
+    next = further.with_header("cookie", kept)
+  }
+
+  panic("Keycloak sends Ada around in a circle, last to ${next.url}")
+}
+
+/// Where a page wants its form to go, and what Ada writes into it.
+fn form_in(answer: Response, says: String) -> Option[(String, Map[String, String])] {
+  let page = String.from_bytes(answer.body).unwrap_or("")
+  let action = regex"<form[^>]*action=\"([^\"]+)\"".find(page).and_then(fn(found) found.group(1))
+
+  let hidden = fn(name: String) {
+    regex"name=\"${name}\"[^>]*value=\"([^\"]*)\"".find(page).and_then(fn(found) found.group(1))
+  }
+
+  let form = if page.contains("name=\"password\"") {
+    Some([("username", "ada"), ("password", "correct horse")])
+  } else {
+    hidden("code").map(fn(code) [("code", code), (says, "yes")])
+  }
+
+  let (Some(action), Some(form)) = (action, form) else { return None }
+  Some((action.replace("&amp;", "&"), Map.from_array(form)))
+}
