@@ -216,7 +216,7 @@ pub fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refu
 }
 
 /// The token in the header `authorization: Bearer <token>`. Without one, it gives 401 and asks for it.
-/// Whom it belongs to is for the program to say, as with `std/crypto/token`.
+/// Whom it belongs to is for the program to say, as with `std/crypto/jwt`.
 pub fn bearer_token(request: Request) -> String does Fail[Refusal] {
   let given = request.header("authorization").unwrap_or("")
   match given.split_once(" ") {

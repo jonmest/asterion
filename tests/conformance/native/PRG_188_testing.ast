@@ -1,9 +1,9 @@
 //! A service that is tested without a network: its routes, and a client against them.
 
 import std/async with Async
-import std/net/http with Client, HttpError, HttpStream, Request, Route
+import std/net/http with Client, Http, HttpError, HttpStream, Request, Route
 import std/net/tcp with Connection, Tcp, TcpError
-import std/time with Duration
+import std/time with Clock, Duration, duration
 
 effect Stock { fn left(item: String) -> Option[i32] }
 
@@ -118,4 +118,26 @@ test "a side that never answers can be given up" {
     async.timeout(Duration.seconds(1), fn() ask("a:1", "tea"))
   }
   assert(read == None)
+}
+
+test "requests of several tasks do not wait for each other" {
+  let took = async.simulate {
+    let start = Clock.elapsed()
+    let slow = fn(_: Request) {
+      Async.sleep(duration"500ms")
+      http.text("done")
+    }
+
+    http.answered(slow) {
+      async.scope(fn(tasks) {
+        for _ in 0..5 {
+          tasks.spawn { assert(Http.get("http://a.test/").is_ok()) }
+        }
+      })
+    }
+
+    Clock.elapsed() - start
+  }
+
+  assert(took == duration"500ms")
 }

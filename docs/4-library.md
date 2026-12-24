@@ -8352,7 +8352,7 @@ fn read_text(request: Request) -> String does Fail[Refusal]
 fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal])]
 
 /// The token in the header `authorization: Bearer <token>`. Without one, it gives 401 and asks for it.
-/// Whom it belongs to is for the program to say, as with `std/crypto/token`.
+/// Whom it belongs to is for the program to say, as with `std/crypto/jwt`.
 fn bearer_token(request: Request) -> String does Fail[Refusal]
 
 /// The address of the person that sent the request, such as `203.0.113.7`. Behind a proxy it is that of the

@@ -481,10 +481,7 @@ fn path_and_query(url: String, service: local String) -> (String, String) {
   let path = if service == "s3" {
     path
   } else {
-    path
-      .split("/")
-      .map(fn(segment) urls.encode(segment))
-      .join("/")
+    path.split("/").map(fn(step) urls.encode(step)).join("/")
   }
 
   let pairs = query

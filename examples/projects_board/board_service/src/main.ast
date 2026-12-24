@@ -91,9 +91,9 @@ fn main() {
 
   let board = own.concat(elsewhere.routes(plan))
   let board = Route.around_all(board, fn(request, next) {
-    with observed.logged(request)?
     with store.sessions?
     with session.stored(sessions, request)
+    with observed.logged(request)?
     next()?
   })
 
