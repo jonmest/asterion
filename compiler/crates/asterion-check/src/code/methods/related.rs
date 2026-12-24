@@ -14,6 +14,7 @@ use super::found::conversion;
 use crate::checker::Checker;
 use crate::traits::calls::Form;
 use crate::traits::functions;
+use crate::traits::search::Search;
 use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
@@ -115,7 +116,7 @@ impl Checker<'_, '_> {
         }
         let (what, elements) = if ty == string {
             ("the characters are an array", "value.chars()")
-        } else if self.implements(ty, "Iter") {
+        } else if self.can_implement(ty, "Iter") {
             ("an array has it", "value.to_array()")
         } else {
             return None;
@@ -133,6 +134,16 @@ impl Checker<'_, '_> {
         let call = self.example_call(array, names.first()?);
         let after = call.strip_prefix("value")?;
         Some(format!("{what}: `{elements}{after}`"))
+    }
+
+    /// Whether a type implements a trait of the prelude, or can once all of it is known, as the range in
+    /// `(0..9).take(2)`.
+    fn can_implement(&mut self, ty: TyId, trait_name: &str) -> bool {
+        let Some(of) = self.context.prelude_trait(trait_name) else {
+            return false;
+        };
+        let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+        matches!(search.is_possible(ty, of), Ok(true))
     }
 
     /// Adds the names of functions of the type `ty` that are close to `written`.
