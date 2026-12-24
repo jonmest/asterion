@@ -17,7 +17,7 @@ use asterion_resolve::{
 };
 use asterion_span::{FileId, ItemId, SymbolTable, UnorderedMap, UnorderedSet};
 
-use crate::compilation;
+use crate::compilation::{self, Wanted};
 use crate::files::File;
 use crate::project::checking::Known;
 use crate::project::library::LibraryFiles;
@@ -152,7 +152,7 @@ impl Prepared {
             packages: Vec::new(),
             packed: &compilation::no_files,
             left_out: &[],
-            has_coverage: false,
+            wanted: Wanted::Program,
             looked_at: LookedAt::Program,
         }
     }

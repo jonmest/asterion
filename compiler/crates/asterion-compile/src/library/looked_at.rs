@@ -16,7 +16,7 @@ use asterion_span::{FileId, SymbolTable, UnorderedSet};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 use super::parts::{self, Library, Part};
-use crate::compilation::{self, Compilation};
+use crate::compilation::{self, Compilation, Wanted};
 use crate::files::{File, Read, Source};
 use crate::project::{self, Index, LookedAt, Project, outside};
 
@@ -83,7 +83,7 @@ impl Library {
             others: files,
             packages: Vec::new(),
             packed: &compilation::no_files,
-            has_coverage: false,
+            wanted: Wanted::Index,
             left_out: &[],
             looked_at: LookedAt::Library(looked_at),
         };

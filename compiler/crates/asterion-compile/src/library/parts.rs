@@ -269,7 +269,8 @@ pub(super) fn module_in(file: &SourceFile) -> &str {
 #[cfg(test)]
 mod tests {
     use super::Library;
-    use crate::files::{Origin, Source};
+    use crate::compilation;
+    use crate::files::{Origin, Package, Source};
 
     fn source(text: &str) -> Source {
         Source {
@@ -320,6 +321,26 @@ mod tests {
         let own = "pub trait Cmp {\n  fn compare(self, other: Self) -> i32\n}\n\n\
                    impl Cmp for i32 {\n  fn compare(self, other: i32) -> i32 { self - other }\n}\n";
         assert_eq!(looked_at(&format!("{own}\n{main}")), looked_at(main));
+    }
+
+    // [CMD-01]
+    #[test]
+    fn a_program_that_nobody_runs_needs_only_what_changes_arrays_again_and_again() {
+        let count = |text: &str| {
+            let library = Library::for_few();
+            let packages = vec![Package {
+                sources: vec![source(text)],
+                ..Package::default()
+            }];
+            let checked = crate::check_with(&library, packages, &compilation::no_files);
+            assert!(checked.program.is_some());
+            let (_, part) = library.first.get().unwrap();
+            part.prepared.as_ref().unwrap().count().0
+        };
+        assert_eq!(count("fn main() { print_line(\"hello\") }"), 0);
+        let pushed = "fn main() {\n  let mut all: Array[i32] = []\n\
+                      for i in 0..3 { all = all.push(i) }\n  print_line(all.debug())\n}";
+        assert!(count(pushed) > 0);
     }
 
     // [PAT-02]

@@ -11,7 +11,7 @@ use asterion_span::{ItemId, UnorderedMap};
 use crate::in_place::reasons;
 use crate::in_place::tree::Reach;
 use crate::in_place::variables::{Code, Plan};
-use crate::tree::{Expr, ExprId, Handler, VariableId};
+use crate::tree::{Body, Expr, ExprId, Handler, VariableId};
 
 /// What a target may keep for a variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +136,17 @@ pub(super) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) -> Vec<Refusal>
         }));
     }
     found
+}
+
+impl Body {
+    /// Whether a change of an array in it can be a [`Refusal`] around which something repeats: it has
+    /// an assignment, and a loop or the clauses of a handler.
+    #[must_use]
+    pub fn can_repeat_changes(&self) -> bool {
+        let has = |is_it: fn(&Expr) -> bool| self.expressions.iter().any(|(_, expr)| is_it(expr));
+        has(|expr| matches!(expr, Expr::Assign { .. }))
+            && has(|expr| matches!(expr, Expr::Loop { .. } | Expr::Handle { .. }))
+    }
 }
 
 /// The loop or clause that repeats a change. One where the array can grow comes first.

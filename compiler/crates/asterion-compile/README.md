@@ -25,7 +25,10 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `compile_with_coverage(library, packages, packed)` does the same, with code that notes where the
   program was (CMD-03). `code/scans/coverage.rs` says which places these are, and `Program::points` where
   each of them is.
-- `analyze(library, packages)` does the same and also fills an `Index` with the type and
+- `check_with(library, packages, packed)` finds only the problems, for `asterion check`. Nobody runs the
+  program, so the standard library goes through no steps for it but the signatures that it uses, and what
+  its loops and handlers call if they change arrays, because a warning depends on that (EXP-07).
+- `analyze(library, packages)` does the same as `check_with` and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
 - `Library::of(sources)` is the library in other files than those that the compiler brings, and

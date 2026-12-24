@@ -161,6 +161,18 @@ pub fn compile_with(
     run(library, packages, packed, Wanted::Program)
 }
 
+/// Finds the problems of a program as [`compile_with`] does, for whoever does not run it. Its
+/// [`Program`] has all of its own code, but not what it calls of the standard library, unless it has
+/// dependencies with foreign code: then somebody can ask whether it reaches that.
+#[must_use]
+pub fn check_with(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Problems)
+}
+
 /// Compiles a program as [`compile_with`] does, whose code notes where it was (CMD-03):
 /// [`Program::points`] says where that is.
 #[must_use]
@@ -177,14 +189,14 @@ pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedEr
     Err(PackedError::NoFiles)
 }
 
-/// Compiles a program as [`compile_packages`] does, and also finds out what is at each place of
-/// its code, for an editor.
+/// Finds the problems of a program as [`check_with`] does, and also what is at each place of its code,
+/// for an editor.
 #[must_use]
 pub fn analyze(library: &Library, packages: Vec<Package>) -> Compilation {
     analyze_with(library, packages, &no_files)
 }
 
-/// Compiles a program as [`analyze`] does, with a function that reads the files for `std/packed`.
+/// The same as [`analyze`], with a function that reads the files for `std/packed`.
 #[must_use]
 pub fn analyze_with(
     library: &Library,
@@ -196,13 +208,22 @@ pub fn analyze_with(
 
 /// What a compilation is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Wanted {
+pub(crate) enum Wanted {
     /// The program and its problems.
     Program,
+    /// Only its problems.
+    Problems,
     /// The same, with code that notes where the program was.
     Coverage,
-    /// Also its [`Index`].
+    /// Its problems, and its [`Index`].
     Index,
+}
+
+impl Wanted {
+    /// Whether nobody runs the program.
+    pub(crate) fn is_only_read(self) -> bool {
+        matches!(self, Self::Problems | Self::Index)
+    }
 }
 
 fn run(
@@ -250,7 +271,7 @@ fn run_with(
             prepared,
             project.map(|project| Project {
                 packed,
-                has_coverage: wanted == Wanted::Coverage,
+                wanted,
                 left_out: &library.left_out,
                 ..project
             }),
@@ -346,7 +367,7 @@ fn parse<'program>(
         others,
         packages: links,
         packed: &no_files,
-        has_coverage: false,
+        wanted: Wanted::Program,
         left_out: &[],
         looked_at: LookedAt::Program,
     })

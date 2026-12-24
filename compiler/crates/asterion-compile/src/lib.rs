@@ -24,8 +24,8 @@ pub use asterion_syntax::{is_keyword, is_word};
 pub use code::text::packed::{PackedError, ReadPacked};
 pub use code_view::Code;
 pub use compilation::{
-    Compilation, Unfinished, analyze, analyze_with, compile, compile_packages, compile_with,
-    compile_with_coverage,
+    Compilation, Unfinished, analyze, analyze_with, check_with, compile, compile_packages,
+    compile_with, compile_with_coverage,
 };
 pub use files::module_path::{is_module_of_folder, module_of_path, root_of};
 pub use files::{Dependency, Excerpt, Origin, Package, Source, Used};
