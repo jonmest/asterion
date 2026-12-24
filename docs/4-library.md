@@ -861,7 +861,7 @@ pub trait Iter {
   fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
 
   /// An array of the elements.
-  /// also: entries, items, pairs, to_vec
+  /// also: entries, items, pairs, to_vec, to_list
   ///
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
