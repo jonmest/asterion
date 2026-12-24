@@ -9,10 +9,11 @@ use super::lines::Partition;
 use super::moves::QUESTION;
 use super::notes::Done;
 use super::shared::{Phase, Shared, lock};
-use super::watcher::{Consumer, deleted};
+use super::watcher::Consumer;
 use crate::client::topics::{self, Wanted};
 use crate::native;
-use crate::notices;
+use crate::notices::gone;
+use crate::notices::{self, Notice};
 use crate::settings::{COUNT, Start};
 
 /// How long the partitions stay as they are before somebody hears of it: several members often come and
@@ -26,12 +27,19 @@ const NAMED: usize = 8;
 #[derive(Default)]
 pub(super) struct News {
     moved: Option<Instant>,
+    /// How often they did so far.
+    count: u64,
 }
 
 impl News {
     /// Notes that partitions came or went.
     pub(super) fn moved(&mut self, now: Instant) {
         self.moved = Some(now);
+        self.count += 1;
+    }
+
+    pub(super) const fn count(&self) -> u64 {
+        self.count
     }
 
     /// Whether it is time to say so.
@@ -76,7 +84,8 @@ impl Shared {
                      them for too short a time, or the group was away for too long",
                     self.group.name
                 );
-                self.notices.say(&deleted(topic), &text);
+                let notice = Notice::warning(&gone::deleted(topic), &text).of_topic(topic);
+                self.notices.say(notice.of_group(&self.group.name));
             }
         }
     }
@@ -99,7 +108,8 @@ impl Shared {
             "the group `{name}` has no place in `{topic}`, so {begins}; if it is not new, its name is \
              wrong, or it was away for so long that the servers forgot it"
         );
-        self.notices.say(&format!("new {topic}"), &text);
+        let notice = Notice::warning(&format!("new {name} {topic}"), &text);
+        self.notices.say(notice.of_group(name).of_topic(topic));
     }
 
     /// Says how many members the group has and what this one reads, if that changed a moment ago.
@@ -134,8 +144,10 @@ impl Shared {
             let left = left.map(|left| format!(", with {} to go", notices::messages(left)));
             format!("{group} reads {}{}", named(&ours), left.unwrap_or_default())
         };
-        if !self.notices.say(&format!("group {name}"), &text) {
-            lock(&self.state).news.moved(now);
+        let notice = Notice::info(&format!("group {name}"), &text).of_group(name);
+        if !self.notices.say(notice) {
+            // It was said a moment ago, so it is said later.
+            lock(&self.state).news.moved = Some(now);
         }
     }
 }

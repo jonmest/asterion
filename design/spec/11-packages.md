@@ -61,12 +61,12 @@
     | `std/grpc/health` | `native` |
     | `std/grpc/link` | `native` |
     | `std/grpc/reflection` | `native` |
-    | `std/kafka` | `native` |
     | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
     | `std/net/http/around` | `native` |
     | `std/net/http/socket` | `native` |
     | `std/net/http/static` | `native` |
     | `std/net/http/upload` | `native` |
+    | `std/net/kafka` | `native` |
     | `std/net/tcp` | `native` |
     | `std/objects` | `native` |
     | `std/objects/folder` | `native` |

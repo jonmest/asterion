@@ -1,0 +1,74 @@
+/// What goes wrong with Kafka.
+
+import std/async with CanRetry
+import std/net/kafka/received with KafkaPlace
+
+/// Why Kafka did not do what was asked.
+pub(pkg) type KafkaError =
+  /// No server could be reached, or it refused the login, with the reason.
+  | NotConnected(String)
+
+  /// A time limit ran out. The text says whether a message may have been kept.
+  | TimedOut(String)
+
+  /// There is no topic with this name.
+  | NoTopic(String)
+
+  /// The topic takes no message of this size.
+  | TooLarge { topic: String, bytes: usize }
+
+  /// A message that the servers keep cannot be read, nor any later one of its partition.
+  | Damaged { place: KafkaPlace, problem: String }
+
+  /// The server refused for another reason, with the name that Kafka gives it, such as
+  /// `TOPIC_AUTHORIZATION_FAILED`. The name is empty if the client refused already.
+  | Rejected { code: String, message: String }
+  deriving (Eq, Debug)
+
+/// How many bytes messages have together that are sent at the same time.
+let batch: usize = 16384
+
+/// Another try helps without a connection. After `TimedOut`, a message may have been kept, and
+/// sending it again makes two of it. If those who read it expect that,
+/// `async.retry(repeatable: true)` is right.
+impl CanRetry for KafkaError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) => true
+      TimedOut(_) | NoTopic(_) | TooLarge { .. } | Damaged { .. } | Rejected { .. } => false
+    }
+  }
+
+  /// Also a topic that is not there yet, and a missing right. What the client refuses has no code,
+  /// and is wrong with the message.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NotConnected(_) | TimedOut(_) | NoTopic(_) => true
+      TooLarge { .. } | Damaged { .. } => false
+      Rejected { code, .. } => !["", "INVALID_RECORD"].contains(code)
+    }
+  }
+}
+
+impl Display for KafkaError {
+  fn display(self) -> String {
+    match self {
+      NotConnected(message) => "no connection to Kafka: ${message}"
+      TimedOut(message) => "the time to wait for Kafka ran out: ${message}"
+      NoTopic(topic) => "there is no topic `${topic}`"
+
+      TooLarge { topic, bytes } => {
+        let why = if bytes < batch {
+          "messages go there in batches of up to ${batch} bytes, and its setting `max.message.bytes` has to be larger"
+        } else {
+          "its setting `max.message.bytes` is smaller"
+        }
+        "a message of ${bytes} bytes is too large for the topic `${topic}`: ${why}"
+      }
+
+      Damaged { place, problem } => "the message ${place} cannot be read: ${problem}"
+      Rejected { code: "", message } => message
+      Rejected { code, message } => "${message} (${code})"
+    }
+  }
+}

@@ -61,24 +61,24 @@ fn a_program_sends_messages_and_gets_again_what_it_did_not_finish() {
             &server.servers(),
         );
         assert!(output.status.success(), "{}", text(&output.stderr));
-        let unreadable = "the message orders/0/1 cannot be read: ";
+        let unreadable = "line 1, column 1: ";
         let printed = text(&output.stdout);
         let lines: Vec<&str> = printed
             .lines()
             .map(|line| line.strip_prefix(unreadable).map_or(line, |_| unreadable))
             .collect();
         let expected = [
-            "[\"orders/0/0\", \"orders/0/1\", \"orders/0/2\"]",
+            "sent",
             "orders/0/0 ada new",
             "Order { id: 7 }",
             "orders/0/1 bob none",
             unreadable,
-            "Err(Stopped)",
+            "Err(\"stopped\")",
             "orders/0/1 bob none",
             unreadable,
             "orders/0/2  none",
             "Order { id: 9 }",
-            "Err(Stopped)",
+            "Err(\"stopped\")",
         ];
         assert_eq!(lines, expected);
         // The last message is not done, and both members left the group.
@@ -107,7 +107,7 @@ fn a_damaged_message_is_a_failure_and_not_left_out() {
         // The second one begins at the damaged message.
         assert_eq!(failures.len(), 2, "{printed}{}", text(&output.stderr));
         for failure in failures {
-            let expected = "failed: the next message of `orders/0` cannot be read: ";
+            let expected = "failed: the message orders/0/1 cannot be read: ";
             assert!(failure.starts_with(expected), "{failure}");
         }
         // Neither the damaged message nor the one after it is done.
@@ -127,7 +127,8 @@ fn a_member_waits_with_new_messages_until_the_servers_hear_what_is_done() {
             .env("KAFKA_SERVERS", server.servers())
             .output()
             .unwrap();
-        assert_eq!(text(&output.stdout), "sent\nErr(Stopped)\n");
+        assert_eq!(text(&output.stdout), "sent\n");
+        assert!(text(&output.stderr).ends_with("error: stopped\n"));
         // Each message takes a tenth of a second, so in 4 seconds there would be 40.
         let first = server.first_done().unwrap();
         assert!(first < 30, "{first} messages were done that nobody knew of");
@@ -164,10 +165,8 @@ fn a_group_whose_place_was_deleted_goes_on_with_the_first_message_that_is_kept()
             .env("KAFKA_SERVERS", server.servers())
             .output()
             .unwrap();
-        assert_eq!(
-            text(&output.stdout),
-            "orders/0/2\norders/0/3\nErr(Stopped)\n"
-        );
+        assert_eq!(text(&output.stdout), "orders/0/2\norders/0/3\n");
+        assert!(text(&output.stderr).ends_with("error: stopped\n"));
     });
 }
 
@@ -214,13 +213,13 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let starts_with = |program: &Path, name: &str| {
         folder::read(program).starts_with(&folder::read(&start.with_file_name(name)))
     };
-    let in_memory = "fn main() -> Unit does Console {\n  \
-                     let (_, sent) = kafka.in_memory([]) {\n    \
-                     kafka.send(kafka.text(\"orders\", \"tea\"))\n  }\n  \
-                     Console.print_line(\"${sent.len()}\")\n}\n";
-    let in_memory = format!("import std/kafka\n\n{in_memory}");
+    let in_memory = "import std/net/kafka\n\n\
+                     fn main() {\n  \
+                     let (_, sent) = kafka.collected {\n    \
+                     kafka.send(kafka.text(\"orders\", \"tea\"))?\n  }?\n  \
+                     print_line(\"${sent.len()}\")\n}\n";
     assert!(starts_with(
-        &built("kafka_in_memory", &in_memory),
+        &built("kafka_in_memory", in_memory),
         "asterion-start-plain"
     ));
 
@@ -230,10 +229,10 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let client = built("kafka_client", include_str!("scripted/main.ast"));
     assert!(starts_with(&client, "asterion-start-kafka"));
 
-    let both = "import std/kafka with Kafka, KafkaError\n\
+    let both = "import std/net/kafka with KafkaClient, KafkaError\n\
                 import std/database with DatabaseError\n\
                 import std/postgres with Postgres\n\n\
-                fn main() -> Unit does Kafka, Postgres, Fail[KafkaError], Fail[DatabaseError] {\n  \
+                fn main() -> Unit does KafkaClient, Postgres, Fail[KafkaError], Fail[DatabaseError] {\n  \
                 with kafka.connect(\"plaintext://127.0.0.1:1\")?\n  \
                 with postgres.connect(\"postgres://127.0.0.1:1/a\")?\n  ()\n}\n";
     assert!(starts_with(
@@ -268,7 +267,7 @@ fn a_program_that_connects_says_that_the_client_is_missing() {
 // [PRG-31]
 #[test]
 fn a_program_that_connects_cannot_become_javascript() {
-    let expected = "error[PKG-03]: `std/kafka` works only in native programs";
+    let expected = "error[PKG-03]: `std/net/kafka` works only in native programs";
     for command in ["build", "run"] {
         let output = asterion(&[command, "--target", "browser", &scripted()], "");
         assert!(!output.status.success());

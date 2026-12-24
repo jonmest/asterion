@@ -199,20 +199,6 @@ std/html: another module ends with the same word
 std/html: it is in none of the folders of the library
 std/inspect: it begins without an example
 std/inspect: it is in none of the folders of the library
-std/kafka.Client: another module has a type of this name
-std/kafka.Group: another module has a type of this name
-std/kafka.Header: another module has a type of this name
-std/kafka.Kafka.send: a function has the name of this operation
-std/kafka.Message: another module has a type of this name
-std/kafka.Messages.send: a function has the name of this operation
-std/kafka.Options: a setting is a parameter with a default value
-std/kafka.Options: another module has a type of this name
-std/kafka.Place: another module has a type of this name
-std/kafka.Start: another module has a type of this name
-std/kafka.connect_with: a setting is a parameter with a default value
-std/kafka.options: a setting is a parameter with a default value
-std/kafka: it begins without an example
-std/kafka: it is in none of the folders of the library
 std/list: it begins without an example
 std/list: it is in none of the folders of the library
 std/list: the file has more than 500 lines
@@ -229,11 +215,8 @@ std/map: the file has more than 500 lines
 std/metrics.Change: another module has a type of this name
 std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
-# These six types and `Listener` had their lines as `std/http` and `std/net` before. The other modules with these names are
-# the old ones of Kafka, DynamoDB, Redis, passwords, and pages, which go with their areas.
 std/net/http/client.Client: another module has a type of this name
 std/net/http/events.Event: another module has a type of this name
-std/net/http/headers.Header: another module has a type of this name
 std/net/http/headers.Method: another module has a type of this name
 std/net/http/request.Request: another module has a type of this name
 std/net/http/route.Route: another module has a type of this name
@@ -467,7 +450,6 @@ std/redis/stock_streams: it begins without an example
 std/redis/stock_streams: it is in none of the folders of the library
 std/redis/streams.Entry: another module has a type of this name
 std/redis/streams.Group: another module has a type of this name
-std/redis/streams.Start: another module has a type of this name
 std/redis/streams: it begins without an example
 std/redis/streams: it is in none of the folders of the library
 std/redis/values: it begins without an example

@@ -12,10 +12,10 @@ import std/files with FileError, FileProblem
 import std/grpc/details with RetryInfo
 import std/grpc/status with Code
 import std/inspect with InspectError
-import std/kafka with KafkaError
 import std/net/http with Header, HttpError, HttpProblem, Response
 import std/net/http/events with EventError
 import std/net/http/socket with SocketError
+import std/net/kafka with KafkaError
 import std/net/tcp with TcpError, TcpProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
@@ -98,10 +98,12 @@ test "Kafka" {
     TimedOut("no"),
     NoTopic("orders"),
     rejected("TOPIC_AUTHORIZATION_FAILED"),
-    rejected("MESSAGE_TOO_LARGE"),
+    TooLarge { topic: "orders", bytes: 2000000 },
+    rejected(""),
   ]
+
   // After `TimedOut`, the message may be there already.
-  assert(says(failures) == ["again", "later", "later", "later", "no"])
+  assert(says(failures) == ["again", "later", "later", "later", "no", "no"])
 }
 
 test "gRPC, and how long its server wants to be left alone" {

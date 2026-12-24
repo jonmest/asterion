@@ -96,7 +96,7 @@ pub mod paths {
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
         JSON_READ = "std/encoding/json/read";
-        KAFKA = "std/kafka";
+        KAFKA = "std/net/kafka";
         LIST = "std/list";
         MAP = "std/map";
         NUMBER_ERROR = "std/core/number_error";
@@ -165,7 +165,7 @@ pub mod names {
         HTTP_TLS = HTTP "Tls";
         INSPECT = INSPECT "Inspect";
         IO = FOREIGN "IO";
-        KAFKA = KAFKA "Kafka";
+        KAFKA = KAFKA "KafkaClient";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
         OPTION_OK_OR = OPTION "ok_or";

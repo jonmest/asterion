@@ -1,0 +1,61 @@
+/// Reading a topic without a group.
+
+import std/core/stream with Stream
+import std/net/kafka/error with KafkaError
+import std/net/kafka/operations with Followed, Kafka, KafkaStart
+import std/net/kafka/received with Received
+
+/// Every message of a topic that is kept when the first one is asked for. Every program that reads
+/// gets all of them, and nothing is noted.
+///
+/// ```ml
+/// import std/net/kafka with Kafka, KafkaError
+/// import std/time with Clock, duration
+///
+/// fn last_day() -> i64 does Kafka, Clock, Fail[KafkaError] {
+///   let mut count = 0
+///   let start = Clock.now().minus(duration"24h")
+///   for _ in kafka.read("orders", from: Since(start))? { count += 1 }
+///   count
+/// }
+/// ```
+pub(pkg) fn read(
+  topic: String,
+  from: KafkaStart = Oldest,
+) -> Stream[Received, (Kafka, Fail[KafkaError])] {
+  Stream.new(
+    fn() Kafka.open_reader(topic, from, false)?,
+    fn(reader) match Kafka.next_read(reader)? {
+      Some(Came(received)) => Some(received)
+      Some(CaughtUp) | None => None
+    },
+    fn(reader) Kafka.close_reader(reader),
+  )
+}
+
+/// Every message of a topic that is kept, `CaughtUp`, and then each new one, without an end. For a
+/// table in memory from a topic that keeps the last message of each key.
+/// also: tail, subscribe
+///
+/// ```ml
+/// import std/net/kafka with Kafka, KafkaError, Received
+///
+/// fn keep_prices(change: fn(Received) -> Unit, ready: fn() -> Unit) -> Unit does Kafka, Fail[KafkaError] {
+///   for step in kafka.follow("prices")? {
+///     match step {
+///       Came(received) => change(received)
+///       CaughtUp => ready()
+///     }
+///   }
+/// }
+/// ```
+pub(pkg) fn follow(
+  topic: String,
+  from: KafkaStart = Oldest,
+) -> Stream[Followed, (Kafka, Fail[KafkaError])] {
+  Stream.new(
+    fn() Kafka.open_reader(topic, from, true)?,
+    fn(reader) Kafka.next_read(reader)?,
+    fn(reader) Kafka.close_reader(reader),
+  )
+}

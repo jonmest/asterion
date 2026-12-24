@@ -1,9 +1,10 @@
 /// A web service that writes an event to Kafka for each order. `README.md` says how to run it.
 
+import std/async
 import std/encoding with Encode
 import std/env with Env
-import std/kafka with KafkaError, Message, Messages
 import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
+import std/net/kafka with Kafka, KafkaError, Message
 import std/random with Random
 import std/uuid
 
@@ -12,19 +13,19 @@ import events with OrderPlaced
 /// What a customer asks for.
 type NewOrder = { customer: String, item: String, quantity: i32 } deriving (Eq, Debug, Codec)
 
-/// What a customer gets for it: the number of the order, and where its event is.
-type Taken = { id: String, event: String } deriving (Codec)
+/// What a customer gets for it: the number of the order.
+type Taken = { id: String } deriving (Codec)
 
-fn routes() -> Array[Route[(Messages, Random)]] {
+fn routes() -> Array[Route[(Kafka, Random)]] {
   [Route.post("/orders", take)]
 }
 
 /// An order is taken when Kafka keeps its event.
-fn take(request: Request) -> Response does Messages, Random, Fail[Refusal], Fail[KafkaError] {
+fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[KafkaError] {
   let NewOrder { customer, item, quantity } = request.read_json()?
   let id = "${uuid.new_random()}"
-  let place = kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))?
-  http.json(Taken { id, event: "${place}" }, status: 202)
+  kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))?
+  http.json(Taken { id }, status: 202)
 }
 
 fn main() {
@@ -35,11 +36,13 @@ fn main() {
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
 fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError] {
-  let (answered, messages) = kafka.in_memory([], fn() {
-    handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
-      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
-    }
-  })
+  let (answered, messages) = async.simulate(
+    fn() kafka.collected {
+      handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
+        Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+      }
+    },
+  )
   (answered?, messages)
 }
 

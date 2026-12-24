@@ -20,7 +20,7 @@ and ends the process. `just runtime` builds it twice and copies each next to the
 time, because it compiles `librdkafka` and OpenSSL, which are C:
 
 - `asterion-start-kafka`, with the feature `kafka`: `asterion-start` and the client of Kafka, for a
-  program that can perform an operation of `Kafka` (decision 0036).
+  program that can perform an operation of `KafkaClient` (decision 0036).
 
 There are three and no more. Something new that not every program needs goes into the full one.
 

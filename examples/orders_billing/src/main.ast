@@ -1,8 +1,9 @@
 /// Reads the events of `orders_events` as a member of a group. `README.md` says how to run it.
 
 import std/async with Async
+import std/encoding with DecodeError
 import std/env with Env
-import std/kafka with KafkaError, Message, Messages, Received
+import std/net/kafka with Kafka, KafkaError, Message
 
 import orders_events/events with OrderPlaced
 
@@ -13,27 +14,17 @@ effect Bills {
   fn add(event: OrderPlaced) -> Unit
 }
 
-/// Handles one message. What becomes of one that is no event is said here: it goes to a topic of
-/// its own, and then it is done.
-fn handle_message(received: Received) -> Unit does Messages, Bills, Fail[KafkaError] {
-  let read: Result[OrderPlaced, KafkaError] = received.decode()
-  match read {
-    Ok(event) => Bills.add(event)
-    Err(problem) => {
-      let unread = received.forward("orders-unread").with_header("problem", "${problem}")
-      let _ = kafka.send(unread)?
-    }
-  }
-}
-
-fn read_all() -> Unit does Messages, Bills, Async, Fail[KafkaError] {
-  kafka.consume(kafka.group("billing", [events.topic()]), handle_message)?
+/// Makes a bill of each event. One that is no event goes to a topic of its own, with the reason in its
+/// headers, and one that cannot be billed now is tried again.
+fn bill_all() -> Unit does Kafka, Bills, Async, Fail[KafkaError], Fail[DecodeError] {
+  with received = kafka.consume("billing", [events.topic()], set_aside: Some("orders-unread"))?
+  Bills.add(received.decode()?)
 }
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   Console.print_line("waiting for orders")
-  handle read_all()? {
+  handle bill_all()? {
     Bills.add(event) => {
       Console.print_line("${event.customer} pays for ${event.quantity} ${event.item}")
       resume(())
@@ -41,24 +32,30 @@ fn main() {
   }
 }
 
-/// Reads messages that are only in memory, and gives the orders with a bill and all messages.
-fn billed(messages: Array[Message]) -> (Array[OrderPlaced], Array[Message]) {
-  let mut billed: Array[OrderPlaced] = []
-  let (done, all) = handle async.simulate(fn() kafka.in_memory(messages, fn() read_all())) {
-    Bills.add(event) => {
-      billed = billed.push(event)
-      resume(())
+/// Bills messages that are only in memory, each twice, as after a crash. Gives the orders with a bill and
+/// what was sent.
+fn billed(
+  messages: Array[Message],
+) -> (Array[OrderPlaced], Array[Message]) does Fail[KafkaError], Fail[DecodeError] {
+  let mut billed: Map[String, OrderPlaced] = Map.new()
+  let (_, sent) = async.simulate {
+    with kafka.collected(messages, twice: true)
+    handle bill_all()? {
+      Bills.add(event) => {
+        // Under the number of the order, so that the second time changes nothing.
+        billed = billed.insert(event.id, event)
+        resume(())
+      }
     }
-  }
-  let expected: Result[Unit, KafkaError] = Ok(())
-  assert(done == expected)
-  (billed, all)
+  }?
+
+  (billed.values(), sent)
 }
 
-test "each event is a bill, and what is no event is kept with the reason" {
+test "each event is one bill, and what is no event is kept with the reason" {
   let event = OrderPlaced { id: "7", customer: "Ada", item: "tea", quantity: 2 }
-  let (billed, messages) = billed([kafka.text("orders", "tea"), events.message(event)])
+  let (billed, sent) = billed([kafka.text("orders", "tea"), events.message(event)])?
   assert(billed == [event])
-  let unread = messages.filter(fn(message) message.topic == "orders-unread")
-  assert(unread.map(fn(message) message.value) == [Some("tea".to_bytes())])
+  assert(sent.all(fn(message) message.topic == "orders-unread"))
+  assert(sent.map(fn(message) message.value).first() == Some(Some("tea".to_bytes())))
 }

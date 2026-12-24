@@ -1,0 +1,234 @@
+/// Seeing how it goes: in the log, in numbers, and in an answer for alarms.
+
+import std/async with Async
+import std/core/cell with Cell
+import std/log with Entry, Log
+import std/metrics with Counter, Gauge, Histogram, Metrics
+import std/net/kafka/error with KafkaError
+import std/net/kafka/operations with Kafka, member_group
+import std/time with Clock, duration
+
+/// What is wrong now, in words: servers that are away, messages that are tried again and again. Empty:
+/// all is well. It is for alarms, and not for deciding whether to start the program again, which
+/// brings no server back.
+/// also: health, healthy, status
+///
+/// ```ml
+/// import std/net/http with Response
+/// import std/net/kafka with Kafka
+///
+/// fn state() -> Response does Kafka {
+///   let problems = kafka.problems()
+///   http.json(problems, status: if problems.is_empty() { 200 } else { 503 })
+/// }
+/// ```
+pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }
+
+/// Writes what happens with Kafka into the log while `body` runs, and not to the standard error:
+/// servers that go away, members that come, messages that are tried again.
+///
+/// ```ml
+/// import std/env with Env
+/// import std/log
+/// import std/net/kafka
+///
+/// fn main() {
+///   with log.to_standard_error(Info, JsonLines)
+///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+///   with kafka.logged
+///   with received = kafka.consume("billing", ["orders"])?
+///   print_line("${received.place}")
+/// }
+/// ```
+pub(pkg) fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async, Log, E {
+  async.scope(fn(scope) {
+    Kafka.take_notices(true)
+    scope.spawn {
+      while let Some({ level, text, group, topic, message, .. }) = Kafka.next_notice() {
+        let fields = [("group", group), ("topic", topic), ("message", message)]
+        let given = fields.filter(fn(field) !field.1.is_empty())
+        Log.write(Entry {
+          level,
+          message: "kafka: ${text}",
+          fields: given.map(fn(field) log.field(field.0, field.1)),
+        })
+      }
+    }
+
+    // The task ends when it has written the last one.
+    defer Kafka.take_notices(false)
+    body()
+  })
+}
+
+let lag: Gauge = metrics.gauge(
+  "kafka_lag_messages",
+  "Messages that are not done, of the partitions of this program.",
+  ["group", "topic", "partition"],
+)
+
+let handled: Counter =
+  metrics.counter("kafka_handled_total", "Messages that are done.", ["group", "topic"])
+
+let handling: Histogram = metrics.histogram(
+  "kafka_handling_duration_seconds",
+  "How long the block for a message or a batch took.",
+  ["group", "topic"],
+  seconds,
+)
+
+let retries: Counter = metrics.counter(
+  "kafka_retries_total",
+  "Messages that have to be tried again.",
+  ["group", "topic"],
+)
+
+let aside: Counter = metrics.counter("kafka_set_aside_total", "Messages that were set aside.", [
+  "group",
+  "topic",
+])
+
+let rebalances: Counter = metrics.counter(
+  "kafka_rebalances_total",
+  "How often the partitions of this program changed.",
+  ["group"],
+)
+
+let sent: Counter = metrics.counter("kafka_sent_total", "Messages that were kept.", ["topic"])
+
+let unsent: Counter = metrics.counter(
+  "kafka_send_failures_total",
+  "Messages that were not kept, or for which nobody knows it.",
+  ["topic"],
+)
+
+let sending: Histogram = metrics.histogram(
+  "kafka_send_duration_seconds",
+  "How long sending took.",
+  ["topic"],
+  seconds,
+)
+
+/// The ends of the ranges for lengths of time, which are those of the requests of a service, and a minute.
+let seconds: Array[f64] = [
+  0.005,
+  0.01,
+  0.025,
+  0.05,
+  0.075,
+  0.1,
+  0.25,
+  0.5,
+  0.75,
+  1.0,
+  2.5,
+  5.0,
+  7.5,
+  10.0,
+  60.0,
+]
+
+/// Counts in `Metrics` what `body` does with Kafka: how many messages are not done, how long each
+/// took, how many were tried again, set aside, and sent. All names begin with `kafka_`.
+pub(pkg) fn measured[T, E](
+  body: fn() -> T does (Kafka, E),
+) -> T does Kafka, Async, Metrics, Clock, E {
+  async.scope(fn(scope) {
+    let known = Cell { value: Counted { lag: Map.new(), changes: Map.new() } }
+    let counting = scope.spawn {
+      while true {
+        count(known)
+        Async.sleep(duration"5s")
+      }
+    }
+    defer counting.cancel()
+
+    handle body() {
+      Kafka.keep(messages) => {
+        let start = Clock.elapsed()
+        let kept: Result[Unit, KafkaError] = Kafka.keep(messages)
+        let took = (Clock.elapsed() - start).to_seconds_f64()
+
+        let mut topics: Map[String, usize] = Map.new()
+        for { topic, .. } in messages {
+          topics = topics.insert(topic, topics.get_or(topic, 0) + 1)
+        }
+
+        for (topic, count) in topics {
+          let counter = if kept.is_ok() { sent } else { unsent }
+          metrics.add(counter, [topic], count.to_f64())
+          metrics.observe(sending, [topic], took)
+        }
+
+        resume(kept)
+      }
+
+      Kafka.done(member, place, count, is_handled) => {
+        let took = Kafka.done(member, place, count, is_handled)
+        let labels = [member_group(member), place.topic]
+        if is_handled {
+          metrics.add(handled, labels, count.to_f64())
+          metrics.observe(handling, labels, took.to_seconds_f64())
+        } else {
+          metrics.count(aside, labels)
+        }
+        resume(took)
+      }
+
+      Kafka.again(member, messages, wait) => {
+        // Without a wait, they belong to somebody else.
+        if wait > duration"0s" {
+          for { place, .. } in messages {
+            metrics.count(retries, [member_group(member), place.topic])
+          }
+        }
+        resume(Kafka.again(member, messages, wait))
+      }
+
+      Kafka.join(membership) => resume(Kafka.join(membership))
+      Kafka.next(member) => resume(Kafka.next(member))
+      Kafka.next_batch(member, most, wait) => resume(Kafka.next_batch(member, most, wait))
+      Kafka.age(member, place) => resume(Kafka.age(member, place))
+      Kafka.leave(member) => resume(Kafka.leave(member))
+      Kafka.open_reader(topic, from, is_endless) =>
+        resume(Kafka.open_reader(topic, from, is_endless))
+      Kafka.next_read(reader) => resume(Kafka.next_read(reader))
+      Kafka.close_reader(reader) => resume(Kafka.close_reader(reader))
+      Kafka.say(notice) => resume(Kafka.say(notice))
+      Kafka.take_notices(is_taken) => resume(Kafka.take_notices(is_taken))
+      Kafka.next_notice() => resume(Kafka.next_notice())
+      Kafka.trouble() => resume(Kafka.trouble())
+      Kafka.lag() => resume(Kafka.lag())
+      Kafka.changes() => resume(Kafka.changes())
+    }
+  })
+}
+
+/// What was counted last: the labels of each partition with its number, and the changes of groups.
+type Counted = { lag: Map[Array[String], i64], changes: Map[String, i64] }
+
+/// Sets the numbers that nothing in the program changes.
+fn count(known: Cell[Counted]) -> Unit does Kafka, Metrics {
+  let mut now = Counted { lag: Map.new(), changes: Map.new() }
+  for (group, topic, number, messages) in Kafka.lag() {
+    now = { now with lag: now.lag.insert([group, topic, "${number}"], messages) }
+  }
+
+  for (group, changes) in Kafka.changes() {
+    now = { now with changes: now.changes.insert(group, now.changes.get_or(group, 0) + changes) }
+  }
+
+  let before = known.swap(now)
+  for (labels, _) in before.lag {
+    if !now.lag.contains(labels) { metrics.set(lag, labels, 0.0) }
+  }
+
+  for (labels, messages) in now.lag {
+    metrics.set(lag, labels, messages.to_f64())
+  }
+
+  for (group, changes) in now.changes {
+    let more = changes - before.changes.get_or(group, 0)
+    if more > 0 { metrics.add(rebalances, [group], more.to_f64()) }
+  }
+}

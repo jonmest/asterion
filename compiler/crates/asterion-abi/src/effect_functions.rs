@@ -194,23 +194,43 @@ macro_rules! with_effect_functions {
             /// `grpc_stop(link)`: ends the use of a call.
             fn ast_grpc_stop(link) -> Nothing = GrpcStop;
             // The client of Kafka (PRG-31).
-            /// `Kafka.open(options)`.
-            fn ast_kafka_open(options) -> Pair = KafkaOpen;
-            /// `Kafka.send(client, messages)`.
-            fn ast_kafka_send(client, messages) -> Pair = KafkaSend;
-            /// `Kafka.join(client, group)`.
-            fn ast_kafka_join(client, group) -> Pair = KafkaJoin;
-            /// `Kafka.next(member)`.
+            /// `KafkaClient.open(servers, login, certificates, within)`.
+            fn ast_kafka_open(servers, login, certificates, within) -> Pair = KafkaOpen;
+            /// `KafkaClient.keep(client, messages)`.
+            fn ast_kafka_keep(client, messages) -> Pair = KafkaKeep;
+            /// `KafkaClient.join(client, membership)`.
+            fn ast_kafka_join(client, membership) -> Pair = KafkaJoin;
+            /// `KafkaClient.next(member)`.
             fn ast_kafka_next(member) -> Pair = KafkaNext;
-            /// `Kafka.done(member, place)`.
+            /// `KafkaClient.next_batch(member, most, wait)`.
+            fn ast_kafka_next_batch(member, most, wait) -> Pair = KafkaNextBatch;
+            /// `KafkaClient.done(member, place)`.
             fn ast_kafka_done(member, place) -> Pair = KafkaDone;
-            /// `Kafka.again(member, received, wait)`, with milliseconds.
-            fn ast_kafka_again(member, received, wait) -> Pair = KafkaAgain;
-            /// `Kafka.problems(client)`.
-            fn ast_kafka_problems(client) -> Pair = KafkaProblems;
-            /// `Kafka.leave(member)`.
+            /// `KafkaClient.again(member, messages, wait)`.
+            fn ast_kafka_again(member, messages, wait) -> Pair = KafkaAgain;
+            /// `KafkaClient.age(member, place)`.
+            fn ast_kafka_age(member, place) -> Pair = KafkaAge;
+            /// `KafkaClient.leave(member)`.
             fn ast_kafka_leave(member) -> Pair = KafkaLeave;
-            /// `Kafka.close(client)`.
+            /// `KafkaClient.open_reader(client, topic, from, is_endless)`.
+            fn ast_kafka_open_reader(client, topic, from, is_endless) -> Pair = KafkaOpenReader;
+            /// `KafkaClient.next_read(reader)`.
+            fn ast_kafka_next_read(reader) -> Pair = KafkaNextRead;
+            /// `KafkaClient.close_reader(reader)`.
+            fn ast_kafka_close_reader(reader) -> Pair = KafkaCloseReader;
+            /// `KafkaClient.say(client, notice)`.
+            fn ast_kafka_say(client, notice) -> Pair = KafkaSay;
+            /// `KafkaClient.take_notices(client, is_taken)`.
+            fn ast_kafka_take_notices(client, is_taken) -> Pair = KafkaTakeNotices;
+            /// `KafkaClient.next_notice(client)`.
+            fn ast_kafka_next_notice(client) -> Pair = KafkaNextNotice;
+            /// `KafkaClient.trouble(client)`.
+            fn ast_kafka_trouble(client) -> Pair = KafkaTrouble;
+            /// `KafkaClient.lag(client)`.
+            fn ast_kafka_lag(client) -> Pair = KafkaLag;
+            /// `KafkaClient.changes(client)`.
+            fn ast_kafka_changes(client) -> Pair = KafkaChanges;
+            /// `KafkaClient.close(client)`.
             fn ast_kafka_close(client) -> Pair = KafkaClose;
         }
     };
