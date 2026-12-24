@@ -4,7 +4,7 @@
 //! this pass only knows the second form.
 
 use crate::in_place::tree::Tree;
-use crate::tree::{Body, Expr, ExprId, Literal, VariableId};
+use crate::tree::{Body, Expr, ExprId, Literal, Step, VariableId};
 
 /// Moves an assignment to the ends of the branches and blocks that make its value, if `is_change` says
 /// that one of them is a change of the variable.
@@ -14,7 +14,7 @@ pub(super) fn into_branches(
 ) {
     let has_ends = |body: &Body, assign: &Expr| {
         matches!(assign, Expr::Assign { value, .. }
-            if matches!(body.expressions[*value], Expr::Match { .. } | Expr::Block { .. }))
+            if matches!(body.expressions[*value], Expr::Match { .. }) || block(body, *value).is_some())
     };
     if !body
         .expressions
@@ -50,17 +50,27 @@ fn ends(body: &Body, tree: &Tree, value: ExprId) -> Option<Vec<ExprId>> {
         }
         if let Expr::Match { arms, .. } = &body.expressions[id] {
             left.extend(arms.iter().map(|arm| arm.value));
-        } else if let Expr::Block { steps, value } = &body.expressions[id] {
+        } else if let Some((steps, value)) = block(body, id) {
             let mut steps = steps.iter().map(|step| &body.expressions[step.value]);
             if steps.any(|step| matches!(step, Expr::Defer { .. })) {
                 return None;
             }
-            left.push(*value);
+            left.push(value);
         } else {
             found.push(id);
         }
     }
     Some(found)
+}
+
+/// The steps of a block and its value. `{ state with count: 1 }` is one that only keeps the old record, and
+/// the pass knows it as it is.
+fn block(body: &Body, id: ExprId) -> Option<(&[Step], ExprId)> {
+    let Expr::Block { steps, value } = &body.expressions[id] else {
+        return None;
+    };
+    let is_record = steps.len() == 1 && matches!(body.expressions[*value], Expr::Create { .. });
+    (!is_record).then_some((steps, *value))
 }
 
 /// The code that makes a value, and gives it to the variable at its ends.
@@ -70,7 +80,9 @@ fn moved(body: &mut Body, variable: VariableId, value: ExprId) -> ExprId {
         for arm in arms {
             arm.value = moved(body, variable, arm.value);
         }
-    } else if let Expr::Block { value: end, .. } = &mut expr {
+    } else if block(body, value).is_some()
+        && let Expr::Block { value: end, .. } = &mut expr
+    {
         *end = moved(body, variable, *end);
     } else if expr == Expr::Variable(variable) {
         return body.expressions.alloc(Expr::Literal(Literal::Unit));

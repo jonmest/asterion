@@ -131,7 +131,10 @@ fn the_same_code_in_a_function_gets_a_warning() {
 // [EXP-07]
 #[test]
 fn the_library_copies_no_array_in_a_loop() {
-    let compilation = program::compile("");
+    // One function that copies shows that the others would be found.
+    let copying = "pub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
+                   for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
+    let compilation = program::compile(copying);
     let library = compilation.program.unwrap().arrays_changed_in_place();
     let copies = library.refusals.iter().filter(|refusal| {
         let grows = refusal.around.is_some_and(|around| around.grows);
@@ -146,5 +149,5 @@ fn the_library_copies_no_array_in_a_loop() {
             format!("{}: {array}, {:?}", function.name, refusal.reason)
         })
         .collect();
-    assert_eq!(copies, Vec::<String>::new());
+    assert_eq!(copies, ["g: out, Chained"]);
 }

@@ -103,6 +103,9 @@ impl Changers {
         if let Expr::Create { fields, .. } = expr {
             return fields.iter().any(|field| changes(field.value));
         }
+        if let Expr::Block { value, .. } = expr {
+            return changes(*value);
+        }
         let is_changer =
             matches!(expr, Expr::Call { used, .. } if self.functions.get(&used.function).is_some());
         is_changer || library.changing(body, value).is_some()
