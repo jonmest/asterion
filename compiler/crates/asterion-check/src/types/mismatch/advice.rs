@@ -94,6 +94,14 @@ impl Checker<'_, '_> {
         {
             return Some("this is a function; add `(...)` to call it".to_owned());
         }
+        if let Ty::Function(function) = self.unifier.get(want)
+            && let [_] = function.parameters[..]
+            && same(function.result, found)
+        {
+            let advice = "this is one value, and a function is needed that gives one each time: \
+                          `fn(_) ...` always gives the same";
+            return Some(advice.to_owned());
+        }
         if let Ty::Named(item, arguments) = self.unifier.get(want)
             && let [first, ..] = arguments[..]
             && same(first, found)

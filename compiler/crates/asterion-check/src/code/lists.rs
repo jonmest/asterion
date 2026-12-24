@@ -97,7 +97,8 @@ impl Checker<'_, '_> {
             }
         );
         let want = Want { ty, because };
-        self.expr(position, Some(want).filter(|_| !is_range));
+        let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if self.text(owner.name) == "Map");
+        self.expr(position, Some(want).filter(|_| !is_range && !is_map));
         if is_range && let Ty::Array(_) = self.unifier.get(array) {
             let message = "a position is one number, and this is a range";
             let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
@@ -126,8 +127,9 @@ impl Checker<'_, '_> {
              of the text"
         } else if matches!(ty, Ty::Tuple(_)) {
             "the parts of a tuple are `pair.0` and `pair.1`"
-        } else if matches!(ty, Ty::Named(owner, _) if self.text(owner.name) == "Map") {
-            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`"
+        } else if is_map {
+            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and \
+             `map = map.insert(key, value)` gives it another one"
         } else {
             return self.fail(SpecRule::EXP_42, node, message);
         };

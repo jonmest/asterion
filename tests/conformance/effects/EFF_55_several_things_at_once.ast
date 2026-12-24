@@ -61,7 +61,7 @@ test "map with a block, a few at a time" {
 
 fn lengths(words: Array[String]) -> Array[usize] does Async {
   with word = async.map(words, at_once: 2)
-  after(10, word.char_count())
+  after(10, word.char_len())
 }
 
 test "the first one wins, and the others are cancelled" {

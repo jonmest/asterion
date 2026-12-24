@@ -217,7 +217,7 @@ impl<'program> Code<'program> {
                 if let Some(list) = self.deferred.get(&id) {
                     let value = *value;
                     let block = Deferring { list, steps, value };
-                    return self.block_with_cleanup(block, target, depth);
+                    return self.deferring(id, block, target, depth);
                 }
                 let steps = steps.iter().map(|step| self.step(*step, depth));
                 steps.collect::<String>() + &self.statements(*value, target, depth)
@@ -269,6 +269,16 @@ impl<'program> Code<'program> {
             | Expr::Try { .. }
             | Expr::Panic(_) => self.last(id, target, depth),
         }
+    }
+
+    fn deferring(&self, id: ExprId, block: Deferring<'_>, target: Target, depth: usize) -> String {
+        // The deferred code sees the value that the variable had before, so the block is an expression.
+        if let Target::Variable(variable) = target
+            && self.body.variables[variable].is_mutable
+        {
+            return self.last(id, target, depth);
+        }
+        self.block_with_cleanup(block, target, depth)
     }
 
     fn assign(&self, variable: VariableId, value: ExprId, target: Target, depth: usize) -> String {

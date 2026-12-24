@@ -36,4 +36,4 @@ pub use ty::{
     Associated, Choice, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float,
     FunctionType, Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
 };
-pub use whole::{Collection, Entry, ForLoop, Known, Reach, ReachedFrom, Walk, Walked};
+pub use whole::{Collection, Entry, ForLoop, Known, OrderOf, Reach, ReachedFrom, Walk, Walked};

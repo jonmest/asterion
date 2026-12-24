@@ -60,6 +60,16 @@ impl Library {
         })
     }
 
+    /// The built-in function that a call runs, and its arguments.
+    pub(super) fn runs<'body>(
+        &self,
+        body: &'body Body,
+        call: ExprId,
+    ) -> Option<(BuiltIn, &'body [ExprId])> {
+        let called = self.called(body, call)?;
+        Some((called.function?, called.arguments))
+    }
+
     /// Whether a call only reads the length of its first argument, and that is `read`.
     pub(super) fn counts(&self, body: &Body, call: ExprId, read: ExprId) -> bool {
         self.called(body, call).is_some_and(|called| {

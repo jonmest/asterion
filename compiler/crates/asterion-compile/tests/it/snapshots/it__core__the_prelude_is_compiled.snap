@@ -378,19 +378,23 @@ fn with_parts(#0 program: Program, #1 level: Level, #2 parts: Array[Described]) 
       Some{_0: (#7 part: Described, #6 next: usize)} => {
         #5 = #6
         {
-          #3 = match #7.shape {
-            Single{_0: _} if is_empty(#7.name) => perform Fail[String].raise(join("`", #3.path, "` holds a value without a name: give it a field"))
+          match #7.shape {
+            Single{_0: _} if is_empty(#7.name) => #3 = perform Fail[String].raise(join("`", #3.path, "` holds a value without a name: give it a field"))
             Single{_0: #8 kind: Kind} => {
               let #9 argument: Argument = argument_of(#0, #7, #8)
               {
                 let #10 record: Level = #3
-                Level { arguments: push[Argument](#3.arguments, #9), path: #10.path, about: #10.about, commands: #10.commands, needs_command: #10.needs_command }
+                let #15 item: Argument = #9
+                #3 = Level { arguments: array_push_owned(#3.arguments, #15), path: #10.path, about: #10.about, commands: #10.commands, needs_command: #10.needs_command }
               }
             }
-            Group{_0: _, _1: #11 inside: Array[Described]} => with_parts(#0, #3, #11)
-            Commands{_0: _, _1: _, _2: _} if not(is_empty[Variant](#3.commands)) => perform Fail[String].raise(join("`", #3.path, "` has two fields with commands"))
-            Commands{_0: _, _1: #12 commands: Array[Variant], _2: #13 needs_command: Bool} => Level { commands: #12, needs_command: #13, path: #3.path, about: #3.about, arguments: #3.arguments }
-            Impossible{_0: #14 why: String} => perform Fail[String].raise(join("`", #7.name, "`: ", #14))
+            Group{_0: _, _1: #11 inside: Array[Described]} => #3 = with_parts(#0, {
+              array_share(#3.arguments)
+              #3
+            }, #11)
+            Commands{_0: _, _1: _, _2: _} if not(is_empty[Variant](#3.commands)) => #3 = perform Fail[String].raise(join("`", #3.path, "` has two fields with commands"))
+            Commands{_0: _, _1: #12 commands: Array[Variant], _2: #13 needs_command: Bool} => #3 = Level { commands: #12, needs_command: #13, path: #3.path, about: #3.about, arguments: #3.arguments }
+            Impossible{_0: #14 why: String} => #3 = perform Fail[String].raise(join("`", #7.name, "`: ", #14))
           }
           ()
         }
@@ -398,7 +402,10 @@ fn with_parts(#0 program: Program, #1 level: Level, #2 parts: Array[Described]) 
       _ => break loop0
     }
   }
-  #3
+  {
+    array_share(#3.arguments)
+    #3
+  }
 }
 fn argument_of(#0 program: Program, #1 part: Described, #2 kind: Kind) {
   let mut #3 argument: Argument = Argument { name: #1.name, about: #1.about, kind: #2, letter: Option[Char].None { }, default: Option[String].None { }, variable: Option[String].None { }, is_positional: false }
@@ -576,9 +583,10 @@ fn found_in(#0 program: Program, #1 top: Level, #2 arguments: Array[String]) doe
             }
             false => match is_empty[Variant](#3.level.commands) {
               true => {
-                #3 = {
+                {
                   let #7 record: Found = #3
-                  Found { plain: array_push_owned(#3.plain, #5), left: #7.left, values: #7.values, commands: #7.commands, level: #7.level }
+                  let #10 item: String = #5
+                  #3 = Found { plain: array_push_owned(#3.plain, #10), left: #7.left, values: #7.values, commands: #7.commands, level: #7.level }
                 }
                 ()
               }
@@ -914,11 +922,11 @@ fn dashed(#0 name: String) {
             }
             false => false
           }
-          #1 = match Char.equal(#6, '_') {
-            true => join(#1, "-")
+          match Char.equal(#6, '_') {
+            true => #1 = text_append_owned(#1, "-")
             false => match #8 {
-              true => join(#1, "-", #7)
-              false => join(#1, #7)
+              true => #1 = text_append_owned(#1, join("-", #7))
+              false => #1 = text_append_owned(#1, #7)
             }
           }
           #2 = #6
@@ -1238,19 +1246,21 @@ fn trim[K: Ord, V](#0 recent: Recent[K, V], #1 most: usize, #2 is_over: fn(V) ->
       match first[u64, K](#3.line) {
         Some{_0: (#5 place: u64, #6 key: K)} => match get[K, Kept[V]] by {#0}(#3.values, #6) {
           Some{_0: #7 kept: Kept[V]} => {
-            #3 = match match #7.is_used {
+            match match #7.is_used {
               true => not(#2(#7.value))
               false => false
             } {
               true => {
                 let #8 record: Recent[K, V] = #3
-                Recent[K, V] { values: insert[K, Kept[V]] by {#0}(#3.values, #6, Kept[V] { place: #3.next, is_used: false, value: #7.value, room: #7.room }), line: insert[K](remove[K](#3.line, #5), #3.next, #6), next: u64.add(#3.next, 1u64), room: #8.room }
+                let #9 key: K = #6
+                let #10 value: Kept[V] = Kept[V] { place: #3.next, is_used: false, value: #7.value, room: #7.room }
+                #3 = Recent[K, V] { values: map_put(#3.values, map_find(#3.values, #9, compare[K] by {#0}), #9, #10), line: insert[K](remove[K](#3.line, #5), #3.next, #6), next: u64.add(#3.next, 1u64), room: #8.room }
               }
               false => match match usize.greater(#3.room, #1) {
                 true => true
                 false => #2(#7.value)
               } {
-                true => remove[K, V] by {#0}(#3, #6)
+                true => #3 = remove[K, V] by {#0}(#3, #6)
                 false => return #3
               }
             }
@@ -2440,7 +2450,7 @@ fn pack_parts[T, E](#0 out: fn(Array[u8]) -> Unit does (E, Fail[ZipError]), #1 c
     let #11 start: u64 = #4
     let mut #12 size: u64 = 0u64
     let mut #13 crc: u32 = 0u32
-    let #14 kind: Array[u8] = concat[u8](concat[u8](numbers(2056u64, 2usize), numbers(8u64, 2usize)), #3)
+    let #14 kind: Array[u8] = array_concat(numbers(2056u64, 2usize), array_concat(numbers(8u64, 2usize), #3))
     let #15 named: Array[u8] = to_bytes(#9)
     let #16 name_length: Array[u8] = numbers(convert_usize_to_u64(len[u8](#15)), 2usize)
     let #17 head: Array[Array[u8]] = Array[Array[u8]].of(numbers(67324752u64, 4usize), numbers(20u64, 2usize), #14, numbers(0u64, 12usize), #16, numbers(0u64, 2usize))
@@ -2676,7 +2686,7 @@ fn set[T](#0 items: Array[T], #1 position: usize, #2 item: T) array_with(#0, #1,
 fn insert[T](#0 items: Array[T], #1 position: usize, #2 item: T) insert_at[T]("", #0, #1, #2)
 fn insert_at[T](#0 place: String, #1 items: Array[T], #2 position: usize, #3 item: T) {
   match usize.greater(#2, len[T](#1)) {
-    true => panic_at(#0, join("there is no place ", usize.text(#2), " in an array with ", usize.text(len[T](#1)), " elements"))
+    true => panic_at(#0, join("there is no place ", usize.text(#2), " in an array with ", counted(len[T](#1))))
     false => ()
   }
   array_insert(#1, #2, #3)
@@ -2684,10 +2694,14 @@ fn insert_at[T](#0 place: String, #1 items: Array[T], #2 position: usize, #3 ite
 fn remove[T](#0 items: Array[T], #1 position: usize) remove_at[T]("", #0, #1)
 fn remove_at[T](#0 place: String, #1 items: Array[T], #2 position: usize) {
   match usize.greater_or_equal(#2, len[T](#1)) {
-    true => panic_at(#0, join("there is no element at position ", usize.text(#2), " in an array with ", usize.text(len[T](#1)), " elements"))
+    true => panic_at(#0, join("there is no element at position ", usize.text(#2), " in an array with ", counted(len[T](#1))))
     false => ()
   }
   array_remove(#1, #2)
+}
+fn counted(#0 len: usize) match usize.equal(#0, 1usize) {
+  true => "1 element"
+  false => join(usize.text(#0), " elements")
 }
 fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_concat(#0, #1)
 fn flatten[T](#0 items: Array[Array[T]]) {
@@ -2956,7 +2970,7 @@ fn to_digit_at(#0 place: String, #1 character: Char, #2 base: u32) {
     true => true
     false => u32.greater(#2, 36u32)
   } {
-    true => panic_at(#0, join("a base is from 2 to 36, and this one is ", u32.text(#2)))
+    true => panic_at(#0, join("a base is a number from 2 to 36, and not ", u32.text(#2)))
     false => ()
   }
   let #3 code: u32 = code(#1)
@@ -4279,7 +4293,7 @@ fn digits_in(#0 text: String, #1 base: u32) does Fail[NumberError] {
     loop0 match impl Iter for Array[T].next[Char](#6, #7) {
       Some{_0: (#9 digit: Char, #8 next: usize)} => {
         #7 = #8
-        match digit_in(#9, #1) {
+        match to_digit(#9, #1) {
           Some{_0: #10 value: u32} => {
             #5 = and_then[u64, u64, ()](#5, fn(#11 size: u64) impl Integer for u64.try_mul(#11, convert_u32_to_u64(#1)))
             #5 = and_then[u64, u64, ()](#5, fn(#12 size: u64) impl Integer for u64.try_add(#12, convert_u32_to_u64(#10)))
@@ -4302,31 +4316,6 @@ fn check_base(#0 base: u32) match match u32.less(#0, 2u32) {
 } {
   true => panic(join("a base is a number from 2 to 36, and not ", u32.text(#0)))
   false => ()
-}
-fn digit_in(#0 digit: Char, #1 base: u32) {
-  let #2 value: u32 = match match Char.greater_or_equal(#0, '0') {
-    true => Char.less_or_equal(#0, '9')
-    false => false
-  } {
-    true => u32.subtract(code(#0), code('0'))
-    false => match match Char.greater_or_equal(#0, 'a') {
-      true => Char.less_or_equal(#0, 'z')
-      false => false
-    } {
-      true => u32.add(u32.subtract(code(#0), code('a')), 10u32)
-      false => match match Char.greater_or_equal(#0, 'A') {
-        true => Char.less_or_equal(#0, 'Z')
-        false => false
-      } {
-        true => u32.add(u32.subtract(code(#0), code('A')), 10u32)
-        false => #1
-      }
-    }
-  }
-  match u32.less(#2, #1) {
-    true => Option[u32].Some { _0: #2 }
-    false => Option[u32].None { }
-  }
 }
 fn Iter.to_array[Self: Iter](#0 self: Self) {
   let mut #1 result: Array[Self.Item] = Array[Self.Item].of()
@@ -6434,7 +6423,7 @@ fn seal(#0 key: Key, #1 bytes: Array[u8], #2 bound: String) does Random {
   let wrapped(#3 secret: Array[u8]) = #0
   let #4 nonce: Array[u8] = perform Random.bytes(12usize)
   match crypto_seal("aes-256-gcm", #3, #4, to_bytes(#2), #1) {
-    Some{_0: #5 sealed: Array[u8]} => concat[u8](concat[u8](Array[u8].of(version()), #4), #5)
+    Some{_0: #5 sealed: Array[u8]} => array_concat(Array[u8].of(version()), array_concat(#4, #5))
     None{} => panic("the handler of `Random` did not give 12 bytes")
   }
 }
@@ -6666,7 +6655,7 @@ fn public_key(#0 key: Value) does Fail[Unit] {
   }
   let #8 point: fn(Kind) -> Option[PublicKey] does Fail[Unit] = fn(#6 kind: Kind) does Fail[Unit] {
     let #7 start: Array[u8] = Array[u8].of(4u8)
-    public_from_bytes(#6, concat[u8](concat[u8](#7, #5("x")), #5("y")))
+    public_from_bytes(#6, array_concat(#7, array_concat(#5("x"), #5("y"))))
   }
   let #11 found: Option[PublicKey] = match (match ok_or[String, Unit](text(#0, "kty"), ()) {
     Ok{_0: #9 value: String} => #9
@@ -6949,12 +6938,12 @@ fn private_to_der(#0 key: PrivateKey) {
     (Ed25519{} | X25519{}) => item(4u8, #0.bytes)
     (P256{} | P384{}) => {
       let #1 public: Array[u8] = item(161u8, item(3u8, concat[u8](Array[u8].of(0u8), #0.public)))
-      item(48u8, concat[u8](concat[u8](Array[u8].of(2u8, 1u8, 1u8), item(4u8, #0.bytes)), #1))
+      item(48u8, array_concat(Array[u8].of(2u8, 1u8, 1u8), array_concat(item(4u8, #0.bytes), #1)))
     }
     Rsa{} => skip[u8](#0.bytes, 0usize)
   }
   let #3 version: Array[u8] = Array[u8].of(2u8, 1u8, 0u8)
-  crypto_hide(item(48u8, concat[u8](concat[u8](#3, identifier(#0.kind)), item(4u8, #2))))
+  crypto_hide(item(48u8, array_concat(#3, array_concat(identifier(#0.kind), item(4u8, #2)))))
 }
 fn private_from_der(#0 bytes: Array[u8]) {
   let #1 items: Array[Item] = unwrap_or[Array[Item]](items_of(48u8, #0), Array[Item].of())
@@ -7848,7 +7837,7 @@ fn sql(#0 text: Array[String], #1 parts: Array[Part]) {
                   ()
                 }
                 false => {
-                  #2 = concat[String](push[String](array_share(#2), join(#4, array_element(#12.text, 0usize))), slice[String](#12.text, 1usize, usize.subtract(#13, 1usize)))
+                  #2 = array_concat_owned(#2, array_concat(Array[String].of(join(#4, array_element(#12.text, 0usize))), slice[String](#12.text, 1usize, usize.subtract(#13, 1usize))))
                   let #16 others: Array[Value] = #12.values
                   #3 = array_concat_owned(#3, #16)
                   #4 = join(array_element(#12.text, usize.subtract(#13, 1usize)), #10)
@@ -8804,7 +8793,7 @@ fn join(#0 pieces: Array[Expression], #1 between: Expression) {
   Expression { fragments: #2 }
 }
 fn followed(#0 fragments: Array[Fragment], #1 more: Array[Fragment]) match (last[Fragment](#0), first[Fragment](#1)) {
-  (Some{_0: Words{_0: #2 last: String}}, Some{_0: Words{_0: #3 first: String}}) => concat[Fragment](push[Fragment](take[Fragment](#0, usize.subtract(len[Fragment](#0), 1usize)), Fragment.Words { _0: join(#2, #3) }), skip[Fragment](#1, 1usize))
+  (Some{_0: Words{_0: #2 last: String}}, Some{_0: Words{_0: #3 first: String}}) => array_concat(take[Fragment](#0, usize.subtract(len[Fragment](#0), 1usize)), array_concat(Array[Fragment].of(Fragment.Words { _0: join(#2, #3) }), skip[Fragment](#1, 1usize)))
   _ => concat[Fragment](#0, #1)
 }
 fn names_in(#0 text: String) {
@@ -9647,7 +9636,7 @@ fn write_json(#0 write: Write) {
   }
   let #12 condition: Array[(String, Value)] = #7("ConditionExpression", #0.only_if)
   let #13 table: Array[(String, Value)] = Array[(String, Value)].of(("TableName", Value.Text { _0: #0.table }))
-  (#10, concat[(String, Value)](concat[(String, Value)](concat[(String, Value)](#13, #11), #12), places_json(#1)))
+  (#10, array_concat(#13, array_concat(array_concat(#11, #12), places_json(#1))))
 }
 fn search_json(#0 search: Search) {
   let mut #1 places: Places = Places { names: Array[String].of(), values: Array[Attribute].of() }
@@ -9982,7 +9971,7 @@ fn canceled(#0 reasons: Array[Value], #1 message: String) {
   })
   let #5 conflicts: Array[String] = Array[String].of("TransactionConflict")
   let #6 limits: Array[String] = Array[String].of("ThrottlingError", "ProvisionedThroughputExceeded")
-  let #7 passing: Array[String] = concat[String](concat[String](Array[String].of("None"), #5), #6)
+  let #7 passing: Array[String] = array_concat(Array[String].of("None"), array_concat(#5, #6))
   match (position[String, ()](#4, fn(#8 code: String) String.equal(#8, "ConditionalCheckFailed")), #4) {
     (Some{_0: #9 write: usize}, _) => Problem { error: DynamoError.ConditionFailed { write: #9 }, again: Again.Never { } }
     (None{}, #10 codes: Array[String]) => match position[String, ()](#10, fn(#11 code: String) not(contains[String] by {impl Eq for String}(#7, #11))) {
@@ -11497,13 +11486,25 @@ fn text_of(#0 path: Array[String]) {
       Some{_0: (#5 step: String, #4 next: usize)} => {
         #3 = #4
         {
-          #1 = match is_position(#5) {
-            true => push[String](#1, join("[", #5, "]"))
+          match is_position(#5) {
+            true => {
+              let #6 item: String = join("[", #5, "]")
+              #1 = array_push_owned(#1, #6)
+            }
             false => match not(is_plain(#5)) {
-              true => push[String](#1, join("[", impl Debug for String.debug(#5), "]"))
+              true => {
+                let #7 item: String = join("[", impl Debug for String.debug(#5), "]")
+                #1 = array_push_owned(#1, #7)
+              }
               false => match is_empty[String](#1) {
-                true => push[String](#1, join(#5))
-                false => push[String](#1, join(".", #5))
+                true => {
+                  let #8 item: String = join(#5)
+                  #1 = array_push_owned(#1, #8)
+                }
+                false => {
+                  let #9 item: String = join(".", #5)
+                  #1 = array_push_owned(#1, #9)
+                }
               }
             }
           }
@@ -11513,7 +11514,7 @@ fn text_of(#0 path: Array[String]) {
       _ => break loop0
     }
   }
-  join(#1, "")
+  join(array_share(#1), "")
 }
 fn is_position(#0 step: String) match not(is_empty(#0)) {
   true => impl Iter for Array[T].all[Char, ()](chars(#0), fn(#1 character: Char) is_digit(#1))
@@ -13275,13 +13276,13 @@ fn one_line(#0 text: Source, #1 at: usize) does Fail[Wrong] {
       #5 = until(#0, #5, marks(#2))
       let #6 code: u32 = unit(#0, #5)
       match u32.equal(#6, #2) {
-        true => return Characters { text: join(push[String](#3, part(#0, #4, #5)), ""), end: usize.add(#5, 1usize) }
+        true => return Characters { text: join(push[String](array_share(#3), part(#0, #4, #5)), ""), end: usize.add(#5, 1usize) }
         false => ()
       }
       match u32.equal(#6, 92u32) {
         true => {
           let #7 found: Escaped = escape(#0, #5, "\"\\bfnrtU")
-          #3 = push[String](push[String](#3, part(#0, #4, #5)), #7.text)
+          #3 = array_concat_owned(#3, Array[String].of(part(#0, #4, #5), #7.text))
           #5 = #7.end
           #4 = #5
           ()
@@ -18096,7 +18097,7 @@ fn read_line(#0 memory: Memory, #1 file: i32) {
   }
 }
 fn place(#0 position: u64) impl Numeric for u64.to_usize(#0)
-fn written(#0 old: Array[u8], #1 from: usize, #2 new: Array[u8]) concat[u8](concat[u8](resized(#0, #1), #2), skip[u8](#0, usize.add(#1, len[u8](#2))))
+fn written(#0 old: Array[u8], #1 from: usize, #2 new: Array[u8]) array_concat(resized(#0, #1), array_concat(#2, skip[u8](#0, usize.add(#1, len[u8](#2)))))
 fn resized(#0 bytes: Array[u8], #1 size: usize) {
   let #2 kept: Array[u8] = take[u8](#0, #1)
   concat[u8](#2, impl Iter for Array[T].map[usize, u8, ()](impl Iter for Range[usize].to_array(range[usize] by {impl Step for usize}(len[u8](#2), #1)), fn(#3 value: usize) 0u8))
@@ -22852,7 +22853,7 @@ fn frame(#0 kind: u8, #1 content: Array[u8], #2 secret: Option[Array[u8]]) {
     }
     false => match usize.less(#4, 65536usize) {
       true => {
-        #5 = push[u8](push[u8](push[u8](array_share(#5), u8.add(#3, 126u8)), low_byte(usize.divide(#4, 256usize))), low_byte(#4))
+        #5 = array_concat_owned(#5, Array[u8].of(u8.add(#3, 126u8), low_byte(usize.divide(#4, 256usize)), low_byte(#4)))
         ()
       }
       false => {
@@ -25396,7 +25397,7 @@ fn asked(#0 service: Service, #1 keep: Keep) does (OAuth, Fail[OAuthError]) {
     true => Array[(String, String)].of()
     false => Array[(String, String)].of(("scope", join(#0.scopes, " ")))
   }
-  let #3 form: Array[(String, String)] = concat[(String, String)](concat[(String, String)](Array[(String, String)].of(("grant_type", "client_credentials")), #2), #0.more)
+  let #3 form: Array[(String, String)] = array_concat(Array[(String, String)].of(("grant_type", "client_credentials")), array_concat(#2, #0.more))
   let #6 address: Option[String] = match perform OAuth.addresses(#0.app.provider) {
     Ok{_0: #4 value: Addresses} => #4
     Err{_0: #5 error: OAuthError} => perform Fail[OAuthError].raise(#5)
@@ -26072,7 +26073,7 @@ fn id_token(#0 there: Pretend, #1 grant: Grant) does (Clock, Random) {
 fn claims_of(#0 person: Person) {
   let #1 texts: Array[(String, Option[String])] = Array[(String, Option[String])].of(("name", #0.name), ("email", #0.email), ("picture", #0.picture))
   let #4 known: Array[(String, Value)] = impl Iter for Array[T].filter_map[(String, Option[String]), (String, Value), ()](#1, fn(#2 one: (String, Option[String])) map[String, (String, Value), ()](#2.1, fn(#3 text: String) (#2.0, Value.Text { _0: #3 })))
-  concat[(String, Value)](push[(String, Value)](#4, ("email_verified", Value.Boolean { _0: #0.has_checked_email })), #0.more)
+  array_concat(#4, array_concat(Array[(String, Value)].of(("email_verified", Value.Boolean { _0: #0.has_checked_email })), #0.more))
 }
 fn user(#0 there: Pretend, #1 request: Request, #2 is_list: Bool) does (Desk, Clock, Random) {
   let #3 sent: String = unwrap_or[String](header[Request] by {impl HasHeaders for Request}(#1, "authorization"), "")
@@ -26272,7 +26273,7 @@ fn start(#0 plan: SignIn, #1 request: Request, #2 to: String) does (OAuth, Fail[
     false => Array[(String, String)].of()
   }
   let #11 asked: Array[(String, String)] = Array[(String, String)].of(("response_type", "code"), ("client_id", #0.app.id), ("redirect_uri", #0.back), ("scope", join(#0.scopes, " ")), ("state", #9.state), ("nonce", secret_of(#0, "nonce", #9)), ("code_challenge", encode_url(sha256(to_bytes(secret_of(#0, "verifier", #9))))), ("code_challenge_method", "S256"))
-  let #12 query: String = encode_query(concat[(String, String)](concat[(String, String)](#11, #10), #0.more))
+  let #12 query: String = encode_query(array_concat(#11, array_concat(#10, #0.more)))
   let #13 link: String = match contains(#8, "?") {
     true => join(#8, "&", #12)
     false => join(#8, "?", #12)
@@ -28178,7 +28179,7 @@ fn put(#0 options: Options, #1 key: String, #2 bytes: Array[u8], #3 about: About
   check(#0, #1, #4)
   let #5 written: String = join(impl Display for Uuid.display(new_random()))
   let #6 own: Array[(String, String)] = Array[(String, String)].of(("x-amz-meta-sha256", encode(sha256(#2))), ("x-amz-meta-written", #5))
-  let #7 headers: Array[(String, String)] = concat[(String, String)](concat[(String, String)](headers_of(checked_about(#3)), #6), condition_of(#4))
+  let #7 headers: Array[(String, String)] = array_concat(headers_of(checked_about(#3)), array_concat(#6, condition_of(#4)))
   let #8 request: Request = with_body(request(#0, Method.Put { }, #1, Array[(String, String)].of(), #7), #2)
   let #9 response: Response = call(#0, #8, most(), Array[u16].of(404u16, 409u16, 412u16))
   match u16.equal(#9.status, 404u16) {
@@ -28286,10 +28287,10 @@ fn delete(#0 options: Options, #1 key: String) does (AwsKeys, Http, Async, Clock
   ()
 }
 fn list(#0 options: Options, #1 search: Search) does (AwsKeys, Http, Async, Clock, Random, Fail[ObjectError]) {
-  let #3 query: Array[(String, String)] = concat[(String, String)](concat[(String, String)](Array[(String, String)].of(("list-type", "2"), ("encoding-type", "url"), ("max-keys", join(usize.text(#1.limit))), ("prefix", #1.prefix)), match #1.by_folder {
+  let #3 query: Array[(String, String)] = array_concat(Array[(String, String)].of(("list-type", "2"), ("encoding-type", "url"), ("max-keys", join(usize.text(#1.limit))), ("prefix", #1.prefix)), array_concat(match #1.by_folder {
     true => Array[(String, String)].of(("delimiter", "/"))
     false => Array[(String, String)].of()
-  }), unwrap_or[Array[(String, String)]](map[String, Array[(String, String)], ()](#1.start, fn(#2 start: String) Array[(String, String)].of(("continuation-token", #2))), Array[(String, String)].of()))
+  }, unwrap_or[Array[(String, String)]](map[String, Array[(String, String)], ()](#1.start, fn(#2 start: String) Array[(String, String)].of(("continuation-token", #2))), Array[(String, String)].of())))
   let #4 bucket: Request = request(Method.Get { }, url(#0, #0.address, "", #3))
   let #5 xml: String = text_of(call(#0, #4, most(), Array[u16].of()))
   let #6 is_encoded: Bool = impl Eq for Option[T].eq[String] by {impl Eq for String}(element(#5, "EncodingType"), Option[String].Some { _0: "url" })
@@ -28316,7 +28317,7 @@ fn copy(#0 options: Options, #1 from: String, #2 to: String, #3 about: Option[Ab
     false => ()
   }
   let #12 digest: Array[(String, String)] = unwrap_or[Array[(String, String)]](map[String, Array[(String, String)], ()](#6.sha256, fn(#11 sha256: String) Array[(String, String)].of(("x-amz-meta-sha256", #11))), Array[(String, String)].of())
-  let #13 headers: Array[(String, String)] = push[(String, String)](concat[(String, String)](concat[(String, String)](headers_of(#10), #12), #9), ("x-amz-metadata-directive", "REPLACE"))
+  let #13 headers: Array[(String, String)] = array_concat(headers_of(#10), array_concat(array_concat(#12, #9), Array[(String, String)].of(("x-amz-metadata-directive", "REPLACE"))))
   let #14 request: Request = request(#0, Method.Put { }, #4, Array[(String, String)].of(), #13)
   let #15 response: Response = call(#0, #14, most(), Array[u16].of(404u16, 412u16))
   match u16.equal(#15.status, 404u16) {
@@ -32607,12 +32608,12 @@ fn read_optional[T](#0 fields: Fields, #1 number: u32, #2 kind: Kind[T]) does Fa
         #5 = #6
         match u32.equal(#7.number, #1) {
           true => {
-            #3 = match (#3, #7.value) {
+            match (#3, #7.value) {
               (Some{_0: Bytes{_0: #8 before: Array[u8]}}, Bytes{_0: #9 after: Array[u8]}) if match u32.equal(#2.code, 2u32) {
                 true => merges[T](#2)
                 false => false
-              } => Option[Wire].Some { _0: Wire.Bytes { _0: concat[u8](#8, #9) } }
-              (_, #10 value: Wire) => Option[Wire].Some { _0: #10 }
+              } => #3 = Option[Wire].Some { _0: Wire.Bytes { _0: concat[u8](#8, #9) } }
+              (_, #10 value: Wire) => #3 = Option[Wire].Some { _0: #10 }
             }
             ()
           }
@@ -33835,12 +33836,12 @@ fn snake(#0 path: String) {
       Some{_0: (#5 letter: Char, #4 next: usize)} => {
         #3 = #4
         {
-          #1 = match match Char.greater_or_equal(#5, 'A') {
+          match match Char.greater_or_equal(#5, 'A') {
             true => Char.less_or_equal(#5, 'Z')
             false => false
           } {
-            true => join(#1, "_", to_lower(join(Char.text(#5))))
-            false => join(#1, Char.text(#5))
+            true => #1 = text_append_owned(#1, join("_", to_lower(join(Char.text(#5)))))
+            false => #1 = text_append_owned(#1, Char.text(#5))
           }
           ()
         }
@@ -34038,15 +34039,27 @@ fn join(#0 fields: Array[Field]) {
             Fixed32{_0: _} => 5u64
           }
           let #7 start: u64 = tag(#5.number, #6)
-          #1 = match u64.less(#7, 128u64) {
-            true => push[u8](array_share(#1), low(#7))
-            false => concat[u8](array_share(#1), varint_bytes(#7))
+          match u64.less(#7, 128u64) {
+            true => {
+              let #19 item: u8 = low(#7)
+              #1 = array_push_owned(#1, #19)
+            }
+            false => {
+              let #20 others: Array[u8] = varint_bytes(#7)
+              #1 = array_concat_owned(#1, #20)
+            }
           }
           match #5.value {
             Varint{_0: #8 number: u64} => {
-              #1 = match u64.less(#8, 128u64) {
-                true => push[u8](array_share(#1), low(#8))
-                false => concat[u8](array_share(#1), varint_bytes(#8))
+              match u64.less(#8, 128u64) {
+                true => {
+                  let #21 item: u8 = low(#8)
+                  #1 = array_push_owned(#1, #21)
+                }
+                false => {
+                  let #22 others: Array[u8] = varint_bytes(#8)
+                  #1 = array_concat_owned(#1, #22)
+                }
               }
               ()
             }
@@ -34090,9 +34103,15 @@ fn pack(#0 values: Array[Wire]) {
         #3 = #4
         match #5 {
           Varint{_0: #6 number: u64} => {
-            #1 = match u64.less(#6, 128u64) {
-              true => push[u8](array_share(#1), low(#6))
-              false => concat[u8](array_share(#1), varint_bytes(#6))
+            match u64.less(#6, 128u64) {
+              true => {
+                let #11 item: u8 = low(#6)
+                #1 = array_push_owned(#1, #11)
+              }
+              false => {
+                let #12 others: Array[u8] = varint_bytes(#6)
+                #1 = array_concat_owned(#1, #12)
+              }
             }
             ()
           }
@@ -34561,7 +34580,7 @@ fn ask_all(#0 commands: Array[Command]) does (Redis, Fail[RedisError]) {
   }
 }
 fn transaction(#0 commands: Array[Command]) does (Redis, Fail[RedisError]) {
-  let #3 replies: Array[Reply] = match perform Redis.send(push[Command](concat[Command](Array[Command].of(cmd(Array[String].of("multi"), Array[Parts].of())), #0), cmd(Array[String].of("exec"), Array[Parts].of())), millis(0i64)) {
+  let #3 replies: Array[Reply] = match perform Redis.send(array_concat(Array[Command].of(cmd(Array[String].of("multi"), Array[Parts].of())), array_concat(#0, Array[Command].of(cmd(Array[String].of("exec"), Array[Parts].of())))), millis(0i64)) {
     Ok{_0: #1 value: Array[Reply]} => #1
     Err{_0: #2 error: RedisError} => perform Fail[RedisError].raise(#2)
   }
@@ -36873,12 +36892,12 @@ fn snake(#0 name: String) {
         {
           let #6 letter: String = from_chars(Array[Char].of(#5))
           let #7 lower: String = to_lower(#6)
-          #1 = match match String.not_equal(#7, #6) {
+          match match String.not_equal(#7, #6) {
             true => not(is_empty(#1))
             false => false
           } {
-            true => join(#1, "_", #7)
-            false => join(#1, #7)
+            true => #1 = text_append_owned(#1, join("_", #7))
+            false => #1 = text_append_owned(#1, #7)
           }
           ()
         }
@@ -38427,7 +38446,7 @@ fn compared(#0 left: Array[String], #1 right: Array[String]) {
   let (#7 from_left: Array[String], #8 from_right: Array[String]) = (slice[String](#0, #3, usize.subtract(len[String](#0), #4)), slice[String](#1, #3, usize.subtract(len[String](#1), #4)))
   match usize.greater(usize.multiply(len[String](#7), len[String](#8)), most_pairs()) {
     true => {
-      #6 = concat[Line](concat[Line](array_share(#6), impl Iter for Array[T].map[String, Line, ()](#7, fn(#9 value: String) Line.Left { _0: #9 })), impl Iter for Array[T].map[String, Line, ()](#8, fn(#10 value: String) Line.Right { _0: #10 }))
+      #6 = array_concat_owned(#6, array_concat(impl Iter for Array[T].map[String, Line, ()](#7, fn(#9 value: String) Line.Left { _0: #9 }), impl Iter for Array[T].map[String, Line, ()](#8, fn(#10 value: String) Line.Right { _0: #10 })))
       ()
     }
     false => {
@@ -38789,9 +38808,9 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
               let #10 text: String = placed(#3, #9)
               let #13 item: String = #10
               #2 = array_push_owned(#2, #13)
-              #3 = {
+              {
                 let #11 record: At = #3
-                At { so_far: join(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, is_named: #11.is_named }
+                #3 = At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, is_named: #11.is_named }
               }
               ()
             }
@@ -38908,9 +38927,9 @@ fn after(#0 at: At, #1 text: String) {
         }
         Quoted{_0: #14 quote: u8} => {
           #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
-          #3 = {
+          {
             let #16 record: At = #3
-            At { so_far: join(#3.so_far, small(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute, is_named: #16.is_named }
+            #3 = At { so_far: text_append_owned(#3.so_far, small(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute, is_named: #16.is_named }
           }
           ()
         }
@@ -38930,9 +38949,9 @@ fn after(#0 at: At, #1 text: String) {
         }
         Name{} => {
           #4 = until(#2, #4, ends_name)
-          #3 = {
+          {
             let #18 record: At = #3
-            At { tag: join(#3.tag, small(#2, #5, #4)), place: #18.place, attribute: #18.attribute, is_named: #18.is_named, so_far: #18.so_far }
+            #3 = At { tag: text_append_owned(#3.tag, small(#2, #5, #4)), place: #18.place, attribute: #18.attribute, is_named: #18.is_named, so_far: #18.so_far }
           }
           ()
         }
@@ -39272,14 +39291,14 @@ fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String
       Some{_0: ((#8 index: usize, #9 one: Match), #7 next: usize)} => {
         #6 = #7
         {
-          #4 = push[String](push[String](#4, #2(#9)), array_element(#3.between, usize.add(#8, 1usize)))
+          #4 = array_concat_owned(#4, Array[String].of(#2(#9), array_element(#3.between, usize.add(#8, 1usize))))
           ()
         }
       }
       _ => break loop0
     }
   }
-  join(#4, "")
+  join(array_share(#4), "")
 }
 fn split(#0 pattern: Regex, #1 text: String) found(#0, #1, all).between
 fn floor_div(#0 value: i64, #1 divisor: i64) {

@@ -16,7 +16,7 @@ pub fn api() -> Api { Api { path: "/api/guests", version: "1" } }
 pub fn checked(text: String) -> String does Fail[String] {
   let name = text.trim()
   if name.is_empty() { Fail.raise("Write a name first.") }
-  if name.char_count() > 40 {
+  if name.char_len() > 40 {
     Fail.raise("A name has at most 40 characters.")
   }
   name

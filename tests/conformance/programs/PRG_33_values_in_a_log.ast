@@ -2,12 +2,13 @@
 
 import std/console with StandardError
 import std/core/decimal with Decimal
+import std/core/list with List
+import std/core/secret with Secret
 import std/debug with DebugParts
 import std/encoding with Number, Value
 import std/encoding/json
 import std/http/url with Url
 import std/log with Field, Log, Shape
-import std/secret with Secret
 import std/time with Clock, Date, Duration, Time, Zone
 import std/uuid with Uuid
 
@@ -64,7 +65,7 @@ test "a secret shows stars wherever it is" {
   assert(logged(secret) == stars)
   assert(line(Readable, log.field("password", secret)) == "INFO a password=***")
   assert(logged([secret]) == "[${stars}]")
-  assert(logged([secret].to_list()) == "[${stars}]")
+  assert(logged(List.from_array([secret])) == "[${stars}]")
   assert(logged(Some(secret)) == stars)
   assert(logged((1, secret)) == "[1,${stars}]")
   assert(logged(Map.from_array([("key", secret)])) == "{\"key\":${stars}}")

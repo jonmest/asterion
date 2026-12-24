@@ -15,7 +15,7 @@ import std/async/scope with Async
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
 ///   Async.sleep(duration"1s")
-///   word.char_count()
+///   word.char_len()
 /// }
 /// assert(lengths == [3, 5])
 /// ```

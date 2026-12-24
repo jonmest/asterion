@@ -129,7 +129,7 @@ fn insert_at[T](place: local String, items: local Array[T], position: usize, ite
   if position > items.len() {
     panic_at(
       place,
-      "there is no place ${position} in an array with ${items.len()} elements",
+      "there is no place ${position} in an array with ${counted(items.len())}",
     )
   }
   array_insert(items, position, item)
@@ -151,14 +151,18 @@ fn remove_at[T](place: local String, items: local Array[T], position: usize) -> 
   if position >= items.len() {
     panic_at(
       place,
-      "there is no element at position ${position} in an array with ${items.len()} elements",
+      "there is no element at position ${position} in an array with ${counted(items.len())}",
     )
   }
   array_remove(items, position)
 }
 
+fn counted(len: usize) -> String {
+  if len == 1 { "1 element" } else { "${len} elements" }
+}
+
 /// The elements, and those of `others` after them.
-/// also: extend, append_all, plus
+/// also: extend, append_all, plus, add
 pub fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T] {
   array_concat(items, others)
 }

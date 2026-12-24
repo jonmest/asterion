@@ -34,14 +34,7 @@ impl Checker<'_, '_> {
         if let Some(Function { parameters, .. }) = &wanted
             && parameters.len() != closure.parameters.len()
         {
-            let (expected, found) = (parameters.len(), closure.parameters.len());
-            let message = format!(
-                "this closure should have {}, but has {found}",
-                calls::count(expected, "parameter")
-            );
-            let report = Report::new(SpecRule::EXP_27, self.place(node), message);
-            let advice = self.parameters_advice(closure, parameters, want);
-            self.report(advice.into_iter().fold(report, Report::note));
+            self.wrong_count(closure, parameters, want, node);
             return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
         }
         self.scoped(|checker| {
@@ -85,6 +78,24 @@ impl Checker<'_, '_> {
         })
     }
 
+    /// Reports a closure that has more or fewer parameters than it gets.
+    fn wrong_count(
+        &mut self,
+        closure: &Closure,
+        parameters: &[TyId],
+        want: Option<Want>,
+        node: NodeId,
+    ) {
+        let (expected, found) = (parameters.len(), closure.parameters.len());
+        let message = format!(
+            "this closure should have {}, but has {found}",
+            calls::count(expected, "parameter")
+        );
+        let report = Report::new(SpecRule::EXP_27, self.place(node), message);
+        let advice = self.parameters_advice(closure, parameters, want);
+        self.report(advice.into_iter().fold(report, Report::note));
+    }
+
     /// What to write instead of a closure with several parameters where a function calls it with one: a
     /// pattern for a tuple, such as the pair of a key and its value, or a comparison for another function.
     fn parameters_advice(
@@ -99,9 +110,11 @@ impl Checker<'_, '_> {
             && parts.len() == count
         {
             let names = closure.parameters.iter().map(|parameter| {
-                match self.body.patterns[parameter.pattern].content {
-                    Pattern::Variable(local, None) => self.text(self.body.locals[local].name),
-                    _ => "_".to_owned(),
+                let pattern = &self.body.patterns[parameter.pattern].content;
+                if let Pattern::Variable(local, None) = *pattern {
+                    self.text(self.body.locals[local].name)
+                } else {
+                    "_".to_owned()
                 }
             });
             let names: Vec<_> = names.collect();

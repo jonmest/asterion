@@ -39,7 +39,7 @@ pub(pkg) trait Iter {
   fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
 
   /// An array of the elements.
-  /// also: entries, items, pairs, to_vec
+  /// also: entries, items, pairs, to_vec, to_list
   ///
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
@@ -110,6 +110,8 @@ pub(pkg) trait Iter {
   }
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// An array that `combine` adds to is copied for each element: `map` and `filter` make arrays, and a
+  /// loop with `push`.
   /// also: reduce, foldl, inject, aggregate
   ///
   /// ```ml
@@ -122,6 +124,7 @@ pub(pkg) trait Iter {
   }
 
   /// The first element for which `condition` is true, or `None` if none fits.
+  /// also: detect
   ///
   /// ```ml
   /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))

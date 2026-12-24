@@ -1,6 +1,8 @@
 // The functions of arrays that make a new array from others, without effects (TYP-60). The old
 // arrays stay as they were.
 
+import std/core/list with List
+
 type Entry = { key: i32, name: String }
 
 fn names(entries: Array[Entry]) -> String {
@@ -50,7 +52,7 @@ test "sorting keeps equal elements in their order" {
     Entry { key: 2, name: "c" },
     Entry { key: 1, name: "d" },
   ]
-  let sorted = entries.sort_by(fn(left, right) left.key.compare(right.key))
+  let sorted = entries.sort_with(fn(left, right) left.key.compare(right.key))
   assert(names(sorted) == "bdac" && names(entries) == "abcd")
   assert([3, 1, 2].sort()[0] == 1)
 }

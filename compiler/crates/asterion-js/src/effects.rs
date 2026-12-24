@@ -1,5 +1,6 @@
 //! How code with effects runs.
 
+mod built_in;
 pub(crate) mod calls;
 pub(crate) mod cleanup;
 pub(crate) mod handlers;

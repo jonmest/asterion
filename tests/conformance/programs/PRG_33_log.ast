@@ -3,10 +3,10 @@
 
 import std/async with Async
 import std/console with StandardError
+import std/core/secret with Secret
 import std/encoding/json
 import std/http with Response
 import std/log with Entry, Log, Shape
-import std/secret with Secret
 import std/time with Clock, Duration, Time, Zone
 
 type Order = { item: String, count: i32 } deriving (Debug)

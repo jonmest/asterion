@@ -24,11 +24,14 @@
 //! - `map = map.insert(key, value)` calls a function that changes the map with several built-in ones, so
 //!   the code of the function is put into the step first (`inlined`). A map is an array here, as far as
 //!   this pass is concerned.
+//! - What makes the new value in branches, or by several changes, is written as steps of these forms first
+//!   (`branches`, `chains`).
 //! - Nothing that can panic or leave a step runs after a change in place in it (`exits`).
 
+mod branches;
+mod chains;
 mod elements;
 mod exits;
-mod holds;
 mod inlined;
 mod library;
 mod reasons;
@@ -38,7 +41,6 @@ mod tree;
 mod users;
 mod variables;
 
-pub use holds::Holds;
-pub use refusals::{Around, Reason, Refusal, Repeat};
+pub use refusals::{Around, Holds, Reason, Refusal, Repeat};
 pub(crate) use tree::{Reach, children, children_mut, declared_by};
 pub use variables::InPlace;

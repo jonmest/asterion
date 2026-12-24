@@ -121,6 +121,8 @@ fn insert_with[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
+/// once.
 ///
 /// ```ml
 /// let counts = Map.from_array([("a", 2)])
@@ -178,7 +180,7 @@ fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -> Ma
 
 /// The entries of both maps. If both have a key, the value of `other` counts.
 ///
-/// Also known as `union`, `extend`, `concat`, `plus`.
+/// Also known as `union`, `extend`, `concat`, `plus`, `put_all`.
 fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
 
 /// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
@@ -519,17 +521,17 @@ fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] do
 
 /// The elements that are in one of the sets or in both.
 ///
-/// Also known as `merge`, `plus`.
+/// Also known as `merge`, `plus`, `add`, `bit_or`.
 fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
 
 /// The elements that are in both sets.
 ///
-/// Also known as `intersect`.
+/// Also known as `intersect`, `bit_and`.
 fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
 
 /// The elements that are not in `other`.
 ///
-/// Also known as `minus`, `subtract`, `except`.
+/// Also known as `minus`, `sub`, `subtract`, `except`.
 fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
 
 /// Whether all elements are in `other` too.
@@ -859,7 +861,7 @@ pub trait Iter {
   fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
 
   /// An array of the elements.
-  /// also: entries, items, pairs, to_vec
+  /// also: entries, items, pairs, to_vec, to_list
   ///
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
@@ -899,6 +901,8 @@ pub trait Iter {
   fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// An array that `combine` adds to is copied for each element: `map` and `filter` make arrays, and a
+  /// loop with `push`.
   /// also: reduce, foldl, inject, aggregate
   ///
   /// ```ml
@@ -907,6 +911,7 @@ pub trait Iter {
   fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E
 
   /// The first element for which `condition` is true, or `None` if none fits.
+  /// also: detect
   ///
   /// ```ml
   /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
@@ -1335,7 +1340,7 @@ import std/time with duration
 
 fn price(name: String) -> usize does Async {
   Async.sleep(duration"200ms")
-  name.char_count()
+  name.char_len()
 }
 
 fn main() {
@@ -1663,7 +1668,7 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
 ///   Async.sleep(duration"1s")
-///   word.char_count()
+///   word.char_len()
 /// }
 /// assert(lengths == [3, 5])
 /// ```
@@ -2084,7 +2089,7 @@ fn remove[T](items: local Array[T], position: usize) -> Array[T]
 
 /// The elements, and those of `others` after them.
 ///
-/// Also known as `extend`, `append_all`, `plus`.
+/// Also known as `extend`, `append_all`, `plus`, `add`.
 fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
 
 /// The elements of all inner arrays, one array after the other.
@@ -2778,7 +2783,7 @@ fn byte_len(text: local String) -> usize
 
 /// How many characters the text has. It counts them each time.
 ///
-/// Also known as `len`, `length`, `size`, `count`, `char_count`.
+/// Also known as `len`, `length`, `size`, `char_count`.
 fn char_len(text: local String) -> usize
 
 /// Whether the text has no characters.

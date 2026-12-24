@@ -182,8 +182,10 @@ test "a change in the middle of another one" {
       items = items.push(3)
       other.len().try_to_i32().unwrap_or(0)
     },
-    { other = other.remove(1)
-      7 },
+    {
+      other = other.remove(1)
+      7
+    },
   )
 
   assert(map.to_array() == [(1, 7)] && other.is_empty() && items == [1, 3])
@@ -200,9 +202,13 @@ test "a change in the middle of another one" {
   assert(state.seen.to_array() == [7])
 
   // The place that is changed is read before the code of the argument runs.
-  map = map.insert({
-    map = map.insert(100, 100)
-    2
-  }, 9)
+  map = map.insert(
+    {
+      map = map.insert(100, 100)
+      2
+    },
+    9,
+  )
+
   assert(map.to_array() == [(1, 8), (2, 9)])
 }

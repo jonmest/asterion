@@ -29,6 +29,9 @@ Nanoseconds for one entry, keys in no order, the best of several runs on a machi
 
 For large maps the time goes into memory that the processor does not have at hand, as in Rust. For small ones it goes into the calls around the search. Python is faster with texts because it finds a key by its hash; it has no order.
 
+## Changes in branches, and several in one step
+`items = if c { items.push(x) } else { items }` and `items = items.push(x).push(y)` are what people write first, and copied the array each time. The library did the second in `regex.replace`, which took 20 s for a text of 80 kB with 20,000 matches, and takes 20 ms now. Before the pass looks for changes, it gives the variable its value in each branch, writes `push(x).push(y)` as `concat([x, y])`, and makes two steps of `items.take(n).push(x)`. What is added is calculated before the first change, so a panic there leaves the array as it was. A chain with a change that can panic itself, such as `set`, still copies, and has the warning of `[EXP-07]`.
+
 ## Numbers and texts are compared without a call
 The runtime library got a function that compares two values, and called it for each pair. The compiler now marks the closure of `compare` for numbers, characters, and texts, and the runtime library compares these itself: for maps, `sort`, and what sorts by a key. Sorting 300,000 numbers takes 8 ms, and took 82 ms. The mark is the tag in the shape of the closure, which was always zero. In JavaScript such a function has another one as its property `sign`, which gives a number and makes no `Ordering`.
 

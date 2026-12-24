@@ -4,7 +4,7 @@ test "the words of a text" {
   assert("".words() == [] && " \n ".words() == [])
   assert("déjà vu 日本".words() == ["déjà", "vu", "日本"])
   // Only what `trim` removes is between words.
-  assert("a\u{a0}b".words() == ["a\u{a0}b"])
+  assert("a\u{a0}b".words() == ["a", "b"])
 }
 
 test "letters of every language" {

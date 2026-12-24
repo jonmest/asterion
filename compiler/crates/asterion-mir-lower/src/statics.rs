@@ -2,7 +2,7 @@
 //! system.
 
 use asterion_abi::{Kind, Order, Returns, RuntimeFunction};
-use asterion_core::{Body, Float, Implementation, Integer, Member, OperationType, Ty};
+use asterion_core::{Body, Float, Integer, OperationType, Ty};
 use asterion_span::ItemId;
 
 use crate::built_in;
@@ -94,29 +94,10 @@ impl<'core> Context<'core> {
 
     /// Notes how the adapter of a function compares, if the function is `compare` of `Ord` for a type
     /// that the runtime library compares itself (decision 0079).
-    fn note_order(&mut self, target: ItemId, adapter: FunctionId) {
-        let compares = |member: &Member| member.used.function == target;
-        let mut implementations = self.core.implementations.iter();
-        let found = implementations.find(|found| found.functions.iter().any(compares));
-        if let Some(found) = found
-            && let Some(member) = found.functions.iter().find(|member| compares(member))
-        {
-            self.note_order_of(found, member, adapter);
-        }
-    }
-
-    /// The same for the adapter of a function of an implementation.
-    pub(crate) fn note_order_of(
-        &mut self,
-        implementation: &Implementation,
-        member: &Member,
-        adapter: FunctionId,
-    ) {
-        let is_of_ord = Some(implementation.of) == self.core.known.ord;
-        if is_of_ord
-            && member.name == "compare"
-            && let Some(order) = order_of(&implementation.target)
-        {
+    pub(crate) fn note_order(&mut self, target: ItemId, adapter: FunctionId) {
+        let mut orders = self.core.known.orders.iter();
+        let found = orders.find(|known| known.compare == target);
+        if let Some(order) = found.and_then(|known| order_of(&known.ty)) {
             self.orders.insert(adapter, order);
         }
     }

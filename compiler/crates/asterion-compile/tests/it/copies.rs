@@ -1,5 +1,6 @@
 //! Warnings about changes of arrays that copy the whole array in a loop or a clause.
 
+use asterion_core::Reason;
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
@@ -115,7 +116,7 @@ fn nothing_is_said_where_the_cost_is_small_or_the_change_is_in_place() {
 fn a_test_file_gets_no_warning() {
     let text = "//! file: main\npub fn f() -> i32 { 1 }\n\
                 //! file: main_test\npub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
-                for i in 0..n { out = out.push(i).push(i) }\n  out\n}\n";
+                for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
     assert_eq!(warnings(text), "");
 }
 
@@ -123,6 +124,27 @@ fn a_test_file_gets_no_warning() {
 #[test]
 fn the_same_code_in_a_function_gets_a_warning() {
     let text = "pub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
-                for i in 0..n { out = out.push(i).push(i) }\n  out\n}\n";
+                for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
     assert!(warnings(text).starts_with("main.ast:3 warning[EXP-07]"));
+}
+
+// [EXP-07]
+#[test]
+fn the_library_copies_no_array_in_a_loop() {
+    let compilation = program::compile("");
+    let library = compilation.program.unwrap().arrays_changed_in_place();
+    let copies = library.refusals.iter().filter(|refusal| {
+        let grows = refusal.around.is_some_and(|around| around.grows);
+        grows && refusal.reason != Reason::Other
+    });
+    let copies: Vec<String> = copies
+        .map(|refusal| {
+            let mut functions = library.program.functions.iter();
+            let function = functions.find(|function| function.id == refusal.function);
+            let function = function.unwrap();
+            let array = &function.body.variables[refusal.variable].name;
+            format!("{}: {array}, {:?}", function.name, refusal.reason)
+        })
+        .collect();
+    assert_eq!(copies, Vec::<String>::new());
 }

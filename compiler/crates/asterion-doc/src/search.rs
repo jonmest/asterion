@@ -183,6 +183,12 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
     };
     let mut named = having(&|found| found.is_called(name));
     if named.is_empty() {
+        // `Array`, `String`, and `Char` are declared nowhere: what is said of them is in their module.
+        named = having(
+            &|found| matches!(found, Found::Module(module) if library::module_with_functions_of(name) == Some(&*module.path)),
+        );
+    }
+    if named.is_empty() {
         named = having(&|found| found.is_known_as(name));
     }
     if named.is_empty() {

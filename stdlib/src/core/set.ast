@@ -101,7 +101,7 @@ pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T
 }
 
 /// The elements that are in one of the sets or in both.
-/// also: merge, plus
+/// also: merge, plus, add, bit_or
 pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
   let Set(mine) = set
   let Set(theirs) = other
@@ -109,7 +109,7 @@ pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
 }
 
 /// The elements that are in both sets.
-/// also: intersect
+/// also: intersect, bit_and
 pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
   if set.len() <= other.len() {
     return set.filter(fn(item) other.contains(item))
@@ -121,7 +121,7 @@ pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
 }
 
 /// The elements that are not in `other`.
-/// also: minus, subtract, except
+/// also: minus, sub, subtract, except
 pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
   if other.len() <= set.len() / map_mod.few {
     let mut left = set
