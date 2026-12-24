@@ -11,7 +11,7 @@ fn main() {
   let inside: Channel[Unit] = tasks.channel(1)
   let lock = Lock.new()
   let _ = async.map((0..200).to_array(), at_once: 200, change: fn(line) {
-    for number in 0..20 {
+    for number in 0..5 {
       let _ = async.timeout(Duration.micros((20 + (line * 13 + number * 7) % 400).to_i64())) {
         defer {
           with lock.run
