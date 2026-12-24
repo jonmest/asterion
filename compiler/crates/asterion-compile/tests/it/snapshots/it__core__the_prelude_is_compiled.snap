@@ -8252,6 +8252,7 @@ fn has_left(#0 reply: Reply) match code(#0) {
   Some{_0: #1 code: String} => contains[String] by {impl Eq for String}(Array[String].of("READONLY", "LOADING", "MASTERDOWN"), #1)
   None{} => false
 }
+fn no_rest() Rest { bytes: Array[u8].of(), at: 0usize }
 fn deepest() 32usize
 fn longest_line() 1048576usize
 fn written(#0 commands: Array[Array[Array[u8]]]) {
@@ -8634,7 +8635,6 @@ fn impl Debug for TopicEvent.debug_parts(#0 self: TopicEvent) match #0 {
   Listening{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Listening" })) }
   Message{topic: #1 part_topic: String, content: #2 part_content: Array[u8]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Message" }), ("topic", impl Debug for String.debug_parts(#1)), ("content", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#2))) }
 }
-fn no_rest() Rest { bytes: Array[u8].of(), at: 0usize }
 fn subscription(#0 source: Source) Subscription(#0)
 fn source(#0 subscription: Subscription) {
   let wrapped(#1 source: Source) = #0
@@ -45792,9 +45792,9 @@ let most_places
 let no_wait
 let trusted
 let lifetime
+let no_rest
 let deepest
 let longest_line
-let no_rest
 let lowest
 let ends
 let times
