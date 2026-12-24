@@ -20,9 +20,38 @@ fn main() {
 }
 "#;
 
-fn started(name: &str, errors: Stdio) -> Child {
+/// Six tasks write an entry that a pipe has no room for beside another one. Meanwhile the program writes a
+/// hundred that are below the level, and at the end it prints whether they waited, and whether an entry
+/// took longer than the reader and the entries before it.
+const CROWDED: &str = r#"import std/async with Async
+import std/observe/log with Field, Log
+import std/time with Clock, Duration, duration
+
+fn write_much() -> Duration does Log, Clock {
+  let start = Clock.elapsed()
+  log.info("much", fields: [Field.new("text", "x".repeat(60000))])
+  Clock.elapsed() - start
+}
+
+fn main() {
+  with log.to_standard_error
+  let (waits, below) = async.scope(fn(scope) {
+    let writing = [1, 2, 3, 4, 5, 6].map(fn(_) scope.spawn(write_much))
+    Async.sleep(duration"100ms")
+    let start = Clock.elapsed()
+    for _ in 0..100 { log.debug("nobody sees this") }
+    let below = Clock.elapsed() - start
+    (writing.map(fn(task) task.wait()), below)
+  })
+  let longest = waits.max().unwrap_or(Duration.zero())
+  print_line("below the level: ${below < duration"200ms"}")
+  print_line("longest: ${longest > duration"300ms" && longest < duration"5s"}")
+}
+"#;
+
+fn started(name: &str, source: &str, errors: Stdio) -> Child {
     let folder = folder::empty(name);
-    folder::write(&folder.join("src/main.ast"), TALKATIVE);
+    folder::write(&folder.join("src/main.ast"), source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["build", folder.to_str().unwrap()])
         .output()
@@ -54,7 +83,7 @@ fn ended(mut program: Child) -> String {
 #[test]
 fn a_program_goes_on_while_nobody_reads_its_log() {
     let (mut reader, writer) = io::pipe().unwrap();
-    let mut program = started("logs_unread", writer.into());
+    let mut program = started("logs_unread", TALKATIVE, writer.into());
     // The program says that it goes on, although nobody read anything so far.
     let mut first = [0; 8];
     let output = program.stdout.as_mut().unwrap();
@@ -86,14 +115,35 @@ fn a_program_goes_on_while_nobody_reads_its_log() {
     );
 }
 
+// [PRG-172], [EFF-33]
+#[test]
+fn an_entry_below_the_level_waits_for_no_reader() {
+    let (mut reader, writer) = io::pipe().unwrap();
+    let program = started("logs_crowded", CROWDED, writer.into());
+    // Longer than the program needs to begin, and shorter than the second after which texts are lost.
+    let read = thread::spawn(move || {
+        let mut first = [0; 1];
+        reader.read_exact(&mut first).unwrap();
+        thread::sleep(Duration::from_millis(700));
+        let mut text = String::new();
+        reader.read_to_string(&mut text).unwrap();
+        text
+    });
+    assert_eq!(ended(program), "below the level: true\nlongest: true\n");
+    let text = read.join().unwrap();
+    // The tasks stand in line, so no line has a part of another one, and none is lost.
+    let lines = text.lines().map(str::len);
+    assert_eq!(lines.filter(|length| *length > 60_000).count(), 6);
+}
+
 // [PRG-172], [PRG-11]
 #[test]
 fn a_program_goes_on_without_a_reader_and_with_a_full_disk() {
     let (reader, writer) = io::pipe().unwrap();
     drop(reader);
-    let program = started("logs_closed", writer.into());
+    let program = started("logs_closed", TALKATIVE, writer.into());
     assert_eq!(ended(program), "goes on\n");
     let full = OpenOptions::new().write(true).open("/dev/full").unwrap();
-    let program = started("logs_full", full.into());
+    let program = started("logs_full", TALKATIVE, full.into());
     assert_eq!(ended(program), "goes on\n");
 }
