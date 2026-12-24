@@ -27,6 +27,12 @@ impl NodeId {
         self.0.checked_add(1).map(Self)
     }
 
+    /// The number that is this many numbers later, or `None` after 2^32 nodes.
+    #[must_use]
+    pub fn after(self, count: usize) -> Option<Self> {
+        self.0.checked_add(u32::try_from(count).ok()?).map(Self)
+    }
+
     /// Its place in a list with one entry for each node.
     #[must_use]
     pub fn position(self) -> usize {
@@ -51,6 +57,8 @@ mod tests {
     fn nodes_are_numbered_in_order() {
         let second = NodeId::ROOT.next().unwrap();
         assert!(NodeId::ROOT < second);
+        assert_eq!(second.after(3), Some(NodeId(4)));
         assert_eq!(NodeId(u32::MAX).next(), None);
+        assert_eq!(second.after(usize::MAX), None);
     }
 }

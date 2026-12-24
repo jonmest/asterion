@@ -1,6 +1,7 @@
 //! One standard library for many compilations.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 use std::thread;
 
 use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
@@ -71,7 +72,23 @@ fn compile(library: &Library, text: &str) -> Compilation {
 /// Everything that a compilation gives, as text.
 fn everything(compilation: &Compilation) -> String {
     let program = compilation.program.as_ref().map(ToString::to_string);
-    format!("{program:?}\n{compilation:?}")
+    renumbered(&format!("{program:?}\n{compilation:?}"))
+}
+
+/// The text with other numbers for names: each has the number of those that come before it. The programs
+/// of one library share its table of names, so the number of a name in it depends on what came before.
+fn renumbered(text: &str) -> String {
+    const NAME: &str = "Symbol(#";
+    let mut numbers = BTreeMap::new();
+    let mut parts = text.split(NAME);
+    let mut renumbered = parts.next().unwrap().to_owned();
+    for part in parts {
+        let (number, rest) = part.split_once(')').unwrap();
+        let next = numbers.len();
+        let number = numbers.entry(number).or_insert(next);
+        write!(renumbered, "{NAME}{number}){rest}").unwrap();
+    }
+    renumbered
 }
 
 /// Compiles one of the programs with a library of its own, and with one that compiled the others before

@@ -14,9 +14,9 @@ use crate::code::types::Translation;
 use crate::code::{traits, types};
 use crate::project::checking::{FindChecked, Known};
 use crate::project::declared;
+use crate::project::library::reuse::Reuse;
 use crate::project::program::Whole;
-use crate::project::reuse::Reuse;
-use crate::project::{Project, Resolved};
+use crate::project::{Prepared, Project, Resolved};
 use crate::start;
 use crate::warnings::copies;
 
@@ -39,29 +39,15 @@ impl Project<'_> {
         context: &Context<'_>,
         found: &mut Vec<Diagnostics>,
     ) -> Program {
-        let mut again = Program::default();
-        let library = match whole.reuse {
-            Reuse::Checked => {
-                found.extend(whole.library.found.lower.iter().cloned());
-                &whole.library.program
-            }
-            Reuse::Again => {
-                let own = whole.declarations.len().saturating_sub(whole.own.len());
-                let library = whole.declarations.get(..own).unwrap_or_default();
-                let lowered = self.lower(whole.known, library, whole.checked, &mut again);
-                found.extend(lowered.found);
-                &again
-            }
-        };
         let mut own = Program::default();
         let lowered = self.lower(whole.known, whole.own, whole.checked, &mut own);
         found.extend(lowered.found);
         own.main = main;
-        let implementations = library.implementations.iter().chain(&own.implementations);
-        let known = known::find(implementations, context);
+        let program = match whole.reuse {
+            Reuse::Checked => behind_library(own, whole.library, context, found),
+            Reuse::Again => self.behind_checked_library(whole, own, context, found),
+        };
         // The steps below take longer than all others together if they look at the whole library.
-        let mut program = own.after(library);
-        program.known = known;
         let changed = with_steps_for_all(program);
         let is_test_file = |file| whole.known.program.modules.is_test_file(file);
         found.push(copies::warnings(
@@ -71,6 +57,27 @@ impl Project<'_> {
             &is_test_file,
         ));
         changed.program
+    }
+
+    /// The program after what it reaches of the standard library, which was checked again with it.
+    fn behind_checked_library(
+        &self,
+        whole: &Whole<'_>,
+        own: Program,
+        context: &Context<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
+        let count = whole.declarations.len().saturating_sub(whole.own.len());
+        let declarations = whole.declarations.get(..count).unwrap_or_default();
+        let mut library = Program::default();
+        let lowered = self.lower(whole.known, declarations, whole.checked, &mut library);
+        found.extend(lowered.found);
+        let implementations = library.implementations.iter().chain(&own.implementations);
+        let known = known::find(implementations, context);
+        Program {
+            known,
+            ..own.after(&library)
+        }
     }
 
     /// Turns declarations into Core, and adds them to `program`. Returns the problems with them.
@@ -86,12 +93,8 @@ impl Project<'_> {
         for declaration in declarations {
             let (id, signature) = (declaration.item, declaration.signature);
             let context = known.context(declaration);
-            self.lower_trait(declaration, &context, program, &mut found);
+            self.describe(declaration, &context, program, &mut found);
             program.foreign.extend(self.foreign(declaration, &context));
-            if let Err(problem) = declared::add(self, declaration, &context, &mut program.declared)
-            {
-                found.push(problem);
-            }
             let (Some(body), Some(checked)) = (declaration.body, checked(id)) else {
                 continue;
             };
@@ -135,8 +138,8 @@ impl Project<'_> {
         LoweredAll { found, places }
     }
 
-    /// Adds a trait or an implementation to `program`, if the declaration is one.
-    fn lower_trait(
+    /// Adds what a declaration says without its code to `program`: a trait, an implementation, or types.
+    pub(super) fn describe(
         &self,
         declaration: &Resolved<'_>,
         context: &Context<'_>,
@@ -164,6 +167,8 @@ impl Project<'_> {
             | SignatureKind::EffectName(_)
             | SignatureKind::Unsupported => {}
         }
+        let types = declared::add(self, declaration, context, &mut program.declared);
+        found.extend(types.err());
     }
 
     /// Whether the code of a declaration notes when it is reached (CMD-03). That of tests and of
@@ -315,6 +320,27 @@ impl Project<'_> {
             fixed,
             body,
         });
+    }
+}
+
+/// The program after what it reaches of the standard library.
+fn behind_library(
+    own: Program,
+    library: &Prepared,
+    context: &Context<'_>,
+    found: &mut Vec<Diagnostics>,
+) -> Program {
+    let traits = ["Ord", "Iter"].map(|name| context.item_in_prelude(name));
+    let traits = traits.into_iter().flatten();
+    let of_library = traits.flat_map(|of| library.implementations_of(of));
+    let of_library: Vec<_> = of_library.collect();
+    let implementations = of_library.into_iter().chain(&own.implementations);
+    let known = known::find(implementations, context);
+    let core = library.core_for(&own.reach_of(library));
+    found.extend(core.found);
+    Program {
+        known,
+        ..core.program.with(own)
     }
 }
 

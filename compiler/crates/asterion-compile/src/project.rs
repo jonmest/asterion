@@ -12,7 +12,7 @@ mod members;
 mod outline;
 mod places;
 mod program;
-mod reuse;
+mod steps;
 
 pub(crate) use declarations::Resolved;
 pub use editor::candidate::{Candidate, CandidateKind, NewImport};

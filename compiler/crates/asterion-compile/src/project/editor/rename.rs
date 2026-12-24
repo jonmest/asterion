@@ -159,7 +159,7 @@ impl Compilation {
         } else if named.place.range.is_empty() {
             let path = asked.kept.modules.path_of(named.place.file)?;
             referred.header = format!("import {path}");
-            referred.doc = asterion_syntax::documentation(declared.syntax.syntax());
+            referred.doc = asterion_syntax::documentation(declared.syntax().syntax());
         }
         Some((named.range, referred))
     }
@@ -182,7 +182,7 @@ impl Compilation {
         };
         let finder = Finder::new(&asked);
         let imports = asked.file(file).into_iter();
-        let imports = imports.flat_map(|file| file.syntax.imports());
+        let imports = imports.flat_map(|file| file.syntax().imports());
         let found = imports.filter_map(|import| {
             let path = tokens::path_of(&import);
             let (first, last) = (path.first()?, path.last()?);

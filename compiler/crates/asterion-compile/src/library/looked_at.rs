@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
+use std::sync::Arc;
 
 use asterion_diag::Diagnostics;
 use asterion_resolve::PackageId;
@@ -69,7 +70,7 @@ impl Library {
     pub fn analyze(&self, sources: Vec<Source>, indexed: Indexed<'_>) -> Option<Compilation> {
         let part = self.whole();
         let prepared = part.prepared.as_ref()?;
-        let symbols = part.symbols.clone();
+        let symbols = Arc::clone(&part.symbols);
         let mut compilation = Compilation::default();
         let Changed {
             files,
@@ -78,13 +79,12 @@ impl Library {
         } = self.changed(sources, indexed, &symbols, &mut compilation)?;
         let project = Project {
             symbols: &symbols,
-            prelude: &prepared.prelude,
-            library: &prepared.modules,
+            library: &prepared.files,
             others: files,
             packages: Vec::new(),
             packed: &compilation::no_files,
             has_coverage: false,
-            left_out: Vec::new(),
+            left_out: &[],
             looked_at: LookedAt::Library(looked_at),
         };
         let mut found = syntax_of_others(part, &project.others);

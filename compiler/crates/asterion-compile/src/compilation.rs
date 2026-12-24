@@ -1,16 +1,17 @@
 //! Runs all steps from source files to Core.
 
 use std::mem;
+use std::sync::Arc;
 
 use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
-use asterion_resolve::{PackageId, SourceMap};
+use asterion_resolve::PackageId;
 use asterion_span::{
     Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
 };
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::{Added, File, Package, Source};
+use crate::files::{Added, File, Package, Parsed, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, LookedAt, Prepared, Project};
 use crate::surface::{Apis, Surface};
@@ -50,7 +51,7 @@ pub struct Compilation {
     pub files: SourceFiles,
     /// What is at each place of the code. Only [`analyze`] fills it.
     pub index: Index,
-    maps: UnorderedMap<FileId, SourceMap>,
+    maps: UnorderedMap<FileId, Parsed>,
     /// What the compiler added to the text of files that are no whole ones.
     added: UnorderedMap<FileId, Added>,
     /// The path of the module in each file, such as `ui/page`.
@@ -228,7 +229,7 @@ fn run_with(
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Option<Compilation> {
-    let symbols = library.symbols.clone();
+    let symbols = &library.symbols;
     let mut compilation = Compilation {
         files: files.clone(),
         ..Compilation::default()
@@ -240,7 +241,7 @@ fn run_with(
     let parsed = library.prepared.as_ref().map(|prepared| {
         let project = parse(
             packages,
-            &symbols,
+            symbols,
             prepared,
             &mut compilation.files,
             &mut syntax,
@@ -250,7 +251,7 @@ fn run_with(
             project.map(|project| Project {
                 packed,
                 has_coverage: wanted == Wanted::Coverage,
-                left_out: library.left_out.clone(),
+                left_out: &library.left_out,
                 ..project
             }),
         )
@@ -274,7 +275,7 @@ fn run_with(
         compilation.add_files(&project);
         if let Some(kept) = &mut index.kept {
             kept.files = project.others;
-            kept.symbols = symbols;
+            kept.symbols = Arc::clone(symbols);
         }
         compilation.index = index;
     }
@@ -287,7 +288,7 @@ impl Compilation {
     pub(crate) fn add_files(&mut self, project: &Project<'_>) {
         let modules = project.modules();
         for file in project.files() {
-            self.maps.insert(file.id, file.map.clone());
+            self.maps.insert(file.id, file.parsed.clone());
             if let Some(added) = file.added {
                 self.added.insert(file.id, added);
             }
@@ -341,13 +342,12 @@ fn parse<'program>(
     }
     Ok(Project {
         symbols,
-        prelude: &library.prelude,
-        library: &library.modules,
+        library: &library.files,
         others,
         packages: links,
         packed: &no_files,
         has_coverage: false,
-        left_out: Vec::new(),
+        left_out: &[],
         looked_at: LookedAt::Program,
     })
 }

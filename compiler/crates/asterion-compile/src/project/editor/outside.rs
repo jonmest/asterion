@@ -25,7 +25,7 @@ impl Compilation {
         let own = files.filter(|file| file.package == PackageId::PROGRAM);
         for file in own {
             seen.push_str(&file.module);
-            seen.push_str(&declarations(&file.syntax));
+            seen.push_str(&declarations(file.syntax()));
         }
         seen
     }

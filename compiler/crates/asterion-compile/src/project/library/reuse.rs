@@ -28,19 +28,6 @@ pub(crate) enum Reuse {
     Again,
 }
 
-/// The names of the functions of the traits among `declarations`.
-pub(crate) fn trait_functions(declarations: &[Resolved<'_>]) -> UnorderedSet<Symbol> {
-    let mut names = UnorderedSet::default();
-    for declaration in declarations {
-        if let SignatureKind::Trait(declared) = &declaration.signature.kind {
-            for member in &declared.members {
-                names.insert(member.name);
-            }
-        }
-    }
-    names
-}
-
 /// Whether the standard library has to be checked again for the declarations `own`, which are
 /// those outside of it. `trait_functions` are the names of the functions of its traits.
 pub(crate) fn decide(
@@ -99,4 +86,24 @@ fn is_for_own_type(
 
 fn is_in_library(known: Known<'_>, item: ItemId) -> bool {
     known.program.modules.is_in_library(item.file)
+}
+
+/// Whether a function of the program can be called from code of the standard library with type arguments
+/// that the library chooses. That is so for a function with type parameters of its own in an
+/// implementation of a trait of the library, such as `map` of `Iter`. Only then can types that grow
+/// without end go through the library (TYP-32).
+pub(crate) fn is_called_by_library(known: Known<'_>, own: &[Resolved<'_>]) -> bool {
+    own.iter().any(|declaration| {
+        let signature = declaration.signature;
+        let Some(enclosing) = signature.enclosing else {
+            return false;
+        };
+        let around = (known.signatures)(enclosing.item).map(|around| &around.kind);
+        let Some(SignatureKind::Impl(implementation)) = around else {
+            return false;
+        };
+        let of = implementation.of.as_ref();
+        signature.generics.len() > enclosing.generics
+            && of.is_ok_and(|of| is_in_library(known, *of))
+    })
 }
