@@ -221,7 +221,7 @@ fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
             "{row:?}"
         );
     }
-    // A module of a folder that only its index passes on is there wherever the index is.
+    // A module of a folder without a row of its own is there wherever the index of the folder is.
     let is_index = |folder: &&str| {
         let mut found = modules.iter().filter(|(module, _)| module == folder);
         found.any(|(_, text)| text.contains("\npub import "))
@@ -234,12 +234,12 @@ fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
         folders.find(is_index).unwrap_or(module).to_owned()
     };
     for (module, text) in &modules {
-        let module = &index_of(module);
+        let has = target(module, None).or_else(|| target(&index_of(module), None));
         let imports = text.lines().filter_map(|line| line.strip_prefix("import "));
         for import in imports.filter_map(|line| line.split_whitespace().next()) {
             let needed = target(import, None);
             assert!(
-                needed.is_none() || target(module, None) == needed,
+                needed.is_none() || has == needed,
                 "`{module}` imports `{import}`, so it belongs in the table of `[PKG-03]` too"
             );
         }
