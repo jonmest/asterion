@@ -205,12 +205,38 @@ fn an_api_with_derived_calls_works_everywhere() {
 
 // [PKG-03]
 #[test]
+fn a_part_of_a_folder_is_where_the_folder_is() {
+    for path in [
+        "std/net/grpc/status",
+        "std/net/grpc/health/service",
+        "std/net/kafka/message",
+        "std/database/redis",
+        "std/database/redis/memory/store",
+    ] {
+        let found = problems(package(
+            &[Browser],
+            &[],
+            &[("lib", &format!("import {path}\n"))],
+        ));
+        let message = format!(
+            "lib.ast:1 error[PKG-03] `{path}` works only in native programs, and this module is for the browser"
+        );
+        assert!(found.contains(&message), "{found:?}");
+        let found = problems(package(
+            &[Native],
+            &[],
+            &[("lib", &format!("import {path}\n"))],
+        ));
+        assert!(
+            !found.iter().any(|problem| problem.contains("PKG-03")),
+            "{found:?}"
+        );
+    }
+}
+
+// [PKG-03]
+#[test]
 fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
-    let target = |module: &str, effect: Option<&str>| {
-        let mut rows = OnlyOn::ALL.iter();
-        let row = rows.find(|row| row.module == module && row.effect == effect);
-        row.map(|row| row.target)
-    };
     let modules: Vec<_> = library().collect();
     let whole = Library::new();
     for row in OnlyOn::ALL {
@@ -220,26 +246,23 @@ fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
                 .is_none_or(|effect| whole.has(row.module, effect)),
             "{row:?}"
         );
+        // A row says something that the folder of the module does not say already.
+        let folder = row.module.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let target = OnlyOn::target_of(row.module);
+        assert!(
+            row.effect.is_some() || OnlyOn::target_of(folder) != target,
+            "{row:?}"
+        );
     }
-    // A module of a folder without a row of its own is there wherever the index of the folder is.
-    let is_index = |folder: &&str| {
-        let mut found = modules.iter().filter(|(module, _)| module == folder);
-        found.any(|(_, text)| text.contains("\npub import "))
-    };
-    let index_of = |module: &str| {
-        let mut folders = module
-            .match_indices('/')
-            .rev()
-            .filter_map(|(end, _)| module.get(..end));
-        folders.find(is_index).unwrap_or(module).to_owned()
-    };
     for (module, text) in &modules {
-        let has = target(module, None).or_else(|| target(&index_of(module), None));
-        let imports = text.lines().filter_map(|line| line.strip_prefix("import "));
+        let imports = text
+            .lines()
+            .map(|line| line.strip_prefix("pub ").unwrap_or(line))
+            .filter_map(|line| line.strip_prefix("import "));
         for import in imports.filter_map(|line| line.split_whitespace().next()) {
-            let needed = target(import, None);
+            let needed = OnlyOn::target_of(import);
             assert!(
-                needed.is_none() || has == needed,
+                needed.is_none() || OnlyOn::target_of(module) == needed,
                 "`{module}` imports `{import}`, so it belongs in the table of `[PKG-03]` too"
             );
         }
