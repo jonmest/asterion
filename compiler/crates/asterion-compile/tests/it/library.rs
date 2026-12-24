@@ -206,9 +206,16 @@ fn smaller(programs: &[&str]) -> usize {
         let few = compile(&Library::for_few(), text);
         let all = compile(&whole, text);
         assert_eq!(said(&few), said(&all), "{text}");
+        let modules = |compilation: &Compilation| {
+            let files = compilation.files.iter();
+            files
+                .filter(|(file, _)| compilation.library_module(*file).is_some())
+                .count()
+        };
+        let has_fewer = few.program.is_some() && modules(&few) < modules(&all);
+        smaller += usize::from(has_fewer);
         let (few, all) = (lines(&few), lines(&all));
         assert_eq!(few.difference(&all).next(), None, "{text}");
-        smaller += usize::from(few.len() < all.len());
     }
     smaller
 }
