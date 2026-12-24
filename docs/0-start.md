@@ -350,8 +350,8 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 /// The service: keeps the names while it runs, and sends the files of the page.
 
 import std/env with Env
-import std/http
-import std/http/route
+import std/net/http with HttpServer
+import std/net/http/static
 import std/net/remote
 
 import guests_api with Guests
@@ -372,9 +372,9 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 fn main() {
   let folder = Env.var("GUESTS_FILES")?
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS")?, [
+  HttpServer.serve(Env.var("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
-    route.files("/", folder),
+    static.files("/", folder),
   ])?
 }
 

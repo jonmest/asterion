@@ -1,8 +1,8 @@
 // `Notes.exchange(body, message)` and `Notes.listen(body, message)`, which `deriving (Remote)`
-// writes next to `fn api() -> Api`, are `remote.exchange` and `remote.listen` with the `api` of the
+// writes next to `fn api() -> Api`, are `calling.exchange` and `calling.listen` with the `api` of the
 // module and `Notes.through`, so that a page names only the operation and the message.
 
-import std/http with Header, HttpError, Response
+import std/net/http with Header, HttpError, Response
 import std/net/remote with Api, Feed, Problem
 import std/net/remote/calling with Heard
 
@@ -22,30 +22,30 @@ type Msg =
   | Heard(Heard[Change])
   deriving (Eq, Debug)
 
-test "exchange gives the request and the answer of remote.exchange with the api of the module" {
+test "exchange gives the request and the answer of calling.exchange with the api of the module" {
   let (request, answered) = Notes.exchange(fn() Notes.add("tea")?, Added)
   let (long, _) = calling.exchange(api(), Notes.through, fn() Notes.add("tea")?, Added)
   assert(request == long)
   assert(calling.call_of(api(), request) == Some(Add { title: "tea" }))
-  assert(answered(Ok(http.response(200, "3"))) == Added(Ok(3)))
+  assert(answered(Ok(http.text("3"))) == Added(Ok(3)))
 
-  let refused = http.response(422, "{\"reason\":\"taken\"}")
+  let refused = http.text("{\"reason\":\"taken\"}", status: 422)
   assert(answered(Ok(refused)) == Added(Err(Failed(NoteProblem { reason: "taken" }))))
 
   let down = Err(HttpError {
     url: "/api/notes/add",
-    problem: NoAnswer("refused"),
+    problem: NotConnected("refused"),
     repeatable: false,
   })
 
-  assert(answered(down) == Added(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))))
+  assert(answered(down) == Added(Err(OnTheWay(Unreachable("refused")))))
 }
 
-test "listen gives the request and the messages of remote.listen with the api of the module" {
+test "listen gives the request and the messages of calling.listen with the api of the module" {
   let (request, heard) = Notes.listen(fn() Notes.changes("tea"), Heard)
   let (long, _) = calling.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
   assert(request == long)
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
-  assert(heard(Answered(Response { status: 200, headers, body: [] })) == Heard(Opened))
+  assert(heard(Answered(Response { status: 200, headers, body: [], url: "" })) == Heard(Opened))
   assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
 }

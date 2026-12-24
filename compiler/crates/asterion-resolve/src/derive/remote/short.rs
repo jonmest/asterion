@@ -112,7 +112,7 @@ impl Writer {
             "/// The route of a server that answers the calls of `{effect}` with `code`, the handler of \
              the service, as `remote.route` does, written by `deriving (Remote)`.\n{}fn \
              route[{rest}](\n  code: kept {code},\n  origins: Array[String] = [],\n  most_bytes: \
-             usize = 1048576,\n) -> http.Route[(http.Http, http.HttpParts, async.Async, {rest})] \
+             usize = 1048576,\n) -> http.Route[(http.Http, http.HttpStream, async.Async, {rest})] \
              {{\n  remote.route(\n    api(),\n    fn(call) code(fn() {effect}.serve(call)),\n    \
              origins: origins,\n    most_bytes: most_bytes,\n  )\n}}\n\n",
             self.visibility

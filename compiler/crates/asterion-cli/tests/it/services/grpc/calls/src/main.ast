@@ -5,10 +5,10 @@ import std/core/stream with Stream
 import std/encoding/proto
 import std/encoding/proto/well_known with StringValue
 import std/env with Env
-import std/http with Header, Tls, TlsKeys
 import std/net/grpc with Grpc, GrpcCaller, Status, Target
 import std/net/grpc/health
 import std/net/grpc/stubs with Replied
+import std/net/http with ClientCertificates, Header, Tls
 import std/time with Clock, Duration
 
 import letters with Count, Letter, Post
@@ -174,7 +174,9 @@ fn at_once(target: Target) -> Unit does Grpc, Async, Clock, Console {
   with grpc.request_headers([header("x-name", "Ada")])
   let start = Clock.elapsed()
   async.scope(fn(scope) {
-    for _ in 0..5 { scope.spawn { let _ = Post.echo(slow("at once", 300)) } }
+    for _ in 0..5 {
+      scope.spawn { let _ = Post.echo(slow("at once", 300)) }
+    }
   })
   print_line("${Clock.elapsed() - start < Duration.millis(1200)}")
 }
@@ -253,6 +255,7 @@ fn wait_until_there(target: Target) -> Unit does Grpc, Async {
 fn served[E](
   address: String,
   tls: Option[Tls],
+  clients: ClientCertificates,
   body: fn() -> Unit does (Grpc, Async, Fail[Status], Seen, E),
 ) -> Unit does Grpc, Async, Fail[Status], Seen, E {
   // The server ends when the body did.
@@ -263,8 +266,10 @@ fn served[E](
         address,
         health.with_health([letters.post_service(carrying)]),
         tls: tls,
+        clients: clients,
       )?
     })
+
     body()?
     Fail.raise(())
   }?
@@ -276,7 +281,7 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
   let url = "http://${address.replace("127.0.0.1", "localhost")}"
 
   match Env.args().get(1) {
-    None => served(address, None, fn() {
+    None => served(address, None, NotAsked, fn() {
       let target = Target.new(url)
       wait_until_there(target)
       calls(target)?
@@ -349,17 +354,16 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
 
     Some(folder) => {
       let file = fn(name: String) "${folder}/${name}"
-      let keys = TlsKeys { certificate: file("localhost.pem"), key: file("key.pem") }
-      let tls = Tls { keys, clients: Optional(file("clients.pem")) }
+      let tls = Tls { certificate: file("localhost.pem"), key: file("key.pem") }
       let url = url.replace("http://", "https://")
 
-      served(address, Some(tls), fn() {
+      served(address, Some(tls), Optional(file("clients.pem")), fn() {
         wait_until_there(Target.new(url))
         {
           with letters.post_at(Target.new(url))
           print_line(Post.echo(letter("who"))?.text)
         }
-        let mine = TlsKeys { certificate: file("client.pem"), key: file("key.pem") }
+        let mine = Tls { certificate: file("client.pem"), key: file("key.pem") }
         with letters.post_at(Target.new(url, certificate: Some(mine)))
         print_line(Post.echo(letter("who"))?.text)
         let without = Target.new(url.replace("https://", "http://"))

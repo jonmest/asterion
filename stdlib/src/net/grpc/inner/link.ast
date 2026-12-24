@@ -4,8 +4,8 @@ import std/async with Async
 import std/core/stream with Stream
 import std/encoding/compress
 import std/encoding/proto with ProtoMessage
-import std/http with Header
 import std/net/grpc/status as statuses with Status
+import std/net/http with Header
 
 extern "intrinsic" {
   fn grpc_receive(link: local Link) -> Came does Async

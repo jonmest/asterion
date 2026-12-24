@@ -1,18 +1,18 @@
 // A service reads the cookies of a browser, from a request or through `Caller`.
 
-import std/http with Request, Response
+import std/net/http with Request, Response
 import std/net/remote with Api, Caller
 import std/net/remote/calling
 
 fn with_cookies(value: String) -> Request {
-  http.request(Post, "/api/visits/name").with_header("Cookie", value)
+  Request.new(Post, "/api/visits/name").with_header("Cookie", value)
 }
 
 test "a cookie is found by its whole name" {
   let request = with_cookies("my_session=no; session=a=b==;theme=")
   assert(request.cookie("session") == Some("a=b==") && request.cookie("theme") == Some(""))
   assert(request.cookie("Session") == None && request.cookie("sess") == None)
-  assert(http.request(Get, "/").cookie("session") == None)
+  assert(Request.new(Get, "/").cookie("session") == None)
 }
 
 test "cookies in several headers are found, and the first one with a name counts" {
@@ -40,7 +40,7 @@ fn answer(request: Request) -> Option[Response] {
 // [PRG-22]
 test "the code of a service reads a cookie of its caller" {
   let answered = answer(with_cookies("session=ada")).expect("an answer")
-  assert(answered.text().ok().expect("a text").contains("\"ada\""))
+  assert(answered.read_text().ok().expect("a text").contains("\"ada\""))
   let other = answer(with_cookies("theme=dark")).expect("an answer")
-  assert(other.text().ok().expect("a text").contains("null"))
+  assert(other.read_text().ok().expect("a text").contains("null"))
 }

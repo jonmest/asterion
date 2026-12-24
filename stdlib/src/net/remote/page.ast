@@ -3,13 +3,16 @@
 import std/core/stream with Stream
 import std/encoding with Encode, Value
 import std/encoding/json
-import std/http with Http, HttpError, Request, Response
-import std/http/events
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/headers with kind_of
+import std/net/http/inner/event_reading with next_event, reader
+import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, Problem
-import std/net/remote/asking with opens_stream, read, request, rest, too_long
+import std/net/remote/asking with lost, opens_stream, read, request
 import std/net/remote/caller with Call, Sent
 import std/net/remote/feed as feeds with Feed
+import std/time with Duration
 
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.
@@ -153,7 +156,8 @@ pub(pkg) fn listen[C: Encode + Call, T, R, Msg](
 /// What `event` tells a page that listens to a stream whose values `decode` reads.
 fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> Heard[T] {
   match event {
-    Answered(response) => if opens_stream(response.status, response.headers) {
+    Answered(response) => if response.status == 200
+      && kind_of(response.headers) == "text/event-stream" {
       Opened
     } else {
       match read(api, Ok(response)) {
@@ -171,7 +175,7 @@ fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> H
     }
 
     End => Ended
-    Broken(error) => Lost(Unreachable(error.display()))
+    Broken(error) => Lost(lost(error))
     Garbled(reason) => Lost(Unreadable(reason))
   }
 }
@@ -180,31 +184,33 @@ fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> H
 /// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
 /// stream is given whole, and nothing comes after it.
 pub(pkg) fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E {
-  let body = match Http.open(request) {
-    Ok(body) => body
+  let ways: Ways = { usual_ways() with within: Duration.millis(0) }
+  let incoming = match Http.ask(prepared_call(request, ways, false)) {
+    Ok(incoming) => incoming
     Err(error) => return each(Broken(error))
   }
-  defer Http.close(body)
 
-  let status = body.status()
-  let headers = body.headers()
-
-  if !opens_stream(status, headers) {
-    match rest(body) {
-      Ok(Some(bytes)) => each(Answered(Response { status, headers, body: bytes }))
-      Ok(None) => each(Garbled(too_long()))
+  if !opens_stream(incoming) {
+    defer Http.drop_answer(incoming)
+    return match whole(request, incoming, ways.most_bytes) {
+      Ok(response) => each(Answered(response))
       Err(error) => each(Broken(error))
     }
-    return ()
   }
 
-  each(Answered(Response { status, headers, body: [] }))
+  let (status, headers) = (incoming.status(), incoming.headers())
+  each(Answered(Response { status, headers, body: [], url: request.url }))
+
+  let events = reader(body_of(incoming))
+  defer { let _ = events.close() }
+
   while true {
-    match events.next(body) {
-      Ok(Some(event)) => each(Data(event.data))
-      Ok(None) => return each(End)
-      Err(Broke(error)) => return each(Broken(error))
-      Err(error) => return each(Garbled(error.display()))
+    match next_event(events) {
+      Ok(One(_, _, data)) => each(Data(data))
+      Ok(AtTheEnd) => return each(End)
+      Ok(TooLong) => return each(Garbled("an event of the stream is longer than 1 MiB"))
+      Ok(Cut) => return each(Garbled("the stream ended in the middle of an event"))
+      Err(error) => return each(Broken(error))
     }
   }
 }

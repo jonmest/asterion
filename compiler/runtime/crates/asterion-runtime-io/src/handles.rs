@@ -1,4 +1,4 @@
-//! What files, connections, listeners, and the servers and bodies of `std/http` hold in a program:
+//! What files, connections, listeners, and the servers and bodies of `std/net/http` hold in a program:
 //! a number of the type `i32`, and a `Held` of the library that keeps the number in use. When the
 //! last reference to a `Held` goes, what has the number is closed if the program did not close it,
 //! and the number may be given again. So a value never means another file or connection than the
@@ -16,17 +16,17 @@ use asterion_runtime_objects::{memory, objects};
 pub enum Handle {
     /// A `File` of `std/files`.
     File,
-    /// A `Connection` of `std/net`.
+    /// An `Open` of `std/net/tcp`.
     Connection,
-    /// A `Listener` of `std/net`.
+    /// A `Listener` of `std/net/tcp`.
     Listener,
-    /// A `Server` of `std/http`.
+    /// A server of `std/net/http`.
     Server,
-    /// A `Stream` of `std/http` that reads an answer.
+    /// An answer of `std/net/http` that is read.
     Stream,
-    /// An `Asked` of `std/http`, with the stream of its body.
+    /// An `Arrival` of `std/net/http`, with the body of its request.
     Asked,
-    /// A `Writer` of `std/http`.
+    /// A body of `std/net/http` that is written.
     Writer,
     /// A `Pool` of `std/database`.
     Pool,

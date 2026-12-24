@@ -5,7 +5,7 @@ import std/database/redis/client/wire with Rest
 import std/database/redis/command with RedisCommand
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
-import std/net with Connection
+import std/net/tcp with Connection
 import std/time with Duration
 
 /// What to listen to.

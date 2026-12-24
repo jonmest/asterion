@@ -28,7 +28,7 @@ pub(crate) fn command() -> Command {
              or a rule from a message",
         )
         .arg(Arg::new("name").num_args(0..).help(
-            "A module, or a name in it, such as `std/http` or `list.map`, the ID of a rule, such as \
+            "A module, or a name in it, such as `std/net/http` or `list.map`, the ID of a rule, such as \
              `EFF-06`, or words to search for; otherwise lists the modules",
         ))
         .arg(

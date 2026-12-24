@@ -50,7 +50,11 @@ impl Display for CallProblem {
 
       Invalid(mistakes) => {
         let refused = mistakes.map(fn(mistake) {
-          let value = if mistake.path.is_empty() { "a value" } else { "`${mistake.place()}`" }
+          let value = if mistake.path.is_empty() {
+            "a value"
+          } else {
+            "`${mistake.place()}`"
+          }
           "${value}: ${mistake.problem}"
         })
         sentence("The service refused ${refused.join("; ")}")

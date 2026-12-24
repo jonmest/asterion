@@ -9,19 +9,15 @@ use std::time::Duration;
 use super::serving::programs::{by_node, serving};
 
 /// A server that has two connections open at once.
-const TWO: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request
-import std/http/route
+const TWO: &str = r"import std/net/http with HttpServer, Request, Route
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let settings = { http.settings() with connections: 2 }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])?
+  HttpServer.serve(address, [Route.all(fn(request: Request) http.text(request.url))], most: 2)?
 }
-"#;
+";
 
 /// Asks for `path` on `connection`.
 pub(super) fn ask(connection: &mut TcpStream, path: &str) {
@@ -59,7 +55,7 @@ pub(super) fn connect(port: &str) -> TcpStream {
     panic!("nobody listens at {address}")
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_over_the_limit_waits_until_another_one_closes() {
     let long = Duration::from_secs(4);
@@ -87,23 +83,20 @@ fn a_connection_over_the_limit_waits_until_another_one_closes() {
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
 const SLOW: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route, Tls
+import std/net/tcp
 import std/time with Duration
-import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
 
 fn answer(request: Request) -> Response does Async {
-  if http.path(request) == "/slow" { Async.sleep(Duration.millis(5500)) }
-  http.response(200, request.url)
+  if request.path() == "/slow" { Async.sleep(Duration.millis(5500)) }
+  http.text(request.url)
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let settings = { http.settings() with tls: Some(Tls { keys, clients: NotAsked }) }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [route.all(answer)])?
+  HttpServer.serve(address, [Route.all(answer)], tls: Some(tls), idle: Duration.seconds(5))?
 }
 "#;
 
@@ -146,7 +139,7 @@ const get = (session, path) =>
 })();
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn an_unused_connection_of_http2_is_closed() {
     let server = serving("limit_unused", SLOW);

@@ -1,4 +1,4 @@
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/net/remote with Api, Problem
 import std/net/remote/calling
 
@@ -20,7 +20,7 @@ fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T doe
 
 /// The service answers each call with it.
 fn route(request: Request) -> Response does Notes {
-  calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(api(), request, Notes.serve).unwrap_or(http.text("not found", status: 404))
 }
 
 /// The page: the request for a call, and what reads its answer.

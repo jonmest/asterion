@@ -5,7 +5,7 @@
 use std::convert::Infallible;
 
 use crate::problems::HttpProblem;
-use crate::shapes::TlsKeys;
+use crate::shapes::Trust;
 
 /// The certificate of a client, which there cannot be.
 #[derive(Clone)]
@@ -19,12 +19,11 @@ impl Identity {
 }
 
 /// Why there is no certificate.
-pub(super) fn identity(_: &TlsKeys) -> Result<Identity, HttpProblem> {
+pub(super) fn identity(_: &Trust) -> Result<Option<Identity>, HttpProblem> {
     config(None).map(|never| match never {})
 }
 
 /// Why there are no settings of TLS.
 pub(super) fn config(_: Option<&Identity>) -> Result<Infallible, HttpProblem> {
-    let message = "no answer came (this start program has no TLS)";
-    Err(HttpProblem::NoAnswer(message.into()))
+    Err(HttpProblem::Other("this start program has no TLS".into()))
 }

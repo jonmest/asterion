@@ -1,23 +1,2 @@
 # The cases that fail today, and what comes out. A case that passes has to leave this list.
 # Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
-a close whose reason is not UTF-8 -- gives close 1000, not close 1007
-a close with 0 -- gives close 1000, not close 1002
-a close with 1004 -- gives close 1000, not close 1002
-a close with 1005 -- gives close 1000, not close 1002
-a close with 1006 -- gives close 1000, not close 1002
-a close with 1015 -- gives close 1000, not close 1002
-a close with 1016 -- gives close 1000, not close 1002
-a close with 1100 -- gives close 1000, not close 1002
-a close with 2000 -- gives close 1000, not close 1002
-a close with 2999 -- gives close 1000, not close 1002
-a close with 5000 -- gives close 1000, not close 1002
-a close with 65535 -- gives close 1000, not close 1002
-a close with 999 -- gives close 1000, not close 1002
-a close with one byte -- gives close 1000, not close 1002
-a length above 2^63 -- gives close 1009, not close 1002
-a length that is written too long -- gives text 126 aaaaaaaa, not close 1002
-text above U+10FFFF -- gives close 1002, not close 1007
-text that ends in a letter -- gives close 1002, not close 1007
-text that is not UTF-8 -- gives close 1002, not close 1007
-text with a letter that is too long -- gives close 1002, not close 1007
-text with half of a pair -- gives close 1002, not close 1007

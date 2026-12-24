@@ -249,9 +249,15 @@ programs/PRG_16_cookies.ast
 programs/PRG_16_headers_and_urls.ast
 programs/PRG_16_http.ast
 programs/PRG_16_method_names.ast
-programs/PRG_16_whole_answers_have_a_limit.ast
-programs/PRG_16_secrets_in_debug.ast
+programs/PRG_192_secrets_in_debug.ast
+programs/PRG_180_urls.ast
+programs/PRG_181_servers.ast
 programs/PRG_18_json_and_redirect.ast
+programs/PRG_193_health.ast
+programs/PRG_61_reading_requests.ast
+programs/PRG_61_routes.ast
+programs/PRG_61_routes_that_fail_in_several_ways.ast
+programs/PRG_63_heartbeat.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
 programs/PRG_20_calls_at_once.ast
@@ -303,7 +309,6 @@ programs/PRG_67_toml_cases.ast
 programs/PRG_67_toml_written_and_read.ast
 programs/PRG_67_yaml_by_hand.ast
 programs/PRG_67_yaml_written.ast
-programs/PRG_63_steps_that_lead_up.ast
 programs/PRG_42_exit_codes.ast
 programs/PRG_59_patterns.ast
 programs/value_source.ast
@@ -442,6 +447,7 @@ programs/PRG_153_so_many_in_a_time.ast
 programs/PRG_154_a_cache_and_many_tasks.ast
 programs/PRG_154_values_in_memory.ast
 programs/PRG_155_values_with_an_end.ast
+programs/PRG_186_a_client.ast
 programs/PRG_22_signing_in.ast
 programs/PRG_235_messages_as_json.ast
 programs/PRG_236_known_messages.ast

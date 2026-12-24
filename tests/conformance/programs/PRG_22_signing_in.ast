@@ -2,7 +2,7 @@
 // apart from a call that it may not make. [PRG-22].
 
 import std/async
-import std/http with Response
+import std/net/http with Request, Response
 import std/net/remote with Api, CallProblem, Caller
 import std/net/remote/calling
 
@@ -23,7 +23,7 @@ fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
 }
 
 fn answer(cookies: String) -> Response {
-  let request = http.request(Post, "/api/notes/mine").with_text("{}")
+  let request = Request.new(Post, "/api/notes/mine")
   let request = if cookies == "" {
     request
   } else {

@@ -1,6 +1,7 @@
 /// The page as a person uses it, with a service that is only a handler in this process.
 
 import std/async
+import std/net/http with Request, Response
 import std/web/page/visit
 
 import guests_api with Guests

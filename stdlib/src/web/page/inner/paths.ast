@@ -1,85 +1,6 @@
-/// The pattern of a page, such as `/notes/:id`, and whether a path fits it.
-///
-/// It is that of `std/http/route`, which only a service can import.
+/// Addresses of a page and their parts. What a path of a route fits is in `std/net/http/inner/matching`.
 
-import std/http
-
-pub(pkg) type Step =
-  | Word(String)
-  /// Any text that is not empty, by this name.
-  | Named(String)
-  /// All that is left, also nothing, by this name.
-  | Rest(String)
-  deriving (Eq, Debug)
-
-/// The steps of a pattern. One that is not written as a pattern is a mistake of the program.
-pub(pkg) fn steps(pattern: String) -> Array[Step] {
-  let Some(rest) = pattern.strip_prefix("/") else {
-    return panic("the pattern `${pattern}` of a page has to start with `/`")
-  }
-
-  let words = rest.split("/")
-  let mut names: Array[String] = []
-
-  words.enumerate().map(fn(entry) {
-    let (at, word) = entry
-    let (name, step) = match (word.strip_prefix(":"), word.strip_prefix("*")) {
-      (Some(name), _) => (name, Step.Named(name))
-      (None, Some(name)) => (name, Step.Rest(name))
-      (None, None) => return Step.Word(http.decode_segment(word))
-    }
-
-    if step == Step.Rest(name) && at + 1 < words.len() {
-      panic("in the pattern `${pattern}` of a page, `${word}` has to be the last step")
-    }
-
-    let is_name = !name.is_empty()
-      && name.chars().all(fn(one) one.is_ascii_letter() || one.is_digit() || one == '_')
-    if !is_name || names.contains(name) {
-      panic("in the pattern `${pattern}` of a page, `${word}` needs a name of its own")
-    }
-
-    names = names.push(name)
-    step
-  })
-}
-
-/// The parts that `path` has for the names of `steps`, with their `%` codes read, or `None` if the
-/// path does not fit.
-pub(pkg) fn fitted(steps: Array[Step], path: String) -> Option[Array[(String, String)]] {
-  let words = path
-    .strip_prefix("/")
-    .unwrap_or(path)
-    .split("/")
-    .map(http.decode_segment)
-
-  let mut parts: Array[(String, String)] = []
-
-  for (at, step) in steps.enumerate() {
-    match (step, words.get(at)) {
-      (Rest(name), _) => return Some(parts.push((name, words.skip(at).join("/"))))
-      (Word(wanted), Some(word)) if word == wanted => ()
-      (Named(name), Some(word)) if !word.is_empty() => parts = parts.push((name, word))
-      _ => return None
-    }
-  }
-
-  if words.len() == steps.len() { Some(parts) } else { None }
-}
-
-/// Whether `steps` say more than `others` about the paths that fit: at the first step where they
-/// differ, a text says more than a name, and a name more than all that is left.
-pub(pkg) fn says_more(steps: Array[Step], others: Array[Step]) -> Bool {
-  let weight = fn(step: Step) match step {
-    Word(_) => 2
-    Named(_) => 1
-    Rest(_) => 0
-  }
-  match steps.zip(others).find(fn(pair) weight(pair.0) != weight(pair.1)) {
-    Some((one, other)) => weight(one) > weight(other)
-    None => steps.len() > others.len()
-  }
-}
+import std/net/urls
 
 /// The path of an address, without its query and without the name of a place on the page.
 pub(pkg) fn path_of(address: String) -> String {
@@ -94,7 +15,7 @@ pub(pkg) fn without_place(address: String) -> String {
 /// The names and texts of the query of an address.
 pub(pkg) fn query_of(address: String) -> Array[(String, String)] {
   match without_place(address).split_once("?") {
-    Some((_, query)) => http.decode_query(query)
+    Some((_, query)) => urls.decode_query(query)
     None => []
   }
 }
@@ -103,7 +24,7 @@ pub(pkg) fn query_of(address: String) -> Array[(String, String)] {
 pub(pkg) fn with_query(address: String, name: String, texts: Array[String]) -> String {
   let others = query_of(address).filter(fn(pair) pair.0 != name)
   let all = others.concat(texts.map(fn(text) (name, text)))
-  let query = if all.is_empty() { "" } else { "?${http.encode_query(all)}" }
+  let query = if all.is_empty() { "" } else { "?${urls.encode_query(all)}" }
   "${path_of(address)}${query}"
 }
 
@@ -147,16 +68,6 @@ test "an address of another server is none of the app" {
   }
 
   assert(!is_elsewhere("/") && !is_elsewhere("/notes") && !is_elsewhere("/a//b"))
-}
-
-// [PRG-201]
-test "a path fits a pattern with its parts read" {
-  let note = steps("/teams/:team/notes/:note")
-  assert(fitted(note, "/teams/gr%C3%BCn/notes/a%2Fb") == Some([("team", "grün"), ("note", "a/b")]))
-  assert(fitted(note, "/teams/a/notes/") == None && fitted(note, "/teams/a") == None)
-  assert(fitted(steps("/files/*path"), "/files/a/b") == Some([("path", "a/b")]))
-  assert(fitted(steps("/"), "/") == Some([]) && fitted(steps("/"), "/a") == None)
-  assert(says_more(steps("/notes/new"), note.take(2)) && !says_more(steps("/*all"), steps("/a")))
 }
 
 // [PRG-202]

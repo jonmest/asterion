@@ -1,0 +1,127 @@
+/// Answers that a route sends in parts, and headers that wait for an answer.
+
+import std/core/cell with Cell
+import std/core/list with List
+import std/core/stream with Writer
+import std/net/http/arrival with Arrival, HttpStream, add_headers, added_headers, set_headers
+import std/net/http/headers with Header, is_name, is_value, replaced, with_missing
+import std/net/http/open with HttpOpen
+import std/net/http/refusals with Refusal, refuse
+import std/net/http/request with Request
+import std/net/http/response with Response
+
+extern "intrinsic" {
+  /// The request that this task answers, or a task that waits for the scope that it is in.
+  fn http_asked() -> Option[Request] does ()
+  /// The same, once: from then on it is answered in parts.
+  fn http_answering() -> Option[Request] does ()
+}
+
+/// Answers the request of this route with a body that `body` writes in parts, so that it is never all in
+/// memory, or goes out while it is made. It is what the route gives in the end:
+///
+/// ```ml
+/// import std/net/http with HttpStream, Request, Response
+///
+/// fn numbers(_request: Request) -> Response does HttpStream {
+///   with out = http.stream_answer("text/csv")
+///   for number in 1..=1000 { out.write_text("${number}\n") }
+/// }
+/// ```
+///
+/// If the client goes away, the route is cancelled, so what waits in `body` stops and its `defer` expressions
+/// run. If `body` fails, the answer is broken off, and the client sees that it is not whole. In a test
+/// without a server, the answer has the whole body.
+pub(pkg) fn stream_answer[E](
+  kind: String,
+  status: u16 = 200,
+  headers: Array[Header] = [],
+  body: fn(Writer[HttpStream]) -> Unit does (HttpStream, E),
+) -> Response does HttpStream, E {
+  let headers = replaced(headers, "content-type", kind)
+  let is_right = fn(header: Header) is_name(header.name) && is_value(header.value)
+
+  if !headers.all(is_right) || status < 200 || status > 599 {
+    panic("an answer cannot have such a status or such headers")
+  }
+
+  let (arrival, method) = match http_answering() {
+    Some(Request { arrival: Some(arrival), method, .. }) => (arrival, method)
+    _ if http_asked().is_none() => return collected(status, headers, body)
+    _ => return panic("the request of this task is answered already")
+  }
+
+  let headers = with_missing(headers, added_headers(arrival))
+  let answer = Response { status, headers, body: [], url: "" }
+
+  // The client can be gone before the answer begins. Then the task is cancelled when it waits next.
+  let Ok(out) = HttpStream.begin(arrival, status, headers) else { return answer }
+  defer HttpStream.leave(out)
+
+  if method != Head {
+    body(Writer.new(fn(bytes) { let _ = HttpStream.send_part(out, bytes) }))
+  }
+
+  let _ = HttpStream.finish(out)
+  answer
+}
+
+/// How much `collected` takes, so that an answer without an end has one in a test.
+let most_collected: usize = 16777216
+
+type Parts = { list: List[Array[u8]], size: usize }
+
+/// The answer whose body `body` writes, all in memory.
+fn collected[E](
+  status: u16,
+  headers: Array[Header],
+  body: fn(Writer[HttpStream]) -> Unit does (HttpStream, E),
+) -> Response does HttpStream, E {
+  let parts: Cell[Parts] = Cell { value: Parts { list: [], size: 0 } }
+  body(Writer.new(
+    fn(bytes) parts.change(fn(before) {
+      let size = before.size + bytes.len()
+      if size > most_collected {
+        panic("an answer in a test has more than ${most_collected} bytes")
+      }
+      (Parts { list: [bytes, ..before.list], size }, ())
+    }),
+  ))
+
+  let whole = parts.now().list.reverse().to_array().flatten()
+  Response { status, headers, body: whole, url: "" }
+}
+
+/// Runs `body`, and adds `headers` to its answer, also to one in parts, whose headers go out before `body`
+/// returns. A header that the answer has already stays as it is, except that `vary` and `set-cookie` are added
+/// to those that are there.
+pub(pkg) fn adding_headers[E](
+  headers: Array[Header],
+  body: fn() -> Response does E,
+) -> Response does E {
+  let arrival = http_asked().and_then(fn(request) request.arrival)
+  let before = arrival.map(fn(arrival) arrival.add_headers(headers)).unwrap_or([])
+  let response = body()
+  if let Some(arrival) = arrival { arrival.set_headers(before) }
+
+  // An answer in parts has the headers already.
+  if response.status == 101 { return response }
+  { response with headers: with_missing(response.headers, headers) }
+}
+
+/// Answers the request of this task with status 101 and `headers`, so that its connection goes on in another
+/// protocol, and gives `body` the request, for `HttpStream.next_part`, and what goes to the connection, which
+/// is closed when `body` returns. Where there is no server, as in a test, it is refused with status 501.
+pub(pkg) fn go_on[E](
+  headers: Array[Header],
+  body: fn(Arrival, HttpOpen) -> Unit does (HttpStream, E),
+) -> Response does HttpStream, Fail[Refusal], E {
+  let Some(Request { arrival: Some(arrival), .. }) = http_answering() else {
+    return refuse(501, "the connection cannot go on in another protocol here")
+  }
+  let answer = Response { status: 101, headers, body: [], url: "" }
+  let Ok(out) = HttpStream.begin(arrival, 101, headers) else { return answer }
+  defer HttpStream.leave(out)
+  body(arrival, out)
+  answer
+}

@@ -1,0 +1,403 @@
+/// Forms with files (`multipart/form-data`, RFC 7578), read in parts, so that a file is never all in memory,
+/// and written.
+
+import std/core/cell with Cell
+import std/core/list with List
+import std/net/http/refusals with Refusal, refusal
+
+/// What the headers of a part say.
+pub(pkg) type Head = { name: String, file: Option[String], kind: Option[String] }
+
+/// How much of a form is taken.
+pub(pkg) type Limits = {
+  parts: usize,
+  /// How many bytes a part without a file can have, one with a file, and all of the form.
+  text: usize,
+  file: usize,
+  whole: usize,
+}
+
+/// A form that is read from `more`, which gives the next bytes and none at the end.
+pub(pkg) opaque type Form[E] = {
+  /// The line end and the boundary that come before each part.
+  line: Array[u8],
+  limits: Limits,
+  state: Cell[State],
+  more: fn() -> Array[u8] does (Fail[Refusal], E),
+}
+
+type State = {
+  /// What came, of which the bytes from `at` on were not read yet. Cutting off what was read for each part would make
+  /// a form of many small parts cost far more than its size.
+  bytes: Array[u8],
+  at: usize,
+  /// How many bytes may still come.
+  left: usize,
+  /// How many parts began.
+  count: usize,
+  place: Place,
+}
+
+type Place =
+  | BeforeTheFirst
+  /// In the content of a part that may have so many bytes more.
+  | Inside { name: String, most: usize, left: usize }
+  /// Right after a boundary.
+  | AfterALine
+  | AtTheEnd
+
+/// How many bytes the headers of a part can have.
+let most_of_head: usize = 8192
+
+fn broken(reason: String) -> Refusal {
+  refusal(400, "the form cannot be read: ${reason}")
+}
+
+fn too_large(what: String) -> Refusal {
+  refusal(413, "the form is too large: ${what}")
+}
+
+/// The form whose header `content-type` is `kind`.
+pub(pkg) fn form[E](
+  kind: String,
+  limits: Limits,
+  more: kept fn() -> Array[u8] does (Fail[Refusal], E),
+) -> Form[E] does Fail[Refusal] {
+  let plain = kind.split(";")[0].trim().to_lower()
+  if plain != "multipart/form-data" {
+    let found = if plain.is_empty() {
+      "the body has no `content-type`"
+    } else {
+      "the body is `${plain}`"
+    }
+    Fail.raise(refusal(415, "a form was expected, and ${found}"))
+  }
+
+  if kind.byte_len() > 1000 {
+    Fail.raise(broken("the header `content-type` is too long"))
+  }
+
+  let boundary = value_in(kind, "boundary").unwrap_or("")
+  if boundary.is_empty() || boundary.byte_len() > 70 {
+    Fail.raise(broken("the header `content-type` names no boundary"))
+  }
+
+  // The first boundary may be the first thing in the body, without a line end before it.
+  let state = State {
+    bytes: [13, 10],
+    at: 0,
+    left: limits.whole,
+    count: 0,
+    place: BeforeTheFirst,
+  }
+
+  Form {
+    line: "\r\n--${boundary}".to_bytes(),
+    limits,
+    state: Cell { value: state },
+    more,
+  }
+}
+
+/// The next part, or `None` after the last one. What nobody read of the part before is left out.
+pub(pkg) fn next_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
+  while let Inside { .. } = form.state.now().place {
+    let _ = next_content(form)?
+  }
+
+  let mut state = form.state.now()
+  if let BeforeTheFirst = state.place {
+    state = after_the_first_line(form, state)?
+  }
+
+  if let AtTheEnd = state.place { return None }
+
+  while state.bytes.len() < state.at + 2 {
+    state = with_more(form, state)?
+  }
+
+  // Two `-` after a boundary are the end.
+  if state.bytes[state.at] == 45 && state.bytes[state.at + 1] == 45 {
+    let _ = form.state.swap({ state with place: AtTheEnd })
+    return None
+  }
+
+  if state.count >= form.limits.parts {
+    Fail.raise(too_large("it has more than ${form.limits.parts} parts"))
+  }
+
+  let blank = "\r\n\r\n".to_bytes()
+  let mut end = found_at(state.bytes, blank, state.at)
+
+  while end == None {
+    if state.bytes.len() - state.at > most_of_head {
+      Fail.raise(too_large("the headers of a part are too long"))
+    }
+    state = with_more(form, state)?
+    end = found_at(state.bytes, blank, state.at)
+  }
+
+  let end = end.unwrap_or(state.at)
+  if end - state.at > most_of_head {
+    Fail.raise(too_large("the headers of a part are too long"))
+  }
+
+  let head = head_of(state.bytes.slice(state.at, end))?
+  let most = if head.file == None { form.limits.text } else { form.limits.file }
+
+  let _ = form.state.swap({ state with
+    at: end + blank.len(),
+    count: state.count + 1,
+    place: Inside { name: head.name, most, left: most },
+  })
+
+  Some(head)
+}
+
+/// What comes before the first boundary says nothing.
+fn after_the_first_line[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
+  let mut state = state
+  while true {
+    if let Some(start) = found_at(state.bytes, form.line, 0) {
+      return { state with at: start + form.line.len(), place: AfterALine }
+    }
+    if state.bytes.len() > most_of_head {
+      Fail.raise(broken("it does not start with its boundary"))
+    }
+    state = with_more(form, state)?
+  }
+
+  state
+}
+
+/// The next bytes of the content of the part, and none at its end.
+pub(pkg) fn next_content[E](form: Form[E]) -> Array[u8] does Fail[Refusal], E {
+  let mut state = form.state.now()
+  let Inside { name, most, left } = state.place else { return [] }
+
+  let size = form.line.len()
+  let mut given: Array[u8] = []
+  let mut is_over = false
+
+  while given.is_empty() && !is_over {
+    match found_at(state.bytes, form.line, state.at) {
+      Some(end) => {
+        given = state.bytes.slice(state.at, end)
+        state = { state with at: end + size }
+        is_over = true
+      }
+
+      // The end of what is here can be the start of a boundary.
+      None if state.bytes.len() > state.at + size => {
+        let ready = state.bytes.len() - size
+        given = state.bytes.slice(state.at, ready)
+        state = { state with at: ready }
+      }
+
+      None => state = with_more(form, state)?
+    }
+  }
+
+  if given.len() > left {
+    Fail.raise(too_large("`${name}` has more than ${most} bytes"))
+  }
+
+  let place = if is_over {
+    AfterALine
+  } else {
+    Place.Inside { name, most, left: left - given.len() }
+  }
+
+  let _ = form.state.swap({ state with place })
+  given
+}
+
+fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
+  let more = form.more
+  let came = more()?
+  if came.is_empty() { Fail.raise(broken("it ends too soon")) }
+
+  if came.len() > state.left {
+    Fail.raise(too_large("it has more than ${form.limits.whole} bytes"))
+  }
+
+  { state with
+    bytes: state.bytes.skip(state.at).concat(came),
+    at: 0,
+    left: state.left - came.len(),
+  }
+}
+
+/// The names and texts of the parts without a file in `body`, a whole form.
+pub(pkg) fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail[Refusal] {
+  let mut found: Array[(String, String)] = []
+  let unread: Cell[Left] = Cell { value: Left { bytes: body } }
+  let limits = Limits { parts: 1000, text: body.len(), file: body.len(), whole: body.len() }
+  let form = form(kind, limits, fn() unread.swap(Left { bytes: [] }).bytes)?
+
+  while let Some(head) = next_part(form)? {
+    if head.file != None { continue }
+
+    let mut bytes: Array[u8] = []
+    let mut some = next_content(form)?
+
+    while !some.is_empty() {
+      bytes = bytes.concat(some)
+      some = next_content(form)?
+    }
+
+    let text = String.from_bytes(bytes)
+    found = found.push((
+      head.name,
+      text.ok_or(broken("`${head.name}` is not text in UTF-8"))?,
+    ))
+  }
+
+  found
+}
+
+type Left = { bytes: Array[u8] }
+
+/// What the headers of a part say.
+fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
+  let text = String.from_bytes(head).ok_or(broken("the headers of a part are not text in UTF-8"))?
+  let mut shape: Option[String] = None
+  let mut kind: Option[String] = None
+
+  for line in text.split("\r\n") {
+    let Some((name, value)) = line.split_once(":") else { continue }
+    match name.trim().to_lower() {
+      "content-disposition" => shape = Some(value)
+      "content-type" => kind = Some(value.trim())
+      _ => ()
+    }
+  }
+
+  let shape = shape.ok_or(broken("a part has no `content-disposition`"))?
+  if shape.split(";")[0].trim().to_lower() != "form-data" {
+    Fail.raise(broken("a part is no field of a form"))
+  }
+
+  let name = value_in(shape, "name").ok_or(broken("a part has no name"))?
+  let file = value_in(shape, "filename").map(fn(name) safe_name(unquoted(name)))
+  Head { name: unquoted(name), file, kind }
+}
+
+/// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.
+fn value_in(header: String, name: String) -> Option[String] {
+  let mut characters = List.from_array(header.chars())
+  let mut key: Array[Char] = []
+  let mut value: Array[Char] = []
+  let mut is_value = false
+  let mut is_quoted = false
+  let is_found = fn() is_value && String.from_chars(key).trim().to_lower() == name
+
+  while true {
+    match characters {
+      [] => break
+
+      // Browsers write a `\` as it is, so it only stands for something else before a quote.
+      ['\\', '"', ..rest] if is_quoted => {
+        value = value.push('"')
+        characters = rest
+      }
+
+      ['"', ..rest] if is_value => {
+        is_quoted = !is_quoted
+        characters = rest
+      }
+
+      [';', ..rest] if !is_quoted => {
+        if is_found() { return Some(String.from_chars(value).trim()) }
+        key = []
+        value = []
+        is_value = false
+        characters = rest
+      }
+
+      ['=', ..rest] if !is_value => {
+        is_value = true
+        characters = rest
+      }
+
+      [next, ..rest] => {
+        if is_value {
+          value = value.push(next)
+        } else {
+          key = key.push(next)
+        }
+        characters = rest
+      }
+    }
+  }
+
+  if is_found() { Some(String.from_chars(value).trim()) } else { None }
+}
+
+/// The name of a file without folders, characters that change a terminal, and dots at its start.
+fn safe_name(given: String) -> String {
+  let last = given.replace("\\", "/").split("/").last().unwrap_or("")
+  let mut taken: Array[Char] = []
+
+  for one in last.chars() {
+    let code = one.code()
+    let is_strange = code < 32 ||
+      code >= 127 && code < 160 ||
+      code >= 8206 && code <= 8207 ||
+      code >= 8234 && code <= 8238 ||
+      code >= 8294 && code <= 8297 ||
+      ":*?\"<>|".contains("${one}")
+    if !is_strange && !(taken.is_empty() && (one == '.' || one == ' ')) {
+      taken = taken.push(one)
+    }
+  }
+
+  let name = String.from_chars(taken).take(100).trim()
+  if name.is_empty() { "file" } else { name }
+}
+
+/// Where `wanted` starts in `bytes` from `from`, or `None`.
+pub(pkg) fn found_at(
+  bytes: local Array[u8],
+  wanted: local Array[u8],
+  from: usize,
+) -> Option[usize] {
+  let first = wanted[0]
+  let mut at = from
+
+  while at + wanted.len() <= bytes.len() {
+    if bytes[at] == first {
+      let mut same = 1
+      while same < wanted.len() && bytes[at + same] == wanted[same] {
+        same += 1
+      }
+      if same == wanted.len() { return Some(at) }
+    }
+    at += 1
+  }
+
+  None
+}
+
+/// A name as browsers write it: the three characters that would end it are `%` codes.
+fn quoted(text: String) -> String {
+  text.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22")
+}
+
+fn unquoted(text: String) -> String {
+  text.replace("%0D", "\r").replace("%0A", "\n").replace("%22", "\"")
+}
+
+/// What comes before the content of a part.
+pub(pkg) fn start(boundary: String, head: Head) -> String {
+  let line = fn(text: String) text.replace("\r", " ").replace("\n", " ")
+  let file = head.file.map(fn(file) "; filename=\"${quoted(file)}\"").unwrap_or("")
+  let kind = head.kind.map(fn(kind) "content-type: ${line(kind)}\r\n").unwrap_or("")
+  let shape = "content-disposition: form-data; name=\"${quoted(head.name)}\"${file}\r\n"
+  "\r\n--${boundary}\r\n${shape}${kind}\r\n"
+}
+
+/// What comes after the last part.
+pub(pkg) fn finish(boundary: String) -> String {
+  "\r\n--${boundary}--\r\n"
+}

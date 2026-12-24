@@ -4,8 +4,7 @@
 // value gets an answer instead of stopping the program.
 
 import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpError, HttpServer, Request, Response, Route
 
 fn number(request: Request, name: String) -> i32 {
   i32.parse(request.query(name).unwrap_or("x")).unwrap_or(0)
@@ -18,55 +17,55 @@ fn average(total: i32, count: i32) -> Option[i32] {
 fn item(position: i32) -> Response {
   let items = ["tea", "cake", "bread"]
   if position < 0 || position >= 3 {
-    return http.response(404, "no item ${position}")
+    return http.text("no item ${position}", status: 404)
   }
-  http.response(200, items[position.try_to_usize().unwrap_or(0)])
+  http.text(items[position.try_to_usize().unwrap_or(0)])
 }
 
 fn answer(request: Request) -> Response {
   match request.path() {
     "/average" => match average(number(request, "total"), number(request, "count")) {
-      Some(value) => http.response(200, "${value}")
-      None => http.response(400, "the count is 0")
+      Some(value) => http.text("${value}")
+      None => http.text("the count is 0", status: 400)
     }
 
     "/item" => item(number(request, "position"))
-    "/share" => http.response(200, "${12 / number(request, "people").max(1)}")
+    "/share" => http.text("${12 / number(request, "people").max(1)}")
 
     "/split" => match request
       .query("by")
       .filter(fn(by) !by.is_empty())
       .map(fn(by) "a,b,c".split(by)) {
-      Some(parts) => http.response(200, "${parts.len()}")
-      None => http.response(400, "the separator is empty")
+      Some(parts) => http.text("${parts.len()}")
+      None => http.text("the separator is empty", status: 400)
     }
 
-    _ => http.response(404, "not found")
+    _ => http.text("not found", status: 404)
   }
 }
 
 /// Serves `answer`, so that its parameter is a request.
 pub fn listen() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:0", [route.all(answer)])?
+  HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?
 }
 
 fn text(response: Response) -> String {
-  response.text().unwrap_or("not text")
+  response.read_text().unwrap_or("not text")
 }
 
 test "a checked divisor of 0 is an answer, and another one divides" {
-  assert(text(answer(http.request(Get, "/average?total=12&count=0"))) == "the count is 0")
-  assert(text(answer(http.request(Get, "/average?total=12&count=4"))) == "3")
-  assert(text(answer(http.request(Get, "/share?people=0"))) == "12")
+  assert(text(answer(Request.new(Get, "/average?total=12&count=0"))) == "the count is 0")
+  assert(text(answer(Request.new(Get, "/average?total=12&count=4"))) == "3")
+  assert(text(answer(Request.new(Get, "/share?people=0"))) == "12")
 }
 
 test "a checked position outside the array is an answer" {
-  assert(text(answer(http.request(Get, "/item?position=7"))) == "no item 7")
-  assert(text(answer(http.request(Get, "/item?position=-1"))) == "no item -1")
-  assert(text(answer(http.request(Get, "/item?position=1"))) == "cake")
+  assert(text(answer(Request.new(Get, "/item?position=7"))) == "no item 7")
+  assert(text(answer(Request.new(Get, "/item?position=-1"))) == "no item -1")
+  assert(text(answer(Request.new(Get, "/item?position=1"))) == "cake")
 }
 
 test "an empty separator is an answer" {
-  assert(text(answer(http.request(Get, "/split?by="))) == "the separator is empty")
-  assert(text(answer(http.request(Get, "/split?by=%2C"))) == "3")
+  assert(text(answer(Request.new(Get, "/split?by="))) == "the separator is empty")
+  assert(text(answer(Request.new(Get, "/split?by=%2C"))) == "3")
 }

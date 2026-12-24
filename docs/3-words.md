@@ -94,7 +94,7 @@ Every technical word we use, sorted by where you meet it.
 | **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/compress/zip` reads and writes them |
 | **CRC-32** | A number of four bytes made of many bytes, which shows that they were changed by accident. It shows nothing about a change on purpose, for which a digest is there |
 | **Body** (of a request) | The data that a request or a response carries |
-| **In parts** | A body of HTTP that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` of `std/http` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
+| **In parts** | A body of HTTP that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
 | **TLS**, **`https`** | The encryption of a connection between a client and a server. A URL with `https` asks for HTTP over TLS. The *handshake* at the start agrees on keys, and the server shows its certificate |
 | **Certificate**, **root certificate** | A signed statement that a key belongs to a name such as `example.com`, valid for some time. A client accepts it only if a chain of signatures leads to a root certificate that it trusts; the system keeps those in a file such as `/etc/ssl/certs/ca-certificates.crt` |
 | **CSV** | A text format for tables in which a line is a row and commas separate its fields. A field can be in quotes, and then it can hold commas, quotes, and line ends |
@@ -181,7 +181,7 @@ Every technical word we use, sorted by where you meet it.
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route** (of a server) | Which requests a function answers, as a value: `route.get("/orders/:id", find)`. An array of routes is a server |
+| **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
 | **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
 | **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
@@ -190,7 +190,7 @@ Every technical word we use, sorted by where you meet it.
 | **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
 | **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/net/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
-| **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
+| **Connection** | A line between two programs, on which both can send bytes. `std/net/tcp` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |
 | **HTML** | The text that a browser reads to show a page: `<p class="note">Tea</p>` |
 | **Element**, **attribute** | A part of a page, such as `p`, with what it holds inside; an attribute is a name and a value in its start tag, such as `class="note"` |

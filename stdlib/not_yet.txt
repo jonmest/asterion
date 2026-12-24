@@ -19,9 +19,7 @@ std/console.StandardError.print: a function has the name of this operation
 std/console.StandardError.print_line: a function has the name of this operation
 std/console: it begins without an example
 std/console: it is in none of the folders of the library
-std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
-std/core/stream/writer.Writer: another module has a type of this name
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -106,57 +104,20 @@ std/files: it is in none of the folders of the library
 std/files: the file has more than 500 lines
 std/foreign: it begins without an example
 std/foreign: it is in none of the folders of the library
-std/http.HttpParts.answer: a function has the name of this operation
-std/http.HttpParts.send: a function has the name of this operation
-std/http.HttpParts.write: a function has the name of this operation
-std/http.HttpServer.answer: a function has the name of this operation
-std/http.Request: another module has a type of this name
-std/http.Server: another module has a type of this name
-std/http.Settings: another module has a type of this name
-std/http.Step: another module has a type of this name
-std/http.Stream: another module has a type of this name
-std/http.Writer: another module has a type of this name
-std/http.with_certificate: what runs a block has no `with_` in its name
-std/http/around.within: `limit` is a new word for a length of time
-std/http/around: it is in none of the folders of the library
-std/http/client.Client: another module has a type of this name
-std/http/client: it is in none of the folders of the library
-std/http/events.Event: another module has a type of this name
-std/http/events: it begins without an example
-std/http/events: it is in none of the folders of the library
-std/http/fields: it begins without an example
-std/http/fields: it is in none of the folders of the library
-std/http/form.Part: another module has a type of this name
-std/http/form: it begins without an example
-std/http/form: it is in none of the folders of the library
-std/http/route: it begins without an example
-std/http/route: it is in none of the folders of the library
-std/http/socket.Message: another module has a type of this name
-std/http/socket.Settings: another module has a type of this name
-std/http/socket.connect_with: a setting is a parameter with a default value
-std/http/socket: it begins without an example
-std/http/socket: it is in none of the folders of the library
-std/http/socket: the file has more than 500 lines
-std/http/static: it begins without an example
-std/http/static: it is in none of the folders of the library
-std/http/url.path_text: a parameter hides the module
-std/http/url: it begins without an example
-std/http/url: it is in none of the folders of the library
-std/http: it begins without an example
-std/http: it is in none of the folders of the library
-std/http: the file has more than 500 lines
 std/net/grpc/inner/link.Link: another module has a type of this name
 std/net/grpc/network.Server: another module has a type of this name
 std/net/grpc/network.Settings: another module has a type of this name
 std/net/grpc/service.Call: another module has a type of this name
 std/net/grpc/service.Service: another module has a type of this name
+std/net/http/client.Client: another module has a type of this name
+std/net/http/events.Event: another module has a type of this name
+std/net/http/request.Request: another module has a type of this name
 std/net/kafka/message.Message: another module has a type of this name
 std/net/remote/answer.Answer: another module has a type of this name
 std/net/remote/api.Problem: another module has a type of this name
 std/net/remote/caller.Call: another module has a type of this name
 std/net/remote/live.Load: another module has a type of this name
 std/net/remote/page.Event: another module has a type of this name
-std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name
 std/oauth.Source: another module has a type of this name
 std/oauth/access.Service: another module has a type of this name

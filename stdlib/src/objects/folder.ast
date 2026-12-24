@@ -8,7 +8,7 @@ import std/crypto with digest
 import std/encoding/hex
 import std/encoding/json
 import std/files with FileError, Files
-import std/http
+import std/net/urls
 import std/objects with About, Condition, Info, Item, Object, ObjectError, Objects, Part, Upload
 import std/objects/links with Links
 import std/objects/memory
@@ -129,7 +129,7 @@ fn path_of(key: String) -> String {
     let characters = segment.chars().map(fn(character) {
       let is_special = character.code() < 32 || "%\\:*?\"<>|".contains("${character}")
       if is_special {
-        http.encode_segment("${character}")
+        urls.encode("${character}")
       } else {
         "${character}"
       }
@@ -156,7 +156,7 @@ fn is_unfinished(name: String) -> Bool {
 /// The key of a path that `path_of` made, or that somebody else gave a file.
 fn key_of(path: String) -> String {
   let segments = path.split("/").map(fn(segment) {
-    http.decode_segment(segment.strip_suffix("%").unwrap_or(segment))
+    urls.decode(segment.strip_suffix("%").unwrap_or(segment))
   })
   segments.join("/")
 }

@@ -70,7 +70,7 @@ fn unknown(file: &TextFile, known: &BTreeSet<String>) -> Vec<String> {
     found.collect()
 }
 
-/// The paths of modules in a line, such as `std/http/route` in `std/http/route.get`.
+/// The paths of modules in a line, such as `std/net/http/route` in `std/net/http/route.get`.
 fn named(line: &str) -> impl Iterator<Item = &str> {
     let is_word =
         |letter: char| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_';
@@ -97,9 +97,9 @@ mod tests {
     #[test]
     fn a_sentence_that_names_a_module_which_is_not_there_is_found() {
         let mut known = BTreeSet::new();
-        add(&mut known, "std/http/route");
+        add(&mut known, "std/net/http/route");
         add(&mut known, "std/core/stream/lib");
-        let text = "// `std/http/route.get` and `std/core/stream`, std/http, and std/core/\n\
+        let text = "// `std/net/http/route.get` and `std/core/stream`, std/net/http, and std/core/\n\
                     // see stdlib/std/none, @std/none, and there is no module `std/none`\n\
                     \"write `import std/clock with Time`\"\n\
                     #[cfg(test)]\n\"std/moon\"\n";

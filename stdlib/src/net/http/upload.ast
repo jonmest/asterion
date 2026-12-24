@@ -1,0 +1,189 @@
+/// Forms with files, as a page sends them (`multipart/form-data`).
+///
+/// ```ml
+/// import std/files with FileError, Files
+/// import std/net/http with HttpStream, Refusal, Request, Response, Route
+/// import std/net/http/upload
+/// import std/random with Random
+///
+/// type About = { title: String } deriving (Decode)
+///
+/// fn add(
+///   request: Request,
+/// ) -> Response does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+///   let { fields, files } = upload.save(request, "photos")?
+///   let about: About = fields
+///   http.text("${files.len()} photos for ${about.title}", status: 201)
+/// }
+///
+/// fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
+///   [Route.post("/photos", add).streamed()]
+/// }
+/// ```
+
+import std/core/stream with Stream
+import std/encoding with Decode, DecodeError
+import std/files as disk with FileError, Files
+import std/net/http with HttpStream, Refusal, Request
+import std/net/http/inner/multipart with
+  Form, Head, Limits, finish, form, next_content, next_part, start
+import std/net/http/refusals with unfit
+import std/net/inner/fields as records
+import std/random with Random
+
+/// A form whose files are in a folder.
+pub type SavedForm[T] = {
+  /// The other fields, as the record that is asked for.
+  fields: T,
+  files: Array[SavedFile],
+} deriving (Eq, Debug)
+
+/// A file of a form that is on the disk now.
+pub type SavedFile = {
+  /// The name of the field.
+  field: String,
+  /// The name that the sender gave the file, for showing it. Folders, characters that change a terminal, and dots at its
+  /// start are taken out, and it has at most 100 characters.
+  name: String,
+  /// What the sender says it is, such as `image/png`. Nobody checked it.
+  kind: Option[String],
+  /// Where it is: a name of its own in the folder, which nobody can guess.
+  path: String,
+  size: usize,
+} deriving (Eq, Debug)
+
+/// What a form says about one part before its content.
+pub type FormPart = {
+  name: String,
+  /// The name of the file, for a part that is one, as in `SavedFile`.
+  file: Option[String],
+  kind: Option[String],
+} deriving (Eq, Debug)
+
+/// Reads the form of a request, and puts its files into `folder`, each under a new name, without having one in memory. The
+/// other fields become the record that is asked for. If something is wrong, none of the files stays.
+///
+/// It takes `most` parts at most, `most_text_bytes` for a field, `most_file_bytes` for a file, and `most_bytes` for all of
+/// them. A form with more gives 413, one that cannot be read 400, one of another kind 415, and fields that do not fit 422.
+/// The route needs `streamed`, or the server reads the form before, and at most 2 MiB of it.
+/// also: multer, form_data
+pub fn save[T: Decode](
+  request: Request,
+  folder: String,
+  most: usize = 100,
+  most_text_bytes: usize = 65536,
+  most_file_bytes: usize = 16777216,
+  most_bytes: usize = 67108864,
+) -> SavedForm[T] does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+  let mut files: Array[SavedFile] = []
+  let mut texts: Array[(String, String)] = []
+  let mut is_done = false
+  defer if !is_done { forget(files) }
+
+  let parts = parts(request, most:, most_text_bytes:, most_file_bytes:, most_bytes:)
+  for (part, content) in parts? {
+    match part.file {
+      Some(name) => {
+        let path = "${folder}/${random.text(24, "abcdefghijklmnopqrstuvwxyz0123456789")}"
+        let saved = SavedFile { field: part.name, name, kind: part.kind, path, size: 0 }
+        // Before the first byte is there, so that a file that broke off goes as well.
+        files = files.push(saved)
+        let size = write_all(path, content)?
+        files = files.set(files.len() - 1, { saved with size })
+      }
+
+      None => {
+        let bytes = content.to_bytes(most_bytes: most_text_bytes)?.unwrap_or([])
+        let wrong = http.refusal(400, "`${part.name}` is not text in UTF-8")
+        texts = texts.push((part.name, String.from_bytes(bytes).ok_or(wrong)?))
+      }
+    }
+  }
+
+  let fields: Result[T, DecodeError] = records.read(texts)
+  let fields = fields.map_err(fn(error) unfit(422, "the form does not fit", error))?
+  is_done = true
+  SavedForm { fields, files }
+}
+
+/// Removes what was written of a form that is refused.
+fn forget(files: Array[SavedFile]) -> Unit does Files {
+  for file in files { let _ = Files.remove(file.path) }
+}
+
+/// Writes the content of a part into a new file, and gives its size.
+fn write_all(
+  path: String,
+  content: Stream[Array[u8], (HttpStream, Fail[Refusal])],
+) -> usize does HttpStream, Files, Fail[Refusal], Fail[FileError] {
+  let file = Files.open(path, CreateNew)?
+  defer Files.close(file)
+  let mut size: usize = 0
+  for bytes in content? {
+    Files.write(file, bytes)?
+    size += bytes.len()
+  }
+  size
+}
+
+/// The parts of the form of a request, each with its content, for a program that does something else with them than
+/// `save`, such as sending them on. What nobody reads of a part is left out when the next one is asked for. The limits
+/// are those of `save`.
+/// also: multipart, iter_parts
+pub fn parts(
+  request: Request,
+  most: usize = 100,
+  most_text_bytes: usize = 65536,
+  most_file_bytes: usize = 16777216,
+  most_bytes: usize = 67108864,
+) -> Stream[
+  (FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]),
+  (HttpStream, Fail[Refusal]),
+] {
+  let limits = Limits {
+    parts: most,
+    text: most_text_bytes,
+    file: most_file_bytes,
+    whole: most_bytes,
+  }
+
+  let body = request.body_stream()
+  let open = fn() {
+    let kind = request.header("content-type").unwrap_or("")
+    form(kind, limits, fn() body.next()?.unwrap_or([]))?
+  }
+
+  let next = fn(form: Form[HttpStream]) match next_part(form)? {
+    Some({ name, file, kind }) => {
+      let content = fn(_) {
+        let bytes = next_content(form)?
+        if bytes.is_empty() { None } else { Some((bytes, ())) }
+      }
+      Some((FormPart { name, file, kind }, Stream.unfold((), content, fn(_) ())))
+    }
+    None => None
+  }
+
+  Stream.new(open, next, fn(_) body.close()?)
+}
+
+/// A field with a text, for `with_files`: `FormPart.text("title", "Dune")`.
+pub fn text(name: String, content: String) -> (FormPart, Array[u8]) {
+  (FormPart { name, file: None, kind: None }, content.to_bytes())
+}
+
+/// A field with a file, for `with_files`.
+pub fn file(name: String, file: String, kind: String, content: Array[u8]) -> (FormPart, Array[u8]) {
+  (FormPart { name, file: Some(file), kind: Some(kind) }, content)
+}
+
+/// The request with a form with files as its body, as a page would send it. All of it is in memory.
+pub fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request does Random {
+  let boundary = "asterion-${random.text(32, "abcdefghijklmnopqrstuvwxyz0123456789")}"
+  let written = parts.flat_map(fn(pair) {
+    let ({ name, file, kind }, content) = pair
+    [start(boundary, Head { name, file, kind }).to_bytes(), content]
+  })
+  let body = written.push(finish(boundary).to_bytes()).flatten()
+  request.with_body(body, "multipart/form-data; boundary=${boundary}")
+}

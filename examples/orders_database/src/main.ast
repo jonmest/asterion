@@ -8,8 +8,7 @@ import std/database/driver with Rows
 import std/database/observed as statements
 import std/database/postgres
 import std/database/redis with Redis, RedisError
-import std/http with Http, Refusal, Request, Response, Route
-import std/http/route
+import std/net/http with Http, HttpServer, Refusal, Request, Response, Route
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/metrics with Counter, Metrics
@@ -30,27 +29,26 @@ effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
 /// The orders, with an entry in the log, a measurement, and a span for every request, and what
 /// Prometheus reads.
 fn service(settings: session.Settings) -> Array[Route[App]] {
-  let orders =
-    orders_routes(settings)
-    |> route.around_all(fn(request, next) {
-      with observed.traced(request)
-      with observed.logged(request)?
-      with observed.measured(request)?
-      with statements.traced
-      with redis.traced
-      next()?
-    })
+  let orders = Route.around_all(orders_routes(settings), fn(request, next) {
+    with observed.traced(request)
+    with observed.logged(request)?
+    with observed.measured(request)?
+    with statements.traced
+    with redis.traced
+    next()?
+  })
 
-  orders.push(route.get("/metrics", fn(_) http.response(200, Metrics.text())))
+  orders.push(Route.get("/metrics", fn(_) http.text(Metrics.text())))
 }
 
 fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
-  [
-    route.post("/sessions", sign_in),
-    route.post("/orders", place),
-    route.get("/orders/:id", find),
+  let all = [
+    Route.post("/sessions", sign_in),
+    Route.post("/orders", place),
+    Route.get("/orders/:id", find),
   ]
-  |> route.around(fn(request, next) {
+
+  Route.around(all, fn(request, next) {
     with asking_redis?
     with redis.session_store?
     with session.stored(settings, request)
@@ -77,7 +75,7 @@ type Visitor = { customer: String } deriving (Codec)
 fn sign_in(request: Request) -> Response does Session[Unit], Fail[Refusal] {
   let visitor: Visitor = request.read_json()?
   Session.start(visitor.customer, ())
-  http.empty(204)
+  http.empty()
 }
 
 type Placed = { id: i64 } deriving (Codec)
@@ -92,7 +90,7 @@ fn place(request: Request) -> Response does App, Session[Unit], Fail[Refusal], F
   let id = placed.map_err(refused)?
   Log.info("order placed", fields: [Field.new("order", id), Field.new("customer", customer)])
   orders_placed.count()
-  http.json(201, Placed { id })
+  http.json(Placed { id }, status: 201)
 }
 
 fn refused(problem: OrderError) -> Refusal {
@@ -106,10 +104,10 @@ fn refused(problem: OrderError) -> Refusal {
 
 /// An order never changes, so Redis has it for a while after somebody looked at it.
 fn find(request: Request) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
-  let id: i64 = request.part("id")?
+  let id: i64 = request.param("id")?
   let found: Option[Order] =
     Redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
-  http.json(200, found.ok_or(http.refusal(404, "there is no order ${id}"))?)
+  http.json(found.ok_or(http.refusal(404, "there is no order ${id}"))?)
 }
 
 /// Sends the traces to `url`, if there is one.
@@ -138,7 +136,7 @@ fn main() {
   with statements.logged
   Database.migrate(tables.migrations())?
   Console.print_line("the service is at http://${config.address}")
-  http.serve(config.address, service(settings))?
+  HttpServer.serve(config.address, service(settings))?
 }
 
 /// Answers as a database would that has 10 of each item and no order.
@@ -176,7 +174,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
 
       let response = match http.answer(orders_routes(session.settings(key)), request) {
         Ok(response) => response
-        Err(error) => panic(error)
+        Err(error) => panic("${error}")
       }
 
       if let Some(set) = response.header("set-cookie") {
@@ -205,8 +203,14 @@ fn text(response: Response) -> String {
 
 /// The answer to an order of Ada, and what the service wrote into its log.
 fn ordered(order: String) -> (Response, Array[LogEntry]) {
-  let sign_in = http.request(Post, "/sessions").with_text("{\"customer\":\"Ada\"}")
-  let (responses, entries) = answered([sign_in, http.request(Post, "/orders").with_text(order)])
+  let sign_in = Request.new(Post, "/sessions").with_body(
+    "{\"customer\":\"Ada\"}".to_bytes(),
+    "application/json",
+  )
+  let (responses, entries) = answered([
+    sign_in,
+    Request.new(Post, "/orders").with_body(order.to_bytes(), "application/json"),
+  ])
   (responses[1], entries)
 }
 
@@ -223,7 +227,7 @@ test "an order is placed with its number, or refused with the reason" {
 }
 
 test "nobody places an order without signing in" {
-  let order = http.request(Post, "/orders").with_text(some_tea(2))
+  let order = Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "application/json")
   let guessed = order.with_header("cookie", "__Host-session=guessed")
   assert(answered([order, guessed]).0.map(fn(response) response.status) == [401, 401])
 }

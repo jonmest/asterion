@@ -941,8 +941,8 @@ There is no `await`: a call waits for its result. A function that waits has the 
 
 ```ml
 import std/async with Async
+import std/net/http with Http, HttpError
 import std/time with Duration
-import std/http with Http, HttpError
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
   async.map(addresses, at_once: 8, change: fn(address) Http.get(address)?.body.len())?
@@ -1254,7 +1254,7 @@ A page and its service talk through an effect. A package that both depend on dec
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
-import std/http with HttpError, Request, Response
+import std/net/http with HttpError, Request, Response
 import std/net/remote with Api, Problem
 import std/net/remote/calling
 
@@ -1276,7 +1276,7 @@ fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T doe
 
 /// The service answers each call with it.
 fn route(request: Request) -> Response does Notes {
-  calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(api(), request, Notes.serve).unwrap_or(http.text("not found", status: 404))
 }
 
 /// The page: the request for a call, and what reads its answer.
@@ -1316,7 +1316,7 @@ let add = fn() {
 }
 ```
 
-A `Problem` implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`. `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `calling.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
+A `Problem` implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`. `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `calling.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `Http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
 asterion build examples/notes_components
@@ -1344,14 +1344,14 @@ A text in the query has its quotes, `%22`, because each value is its JSON; `curl
 A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
 
 ```text
-The service cannot be reached: `/api/notes/list?query=%22%22`: the time to wait for an answer ran out (no answer within 30s, request bdb96a53f2a8e71f).
+The service cannot be reached: no answer within 30s, request bdb96a53f2a8e71f.
 ```
 
 In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
-An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.route(serving)` gives each call to `serving`, the handler of `Notes`, and sends a feed as `text/event-stream`, one JSON value for each change:
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `HttpServer.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.route(serving)` gives each call to `serving`, the handler of `Notes`, and sends a feed as `text/event-stream`, one JSON value for each change:
 
 <!-- from: examples/notes_api/src/routes.ast -->
 ```ml
@@ -1474,7 +1474,7 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), [route.all(fn(request) logged(request, answer(request)))])?
+    HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
   }?
 }
 
@@ -1484,13 +1484,13 @@ pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
   }
   match answered {
     Ok(Some(response)) => response
-    Ok(None) => http.response(404, "not found")
+    Ok(None) => http.text("not found", status: 404)
     Err(problem) => calling.unavailable(orders_api.api(), request, problem)
   }
 }
 ```
 
-`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `calling.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) calling.send_within(stock_api.api(), address, limit, call)) { ... }`.
+`Stock.at` is inside `answer`, around one request, and not around `HttpServer.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `calling.unavailable`, and the service goes on. Around `HttpServer.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) calling.send_within(stock_api.api(), address, limit, call)) { ... }`.
 
 A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
 
@@ -1538,7 +1538,7 @@ POST /api/stock/reserve 200 reserve
 When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:
 
 ```text
-{"problem":"The service cannot be reached: `http://127.0.0.1:8090/api/stock/reserve`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:8090)."}
+{"problem":"The service cannot be reached: nobody listens there."}
 ```
 
 A service that answers people asks `Caller` who calls, which has the request with its headers and cookies. `Caller.sign_in()` ends the call with `SignedOut`, so that the page shows its form for signing in, and `Caller.deny(reason)` with `Denied`:
@@ -1553,7 +1553,7 @@ effect Cart {
 
 fn api() -> Api { Api { path: "/api/cart", version: "1" } }
 
-/// What the service does: `http.serve(address, [Cart.route(serving)])`.
+/// What the service does: `HttpServer.serve(address, [Cart.route(serving)])`.
 fn serving[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {
   let Some(person) = Caller.request().cookie("session") else { Caller.sign_in() }
   handle body() {

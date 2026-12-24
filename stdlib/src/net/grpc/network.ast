@@ -1,8 +1,8 @@
 /// The system effect of gRPC, and what its operations take and give.
 
-import std/http with Header, Tls, TlsKeys
 import std/net/grpc/inner/link with Link
 import std/net/grpc/status with Status
+import std/net/http with ClientCertificates, Header, Tls
 
 /// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
 /// it.
@@ -26,6 +26,7 @@ pub(pkg) type Settings = {
   most_calls: usize,
   most_bytes: usize,
   tls: Option[Tls],
+  clients: ClientCertificates,
 }
 
 /// What the runtime library has of a server. When the last reference to it goes, the server stops.
@@ -37,7 +38,7 @@ pub(pkg) opaque type Server = { number: i32, address: String, held: Held }
 /// How a call begins.
 pub(pkg) type Outgoing = {
   url: String,
-  certificate: Option[TlsKeys],
+  certificate: Option[Tls],
   /// The service and the method, such as `/shop.v1.Orders/Place`.
   method: String,
   headers: Array[Header],

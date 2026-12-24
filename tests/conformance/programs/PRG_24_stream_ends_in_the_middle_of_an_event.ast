@@ -2,7 +2,7 @@
 // the end of the stream.
 
 import std/async
-import std/http with Header, Response
+import std/net/http with Header, Response
 import std/net/remote with Api, CallProblem, Feed
 import std/net/remote/calling
 
@@ -22,6 +22,7 @@ fn stream_response(body: String) -> Response {
       Header { name: "api-version", value: "1" },
     ],
     body: body.to_bytes(),
+    url: "",
   }
 }
 

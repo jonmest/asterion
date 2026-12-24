@@ -2,8 +2,7 @@
 ///
 /// ```ml
 /// import std/time with Clock
-/// import std/http with Http, Route
-/// import std/http/route
+/// import std/net/http with Http, Route
 /// import std/net/http/observed
 /// import std/observe/log with Log
 /// import std/observe/metrics with Metrics
@@ -13,8 +12,8 @@
 /// effect App = Clock, Http, Log, Metrics, Random, Trace
 ///
 /// fn service() -> Array[Route[App]] {
-///   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
-///   orders |> route.around_all(fn(request, next) {
+///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
+///   orders |> Route.around_all(fn(request, next) {
 ///     with observed.traced(request)
 ///     with observed.logged(request)?
 ///     with observed.measured(request)?

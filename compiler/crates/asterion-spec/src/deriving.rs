@@ -112,7 +112,7 @@ pub const WRITTEN: &[Written] = &[
     },
     Written {
         module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
+        names: &["Http", "HttpError", "HttpStream", "Request", "Response"],
     },
     Written {
         module: paths::PROPERTY,

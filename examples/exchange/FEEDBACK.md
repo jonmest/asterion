@@ -24,7 +24,7 @@ a codec for collections, and a few small library hooks.
 | 6 | Opaque newtypes need hand-written accessors and cannot carry `Add`/`Mul`/`Sub` or number literals; arithmetic on validated prices is noisy | language/ergonomics | medium |
 | 7 | A handler with state that waits on files needs `lock.run(...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
 | 8 | Fieldless enum variants encode as `{"type":"Buy"}` rather than `"Buy"`, and there is no simple option for either form | JSON design | medium-low |
-| 9 | `std/web/page/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
+| 9 | `std/web/page/visit` page tests need stub handlers for `Http` and `HttpStream` that the in-process route never calls | library | medium-low |
 | 10 | Tests cannot use `Files`; file persistence is tested only by hand or with a fake `Files` handler | testing | medium-low |
 | 11 | `try` around nested effects needs type annotations on the inner `Result`, producing verbose nested matches | ergonomics | low-medium |
 | 12 | Types and variants share names (`Resting`, `Price`, `Trade`, ...), so imports and constructors sometimes need qualification that reads inconsistently | syntax | low |
@@ -34,7 +34,7 @@ have helped.
 
 ## 1. Transport failures do not fit the failure type of an API
 
-`std/remote` generates `X.at(address) { body }` with effect
+`std/net/remote` generates `X.at(address) { body }` with effect
 
 ```ml
 X.at : (String, fn() -> T does (X, E)) -> T does (Http, Async, Fail[CallProblem], E)
@@ -84,7 +84,7 @@ are made inside that task after it receives a message from its channel. The task
 - the only handle we had in the request handler was the whole `Request`, and the actor message
   type would have to carry it (or a string id) just for logging;
 - there is no `remote.on_behalf_of_id(id)` or ambient request effect for the task side, and
-  `Caller` is only handled inside `remote.answer` around the call code, not around tasks that
+  `Caller` is only handled inside `calling.answer` around the call code, not around tasks that
   outlive or sit behind that call.
 
 We left request-id propagation implemented only between the two HTTP hops that are in the same
@@ -274,13 +274,13 @@ the language guide would save the surprise.
   once seen, but a note in `components.state_with`'s doc comment ("the change type is stored as
   JSON, so it needs `Encode`") would help.
 - **In-process page tests need stub effects.** The route function `exchange_answer` has effects
-  `Exchange, Http, HttpParts, Async` because `Exchange.receive` has a stream operation.
+  `Exchange, Http, HttpStream, Async` because `Exchange.receive` has a stream operation.
   Running the page against the real service inside `http.answered`, with no network, still
-  requires `Http` and `HttpParts` handlers because those effects appear in the route's type even
+  requires `Http` and `HttpStream` handlers because those effects appear in the route's type even
   though the non-stream calls never use them. We copied `without_parts` from the notes tests and
   added a `without_http` that panics. That is about 25 lines of pure ceremony in every page
   integration test; either `http.answered` should discharge the server-only effects for a route
-  it calls directly, or `Exchange.receive` should not force `HttpParts` into the type when no
+  it calls directly, or `Exchange.receive` should not force `HttpStream` into the type when no
   stream is opened, or `std/testing` should have `no_http()` and `no_parts()` handlers.
 - **Live stream behavior is still tested by hand.** `std/web/page/visit` opens the page and answers loads,
   and `visit.hear` lets a test feed stream events, but `visit` does not open the stream itself,

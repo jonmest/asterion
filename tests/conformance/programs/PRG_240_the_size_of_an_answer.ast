@@ -1,7 +1,7 @@
 // A caller of an API reads at most 16 MiB of an answer, so that a service cannot fill its memory.
 
 import std/async with Async
-import std/http with Http
+import std/net/http with Http
 import std/net/remote with Api, CallProblem
 import std/time with duration
 
@@ -11,63 +11,67 @@ effect Notes {
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
-/// Runs `body` with a service whose answers never end. Gives how many bytes were read of it, and
-/// whether the caller closed the answer.
-fn endless[T, E](body: fn() -> T does (Http, E)) -> (T, usize, Bool) does E {
+/// Runs `body` with a service whose answers have 17 MiB. Gives how many bytes were read of it, and
+/// whether the caller closed the answer. `slowly` runs before each part that is read.
+fn long[T, E](
+  slowly: fn() -> Unit does E,
+  body: fn() -> T does (Http, E),
+) -> (T, usize, Bool) does E {
   let mut read: usize = 0
   let mut is_closed = false
-  let part: Array[u8] = Array.repeat(65, 65536)
+  let whole: Array[u8] = Array.repeat(65, 17825792)
 
+  with http.answered(fn(_) http.bytes(whole, "application/json"))
   let result = handle body() {
-    Http.open(_) => resume(Ok(http.stream(1, 200, [])))
-    Http.read(_, most) => {
-      read += most.min(part.len())
-      resume(Ok(part.take(most)))
+    Http.ask(call) => resume(Http.ask(call))
+    Http.begin_call(call) => resume(Http.begin_call(call))
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.reply(upload) => resume(Http.reply(upload))
+    Http.drop_call(upload) => resume(Http.drop_call(upload))
+
+    Http.download(incoming, most) => {
+      slowly()
+      let part = Http.download(incoming, most)
+      read += part.map(fn(part) part.len()).unwrap_or(0)
+      resume(part)
     }
-    Http.close(_) => {
+
+    Http.drop_answer(incoming) => {
       is_closed = true
-      resume(())
+      resume(Http.drop_answer(incoming))
     }
   }
 
   (result, read, is_closed)
 }
 
-test "an answer without an end is given up" {
-  let (result, read, is_closed) = endless {
-    with async.simulate
-    let text: Result[String, CallProblem] = attempt {
-      with Notes.at("http://notes")?
-      Notes.text()
+test "an answer that is too long is given up" {
+  let (result, read, is_closed) = async.simulate {
+    long(fn() ()) {
+      let text: Result[String, CallProblem] = attempt {
+        with Notes.at("http://notes")?
+        Notes.text()
+      }
+      text
     }
-    text
   }
 
   assert(result == Err(Unreadable("it has more than 16777216 bytes")))
   assert(is_closed)
-  assert(read <= 16777216 + 65536)
+  assert(read <= 16777216 + 1048576)
 }
 
 test "an answer that stops in its middle is closed when the time is up" {
-  let mut is_closed = false
-  let result: Result[String, CallProblem] = async.simulate {
-    handle {
-      with Notes.at("http://notes")?
-      Notes.text()
-    } {
-      Http.open(_) => resume(Ok(http.stream(1, 200, [])))
-      Http.read(_, _) => {
-        Async.sleep(duration"5m")
-        resume(Ok([]))
+  let (result, _, is_closed) = async.simulate {
+    long(fn() Async.sleep(duration"5m")) {
+      let text: Result[String, CallProblem] = attempt {
+        with Notes.at("http://notes")?
+        Notes.text()
       }
-      Http.close(_) => {
-        is_closed = true
-        resume(())
-      }
+      text
     }
   }
 
-  let Err(problem) = result else { panic("the answer was read") }
-  assert("${problem}".contains("no answer within 30s"))
+  assert(result == Err(Unreachable("it did not answer in time")))
   assert(is_closed)
 }

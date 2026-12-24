@@ -35,18 +35,19 @@ fn size(word: u64) -> usize {
 /// The `Settings` of a server, or why its keys cannot be used.
 pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
     let tls = inside(objects::field(settings, 3));
+    let clients = objects::field(settings, 4);
     Ok(Settings {
         most: size(objects::field(settings, 0)),
         most_calls: size(objects::field(settings, 1)),
         most_bytes: size(objects::field(settings, 2)),
-        keys: tls.map(ServerKeys::read).transpose()?,
+        keys: tls.map(|tls| ServerKeys::read(tls, clients)).transpose()?,
     })
 }
 
 /// What a call of the client begins with.
 pub(crate) struct Outgoing {
     pub(crate) url: String,
-    /// The `TlsKeys` of the client, which is only read before the call waits.
+    /// The `Tls` of the client, which is only read before the call waits.
     pub(crate) keys: Option<u64>,
     pub(crate) path: String,
     pub(crate) headers: Option<HeaderMap>,

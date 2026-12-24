@@ -4,8 +4,8 @@
 import std/async with CanRetry
 import std/encoding/proto
 import std/encoding/proto/well_known with Any, Empty, StringValue, Timestamp
-import std/http with Header
 import std/net/grpc with Code, GrpcCaller, Status, Target
+import std/net/http with Header
 import std/time with Duration
 
 fn header(name: String, value: String) -> Header {

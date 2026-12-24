@@ -81,9 +81,14 @@ const COMPARE: &[&str] = &[paths::COMPARE];
 const ENV: &[&str] = &[paths::ENV];
 const CONSOLE: &[&str] = &[paths::CONSOLE];
 const FILES: &[&str] = &[paths::FILES];
-const NET: &[&str] = &[paths::NET];
+const TCP: &[&str] = &[paths::TCP];
 const HTTP: &[&str] = &[paths::HTTP];
-const ROUTE: &[&str] = &[paths::ROUTE];
+const REQUEST: &[&str] = &[paths::HTTP_REQUEST];
+const RESPONSE: &[&str] = &[paths::HTTP_RESPONSE];
+const SENDING: &[&str] = &[paths::HTTP_SENDING];
+const CLIENT: &[&str] = &[paths::HTTP_CLIENT];
+const ROUTE: &[&str] = &[paths::HTTP_ROUTE];
+const URLS: &[&str] = &[paths::URLS];
 const JSON: &[&str] = &[paths::JSON_READ];
 const REMOTE: &[&str] = &[paths::REMOTE_CALLING];
 const STRING: &[&str] = &[paths::STRING];
@@ -102,15 +107,26 @@ const ROWS: &[Row] = &[
     row(FILES, "Files.read_line", Does::Gives(Source::File)),
     row(FILES, "read_bytes", Does::Gives(Source::File)),
     row(FILES, "read_text", Does::Gives(Source::File)),
-    row(NET, "Net.read", Does::Gives(Source::Network)),
-    row(NET, "read_line", Does::Gives(Source::Network)),
-    row(HTTP, "Http.open", Does::Gives(Source::Answer)),
-    row(HTTP, "Http.read", Does::Gives(Source::Answer)),
-    row(HTTP, "HttpParts.reply", Does::Gives(Source::Answer)),
-    row(HTTP, "send", Does::Gives(Source::Answer)),
-    row(HTTP, "get", Does::Gives(Source::Answer)),
-    row(HTTP, "post", Does::Gives(Source::Answer)),
-    row(HTTP, "HttpServer.next", Does::Gives(Source::Request)),
+    row(TCP, "Tcp.read_some", Does::Gives(Source::Network)),
+    row(TCP, "read", Does::Gives(Source::Network)),
+    row(TCP, "read_line", Does::Gives(Source::Network)),
+    row(HTTP, "Http.download", Does::Gives(Source::Answer)),
+    row(SENDING, "get", Does::Gives(Source::Answer)),
+    row(SENDING, "post", Does::Gives(Source::Answer)),
+    row(SENDING, "send", Does::Gives(Source::Answer)),
+    row(CLIENT, "get", Does::Gives(Source::Answer)),
+    row(CLIENT, "post", Does::Gives(Source::Answer)),
+    row(CLIENT, "put", Does::Gives(Source::Answer)),
+    row(CLIENT, "patch", Does::Gives(Source::Answer)),
+    row(CLIENT, "delete", Does::Gives(Source::Answer)),
+    row(CLIENT, "send", Does::Gives(Source::Answer)),
+    row(CLIENT, "send_stream", Does::Gives(Source::Answer)),
+    row(CLIENT, "open", Does::Gives(Source::Answer)),
+    row(
+        HTTP,
+        "HttpServer.next_request",
+        Does::Gives(Source::Request),
+    ),
     row(ROUTE, "get", Does::Calls(1, Source::Request)),
     row(ROUTE, "post", Does::Calls(1, Source::Request)),
     row(ROUTE, "put", Does::Calls(1, Source::Request)),
@@ -118,22 +134,24 @@ const ROWS: &[Row] = &[
     row(ROUTE, "delete", Does::Calls(1, Source::Request)),
     row(ROUTE, "on", Does::Calls(2, Source::Request)),
     row(ROUTE, "all", Does::Calls(0, Source::Request)),
-    row(HTTP, "request_of", Does::Takes(0)),
-    row(HTTP, "path", Does::Takes(0)),
-    row(HTTP, "query", Does::Takes(0)),
-    row(HTTP, "part", Does::Takes(0)),
-    row(HTTP, "read_query", Does::Takes(0)),
-    row(HTTP, "read_headers", Does::Takes(0)),
-    row(HTTP, "read_json", Does::Takes(0)),
-    row(HTTP, "read_form", Does::Takes(0)),
-    row(HTTP, "cookie", Does::Takes(0)),
-    row(HTTP, "decode", Does::Takes(0)),
-    row(HTTP, "header", Does::Takes(0)),
-    row(HTTP, "header_values", Does::Takes(0)),
-    row(HTTP, "decode_segment", Does::Takes(0)),
-    row(HTTP, "text", Does::Takes(0)),
-    row(HTTP, "status", Does::Takes(0)),
-    row(HTTP, "headers", Does::Takes(0)),
+    row(REQUEST, "path", Does::Takes(0)),
+    row(REQUEST, "query", Does::Takes(0)),
+    row(REQUEST, "param", Does::Takes(0)),
+    row(REQUEST, "read_query", Does::Takes(0)),
+    row(REQUEST, "read_json", Does::Takes(0)),
+    row(REQUEST, "read_form", Does::Takes(0)),
+    row(REQUEST, "read_text", Does::Takes(0)),
+    row(REQUEST, "cookie", Does::Takes(0)),
+    row(REQUEST, "header", Does::Takes(0)),
+    row(REQUEST, "header_values", Does::Takes(0)),
+    row(REQUEST, "bearer_token", Does::Takes(0)),
+    row(REQUEST, "body_stream", Does::Takes(0)),
+    row(RESPONSE, "read_json", Does::Takes(0)),
+    row(RESPONSE, "read_text", Does::Takes(0)),
+    row(RESPONSE, "header", Does::Takes(0)),
+    row(RESPONSE, "header_values", Does::Takes(0)),
+    row(URLS, "decode", Does::Takes(0)),
+    row(URLS, "decode_query", Does::Takes(0)),
     row(JSON, "decode", Does::Takes(0)),
     row(JSON, "parse", Does::Takes(0)),
     row(REMOTE, "call_of", Does::Takes(1)),

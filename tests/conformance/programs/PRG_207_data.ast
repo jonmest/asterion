@@ -1,7 +1,7 @@
 /// Data of a service: what the page shows while it is on its way, when it cannot be had, and while
 /// others change it.
 
-import std/http with Http, Request, Response
+import std/net/http with Http, Request, Response
 import std/net/remote with Api, Feed, Versioned
 import std/net/remote/calling
 import std/testing
@@ -31,7 +31,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut count = 0
   let answer = fn(request: Request) {
-    calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "nothing here"))
+    calling.answer(api(), request, Notes.serve).unwrap_or(http.text("nothing here", status: 404))
   }
 
   handle http.answered(answer, body) {
@@ -49,7 +49,7 @@ fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
 }
 
 fn down[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  http.answered(fn(_) http.response(503, "down"), body)
+  http.answered(fn(_) http.text("down", status: 503), body)
 }
 
 /// The note that is chosen, loaded from its own address.
@@ -176,8 +176,7 @@ test "an answer for a search that was typed before the last one is not shown" {
 test "a load of another service reads its JSON, and depends on its headers" {
   let view = fn() {
     let token = state("a")
-    let request =
-      http.request(Get, "https://a.example/me").with_header("authorization", token.get())
+    let request = Request.new(Get, "https://a.example/me").with_header("authorization", token.get())
     let me: page.Data[Note] = load_from(request)
     button("Sign in") { token.set("b") }
     show(me, fn(me) { p { text("I am ${me.title}") } })
@@ -185,8 +184,8 @@ test "a load of another service reads its JSON, and depends on its headers" {
 
   let service = fn(request: Request) -> Response {
     let who = request.header("authorization").unwrap_or("nobody")
-    if who == "c" { return http.response(200, "[]") }
-    http.response(200, "{\"id\":1,\"title\":\"${who}\"}")
+    if who == "c" { return http.text("[]") }
+    http.text("{\"id\":1,\"title\":\"${who}\"}")
   }
 
   http.answered(service) {
@@ -194,7 +193,7 @@ test "a load of another service reads its JSON, and depends on its headers" {
     assert(page.shows("I am a") && page.click("Sign in").shows("I am b"))
   }
 
-  let odd = http.answered(fn(_) http.response(200, "[]")) { visit.open(app(view)) }
+  let odd = http.answered(fn(_) http.text("[]")) { visit.open(app(view)) }
   assert(odd.shows("The answer of the service cannot be read: "))
 }
 

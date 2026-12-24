@@ -2,7 +2,7 @@
 /// an API itself, such as a page that keeps its requests as values. Programs use `std/net/remote`.
 ///
 /// ```ml
-/// import std/http with Response
+/// import std/net/http with Response
 /// import std/net/remote with Api
 /// import std/net/remote/calling with Answer
 ///

@@ -1,0 +1,231 @@
+//! The client against servers of this machine: kept connections, a proxy, certificates, and trying again.
+
+import std/async with Async, Channel
+import std/core/stream with Stream
+import std/net/http with Client, Http, HttpError, HttpServer, HttpStream, Route, Tls
+import std/net/remote with Api, Feed
+import std/net/remote/calling
+import std/net/tcp with Connection, Tcp, TcpError
+import std/random with Random
+import std/time with Clock, Duration
+
+fn main() {
+  requests_one_after_the_other_share_a_connection()?
+  many_at_once_take_as_many_connections_as_they_need()?
+  connection_that_the_server_closed_is_not_used_again()?
+  answer_is_asked_for_again_when_it_helps()?
+  proxy_gets_the_whole_address()?
+  proxy_only_opens_the_way_for_https()?
+  server_with_a_root_of_ones_own()?
+  answer_that_never_ends_is_given_up()?
+  limit_of_a_call_is_not_for_the_values_of_a_stream()?
+  print_line("all of it holds")
+}
+
+/// A server that answers each request with the number of its connection. `most` is how many it answers on each.
+fn numbered(
+  numbers: Channel[Unit],
+  most: usize,
+  connection: Connection,
+) -> Unit does Tcp, Async, Fail[TcpError] {
+  let mine = connection.peer().split(":").last().unwrap_or("")
+  for _ in 0..most {
+    while let Some(line) = connection.read_line()? {
+      if line.is_empty() { break }
+    }
+    let _ = numbers.send_now(())
+    connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: ${mine.byte_len()}\r\n\r\n${mine}")?
+  }
+}
+
+fn requests_one_after_the_other_share_a_connection() -> Unit
+  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+{
+  with tasks = async.scope
+  let asked: Channel[Unit] = tasks.channel(1000)
+  with address = tcp.served(fn(connection) numbered(asked, 1000, connection)?)?
+  let first = Http.get("http://${address}/")?.read_text()?
+  for _ in 0..200 {
+    assert(Http.get("http://${address}/")?.read_text()? == first)
+  }
+}
+
+fn many_at_once_take_as_many_connections_as_they_need() -> Unit
+  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+{
+  with tasks = async.scope
+  let asked: Channel[Unit] = tasks.channel(1000)
+  with address = tcp.served(fn(connection) numbered(asked, 1000, connection)?)?
+  let ask = fn(_: i32) Http.get("http://${address}/")?.read_text()?
+  let answers = async.map((0..100).to_array(), at_once: 10, change: ask)?
+  let used = answers.distinct().len()
+  assert(used <= 10)
+}
+
+fn connection_that_the_server_closed_is_not_used_again() -> Unit
+  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+{
+  with tasks = async.scope
+  let asked: Channel[Unit] = tasks.channel(1000)
+  with address = tcp.served(fn(connection) numbered(asked, 1, connection)?)?
+  let mut last = ""
+  for _ in 0..20 {
+    let this = Http.get("http://${address}/")?.read_text()?
+    assert(this != last)
+    last = this
+  }
+}
+
+fn answer_is_asked_for_again_when_it_helps() -> Unit
+  does HttpServer, Async, Clock, Random, Http, Fail[HttpError]
+{
+  let mut asked = 0
+  let routes = [
+    Route.get("/busy", fn(_) http.text("busy", status: 503).with_header("retry-after", "0")),
+    Route.get("/missing", fn(_) http.text("missing", status: 404)),
+  ]
+
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
+  let count = fn(path: String) {
+    asked = 0
+    let answer = async.retry(tries: 3, first: Duration.millis(1)) {
+      asked += 1
+      Http.get("${url}${path}")?
+    }
+    assert(answer.is_err())
+    asked
+  }
+
+  assert(count("/busy") == 3)
+  assert(count("/missing") == 1)
+}
+
+fn lines_of(connection: Connection) -> Array[String] does Tcp, Fail[TcpError] {
+  let mut lines: Array[String] = []
+  while let Some(line) = connection.read_line()? {
+    if line.is_empty() { break }
+    lines = lines.push(line)
+  }
+  lines
+}
+
+fn proxy_gets_the_whole_address() -> Unit
+  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+{
+  with proxy = tcp.served(fn(connection) {
+    let lines = lines_of(connection)?
+    let is_known = lines.contains("proxy-authorization: Basic YWRhOnNlY3JldA==")
+    let text = "${lines[0]} ${is_known}"
+    connection.write_text("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: ${text.byte_len()}\r\n\r\n${text}")?
+  })?
+
+  let client = Client.new("http://shop.example", proxy: Some("http://ada:secret@${proxy}"))
+  assert(
+    client.get("/books?page=2")?.read_text()?
+      == "GET http://shop.example/books?page=2 HTTP/1.1 true",
+  )
+}
+
+/// The proxy sees only the name of the server, and its bytes go through as they are.
+fn proxy_only_opens_the_way_for_https() -> Unit
+  does HttpServer, Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+{
+  with url = http.served(fn() secure()?)?
+  let port = url.split(":").last().unwrap_or("")
+
+  with proxy = tcp.served(fn(connection) {
+    let lines = lines_of(connection)?
+    assert(lines[0] == "CONNECT localhost:${port} HTTP/1.1")
+    connection.write_text("HTTP/1.1 200 OK\r\n\r\n")?
+
+    with server = tcp.connected("127.0.0.1:${port}")?
+    let pass = fn(from: Connection, to: Connection) {
+      let mut part = from.read()?
+      while !part.is_empty() {
+        to.write(part)?
+        part = from.read()?
+      }
+    }
+
+    async.scope(fn(tasks) {
+      let back = tasks.spawn { let _ = pass(server, connection) }
+      let _ = pass(connection, server)
+      back.cancel()
+    })
+  })?
+
+  let client = Client.new(
+    "https://localhost:${port}",
+    proxy: Some("http://${proxy}"),
+    roots: Some("CERTS/root.pem"),
+  )
+
+  assert(client.get("/hello")?.read_text()? == "hello")
+}
+
+fn secure() -> Unit does HttpServer, Async, Fail[HttpError] {
+  let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  HttpServer.serve(
+    "127.0.0.1:0",
+    [Route.get("/hello", fn(_) http.text("hello"))],
+    tls: Some(keys),
+  )?
+}
+
+fn server_with_a_root_of_ones_own() -> Unit does HttpServer, Async, Http, Fail[HttpError] {
+  with url = http.served(fn() secure()?)?
+  let url = url.replace("127.0.0.1", "localhost")
+  // The machine does not know who made its certificate.
+  let refused = Client.new(url, roots: Some("CERTS/clients.pem")).get("/hello")
+  assert(refused.is_err())
+  let missing = Client.new(url, roots: Some("CERTS/none.pem")).get("/hello")
+  assert(missing.map_err(fn(error) "${error}".contains("none.pem")).err() == Some(true))
+  let client = Client.new(url, roots: Some("CERTS/root.pem"))
+  assert(client.get("/hello")?.read_text()? == "hello")
+}
+
+fn answer_that_never_ends_is_given_up() -> Unit does Tcp, Async, Clock, Http, Fail[TcpError] {
+  with address = tcp.served(fn(connection) {
+    let _ = lines_of(connection)?
+    connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: 1000000\r\n\r\n")?
+    while true {
+      connection.write_text("x")?
+      Async.sleep(Duration.millis(20))
+    }
+  })?
+
+  let client = Client.new("http://${address}", within: Duration.millis(300))
+  assert(client.get("/").map_err(fn(error) error.problem).err() == Some(TimedOut))
+
+  let small = Client.new("http://${address}", most_bytes: 1000)
+  assert(small.get("/").is_err())
+}
+
+effect Ticks {
+  fn ticks() -> Feed[i32]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/ticks", version: "1" } }
+
+fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
+  does HttpServer, HttpStream, Http, Async, Fail[HttpError], Fail[remote.CallProblem]
+{
+  let ticks = fn() Feed.new(Stream.unfold(
+    0,
+    fn(count) {
+      if count == 2 { return None }
+      Async.sleep(Duration.millis(400))
+      Some((count, count + 1))
+    },
+    fn(_) (),
+  ))
+
+  let serve = fn() HttpServer.serve("127.0.0.1:0", [remote.route_in_parts(api(), fn(call) {
+    handle Ticks.serve(call) { Ticks.ticks() => resume(ticks()) }
+  })])?
+
+  with url = http.served(serve)?
+  let short = fn(call) calling.send_within(api(), url, Duration.millis(200), call)?
+  let found = Ticks.through(short) { Ticks.ticks().values().to_array()? }
+  assert(found == Ok(Some([0, 1])))
+}

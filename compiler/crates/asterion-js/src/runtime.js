@@ -3996,30 +3996,37 @@ const $ = (() => {
         : systemMessage(error);
     switch (cause?.code ?? error?.code) {
       case "ECONNREFUSED":
-        return { tag: "Refused", _0: message };
+        return { tag: "NotConnected", _0: "nobody listens there" };
       case "ENOTFOUND":
       case "EAI_AGAIN":
       case "EAI_NONAME":
       case "EAI_NODATA":
-        return { tag: "NameNotFound", _0: message };
+        return { tag: "NotConnected", _0: "there is no server with this name" };
       case "ETIMEDOUT":
       case "UND_ERR_CONNECT_TIMEOUT":
       case "UND_ERR_HEADERS_TIMEOUT":
       case "UND_ERR_BODY_TIMEOUT":
-        return { tag: "TimedOut", _0: message };
+        return { tag: "TimedOut" };
       case "ECONNRESET":
+        if (message.includes("before secure TLS connection")) {
+          return { tag: "NotConnected", _0: "it closed the connection before it was encrypted" };
+        }
+        return { tag: "ConnectionLost", _0: "the other side closed it" };
       case "EPIPE":
       case "UND_ERR_SOCKET":
       case "UND_ERR_CLOSED":
-        return { tag: "Closed", _0: message };
+        return { tag: "ConnectionLost", _0: "the other side closed it" };
       default:
-        return { tag: "NoAnswer", _0: `no answer came (${message})` };
+        return { tag: "Other", _0: `no answer came (${message})` };
     }
   };
   // A URL with `http` or `https`. In a browser, one without a scheme is relative to the page, as
-  // for `fetch`; elsewhere there is no page, so it cannot be read.
+  // for `fetch`; elsewhere there is no page, so it cannot be read. As in a program, a host of another
+  // alphabet is written as `xn--...`, and a password does not belong into a URL.
   const httpUrl = (text) => {
     const page = globalThis.location?.href;
+    const host = /^[a-z][a-z0-9+.-]*:[\\/]*([^\\/?#]*)/i.exec(text)?.[1] ?? "";
+    if (/[^\0-\x7f]|@/.test(host)) return null;
     try {
       const parsed = new URL(text, typeof page === "string" ? page : undefined);
       return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
@@ -4034,6 +4041,7 @@ const $ = (() => {
     const wasEnded = stream.ended;
     stream.closed = true;
     stream.ended = true;
+    stream.limit.end();
     stream.buffered = new Uint8Array(0);
     if (!wasEnded) {
       stream.controller.abort();
@@ -4126,9 +4134,32 @@ const $ = (() => {
   // asked, so for a request that must not be sent twice, what comes after never says the opposite.
   const isAfterAnswer = (about) => about.isElsewhere && !about.repeatable;
   const elsewhere = (what) => ({
-    tag: "NoAnswer",
+    tag: "Other",
     _0: `no answer came from the address that the server pointed to (${what})`,
   });
+  // Ends a request that takes longer than its time: until the body was read if the program wants all of it, and
+  // otherwise until the next thing comes. `signal` says that the time ran out, and not that somebody stopped it.
+  const limited = (controller, { within, is_whole: isWhole }) => {
+    const millis = Number(within);
+    const limit = { controller, millis, isWhole, isOver: false, timer: null };
+    limit.start = () => {
+      if (millis === 0 || (isWhole && limit.timer !== null)) return;
+      clearTimeout(limit.timer);
+      limit.timer = setTimeout(() => {
+        limit.isOver = true;
+        controller.abort();
+      }, Math.min(millis, 2147483647));
+    };
+    limit.pause = () => {
+      if (!isWhole) limit.end();
+    };
+    limit.end = () => {
+      clearTimeout(limit.timer);
+      limit.timer = null;
+    };
+    return limit;
+  };
+  const timedOut = { tag: "TimedOut" };
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
@@ -4137,9 +4168,14 @@ const $ = (() => {
     if (target === null) return httpError(about, { tag: "BadUrl" });
     if (typeof globalThis.fetch !== "function") {
       return httpError(about, {
-        tag: "NoAnswer",
-        _0: "no answer came, because there is no fetch on this platform",
+        tag: "Other",
+        _0: "this platform has no `fetch`",
       });
+    }
+    const { certificate, roots, proxy } = request;
+    if ([certificate, roots, proxy].some((one) => one.tag === "Some")) {
+      const message = "only a program on the native target has certificates and a proxy of its own";
+      return httpError(about, { tag: "Other", _0: message });
     }
     const controller = new globalThis.AbortController();
     const method = request.method.tag.toUpperCase();
@@ -4149,8 +4185,8 @@ const $ = (() => {
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
     if (!canSend(headers)) {
       return httpError(about, {
-        tag: "NoAnswer",
-        _0: "no answer came (the request is not valid)",
+        tag: "Other",
+        _0: "the request has a header that cannot be sent",
       });
     }
     const options = {
@@ -4162,26 +4198,36 @@ const $ = (() => {
     if (request.body.length > 0 && method !== "GET" && method !== "HEAD") {
       options.body = Uint8Array.from(request.body);
     }
+    const limit = limited(controller, request);
+    limit.start();
     let response;
     try {
-      response = yield new PromiseWait(fetchOn(target, options, about), () => controller.abort());
+      response = yield new PromiseWait(fetchOn(target, options, about), () => {
+        limit.end();
+        controller.abort();
+      });
+      limit.pause();
     } catch (error) {
+      limit.end();
+      if (limit.isOver) return httpError(about, timedOut);
       const problem = httpProblem(error);
-      const isUnsent = problem.tag === "Refused" || problem.tag === "NameNotFound";
+      const isUnsent = problem.tag === "NotConnected";
       return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
     }
     if (isAfterAnswer(about) && [408, 425, 429].includes(response.status)) {
+      limit.end();
       controller.abort();
       return httpError(about, elsewhere(`status ${response.status}`));
     }
-    return answerStream(response, controller, about);
+    return answerStream(response, controller, about, limit);
   });
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
-  const answerStream = (response, controller, about) => {
+  const answerStream = (response, controller, about, limit) => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
-      const message = "no answer came, because it points to another address";
-      return httpError(about, { tag: "NoAnswer", _0: message });
+      limit.end();
+      const message = "it points to another address";
+      return httpError(about, { tag: "Other", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
@@ -4194,6 +4240,7 @@ const $ = (() => {
       owner,
       closed: false,
       controller,
+      limit,
       reader: body === null ? null : body.getReader(),
       status: response.status,
       headers,
@@ -4206,7 +4253,7 @@ const $ = (() => {
       owner.streams.add(state);
     }
     openStreams.set(number, state);
-    return ok({ number, status: response.status, headers });
+    return ok({ number, status: response.status, headers, address: "", held: { number } });
   };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
@@ -4216,14 +4263,18 @@ const $ = (() => {
     if (state.ended) return ok([]);
     while (true) {
       let step;
+      state.limit.start();
       try {
         step = yield new PromiseWait(state.reader.read(), () => state.controller.abort());
+        state.limit.pause();
       } catch (error) {
         state.ended = true;
-        return httpError(state.about, httpProblem(error));
+        state.limit.end();
+        return httpError(state.about, state.limit.isOver ? timedOut : httpProblem(error));
       }
       if (step.done) {
         state.ended = true;
+        state.limit.end();
         return ok([]);
       }
       const chunk = step.value;
@@ -4239,33 +4290,33 @@ const $ = (() => {
     openStreams.delete(stream.number);
     stopStream(state);
   };
-  // Bytes that a reader of a stream read and gave back, as `std/net/remote` gives back what came after
-  // an event (PRG-24), by the value of the stream, which a handler of `Http` may have made too.
-  const keptBytes = new WeakMap();
-  const httpKept = (stream) => {
-    const kept = keptBytes.get(stream);
-    if (kept === undefined) return [];
-    keptBytes.delete(stream);
-    return kept;
-  };
-  const httpKeep = (stream, bytes) => {
-    if (bytes.length === 0) keptBytes.delete(stream);
-    else keptBytes.set(stream, bytes.slice());
-  };
-  Object.assign(exported, {
-    http_kept: httpKept,
-    http_keep: httpKeep,
-  });
-  const systemHttp = {
-    open: openStream,
-    read: readStream,
-    close: closeStream,
-  };
+  // `fetch` of a browser has no way to send a body in parts that every browser knows.
+  const notInParts = ({ url }) =>
+    httpError({ url, repeatable: false }, {
+      tag: "Other",
+      _0: "only a program on the native target can send a body in parts",
+    });
+  const noUpload = () => panic("there is no body that is sent in parts");
   Object.assign(system, {
-    Http: systemHttp,
+    Http: {
+      ask: openStream,
+      begin_call: notInParts,
+      upload: noUpload,
+      reply: noUpload,
+      drop_call: noUpload,
+      download: readStream,
+      drop_answer: closeStream,
+    },
   });
   closers.push(abortAllStreams);
   taskClosers.push(abortTaskStreams);
+
+  // part: answering needs: core
+  // Nothing answers requests in a page, so no task has one. A test of a service without a server asks.
+  Object.assign(exported, {
+    http_asked: () => ({ tag: "None" }),
+    http_answering: () => ({ tag: "None" }),
+  });
 
   // part: page needs: core
   // The window of a browser with a page of `std/web/page`. Elements look like a value of the type `Html`

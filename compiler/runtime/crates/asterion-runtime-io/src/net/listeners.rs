@@ -27,7 +27,7 @@ struct Listener {
 /// The listeners that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Listener>>> = Mutex::new(BTreeMap::new());
 
-/// `Net.listen(address)`.
+/// `Tcp.listen(address)`.
 #[must_use]
 pub fn listen(address: u64) -> Pair {
     let address = text::string(address);
@@ -67,7 +67,7 @@ fn listening(listener: TcpListener, address: &str) -> u64 {
 /// The message of the panic for the use of a listener that was stopped.
 const STOPPED: &str = "the listener was stopped";
 
-/// `Net.accept(listener)`: waits for the next connection.
+/// `Tcp.accept(listener)`: waits for the next connection.
 pub fn accept(listener: u64) -> Pair {
     let number = objects::field(listener, 0);
     let found = {
@@ -93,7 +93,7 @@ pub fn accept(listener: u64) -> Pair {
     })
 }
 
-/// `Net.stop(listener)`. Stopping a listener that was stopped is a panic.
+/// `Tcp.stop(listener)`. Stopping a listener that was stopped is a panic.
 #[must_use]
 pub fn stop(listener: u64) -> Pair {
     if remove(objects::field(listener, 0)) {

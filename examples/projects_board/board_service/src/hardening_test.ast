@@ -4,7 +4,7 @@
 import std/async with Async
 import std/crypto with Key
 import std/encoding/hex
-import std/http with Http, HttpError, HttpParts, Request, Response
+import std/net/http with Http, HttpError, HttpStream, Request, Response
 import std/net/remote with Problem
 import std/random with Random
 import std/session with SessionStore
@@ -15,16 +15,14 @@ import elsewhere
 import routes
 import store with Store
 
-fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
-  handle http.without_server(body) {
-    Http.open(_) => panic("the service asks nobody")
-    Http.read(_, _) => panic("the service asks nobody")
-    Http.close(_) => panic("the service asks nobody")
-  }
+fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {
+  with http.answered(fn(_) panic("the service asks nobody"))
+  with http.without_server
+  body()
 }
 
 fn board[T](
-  body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async, Fail[String]),
+  body: kept fn() -> T does (Store, Clock, Random, Http, HttpStream, Async, Fail[String]),
 ) -> T does Fail[String] {
   async.simulate {
     async.scope(fn(scope) {
@@ -56,7 +54,7 @@ type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
 fn called[T, X](
   cookie: String,
   exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
-) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
+) -> Called[T, X] does Store, Clock, Random, Http, HttpStream, Async, Fail[String] {
   let (request, read) = exchange
   let request = request.with_header("cookie", cookie)
 
@@ -91,7 +89,7 @@ fn account(
   text: String,
   secret: String,
 ) -> Called[Unit, board_api.AccountProblem]
-  does Store, Clock, Random, Http, HttpParts, Async, Fail[String]
+  does Store, Clock, Random, Http, HttpStream, Async, Fail[String]
 {
   let sign_up = fn() Board.sign_up(name(text), password(secret))?
   called(prefix, Board.exchange(sign_up, fn(result) result))?
@@ -117,7 +115,7 @@ fn hashed(token: String) -> String {
 fn enter_ada(
   secret: String,
 ) -> Called[Unit, board_api.AccountProblem]
-  does Store, Clock, Random, Http, HttpParts, Async, Fail[String]
+  does Store, Clock, Random, Http, HttpStream, Async, Fail[String]
 {
   let sign_in = fn() Board.sign_in(name("Ada"), password(secret))?
   called("", Board.exchange(sign_in, fn(result) result))?

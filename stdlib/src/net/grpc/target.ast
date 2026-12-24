@@ -1,9 +1,9 @@
 /// Where a service is, and how it is called: the type `Target` of `std/net/grpc`.
 
-import std/http with Header, TlsKeys
 import std/net/grpc/inner/link with Link
 import std/net/grpc/network with Grpc, Outgoing
 import std/net/grpc/status with Status
+import std/net/http with Header, Tls
 import std/time with Duration, duration
 
 /// Where a service is, and how it is called. Its headers are not shown in a log.
@@ -12,7 +12,7 @@ pub(pkg) opaque type Target = {
   url: String,
   headers: Array[Header],
   within: Duration,
-  certificate: Option[TlsKeys],
+  certificate: Option[Tls],
   most_bytes: usize,
   compresses: Bool,
 }
@@ -39,7 +39,7 @@ pub fn new(
   url: String,
   headers: Array[Header] = [],
   within: Duration = duration"30s",
-  certificate: Option[TlsKeys] = None,
+  certificate: Option[Tls] = None,
   most_bytes: usize = 4194304,
   compresses: Bool = false,
 ) -> Target {

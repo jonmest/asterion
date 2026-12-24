@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/core/decimal with Decimal
-import std/http with Http, Request, Response
+import std/net/http with Http, Request, Response
 import std/net/remote/calling
 import std/time with Duration
 
@@ -56,8 +56,13 @@ fn placed(order: NewOrder, number: i32) -> Result[OrderId, OrderError] {
 /// Runs `body` with `Http` answered by the shop, which reads each request as a service would, and
 /// so checks every value of an order again, with the same functions as the page.
 pub fn open[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  in_the_shop { http.answered(answer, body) }
+}
+
+/// Runs `body` with a shop that counts its orders.
+fn in_the_shop[T, E](body: fn() -> T does (OrderApi, E)) -> T does E {
   let mut orders = 0
-  handle http.answered(answer, body) {
+  handle body() {
     OrderApi.place(order) => {
       orders += 1
       resume(placed(order, orders))
@@ -68,18 +73,21 @@ pub fn open[T, E](body: fn() -> T does (Http, E)) -> T does E {
 
 /// `open` for a page that people use: each answer takes 800 milliseconds, as over a slow network.
 pub fn open_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
-  open(fn() handle body() {
-    Http.open(request) => {
+  with in_the_shop
+  http.answered(
+    fn(request) {
       Async.sleep(Duration.millis(800))
-      resume(Http.open(request))
-    }
-    Http.read(stream, count) => resume(Http.read(stream, count))
-    Http.close(stream) => resume(Http.close(stream))
-  })
+      answer(request)
+    },
+    body,
+  )
 }
 
 fn answer(request: Request) -> Response does OrderApi {
-  calling.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.text(
+    "not found",
+    status: 404,
+  ))
 }
 
 test "money is shown with two decimals" {
@@ -91,10 +99,10 @@ test "money is shown with two decimals" {
 
 /// What the shop answers to the call with the JSON `order`.
 fn answered(order: String) -> (u16, String) {
-  let request = http.request(Post, "/api/shop/place")
-    .with_text("{\"order\":${order}}")
+  let request = Request.new(Post, "/api/shop/place")
+    .with_body("{\"order\":${order}}".to_bytes(), "text/plain; charset=utf-8")
     .with_header("api-version", "1")
-  let response = open { Http.send(request) }.expect("an answer")
+  let response = in_the_shop { answer(request) }
   (response.status, String.from_bytes(response.body).unwrap_or(""))
 }
 
