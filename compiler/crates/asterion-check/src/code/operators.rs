@@ -264,6 +264,13 @@ impl Checker<'_, '_> {
         let Ability::Arithmetic(function) = ability else {
             return None;
         };
+        if matches!(self.unifier.get(ty), Ty::Primitive(Primitive::Char)) {
+            return Some(
+                "calculate with the number of the character, `character.code()`; \
+                 `Char.from_code(number)` gives the character of one"
+                    .to_owned(),
+            );
+        }
         let calls = self.calls_for(ty, function.name);
         (!calls.is_empty()).then(|| format!("write {}", asterion_resolve::either(&calls)))
     }
@@ -330,14 +337,10 @@ impl Checker<'_, '_> {
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
         let adds = ability == Ability::Arithmetic(TraitFunction::new("Add", "add"));
         let mut report = Report::new(rule, self.place(self.node(id)), message);
-        if let Some(name) = missing {
-            let advice = self.advice_for_wrapped(ty);
-            let advice = advice.or_else(|| self.instead_of_operator(ability, ty));
-            report = report.note(
-                advice.unwrap_or_else(|| format!("the type would have to implement `{name}`")),
-            );
-        }
-        if is_text && let Some(advice) = self.instead_of_operator(ability, ty) {
+        let implement = missing.map(|name| format!("the type would have to implement `{name}`"));
+        let wrapped = implement.as_ref().and_then(|_| self.advice_for_wrapped(ty));
+        let advice = wrapped.or_else(|| self.instead_of_operator(ability, ty));
+        if let Some(advice) = advice.or(implement) {
             report = report.note(advice);
         }
         if is_text && adds {

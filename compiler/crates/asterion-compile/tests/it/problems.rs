@@ -1261,6 +1261,20 @@ fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
     ));
 }
 
+// [MOD-24], [EXP-29]
+#[test]
+fn the_advice_for_a_missing_tag_is_an_import_that_works() {
+    let program = "fn good() -> Bool { regex\"a\".is_match(\"b\") }\n";
+    let advice = problems_with_advice(program);
+    let import = "import std/text/regex";
+    assert!(
+        advice.contains(&format!("write `{import}` at the top")),
+        "{advice}"
+    );
+    let repaired = problems_with_advice(&format!("{import}\n{program}"));
+    assert_eq!(repaired, "");
+}
+
 // [TYP-55], [EXP-29]
 #[test]
 fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {

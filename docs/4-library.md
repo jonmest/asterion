@@ -2239,7 +2239,7 @@ fn count_by[T, K: Ord, E](
 /// assert(users.get(9) == Some((9, "bo")))
 /// ```
 ///
-/// Also known as `key_by`, `associate_by`, `to_map`.
+/// Also known as `key_by`, `associate_by`.
 fn index_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Map[K, T] does E
 
 /// The elements without those that are equal to an earlier one, also if they are not next to each
