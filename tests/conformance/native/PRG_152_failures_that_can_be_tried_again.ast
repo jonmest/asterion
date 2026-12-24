@@ -14,11 +14,11 @@ import std/grpc/status with Code
 import std/http with Header, HttpError, HttpProblem, Response
 import std/http/events with EventError
 import std/http/socket with SocketError
-import std/inspect with InspectError
 import std/net with NetError, NetProblem
 import std/net/kafka with KafkaError
 import std/oauth with OAuthError
 import std/objects with ObjectError
+import std/observe/inspect with InspectError
 import std/process with ProcessError, ProcessProblem
 import std/proto with Message
 import std/proto/known
@@ -239,12 +239,12 @@ test "files" {
 
 test "what is wrong stays wrong" {
   let number: Result[i32, DecodeError] = json.decode("x")
-  assert(says(number.err().to_array()) == ["no"])
-  assert(says(i32.parse("x").err().to_array()) == ["no"])
+  assert(says([number.err().expect("a failure")]) == ["no"])
+  assert(says([i32.parse("x").err().expect("a failure")]) == ["no"])
   assert(says(["no"]) == ["no"])
   assert(says([async.Closed.Closed]) == ["no"])
-  assert(says(Time.parse("x").err().to_array()) == ["no"])
-  assert(says(Uuid.parse("x").err().to_array()) == ["no"])
+  assert(says([Time.parse("x").err().expect("a failure")]) == ["no"])
+  assert(says([Uuid.parse("x").err().expect("a failure")]) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

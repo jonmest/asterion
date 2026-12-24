@@ -15,7 +15,6 @@ main.ast:3 error[MOD-08] `std/time` does not declare `sleep`
   help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async`, and then `Async.sleep`
 main.ast:3 error[MOD-08] `std/time` does not declare `Shape`
   help: `Shape` is in `std/encoding`: write `import std/encoding with Null, encode, Shape`
-  help: `Shape` is in `std/log`: write `import std/log with Shape`
   help: `Shape` is in `std/proto/schema`: write `import std/proto/schema with Shape`
 main.ast:3 error[MOD-08] `std/time` does not declare `print_line`
   help: every module knows `print_line`: leave it out of the import
@@ -41,7 +40,6 @@ uses.ast:4 error[MOD-24] there is no function called `sum` here
 uses.ast:4 error[MOD-24] there is no name called `filled` here
 uses.ast:5 error[MOD-24] `http` does not declare `Shape`
   help: `Shape` is in `std/encoding`: write `import std/encoding with Shape` at the top of the file
-  help: `Shape` is in `std/log`: write `import std/log with Shape` at the top of the file
   help: `Shape` is in `std/proto/schema`: write `import std/proto/schema with Shape` at the top of the file
 uses.ast:5 error[MOD-24] `http` does not declare `sleep`
 uses.ast:6 error[MOD-24] `Gzip` is not imported here

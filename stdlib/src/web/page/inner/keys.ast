@@ -32,7 +32,7 @@ pub(pkg) fn mistake(name: String) -> Option[String] {
   if is_letter(key) || named().contains(key) || is_function_key(key) {
     return None
   }
-  Some("a key is a letter such as `k`, `F1` to `F12`, or ${", ".join(named())}, after ${", ".join(held())} in this order")
+  Some("a key is a letter such as `k`, `F1` to `F12`, or ${named().join(", ")}, after ${held().join(", ")} in this order")
 }
 
 /// Whether the key writes a letter or a sign.

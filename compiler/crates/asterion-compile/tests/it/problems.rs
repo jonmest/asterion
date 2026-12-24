@@ -53,26 +53,56 @@ fn warnings_do_not_stop_the_program() {
     assert!(compilation.program.is_some());
 }
 
-// [PRG-28], [TYP-24]
+// [PRG-28], [PRG-217], [TYP-24]
 #[test]
-fn only_an_open_record_of_columns_can_derive_from_row() {
+fn a_row_is_a_record_of_columns_or_a_type_that_one_column_holds() {
+    let kinds = "a row is read as a record that is not `opaque`, whose fields are the columns, or \
+                 as a type that one column holds";
     for (code, message) in [
-        (
-            "type A = | B deriving (FromRow)",
-            "a row is read as a record that is not `opaque`",
-        ),
-        (
-            "opaque type A = { b: i32 } deriving (FromRow)",
-            "a row is read as a record that is not `opaque`",
-        ),
+        ("type A = | B(i32) deriving (FromRow)", kinds),
+        ("opaque type A = { b: i32 } deriving (FromRow)", kinds),
         (
             "type B = { c: i32 }\ntype A = { b: B } deriving (FromRow)",
-            "FromColumn",
+            "`B` does not implement `FromColumn`",
         ),
-        ("opaque type A = i32 deriving (FromRow)", "FromRow"),
+        (
+            "opaque type A = i32 deriving (FromRow)",
+            "`A` does not implement `FromColumn`",
+        ),
+        (
+            "type A = { b: Array[i32] } deriving (ToRow)",
+            "`Array[i32]` does not implement `ToSql`",
+        ),
     ] {
         let problems = problems(code);
         assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
+// [PRG-215]
+#[test]
+fn text_is_no_query_and_the_message_shows_one() {
+    let code = "import std/database with Query\n\n\
+                fn f(name: String) -> Query { \"select '${name}'\" }\n";
+    let problems = problems_with_advice(code);
+    assert!(
+        problems.contains("a query has `sql` before its text"),
+        "{problems}"
+    );
+}
+
+// [PRG-215]
+#[test]
+fn an_array_in_a_query_says_what_to_write_for_it() {
+    let code = "import std/database with Query, sql\n\n\
+                fn f(ids: Array[i64]) -> Query { sql\"select 1 where 1 in (${ids})\" }\n";
+    let problems = problems_with_advice(code);
+    for part in [
+        "`Array[i64]` does not implement `ToSql`",
+        "`Query.list(items)`, as in `where id in (${Query.list(ids)})`",
+        "`Query.array(items)`",
+    ] {
+        assert!(problems.contains(part), "{problems}");
     }
 }
 
@@ -178,7 +208,7 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
 // [PRG-33]
 #[test]
 fn a_secret_in_a_text_or_json_does_not_compile() {
-    let imports = "import std/secret with Secret\n";
+    let imports = "import std/core/secret with Secret\n";
     for (code, message) in [
         (
             "fn f(key: Secret[String]) -> String { \"${key}\" }",
@@ -198,8 +228,8 @@ fn a_secret_in_a_text_or_json_does_not_compile() {
 // [PRG-33]
 #[test]
 fn a_type_without_debug_in_a_log_gets_told_what_to_write() {
-    let imports = "import std/log with Log\n";
-    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [log.field(\"a\", a)]) }";
+    let imports = "import std/observe/log with Field, Log\n";
+    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [Field.new(\"a\", a)]) }";
     let compilation = program::compile(&format!("{imports}type A = {{ b: i32 }}\n{log}"));
     let problems = program::problems(&compilation).join("\n");
     assert!(
@@ -818,7 +848,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             holds,
         ),
         (
-            "type A = B | Other(String, u8) as _ deriving (Codec, ToPart)",
+            "type A = B | Other(String, u8) as _ deriving (Codec, ToSql)",
             holds,
         ),
         (
@@ -839,7 +869,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             "which keeps it, or derive only `FromAttribute`",
         ),
         (
-            "type A = B | Other as _ deriving (ToPart)",
+            "type A = B | Other as _ deriving (ToSql)",
             "which keeps it, or derive only `FromColumn`",
         ),
         (
@@ -875,7 +905,7 @@ fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
     };
     for (of, takes) in [
         ("FromColumn", "a column is read as one value"),
-        ("ToPart", "a query takes one value"),
+        ("ToSql", "a query takes one value"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
@@ -915,7 +945,7 @@ fn a_function_that_is_missing_is_named_as_it_is_called() {
     let advice = |code: &str| problems_with_advice(code);
     let made = advice("fn f() -> Unit { let _ = parse(\"1\"); let _ = from_array([1]) }\n");
     assert!(made.contains("write `i32.parse(...)`"), "{made}");
-    let maps = "write `Map.from_array(...)` or `Set.from_array(...)`";
+    let maps = "write `List.from_array(...)`, `Map.from_array(...)` or `Set.from_array(...)`";
     assert!(made.contains(maps), "{made}");
     let of_value = advice("fn f() -> i32 { max(1, 2) }\n");
     let on = "`max` is a function of the trait `Ord`: write `value.max(...)`";
@@ -1077,7 +1107,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ("items.append(3)", "`value.push(item)`"),
         ("items.for_each(fn(n) print_line(n))", "`for item in items"),
         ("print_line(items.reduce(fn(a, b) a + b))", "`value.fold("),
-        ("print_line((0..3).take(1))", "`(0..10).to_array()` first"),
+        ("print_line((0..3).take(1))", "`value.to_array().take("),
         ("print_line(items.indexOf(2))", "`value.position("),
         ("print_line(text.substring(0, 1))", "`text.skip(from)"),
         (
@@ -1131,7 +1161,7 @@ fn a_function_that_nothing_uses_is_a_warning() {
                 fn first() -> i32 { 1 }\npub let start: i32 = first()\n\
                 fn twice(n: i32) -> i32 { n * 2 }\n\
                 pub fn all(items: Array[i32]) -> Array[i32] { items.map(twice) }\n\
-                fn length(name: Name) -> usize { name.text.char_count() }\n\
+                fn length(name: Name) -> usize { name.text.char_len() }\n\
                 pub fn sized(name: Name) -> usize { name.length() }\n\
                 pub opaque type Count = i32 deriving (Decode(counted))\n\
                 fn counted(n: i32) -> Count does Fail[String] { Count(n) }\n";
@@ -1226,7 +1256,7 @@ fn an_import_near_the_top_of_the_library_is_named_first() {
 #[test]
 fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
     assert_snapshot!(problems_with_advice(
-        "import std/regex with regex\n\
+        "import std/text/regex with regex\n\
          fn good() -> Bool { regex\"a\".is_match(\"b\") }\n"
     ));
 }

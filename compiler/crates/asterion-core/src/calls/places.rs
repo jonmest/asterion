@@ -108,6 +108,12 @@ pub struct Point {
 }
 
 impl Places {
+    /// Whether the body is one of the standard library.
+    #[must_use]
+    pub(crate) fn is_of_library(&self) -> bool {
+        self.name.is_empty()
+    }
+
     /// The places of the code in `body`, which belongs to the function or test `name` in `file`,
     /// and starts in the line `start`.
     /// `line_of` gives the line of an expression, if the code has it. A call that only Core has is

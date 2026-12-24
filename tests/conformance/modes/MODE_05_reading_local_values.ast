@@ -1,6 +1,8 @@
 // The functions of the library that only read a value take it as `local`, so a `local` value can
 // be passed to them.
 
+import std/core/list with List
+
 fn arrays(items: local Array[i32], other: local Array[i32]) -> Bool {
   let mut total = 0
   for position in 0..items.len() {
@@ -49,7 +51,7 @@ fn options(option: local Option[i32], result: local Result[i32, String]) -> Bool
 fn lists(items: local List[i32]) -> Bool {
   items.len() == 3
     && items.first() == Some(1)
-    && items.contains(2)
+    && items.any(fn(item) item == 2)
     && items.fold(0, fn(sum, item) sum + item) == 6
     && items.reverse() == [3, 2, 1]
     && items == [1, 2, 3]
@@ -60,7 +62,7 @@ fn maps(ages: local Map[String, i32], names: local Set[String]) -> Bool {
     && !ages.is_empty()
     && ages.first() == Some(("ann", 30))
     && ages.keys() == ["ann", "bob"]
-    && ages.fold(0, fn(sum, _, age) sum + age) == 70
+    && ages.fold(0, fn(sum, (_, age)) sum + age) == 70
     && names.len() == 2
     && names.to_array() == ["ann", "bob"]
     && names.fold(0, fn(count, _) count + 1) == 2

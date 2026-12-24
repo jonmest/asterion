@@ -20,11 +20,12 @@ fn stacked(#0 body: fn() -> Unit does Page) {
       }
       close() => {
         let #8 done: Open = {
-          let #13 element: Open = array_element(#1, usize.subtract(len[Open](#1), 1usize), "main.ast:13")
-          array_release(#13.children)
-          #13
+          let #14 element: Open = array_element(#1, usize.subtract(len[Open](#1), 1usize), "main.ast:13")
+          array_release(#14.children)
+          #14
         }
-        #1 = array_take_owned(#1, usize.subtract(len[Open](#1), 1usize))
+        let #13 count: usize = usize.subtract(len[Open](#1), 1usize)
+        #1 = array_take_owned(#1, #13)
         {
           let #10 old: Array[Open] = #1
           let #9 position: usize = 0usize

@@ -1,8 +1,5 @@
 // The `Debug` text of a map or a set looks like the code that makes it.
 
-import std/map with Map
-import std/set with Set
-
 test "a map in the order of its keys" {
   let ages = Map.from_array([("b", 2), ("a", 1)])
   assert(ages.debug() == "Map.from_array([(\"a\", 1), (\"b\", 2)])")

@@ -1,0 +1,179 @@
+/// SQLite: a database that is one file, or only in memory, in the process of the program. Everything else
+/// is in `std/database`.
+///
+/// ```ml
+/// import std/database with Database, Migration, sql
+/// import std/database/sqlite
+///
+/// fn main() {
+///   with sqlite.connect("notes.db")?
+///   let sql = "create table notes (id integer primary key, text text not null)"
+///   Database.migrate([Migration { name: "1-notes", sql }])?
+///   let count: i64 = Database.query_one(sql"select count(*) from notes")?
+///   print_line("${count} notes")
+/// }
+/// ```
+
+import std/database/answer with Rows
+import std/database/ask with Database, Isolation
+import std/database/error with DatabaseError
+import std/database/handles with OpenRows, Transaction
+import std/database/migration with Migration
+import std/database/query with Query
+import std/database/value with ColumnValue
+import std/time with Duration, duration
+
+extern "intrinsic" {
+  fn sqlite_memory() -> SqlitePool does ()
+
+  fn sqlite_memory_run_query(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Result[Rows, DatabaseError] does ()
+
+  fn sqlite_memory_open_rows(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Result[OpenRows, DatabaseError] does ()
+
+  fn sqlite_memory_next_rows(rows: OpenRows) -> Result[Option[Rows], DatabaseError] does ()
+  fn sqlite_memory_close_rows(rows: OpenRows) -> Unit does ()
+
+  fn sqlite_memory_copy_rows(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Result[Unit, DatabaseError] does ()
+
+  fn sqlite_memory_apply(
+    pool: local SqlitePool,
+    migrations: Array[Migration],
+    within: Duration,
+  ) -> Result[Unit, DatabaseError] does ()
+
+  fn sqlite_memory_begin(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Result[Transaction, DatabaseError] does ()
+
+  fn sqlite_memory_commit(transaction: Transaction) -> Result[Unit, DatabaseError] does ()
+  fn sqlite_memory_finish(transaction: Transaction) -> Unit does ()
+}
+
+/// What keeps a pool in use. The native target puts a value of its own here, and closes the
+/// database when the last reference to it goes.
+type Held = { number: i32 }
+
+/// A database that is open. `Sqlite.close` ends its use.
+pub opaque type SqlitePool = { number: i64, held: Held }
+
+/// Files with a database, which only the native target has. `connect` performs its operations.
+pub effect Sqlite {
+  /// Opens the file, so that one that is no database is a failure at once.
+  fn open(
+    path: String,
+    readers: usize,
+    wait: Duration,
+    within: Duration,
+  ) -> SqlitePool does Fail[DatabaseError]
+
+  /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
+  fn run_query(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+
+  fn open_rows(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> OpenRows does Fail[DatabaseError]
+
+  fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
+  fn close_rows(rows: OpenRows) -> Unit
+
+  fn copy_rows(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    table: String,
+    columns: Array[String],
+    rows: Array[Array[ColumnValue]],
+  ) -> Unit does Fail[DatabaseError]
+
+  fn apply(
+    pool: local SqlitePool,
+    migrations: Array[Migration],
+    within: Duration,
+  ) -> Unit does Fail[DatabaseError]
+
+  fn begin(
+    pool: local SqlitePool,
+    within: Option[Transaction],
+    isolation: Isolation,
+    read_only: Bool,
+  ) -> Transaction does Fail[DatabaseError]
+
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  fn finish(transaction: Transaction) -> Unit
+
+  /// Closes the file.
+  fn close(pool: SqlitePool) -> Unit
+}
+
+/// Opens the database in the file `path`, runs `body` with it, and closes the file however `body` ends.
+/// The file is made if it is not there, but its folder is not.
+///
+/// One statement or transaction that changes something runs at a time, and up to `readers` that only read
+/// run beside it. Others wait up to `wait`, also for another program that has the file open, and a
+/// statement may take `within`.
+pub fn connect[T, E](
+  path: String,
+  readers: usize = 4,
+  wait: Duration = duration"5s",
+  within: Duration = duration"30s",
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E {
+  let pool = Sqlite.open(path, readers, wait, within)?
+  defer Sqlite.close(pool)
+
+  handle body() {
+    Database.run_query(within, query) => resume(Sqlite.run_query(pool, within, query))
+    Database.open_rows(within, query) => resume(Sqlite.open_rows(pool, within, query))
+    Database.next_rows(rows) => resume(Sqlite.next_rows(rows))
+    Database.close_rows(rows) => resume(Sqlite.close_rows(rows))
+    Database.copy_rows(within, table, columns, rows) =>
+      resume(Sqlite.copy_rows(pool, within, table, columns, rows))
+    Database.apply(migrations, within) => resume(Sqlite.apply(pool, migrations, within))
+    Database.begin(within, isolation, read_only) =>
+      resume(Sqlite.begin(pool, within, isolation, read_only))
+    Database.commit(transaction) => resume(Sqlite.commit(transaction))
+    Database.finish(transaction) => resume(Sqlite.finish(transaction))
+  }
+}
+
+/// Runs `body` with a new, empty database that is only in memory and gone afterwards, for tests that run
+/// real SQL. It has one connection, so what is outside of a transaction or a stream waits for its end;
+/// where no other task runs at the same time, as in a test, that is the failure `Conflict`.
+pub fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E {
+  let pool = sqlite_memory()
+  handle body() {
+    Database.run_query(within, query) => resume(sqlite_memory_run_query(pool, within, query))
+    Database.open_rows(within, query) => resume(sqlite_memory_open_rows(pool, within, query))
+    Database.next_rows(rows) => resume(sqlite_memory_next_rows(rows))
+    Database.close_rows(rows) => resume(sqlite_memory_close_rows(rows))
+    Database.copy_rows(within, table, columns, rows) =>
+      resume(sqlite_memory_copy_rows(pool, within, table, columns, rows))
+    Database.apply(migrations, within) => resume(sqlite_memory_apply(pool, migrations, within))
+    Database.begin(within, isolation, read_only) =>
+      resume(sqlite_memory_begin(pool, within, isolation, read_only))
+    Database.commit(transaction) => resume(sqlite_memory_commit(transaction))
+    Database.finish(transaction) => resume(sqlite_memory_finish(transaction))
+  }
+}

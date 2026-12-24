@@ -1,6 +1,6 @@
 // Functions that can fail declare `Fail` in their effect row; `Result` keeps a failure as a value.
 
-import std/map
+import std/core/list with List
 
 type Email = { address: String } deriving (Eq)
 type EmailError = Empty | MissingAt deriving (Eq)
@@ -25,7 +25,7 @@ fn parse_with_limit(text: String, limit: usize) -> Email does Fail[EmailError], 
 effect Net { fn send(mail: Mail) -> Unit does Fail[MailError] }
 effect Queue { fn push(item: Result[Email, EmailError]) -> Unit }
 
-fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] does Net {
+fn send_all(mails: List[Mail]) -> Array[Result[Unit, MailError]] does Net {
   mails.map(fn(mail) Net.send(mail))
 }
 
@@ -81,7 +81,7 @@ test "Result collects failures without stopping later items" {
     }
   }
 
-  let expected: List[Result[Unit, MailError]] = [Ok(()), Err(Rejected("bad")), Ok(())]
+  let expected: Array[Result[Unit, MailError]] = [Ok(()), Err(Rejected("bad")), Ok(())]
   assert(results == expected)
 
   let expected_sent: List[String] = ["c@b.test", "a@b.test"]
@@ -96,7 +96,7 @@ type Stored = {
 test "Result can be stored, sent through effects, and turned back into Fail" {
   let first: Result[Email, EmailError] = parse_email("ok@b.test")
   let second: Result[Email, EmailError] = parse_email("")
-  let cache = map.new().insert("ok", first).insert("bad", second)
+  let cache = Map.new().insert("ok", first).insert("bad", second)
   let stored = Stored { primary: second, cache }
   assert(stored.primary == Err(Empty))
   assert(stored.cache.get("ok") == Some(Ok(Email { address: "ok@b.test" })))

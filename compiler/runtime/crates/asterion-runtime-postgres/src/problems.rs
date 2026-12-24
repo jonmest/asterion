@@ -5,9 +5,9 @@
 
 use std::time::Duration;
 
-use asterion_runtime_database::{Constraint, Problem, Value};
+use asterion_runtime_database::{Constraint, MOST_BYTES, Problem, Value};
 
-use crate::wire::{MOST_BYTES, ServerError};
+use crate::wire::ServerError;
 
 /// Why the work of a connection did not end well.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,6 +273,7 @@ pub(crate) fn without_values(message: &str, values: &[Value]) -> String {
             | Value::Float(_)
             | Value::Moment(_)
             | Value::Bytes(_)
+            | Value::Length(_)
             | Value::Unread
             | Value::Day(_)
             | Value::Hours(_)

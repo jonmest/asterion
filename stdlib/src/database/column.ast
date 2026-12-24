@@ -1,0 +1,421 @@
+/// The trait `FromColumn` of `std/database`, and how each type is read.
+
+import std/core/decimal with Decimal
+import std/database/cell as cells with ColumnCell, is_loose, wrong
+import std/database/error with DatabaseError
+import std/database/length
+import std/database/unfit with expected
+import std/database/value as values with ColumnValue
+import std/encoding with Value
+import std/encoding/base64
+import std/encoding/json
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/uuid with Uuid
+
+/// Types whose values can be read from a column. `deriving (FromColumn)` writes it for a sum type whose
+/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
+/// `deriving (FromColumn(check))` for an opaque type around another.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError, sql
+/// import std/database/driver
+///
+/// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
+///
+/// opaque type Email = String deriving (Eq, Debug, ToSql, FromColumn(email))
+///
+/// fn email(text: String) -> Email does Fail[String] {
+///   if text.contains("@") { Email(text) } else { Fail.raise("an address has an `@`") }
+/// }
+///
+/// let answer = driver.rows(["size", "email"], [[Text("Large"), Text("ada@example.com")]])
+/// let found: Result[(Size, Email), DatabaseError] = driver.answered(fn(_) answer) {
+///   Database.query_one(sql"select size, email from cups")?
+/// }
+/// assert(found == Ok((Large, Email("ada@example.com"))))
+/// ```
+pub(pkg) trait FromColumn {
+  /// Reads a value of this type. `driver.expected` makes the failure for a cell that has none.
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError]
+
+  /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON. Only
+  /// `u8` has one of its own, for bytes.
+  fn array_from_column(cell: ColumnCell) -> Array[Self] does Fail[DatabaseError] {
+    let kind = cell.kind().strip_suffix("[]").unwrap_or("ANY")
+    let column = { cell.column() with kind }
+    match cell.value() {
+      List(items) => items.map(fn(value) Self.from_column(cells.cell(column, value))?)?
+      Text(text) if cell.is_loose() =>
+        elements(cell, text)?.map(fn(value) Self.from_column(cells.cell(column, value))?)?
+      _ => expected("an array", cell)
+    }
+  }
+}
+
+/// Passes a value that was read to the function that checks the values of an opaque type, for
+/// `deriving (FromColumn(check))`. If the function fails, reading fails with the text of its error.
+pub(pkg) fn checked[A, T, X: Display](
+  value: A,
+  check: fn(A) -> T does Fail[X],
+  cell: local ColumnCell,
+) -> T does Fail[DatabaseError] {
+  match check(value) {
+    Ok(checked) => checked
+    Err(problem) => wrong(cell, "${problem}")
+  }
+}
+
+/// Fails because a sum type has no variant with this name, for `deriving (FromColumn)`.
+pub(pkg) fn unknown_variant(
+  cell: local ColumnCell,
+  name: String,
+) -> Never does Fail[DatabaseError] {
+  wrong(cell, "there is no variant `${name}`")
+}
+
+/// The values in text with an array of JSON.
+fn elements(cell: local ColumnCell, text: String) -> Array[ColumnValue] does Fail[DatabaseError] {
+  match json.parse(text) {
+    Ok(List(items)) => items.map(element)
+    Ok(_) => wrong(cell, "the text is not an array of JSON")
+    Err(error) => wrong(cell, "${error}")
+  }
+}
+
+/// A value of JSON as one of a database.
+fn element(value: Value) -> ColumnValue {
+  match value {
+    Null => Null
+    Boolean(value) => Bool(value)
+    Number(number) => match number.try_to_i64() {
+      Some(whole) => Integer(whole)
+      None => Float(number.to_f64())
+    }
+    Text(text) | Moment(text) => Text(text)
+    Bytes(bytes) => Text(base64.encode(bytes))
+    List(items) => List(items.map(element))
+    Object(_) => JsonText(json.encode(value))
+  }
+}
+
+/// The whole number in a cell. Every type of number has some, and a `numeric` such as `sum(quantity)`
+/// has one if there is nothing after its point.
+fn whole(cell: local ColumnCell, wanted: local String) -> i64 does Fail[DatabaseError] {
+  match cell.value() {
+    Integer(number) => number
+
+    Decimal(digits) => {
+      let digits = match digits.split_once(".") {
+        Some((before, after)) if after.replace("0", "").is_empty() => before
+        _ => digits
+      }
+      match i64.parse(digits) {
+        Ok(number) => number
+        Err(_) => wrong(cell, "${digits} does not fit `${wanted}`")
+      }
+    }
+
+    _ => expected(wanted, cell)
+  }
+}
+
+/// The converted number, or a failure because it is too large or negative.
+fn fitting[T](
+  cell: local ColumnCell,
+  wanted: local String,
+  convert: fn(i64) -> Option[T],
+) -> T does Fail[DatabaseError] {
+  let number = whole(cell, wanted)?
+  match convert(number) {
+    Some(fits) => fits
+    None => wrong(cell, "${number} does not fit `${wanted}`")
+  }
+}
+
+/// SQLite has 0 and 1 for it.
+impl FromColumn for Bool {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Bool(value) => value
+      Integer(0) if cell.is_loose() => false
+      Integer(1) if cell.is_loose() => true
+      _ => expected("Bool", cell)
+    }
+  }
+}
+
+impl FromColumn for i8 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "i8", fn(number) number.try_to_i8())?
+  }
+}
+
+impl FromColumn for i16 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "i16", fn(number) number.try_to_i16())?
+  }
+}
+
+impl FromColumn for i32 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "i32", fn(number) number.try_to_i32())?
+  }
+}
+
+impl FromColumn for i64 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    whole(cell, "i64")?
+  }
+}
+
+/// An array of `u8` is read from a `bytea`.
+impl FromColumn for u8 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "u8", fn(number) number.try_to_u8())?
+  }
+
+  fn array_from_column(cell: ColumnCell) -> Array[u8] does Fail[DatabaseError] {
+    match cell.value() {
+      Bytes(bytes) => bytes
+      _ => expected("Array[u8]", cell)
+    }
+  }
+}
+
+impl FromColumn for u16 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "u16", fn(number) number.try_to_u16())?
+  }
+}
+
+impl FromColumn for u32 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "u32", fn(number) number.try_to_u32())?
+  }
+}
+
+/// A `numeric` holds those that are too large for an `i64`.
+impl FromColumn for u64 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Decimal(digits) => match u64.parse(digits) {
+        Ok(number) => number
+        Err(_) => fitting(cell, "u64", fn(number) number.try_to_u64())?
+      }
+      _ => fitting(cell, "u64", fn(number) number.try_to_u64())?
+    }
+  }
+}
+
+impl FromColumn for usize {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    fitting(cell, "usize", fn(number) number.try_to_usize())?
+  }
+}
+
+/// From `float4`.
+impl FromColumn for f32 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Float(number) if cell.kind() == "float4" || cell.is_loose() => number.to_f32()
+      _ => expected("f32", cell)
+    }
+  }
+}
+
+/// SQLite gives a whole number for some calculations, such as `coalesce(avg(price), 0)`.
+impl FromColumn for f64 {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Float(number) => number
+      Integer(number) if cell.is_loose() => number.to_f64()
+      _ => expected("f64", cell)
+    }
+  }
+}
+
+/// From `numeric` or a whole number, or the text of SQLite.
+impl FromColumn for Decimal {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Integer(number) => Decimal.new(number)
+      Decimal(digits) => decimal_of(cell, digits)?
+      Text(digits) if cell.is_loose() => decimal_of(cell, digits)?
+      _ => expected("Decimal", cell)
+    }
+  }
+}
+
+fn decimal_of(cell: local ColumnCell, digits: String) -> Decimal does Fail[DatabaseError] {
+  match Decimal.parse(digits) {
+    Ok(number) => number
+    Err(_) => wrong(cell, "`${digits}` is not a `Decimal`")
+  }
+}
+
+/// From every type of text, an enum of the database, and every type that Asterion has none for, such as
+/// `inet`, in the form in which Postgres writes it.
+impl FromColumn for String {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Text(text) => text
+      _ => expected("String", cell)
+    }
+  }
+}
+
+/// From `timestamptz`, or the text of SQLite, also that of `current_timestamp`.
+impl FromColumn for Time {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Timestamp(time) => time
+      Text(text) if cell.is_loose() => time_of(cell, text)?
+      _ => expected("Time", cell)
+    }
+  }
+}
+
+/// The time in text such as `2026-12-24 09:30:00.250`, which is in UTC if it does not say more.
+fn time_of(cell: local ColumnCell, text: String) -> Time does Fail[DatabaseError] {
+  let whole = text.replace(" ", "T")
+  let zone = whole.skip(10)
+  let is_zoned = whole.ends_with("Z") || zone.contains("+") || zone.contains("-")
+  match Time.parse(if is_zoned { whole } else { "${whole}Z" }) {
+    Ok(time) => time
+    Err(_) => wrong(cell, "`${text}` is not a time")
+  }
+}
+
+/// From `date`, or the text of SQLite.
+impl FromColumn for Date {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Date(date) => date
+      Text(text) if cell.is_loose() => match Date.parse(text) {
+        Ok(date) => date
+        Err(_) => wrong(cell, "`${text}` is not a date")
+      }
+      _ => expected("Date", cell)
+    }
+  }
+}
+
+/// From `time`, or the text of SQLite.
+impl FromColumn for TimeOfDay {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      TimeOfDay(time) => time
+      Text(text) if cell.is_loose() => match TimeOfDay.parse(text) {
+        Ok(time) => time
+        Err(_) => wrong(cell, "`${text}` is not a time of day")
+      }
+      _ => expected("TimeOfDay", cell)
+    }
+  }
+}
+
+/// From `timestamp`, or the text of SQLite.
+impl FromColumn for LocalDateTime {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      ColumnValue.LocalDateTime(shown) => shown
+      Text(text) if cell.is_loose() => match LocalDateTime.parse(text.replace(" ", "T")) {
+        Ok(shown) => shown
+        Err(_) => wrong(cell, "`${text}` is not a date with a time")
+      }
+      _ => expected("LocalDateTime", cell)
+    }
+  }
+}
+
+/// From an `interval` without months, in which a day has 24 hours, or from the whole number of SQLite.
+impl FromColumn for Duration {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Duration(duration) => duration
+      Integer(micros) if cell.is_loose() && micros >= 0 => Duration.micros(micros)
+      Text(text) if cell.kind() == "interval" => match length.read(text) {
+        Some(duration) => duration
+        None => wrong(
+          cell,
+          "`${text}` has no fixed length or is negative, so it is no `Duration`; a `String` can be read from it",
+        )
+      }
+      _ => expected("Duration", cell)
+    }
+  }
+}
+
+/// From `uuid`, or the text of SQLite.
+impl FromColumn for Uuid {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Uuid(id) => id
+      Text(text) if cell.is_loose() => match Uuid.parse(text) {
+        Ok(id) => id
+        Err(_) => wrong(cell, "`${text}` is not a UUID")
+      }
+      _ => expected("Uuid", cell)
+    }
+  }
+}
+
+/// The name of a zone, from what a `String` is read from.
+impl FromColumn for Zone {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Text(name) => match Zone.parse(name) {
+        Ok(zone) => zone
+        Err(problem) => wrong(cell, "${problem}")
+      }
+      _ => expected("Zone", cell)
+    }
+  }
+}
+
+/// From text with one character.
+impl FromColumn for Char {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Text(text) => match text.chars() {
+        [character] => character
+        _ => wrong(cell, "`${text}` is not one character")
+      }
+      _ => expected("Char", cell)
+    }
+  }
+}
+
+/// From `json` or `jsonb`, or the text of SQLite.
+impl FromColumn for Value {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      JsonText(text) => json_of(cell, text)?
+      Text(text) if cell.is_loose() => json_of(cell, text)?
+      _ => expected("Value", cell)
+    }
+  }
+}
+
+fn json_of(cell: local ColumnCell, text: String) -> Value does Fail[DatabaseError] {
+  match json.parse(text) {
+    Ok(json) => json
+    Err(error) => wrong(cell, "${error}")
+  }
+}
+
+/// `null` is `None`.
+impl[T: FromColumn] FromColumn for Option[T] {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    match cell.value() {
+      Null => None
+      _ => Some(T.from_column(cell)?)
+    }
+  }
+}
+
+impl[T: FromColumn] FromColumn for Array[T] {
+  fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    T.array_from_column(cell)?
+  }
+}

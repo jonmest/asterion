@@ -83,7 +83,7 @@ import std/database with Database, DatabaseError, sql
 ```ml
 fn pay(key: String, amount: i64) -> Unit does Database, Async, Fail[DatabaseError] {
   async.retry(repeatable: true) {
-    let _ = database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
+    let _ = Database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
   }?
 }
 ```
@@ -202,7 +202,7 @@ test "an order is found, or there is none" {
 A service can write HTML itself, such as a page for signing in. `html"..."` makes it out of text and values, as `sql"..."` makes a query:
 
 ```ml
-import std/html with Html
+import std/text/html with Html
 import std/http with Request, Response
 
 fn frame(title: String, content: Html) -> Html {
@@ -396,58 +396,74 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 
 ```ml
 import std/database with Database, DatabaseError, Migration, sql
-import std/sqlite
+import std/database/sqlite
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
 fn tables() -> Array[Migration] {
-  let orders = sql"""
-    create table orders (id integer primary key, customer text not null, note text)
-    """
-  [Migration { name: "orders", statements: [orders] }]
+  let orders = "create table orders (id integer primary key, customer text not null, note text)"
+  [Migration { name: "1-orders", sql: orders }]
 }
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  Database.query(sql"select id, customer, note from orders where customer = ${customer}")?
+  Database.query(sql"select id, customer, note from orders where customer = ${customer} limit 100")?
 }
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    let count =
-      Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")?
+    let count = Database.execute_count(sql"update orders set customer = ${customer} where id = ${id}")?
     if count == 0 { Fail.raise(DatabaseError.NoRow) }
   }?
 }
 
 fn main() {
   with sqlite.connect("shop.db")?
-  let _ = Database.migrate(tables())?
+  Database.migrate(tables())?
   Database.execute(sql"insert into orders (customer) values (${"Ada"})")?
   print_line("${orders_of("Ada")?.len()} orders")
 }
 
 test "an order moves to somebody else" {
-  let moved: Result[usize, DatabaseError] = attempt {
-    with sqlite.in_memory
-    let _ = Database.migrate(tables())?
-    Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
-    move_order(7, "Ben")?
-    orders_of("Ben")?.len()
-  }
-  assert(moved == Ok(1))
+  with sqlite.in_memory
+  Database.migrate(tables())?
+  Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
+  move_order(7, "Ben")?
+  assert(orders_of("Ben")?.len() == 1)
 }
 ```
 
-- A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
-- `query` gives all rows, `one` and `maybe` a single one, `value` the only column of it, and `column_of` a column of all rows. `execute` runs a statement, and `affected_rows` also says how many rows it changed.
-- `deriving (FromRow)` reads each field from the column with its name. A column that is missing or has another type is a failure that names it. For a column called `end`, write `ends_at as "end": Time`.
-- `type Status as "snake_case" = Open | InProgress deriving (ToPart, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
-- `transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
-- `migrate` applies each migration once.
+**Asking.** A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
+- `Database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = Database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
+- All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `Database.query_stream` gives any number, one after the other, as below.
+- An array of values is `where id in (${Query.list(ids)})`. Conditions that come and go are an array of queries and `Query.join(conditions, sql" and ")`.
+- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
 
-For **PostgreSQL**, only `main` is different: `with postgres.connect(Env.var("DATABASE_URL"))` of `std/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority.
+```ml
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
 
-A failure of PostgreSQL says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
+type Sale = { item: String, cents: i64 } deriving (FromRow)
+
+/// All sales together, of which about 1 MiB is in memory at a time.
+fn total() -> i64 does Database, Fail[DatabaseError] {
+  let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
+    Database.query_stream(sql"select item, cents from sales")
+  sales.fold(0, fn(sum, sale) sum + sale.cents)?
+}
+```
+
+**Changing.** `Database.execute` runs a statement, and `execute_count` also says how many rows it changed. `Database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
+- `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
+- A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
+- `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
+
+For **PostgreSQL**, `main` is different: `with postgres.connect(Env.var("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
+
+A test asks a real server with `with postgres.in_test(tables())`, which gives it a database of its own. The variable `TEST_POSTGRES_URL` says where the server is, and without it the test tells how to start one.
+
+`Postgres.listen(url, "jobs")` hears what others send with `notify`, for a queue in a table.
+
+**At night.** `std/database/observed` shows what is slow. `with observed.logged(longest: duration"200ms")` after `connect` writes a warning for each slow statement, and for a transaction that is open for long. It says apart from each other how long a statement ran, and how long it waited because all connections were in use. `observed.measured` does the same for [metrics](#logs-numbers-and-traces), and `observed.traced` for traces. That one stands in the code of a request, after `observed.traced(request)` of `std/net/http/observed`, so that a statement is a part of its request.
 
 [`examples/notes_database`](../examples/notes_database) is a small service with SQLite, and [`examples/orders_database`](../examples/orders_database) one with PostgreSQL and Redis.
 
@@ -546,11 +562,11 @@ fn main() {
 `options_from_env` reads `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`. With `only: IfAbsent`, `put` fails if the key is taken. A link lets a browser read or write one object for some time, so that large files do not pass through the service. `put_parts` and `get_parts` are for files that are larger than the memory. `with memory.keep` of `std/objects/memory` is for tests, and `with folder.keep("data")` of `std/objects/folder` for your own machine. [`examples/photo_album`](../examples/photo_album) uses all of this.
 
 ## Passwords and Keys
-`std/crypto/password` keeps passwords as hashes, which nobody can turn back:
+`std/crypto/passwords` keeps passwords as hashes, which nobody can turn back:
 
 ```ml
 import std/async with Async
-import std/crypto/password
+import std/crypto/passwords
 import std/random with Random
 
 effect Accounts {
@@ -558,29 +574,32 @@ effect Accounts {
   fn keep(name: String, hash: String) -> Unit
 }
 
-fn sign_up(name: String, secret: String) -> Unit does Accounts, Random, Async {
-  Accounts.keep(name, password.hash(secret))
+fn sign_up(name: String, password: String) -> Unit does Accounts, Random, Async {
+  Accounts.keep(name, passwords.hash(password))
 }
 
-fn is_right(name: String, secret: String) -> Bool does Accounts, Async {
-  password.matches(secret, Accounts.hash_of(name))
+fn is_right(name: String, password: String) -> Bool does Accounts, Async {
+  passwords.matches(password, Accounts.hash_of(name))
 }
 ```
 
-`matches` also takes `None`, for a name that does not exist, and is then as slow as for a wrong password. So nobody can find out from the time which names exist. `password.needs_new(hash)` says that a hash was made with less work than new ones have.
+`matches` also takes `None`, for a name that does not exist, and is then as slow as for a wrong password. So nobody can find out from the time which names exist. `passwords.needs_new(hash)` says that a hash was made with less work than new ones have.
 
-`std/crypto` seals bytes, so that only who has the key can read or change them, and signs them:
+A `Key` of `std/crypto` seals bytes, so that only who has the key can read or change them:
 
 ```ml
-import std/crypto
+import std/crypto with Key
+import std/random with Random
 
-fn main() {
-  let key = crypto.new_key()
-  let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
-  let opened = crypto.open(key, sealed, bound: "customer 7")
+fn main() -> Unit does Random, Console {
+  let key = Key.new()
+  let sealed = key.seal("a letter".to_bytes(), bound: "customer 7")
+  let opened = key.open(sealed, bound: "customer 7")
   print_line("${opened == Some("a letter".to_bytes())}")
 }
 ```
+
+`bound` says what the bytes belong to, so that nobody can put the sealed letter of one customer in the place of another one. `key.derive("cookies")` makes another key for each purpose out of one.
 
 **A key for a service** is 32 random bytes, written in base64. This makes one:
 
@@ -599,13 +618,39 @@ import std/env with Env
 
 fn key() -> Key does Env, Fail[String] {
   let text = Env.var("SHOP_KEY").ok_or("set SHOP_KEY")?
-  crypto.key_from_text(text).map_err(fn(error) "SHOP_KEY: ${error}")?
+  Key.parse(text).map_err(fn(error) "SHOP_KEY: ${error}")?
 }
 ```
 
 A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key has 32`. With [settings](1-language.md#settings), a field `key: Key` reads it, and neither a log nor `echo` shows it.
 
-`crypto.derive(key, "cookies")` makes another key for each purpose out of one. `sha256`, `hmac_sha256`, `hex`, and `is_same` are there as well. When another system wants a certain algorithm, look into `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto`.
+**To change the key**, put the new one in front of the old one, with a `,` between them: `SHOP_KEY="<new>,<old>"`. The first one seals, and each of them opens. When nothing is left that the old one sealed, take it away. No code changes.
+
+**A large file** is sealed as it passes, with one part of it in memory:
+
+```ml
+import std/crypto with Key, KeyError
+import std/files with FileError, Files
+import std/random with Random
+
+fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+  let file = Files.open("orders.sealed", Replace)?
+  defer Files.close(file)
+  for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
+  Files.keep(file)?
+}
+
+fn restore(key: Key) -> Unit does Files, Fail[FileError], Fail[KeyError] {
+  let file = Files.open("orders.db", Replace)?
+  defer Files.close(file)
+  for part in key.open_stream(Files.parts("orders.sealed"))? { Files.write(file, part)? }
+  Files.keep(file)?
+}
+```
+
+If somebody changed the file or cut its end off, `restore` fails, and the old `orders.db` stays.
+
+`crypto.digest(Sha256, bytes)`, `crypto.hmac(Sha256, key, bytes)`, and `crypto.is_same` are for what others ask for, such as the signature of a webhook. `std/crypto/keys` signs with a pair of keys, and reads and writes the files of OpenSSL.
 
 ## Signing In
 `std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
@@ -706,91 +751,95 @@ fn orders() -> Array[Route[(OAuth, Clock)]] {
 
 The other side gets its tokens with `std/oauth/access`: `with access.to(access.service(app, address, ["orders:read"]))` puts one on every request to that address, and gets a new one before it ends. A program for the command line uses `access.on_device`, which shows a code and waits until the person agreed in a browser.
 
-`std/crypto/token` makes and checks signed tokens (JWT) without a provider:
+`std/crypto/jwt` makes and checks signed tokens (JWT) without a provider:
 
 ```ml
 import std/time with Clock, Duration
-import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/crypto/jwt with Claims, TokenError, TokenKey
 import std/random with Random
 
-fn made(name: String, key: SigningKey) -> String does Clock, Random {
-  let claims = token.claims(name, Clock.now().plus(Duration.minutes(10)))
-  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
+fn made(name: String, key: TokenKey) -> String does Clock, Random {
+  jwt.sign(Claims.new(name, "board", Duration.minutes(10)), key)
 }
 
-fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-  token.check(text, [key], token.rules(audience: "board"))?.subject
+fn who(text: String, key: TokenKey) -> Option[String] does Clock, Fail[TokenError] {
+  jwt.check(text, [key], "board")?.subject
 }
 ```
 
-The key says the algorithm, never the token, and it belongs to one issuer.
+`TokenKey.signing(key, "accounts")` makes the key of a `PrivateKey` and the name of who signs. The key says the algorithm, never the token, and `check` takes only tokens that name this issuer and this audience and that have not ended. `TokenKey.to_json([key])` is what others need to check them.
 
 ## Logs, Numbers, and Traces
 Code that logs has the effect `Log`, and `main` decides where the entries go:
 
 ```ml
-import std/log with Log
+import std/observe/log with Field, Log
 
 fn place(item: String, count: i32) -> Unit does Log {
-  Log.info("order placed", [log.field("item", item), log.field("count", count)])
+  log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
 }
 
 fn main() {
-  with log.to_standard_error(Info, ByTerminal)
-  with log.with_fields([log.field("shop", "Lund")])
+  with log.to_standard_error
+  with log.fields([Field.new("shop", "Lund")])
   place("tea", 2)
 }
 ```
 
-In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `log.field("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
+In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `log.debug`, `log.info`, `log.warning`, and `log.error`, and `log.to_standard_error(least: Debug)` writes all of them. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `Field.new("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
 
-`std/metrics` counts and measures for Prometheus, and `Metrics.page()` is the answer to it:
+A warning or an error that comes more than a hundred times in a second is left out from then on, and one line says how often it came. If nobody reads the log, lines are lost and the service goes on.
+
+`std/observe/metrics` counts and measures for Prometheus, which reads `Metrics.text()`:
 
 <!-- with
 fn _answered(request: Request) -> Response does Metrics { answer(request) }
 -->
 ```ml
 import std/http with Request, Response
-import std/metrics with Counter, Metrics
+import std/observe/metrics with Counter, Metrics
 
-let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
+let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
 fn answer(request: Request) -> Response does Metrics {
-  if request.path() == "/metrics" { return Metrics.page() }
-  Metrics.count(orders, ["tea"])
+  if request.path() == "/metrics" { return http.response(200, Metrics.text()) }
+  orders.count(labels: ["tea"])
   http.response(201, "placed")
 }
 ```
 
-`std/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock", [])` makes the rest of a block a part. `trace.sent_to` in `main` sends all of them to an OpenTelemetry Collector, and `trace.ignored` to nobody.
+A label is for something with few values. If it gets more than 2000, the rest is counted together, so that nobody can fill the memory from outside.
 
-Each of the three has a function for the code of one request. This writes a line for each request, measures it, and traces it:
+`std/observe/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock")` makes the rest of a block a part. `observed.traces_sent` in `main` sends all of them to a collector of OpenTelemetry, and `trace.ignored` to nobody.
+
+`std/net/http/observed` has a function of each kind for the code of one request. This traces each request, writes a line about it, and measures it:
 
 <!-- from: examples/orders_database/src/main.ast -->
 ```ml
 let orders =
   orders_routes(settings)
   |> route.around_all(fn(request, next) {
-    with log.request(request)
-    with metrics.request(request)?
-    with trace.request(request)
+    with observed.traced(request)
+    with observed.logged(request)?
+    with observed.measured(request)?
+    with statements.traced
     next()?
   })
 ```
 
-If the request has a `request-id`, all entries of its code have it too.
+All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.
 
-`std/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them:
+`std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
 ```ml
 import std/time with Duration
 import std/http with Request, Response
-import std/inspect with Inspect, InspectError
+import std/observe/inspect with Inspect, InspectError
 
 fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
   match request.path() {
-    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10))?)
-    "/inspect/memory" => file(Inspect.memory())
+    "/inspect/processor" => file(Inspect.cpu_profile(Duration.seconds(10))?)
+    "/inspect/memory" => file(Inspect.memory_profile())
     _ => http.response(200, Inspect.tasks())
   }
 }
@@ -818,10 +867,10 @@ fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
 This program reads them, and writes a bill for each into a database:
 
 ```ml
-import std/database with sql
+import std/database with Database, sql
+import std/database/postgres
 import std/env with Env
 import std/net/kafka
-import std/postgres
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
@@ -830,7 +879,7 @@ fn main() {
   with postgres.connect(Env.var("DATABASE_URL")?)?
   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
   let order: Order = received.decode()?
-  database.execute(
+  Database.execute(
     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
   )?
 }

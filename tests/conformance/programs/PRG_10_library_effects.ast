@@ -2,6 +2,7 @@
 // installed around its call.
 
 import std/console with Console
+import std/core/list with List
 import std/time with Clock, Time
 
 effect Store { fn load(key: String) -> String }

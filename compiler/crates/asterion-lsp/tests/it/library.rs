@@ -164,7 +164,7 @@ fn walk_through(folder: &str) {
     let answers = session(&mut Shelf::default(), &messages);
     let result = |id| memory::answer(&answers, id)["result"].clone();
     assert!(result(1).to_string().contains("pub effect Files {"));
-    assert_eq!(result(2)["uri"], uri(folder, "prelude.ast"));
+    assert_eq!(result(2)["uri"], uri(folder, "core/option.ast"));
     let used = result(3).to_string();
     for file in ["files.ast", "compress/zip.ast"] {
         assert!(used.contains(&uri(folder, file)), "{file}: {used}");
@@ -216,11 +216,15 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
     let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/paths"));
     let user = format!(
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
-        with("std/log", "import std/", "import std/paths\nimport std/")
+        with(
+            "std/observe/log",
+            "import std/console",
+            "import std/paths\nimport std/console"
+        )
     );
     let messages = [
         open(WORK, "paths.ast", &added),
-        open(WORK, "log.ast", &user),
+        open(WORK, "observe/log.ast", &user),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert!(

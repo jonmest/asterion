@@ -1,0 +1,36 @@
+/// What a handler of `Database` gives for a transaction and for a statement whose rows come in parts.
+
+import std/time with Duration
+
+/// What keeps something of a database in use. The native target puts a value of its own here, and lets
+/// go of the thing when the last reference to it goes.
+type Held = { number: i32 }
+
+/// A transaction that has begun, for a handler of `Database`.
+pub(pkg) opaque type Transaction = { number: i64, held: Held, waited: Duration }
+
+/// Makes a transaction from a number, so a handler of `Database` can give one.
+pub(pkg) fn transaction_of(number: i64) -> Transaction {
+  Transaction { number, held: Held { number: 0 }, waited: Duration.zero() }
+}
+
+/// The number of a transaction, which the handler of `Database` gave it.
+pub fn number(transaction: local Transaction) -> i64 {
+  transaction.number
+}
+
+/// How long `begin` waited until a connection was free. A transaction inside another has that one's.
+pub fn waited(transaction: local Transaction) -> Duration {
+  transaction.waited
+}
+
+/// A statement whose rows come in parts, for a handler of `Database`.
+pub(pkg) opaque type OpenRows = { number: i64, held: Held }
+
+/// Makes a statement whose rows come in parts from a number, so a handler of `Database` can give one.
+pub(pkg) fn open_rows_of(number: i64) -> OpenRows {
+  OpenRows { number, held: Held { number: 0 } }
+}
+
+/// The number of a statement whose rows come in parts, which the handler of `Database` gave it.
+pub fn number_of(rows: local OpenRows) -> i64 { rows.number }

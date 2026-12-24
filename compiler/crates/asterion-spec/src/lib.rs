@@ -1,6 +1,7 @@
 //! What the specification says, as data: the rules of the language, and what the compiler knows of
 //! the standard library.
 
+pub mod deriving;
 #[rustfmt::skip]
 mod generated;
 pub mod library;

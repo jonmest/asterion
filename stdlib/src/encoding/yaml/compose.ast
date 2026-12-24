@@ -7,7 +7,6 @@ import std/encoding/number with Number
 import std/encoding/value with Value
 import std/encoding/yaml/schema with value_of
 import std/encoding/yaml/tree with Content, Node, Pair, Tag
-import std/map with Map
 
 /// How many values all aliases of a document can stand for, so that a text of a few hundred bytes with
 /// anchors inside of anchors cannot fill the memory.

@@ -50,6 +50,8 @@ pub(pkg) opaque type Day = i32
 pub(pkg) effect Clock { fn now() -> i32 }
 pub fn parse(text: String) -> Option[Day] { i32.parse(text).ok().map(fn(day) Day(day)) }
 pub fn today() -> i32 does Clock { Clock.now() }
+pub type Later[E] = fn() -> i32 does E
+pub fn tomorrow(days: i32) -> Later[Clock] { fn() Clock.now() + days }
 pub fn helper(day: i32) -> i32 { day }
 pub type Lost = { day: i32 }
 //! file: route
@@ -66,6 +68,7 @@ pub fn go() -> i32 { 1 }
     assert_eq!(
         found,
         [
+            "`Later` is `pub`, but no other package can use it",
             "`helper` is `pub`, but no other package can use it",
             "`Lost` is `pub`, but no other package can use it",
         ]
@@ -173,7 +176,7 @@ fn only_what_a_package_has_for_itself_is_passed_on() {
 //! package: shop -> data
 //! file: main
 pub import data/yaml with Document
-pub import std/list with List, first
+pub import std/core/list with List, first
 pub import order with Order
 
 fn main() -> Unit {}

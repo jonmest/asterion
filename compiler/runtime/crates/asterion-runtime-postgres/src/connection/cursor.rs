@@ -8,14 +8,14 @@
 
 use std::mem;
 
-use asterion_runtime_database::{Answer, Value};
+use asterion_runtime_database::{Answer, MOST_BYTES, Value};
 
 use super::ask::{self, Ask, Portal};
 use super::link::{Connection, Work};
 use super::memory::Memory;
 use super::reading::{End, Reading};
 use crate::problems::{Kept, Stage, Trouble};
-use crate::wire::{MOST_BYTES, Unwritable};
+use crate::wire::Unwritable;
 
 /// How many rows come first, when nobody knows how large they are.
 const FIRST: i32 = 100;

@@ -96,11 +96,11 @@ pub(pkg) fn date_text(days: i64) -> String {
 /// Four digits, or a sign and at least six digits for a year before 0 or after 9999.
 pub(pkg) fn year_text(year: i64) -> String {
   if year < 0 {
-    "-${"${-year}".pad_start(6, '0')}"
+    "-${"${-year}".pad_start(6, fill: '0')}"
   } else if year > 9999 {
-    "+${"${year}".pad_start(6, '0')}"
+    "+${"${year}".pad_start(6, fill: '0')}"
   } else {
-    "${year}".pad_start(4, '0')
+    "${year}".pad_start(4, fill: '0')
   }
 }
 

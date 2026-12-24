@@ -198,7 +198,7 @@ Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 "key = value".split_once(" = ")   // Some(("key", "value"))
 " to  be ".words()   // ["to", "be"]
 ["to", "be"].join(" ")   // "to be"
-"7".pad_start(3, '0')   // "007"
+"7".pad_start(3, fill: '0')   // "007"
 "Ada".strip_prefix("A")   // Some("da")
 ```
 
@@ -280,7 +280,8 @@ items[0]   // 3
 items.get(9)   // None
 items.push(5)   // [3, 1, 2, 5]
 items.sort()   // [1, 2, 3]
-items.sort_by_key(fn(item) -item)   // [3, 2, 1]
+items.sort(descending: true)   // [3, 2, 1]
+items.sum()   // 6
 items.find(fn(item) item < 3)   // Some(1)
 items.fold(0, fn(sum, item) sum + item)   // 6
 items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
@@ -304,7 +305,7 @@ fn squares(count: i32) -> Array[i32] {
 squares(4)   // [1, 4, 9, 16]
 ```
 
-A `Map` keeps values by key, and a `Set` keeps different values. Both are in the order of their keys:
+A `Map` keeps values by key, and a `Set` keeps different values. Both are in the order of their keys, and change in place in a loop as an array does:
 
 ```ml
 let stock = Map.from_array([("tea", 4), ("cake", 2)])
@@ -322,15 +323,15 @@ A range can go backwards or in steps, and be mapped:
 (1..=3).map(fn(number) number * number)   // [1, 4, 9]
 ```
 
-`List[T]` is a list whose first element is taken off quickly, for code that calls itself: `[first, ..rest]` is a pattern for it. In all other cases, take an array.
+`Queue[T]` of `std/core/queue` gives back first what came first. `List[T]` of `std/core/list` is a list whose first element is taken off quickly, for code that calls itself: `[first, ..rest]` is a pattern for it. In all other cases, take an array.
 
 ### Patterns
-`std/regex` finds and changes text with regular expressions, which the compiler checks:
+`std/text/regex` finds and changes text with regular expressions, which the compiler checks:
 
 ```ml
-import std/regex
+import std/text/regex
 
-regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text)   // ["1999", "2026"]
+regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text())   // ["1999", "2026"]
 regex"\s+".replace("to   be", fn(_) " ")   // "to be"
 regex"^${"a.b"}$".is_match("axb")          // false
 ```
@@ -469,6 +470,7 @@ A function that only calculates is called **pure**. Everything else says after `
 You can declare effects of your own. This one says what can be asked for, and not how it is done:
 
 ```ml
+
 type Order = { id: i32, total: i32 } deriving (Eq, Debug)
 
 effect Store {
@@ -868,7 +870,7 @@ For a file that does not fit into the memory, `json.decode_stream` and `csv.deco
 ```ml
 import std/env with Env
 import std/files with Files
-import std/secret with Secret
+import std/core/secret with Secret
 import std/settings with SettingsError
 
 type Config = {
@@ -1425,7 +1427,7 @@ export BOARD_ADDRESS=0.0.0.0:8443 BOARD_FILES=page BOARD_DATA=/var/lib/board.jso
 BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
 ```
 
-The example also shows accounts. `password.hash` of `std/crypto/password` makes the text to keep instead of a password, and `password.matches` compares a password with it. Whoever signs in gets a session of `std/session`, which the service keeps with its other data. `elsewhere.ast` adds signing in at a provider of OpenID Connect, if the environment names one. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
+The example also shows accounts. `passwords.hash` of `std/crypto/passwords` makes the text to keep instead of a password, and `passwords.matches` compares a password with it. Whoever signs in gets a session of `std/session`, which the service keeps with its other data. `elsewhere.ast` adds signing in at a provider of OpenID Connect, if the environment names one. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
 
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
@@ -1572,7 +1574,7 @@ A function for every type with the trait names it as a **bound**, after a type p
 <!-- goes on -->
 ```ml
 fn cheapest[T: Priced](items: Array[T]) -> Option[T] {
-  items.min_by(fn(a, b) a.price().compare(b.price()))
+  items.min_by(fn(item) item.price())
 }
 
 fn list[T: Priced + Debug](items: Array[T]) -> String {

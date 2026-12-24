@@ -142,9 +142,11 @@ pub(pkg) fn form[X: Display, Y: Display, E](
       Form.is_sending() => resume(is_running)
     }
 
-    for reason in Drawing.unsaid(before).concat(failure.to_array()) {
+    for reason in Drawing.unsaid(before) {
       problem(reason)
     }
+
+    if let Some(reason) = failure { problem(reason) }
   }
 }
 
@@ -269,7 +271,7 @@ fn around[T](
   div(class: "field") {
     element("label") {
       span { text(label) }
-      let ids = hint_id.to_array().concat(reason_id.to_array())
+      let ids = [hint_id, reason_id].filter_map(fn(id) id)
       body(Described { ids, is_wrong: reason_id.is_some() })
     }
 

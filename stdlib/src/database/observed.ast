@@ -1,0 +1,52 @@
+/// What a program asks of its database, seen in the log, in numbers, and in traces. `logged` and
+/// `measured` stand after the line that connects. `traced` stands around the answer to each request,
+/// because its spans are parts of the span around it.
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/database/observed
+/// import std/database/postgres
+/// import std/env with Env
+/// import std/observe/log
+/// import std/time with duration
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with observed.logged(longest: duration"200ms")
+///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   print_line("${count}")
+/// }
+/// ```
+///
+/// ```ml
+/// import std/database with Database
+/// import std/database/observed as statements
+/// import std/http with Route
+/// import std/http/route
+/// import std/net/http/observed
+/// import std/observe/log with Log
+/// import std/observe/trace with Trace
+///
+/// effect App = Database, Log, Trace
+///
+/// fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
+///   orders |> route.around_all(fn(request, next) {
+///     with observed.traced(request)
+///     with statements.traced
+///     next()?
+///   })
+/// }
+/// ```
+///
+/// | To see | Write |
+/// |---|---|
+/// | Which statement is slow, and why | `observed.logged` |
+/// | How long statements take, wait, and how many fail | `observed.measured` |
+/// | What a request asked, one after the other | `observed.traced` |
+
+pub import std/database/logged with logged
+
+pub import std/database/measured with measured
+
+pub import std/database/traced with traced

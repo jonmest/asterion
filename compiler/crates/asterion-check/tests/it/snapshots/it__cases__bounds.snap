@@ -2,6 +2,8 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/bounds.txt\"))"
 ---
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 type Item = { x: i32 }
 impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
@@ -9,12 +11,14 @@ fn one[T: Show](x: T) -> T { x }
 fn two(x: Item) -> Unit { let _ = one(x); let list: List[Item] = [x]; let _ = one(list); let _ = one(1) }
 fn three[T](x: T) -> T { one(x) }
 fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
-=> main:5 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
-=> main:5 error[TYP-20] `one`: `Item` does not implement `Show` (so `List[Item]` does not implement `Show` either) (`one` needs this for its type parameter `T`)
-=> main:5 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
-=> main:6 error[TYP-20] `one`: `T` does not implement `Show` (write `T: Show` where `T` is declared)
+=> main:7 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:7 error[TYP-20] `one`: `Item` does not implement `Show` (so `List[Item]` does not implement `Show` either) (`one` needs this for its type parameter `T`)
 => main:7 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
-=> main:7 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:8 error[TYP-20] `one`: `T` does not implement `Show` (write `T: Show` where `T` is declared)
+=> main:9 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:9 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
+
+import std/core/list with List
 
 trait Show { fn show(self) -> String }
 trait Named: Show { fn name(self) -> String }
@@ -23,9 +27,9 @@ impl Named for Item { fn name(self) -> String { "" } }
 impl[T: Named] Named for List[T] { fn name(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two(x: Item) -> Item { one(x) }
-=> main:4 error[TYP-36] `Named`: this also needs an implementation of `Show` for `Item`
-=> main:5 error[TYP-36] `Named`: this also needs an implementation of `Show` for `List[T]`
-=> main:7 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:6 error[TYP-36] `Named`: this also needs an implementation of `Show` for `Item`
+=> main:7 error[TYP-36] `Named`: this also needs an implementation of `Show` for `List[T]`
+=> main:9 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
 
 trait A { fn a(self) -> Unit }
 trait B { fn b(self) -> Unit }

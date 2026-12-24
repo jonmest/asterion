@@ -199,12 +199,12 @@ pub(pkg) fn click_events(spot: Spot) -> Array[Event] {
     }
   })
 
-  let sends = match (name_of(spot.node), value_of(spot.node, "type").unwrap_or("submit")) {
-    ("button", "submit") => sent(spot).to_array()
-    _ => []
+  let sent = match (name_of(spot.node), value_of(spot.node, "type").unwrap_or("submit")) {
+    ("button", "submit") => sent(spot)
+    _ => None
   }
 
-  ticks.concat(click_of(spot.node).to_array()).concat(sends)
+  ticks.concat([click_of(spot.node), sent].filter_map(fn(event) event))
 }
 
 /// The events of a field that gets the text `content`.
@@ -239,7 +239,7 @@ pub(pkg) fn sent_by_enter(spot: Spot) -> Array[Event] {
     Some(sender) if is_off(sender.node) => {
       panic("the form cannot be sent now: its button `${tree.text_of([sender.node])}` is off")
     }
-    Some(sender) => click_of(sender.node).to_array().concat(sent(spot).to_array())
-    None => sent(spot).to_array()
+    Some(sender) => [click_of(sender.node), sent(spot)].filter_map(fn(event) event)
+    None => [sent(spot)].filter_map(fn(event) event)
   }
 }

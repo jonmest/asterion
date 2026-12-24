@@ -347,7 +347,7 @@ fn digits_in(text: local String, base: u32) -> (Bool, u64) does Fail[NumberError
 
   let mut size = Some(0u64)
   for digit in digits {
-    let Some(value) = digit_in(digit, base) else { Fail.raise(NumberError.NotANumber) }
+    let Some(value) = digit.to_digit(base: base) else { Fail.raise(NumberError.NotANumber) }
     size = size.and_then(fn(size) size.try_mul(base.to_u64()))
     size = size.and_then(fn(size) size.try_add(value.to_u64()))
   }
@@ -359,18 +359,4 @@ fn check_base(base: u32) -> Unit {
   if base < 2 || base > 36 {
     panic("a base is a number from 2 to 36, and not ${base}")
   }
-}
-
-/// The value of a digit, if the base has it.
-fn digit_in(digit: Char, base: u32) -> Option[u32] {
-  let value = if digit >= '0' && digit <= '9' {
-    digit.code() - '0'.code()
-  } else if digit >= 'a' && digit <= 'z' {
-    digit.code() - 'a'.code() + 10
-  } else if digit >= 'A' && digit <= 'Z' {
-    digit.code() - 'A'.code() + 10
-  } else {
-    base
-  }
-  if value < base { Some(value) } else { None }
 }

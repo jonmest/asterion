@@ -1,6 +1,6 @@
 //! Changes of arrays in loops and clauses that copy the whole array (EXP-07).
 
-use asterion_core::{Around, ExprId, Function, InPlace, Reason, Refusal, Repeat};
+use asterion_core::{Around, Expr, ExprId, Function, InPlace, Reason, Refusal, Repeat};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::PackageId;
 use asterion_span::{FileId, ItemId, NodeId, UnorderedMap};
@@ -50,6 +50,14 @@ fn report(
         let node: NodeId = *places.get(&expr)?;
         Some(Location::node(item, node))
     };
+    // An assignment that the pass moved into a branch has no place, but its value has.
+    let assign = || {
+        let Expr::Assign { value, .. } = function.body.expressions[refusal.assign] else {
+            return None;
+        };
+        at(value)
+    };
+    let changed = at(refusal.assign).or_else(assign)?;
     let array = &function.body.variables[refusal.variable].name;
     let name = |variable| format!("`{}`", function.body.variables[variable].name);
     let what = match refusal.around?.repeat {
@@ -58,7 +66,7 @@ fn report(
     };
     let cause = cause(refusal.reason, array, &name);
     let message = format!("{what} `{array}`, because {}", cause.because);
-    let mut report = Report::new(SpecRule::EXP_07, at(refusal.assign)?, message);
+    let mut report = Report::new(SpecRule::EXP_07, changed, message);
     if let Reason::GivenAway(read) = refusal.reason
         && let Some(place) = at(read)
     {

@@ -3,8 +3,7 @@ import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
 import std/http/fields
-import std/log
-import std/map with Map
+import std/observe/log with Field
 
 type Status as "snake_case" =
   | Open
@@ -77,12 +76,12 @@ test "a field of CSV" {
 // [PRG-33]
 test "a log has the name that came, and developers see the variant" {
   let ((), entries) = log.collected {
-    log.info("read", [
-      log.field("status", [InProgress, Other("on hold")]),
-      log.field("more", Many),
+    log.info("read", fields: [
+      Field.new("status", [InProgress, Other("on hold")]),
+      Field.new("more", Many),
     ])
   }
-  let shown = entries.flat_map(fn(entry) entry.fields).map(fn(field) json.encode(field.value()))
-  assert(shown == ["[\"InProgress\",\"on hold\"]", "\"Many\""])
+  let shown = entries.flat_map(fn(entry) entry.fields).map(fn(field) field.debug())
+  assert(shown == ["status=[\"InProgress\",\"on hold\"]", "more=Many"])
   assert(Status.Other("on hold").debug() == "Other(\"on hold\")")
 }

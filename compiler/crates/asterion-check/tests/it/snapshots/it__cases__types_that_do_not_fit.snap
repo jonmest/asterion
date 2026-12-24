@@ -46,7 +46,7 @@ fn k(x: i32, y: i64) -> Bool { x == y && 1 }
 fn l() -> String { -"a" }
 fn m[T](x: T) -> T { x + x }
 => main:1 error[TYP-23] `"a"`: this should be `i32`, but is `String` [line 1: this is `i32`]
-=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String`
+=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)
 => main:4 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
 => main:5 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
 => main:6 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)
@@ -153,16 +153,19 @@ fn h(x: (i32, i32)) -> i32 { x.2 }
 => main:2 error[TYP-06] `x`: this is `i32`, which is not a record
 => main:3 error[EXP-25] `x.2`: this tuple has 2 elements, so the last one is `.1`
 
-import std/list
-fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
+import std/core/list with List
+fn a(x: List[i32]) -> List[i32] { List.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { x.prepend_reversed([]) }
 fn c(x: List[i32]) -> List[i32] { x.filtr(fn(n) n > 1) }
 fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
-=> main:3 error[EXP-39] `x.prepend_reversed([])`: there is no function `prepend_reversed` for the type `List`
+=> main:2 error[TYP-15] `List.map(x, fn(n) n + 1)`: this should be `List[i32]`, but is `Array[i32]` [line 2: the type of the result]
+=> main:3 error[EXP-39] `x.prepend_reversed([])`: there is no function `prepend_reversed` for the type `List` (it has `first`, `from_array`, `is_empty`, `len`, `rest`, `reverse`)
 => main:4 error[EXP-39] `x.filtr(fn(n) n > 1)`: there is no function `filtr` for the type `List` (did you mean `filter`?)
-=> main:5 error[TYP-15] `n + 1`: this should be `String`, but is `i32` (this is the result of the closure) (`i32` can be shown as text: write `value.display()` or `"${value}"`)
+=> main:5 error[TYP-15] `x.map(fn(n) n + 1)`: this should be `List[String]`, but is `Array[i32]` [line 5: the type of the result]
+
+import std/core/list with List
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
-=> main:1 error[MOD-24] `list`: `list` is not imported here (hint: write `import std/list` at the top of the file)
-=> main:2 error[MOD-24] `map`: there is no function called `map` here (`map` is called on a value of `List`, `Option`, `Result` or `Set`, or of a type with `Iter`: write `value.map(...)`)
+=> main:3 error[MOD-24] `map`: `list` does not declare `map` (`map` is a function of the trait `Iter`: write `value.map(...)`)
+=> main:4 error[MOD-24] `map`: there is no function called `map` here (`map` is called on a value of `Option` or `Result`, or of a type with `Iter`: write `value.map(...)`)

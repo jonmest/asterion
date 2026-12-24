@@ -63,7 +63,15 @@ fn case(place: &str, test: &Table, target: Target) -> Option<Case> {
     };
     let pattern = format!("{flags}{pattern}");
     let label = format!("{place} {}", test.get("name")?.as_str()?);
-    let fields = [pattern.as_bytes(), haystack.as_bytes()];
+    let matches = test.get("matches").and_then(toml::Value::as_array);
+    let first = matches.and_then(|matches| matches.first()?.as_array());
+    // A match without groups is a pair of numbers.
+    let groups = first.map_or(0, |parts| {
+        let has_groups = parts.first().is_some_and(toml::Value::is_array);
+        if has_groups { parts.len() } else { 1 }
+    });
+    let count = groups.to_string();
+    let fields = [pattern.as_bytes(), haystack.as_bytes(), count.as_bytes()];
     if is("compiles", false) {
         // A page says of such a pattern that it needs the native target.
         let right = match target {
@@ -113,7 +121,7 @@ fn unescaped(text: &str) -> Option<String> {
 }
 
 /// What the library has to say about matches that are given as positions of bytes: each match is a
-/// pair, or a list with a pair for the whole and for each group.
+/// pair, or a list with a pair for the whole and for each group. Of a group the library gives the text.
 fn about(text: &str, matches: &[toml::Value]) -> Value {
     let number = |value: &toml::Value| usize::try_from(value.as_integer()?).ok();
     let pair = |value: &toml::Value| {
@@ -122,10 +130,8 @@ fn about(text: &str, matches: &[toml::Value]) -> Value {
     };
     let part = |start: usize, end: usize| text.get(start..end).unwrap();
     let at = |byte: usize| part(0, byte).chars().count();
-    let shown = |span: Option<(usize, usize)>| match span {
-        Some((start, end)) => json!([at(start), at(end)]),
-        None => Value::Null,
-    };
+    let shown = |(start, end): (usize, usize)| json!([at(start), at(end)]);
+    let text_of = |span: Option<(usize, usize)>| span.map(|(start, end)| part(start, end));
     let whole: Vec<(usize, usize)> = (matches.iter())
         .map(|found| {
             pair(found)
@@ -135,8 +141,8 @@ fn about(text: &str, matches: &[toml::Value]) -> Value {
         .collect();
     let groups = matches.first().map(|first| {
         let parts = first.as_array().filter(|_| pair(first).is_none());
-        let parts = parts.map(|parts| parts.iter().map(|part| shown(pair(part))));
-        parts.map_or_else(|| vec![shown(pair(first))], Iterator::collect)
+        let parts = parts.map(|parts| parts.iter().map(|group| text_of(pair(group))));
+        parts.map_or_else(|| vec![text_of(pair(first))], Iterator::collect)
     });
     let mut replaced = String::new();
     let mut pieces = Vec::new();
@@ -150,7 +156,7 @@ fn about(text: &str, matches: &[toml::Value]) -> Value {
     pieces.push(end);
     let texts = whole.iter().map(|(start, end)| part(*start, *end));
     json!({
-        "matches": whole.iter().map(|span| shown(Some(*span))).collect::<Vec<_>>(),
+        "matches": whole.iter().map(|span| shown(*span)).collect::<Vec<_>>(),
         "texts": texts.collect::<Vec<_>>(),
         "groups": groups,
         "found": !whole.is_empty(),

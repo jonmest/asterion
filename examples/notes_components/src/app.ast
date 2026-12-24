@@ -183,6 +183,6 @@ fn put(notes: Array[NoteView], note: NoteView) -> Array[NoteView] {
   if notes.any(fn(other) other.id == note.id) {
     notes.map(fn(other) if other.id == note.id { note } else { other })
   } else {
-    notes.push(note).sort_by(fn(a, b) Ord.compare(b.id, a.id))
+    notes.push(note).sort_by(fn(note) note.id, descending: true)
   }
 }

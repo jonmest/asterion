@@ -2,9 +2,9 @@ import std/async with Async
 import std/time with Duration
 import std/console with Console
 import std/env with Env
-import std/map with Map
-import std/set with Set
 import orders with Line, Order
+
+// The test names the lines of this file. What it looks at are values of many types.
 
 effect Log { fn note(text: String) -> Unit }
 

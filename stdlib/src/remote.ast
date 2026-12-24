@@ -6,6 +6,7 @@
 /// and the problems of the way between the two programs.
 
 import std/async with Async, CanRetry
+import std/core/list with List
 import std/core/stream with Stream
 import std/encoding with Decode, DecodeError, Encode, Value
 import std/encoding/json
@@ -137,7 +138,7 @@ impl Display for CallProblem {
       OtherVersion { .. } => "The service was updated. Load the page again."
       Denied(reason) => reason
       Invalid { at, reason } if at.is_empty() => sentence("The service refused a value: ${reason}")
-      Invalid { at, reason } => sentence("The service refused `${".".join(at)}`: ${reason}")
+      Invalid { at, reason } => sentence("The service refused `${at.join(".")}`: ${reason}")
 
       Refused { status, message } if message == answered(status) => {
         "The service failed with status ${status}."

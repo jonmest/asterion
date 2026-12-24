@@ -73,7 +73,7 @@ impl Library {
 
     /// The library in other files than those that the compiler brings: one that is being changed, or
     /// that of another version. The module of each file is its whole path, such as `prelude` or
-    /// `std/list`. The steps run on all of it now.
+    /// `std/core/list`. The steps run on all of it now.
     #[must_use]
     pub fn of(mut sources: Vec<Source>) -> Self {
         // The prelude is the first file of every library.
@@ -159,7 +159,7 @@ impl Library {
         self.whole().prepared.as_ref()
     }
 
-    /// The module of the standard library in a file, such as `std/list` or `prelude`, if the file
+    /// The module of the standard library in a file, such as `std/core/list` or `prelude`, if the file
     /// is one of its files.
     #[must_use]
     pub fn module_of(&self, file: FileId) -> Option<&str> {
@@ -238,7 +238,7 @@ pub(super) fn path_of(source: &Source) -> String {
     }
 }
 
-/// The module of a file of the library, such as `std/list`.
+/// The module of a file of the library, such as `std/core/list`.
 pub(super) fn module_in(file: &SourceFile) -> &str {
     let path = file.path().strip_suffix(".ast").unwrap_or(file.path());
     path.strip_suffix("/lib").unwrap_or(path)

@@ -1,0 +1,24 @@
+//! Carries out scripts on arrays, maps, sets, queues, and texts, for the harness of the suites. The
+//! first field says of what, and each other one is a step: its name and its arguments, with U+0001
+//! between them. The answer is what each step gives, with U+0002 between them.
+
+import arrays
+import cases
+import maps
+import sets
+import texts
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let steps = (1..fields.len()).map(fn(at) cases.text(fields, at).split("\u{1}"))
+    let answers = match cases.text(fields, 0) {
+      "arrays" => Ok(arrays.run(steps))
+      "maps of numbers" => Ok(maps.run(steps, fn(number) number, fn(key) key))
+      "maps of texts" => Ok(maps.run(steps, texts.named, texts.mark))
+      "sets" => Ok(sets.run(steps))
+      "texts" => Ok(texts.run(steps))
+      other => Err("there is no script about ${other}")
+    }
+    answers.map(fn(answers) answers.join("\u{2}"))
+  })
+}

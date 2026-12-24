@@ -47,7 +47,7 @@ fn put_order(orders: Array[OrderView], order: OrderView) -> Array[OrderView] {
   if orders.any(fn(other) other.id == order.id) {
     orders.map(fn(other) if other.id == order.id { order } else { other })
   } else {
-    orders.push(order).sort_by(fn(a, b) Ord.compare(b.id, a.id))
+    orders.push(order).sort_by(fn(order) order.id, descending: true)
   }
 }
 

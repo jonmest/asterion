@@ -50,7 +50,8 @@ pub(crate) fn manners(text: &str) -> Result<Manners, Problem> {
         match word.as_str() {
             "stdin" | "stdout" if first == "copy" => {
                 return Err(refused(
-                    "`copy` with the rows of the program is not sent as a statement",
+                    "`copy` with the rows of the program is not sent as a statement: \
+                     `Database.insert_all` and `Database.query_stream` use what is fastest",
                 ));
             }
             "pg_advisory_lock"
@@ -87,8 +88,8 @@ fn check_first(word: &str) -> Result<(), Problem> {
         "prepare" => "`prepare` is not needed: the next statement may get another connection, and \
                       values are given with `${}`"
             .to_owned(),
-        "listen" => "`listen` is not sent as a statement: what other programs send would never \
-                     arrive"
+        "listen" => "`listen` is not sent as a statement: `Postgres.listen` has a connection of \
+                     its own"
             .to_owned(),
         _ => return Ok(()),
     }))

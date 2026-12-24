@@ -5,6 +5,7 @@
 import std/async with Async
 import std/crypto
 import std/database with Database, DatabaseError, sql
+import std/database/sqlite
 import std/encoding with DecodeError
 import std/encoding/hex
 import std/encoding/json
@@ -12,10 +13,9 @@ import std/env with Env
 import std/files with FileError, Files
 import std/http with Refusal, Request, Response, Route
 import std/http/route
-import std/log with Entry
-import std/metrics with Metrics
 import std/net/kafka with Kafka, KafkaError
-import std/sqlite
+import std/observe/log with LogEntry
+import std/observe/metrics with Metrics
 import std/time with Clock, Time, duration
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)
@@ -42,7 +42,7 @@ fn bill() -> Unit
     set_aside: Some("orders-failed"),
   )?
   let order: Order = received.decode()?
-  database.execute(sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing")?
+  Database.execute(sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing")?
 }
 
 type AppEvent =
@@ -57,7 +57,7 @@ fn register() -> Unit
   with received = kafka.consume("registry", ["apps"], set_aside: Some("orders-failed"))?
   match json.decode(received.cloud_event()?)? {
     Created { source, id } => {
-      database.execute(sql"insert into events values (${source}, ${id}) on conflict do nothing")?
+      Database.execute(sql"insert into events values (${source}, ${id}) on conflict do nothing")?
     }
     Other => ()
   }
@@ -71,7 +71,7 @@ fn archive(
   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
   let content = lines.join("\n")
   files.save_text(
-    "${folder}/${hex.encode(crypto.sha256(content.to_bytes()))}.jsonl",
+    "${folder}/${hex.encode(crypto.digest(Sha256, content.to_bytes()))}.jsonl",
     content,
   )?
 }
@@ -81,10 +81,10 @@ type Row = { id: i64, topic: String, key: String, value: String } deriving (From
 // 5. The outbox: an event for each change that was kept. The row was written with the change.
 fn empty_outbox() -> usize does Kafka, Database, Fail[KafkaError], Fail[DatabaseError] {
   database.transaction {
-    let rows: Array[Row] = database.query(sql"select * from outbox order by id limit 500")?
+    let rows: Array[Row] = Database.query(sql"select * from outbox order by id limit 500")?
     kafka.send_all(rows.map(fn(row) kafka.text(row.topic, row.value).with_key(row.key)))?
     for row in rows {
-      database.execute(sql"delete from outbox where id = ${row.id}")?
+      Database.execute(sql"delete from outbox where id = ${row.id}")?
     }
     rows.len()
   }?
@@ -136,7 +136,7 @@ fn sum_since(start: Time) -> i64 does Kafka, Fail[KafkaError], Fail[DecodeError]
 fn routes() -> Array[Route[(Kafka, Metrics)]] {
   [
     route.post("/orders", take),
-    route.get("/metrics", fn(_) metrics.page()),
+    route.get("/metrics", fn(_) http.response(200, Metrics.text())),
     route.get("/problems", fn(_) {
       let found = kafka.problems()
       http.json(if found.is_empty() { 200 } else { 503 }, found)
@@ -154,7 +154,7 @@ fn ask(request: Request) -> (u16, String) does Kafka, Metrics {
 }
 
 fn count(query: database.Query) -> i64 does Database, Fail[DatabaseError] {
-  database.value(query)?
+  Database.query_one(query)?
 }
 
 fn work() -> Unit
@@ -162,9 +162,9 @@ fn work() -> Unit
     Fail[DatabaseError], Fail[DecodeError], Fail[FileError]
 {
   let start = Clock.now()
-  database.execute(sql"create table bills (id integer primary key, sum integer not null)")?
-  database.execute(sql"create table events (source text, id text, primary key (source, id))")?
-  database.execute(sql"create table outbox (id integer primary key, topic text, key text, value text)")?
+  Database.execute(sql"create table bills (id integer primary key, sum integer not null)")?
+  Database.execute(sql"create table events (source text, id text, primary key (source, id))")?
+  Database.execute(sql"create table outbox (id integer primary key, topic text, key text, value text)")?
 
   for id in 1..=20 {
     let order = Order { id, customer: "customer ${id % 5}", sum: id * 10 }
@@ -206,7 +206,7 @@ fn work() -> Unit
   print_line("4: ${lines} lines in ${if found.len() <= 3 { "few files" } else { "many files" }}")
 
   for (key, value) in [("tea", "3"), ("milk", "1"), ("tea", "4")] {
-    database.execute(sql"insert into outbox (topic, key, value) values ('prices', ${key}, ${value})")?
+    Database.execute(sql"insert into outbox (topic, key, value) values ('prices', ${key}, ${value})")?
   }
 
   print_line("5: ${empty_outbox()?} events were sent, then ${empty_outbox()?}")
@@ -258,7 +258,7 @@ fn main() {
     work()?
   }?
 
-  let texts = entries.map(fn(entry: Entry) entry.message)
+  let texts = entries.map(fn(entry: LogEntry) entry.message)
   let has = fn(part: String) texts.any(fn(text) text.contains(part))
   print_line("10: ${has("the group `billing` has no place in `orders`")} ${has("was set aside in `orders-failed`")}")
 }

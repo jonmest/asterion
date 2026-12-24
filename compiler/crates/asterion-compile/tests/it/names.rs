@@ -75,12 +75,12 @@ fn a_function_with_another_name_in_other_languages_is_named() {
         (
             "fn f() -> usize { \"abc\".length() }",
             "there is no function `length` for the type `String`: `length` is called `byte_len` or \
-             `char_count` here",
+             `char_len` here",
         ),
         (
             "fn f() -> usize { \"abc\".length }",
             "this is `String`, which is not a record: `length` is called `byte_len()` or \
-             `char_count()` here",
+             `char_len()` here",
         ),
     ]);
 }
@@ -90,8 +90,8 @@ fn a_function_with_another_name_in_other_languages_is_named() {
 fn a_name_that_a_module_does_not_have_is_named() {
     compare(&[
         (
-            "import std/database\n\nfn f() -> Unit { database.run(1) }",
-            "`database` does not declare `run`: `run` is called `execute` here",
+            "import std/database with Database\n\nfn f() -> Unit does Database { Database.run(1) }",
+            "the effect `Database` has no operation called `run`: `run` is called `execute` here",
         ),
         (
             "import std/database\n\nfn f() -> Unit { database.all(1) }",
@@ -111,8 +111,8 @@ fn a_name_that_a_module_does_not_have_is_named() {
             "`std/paths` does not declare `basename`: `basename` is called `name` here",
         ),
         (
-            "import std/packed\n\nfn f() -> String { packed.last(\"a/b\") }",
-            "`packed` does not declare `last`: it has `bytes`, `text`",
+            "import std/packed\n\nfn f() -> String { packed.ending(\"a/b\") }",
+            "`packed` does not declare `ending`: it has `bytes`, `text`",
         ),
         // Only the standard library can use its function `object`.
         (
@@ -140,8 +140,8 @@ fn a_name_that_is_not_declared_is_named() {
         ),
         (
             "fn f() -> Option[Regex] { None }",
-            "there is no type called `Regex` here: `Regex` is called `Pattern` in `std/regex`: write \
-             `import std/regex with Pattern`",
+            "`Regex` is not imported here: `Regex` is in `std/text/regex`: write \
+             `import std/text/regex with Regex` at the top of the file",
         ),
         (
             "fn f() -> i32 does Fail[String] { throw(\"a\") }",

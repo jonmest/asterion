@@ -50,13 +50,3 @@ test "text is read in parts, even in the middle of a character" {
   Files.save_bytes("a", "é".to_bytes().take(1))?
   assert(Files.read_text("a").is_err())
 }
-
-test "the text of a part, and what it only begins" {
-  let bytes = "a😀".to_bytes()
-  assert(String.from_part(bytes) == Some(("a😀", [])))
-  for count in 1..4 {
-    assert(String.from_part(bytes.take(1 + count)) == Some(("a", bytes.slice(1, 1 + count))))
-  }
-  assert(String.from_part([97, 255]) == None && String.from_part([128]) == None)
-  assert(String.from_part([]) == Some(("", [])))
-}

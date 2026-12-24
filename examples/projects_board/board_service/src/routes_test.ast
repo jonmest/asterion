@@ -78,7 +78,7 @@ fn called[T, X](
 }
 
 fn key() -> Key {
-  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+  Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
 }
 
 fn name(text: String) -> Name {

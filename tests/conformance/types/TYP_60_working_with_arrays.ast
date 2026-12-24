@@ -133,15 +133,15 @@ test "reverse, take, skip, zip, and enumerate on arrays" {
   assert(["a", "b", "c"].enumerate() == [(0, "a"), (1, "b"), (2, "c")])
 }
 
-test "sort and sort_by on arrays are stable and keep the original" {
+test "sort and sort_with on arrays are stable and keep the original" {
   let empty: Array[i32] = []
-  assert(empty.sort() == [] && empty.sort_by(fn(a, b) Ord.compare(b, a)) == [])
+  assert(empty.sort() == [] && empty.sort_with(fn(a, b) Ord.compare(b, a)) == [])
   assert([5].sort() == [5])
 
   let numbers = [3, 1, 4, 1, 5, 9, 2, 6]
   assert(numbers.sort() == [1, 1, 2, 3, 4, 5, 6, 9])
   assert(numbers == [3, 1, 4, 1, 5, 9, 2, 6])
-  assert(numbers.sort_by(fn(a, b) Ord.compare(b, a)) == [9, 6, 5, 4, 3, 2, 1, 1])
+  assert(numbers.sort_with(fn(a, b) Ord.compare(b, a)) == [9, 6, 5, 4, 3, 2, 1, 1])
 
   let tagged = [
     Tagged { key: 2, name: "a" },
@@ -154,7 +154,7 @@ test "sort and sort_by on arrays are stable and keep the original" {
   let sorted = tagged.sort()
   assert(sorted.map(fn(item) item.name) == ["b", "d", "a", "c", "e"])
 
-  let descending = tagged.sort_by(fn(a, b) Ord.compare(b.key, a.key))
+  let descending = tagged.sort_with(fn(a, b) Ord.compare(b.key, a.key))
   assert(descending.map(fn(item) item.name) == ["a", "c", "e", "b", "d"])
 }
 
@@ -347,16 +347,16 @@ test "partition on arrays splits elements and keeps their order" {
   assert(attempted == Err("negative"))
 }
 
-test "sort_by_key on arrays is stable and keeps the original" {
+test "sort_by on arrays is stable and keeps the original" {
   let empty: Array[i32] = []
-  assert(empty.sort_by_key(fn(x) x) == [])
-  assert([5].sort_by_key(fn(x) x) == [5])
+  assert(empty.sort_by(fn(x) x) == [])
+  assert([5].sort_by(fn(x) x) == [5])
 
   let numbers = [3, 1, 4, 1, 5, 9, 2, 6]
-  assert(numbers.sort_by_key(fn(x) x) == [1, 1, 2, 3, 4, 5, 6, 9])
-  assert(numbers.sort_by_key(fn(x) -x) == [9, 6, 5, 4, 3, 2, 1, 1])
+  assert(numbers.sort_by(fn(x) x) == [1, 1, 2, 3, 4, 5, 6, 9])
+  assert(numbers.sort_by(fn(x) -x) == [9, 6, 5, 4, 3, 2, 1, 1])
   assert(numbers == [3, 1, 4, 1, 5, 9, 2, 6])
-  assert(["bb", "a", "cc"].sort_by_key(fn(text) text) == ["a", "bb", "cc"])
+  assert(["bb", "a", "cc"].sort_by(fn(text) text) == ["a", "bb", "cc"])
 
   let tagged = [
     Tagged { key: 2, name: "a" },
@@ -366,25 +366,23 @@ test "sort_by_key on arrays is stable and keeps the original" {
     Tagged { key: 2, name: "e" },
   ]
 
-  let sorted = tagged.sort_by_key(fn(item) item.key)
+  let sorted = tagged.sort_by(fn(item) item.key)
   assert(sorted.map(fn(item) item.name) == ["b", "d", "a", "c", "e"])
 
-  let descending = tagged.sort_by_key(fn(item) -item.key)
+  let descending = tagged.sort_by(fn(item) -item.key)
   assert(descending.map(fn(item) item.name) == ["a", "c", "e", "b", "d"])
 }
 
-test "min_by and max_by on arrays keep the first equal element" {
+test "min_by and max_by on arrays compare keys and keep the first equal element" {
   let empty: Array[i32] = []
-  assert(empty.min_by(fn(a, b) Ord.compare(a, b)) == None)
-  assert(empty.max_by(fn(a, b) Ord.compare(a, b)) == None)
-  assert([7].min_by(fn(a, b) Ord.compare(a, b)) == Some(7))
-  assert([7].max_by(fn(a, b) Ord.compare(a, b)) == Some(7))
+  assert(empty.min_by(fn(number) number) == None)
+  assert(empty.max_by(fn(number) number) == None)
+  assert([7].min_by(fn(number) number) == Some(7))
+  assert([7].max_by(fn(number) number) == Some(7))
 
   let numbers = [3, 1, 4, 1, 5, 9, 2]
-  assert(numbers.min_by(fn(a, b) Ord.compare(a, b)) == Some(1))
-  assert(numbers.max_by(fn(a, b) Ord.compare(a, b)) == Some(9))
-  assert(numbers.min_by(fn(a, b) Ord.compare(b, a)) == Some(9))
-  assert(numbers.max_by(fn(a, b) Ord.compare(b, a)) == Some(1))
+  assert(numbers.min_by(fn(number) -number) == Some(9))
+  assert(numbers.max_by(fn(number) -number) == Some(1))
 
   let tagged = [
     Tagged { key: 2, name: "a" },
@@ -394,17 +392,8 @@ test "min_by and max_by on arrays keep the first equal element" {
     Tagged { key: 3, name: "e" },
   ]
 
-  let smallest = match tagged.min_by(fn(left, right) Ord.compare(left.key, right.key)) {
-    Some(item) => item.name
-    None => ""
-  }
-
-  let largest = match tagged.max_by(fn(left, right) Ord.compare(left.key, right.key)) {
-    Some(item) => item.name
-    None => ""
-  }
-
-  assert(smallest == "b" && largest == "c")
+  assert(tagged.min_by(fn(item) item.key).map(fn(item) item.name) == Some("b"))
+  assert(tagged.max_by(fn(item) item.key).map(fn(item) item.name) == Some("c"))
 }
 
 test "sum on arrays adds all elements and gives `None` for none" {

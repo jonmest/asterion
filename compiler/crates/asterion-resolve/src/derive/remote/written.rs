@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use asterion_span::{ItemId, TextRange, TextSize};
-use asterion_spec::library;
+use asterion_spec::deriving;
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
@@ -20,7 +20,7 @@ use crate::source_map::{self, Declaration, Ids, Parent};
 
 /// The module of the library that `name` stands for in the written code.
 pub(crate) fn library_module(name: &str) -> Option<&'static str> {
-    let mut modules = library::NAMED_BY_REMOTE.iter();
+    let mut modules = deriving::NAMED_BY_REMOTE.iter();
     modules
         .find(|known| known.name == name)
         .map(|known| known.module)

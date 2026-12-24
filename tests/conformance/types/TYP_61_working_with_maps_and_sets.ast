@@ -1,11 +1,12 @@
 effect Order { fn next() -> i32 }
 
-fn positive_entry(key: i32, value: i32) -> i32 does Fail[String] {
+fn positive_value(value: i32) -> i32 does Fail[String] {
   if value < 0 { Fail.raise("negative") }
-  key + value
+  value
 }
 
-fn non_negative_entry(key: i32, value: i32) -> Bool does Fail[String] {
+fn non_negative_entry(entry: (i32, i32)) -> Bool does Fail[String] {
+  let (key, value) = entry
   if value < 0 { Fail.raise("negative") }
   key + value > 0
 }
@@ -35,41 +36,41 @@ test "getting a value with a default" {
   assert(scores.get_or("Cleo", 0) == 0)
 }
 
-test "mapping map values passes keys and values in key order" {
+test "mapping map values passes values in key order" {
   let empty: Map[i32, i32] = Map.new()
-  assert(empty.map_values(fn(key, value) key + value) == empty)
+  assert(empty.map_values(fn(value) value + 1) == empty)
 
   let map = Map.from_array([(3, 30), (1, 10), (2, 20)])
-  let labeled = map.map_values(fn(key, value) "${key}:${value}")
-  assert(labeled.to_array() == [(1, "1:10"), (2, "2:20"), (3, "3:30")])
+  let labeled = map.map_values(fn(value) "<${value}>")
+  assert(labeled.to_array() == [(1, "<10>"), (2, "<20>"), (3, "<30>")])
   assert(map.to_array() == [(1, 10), (2, 20), (3, 30)])
 
   let mut step = 0
-  let ordered = handle map.map_values(fn(key, value) "${Order.next()}:${key}=${value}") {
+  let ordered = handle map.map_values(fn(value) "${Order.next()}:${value}") {
     Order.next() => {
       step = step + 1
       resume(step)
     }
   }
 
-  assert(ordered.to_array() == [(1, "1:1=10"), (2, "2:2=20"), (3, "3:3=30")])
-  assert(Map.from_array([(1, 10), (2, -1)]).map_values(positive_entry) == Err("negative"))
+  assert(ordered.to_array() == [(1, "1:10"), (2, "2:20"), (3, "3:30")])
+  assert(Map.from_array([(1, 10), (2, -1)]).map_values(positive_value) == Err("negative"))
 }
 
 test "filtering a map visits entries in key order" {
   let empty: Map[i32, i32] = Map.new()
-  assert(empty.filter(fn(_, _) true) == empty)
+  assert(empty.filter(fn((_, _)) true) == empty)
 
   let map = Map.from_array([(4, 1), (1, 10), (3, 2), (2, 20)])
-  assert(map.filter(fn(key, value) key + value > 10).to_array() == [(1, 10), (2, 20)])
-  assert(map.filter(fn(_, _) false).is_empty())
-  assert(map.filter(fn(_, _) true) == map)
+  assert(map.filter(fn((key, value)) key + value > 10).to_array() == [(1, 10), (2, 20)])
+  assert(map.filter(fn((_, _)) false).is_empty())
+  assert(map.filter(fn((_, _)) true) == map)
   assert(map.len() == 4)
 
   let mut step = 0
   let mut visited: Array[(i32, i32)] = []
 
-  let matching = handle map.filter(fn(key, value) {
+  let matching = handle map.filter(fn((key, value)) {
     let n = Order.next()
     visited = visited.concat([(n, key)])
     value >= 10
@@ -87,16 +88,16 @@ test "filtering a map visits entries in key order" {
 
 test "folding a map combines entries in key order" {
   let empty: Map[i32, String] = Map.new()
-  assert(empty.fold("start", fn(acc, key, value) "${acc},${key}=${value}") == "start")
+  assert(empty.fold("start", fn(acc, (key, value)) "${acc},${key}=${value}") == "start")
 
   let map = Map.from_array([(3, "c"), (1, "a"), (2, "b")])
-  let summary = map.fold("", fn(acc, key, value) "${acc}${key}:${value};")
+  let summary = map.fold("", fn(acc, (key, value)) "${acc}${key}:${value};")
   assert(summary == "1:a;2:b;3:c;")
 
   let mut step = 0
   let with_effect = handle map.fold(
     "",
-    fn(acc, key, value) "${acc}${Order.next()}(${key}=${value})",
+    fn(acc, (key, value)) "${acc}${Order.next()}(${key}=${value})",
   ) {
     Order.next() => {
       step = step + 1
@@ -105,7 +106,7 @@ test "folding a map combines entries in key order" {
   }
   assert(with_effect == "1(1=a)2(2=b)3(3=c)")
 
-  let failed = map.fold(0, fn(acc, key, value) {
+  let failed = map.fold(0, fn(acc, (key, value)) {
     if value == "b" { Fail.raise("stop") }
     acc + key
   })
@@ -274,7 +275,7 @@ impl Ord for TagKey {
 
 test "filtering an empty map or set does not need Ord" {
   let empty_map: Map[UnorderedKey, i32] = Map.new()
-  assert(empty_map.filter(fn(_, _) true).is_empty())
+  assert(empty_map.filter(fn((_, _)) true).is_empty())
   let empty_set: Set[UnorderedKey] = Set.new()
   assert(empty_set.filter(fn(_) true).is_empty())
 }
@@ -352,7 +353,7 @@ test "filtering large maps and sets keeps balance and order" {
     set = set.insert(n)
   }
 
-  let even_map = map.filter(fn(k, _) k % 2 == 0)
+  let even_map = map.filter(fn((k, _)) k % 2 == 0)
   assert(even_map.len() == 250)
   assert(even_map.first() == Some((0, 0)) && even_map.last() == Some((498, 4980)))
 
@@ -405,7 +406,7 @@ test "getting a value with a fallback function" {
   let scores = Map.from_array([("Anna", 30), ("Ben", 20)])
   let mut calls = 0
 
-  let found = handle scores.get_or_else("Anna", fn() {
+  let found = handle scores.get("Anna").unwrap_or_else(fn() {
     calls = calls + 1
     Order.next()
   }) {
@@ -413,7 +414,7 @@ test "getting a value with a fallback function" {
   }
   assert(found == 30 && calls == 0)
 
-  let missing = handle scores.get_or_else("Cleo", fn() {
+  let missing = handle scores.get("Cleo").unwrap_or_else(fn() {
     calls = calls + 1
     Order.next()
   }) {
@@ -421,10 +422,10 @@ test "getting a value with a fallback function" {
   }
   assert(missing == 99 && calls == 1)
 
-  let ok_existing = scores.get_or_else("Ben", fn() Fail.raise("missing"))
+  let ok_existing = scores.get("Ben").unwrap_or_else(fn() Fail.raise("missing"))
   assert(ok_existing == Ok(20))
 
-  let failed_missing = scores.get_or_else("Cleo", fn() Fail.raise("missing"))
+  let failed_missing = scores.get("Cleo").unwrap_or_else(fn() Fail.raise("missing"))
   assert(failed_missing == Err("missing"))
 }
 
@@ -583,4 +584,34 @@ test "checking whether two sets are disjoint" {
   assert(large.is_disjoint(Set.from_array([1, 3, 5])))
   assert(!Set.from_array([1, 50, 5]).is_disjoint(large))
   assert(!large.is_disjoint(Set.from_array([1, 50, 5])))
+}
+
+/// Equal to every other one with the same number, so a test can see which of two stays.
+type Marked = { number: i32, mark: String } deriving (Debug)
+
+impl Eq for Marked { fn eq(self, other: Self) -> Bool { self.number == other.number } }
+
+impl Ord for Marked {
+  fn compare(self, other: Self) -> Ordering {
+    self.number.compare(other.number)
+  }
+}
+
+test "of two equal elements, the one of the set that the function is called on stays" {
+  let marked = fn(mark: String, count: i32) {
+    Set.from_array((0..count).map(fn(number) Marked { number, mark }))
+  }
+
+  // One set is much larger than the other, both are alike, and the other way round.
+  for (mine, theirs) in [(100, 2), (3, 3), (2, 100)] {
+    let own = marked("mine", mine)
+    let other = marked("theirs", theirs)
+    let both = own.intersection(other)
+    assert(both.len() == mine.min(theirs).try_to_usize().unwrap_or(0))
+    assert(both.all(fn(item) item.mark == "mine"))
+    assert(own.union(other).filter(fn(item) item.mark == "mine").len() == own.len())
+    assert(own.difference(other).len() == own.len() - both.len())
+    assert(own.difference(other).to_array() == own.to_array().skip(both.len()))
+    assert(own.is_disjoint(marked("theirs", 0)) && !own.is_disjoint(other))
+  }
 }

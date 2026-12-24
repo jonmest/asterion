@@ -5,10 +5,8 @@
 /// but this value: the browser in `loop`, and a test in `std/web/page/visit`.
 
 import std/encoding with Value
-import std/html as safe
-import std/map with Map
 import std/remote with CallProblem, Heard, Versioned
-import std/set with Set
+import std/text/html as safe
 import std/web/page/inner/cell with Cell
 import std/web/page/inner/draw with Around, Drawn
 import std/web/page/inner/effects with
@@ -152,7 +150,7 @@ pub(pkg) fn drawn(session: Session) -> Session {
     { missing with is_missing: true }
   }
 
-  let failures = session.failures.filter(fn(key, _) now.failed.contains(key))
+  let failures = session.failures.filter(fn((key, _)) now.failed.contains(key))
   let session = { session with failures }
   let gone = session.drawn.places.to_array().filter(fn(place) !now.places.contains(place))
 
@@ -245,7 +243,10 @@ pub(pkg) fn outside(session: Session, place: String) -> Array[String] {
     Some(name) => {
       paths.query_of(session.address).filter(fn(pair) pair.0 == name).map(fn(pair) pair.1)
     }
-    None => session.stored.get(name_in_storage(place)).to_array()
+    None => match session.stored.get(name_in_storage(place)) {
+      Some(text) => [text]
+      None => []
+    }
   }
 }
 
@@ -303,9 +304,9 @@ pub(pkg) fn went(session: Session, address: String) -> Session {
 /// The name of the entry of the history after `entry`. Such a name ends with eight digits, so the
 /// names of one visit are in the order of its history.
 fn entry_after(entry: String) -> String {
-  let start = entry.char_count().saturating_sub(8)
+  let start = entry.char_len().saturating_sub(8)
   let number = i32.parse(entry.skip(start)).unwrap_or(0) + 1
-  "${entry.take(start)}${"${number}".pad_start(8, '0')}"
+  "${entry.take(start)}${"${number}".pad_start(8, fill: '0')}"
 }
 
 /// The session after people went back or forward to `entry`. What the page had then is there again,
@@ -315,7 +316,7 @@ pub(pkg) fn returned(session: Session, address: String, entry: String) -> Sessio
   let next = moved(session, address, entry)
   let next = match next.left.get(entry) {
     Some(left) if !is_same => {
-      let loads = left.loads.map_values(fn(_, load) { load with round: load.round + 1 })
+      let loads = left.loads.map_values(fn(load) { load with round: load.round + 1 })
       { next with cells: left.cells, loads }
     }
     _ => next

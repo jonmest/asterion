@@ -1,13 +1,15 @@
 //! The functions that every target has itself.
 
 use crate::built_in::cell::CellOperation;
+use crate::built_in::collections::CollectionOperation;
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
 use crate::built_in::grpc::GrpcOperation;
 use crate::built_in::http::HttpOperation;
 use crate::built_in::numbers::{CountOperation, NumberOperation};
 use crate::built_in::operations::{
-    AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
+    AsyncOperation, BitOperation, FloatOperation, RegexOperation, RunOperation, TextOperation,
+    WrappingOperation,
 };
 use crate::built_in::sqlite::SqliteOperation;
 use crate::built_in::zones::ZoneOperation;
@@ -35,7 +37,7 @@ pub enum BuiltIn {
     Reached,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
-    /// A function of `std/regex` (PRG-51).
+    /// A function of `std/text/regex` (PRG-51).
     Regex(RegexOperation),
     /// A database of `SQLite` in memory (PRG-70).
     Sqlite(SqliteOperation),
@@ -117,6 +119,8 @@ pub enum BuiltIn {
     /// A copy of an array ordered by a pure function that gives an `Ordering`. Equal elements
     /// keep their order (TYP-60).
     ArraySortBy,
+    /// A change of an array, a map, or a text, or what a map has at a place.
+    Collection(CollectionOperation),
     /// The array itself, which someone else can reach from now on. An array that only one
     /// variable could reach before is no longer changed in place (EXP-07).
     ArrayShare,
@@ -149,10 +153,8 @@ pub enum BuiltIn {
     ArrayRelease,
     /// Starting and waiting on tasks, time limits, and simulation.
     Async(AsyncOperation),
-    /// Calls the request function of a web server, catching a failure and giving a 500 answer.
-    HttpCallHandler,
-    /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
-    CatchPanic,
+    /// A function that runs code of the program, which can have effects.
+    Run(RunOperation),
 }
 
 impl BuiltIn {
@@ -189,8 +191,8 @@ impl BuiltIn {
         let of_types = Integer::ALL.into_iter();
         let of_types = of_types.flat_map(|ty| [Self::Fits(ty), Self::Read(Number::Integer(ty))]);
         let conversions = Number::ALL.into_iter().flat_map(Self::conversions);
-        let wrapping = Integer::ALL.into_iter().flat_map(Self::wrapping);
-        let bits = Integer::ALL.into_iter().flat_map(Self::bits);
+        let whole = Integer::ALL.into_iter();
+        let whole = whole.flat_map(|ty| Self::wrapping(ty).chain(Self::bits(ty)));
         let floats = [Float::F32, Float::F64].into_iter().flat_map(Self::floats);
         let mut all = [
             Self::Quote,
@@ -221,12 +223,15 @@ impl BuiltIn {
             Self::ArraySlice,
             Self::ArrayTake,
             Self::ArraySortBy,
-            Self::HttpCallHandler,
-            Self::CatchPanic,
         ]
         .into_iter()
         .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
+        .chain(
+            CollectionOperation::IN_LIBRARY
+                .into_iter()
+                .map(Self::Collection),
+        )
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
         .chain(SqliteOperation::ALL.into_iter().map(Self::Sqlite))
@@ -235,10 +240,10 @@ impl BuiltIn {
         .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
         .chain(HttpOperation::ALL.into_iter().map(Self::Http))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
+        .chain(RunOperation::ALL.into_iter().map(Self::Run))
         .chain(of_types)
         .chain(conversions)
-        .chain(wrapping)
-        .chain(bits)
+        .chain(whole)
         .chain(floats)
         .chain(NumberOperation::all().map(Self::OfNumber));
         all.find(|function| function.name() == name)
@@ -293,9 +298,9 @@ impl BuiltIn {
             Self::ArrayWithHeld => "array_with_held".to_owned(),
             Self::ArrayConcatHeld => "array_concat_held".to_owned(),
             Self::ArrayRelease => "array_release".to_owned(),
+            Self::Collection(operation) => operation.name().to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
-            Self::HttpCallHandler => "http_call_handler".to_owned(),
-            Self::CatchPanic => "catch_panic".to_owned(),
+            Self::Run(operation) => operation.name().to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => name_of_two("convert", from, to),
@@ -311,10 +316,7 @@ impl BuiltIn {
     /// Whether this built-in function uses effects and receives handlers from its caller.
     #[must_use]
     pub fn has_effects(self) -> bool {
-        matches!(
-            self,
-            Self::Async(_) | Self::HttpCallHandler | Self::CatchPanic
-        )
+        matches!(self, Self::Async(_) | Self::Run(_))
     }
 }
 

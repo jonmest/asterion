@@ -1,6 +1,3 @@
-import std/map with Map
-import std/set with Set
-
 type Name = { text: String } deriving (Eq, Ord, Debug)
 
 impl Display for Name {
@@ -55,7 +52,9 @@ fn age(ages: local Map[String, i32], key: local String) -> Option[i32] {
 }
 
 fn ages_of(ages: local Map[String, i32], key: local String) -> i32 {
-  ages.get_or(key, 0) + ages.get_or_else(key, fn() 0) + if ages.contains(key) { 1 } else { 0 }
+  ages.get_or(key, 0)
+    + ages.get(key).unwrap_or_else(fn() 0)
+    + if ages.contains(key) { 1 } else { 0 }
 }
 
 fn without(ages: Map[String, i32], key: local String) -> Map[String, i32] {

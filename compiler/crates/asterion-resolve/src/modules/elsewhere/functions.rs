@@ -44,15 +44,25 @@ impl Missing<'_> {
     pub(crate) fn function_of_a_part(&self, file: FileId) -> Option<Advice> {
         let (program, modules) = (self.program, self.program.modules);
         let mut parts = modules.parts_of(file);
-        let has_it = |part: FileId| {
-            let item = (program.trees)(part).named(self.name);
-            item.is_some_and(|item| {
-                item.kind == ItemKind::Function && item.visible_to(self.from, modules)
-            })
-        };
-        parts
-            .any(has_it)
-            .then(|| Advice::Note(indexes::by_the_dot(&program.text(self.name))))
+        let is_it =
+            |item: &&Item| item.kind == ItemKind::Function && item.visible_to(self.from, modules);
+        let part = parts.find(|part| {
+            let item = (program.trees)(*part).named(self.name);
+            item.as_ref().is_some_and(is_it)
+        })?;
+        let name = program.text(self.name);
+        // The functions next to an effect are those of the effect.
+        let mut given = program.all_given(file).into_iter();
+        let effect = given.find(|given| {
+            matches!(given.item.kind, ItemKind::Effect(_)) && given.item.id.file == part
+        });
+        Some(Advice::Note(match effect {
+            Some(effect) => {
+                let owner = program.text(effect.item.id.name);
+                format!("`{name}` belongs to the effect `{owner}`: write `{owner}.{name}(...)`")
+            }
+            None => indexes::by_the_dot(&name),
+        }))
     }
 
     /// Says that the name is a function of a trait that every module knows, such as `map` of `Iter`,
@@ -113,7 +123,7 @@ impl Missing<'_> {
     }
 
     /// What to write for a function in the module of a type that every module knows, such as `sum`
-    /// of `std/array`. It needs no import.
+    /// of `std/core/array`. It needs no import.
     pub(super) fn function_of_a_type(&self) -> Option<String> {
         if self.is_upper() {
             return None;

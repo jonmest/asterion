@@ -8,7 +8,7 @@
 //! that cannot fail, and whose arguments do not change in between, may run after the other fields
 //! instead, which then cannot see the difference.
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Change;
 use crate::tree::{Body, Expr, ExprId};
@@ -69,19 +69,10 @@ impl Step<'_> {
         (!leaves).then_some(Order::Moved(reorder))
     }
 
-    /// A change that cannot fail, whose arguments other than the old array are constants or
-    /// variables that cannot change.
+    /// Whether a field of the new record is a change that can run after the other fields.
     fn is_movable(&self, value: ExprId) -> bool {
-        let Some(change) = self.changes.iter().find(|change| change.call == value) else {
-            return false;
-        };
-        let (Expr::Call { arguments, .. } | Expr::BuiltIn { arguments, .. }) =
-            &self.body.expressions[value]
-        else {
-            return false;
-        };
-        let mut others = arguments.iter().skip(1);
-        cannot_fail(change.owned) && others.all(|at| is_constant(self.body, *at))
+        let mut changes = self.changes.iter();
+        changes.any(|change| change.call == value && can_move(self.body, value, change.owned))
     }
 
     /// Whether code that can fail or leave runs after a change, with the fields of a record in
@@ -126,6 +117,18 @@ impl Step<'_> {
     }
 }
 
+/// Whether a change cannot fail and has arguments, other than the old array, that are constants or variables
+/// that cannot change. Nobody can tell when such a change runs in a step.
+pub(super) fn can_move(body: &Body, change: ExprId, owned: BuiltIn) -> bool {
+    let (Expr::Call { arguments, .. } | Expr::BuiltIn { arguments, .. }) =
+        &body.expressions[change]
+    else {
+        return false;
+    };
+    let mut others = arguments.iter().skip(1);
+    cannot_fail(owned) && others.all(|at| is_constant(body, *at))
+}
+
 /// Whether code always has the same value in a step that does not change variables: a constant, a
 /// variable that never changes, or a field of one.
 pub(super) fn is_constant(body: &Body, mut expr: ExprId) -> bool {
@@ -139,12 +142,19 @@ pub(super) fn is_constant(body: &Body, mut expr: ExprId) -> bool {
 }
 
 /// Whether the change of an array in place by a built-in function never panics.
-fn cannot_fail(function: BuiltIn) -> bool {
+pub(super) fn cannot_fail(function: BuiltIn) -> bool {
     matches!(
         function,
         BuiltIn::ArrayPushOwned
             | BuiltIn::ArrayConcatOwned
             | BuiltIn::ArrayTakeOwned
+            | BuiltIn::Collection(
+                CollectionOperation::ArrayInsertOwned
+                    | CollectionOperation::TextAppendOwned
+                    | CollectionOperation::ArrayRemoveOwned
+                    | CollectionOperation::MapPutOwned
+                    | CollectionOperation::MapWithoutOwned
+            )
             | BuiltIn::ArrayPushHeld
             | BuiltIn::ArrayConcatHeld
     )
@@ -162,6 +172,13 @@ fn may_leave(expr: &Expr) -> bool {
                 | BuiltIn::ArrayPush
                 | BuiltIn::ArrayConcat
                 | BuiltIn::ArrayTake
+                | BuiltIn::Collection(
+                    CollectionOperation::ArrayInsert
+                        | CollectionOperation::TextAppend
+                        | CollectionOperation::ArrayRemove
+                        | CollectionOperation::MapPut
+                        | CollectionOperation::MapWithout
+                )
         ),
         Expr::Call { .. }
         | Expr::Apply { .. }

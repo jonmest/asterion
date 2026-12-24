@@ -2,6 +2,7 @@
 /// them into a folder. A name that leads out of that folder is refused.
 
 import std/async with CanRetry
+import std/core/list with List
 import std/core/stream with Stream
 import std/encoding/compress with CompressError
 import std/files with FileError, Files
@@ -266,7 +267,7 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
 
 /// The time in the form of DOS, which counts from 1980 on and has two seconds in one.
 fn time_of(date: u64, time: u64) -> Option[Time] {
-  let two = fn(value: u64) "${value}".pad_start(2, '0')
+  let two = fn(value: u64) "${value}".pad_start(2, fill: '0')
   let day = "${1980 + date / 512}-${two(date / 32 % 16)}-${two(date % 32)}"
   let text = "${day}T${two(time / 2048)}:${two(time / 32 % 64)}:${two(time % 32 * 2)}Z"
   Time.parse(text).ok()

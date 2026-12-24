@@ -14,7 +14,7 @@ test "stripping a part at the start or end" {
 }
 
 test "counting and cutting characters" {
-  assert("".char_count() == 0 && "a😀é".char_count() == 3 && "aé".char_count() == 2)
+  assert("".char_len() == 0 && "a😀é".char_len() == 3 && "aé".char_len() == 2)
   assert("a😀é".take(0) == "" && "a😀é".take(2) == "a😀" && "a😀é".take(3) == "a😀é")
   assert("a😀é".take(10) == "a😀é" && "aé".take(2) == "aé" && "".take(4) == "")
   assert("a😀é".skip(0) == "a😀é" && "a😀é".skip(2) == "é" && "a😀é".skip(3) == "")
@@ -22,11 +22,11 @@ test "counting and cutting characters" {
 }
 
 test "padding text at the start or end" {
-  assert("ab".pad_start(4, '0') == "00ab" && "ab".pad_end(4, '0') == "ab00")
-  assert("ab".pad_start(2, '0') == "ab" && "ab".pad_end(2, '0') == "ab")
-  assert("ab".pad_start(1, '0') == "ab" && "ab".pad_end(1, '0') == "ab")
-  assert("".pad_start(3, 'x') == "xxx" && "".pad_end(3, 'x') == "xxx")
-  assert("😀".pad_start(2, 'é') == "é😀" && "😀".pad_end(2, 'é') == "😀é")
+  assert("ab".pad_start(4, fill: '0') == "00ab" && "ab".pad_end(4, fill: '0') == "ab00")
+  assert("ab".pad_start(2, fill: '0') == "ab" && "ab".pad_end(2, fill: '0') == "ab")
+  assert("ab".pad_start(1, fill: '0') == "ab" && "ab".pad_end(1, fill: '0') == "ab")
+  assert("".pad_start(3, fill: 'x') == "xxx" && "".pad_end(3, fill: 'x') == "xxx")
+  assert("😀".pad_start(2, fill: 'é') == "é😀" && "😀".pad_end(2, fill: 'é') == "😀é")
 }
 
 test "stripping parts with characters of two units" {
@@ -40,11 +40,11 @@ test "stripping parts with characters of two units" {
 }
 
 test "counting and cutting characters at their boundaries" {
-  assert("😀".take(1) == "😀" && "😀".skip(1) == "" && "😀".char_count() == 1)
+  assert("😀".take(1) == "😀" && "😀".skip(1) == "" && "😀".char_len() == 1)
   assert("😀a😀".take(1) == "😀" && "😀a😀".take(2) == "😀a")
   assert("😀a😀".skip(1) == "a😀" && "😀a😀".skip(2) == "😀")
-  assert("😀a😀".char_count() == 3 && "😀a😀".pad_start(4, '😀') == "😀😀a😀")
-  assert("😀a😀".pad_end(5, 'é') == "😀a😀éé" && "😀a😀".pad_start(3, 'é') == "😀a😀")
+  assert("😀a😀".char_len() == 3 && "😀a😀".pad_start(4, fill: '😀') == "😀😀a😀")
+  assert("😀a😀".pad_end(5, fill: 'é') == "😀a😀éé" && "😀a😀".pad_start(3, fill: 'é') == "😀a😀")
 }
 
 test "spaces, letters, and digits of a character" {
@@ -52,7 +52,7 @@ test "spaces, letters, and digits of a character" {
     ' '.is_whitespace() && '\t'.is_whitespace() && '\n'.is_whitespace() && '\r'.is_whitespace(),
   )
 
-  assert(!'\u{A0}'.is_whitespace() && !'\u{2003}'.is_whitespace() && !'a'.is_whitespace())
+  assert('\u{A0}'.is_whitespace() && '\u{2003}'.is_whitespace() && !'a'.is_whitespace())
   assert(
     'a'.is_ascii_letter()
       && 'z'.is_ascii_letter()

@@ -13,7 +13,7 @@ pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(titl
 
 pub fn title(text: String) -> Title does Fail[String] {
   if text.trim().is_empty() { Fail.raise("a note needs a title") }
-  if text.char_count() > 10 {
+  if text.char_len() > 10 {
     Fail.raise("a title has at most 10 characters")
   }
   Title(text)

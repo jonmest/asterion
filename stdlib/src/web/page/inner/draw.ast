@@ -1,7 +1,5 @@
 /// One draw of a page: the elements that its functions say, and what else they ask for.
 
-import std/map with Map
-import std/set with Set
 import std/web/page/inner/effects with
   Action, Attribute, Drawing, LinkTarget, Question, attribute_of, wanted_of
 import std/web/page/inner/tree with Html
@@ -357,9 +355,8 @@ fn with_text(children: Array[Html], content: String) -> Array[Html] {
 fn unsaid(draft: DraftSeen, fields: Array[(String, String)]) -> Array[String] {
   let hidden = draft.reasons.filter(fn(reason) !fields.contains((draft.place, reason.0)))
   let reasons = hidden.map(fn(reason) "${reason.0}: ${reason.1}")
-  if draft.is_told {
-    reasons
-  } else {
-    reasons.concat(draft.other.to_array())
+  match draft.other {
+    Some(reason) if !draft.is_told => reasons.push(reason)
+    _ => reasons
   }
 }

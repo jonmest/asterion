@@ -4,14 +4,12 @@
 
 use std::io;
 
+use asterion_runtime_database::MOST_BYTES;
 use bytes::{Bytes, BytesMut};
 use fallible_iterator::FallibleIterator;
 use postgres_protocol::message::backend::{DataRowBody, Message};
 
 use super::server_error::ServerError;
-
-/// The most bytes of a row, and of a whole answer.
-pub(crate) const MOST_BYTES: usize = 256 * 1024 * 1024;
 
 /// The most bytes of any other message. The longest ones are failures that a program raised.
 const MOST_OTHER: usize = 16 * 1024 * 1024;
@@ -231,7 +229,9 @@ fn asks(message: Message) -> Result<Asks, Unreadable> {
 mod tests {
     use bytes::{BufMut, BytesMut};
 
-    use super::{Incoming, MOST_BYTES, Status, Unreadable, next};
+    use asterion_runtime_database::MOST_BYTES;
+
+    use super::{Incoming, Status, Unreadable, next};
 
     /// The bytes of a message.
     fn message(kind: u8, content: &[u8]) -> BytesMut {

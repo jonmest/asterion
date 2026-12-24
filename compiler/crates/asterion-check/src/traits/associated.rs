@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{ParamId, Signature, TypeId};
+use asterion_resolve::{ParamId, Primitive, Signature, TypeId};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -453,6 +453,12 @@ impl Checker<'_, '_> {
             Missing::Implementation { ty, of } => {
                 let advice = if let Ty::Named(item, _) = *self.unifier.get(ty) {
                     self.instead_of(item, of)
+                } else if self.unifier.is(ty, Primitive::String)
+                    && self.context.prelude_trait("Iter") == Some(of)
+                {
+                    let advice = "the characters of a text are `text.chars()`, and its lines \
+                                  `text.lines()`: both are arrays";
+                    Some(advice.to_owned())
                 } else {
                     None
                 };

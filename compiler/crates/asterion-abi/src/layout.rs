@@ -128,6 +128,50 @@ impl Shape {
     }
 }
 
+/// How a closure that compares two values does it. It is the tag of the shape of the closure, which is
+/// zero for all others. So the runtime library compares numbers and texts itself when it sorts an array
+/// or looks for a key, and calls only what a program wrote (decision 0079).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// The closure has to be called.
+    Called,
+    /// As numbers with a sign.
+    Signed,
+    /// As numbers without a sign, which characters and `Bool` are too.
+    Unsigned,
+    /// As `f64`.
+    Double,
+    /// As texts.
+    Text,
+}
+
+impl Order {
+    /// All of them, in the order of their tags.
+    pub const ALL: [Order; 5] = [
+        Order::Called,
+        Order::Signed,
+        Order::Unsigned,
+        Order::Double,
+        Order::Text,
+    ];
+
+    /// The tag of a closure that compares in this way.
+    #[must_use]
+    pub fn tag(self) -> u16 {
+        let position = Order::ALL.iter().position(|other| *other == self);
+        position.map_or(0, |position| u16::try_from(position).unwrap_or_default())
+    }
+
+    /// How a closure with this tag compares.
+    #[must_use]
+    pub fn from_tag(tag: u64) -> Order {
+        let found = usize::try_from(tag)
+            .ok()
+            .and_then(|tag| Order::ALL.get(tag));
+        found.copied().unwrap_or(Order::Called)
+    }
+}
+
 /// A type of numbers, as the runtime library knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumberType {

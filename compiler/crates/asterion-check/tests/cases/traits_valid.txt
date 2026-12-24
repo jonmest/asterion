@@ -26,7 +26,7 @@ pub trait Shape { fn area(self) -> i32 }
 import shapes with Shape
 type Square = i32
 impl Shape for Square { fn area(self) -> i32 { 1 } }
-impl[T] Shape for List[T] { fn area(self) -> i32 { 1 } }
+impl[T] Shape for Array[T] { fn area(self) -> i32 { 1 } }
 ----
 trait Run { fn run[E](self) -> i32 does E; fn safe[E: NoFail](self) -> i32 does E }
 impl Run for i32 { fn run[E](self) -> i32 { 1 }; fn safe[E: NoFail](self) -> i32 { 1 } }
@@ -38,13 +38,13 @@ type Item = { x: i32 }
 impl Show for Item { fn show(self) -> String { "" } }
 impl Named for Item { fn name(self) -> String { "" } }
 impl Show for i64 { fn show(self) -> String { "" } }
-impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
-impl[T: Named] Named for List[T] { fn name(self) -> String { "" } }
+impl[T: Show] Show for Array[T] { fn show(self) -> String { "" } }
+impl[T: Named] Named for Array[T] { fn name(self) -> String { "" } }
 impl[A: Show, B: Show] Show for (A, B) { fn show(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two[T: Show + Named](x: T) -> T { one(x) }
-fn three[T: Order](x: T) -> List[T] { let list: List[T] = [two(x)]; one(list) }
-fn four(x: Item, y: i64) -> Unit { let list: List[(Item, i64)] = [(two(x), y)]; let _ = one(list); let _z: i64 = one(1) }
+fn three[T: Order](x: T) -> Array[T] { let list: Array[T] = [two(x)]; one(list) }
+fn four(x: Item, y: i64) -> Unit { let list: Array[(Item, i64)] = [(two(x), y)]; let _ = one(list); let _z: i64 = one(1) }
 fn five[E: NoFail, T: Show](x: T, f: fn(T) -> Unit does E) -> Unit does E { f(one(x)) }
 ----
 trait Shape {
@@ -59,14 +59,14 @@ impl Shape for Square {
   fn unit() -> Self { Self { side: 1 } }
 }
 impl Shape for i32 { fn area(self) -> i32 { self }; fn unit() -> i32 { 1 } }
-impl[T: Shape] Shape for List[T] {
+impl[T: Shape] Shape for Array[T] {
   fn area(self) -> i32 { self.fold(0, fn(sum, shape) sum + shape.area()) }
   fn unit() -> Self { let shape: T = T.unit(); [shape, Shape.unit()] }
 }
 fn total[T: Shape](one: T, other: T) -> i32 { one.area() + Shape.area(other) + T.unit().area() }
 fn all(square: Square) -> i32 {
   let (bigger, number) = square.larger(Shape.unit()).both(7)
-  let list: List[Square] = [square, bigger]
+  let list: Array[Square] = [square, bigger]
   let areas = list.map(Shape.area)
   let area: fn(Square) -> i32 = Shape.area
   total(bigger, square) + list.area() + areas.area() + number.area() + 3.area() + area(square)
@@ -92,11 +92,11 @@ fn f(x: Order) -> (i32, String, String) { (x.show(), Show.show(x), x.hidden()) }
 trait A { fn go(self) -> i32 }
 trait B { fn go(self) -> i32 }
 trait C { fn other(self) -> i32 }
-impl[T] A for List[T] { fn go(self) -> i32 { 1 } }
+impl[T] A for Array[T] { fn go(self) -> i32 { 1 } }
 impl[T: C] B for T { fn go(self) -> i32 { 2 } }
 impl[T: C] C for Option[T] { fn other(self) -> i32 { 3 } }
 impl C for Bool { fn other(self) -> i32 { 4 } }
-fn one(items: List[i32], other: Option[Bool]) -> i32 { items.go() + other.go() + Some(true).go() }
+fn one(items: Array[i32], other: Option[Bool]) -> i32 { items.go() + other.go() + Some(true).go() }
 fn two[T: A](x: T) -> i32 { x.go() + T.go(x) }
 ----
 trait Check { fn check(self) -> Self }

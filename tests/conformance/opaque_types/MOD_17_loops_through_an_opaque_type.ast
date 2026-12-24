@@ -1,3 +1,5 @@
+import std/core/list with List
+
 /// Each passes on `Iter` of a collection of the library, whose loops both targets write themselves.
 opaque type Prices = Array[i32] deriving (Iter)
 

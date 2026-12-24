@@ -1,8 +1,8 @@
 //! Objects and functions that the program needs once: functions as values, and the handlers of the
 //! system.
 
-use asterion_abi::{Kind, Returns, RuntimeFunction};
-use asterion_core::{Body, OperationType, Ty};
+use asterion_abi::{Kind, Order, Returns, RuntimeFunction};
+use asterion_core::{Body, Float, Integer, OperationType, Ty};
 use asterion_span::ItemId;
 
 use crate::built_in;
@@ -68,6 +68,7 @@ impl<'core> Context<'core> {
         let mut all = vec![itself, handlers];
         all.extend(parameters);
         self.adapters.insert(Adapter { target, hidden }, id);
+        self.note_order(target, id);
         self.define(
             id,
             Function {
@@ -83,11 +84,22 @@ impl<'core> Context<'core> {
 
     /// A static closure for a function that captures nothing.
     pub(crate) fn static_closure(&mut self, function: FunctionId) -> Lowered<StaticId> {
+        let order = self.orders.get(&function).copied();
         self.add_static(Static::Object {
             kind: Kind::Closure,
-            tag: 0,
+            tag: order.unwrap_or(Order::Called).tag(),
             fields: vec![StaticField::Code(function)],
         })
+    }
+
+    /// Notes how the adapter of a function compares, if the function is `compare` of `Ord` for a type
+    /// that the runtime library compares itself (decision 0079).
+    pub(crate) fn note_order(&mut self, target: ItemId, adapter: FunctionId) {
+        let mut orders = self.core.known.orders.iter();
+        let found = orders.find(|known| known.compare == target);
+        if let Some(order) = found.and_then(|known| order_of(&known.ty)) {
+            self.orders.insert(adapter, order);
+        }
     }
 
     /// The text that finds the handler of an effect.
@@ -125,35 +137,36 @@ impl<'core> Context<'core> {
     ) -> Lowered<StaticId> {
         let mut fields = Vec::new();
         for effect in types::effects_of(&body.effects)? {
-            let Ty::Effect { id, name, .. } = effect else {
-                return Err(Problem::Broken(
-                    "a row with something that is not an effect",
-                ));
-            };
-            if name == "Fail" {
+            if matches!(effect, Ty::Effect { name, .. } if name == "Fail") {
                 fields.push(StaticField::Static(self.effect_key(effect)?));
                 let handler = self.system_failure(effect, body, written)?;
                 fields.push(StaticField::Static(handler));
                 continue;
             }
-            if name == names::ASYNC.name {
-                fields.push(StaticField::Static(self.effect_key(effect)?));
-                fields.push(StaticField::Static(self.async_handler()?));
-                continue;
-            }
-            if !built_in::is_system_effect(name) {
-                return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
-            }
-            let key = self.effect_key(effect)?;
-            let handler = self.handler(*id)?;
-            fields.push(StaticField::Static(key));
-            fields.push(StaticField::Static(handler));
+            fields.push(StaticField::Static(self.effect_key(effect)?));
+            fields.push(StaticField::Static(self.handler_of_system(effect)?));
         }
         self.add_static(Static::Object {
             kind: Kind::Fields,
             tag: 0,
             fields,
         })
+    }
+
+    /// The handler of the system for one of its effects.
+    pub(crate) fn handler_of_system(&mut self, effect: &Ty) -> Lowered<StaticId> {
+        let Ty::Effect { id, name, .. } = effect else {
+            return Err(Problem::Broken(
+                "a row with something that is not an effect",
+            ));
+        };
+        if name == names::ASYNC.name {
+            return self.async_handler();
+        }
+        if !built_in::is_system_effect(name) {
+            return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
+        }
+        self.handler(*id)
     }
 
     /// The handler of a system effect: a closure for each operation, in the order of the
@@ -324,5 +337,29 @@ pub(crate) fn has_parameter(ty: &Ty) -> bool {
         Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
             false
         }
+    }
+}
+
+/// How the runtime library compares the words of two values of a type, if it does.
+fn order_of(ty: &Ty) -> Option<Order> {
+    match ty {
+        Ty::Integer(Integer::I8 | Integer::I16 | Integer::I32 | Integer::I64) => {
+            Some(Order::Signed)
+        }
+        Ty::Integer(_) | Ty::Char | Ty::Bool => Some(Order::Unsigned),
+        Ty::Float(Float::F64) => Some(Order::Double),
+        Ty::String => Some(Order::Text),
+        // The words of `f32` are not in its order.
+        Ty::Float(Float::F32)
+        | Ty::Unit
+        | Ty::Never
+        | Ty::Parameter(_)
+        | Ty::Associated(_)
+        | Ty::Named { .. }
+        | Ty::Array(_)
+        | Ty::Tuple(_)
+        | Ty::Function { .. }
+        | Ty::Row(_)
+        | Ty::Effect { .. } => None,
     }
 }

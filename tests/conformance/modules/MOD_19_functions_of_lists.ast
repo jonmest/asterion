@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Item = { name: String, price: i32 }
 
 fn count(n: i32, items: List[i32]) -> List[i32] {

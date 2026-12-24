@@ -45,13 +45,8 @@ pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
 pub(crate) fn try_text(length: u64) -> Option<u64> {
     let header = u64::try_from(FIELDS).ok()?;
     let object = objects::try_allocate(length.checked_add(header)?)?;
-    let shape = Shape {
-        kind: Kind::Text,
-        tag: 0,
-        fields: 0,
-    };
     memory::write(object, COUNT, 1);
-    memory::write(object, SHAPE, shape.word());
+    memory::write(object, SHAPE, text_shape(0));
     memory::write(object, LENGTH, length);
     Some(object)
 }
@@ -97,7 +92,8 @@ pub fn bytes<'text>(text: u64) -> &'text [u8] {
 }
 
 /// The text as a borrowed Rust string.
-pub(crate) fn as_str<'text>(text: u64) -> &'text str {
+#[must_use]
+pub fn as_str<'text>(text: u64) -> &'text str {
     // SAFETY: every text object is made from valid UTF-8: `new` takes a `str`, and the other
     // constructors copy slices of such text or validate the bytes in `from_bytes_array`.
     unsafe { str::from_utf8_unchecked(bytes(text)) }
@@ -126,78 +122,94 @@ pub fn join(left: u64, right: u64) -> u64 {
     from_parts(&[bytes(left), bytes(right)])
 }
 
+/// `join`, but in place if nothing else refers to the first text and it has the room. A text that
+/// grows gets more room than it needs, so that a loop that adds to it takes a time that fits what it adds.
+/// The shape has the room in bytes, or 0 for a text that never grew.
+#[must_use]
+pub fn append_owned(text: u64, more: u64) -> u64 {
+    if !objects::is_only(text) || text == more {
+        return join(text, more);
+    }
+    let (old, added) = (bytes(text).len(), bytes(more));
+    let Some(total) = old.checked_add(added.len()) else {
+        upward::panic(TOO_LONG)
+    };
+    let room = Shape::from_word(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
+    if usize::try_from(room).is_ok_and(|room| total <= room) {
+        put(text, old, added);
+        memory::write(text, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
+        objects::retain(text);
+        return text;
+    }
+    let room = u32::try_from(total.saturating_mul(2).max(SMALLEST_ROOM)).unwrap_or(0);
+    let roomy = u64::from(room).max(u64::try_from(total).unwrap_or(u64::MAX));
+    let Some(object) = try_text(roomy) else {
+        upward::panic(TOO_LONG)
+    };
+    memory::write(object, SHAPE, text_shape(room));
+    memory::write(object, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
+    put(object, 0, bytes(text));
+    put(object, old, added);
+    object
+}
+
+/// The least room of a text that grows, in bytes.
+const SMALLEST_ROOM: usize = 40;
+
+/// The shape of a text with this room.
+fn text_shape(room: u32) -> u64 {
+    let shape = Shape {
+        kind: Kind::Text,
+        tag: 0,
+        fields: room,
+    };
+    shape.word()
+}
+
 /// Three texts after each other, as new text.
 #[must_use]
 pub fn join_three(first: u64, second: u64, third: u64) -> u64 {
     from_parts(&[bytes(first), bytes(second), bytes(third)])
 }
 
-/// Where `part` first appears in `text`. An empty part appears at the start.
+/// Where `part` first appears in `text`, in a time that fits both lengths. An empty part appears at the
+/// start.
 #[must_use]
-pub fn find(text: &[u8], part: &[u8]) -> Option<usize> {
-    if part.is_empty() {
-        return Some(0);
+pub fn find(text: &str, part: &str) -> Option<usize> {
+    if let [byte] = part.as_bytes() {
+        return text.bytes().position(|other| other == *byte);
     }
-    let first = *part.first()?;
-    if part.len() == 1 {
-        return text.iter().position(|byte| *byte == first);
-    }
-    let mut start = 0;
-    while let Some(rest) = text.get(start..) {
-        let offset = rest.iter().position(|byte| *byte == first)?;
-        let at = start.saturating_add(offset);
-        if text.get(at..)?.starts_with(part) {
-            return Some(at);
-        }
-        start = at.saturating_add(1);
-    }
-    None
-}
-
-/// The text with every part, which is not empty, changed to `by`, from the left, or `None` if it
-/// cannot be made.
-#[must_use]
-pub fn try_replace(text: u64, part: u64, by: u64) -> Option<u64> {
-    let (text_bytes, part_bytes, by_bytes) = (bytes(text), bytes(part), bytes(by));
-    if part_bytes.is_empty() {
-        return Some(shared(text));
-    }
-    let total = replaced_length(text_bytes, part_bytes, by_bytes)?;
-    let object = try_text(total)?;
-    let mut at = 0usize;
-    let mut rest = text_bytes;
-    while let Some(found) = find(rest, part_bytes) {
-        let before = rest.get(..found)?;
-        put(object, at, before);
-        at = at.checked_add(before.len())?;
-        put(object, at, by_bytes);
-        at = at.checked_add(by_bytes.len())?;
-        rest = rest.get(found.checked_add(part_bytes.len())?..)?;
-    }
-    put(object, at, rest);
-    Some(object)
+    text.find(part)
 }
 
 /// The text with every part, which is not empty, changed to `by`, from the left.
 #[must_use]
 pub fn replace(text: u64, part: u64, by: u64) -> u64 {
-    match try_replace(text, part, by) {
+    match try_replace(text, as_str(part), bytes(by)) {
         Some(text) => text,
         None => upward::panic(TOO_LONG),
     }
 }
 
-/// How many bytes the text has after every part is changed to `by`.
-fn replaced_length(text: &[u8], part: &[u8], by: &[u8]) -> Option<u64> {
-    let mut total = 0u64;
-    let mut rest = text;
-    while let Some(found) = find(rest, part) {
-        let before = rest.get(..found)?;
-        total = total.checked_add(u64::try_from(before.len()).ok()?)?;
-        total = total.checked_add(u64::try_from(by.len()).ok()?)?;
-        rest = rest.get(found.checked_add(part.len())?..)?;
+/// The same, or `None` if the text cannot be that long.
+fn try_replace(text: u64, part: &str, by: &[u8]) -> Option<u64> {
+    if part.is_empty() {
+        return Some(shared(text));
     }
-    total.checked_add(u64::try_from(rest.len()).ok()?)
+    let source = as_str(text);
+    let mut pieces: Vec<&[u8]> = Vec::new();
+    let mut start = 0usize;
+    while let Some(found) = source.get(start..).and_then(|rest| find(rest, part)) {
+        let end = start.checked_add(found)?;
+        pieces.push(source.get(start..end)?.as_bytes());
+        pieces.push(by);
+        start = end.checked_add(part.len())?;
+    }
+    if pieces.is_empty() {
+        return Some(shared(text));
+    }
+    pieces.push(source.get(start..)?.as_bytes());
+    try_from_parts(&pieces)
 }
 
 /// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
@@ -241,7 +253,9 @@ fn escaped(text: &str) -> String {
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::{as_str, bytes, character, find, quote, quote_character, replace, string};
+    use super::{
+        append_owned, as_str, bytes, character, find, quote, quote_character, replace, string,
+    };
 
     #[test]
     fn text_is_quoted_as_it_is_written_in_code() {
@@ -256,14 +270,32 @@ mod tests {
 
     #[test]
     fn parts_are_found_and_replaced_from_the_left() {
-        assert_eq!(find(b"banana", b"an"), Some(1));
-        assert_eq!(find(b"banana", b""), Some(0));
-        assert_eq!(find(b"banana", b"x"), None);
+        assert_eq!(find("banana", "an"), Some(1));
+        assert_eq!(find("banana", ""), Some(0));
+        assert_eq!(find("banana", "x"), None);
         let (text, part, by) = (super::new("aaa"), super::new("aa"), super::new("o"));
         let replaced = replace(text, part, by);
         assert_eq!(string(replaced), "oa");
         assert_eq!(bytes(replaced).len(), 2);
         for object in [text, part, by, replaced] {
+            objects::release(object);
+        }
+    }
+
+    // [TYP-92]
+    #[test]
+    fn a_text_that_only_the_caller_has_grows_in_place() {
+        let (start, more) = (super::new("ab"), super::new("é"));
+        let first = append_owned(start, more);
+        assert_ne!(first, start);
+        objects::release(start);
+        let second = append_owned(first, more);
+        assert_eq!((second, as_str(second)), (first, "abéé"));
+        // `first` has a reference too, so this is a copy.
+        let third = append_owned(second, more);
+        assert_ne!(third, second);
+        assert_eq!((as_str(second), as_str(third)), ("abéé", "abééé"));
+        for object in [first, second, third, more] {
             objects::release(object);
         }
     }

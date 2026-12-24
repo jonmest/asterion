@@ -78,7 +78,7 @@ pub fn open(
   address: String = "/",
   stored: Array[(String, String)] = [],
 ) -> Visit does Http {
-  let entry = "0".pad_start(8, '0')
+  let entry = "0".pad_start(8, fill: '0')
   let start = { session.start(app, address, entry) with stored: Map.from_array(stored) }
 
   settled(Visit {

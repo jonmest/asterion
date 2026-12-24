@@ -1,0 +1,127 @@
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
+import std/database/driver
+import std/database/sqlite
+
+type Rows[T] = Stream[T, (Database, Fail[DatabaseError])]
+
+/// Makes a table with the numbers from 1 to `count`.
+fn numbers(count: i64) -> Unit does Database, Fail[DatabaseError] {
+  Database.execute(sql"create table numbers (n integer primary key, is_even integer not null)")?
+  Database.execute(sql"with recursive a (n) as (select 1 union all select n + 1 from a where n < ${count}) insert into numbers select n, n % 2 = 0 from a")?
+}
+
+test "a stream gives all rows, one after the other" {
+  with sqlite.in_memory
+  numbers(100000)?
+
+  let rows: Rows[(i64, Bool)] =
+    Database.query_stream(sql"select n, is_even from numbers order by n")
+  let mut count: i64 = 0
+  let mut even: i64 = 0
+
+  for (number, is_even) in rows? {
+    count += 1
+    assert(number == count)
+    if is_even { even += 1 }
+  }
+
+  assert(count == 100000 && even == 50000)
+}
+
+test "a stream without rows ends, and one that is left ends its statement" {
+  with sqlite.in_memory
+  numbers(1000)?
+  let none: Rows[i64] = Database.query_stream(sql"select n from numbers where n < 0")
+  assert(none.to_array()? == Some([]))
+
+  let some: Rows[i64] = Database.query_stream(sql"select n from numbers order by n")
+  assert(some.take(3).to_array()? == Some([1, 2, 3]))
+  // The one connection is free again.
+  assert(Database.query_one(sql"select count(*) from numbers") == Ok(1000_i64))
+}
+
+test "other statements of a transaction run between the rows" {
+  with sqlite.in_memory
+  numbers(500)?
+
+  database.transaction {
+    let outer: Rows[i64] =
+      Database.query_stream(sql"select n from numbers where n % 100 = 0 order by n")
+    for number in outer? {
+      let inner: Rows[i64] =
+        Database.query_stream(sql"select n from numbers where n <= ${number} order by n desc")
+      let nearest = inner.take(2).to_array()?
+      assert(nearest == Some([number, number - 1]))
+      Database.execute(sql"update numbers set is_even = 0 where n = ${number}")?
+    }
+  }?
+
+  let even: i64 = Database.query_one(sql"select count(*) from numbers where is_even = 1")?
+  assert(even == 245)
+}
+
+test "outside of a transaction a stream has the only connection of a database in memory" {
+  with sqlite.in_memory
+  numbers(10)?
+
+  let rows: Rows[i64] = Database.query_stream(sql"select n from numbers")
+  for _ in rows? {
+    let other: Result[i64, DatabaseError] = Database.query_one(sql"select 1")
+    match other {
+      Err(Conflict(message)) => assert(message.contains("a transaction or a stream is open"))
+      _ => panic("the connection was free")
+    }
+    break
+  }
+}
+
+test "a stream only reads, but in a transaction it can have what a change gives" {
+  with sqlite.in_memory
+  numbers(10)?
+
+  let change = sql"delete from numbers where n > 5 returning n"
+  let alone: Rows[i64] = Database.query_stream(change)
+  assert(alone.to_array().is_err())
+
+  let kept: Result[Option[Array[i64]], DatabaseError] = database.transaction {
+    let rows: Rows[i64] = Database.query_stream(change)
+    rows.to_array()?
+  }
+
+  assert(kept == Ok(Some([6, 7, 8, 9, 10])))
+  assert(Database.query_one(sql"select count(*) from numbers") == Ok(5_i64))
+}
+
+test "a mistake in the query or in a row ends the stream with a failure" {
+  with sqlite.in_memory
+  numbers(3)?
+  let wrong: Rows[i64] = Database.query_stream(sql"select nothing from numbers")
+  assert(wrong.to_array().is_err())
+  let texts: Rows[String] = Database.query_stream(sql"select n from numbers")
+  let problem = "`String` cannot be read from `INTEGER`"
+  assert(texts.to_array() == Err(BadColumn { column: "n", problem }))
+  assert(Database.query_one(sql"select count(*) from numbers") == Ok(3_i64))
+}
+
+test "a function that answers can answer a stream" {
+  let found: Result[Option[Array[i64]], DatabaseError] = driver.answered(
+    fn(_) driver.rows(["n"], [[Integer(1)], [Integer(2)]]),
+  ) {
+    let rows: Rows[i64] = Database.query_stream(sql"select n from numbers")
+    rows.to_array()?
+  }
+  assert(found == Ok(Some([1, 2])))
+}
+
+test "the connection of a database in memory is free as soon as an answer or a last row is there" {
+  with sqlite.in_memory
+  Database.execute(sql"create table numbers (n integer not null)")?
+  for number in 0..1500 {
+    Database.execute(sql"insert into numbers values (${number})")?
+    let rows: Stream[i64, (Database, Fail[DatabaseError])] =
+      Database.query_stream(sql"select n from numbers order by n desc limit 2")
+    assert(rows.next()? == Some(number.to_i64()))
+    rows.close()?
+  }
+}

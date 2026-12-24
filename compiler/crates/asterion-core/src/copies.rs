@@ -15,10 +15,15 @@
 
 mod body;
 mod changed;
+mod children;
 mod closures;
+mod inside;
 mod made;
 mod numbers;
 mod of_number;
 mod simple;
 mod steps;
 mod within;
+
+pub(crate) use children::children_mut;
+pub(crate) use inside::Inside;

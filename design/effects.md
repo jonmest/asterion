@@ -74,7 +74,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `StandardError` | Write to the standard error with and without a line end, and ask whether it is a terminal | `print(text)`, `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
 | `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
 | | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
-| | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
+| | Memory, tasks, threads, files, connections, and the use of databases | `usage()`, and `measure` of `std/observe/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | the `Result` has a variable that may be missing |
@@ -107,8 +107,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `HttpSetup` | Answer requests with settings: how many connections, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
 | `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only. A browser cannot send a request body in parts |
-| `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
-| `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
+| `Postgres` | Ask a Postgres database, with transactions, rows in parts, many rows at once, migrations, and what others send with `notify` | `open` and the operations of `Database`, `connect` and `in_test` of `std/database/postgres`, which handle `Database`, and `listen` | `PRG-28`, `PRG-215`, `PRG-224` | done | Machine code only |
+| `Sqlite` | Ask a SQLite database in a file or in memory, with transactions, rows in parts, many rows at once, and migrations | `open` and the operations of `Database`, and `connect` and `in_memory` of `std/database/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
 | `KafkaClient` | Send messages, and read them alone or as a member of a group | The operations of `Kafka` with a connection, `open`, and `close`, and `connect` of `std/net/kafka`, which handles `Kafka` | `PRG-31`, `PRG-130` to `PRG-134`, `PRG-225` to `PRG-234` | done | Machine code only |
 | `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |

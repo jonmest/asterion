@@ -2,7 +2,9 @@
 //! bytes that a reader of a stream gives back (PRG-24).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{BuiltIn, Definition, Effects, ExprId, HttpOperation, Integer, Ty};
+use asterion_core::{
+    BuiltIn, Definition, Effects, ExprId, HttpOperation, Integer, RunOperation, Ty,
+};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -18,7 +20,9 @@ impl Lowering<'_, '_> {
         effects: &Effects,
     ) -> Option<Lowered<Valued>> {
         match (function, arguments) {
-            (BuiltIn::HttpCallHandler, _) => Some(self.http_call_handler(arguments, effects)),
+            (BuiltIn::Run(RunOperation::HttpCallHandler), _) => {
+                Some(self.http_call_handler(arguments, effects))
+            }
             (BuiltIn::Http(HttpOperation::Asked), _) => {
                 Some(self.http_asked(RuntimeFunction::HttpAsked))
             }

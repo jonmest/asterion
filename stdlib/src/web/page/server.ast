@@ -18,10 +18,10 @@
 /// ```
 
 import std/files with Files
-import std/html as safe
 import std/http with HttpError, HttpParts, Request, Response, Route
 import std/http/route
 import std/http/static
+import std/text/html as safe
 import std/web/page/inner/answers with Answered
 import std/web/page/inner/first
 import std/web/page/inner/session with Session

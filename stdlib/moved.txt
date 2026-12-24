@@ -192,7 +192,84 @@ std/yaml.{parse parse_all} -> std/encoding/yaml.*
 std/yaml.decode_text -> std/encoding/yaml.decode
 std/yaml.to_text -> std/encoding/yaml.encode
 std/yaml.encode_text -> std/encoding/yaml.encode
-std/crypto/encoding.is_same -> std/crypto/comparing.is_same
+std/regex.Match.{start end text} -> std/text/regex.*
+std/regex.{RegexError Match ToRegex embed regex find find_all is_match replace split} -> std/text/regex.*
+std/regex.Part -> std/text/regex.RegexPart
+std/regex.named !> std/text/regex.named   # of a Match
+std/regex.Pattern -> std/text/regex.Regex
+std/regex.{Group Captures} -> -   # `Match`
+std/regex.compile -> std/text/regex.parse
+std/regex.text !> std/text/regex.text   # the text of a match; that of a pattern is not public
+std/regex.captures !> std/text/regex.find   # a Match has its groups
+std/list.{List len is_empty first reverse} -> std/core/list.*
+std/list.last !> std/core/array.last   # use an Array
+std/list.find !> std/core/array.find   # use an Array
+std/list.position !> std/core/array.position   # use an Array
+std/list.any !> std/core/array.any   # use an Array
+std/list.all !> std/core/array.all   # use an Array
+std/list.count !> std/core/array.count   # use an Array
+std/list.contains !> std/core/array.contains   # use an Array
+std/list.map !> std/core/array.map   # use an Array
+std/list.filter !> std/core/array.filter   # use an Array
+std/list.flat_map !> std/core/array.flat_map   # use an Array
+std/list.fold !> std/core/array.fold   # use an Array
+std/list.concat !> std/core/array.concat   # use an Array
+std/list.take !> std/core/array.take   # use an Array
+std/list.skip !> std/core/array.skip   # use an Array
+std/list.take_while !> std/core/array.take_while   # use an Array
+std/list.skip_while !> std/core/array.skip_while   # use an Array
+std/list.chunks !> std/core/array.chunks   # use an Array
+std/list.windows !> std/core/array.windows   # use an Array
+std/list.distinct !> std/core/array.distinct   # use an Array
+std/list.group_by !> std/core/array.group_by   # use an Array
+std/list.count_by !> std/core/array.count_by   # use an Array
+std/list.zip !> std/core/array.zip   # use an Array
+std/list.enumerate !> std/core/array.enumerate   # use an Array
+std/list.sort !> std/core/array.sort   # use an Array
+std/list.sort_by !> std/core/array.sort_with   # use an Array
+std/list.to_array -> std/core/iter.*
+std/list.find_map !> std/core/array.find_map   # use an Array
+std/list.filter_map !> std/core/array.filter_map   # use an Array
+std/list.flatten !> std/core/array.flatten   # use an Array
+std/list.partition !> std/core/array.partition   # use an Array
+std/list.sort_by_key !> std/core/array.sort_by   # use an Array
+std/list.min_by !> std/core/array.min_by   # use an Array
+std/list.max_by !> std/core/array.max_by   # use an Array
+std/list.join !> std/core/array.join   # use an Array
+std/array.{len is_empty get first last find position any all count contains map filter flat_map fold repeat concat reverse take skip take_while skip_while chunks windows distinct group_by count_by zip enumerate sort push set slice find_map filter_map flatten partition join} -> std/core/array.*
+std/array.sort_by !> std/core/array.sort_with   # if it compares one field of a and b: `sort_by(key)`, and `descending: true` if b stands first
+std/array.{checked_set checked_slice} -> -   # an `if` before it
+std/array.to_list !> std/core/list.from_array   # `items.to_list()` is `List.from_array(items)`
+std/array.sort_by_key -> std/core/array.sort_by
+std/array.min_by !> std/core/array.min_by   # takes a key now
+std/array.max_by !> std/core/array.max_by   # takes a key now
+std/char.{code from_code is_digit is_whitespace is_letter to_upper to_lower is_ascii_letter to_digit} -> std/core/char.*
+std/map.{Map new from_array insert get get_or update contains remove len is_empty first last merge merge_with to_array keys values} -> std/core/map.*
+std/map.get_or_else -> -   # `get(key).unwrap_or_else(make)`
+std/map.map_values !> std/core/map.map_values   # `fn(key, value)` is `fn(value)`
+std/map.filter !> std/core/map.filter   # `fn(key, value)` is `fn((key, value))`
+std/map.fold !> std/core/map.fold   # `fn(sum, key, value)` is `fn(sum, (key, value))`
+std/option.{is_some is_none map and_then filter or unwrap_or unwrap_or_else ok_or expect or_else flatten} -> std/core/option.*
+std/option.or_fail !> std/core/option.ok_or   # `x.or_fail(e)?` is `x.ok_or(e)?`
+std/option.to_array -> -   # a `match`, or `filter_map`
+std/option.ok_or_else -> -   # `ok_or`, or a `match`
+std/option.zip -> -   # a `match` of the pair
+std/result.{is_ok is_err map map_err and_then unwrap_or unwrap_or_else ok err expect} -> std/core/result.*
+std/result.or_fail -> -   # `?` does it
+std/result.or -> -   # `unwrap_or`, or a `match`
+std/result.or_else -> -   # a `match`
+std/secret.{Secret new reveal} -> std/core/secret.*
+std/set.{Set new from_array insert contains remove len is_empty first last union intersection difference is_subset is_disjoint filter to_array} -> std/core/set.*
+std/set.fold -> std/core/iter.*
+std/set.map !> std/core/set.map   # gives an Array: `Set.from_array(..)` around it if a Set is wanted
+std/string.{byte_len chars from_chars to_bytes from_bytes is_empty contains starts_with ends_with split split_once lines words trim trim_start trim_end replace repeat to_upper to_lower strip_prefix strip_suffix take skip pad_start pad_end} -> std/core/string.*
+std/string.{checked_split checked_split_once checked_replace checked_repeat checked_pad_start checked_pad_end} -> -   # an `if` before it
+std/string.join !> std/core/string.join   # `String.join(", ", names)` is `names.join(", ")`
+std/string.from_part -> -   # only the library uses it
+std/string.reverse -> -   # `String.from_chars(text.chars().reverse())`
+std/string.char_count -> std/core/string.char_len
+std/html.{Html ToHtml embed html trusted} -> std/text/html.*
+std/html.Part -> std/text/html.HtmlPart
 std/page.Page.* -> -   # only the library handles it
 std/page/browser.Browser.* -> -   # only the library handles it
 std/page/components.Form.key -> -   # only the library handles it
@@ -330,3 +407,164 @@ std/kafka.{Options options} -> -   # parameters
 std/kafka.Kafka -> std/net/kafka.KafkaClient
 std/kafka.connect_with !> std/net/kafka.connect   # parameters
 std/kafka.in_memory !> std/net/kafka.collected   # gives back what was sent, without what was given
+std/crypto.{Key KeyError derive seal open is_same} -> std/crypto.*
+std/crypto.new_key !> std/crypto.new   # `Key.new()`
+std/crypto.key_to_text !> std/crypto.to_text   # `key.to_text()`
+std/crypto.key_to_bytes !> std/crypto.to_bytes   # `key.to_bytes()`
+std/crypto.key_from_text !> std/crypto.parse   # `Key.parse(text)`, which takes several keys as well
+std/crypto.key_from_bytes !> std/crypto.from_bytes   # `Key.from_bytes(bytes)`
+std/crypto.sha256 !> std/crypto.digest   # `crypto.digest(Sha256, bytes)`
+std/crypto.hmac_sha256 !> std/crypto.hmac   # `crypto.hmac(Sha256, key, bytes)`
+std/crypto.SigningKey -> std/crypto/keys.PrivateKey
+std/crypto.VerifyingKey -> std/crypto/keys.PublicKey
+std/crypto.new_signing_key !> std/crypto/keys.new   # `PrivateKey.new(Ed25519)`
+std/crypto.signing_key_to_text !> std/crypto/keys.to_pem   # another form of the text
+std/crypto.signing_key_from_text !> std/crypto/keys.from_pem   # `PrivateKey.from_pem(..)`
+std/crypto.verifying_key -> std/crypto/keys.public_key
+std/crypto.verifying_key_to_text !> std/crypto/keys.to_pem   # another form of the text
+std/crypto.verifying_key_from_text !> std/crypto/keys.from_pem   # `PublicKey.from_pem(..)`
+std/crypto.sign !> std/crypto/keys.sign   # `key.sign(bytes)`, needs Random
+std/crypto.verify !> std/crypto/keys.verify   # `key.verify(bytes, signature)`
+std/crypto/aead.{Algorithm key_length new_key key_to_bytes seal open Key key} -> -   # design/later/key-agreement.md; a `Key` of `std/crypto` hides bytes
+std/crypto/agreement.{shared_secret hkdf agreed_key} -> -   # design/later/key-agreement.md
+std/crypto/digest.{Hash hmac is_same} -> std/crypto.*
+std/crypto/digest.{name length start_hmac} -> -   # inside
+std/crypto/digest.of -> std/crypto.digest
+std/crypto/digest.{Unfinished start add finish} -> -   # `crypto.digest_stream(hash, stream)`
+std/crypto/digest.sha256 !> std/crypto.digest   # `crypto.digest(Sha256, bytes)`
+std/crypto/digest.hmac_sha256 !> std/crypto.hmac   # `crypto.hmac(Sha256, key, bytes)`
+std/crypto/key_set.read !> std/crypto/jwt.from_json   # `TokenKey.from_json(set, issuer)`: needs the issuer now
+std/crypto/key_set.write !> std/crypto/jwt.to_json   # `TokenKey.to_json(keys)`
+std/crypto/keys.{PrivateKey PublicKey public_key rsa_numbers} -> std/crypto/keys.*
+std/crypto/keys.Kind -> std/crypto/keys.KeyKind
+std/crypto/keys.Kind.X25519 -> -   # design/later/key-agreement.md
+std/crypto/keys.private_kind -> std/crypto/keys.kind
+std/crypto/keys.public_kind -> std/crypto/keys.kind
+std/crypto/keys.private_to_bytes -> std/crypto/keys.to_bytes
+std/crypto/keys.public_to_bytes -> std/crypto/keys.to_bytes
+std/crypto/keys.private_to_pem -> std/crypto/keys.to_pem
+std/crypto/keys.public_to_pem -> std/crypto/keys.to_pem
+std/crypto/keys.private_to_der -> std/crypto/keys.to_der
+std/crypto/keys.public_to_der -> std/crypto/keys.to_der
+std/crypto/keys.{new_ed25519 new_p256 new_p384} !> std/crypto/keys.new   # `PrivateKey.new(Ed25519)`
+std/crypto/keys.new_x25519 -> -   # design/later/key-agreement.md
+std/crypto/keys.private_from_bytes !> std/crypto/keys.from_bytes   # `PrivateKey.from_bytes(..)`
+std/crypto/keys.public_from_bytes !> std/crypto/keys.from_bytes   # `PublicKey.from_bytes(..)`
+std/crypto/keys.rsa_public_key !> std/crypto/keys.from_rsa   # `PublicKey.from_rsa(..)`
+std/crypto/keys.private_from_pem !> std/crypto/keys.from_pem   # `PrivateKey.from_pem(..)`, which says why
+std/crypto/keys.public_from_pem !> std/crypto/keys.from_pem   # `PublicKey.from_pem(..)`, which says why
+std/crypto/keys.public_from_der !> std/crypto/keys.from_der   # `PublicKey.from_der(..)`, which says why
+std/crypto/keys.private_from_der !> std/crypto/keys.from_der   # `PrivateKey.from_der(..)`, which says why
+std/crypto/password.Method -> std/crypto/passwords.PasswordMethod
+std/crypto/password.usual -> -   # what is meant without `method:`
+std/crypto/password.{hash matches needs_new} -> std/crypto/passwords.*
+std/crypto/password.key !> std/crypto/passwords.key   # `passwords.key(password, salt, length, method: ..)`, and no Option
+std/crypto/password.hash_with !> std/crypto/passwords.hash   # `method: Some(..)`, and no Option
+std/crypto/password.needs_new_with !> std/crypto/passwords.needs_new   # `method: Some(..)`
+std/crypto/signature.Scheme !> std/crypto/keys.Scheme   # the two forms of `EcDsa` are `EcDsaFixed` and `EcDsaDer`
+std/crypto/signature.Scheme.EcDsa !> std/crypto/keys.Scheme   # `EcDsaFixed` or `EcDsaDer`
+std/crypto/signature.Form !> std/crypto/keys.Scheme   # `EcDsaFixed`, `EcDsaDer`
+std/crypto/signature.Form.Fixed !> std/crypto/keys.Scheme.EcDsaFixed   # in place of `EcDsa(Fixed)`
+std/crypto/signature.Form.Der !> std/crypto/keys.Scheme.EcDsaDer   # in place of `EcDsa(Der)`
+std/crypto/signature.sign !> std/crypto/keys.sign   # `key.sign(bytes, scheme: Some(..))`
+std/crypto/signature.verify !> std/crypto/keys.verify   # `key.verify(bytes, signature, scheme: Some(..))`
+std/crypto/token.{Claims sign TokenError} -> std/crypto/jwt.*
+std/crypto/token.SigningKey -> std/crypto/jwt.TokenKey
+std/crypto/token.CheckingKey -> std/crypto/jwt.TokenKey
+std/crypto/token.shared_key !> std/crypto/jwt.shared   # `TokenKey.shared(secret, issuer)?`
+std/crypto/token.signing_key !> std/crypto/jwt.signing   # `TokenKey.signing(key, issuer, id: ..)`
+std/crypto/token.checking_key !> std/crypto/jwt.checking   # `TokenKey.checking(key, issuer, id: ..)`
+std/crypto/token.checking !> std/crypto/jwt.TokenKey   # a TokenKey does both
+std/crypto/token.{of_any_issuer name_of_key read_without_checking} -> -   # inside, for oauth
+std/crypto/token.named !> std/crypto/jwt.signing   # `TokenKey.signing(key, issuer, id: ..)`
+std/crypto/token.checking_named !> std/crypto/jwt.checking   # `TokenKey.checking(key, issuer, id: ..)`
+std/crypto/token.claims !> std/crypto/jwt.new   # `Claims.new(subject, audience, lives)`
+std/crypto/token.Rules !> std/crypto/jwt.check   # parameters
+std/crypto/token.rules !> std/crypto/jwt.check   # parameters
+std/crypto/token.check !> std/crypto/jwt.check   # (token, keys, audience)
+std/inspect.{Inspect InspectError measure} -> std/observe/inspect.*
+std/inspect.Inspect.processor -> std/observe/inspect.Inspect.cpu_profile
+std/inspect.Inspect.memory -> std/observe/inspect.Inspect.memory_profile
+std/inspect.Inspect.numbers -> std/observe/inspect.Inspect.usage
+std/inspect.Numbers -> std/observe/inspect.Usage
+std/inspect.DatabaseNumbers -> std/observe/inspect.DatabaseUsage
+std/log.Level -> std/observe/log.LogLevel
+std/log.{Field Log name value info warning error collected} -> std/observe/log.*
+std/log.Entry -> std/observe/log.LogEntry
+std/log.field !> std/observe/log.new   # `Field.new(name, value)`
+std/log.with_fields -> std/observe/log.fields
+std/log.to_standard_error !> std/observe/log.to_standard_error   # `least:` and `style:`
+std/log.Shape -> std/observe/log.LogStyle
+std/log.detail -> std/observe/log.debug
+std/log.request -> std/net/http/observed.logged
+std/metrics.{Counter Gauge Histogram Metric Metrics in_memory} -> std/observe/metrics.*
+std/metrics.Change -> std/observe/metrics.MetricChange
+std/metrics.counter !> std/observe/metrics.new   # `Counter.new(name, help, labels: ..)`
+std/metrics.gauge !> std/observe/metrics.new   # `Gauge.new(name, help, labels: ..)`
+std/metrics.histogram !> std/observe/metrics.new   # `Histogram.new(name, help, ends, labels: ..)`
+std/metrics.count !> std/observe/metrics.count   # `counter.count(labels: ..)`
+std/metrics.add !> std/observe/metrics.count   # `counter.count(by: .., labels: ..)`
+std/metrics.set !> std/observe/metrics.set   # `gauge.set(number, labels: ..)`
+std/metrics.move_by !> std/observe/metrics.move_by   # `gauge.move_by(amount, labels: ..)`
+std/metrics.observe !> std/observe/metrics.observe   # `histogram.observe(number, labels: ..)`
+std/metrics.page !> std/observe/metrics.Metrics   # `http.response(200, Metrics.text())`
+std/metrics.request -> std/net/http/observed.measured
+std/trace.{SpanKind Span Trace ignored collected} -> std/observe/trace.*
+std/trace.Place -> std/observe/trace.SpanContext
+std/trace.Span.place -> std/observe/trace.Span.context
+std/trace.span !> std/observe/trace.span   # `fields:`
+std/trace.request -> std/net/http/observed.traced
+std/trace.passed_on -> std/net/http/observed.calls_traced
+std/trace.sent_to -> std/net/http/observed.traces_sent
+std/crypto/encoding.is_same -> std/crypto.is_same
+std/database.Database.{run begin commit finish} !> std/database/driver.answered   # a handler by hand
+std/postgres.Postgres.* -> -   # only the library handles it
+std/sqlite.Sqlite.* -> -   # only the library handles it
+std/database.Isolation.AsSet -> std/database.Isolation.Standard
+std/database.Isolation.ReadOnly !> std/database.transaction   # `read_only: true`
+std/database.Isolation.Migrating -> -   # only `migrate` needs it
+std/database.DatabaseError.ManyRows !> std/database.DatabaseError.ManyRows   # has no number any more
+std/database.Migration.statements !> std/database.Migration.sql   # one text
+std/database/types.Value.Flag -> std/database/driver.ColumnValue.Bool
+std/database/types.Value.Whole -> std/database/driver.ColumnValue.Integer
+std/database/types.Value.Exact -> std/database/driver.ColumnValue.Decimal
+std/database/types.Value.Moment -> std/database/driver.ColumnValue.Timestamp
+std/database/types.Value.Id -> std/database/driver.ColumnValue.Uuid
+std/database/types.Value.Document -> std/database/driver.ColumnValue.JsonText
+std/database/types.Value.Items -> std/database/driver.ColumnValue.List
+std/database/types.Value.Day -> std/database/driver.ColumnValue.Date
+std/database/types.Value.Hours -> std/database/driver.ColumnValue.TimeOfDay
+std/database/types.Value.Shown !> std/database/driver.ColumnValue.LocalDateTime   # holds a LocalDateTime
+std/database.Part.* -> -   # opaque
+std/database/types.Cell.value !> std/database.ColumnCell.value   # `cell.value()`
+std/database/types.Cell.kind !> std/database.ColumnCell.kind   # `cell.kind()`
+std/database.{Query sql embed Row Constraint DatabaseError Isolation Database transaction FromRow Migration} -> std/database.*
+std/database.{query execute migrate} -> std/database.Database.*
+std/database.{text join values} -> std/database.Query.*
+std/database.column -> std/database.Row.column
+std/database.Part -> std/database.SqlPart
+std/database.ToPart -> std/database.ToSql
+std/database.{Rows changed Transaction transaction_of answered} -> std/database/driver.*
+std/database.name -> std/database.Query.identifier
+std/database.Column !> std/database/driver.rows   # a name is a text
+std/database.rows !> std/database/driver.rows   # the names of the columns are texts
+std/database.number -> -   # inside
+std/database.transaction_at !> std/database.transaction   # `isolation:`, `read_only: true`
+std/database.one -> std/database.Database.query_one
+std/database.maybe -> std/database.Database.query_optional
+std/database.column_of -> std/database.Database.query
+std/database.value -> std/database.Database.query_one
+std/database.maybe_value -> std/database.Database.query_optional
+std/database.affected_rows -> std/database.Database.execute_count
+std/database/types.Value -> std/database/driver.ColumnValue
+std/database/types.Cell -> std/database.ColumnCell
+std/database/types.FromColumn -> std/database.*
+std/database/types.unfit !> std/database/driver.expected   # `driver.expected(what, cell)`: the other way round
+std/postgres.{Postgres connect} -> std/database/postgres.*
+std/postgres.{Options options} -> -   # parameters
+std/postgres.Pool -> std/database/postgres.PostgresPool
+std/postgres.connect_with !> std/database/postgres.connect   # parameters
+std/sqlite.{Sqlite connect in_memory} -> std/database/sqlite.*
+std/sqlite.{Options options} -> -   # parameters
+std/sqlite.Pool -> std/database/sqlite.SqlitePool
+std/sqlite.connect_with !> std/database/sqlite.connect   # parameters

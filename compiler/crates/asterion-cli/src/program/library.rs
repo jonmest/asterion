@@ -35,7 +35,7 @@ pub(crate) fn around(path: &Path) -> Option<PathBuf> {
     Some(written.unwrap_or(folder).to_owned())
 }
 
-/// The modules of the standard library in `folder`, each with its whole path, such as `std/list`.
+/// The modules of the standard library in `folder`, each with its whole path, such as `std/core/list`.
 /// `None` if one of them cannot be read, which is then written to `err`.
 pub(crate) fn sources(folder: &Path, err: &mut impl Write) -> io::Result<Option<Vec<Source>>> {
     let mut sources = Vec::new();

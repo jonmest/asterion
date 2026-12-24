@@ -73,7 +73,7 @@ pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
 
   if kind.starts_with("application/cloudevents") {
     let text = String.from_bytes(received.content()?)
-    return text.ok_or_else(fn() mistake("the CloudEvent is not UTF-8"))?
+    return text.ok_or(mistake("the CloudEvent is not UTF-8"))?
   }
 
   let mut fields: Array[(String, Value)] = []

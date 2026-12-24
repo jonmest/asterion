@@ -1,5 +1,7 @@
 //! The codes of `SQLite` as the problems that all databases have.
 
+use std::time::Duration;
+
 use asterion_runtime_database::Problem;
 use rusqlite::Error;
 use rusqlite::ffi::{
@@ -7,6 +9,9 @@ use rusqlite::ffi::{
 };
 
 use crate::settings::Settings;
+
+/// The longest time that `SQLite` can wait for another program: it counts milliseconds in an `i32`.
+pub(crate) const LONGEST: Duration = Duration::from_secs(1_000_000);
 
 /// The problem of an error while a file was opened.
 pub(crate) fn of_opening(error: &Error) -> Problem {
@@ -26,25 +31,47 @@ pub(crate) fn code(error: &Error) -> Option<i32> {
 pub(crate) fn of(error: &Error, settings: &Settings) -> Problem {
     let message = message(error);
     let Some(code) = code(error) else {
-        return refused("SQLITE_MISUSE", message);
+        return rejected("SQLITE_MISUSE", message);
     };
     match (code, code & 0xff) {
         (SQLITE_BUSY_SNAPSHOT, _) => Problem::Conflict(message),
         (SQLITE_CONSTRAINT_DATATYPE, _) => Problem::BadValue(message),
         (_, SQLITE_INTERRUPT) => Problem::late(settings.limit),
-        (_, SQLITE_BUSY | SQLITE_LOCKED) => Problem::TimedOut(format!(
-            "another program used the database for longer than {:?}",
+        (_, SQLITE_BUSY | SQLITE_LOCKED) => Problem::Conflict(format!(
+            "another program changes the database, and `wait` was over ({:?})",
             settings.wait
         )),
-        (_, first) => refused(name(first), message),
+        (_, first) => rejected(name(first), message),
     }
 }
 
-fn refused(code: &str, message: String) -> Problem {
+fn rejected(code: &str, message: String) -> Problem {
     Problem::Rejected {
         code: code.to_owned(),
         message,
     }
+}
+
+/// What the client refuses itself.
+pub(crate) fn refused(message: &str) -> Problem {
+    rejected("SQLITE_MISUSE", message.to_owned())
+}
+
+/// A problem with `end` after its message.
+pub(crate) fn with(problem: Problem, end: &str) -> Problem {
+    let mut problem = problem;
+    match &mut problem {
+        Problem::Violated { message, .. }
+        | Problem::Rejected { message, .. }
+        | Problem::BadValue(message) => message.push_str(end),
+        Problem::NotConnected(_)
+        | Problem::ConnectionLost(_)
+        | Problem::TimedOut(_)
+        | Problem::Conflict(_)
+        | Problem::TooLarge { .. }
+        | Problem::BadMigration { .. } => {}
+    }
+    problem
 }
 
 /// What `SQLite` says about an error.

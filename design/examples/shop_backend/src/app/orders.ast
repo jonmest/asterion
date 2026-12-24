@@ -58,7 +58,7 @@ pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
 }
 
 fn test_id(number: i32) -> OrderId {
-  match shop_api.order_id("${number}".pad_start(26, '0')) {
+  match shop_api.order_id("${number}".pad_start(26, fill: '0')) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }

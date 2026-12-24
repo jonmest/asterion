@@ -192,7 +192,7 @@ impl Primitive {
         }
     }
 
-    /// The module with the functions of the type, such as `std/string`, if it has some (MOD-19).
+    /// The module with the functions of the type, such as `std/core/string`, if it has some (MOD-19).
     #[must_use]
     pub fn module(self) -> Option<&'static str> {
         library::module_with_functions_of(self.name())

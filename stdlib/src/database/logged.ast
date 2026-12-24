@@ -1,0 +1,192 @@
+/// `observed.logged`: what is slow, in the log.
+
+import std/database/answer with Rows
+import std/database/ask with Database
+import std/database/begun with Begun, Key, remembered
+import std/database/error with DatabaseError
+import std/database/handles with Transaction
+import std/database/shown with millis, shortened
+import std/observe/log with Field, Log
+import std/time with Clock, Duration, duration
+
+/// A transaction or a stream that is open.
+type Work = {
+  start: Duration,
+  /// The text of its first statement.
+  text: String,
+  statements: usize,
+  rows: usize,
+}
+
+fn work(start: Duration, text: String) -> Work {
+  Work { start, text, statements: 0, rows: 0 }
+}
+
+/// Counts a statement of a transaction, if it is in one.
+fn counted(within: local Option[Transaction], text: fn() -> String) -> Unit does Begun[Work] {
+  if let Some(within) = within {
+    Begun.change(OfTransaction(within.number()), fn(work) {
+      let text = if work.statements == 0 { text() } else { work.text }
+      { work with text, statements: work.statements + 1 }
+    })
+  }
+}
+
+/// The fields about an answer. How long the statement waited until a connection was free is apart from
+/// how long it ran, because the answer to the first is not a faster statement.
+fn about(answer: local Result[Rows, DatabaseError], took: Duration) -> Array[Field] {
+  match answer {
+    Ok(rows) => [
+      Field.new(
+        "millis",
+        millis(took.try_sub(rows.waited()).unwrap_or(Duration.zero())),
+      ),
+      Field.new("waited_millis", millis(rows.waited())),
+      Field.new("rows", rows.count()),
+    ]
+
+    Err(error) => [
+      Field.new("millis", millis(took)),
+      Field.new("failure", "${error}"),
+    ]
+  }
+}
+
+/// Writes about a transaction or a stream that ended, if it was open for longer than `longest`.
+fn ended(
+  what: String,
+  longest: Duration,
+  work: Option[Work],
+  fields: fn(Work) -> Array[Field],
+) -> Unit does Log, Clock {
+  let Some(work) = work else { return () }
+  let took = Clock.elapsed() - work.start
+  if took > longest {
+    let fields = [Field.new("millis", millis(took))].concat(fields(work))
+    Log.warning(what, fields: fields.push(Field.new("sql", shortened(work.text))))
+  }
+}
+
+/// Runs `body`, and writes a warning into the log for everything in it that took longer than
+/// `longest`: a statement, with its text, its rows, how long it ran, and how long it waited until a
+/// connection was free; and a transaction or a stream that was open for longer, because it has a
+/// connection for itself and others wait for the rows that it changed. No value is in the log.
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/database/observed
+/// import std/database/postgres
+/// import std/env with Env
+/// import std/observe/log
+/// import std/time with duration
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with observed.logged(longest: duration"200ms")
+///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   print_line("${count}")
+/// }
+/// ```
+pub(pkg) fn logged[T, E](
+  longest: Duration = duration"500ms",
+  body: fn() -> T does (Database, E),
+) -> T does Database, Log, Clock, E {
+  with remembered
+
+  handle body() {
+    Database.run_query(within, query) => {
+      let start = Clock.elapsed()
+      let answer = Database.run_query(within, query)
+      let took = Clock.elapsed() - start
+      if took > longest {
+        let fields = about(answer, took).push(Field.new("sql", shortened(query.text())))
+        Log.warning("slow statement", fields:)
+      }
+      counted(within, fn() query.text())
+      resume(answer)
+    }
+
+    Database.open_rows(within, query) => {
+      let start = Clock.elapsed()
+      let opened = Database.open_rows(within, query)
+      if let Ok(rows) = opened {
+        Begun.keep(OfStream(rows.number_of()), work(start, query.text()))
+      }
+      counted(within, fn() query.text())
+      resume(opened)
+    }
+
+    Database.next_rows(rows) => {
+      let part = Database.next_rows(rows)
+      let key = Key.OfStream(rows.number_of())
+
+      match part {
+        Ok(Some(part)) =>
+          Begun.change(key, fn(work: Work) { work with rows: work.rows + part.count() })
+        Ok(None) => {}
+        // One that failed is over, and nobody closes it.
+        Err(_) => { let _: Option[Work] = Begun.end(key) }
+      }
+
+      resume(part)
+    }
+
+    Database.close_rows(rows) => {
+      Database.close_rows(rows)
+      ended("slow stream", longest, Begun.end(OfStream(rows.number_of())), fn(work) [Field.new(
+        "rows",
+        work.rows,
+      )])
+      resume(())
+    }
+
+    Database.copy_rows(within, table, columns, rows) => {
+      let start = Clock.elapsed()
+      let count = rows.len()
+      let added = Database.copy_rows(within, table, columns, rows)
+      let took = Clock.elapsed() - start
+
+      if took > longest {
+        Log.warning("slow insert_all", fields: [
+          Field.new("millis", millis(took)),
+          Field.new("rows", count),
+          Field.new("table", table),
+        ])
+      }
+
+      counted(within, fn() "insert_all ${table}")
+      resume(added)
+    }
+
+    Database.apply(migrations, within) => resume(Database.apply(migrations, within))
+
+    Database.begin(within, isolation, read_only) => {
+      let start = Clock.elapsed()
+      let begun = Database.begin(within, isolation, read_only)
+
+      if let Ok(transaction) = begun {
+        let took = Clock.elapsed() - start
+        if took > longest {
+          Log.warning("slow begin", fields: [
+            Field.new("millis", millis(took)),
+            Field.new("waited_millis", millis(transaction.waited())),
+          ])
+        }
+        Begun.keep(OfTransaction(transaction.number()), work(Clock.elapsed(), ""))
+      }
+
+      resume(begun)
+    }
+
+    Database.commit(transaction) => resume(Database.commit(transaction))
+
+    Database.finish(transaction) => {
+      let number = transaction.number()
+      Database.finish(transaction)
+      let work = Begun.end(OfTransaction(number))
+      ended("slow transaction", longest, work, fn(work) [Field.new("statements", work.statements)])
+      resume(())
+    }
+  }
+}

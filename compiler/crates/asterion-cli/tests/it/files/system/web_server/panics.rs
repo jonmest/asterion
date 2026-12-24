@@ -15,11 +15,12 @@ use crate::files::system::deadline::DEADLINE;
 const HOLDING: &str = r#"import std/async with Async, Channel, Lock
 import std/time with Duration
 import std/console with StandardError
+import std/core/list with List
 import std/database with Database, FromRow, sql
+import std/database/sqlite
 import std/files with Files
 import std/http with HttpParts, HttpServer, Refusal, Request, Route
 import std/http/route
-import std/sqlite
 
 effect Notes {
   fn note(text: String) -> Unit
@@ -39,7 +40,7 @@ fn plain() -> Route[Held] {
 fn sorted() -> Route[Held] {
   route.get("/sorted/:by", fn(request) {
     let by: i32 = request.part("by")?
-    http.json(200, [3, 1, 2].sort_by(fn(left, right) (left / by).compare(right / by)).len())
+    http.json(200, [3, 1, 2].sort_with(fn(left, right) (left / by).compare(right / by)).len())
   })
 }
 
@@ -60,7 +61,7 @@ fn limited(places: Lock) -> Route[Held] {
 fn kept() -> Route[Held] {
   route.get("/kept/:by", fn(request) {
     let count = database.transaction {
-      let _ = database.execute(sql"insert into notes (text) values (${request.url})")?
+      let _ = Database.execute(sql"insert into notes (text) values (${request.url})")?
       divided(request)?
     }?
     http.json(200, count)
@@ -69,7 +70,7 @@ fn kept() -> Route[Held] {
 
 fn count() -> Route[Held] {
   route.get("/count", fn(_) {
-    let notes: Array[Note] = database.query(sql"select text from notes")?
+    let notes: Array[Note] = Database.query(sql"select text from notes")?
     http.json(200, notes.len())
   })
 }
@@ -147,7 +148,7 @@ fn main() {
   HttpServer.stop(probe)
   let lock = Lock.new()
   with sqlite.in_memory
-  let _ = database.execute(sql"create table notes (text text not null) strict")?
+  let _ = Database.execute(sql"create table notes (text text not null) strict")?
   async.scope(fn(scope) {
     let is_over: Channel[Unit] = scope.channel(1)
     let routes = [
@@ -400,8 +401,8 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
         first,
         [
             "panic in the request GET /plain/0: division by zero",
-            "  src/main.ast:19 in divided",
-            "  src/main.ast:22 in a function in plain",
+            "  src/main.ast:20 in divided",
+            "  src/main.ast:23 in a function in plain",
         ]
     );
 }

@@ -13,7 +13,7 @@ pub struct ModuleText<'text> {
     /// The package that it is in, or nothing for the program itself, whose modules are imported
     /// without its name.
     pub package: &'text str,
-    /// How others import it, such as `std/list`.
+    /// How others import it, such as `std/core/list`.
     pub path: &'text str,
     /// Its code.
     pub text: &'text str,
@@ -22,7 +22,7 @@ pub struct ModuleText<'text> {
 /// The documentation of a module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Module {
-    /// How others import it, such as `std/list`. The prelude, which nobody imports, is `prelude`.
+    /// How others import it, such as `std/core/list`. The prelude, which nobody imports, is `prelude`.
     pub path: String,
     /// What the comment at its top says, as Markdown. Empty if there is none.
     pub about: String,
@@ -107,7 +107,7 @@ pub struct Member {
 
 impl Module {
     /// The last part of the path, which code writes before the names of the module: `list` for
-    /// `std/list`.
+    /// `std/core/list`.
     #[must_use]
     pub fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
@@ -152,6 +152,13 @@ impl Module {
             items,
         });
         groups.collect()
+    }
+
+    /// The functions of a type that this index passes on, which are called on or with it.
+    pub(crate) fn functions_of(&self, ty: &Item) -> Option<Group<'_>> {
+        let is_of = |item: &&Item| ty.is_type() && item.of.as_ref() == Some(&ty.name);
+        let mut groups = self.groups().into_iter();
+        groups.find(|group| group.items.iter().any(is_of))
     }
 
     /// The declarations that are in no group.
@@ -290,7 +297,7 @@ pub(crate) fn about(text: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// Which target has a module, such as `std/crypto/digest`, or its effects, if only one has them.
+/// Which target has a module, such as `std/crypto/keys`, or its effects, if only one has them.
 pub(crate) fn place(module: &str) -> Option<String> {
     let rows: Vec<_> = (OnlyOn::ALL.iter())
         .filter(|row| row.module == module)

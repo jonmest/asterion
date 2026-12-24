@@ -40,14 +40,9 @@
     | `std/aws` | `native` |
     | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
-    | `std/crypto/aead` | `native` |
-    | `std/crypto/agreement` | `native` |
-    | `std/crypto/digest` | `native` |
-    | `std/crypto/key_set` | `native` |
+    | `std/crypto/jwt` | `native` |
     | `std/crypto/keys` | `native` |
-    | `std/crypto/password` | `native` |
-    | `std/crypto/signature` | `native` |
-    | `std/crypto/token` | `native` |
+    | `std/crypto/passwords` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
@@ -57,7 +52,6 @@
     | `std/files/memory` | `native` |
     | `std/files/trees` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
-    | `std/inspect` | `native` |
     | `std/http/around` | `native` |
     | `std/http/route` | `native` |
     | `std/http/static` | `native` |
@@ -75,14 +69,18 @@
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
     | `std/database` | `native` |
-    | `std/database/types` | `native` |
+    | `std/database/driver` | `native` |
+    | `std/database/observed` | `native` |
+    | `std/database/postgres` | `native` |
+    | `std/database/retry` | `native` |
+    | `std/database/sqlite` | `native` |
+    | `std/observe/inspect` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |
     | `std/oauth/pretend` | `native` |
     | `std/oauth/providers` | `native` |
     | `std/oauth/sign_in` | `native` |
-    | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/redis` | `native` |
     | `std/redis/hashes` | `native` |
@@ -99,7 +97,6 @@
     | `std/redis/wire` | `native` |
     | `std/session` | `native` |
     | `std/settings` | `native` |
-    | `std/sqlite` | `native` |
     | `std/web/page/browser` | `browser` |
     | `std/web/page/server` | `native` |
     | `std/foreign` | `browser` |

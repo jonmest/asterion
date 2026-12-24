@@ -24,8 +24,7 @@ test "messages are sent in their order" {
 
 test "what is too large is not sent, and says of which topic and how large it is" {
   let messages = sent {
-    let answer: Result[Unit, KafkaError] =
-      kafka.send(kafka.text("orders", "x".checked_repeat(2000000).unwrap_or("")))
+    let answer: Result[Unit, KafkaError] = kafka.send(kafka.text("orders", "x".repeat(2000000)))
     match answer {
       Err(TooLarge { topic, bytes }) => assert(topic == "orders" && bytes >= 2000000)
       _ => panic("it was sent")
