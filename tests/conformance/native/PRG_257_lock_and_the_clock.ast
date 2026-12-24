@@ -1,7 +1,7 @@
 //! A lock in Redis is given up in time, also if somebody sets the clock of the system back.
 
 import std/async with Async
-import std/database/redis with Answers, Redis, RedisError
+import std/database/redis with Answers, Redis, RedisError, Reply
 import std/database/redis/locks with LockError
 import std/time with Clock, Duration, Time
 
@@ -55,4 +55,37 @@ test "code under a lock is stopped before the lock can have ended" {
   }
   assert(lost == Ok(Err(Lost("a"))))
   assert(millis > 5000 && millis < 10000)
+}
+
+test "a lock is asked for again while a server only reads" {
+  let mut refusals = 3
+
+  let ended = async.simulate {
+    with redis.in_memory
+
+    let work = fn() {
+      let number: Result[i64, LockError] = locks.alone("a", body: fn(number) number)?
+      number.is_ok()
+    }
+
+    let result: Result[Bool, RedisError] = handle work() {
+      Redis.send_commands(commands, wait) => {
+        refusals -= 1
+        if refusals >= 0 {
+          let reply = Reply.Refused { code: "READONLY", message: "" }
+          resume(Ok(Answers { replies: [reply], waited: Duration.millis(0) }))
+        } else {
+          resume(Redis.send_commands(commands, wait))
+        }
+      }
+
+      Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+      Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+      Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    }
+
+    result
+  }
+
+  assert(ended == Ok(true))
 }

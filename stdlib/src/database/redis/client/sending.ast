@@ -103,7 +103,7 @@ fn exchanged(
 /// Whether a server says that it is not the one that takes writes, or not yet.
 fn has_left(reply: local Reply) -> Bool {
   match reply.code() {
-    Some(code) => ["READONLY", "LOADING", "MASTERDOWN"].contains(code)
+    Some(code) => ["READONLY", "LOADING", "MASTERDOWN", "UNBLOCKED"].contains(code)
     None => false
   }
 }

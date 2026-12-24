@@ -45,6 +45,8 @@ fn can_pass(code: String) -> Bool {
     "MASTERDOWN",
     "READONLY",
     "NOREPLICAS",
+    // It stopped waiting because the server is another one's now, or what it waited for is gone.
+    "UNBLOCKED",
   ].contains(code)
 }
 

@@ -169,11 +169,33 @@ fn length(digits: local Array[u8]) -> Option[usize] does Fail[WireError] {
 }
 
 /// A refusal such as `WRONGTYPE Operation against a key`.
-fn refused(text: String) -> Reply {
+fn refused(given: String) -> Reply {
+  let text = of_script(given).unwrap_or(given)
   let word = text.split(" ").first().unwrap_or("")
   if word == word.to_upper() && !word.is_empty() {
     Refused { code: word, message: text.skip(word.char_count()).trim() }
   } else {
     Refused { code: "ERR", message: text }
+  }
+}
+
+/// What a command inside of a script was refused with. Redis 6.2 has it at the end of an `ERR`, once or
+/// twice after the line of the script, and later ones begin with it.
+fn of_script(text: local String) -> Option[String] {
+  if !text.starts_with("ERR Error running script") { return None }
+
+  let Some((_, place)) = text.split_once("): @user_script:") else { return None }
+  let Some((_, told)) = place.split_once(": ") else { return None }
+
+  let reason = match told.split_once("@user_script: ") {
+    Some((_, again)) => again.split_once(": -").map(fn(halves) halves.1).unwrap_or(told)
+    None => told
+  }
+
+  let word = reason.split(" ").first().unwrap_or("")
+  if word == word.to_upper() && !word.is_empty() {
+    Some(reason)
+  } else {
+    None
   }
 }

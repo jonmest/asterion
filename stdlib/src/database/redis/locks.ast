@@ -72,14 +72,23 @@ pub fn alone[T, E](
 
   // The ticket is known before the lock is asked for. So if the answer to that is lost, asking again
   // finds out, and the lock is given back in any case.
-  let ticket: i64 = script(scripts.drawing, [lock.numbers], [])?
+  let start = Clock.elapsed()
+  let ticket: i64 =
+    insisted(name, start, wait) { Some(script(scripts.drawing, [lock.numbers], [])?) }?
   let mut is_over = false
 
   defer if !is_over {
     let _: Option[Result[Bool, RedisError]] = async.timeout(duration"1s") { give(lock, ticket) }
   }
 
-  let (number, since) = taken(lock, ticket, wait)?
+  // From the time before the server was asked, the lock surely lasts.
+  let (number, since) = insisted(name, start, wait) {
+    let since = Clock.elapsed()
+    let given = ["${ticket}", "${lives.to_millis().max(1)}"]
+    let number: Option[i64] = script(scripts.taking, [lock.key, lock.numbers], given)?
+    number.map(fn(number) (number, since))
+  }?
+
   let value = async.scope(fn(tasks) {
     let keeper = tasks.spawn { keep(lock, ticket, since)? }
     let value = body(number)
@@ -100,26 +109,24 @@ fn give(lock: local Lock, ticket: i64) -> Bool does Redis, Fail[RedisError] {
   script(scripts.giving, [lock.key], ["${ticket}"])?
 }
 
-/// The number, and the time before the server was asked, from which on the lock surely lasts.
-fn taken(
-  lock: local Lock,
-  ticket: i64,
+/// What `ask` gives, which is `None` while somebody else has the lock. It asks again until `wait` is over
+/// since `start`, also if the server is away or changes its role.
+fn insisted[T](
+  name: String,
+  start: Duration,
   wait: Duration,
-) -> (i64, Duration) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
-  let start = Clock.elapsed()
-  let given = ["${ticket}", "${lock.lives.to_millis().max(1)}"]
+  ask: fn() -> Option[T] does (Redis, Clock, Fail[RedisError]),
+) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
   let mut pause = duration"10ms"
 
   while true {
-    let asked_at = Clock.elapsed()
-    let got: Result[Option[i64], RedisError] =
-      script(scripts.taking, [lock.key, lock.numbers], given)
+    let got: Result[Option[T], RedisError] = ask()
     let left = wait.try_sub(Clock.elapsed() - start).unwrap_or(duration"0s")
     let is_late = left == duration"0s"
 
     match got {
-      Ok(Some(number)) => return (number, asked_at)
-      Ok(None) if is_late => Fail.raise(NotFree(lock.name))
+      Ok(Some(value)) => return value
+      Ok(None) if is_late => Fail.raise(NotFree(name))
       Ok(None) => ()
       Err(error) if is_late || !error.is_temporary() => Fail.raise(error)
       Err(_) => ()
