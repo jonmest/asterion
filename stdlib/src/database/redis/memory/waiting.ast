@@ -1,12 +1,45 @@
-/// How long a command lets the server wait, as `blpop` does.
+/// Waiting for something that another task does: for how long, as `blpop` says it, and until when.
 
+import std/async with Async, Channel
+import std/core/cell with Cell
 import std/database/redis/command with RedisCommand, parts
 import std/database/redis/memory/store with as_text, refuse
 import std/database/redis/reply with Reply
 import std/time with Duration, duration
 
 /// What stands for ever in a command, and nobody waits for in a test.
-let for_ever: Duration = Duration.days(365)
+pub(pkg) let for_ever: Duration = Duration.days(365)
+
+/// How many changes there were, and a bell for each task that waits for the next one. It is in a cell and
+/// not in a variable of the handler, because those who wait have no turn (`[EFF-33]`).
+pub(pkg) type Changes = { count: usize, bells: Array[Channel[Unit]] }
+
+pub(pkg) fn no_changes() -> Cell[Changes] {
+  Cell { value: Changes { count: 0, bells: [] } }
+}
+
+/// Counts a change, and wakes those who wait for one, in the order in which they came.
+pub(pkg) fn ring(changes: Cell[Changes]) -> Unit does Async {
+  let bells = changes.change(fn(now) (Changes { count: now.count + 1, bells: [] }, now.bells))
+  for bell in bells { let _ = bell.send_now(()) }
+}
+
+/// Waits for a change, for at most `most`, and says whether there was one. `seen` is how many there were
+/// before this task looked, because one can come between looking and waiting.
+pub(pkg) fn wait_for_change(
+  changes: Cell[Changes],
+  seen: usize,
+  most: Duration,
+) -> Bool does Async {
+  async.scope(fn(scope) {
+    let bell: Channel[Unit] = scope.channel(1)
+    let is_late = changes.change(fn(now) {
+      if now.count != seen { return (now, true) }
+      ({ now with bells: now.bells.push(bell) }, false)
+    })
+    is_late || async.timeout(most, fn() bell.receive()).is_some()
+  })
+}
 
 /// The time that a command itself says, or 0 for one that does not wait. Among several commands, none
 /// waits.
