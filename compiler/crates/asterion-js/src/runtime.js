@@ -4367,8 +4367,8 @@ const $ = (() => {
 
   // Each node of the page has the element that it shows (`asterionHtml`), and an element the nodes of
   // its children (`asterionNodes`). Other scripts may have put nodes of their own between them.
-  const attributeOf = (node, tag) =>
-    node.asterionHtml?.attributes?.find((attribute) => attribute.tag === tag);
+  const attributesOf = (node) => node.asterionHtml?.attributes ?? [];
+  const attributeOf = (node, tag) => attributesOf(node).find((attribute) => attribute.tag === tag);
 
   const isField = (node) => ["INPUT", "TEXTAREA", "SELECT"].includes(node.nodeName);
 
@@ -4837,14 +4837,25 @@ const $ = (() => {
     }
   };
 
+  // The elements that hear a key while nothing has the focus, the innermost first: all but those in an
+  // item of a list, because nothing says which item is meant. An open dialog is in front of the others.
+  const hearingAlways = () => {
+    const below = (node) =>
+      (node.asterionNodes ?? [])
+        .filter((child) => keyOf(child.asterionHtml) === null)
+        .flatMap((child) => [...below(child), child]);
+    const top = [...container().querySelectorAll("dialog[open]")].at(-1) ?? container();
+    return [...below(top), top];
+  };
+
   const hearKey = (event) => {
     if (event.isComposing) return;
     const name = nameOfKey(event);
-    const around = upFrom(event.target);
-    if (around.length > 0 && isTyped(event.target) && [...name].length === 1) return;
-    const hearing = around.length > 0 ? around : [...container().children];
-    for (const node of hearing) {
-      const heard = node.asterionHtml?.attributes?.find(({ tag, key }) => tag === "OnKey" && key === name);
+    const { target } = event;
+    if ((isTyped(target) || target.isContentEditable) && [...name].length === 1) return;
+    const isNowhere = target === document.body || target === document.documentElement;
+    for (const node of isNowhere ? hearingAlways() : upFrom(target)) {
+      const heard = attributesOf(node).find(({ tag, key }) => tag === "OnKey" && key === name);
       if (heard === undefined) continue;
       event.preventDefault();
       post(heard.event);

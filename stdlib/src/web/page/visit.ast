@@ -320,7 +320,7 @@ pub fn press(page: Visit, key: String) -> Visit does Http {
 
   let around = match from {
     Some(spot) => spot.within.reverse()
-    None => page.page.now.drawn.nodes
+    None => find.hearing_always(all)
   }
 
   let heard = around.flat_map(tree.attributes).find_map(fn(attribute) match attribute {
