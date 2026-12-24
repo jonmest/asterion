@@ -78,3 +78,10 @@ fn c() -> Unit does Async { async.scope(fn(tasks) { keep(tasks.spawn { () }) }) 
 fn d() -> Unit does Async { async.scope(fn(tasks) { for _ in 0..3 { tasks.spawn { 1 } } }) }
 fn may() -> Unit does Fail[String] { Fail.raise("no") }
 fn e() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { may() }; tasks.spawn { may() } }) }
+----
+import std/async with Async
+fn beside_an_effect() -> Unit does Async {
+  let task = Async.spawn { 3 }
+  async.cancel(task)
+  Async.cancel(task)
+}

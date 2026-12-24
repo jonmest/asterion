@@ -89,6 +89,7 @@ test "editing changes the note in place, and Cancel leaves it" {
 
     for cancelled in [editing.click("Cancel"), editing.press("Escape")] {
       assert(!cancelled.shows("Cancel") && cancelled.shows("tea, milk"))
+      assert(cancelled.focused() == Some("Edit"))
       // The form was closed, so editing again starts from the note.
       let again = cancelled.click("Edit", in_row: "1")
       assert(again.html().contains("value=\"Shopping\""))

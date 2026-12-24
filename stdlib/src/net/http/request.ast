@@ -71,6 +71,7 @@ pub fn add_header(request: Request, name: String, value: String) -> Request {
 /// also: pathname
 pub fn path(request: local Request) -> String {
   let before = request.url.split("?")[0].split("#")[0]
+  if before.starts_with("/") { return before }
   match before.split_once("://") {
     Some((scheme, rest)) if !scheme.contains("/") => match rest.split_once("/") {
       Some((_, path)) => "/${path}"

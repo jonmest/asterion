@@ -1497,7 +1497,7 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
 /// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
-/// fails.
+/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
 ///
 /// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
@@ -1713,7 +1713,8 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 /// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
 ///
 /// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
-/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew. Each takes
+/// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
 
 /// Counts one for `key`, or fails without counting if there were `most` already.
@@ -8504,7 +8505,7 @@ A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` a
 routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
 sockets are in `static`, `upload`, `events`, and `socket` below this module.
 
-`HttpServer`, and `HttpStream` work only in native programs.
+`HttpServer` and `HttpStream` work only in native programs.
 
 ### Requests and answers
 
@@ -8552,7 +8553,7 @@ pub type HttpError = {
   /// Whether sending the request again does no more than sending it once: it is no `Post` or `Patch`, or
   /// it has the header `idempotency-key`, by which the server knows it again.
   repeatable: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Display, Debug, CanRetry
 
 pub type HttpProblem =
@@ -9243,7 +9244,7 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 ### Functions of `Client`
 
 ```ml
-/// A client for the service at `address`, such as `https://shop.example.com/api`.
+/// A client for the service at `address`, such as `https://shop.example.com/api`, without a query: paths come after it.
 ///
 /// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
 ///   answer may be.
@@ -9593,7 +9594,8 @@ fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics,
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
 /// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
 /// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
-/// of the address is left out, because it often has a secret.
+/// of the address is left out, because it often has a secret. A request whose body is written in parts gets
+/// the header, but no span of its own.
 ///
 /// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
 /// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
@@ -10641,7 +10643,7 @@ pub type UrlError =
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml

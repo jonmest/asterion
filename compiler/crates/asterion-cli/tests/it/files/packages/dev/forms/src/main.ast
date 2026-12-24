@@ -236,4 +236,44 @@ fn other() -> Unit does View {
   link("Home", "/")
 }
 
-fn main() { browser.run([route("/", home), route("/:name", other)]) }
+/// A page that a browser translates, with a key that is heard deep inside of it, and with a part that
+/// comes late.
+fn more() -> Unit does View {
+  let count = state(0)
+  let is_there = state(false)
+  let rows = state(["one", "two"])
+
+  on_appear {
+    Async.sleep(Duration.millis(400))
+    is_there.set(true)
+  }
+
+  h1 { text("More") }
+  div {
+    section {
+      on_key("n") { count.set(100) }
+      p(id: "count") {
+        text("before ")
+        if count.get() % 2 == 1 { element("b") { text("odd") } }
+        text(" after ${count.get()}")
+      }
+    }
+  }
+
+  button("Add") { count.update(fn(old) old + 1) }
+  button("Row") { rows.update(fn(old) ["row ${old.len()}"].concat(old)) }
+  ul { each(rows.get(), fn(row) row, fn(row) li { text(row) }) }
+  link("Here", "/more")
+  link("Comments", "/more#comments")
+  link("Home", "/")
+
+  if is_there.get() {
+    div { attribute("style", "height: 3000px") }
+    h2(id: "comments") { text("Comments") }
+    div { attribute("style", "height: 3000px") }
+  }
+}
+
+fn main() {
+  browser.run([route("/", home), route("/more", more), route("/:name", other)])
+}
