@@ -6,7 +6,6 @@ import std/encoding with Decode, DecodeError, Encode, Number, Value
 import std/encoding/json
 import std/http/url with Url
 import std/observe/log with LogLevel
-import std/set with Set
 import std/system/uuid with Uuid
 import std/testing with forall
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone

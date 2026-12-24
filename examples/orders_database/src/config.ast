@@ -2,7 +2,6 @@
 
 import std/core/secret with Secret
 import std/crypto with Key
-import std/secret with Secret
 import std/system/env with Env
 import std/system/files with Files
 import std/system/settings with Settings, SettingsError

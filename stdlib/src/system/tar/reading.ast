@@ -154,7 +154,10 @@ fn with_records(said: Said, bytes: Array[u8]) -> Said does Fail[TarError] {
 
 /// What says that the bytes of a file are only those that are not zero, in several forms.
 let holes: Array[String] = [
-  "GNU.sparse.major", "GNU.sparse.map", "GNU.sparse.size", "GNU.sparse.numblocks",
+  "GNU.sparse.major",
+  "GNU.sparse.map",
+  "GNU.sparse.size",
+  "GNU.sparse.numblocks",
 ]
 
 /// Puts together what is said about a file.

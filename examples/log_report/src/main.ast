@@ -4,7 +4,6 @@
 ///
 /// Run it with `asterion run examples/log_report -- --help`.
 
-import std/map with Map
 import std/system/args with Program
 import std/system/console
 import std/system/embed

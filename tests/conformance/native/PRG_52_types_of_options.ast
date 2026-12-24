@@ -1,6 +1,6 @@
 //! An option can be each type of the library that has a text.
 
-import std/secret with Secret
+import std/core/secret with Secret
 import std/system/args with Program, Stop
 import std/system/uuid with Uuid
 import std/time with Date, Duration, LocalDateTime, TimeOfDay

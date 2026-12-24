@@ -13,30 +13,8 @@ pub(pkg) fn checked[T, E](
   check: fn(FileUse) -> Result[Unit, FileProblem] does E,
   body: fn() -> T does (Files, E),
 ) -> T does Files, E {
-  let mut opened: Map[i32, String] = Map.new()
-  let mut errors: Map[i32, FileError] = Map.new()
-  let mut closed: Map[i32, String] = Map.new()
-
-  let ask = fn(tried: String, path: String, use: FileUse) {
-    check(use).map_err(fn(problem) FileError { path, tried, problem })?
-    path
-  }
-
-  let reads = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: false })?
-  let changes = fn(tried: String, path: String) ask(tried, path, FileUse { path, writes: true })?
-
-  // A file that was opened outside is not known here.
-  let read_of = fn(tried: String, file: local OpenFile) {
-    if let Some(path) = opened.get(number_of_file(file)) {
-      let _ = reads(tried, path)?
-    }
-  }
-
-  let change_of = fn(tried: String, file: local OpenFile) {
-    if let Some(path) = opened.get(number_of_file(file)) {
-      let _ = changes(tried, path)?
-    }
-  }
+  with asked(check)
+  with remembered
 
   handle body() {
     Files.open_file(path, mode) => {
@@ -48,18 +26,14 @@ pub(pkg) fn checked[T, E](
       }
 
       let file = used.and_then(fn(path) Files.open_file(path, mode))
-      if let Ok(file) = file {
-        opened = opened.insert(number_of_file(file), path)
-      }
+      if let Ok(file) = file { Checked.keep(number_of_file(file), path) }
 
       resume(file)
     }
 
     Files.replace_file(path, private) => {
       let file = changes("open", path).and_then(fn(path) Files.replace_file(path, private))
-      if let Ok(file) = file {
-        opened = opened.insert(number_of_file(file), path)
-      }
+      if let Ok(file) = file { Checked.keep(number_of_file(file), path) }
       resume(file)
     }
 
@@ -119,7 +93,12 @@ pub(pkg) fn checked[T, E](
     Files.lock_file_now(file, kind) => resume(Files.lock_file_now(file, kind))
     Files.unlock_file(file) => resume(Files.unlock_file(file))
     Files.file_info(file) => resume(Files.file_info(file))
-    Files.close_file(file) => resume(Files.close_file(file))
+
+    Files.close_file(file) => {
+      Checked.forget(number_of_file(file))
+      resume(Files.close_file(file))
+    }
+
     Files.info(path) => resume(attempt { Files.info(reads("look at", path)?)? })
     Files.link_info(path) => resume(attempt { Files.link_info(reads("look at", path)?)? })
     Files.entries(path) => resume(attempt { Files.entries(reads("list", path)?)? })
@@ -200,18 +179,14 @@ pub(pkg) fn checked[T, E](
 
     // A folder that `check` refuses is as one that the system closes: its entry, and then the
     // error.
-    Files.next_entry(walk) => match errors.get(number_of_walk(walk)) {
-      Some(error) => {
-        errors = errors.remove(number_of_walk(walk))
-        resume(Some(Err(error)))
-      }
+    Files.next_entry(walk) => match Checked.refusal(number_of_walk(walk)) {
+      Some(error) => resume(Some(Err(error)))
 
       None => {
-        let found = next_outside(walk, closed.get(number_of_walk(walk)))
+        let found = next_outside(walk, Checked.closed(number_of_walk(walk)))
         if let Some(Ok(FileEntry { path, kind: Folder })) = found {
           if let Err(error) = reads("list", path) {
-            errors = errors.insert(number_of_walk(walk), error)
-            closed = closed.insert(number_of_walk(walk), path)
+            Checked.close(number_of_walk(walk), path, error)
           }
         }
         resume(found)
@@ -223,6 +198,97 @@ pub(pkg) fn checked[T, E](
     }
 
     Files.next_changes(watch) => resume(Files.next_changes(watch))
+  }
+}
+
+/// What the function of `checked` says. This effect and the next one are apart from the clauses of
+/// `Files`: a clause that calls a closure, or uses a variable that changes, takes turns with itself
+/// (`[EFF-33]`), and while one task waits for a lock or a change, no other could use any file.
+effect Asked {
+  fn ask(use: FileUse) -> Result[Unit, FileProblem]
+}
+
+fn asked[T, E](
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
+  body: fn() -> T does (Asked, E),
+) -> T does E {
+  handle body() { Asked.ask(use) => resume(check(use)) }
+}
+
+/// What is known of open files and of walks, by their numbers.
+effect Checked {
+  fn keep(file: i32, path: String) -> Unit
+  fn path_of(file: i32) -> Option[String]
+  fn forget(file: i32) -> Unit
+
+  /// Closes a folder to a walk, whose next entry is this error.
+  fn close(walk: i32, folder: String, error: FileError) -> Unit
+
+  /// The error that comes next in a walk, only once.
+  fn refusal(walk: i32) -> Option[FileError]
+
+  /// The folder that was closed to a walk last.
+  fn closed(walk: i32) -> Option[String]
+}
+
+fn remembered[T, E](body: fn() -> T does (Checked, E)) -> T does E {
+  let mut opened: Map[i32, String] = Map.new()
+  let mut errors: Map[i32, FileError] = Map.new()
+  let mut folders: Map[i32, String] = Map.new()
+
+  handle body() {
+    Checked.keep(file, path) => {
+      opened = opened.insert(file, path)
+      resume(())
+    }
+
+    Checked.path_of(file) => resume(opened.get(file))
+
+    Checked.forget(file) => {
+      opened = opened.remove(file)
+      resume(())
+    }
+
+    Checked.close(walk, folder, error) => {
+      errors = errors.insert(walk, error)
+      folders = folders.insert(walk, folder)
+      resume(())
+    }
+
+    Checked.refusal(walk) => {
+      let error = errors.get(walk)
+      errors = errors.remove(walk)
+      resume(error)
+    }
+
+    Checked.closed(walk) => resume(folders.get(walk))
+  }
+}
+
+/// Asks whether `path` may be used, and gives it back.
+fn ask(tried: String, path: String, writes: Bool) -> String does Asked, Fail[FileError] {
+  Asked.ask(FileUse { path, writes }).map_err(fn(problem) FileError { path, tried, problem })?
+  path
+}
+
+fn reads(tried: String, path: String) -> String does Asked, Fail[FileError] {
+  ask(tried, path, false)?
+}
+
+fn changes(tried: String, path: String) -> String does Asked, Fail[FileError] {
+  ask(tried, path, true)?
+}
+
+/// Asks whether an open file may be read. One that was opened outside is not known here.
+fn read_of(tried: String, file: local OpenFile) -> Unit does Asked, Checked, Fail[FileError] {
+  if let Some(path) = Checked.path_of(number_of_file(file)) {
+    let _ = reads(tried, path)?
+  }
+}
+
+fn change_of(tried: String, file: local OpenFile) -> Unit does Asked, Checked, Fail[FileError] {
+  if let Some(path) = Checked.path_of(number_of_file(file)) {
+    let _ = changes(tried, path)?
   }
 }
 

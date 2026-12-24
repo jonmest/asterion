@@ -316,7 +316,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
 
     `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, that a file is open until `close`, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before. What is done with a path of `failing`, or with something below it, fails with the problem beside it.
-  - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
+  - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. A task that waits in both, as for a lock or for the next change of a watch, SHALL NOT keep another one from its files; only `check` itself runs for one use after the other. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
       with files.in_memory([("notes/a.txt", "old")], failing: [("notes/b.txt", NoSpace)])
@@ -1752,7 +1752,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **For the requests that a program sends:** `with observed.calls_traced` makes a span of the kind `Client` of each request of its body with `Http`, up to the head of the answer, and gives the request the headers `traceparent` and `tracestate`. It has failed without an answer and from status 400 on, and has the address without its query. Its span is a part of the one around `calls_traced` and not of one inside of the body, because a handler runs where it stands. So it stands after `traced`: in `main`, each call would begin a trace of its own. `with observed.calls_measured` keeps the histogram `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`, which is empty for one below 400. What went wrong, `error.type` in a span, is the status, or without an answer the name of the variant of `HttpProblem`, such as `TimedOut`.
 - **[PRG-175]** **Sending traces:** `observed.traces_sent` of `std/net/http/observed` handles `Trace` and sends the spans to a collector, as OTLP over HTTP with JSON:
   ```ml
-  fn main() -> Unit does Http, Async, Clock, Random, StandardError {
+  fn main() -> Unit does Http, Async, Clock, Random, Console {
     with log.to_standard_error
     with observed.traces_sent("http://127.0.0.1:4318/v1/traces", "orders", part: 0.1)
     serve()

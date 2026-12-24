@@ -434,3 +434,58 @@ fn a_line_that_comes_after_a_cancelled_wait_is_for_the_next_one() {
         assert!(child.wait().unwrap().success());
     }
 }
+
+const CHECKED: &str = r#"import std/async with Async
+import std/system/files with FileError, Files
+import std/time with Clock, Duration
+
+fn take_turns() -> Unit does Async, Files, Console, Fail[FileError] {
+  let first = Files.open("lock", ReadWrite)?
+  first.lock(Alone)?
+  with scope = async.scope
+  scope.spawn(fn() {
+    let second = Files.open("lock", ReadWrite)?
+    print_line("the second waits")
+    second.lock(Alone)?
+    print_line("the second has it")
+    second.close()
+  })
+  Async.sleep(Duration.millis(200))
+  print_line("the first lets go")
+  first.close()
+}
+
+fn look() -> Unit does Async, Files, Console, Fail[FileError] {
+  Files.create_folder("in")?
+  let changes = Files.watch("in")
+  with scope = async.scope
+  scope.spawn(fn() {
+    let found = changes.next()?.unwrap_or([])
+    print_line("${found.len()} change")
+  })
+  Async.sleep(Duration.millis(200))
+  Files.write_text("in/a.txt", "a")?
+}
+
+fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
+  with files.checked(fn(_) Ok(()))
+  let result = async.timeout(Duration.seconds(20), fn() {
+    take_turns()?
+    look()?
+  })?
+  print_line("${result.is_some()}")
+}
+"#;
+
+// While one task waited for the lock or a change, no other task could use any file.
+// [PRG-13], [EFF-33]
+#[test]
+fn a_task_that_waits_with_a_checked_file_keeps_no_other_waiting() {
+    let folder = write_program("system_files_waiting_checked", CHECKED);
+    let ran = run_in(&folder);
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(ran.stdout).unwrap(),
+        "the second waits\nthe first lets go\nthe second has it\n1 change\ntrue\n"
+    );
+}
