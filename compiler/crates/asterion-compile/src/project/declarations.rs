@@ -1,7 +1,5 @@
 //! The names of each file, and its declarations with all names resolved.
 
-use std::iter;
-
 use asterion_diag::Diagnostics;
 use asterion_resolve::{Body, EffectNames, ModuleScope, Names, Signature, SignatureKind};
 use asterion_span::{FileId, ItemId};
@@ -100,7 +98,7 @@ impl Resolution {
     }
 }
 
-impl<'program> Project<'program> {
+impl Project<'_> {
     /// Resolves the declarations of `files`, whose names are `scopes`. `prelude` are the names of
     /// the prelude, unless the prelude is the first of the files. Returns the problems with them.
     pub(crate) fn resolve<'file, 'names>(
@@ -114,7 +112,7 @@ impl<'program> Project<'program> {
         let mut declared = Vec::new();
         let prelude = prelude.or(scopes.first());
         for (file, own) in files.zip(scopes) {
-            let prelude = prelude.filter(|_| file.id != self.prelude.id);
+            let prelude = prelude.filter(|_| file.id != self.library.prelude.id);
             let names = Names {
                 program,
                 own,
@@ -137,7 +135,7 @@ impl<'program> Project<'program> {
             let (scope, problems) = asterion_resolve::module_scope(file.id, &program);
             found.push(problems);
             // The prelude imports names for all other modules.
-            if file.id != self.prelude.id {
+            if file.id != self.library.prelude.id {
                 let unused =
                     asterion_resolve::unused_imports(file.syntax(), &file.tree, &scope, &program);
                 found.push(unused);
@@ -145,11 +143,6 @@ impl<'program> Project<'program> {
             scopes.push(scope);
         }
         scopes
-    }
-
-    /// The files of the standard library, the prelude first.
-    pub(crate) fn library_files(&self) -> impl Iterator<Item = &'program File> + Clone {
-        iter::once(self.prelude).chain(self.library)
     }
 }
 

@@ -69,8 +69,9 @@ impl Implementations {
         self.by_function.get(&name).map_or(&[], |all| &all[..])
     }
 
-    /// The implementations of a trait.
-    pub(crate) fn of(&self, declared: ItemId) -> &[ItemId] {
+    /// The implementations of a trait, in the order of the program.
+    #[must_use]
+    pub fn of(&self, declared: ItemId) -> &[ItemId] {
         self.by_trait.get(&declared).map_or(&[], |all| &all[..])
     }
 }

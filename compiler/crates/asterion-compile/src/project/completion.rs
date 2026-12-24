@@ -5,6 +5,7 @@
 
 use std::cmp::Reverse;
 use std::fmt;
+use std::sync::Arc;
 
 use asterion_resolve::{
     Definition, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Primitive, Signature,
@@ -41,7 +42,7 @@ pub(crate) struct Kept {
     pub(crate) resolution: Resolution,
     /// The files of the program and of its packages.
     pub(crate) files: Vec<File>,
-    pub(crate) symbols: SymbolTable,
+    pub(crate) symbols: Arc<SymbolTable>,
     /// What the checker found out about each declaration with code.
     pub(crate) checked: CheckedCode,
 }
@@ -53,7 +54,7 @@ impl Kept {
             scopes,
             resolution,
             files: Vec::new(),
-            symbols: SymbolTable::default(),
+            symbols: Arc::default(),
             checked: CheckedCode::default(),
         }
     }
@@ -251,15 +252,13 @@ impl<'analysis> Asked<'analysis> {
     }
 
     pub(crate) fn file(&self, id: FileId) -> Option<&'analysis File> {
-        let library = self.prepared.modules.iter();
-        let mut all = self.kept.files.iter().chain(library);
-        let found = all.find(|file| file.id == id);
-        found.or_else(|| (self.prepared.prelude.id == id).then_some(&self.prepared.prelude))
+        let own = self.kept.files.iter().find(|file| file.id == id);
+        own.or_else(|| self.prepared.files.find(id))
     }
 
     pub(crate) fn tree(&self, id: FileId) -> &'analysis ItemTree {
         self.file(id)
-            .map_or(&self.prepared.prelude.tree, |file| &file.tree)
+            .map_or(&self.prepared.files.prelude.tree, |file| &file.tree)
     }
 
     pub(crate) fn item(&self, id: ItemId) -> Option<&'analysis Item> {
@@ -284,13 +283,13 @@ impl<'analysis> Asked<'analysis> {
 
     pub(crate) fn signature(&self, item: ItemId) -> Option<&'analysis Signature> {
         let own = self.kept.resolution.signature(item);
-        own.or_else(|| self.prepared.resolution.signature(item))
+        own.or_else(|| self.prepared.signature(item))
     }
 
     /// The signatures of all declarations, those of the standard library first.
     pub(crate) fn signatures(&self) -> impl Iterator<Item = (ItemId, &'analysis Signature)> {
         // A file of the library can be there with another text.
-        let library = self.prepared.resolution.signatures();
+        let library = self.prepared.signatures();
         let mut kept = UnorderedSet::default();
         for file in &self.kept.files {
             kept.insert(file.id);
@@ -309,13 +308,7 @@ impl<'analysis> Asked<'analysis> {
         if let Some(position) = position(&self.kept.files) {
             return self.kept.scopes.get(position);
         }
-        // The prelude comes before the other modules of the library.
-        let position = match position(&self.prepared.modules) {
-            Some(position) => position + 1,
-            None if self.from == self.prepared.prelude.id => 0,
-            None => return None,
-        };
-        self.prepared.scopes.get(position)
+        self.prepared.scope(self.from)
     }
 
     /// Runs `question` with the names that the file that asks can use.

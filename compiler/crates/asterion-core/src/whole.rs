@@ -10,4 +10,4 @@ mod values;
 pub use known::{Collection, Known, OrderOf, Walk, Walked};
 pub use loops::ForLoop;
 pub(crate) use used::Search;
-pub use used::{Entry, Reach, ReachedFrom};
+pub use used::{Entry, LibraryCode, Reach, ReachedFrom};

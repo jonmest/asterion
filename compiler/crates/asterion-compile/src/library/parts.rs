@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::iter;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use asterion_core::InPlace;
 use asterion_diag::Diagnostics;
@@ -12,16 +12,16 @@ use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
 use crate::files::{File, Origin, Package, Read, Source, module_path};
 use crate::library::indexes::{self, PassedOn};
 use crate::library::{LeftOut, files, reached};
-use crate::project::{Prepared, lower};
+use crate::project::Prepared;
 
 /// The module whose names every other module knows.
 const PRELUDE: &str = "prelude";
 
-/// The standard library after every step that does not depend on the program that uses it: parsed,
-/// with its names resolved, checked, and turned into Core. These steps take most of the time that
-/// a small program needs, so a caller that compiles several programs makes this once and passes it
-/// to each compilation. What a compilation gives never depends on the programs that the same
-/// library was used for before.
+/// The standard library for programs that use it: its modules are parsed, and the names in them are
+/// known. The code of a function is checked and turned into Core when a program reaches it, and is kept
+/// for the next one, so a caller that compiles several programs makes this once and passes it to each
+/// compilation. What a compilation gives never depends on the programs that the same library was used
+/// for before.
 ///
 /// A program that is compiled first, with [`Library::for_few`], only gets the modules that it can
 /// reach. The others are still there for messages, which can name a module that the program does not
@@ -32,7 +32,7 @@ pub struct Library {
     whole: OnceLock<Part>,
     /// What the texts of programs that come later can reach.
     expected: BTreeSet<&'static str>,
-    /// The modules that the first program could reach, and what the steps made of them.
+    /// The modules that the first program could reach.
     first: OnceLock<(BTreeSet<&'static str>, Part)>,
     /// What its indexes pass on, once somebody asked for the place of a name.
     indexes: OnceLock<PassedOn>,
@@ -40,8 +40,8 @@ pub struct Library {
 
 /// Some modules of the standard library after the steps.
 pub(crate) struct Part {
-    /// Its names. Each compilation adds those of its program to a copy.
-    pub(crate) symbols: SymbolTable,
+    /// Its names, to which each compilation adds those of its program.
+    pub(crate) symbols: Arc<SymbolTable>,
     /// The problems that parsing found.
     pub(crate) syntax: Diagnostics,
     /// What the steps made of it, unless it could not be parsed.
@@ -51,7 +51,7 @@ pub(crate) struct Part {
 }
 
 impl Library {
-    /// The library for many programs, or for an editor: the steps run on all of it now.
+    /// The library for many programs, or for an editor: it reads all modules now.
     #[must_use]
     pub fn new() -> Self {
         let library = Self::for_few();
@@ -59,14 +59,13 @@ impl Library {
         library
     }
 
-    /// The library for one program or a few: the steps run on what a program can reach.
+    /// The library for one program or a few: it reads the modules that a program can reach.
     #[must_use]
     pub fn for_few() -> Self {
         Self::for_texts(iter::empty())
     }
 
-    /// The same for several programs with these texts: the steps run once, on what any of them can
-    /// reach. Without it, the second program that needs another module would get all of them.
+    /// The same for several programs with these texts: it reads once what any of them can reach. Without it, the second program that needs another module would get all of them.
     #[must_use]
     pub fn for_texts<'text>(texts: impl Iterator<Item = &'text str>) -> Self {
         let mut added = SourceFiles::default();
@@ -84,7 +83,7 @@ impl Library {
 
     /// The library in other files than those that the compiler brings: one that is being changed, or
     /// that of another version. The module of each file is its whole path, such as `prelude` or
-    /// `std/core/list`. The steps run on all of it now.
+    /// `std/core/list`.
     #[must_use]
     pub fn of(mut sources: Vec<Source>) -> Self {
         // The prelude is the first file of every library.
@@ -107,8 +106,7 @@ impl Library {
     /// The Core of all of its modules after every step. A program only has what it reaches of it.
     #[must_use]
     pub fn core(&self) -> Option<InPlace> {
-        let prepared = self.whole().prepared.as_ref()?;
-        Some(lower::with_steps_for_all(prepared.program.clone()))
+        Some(self.whole().prepared.as_ref()?.core())
     }
 
     pub(crate) fn files(&self) -> &SourceFiles {
@@ -136,9 +134,9 @@ impl Library {
         reached.is_subset(modules).then_some(part)
     }
 
-    /// Runs the steps on the modules that are wanted.
+    /// Reads the modules that are wanted.
     fn part(&self, is_wanted: &dyn Fn(&str) -> bool) -> Part {
-        let symbols = SymbolTable::default();
+        let symbols = Arc::new(SymbolTable::default());
         let mut syntax = Diagnostics::default();
         let ids = self.files.iter().map(|(id, _)| id);
         // Only the library that the compiler brings has modules that are left out.
@@ -164,7 +162,11 @@ impl Library {
         let prepared = parsed.and_then(|files| {
             let mut files = files.into_iter();
             let prelude = files.next().filter(|file| file.module == PRELUDE)?;
-            Some(Prepared::new(&symbols, prelude, files.collect()))
+            Some(Prepared::new(
+                Arc::clone(&symbols),
+                prelude,
+                files.collect(),
+            ))
         });
         Part {
             symbols,
@@ -196,7 +198,7 @@ impl Library {
             return false;
         };
         let find = |name: &str| self.whole().symbols.find(name);
-        let mut files = iter::once(&prepared.prelude).chain(&prepared.modules);
+        let mut files = prepared.files.iter();
         let Some(file) = files.find(|file| file.module == module) else {
             return false;
         };
@@ -269,15 +271,18 @@ mod tests {
     use super::Library;
     use crate::files::{Origin, Source};
 
-    fn has_all_after(text: &str) -> bool {
-        let library = Library::for_few();
-        let source = Source {
+    fn source(text: &str) -> Source {
+        Source {
             path: "main.ast".to_owned(),
             module: "main".to_owned(),
             text: text.to_owned(),
             origin: Origin::Source,
-        };
-        let _said = crate::compile(&library, [source]);
+        }
+    }
+
+    fn has_all_after(text: &str) -> bool {
+        let library = Library::for_few();
+        let _said = crate::compile(&library, [source(text)]);
         library.whole.get().is_some()
     }
 
@@ -296,5 +301,30 @@ mod tests {
         }
         // Only an import that is written in an unusual way needs all modules.
         assert!(has_all_after("import std / paths"));
+    }
+
+    /// How many functions of the library were turned into Core for a program, of how many in the modules
+    /// that it reaches.
+    fn looked_at(text: &str) -> (usize, usize) {
+        let library = Library::for_few();
+        let compiled = crate::compile(&library, [source(text)]);
+        assert!(compiled.program.is_some());
+        let (_, part) = library.first.get().unwrap();
+        part.prepared.as_ref().unwrap().count()
+    }
+
+    // [PAT-02]
+    #[test]
+    fn a_program_checks_only_what_it_reaches_of_the_library() {
+        let hello = r#"fn main() { print_line("hello") }"#;
+        let (reached, all) = looked_at(hello);
+        assert!(reached * 10 < all, "{reached} of {all}");
+        // What it does not call costs nothing.
+        let page = "import std/web/page\n\nfn main() { print_line(\"hello\") }";
+        let (with_import, _) = looked_at(page);
+        assert!(
+            with_import < reached * 2,
+            "{with_import} instead of {reached}"
+        );
     }
 }

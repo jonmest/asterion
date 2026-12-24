@@ -8,10 +8,12 @@ program. The command line supplies the files; targets receive the Core `Program`
 
 ## The main entry points
 
-- `Library::new()` prepares the standard library once, and `Library::for_few()` only what the first
-  program can reach. The modules that a program does not reach are only read when a message
-  looks for a name in them (`library/left_out.rs`), so a mistake takes no longer than a right program. A `Library` can be passed to many
-  compilations and never changes what a later compilation produces (STD-14).
+- `Library::new()` reads all modules of the standard library, and `Library::for_few()` only those that
+  the first program can reach. The others are only read when a message looks for a name in them
+  (`library/left_out.rs`), so a mistake takes no longer than a right program. The signature of a
+  declaration is read when somebody asks for it, and its code is checked and turned into Core when a
+  program reaches it (`project/library/`). A `Library` can be passed to many compilations and never
+  changes what a later compilation produces (STD-14).
 - `compile(library, sources)` compiles a single package from `Source` values.
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
   values, with names, layers, and visibility between them.
@@ -54,19 +56,23 @@ All return a `Compilation`:
 ## How a compilation runs
 
 1. **Parse every file.** Each file is parsed on its own and its syntax errors become
-   diagnostics. The standard library is parsed once into a `Library`.
+   diagnostics. The modules of the standard library are parsed once into a `Library`.
 2. **Resolve names.** Module scopes, signatures, and bodies are built in rounds. Changes in one
    body do not change another body or any signature.
-3. **Check and reuse the standard library.** Signatures and bodies are checked. The checker's
-   results for the standard library are reused unless the program has a trait function with the
-   same name as one in a standard-library trait, or adds an implementation that could change a
-   trait search. In those cases the standard library is checked again together with the program
-   (`project/reuse.rs`).
+3. **Check the program.** Signatures and bodies are checked. What the checker finds out about the
+   standard library alone holds for the program unless it has a trait function with the same name as
+   one in a standard-library trait, or adds an implementation that could change a trait search. In
+   those cases all of the standard library is checked again together with the program
+   (`project/library/reuse.rs`).
 4. **Run whole-program checks.** `endless_types`, `circular_values`, `main`, and the shapes of
-   foreign calls run over all declarations together.
+   foreign calls run over all declarations of the program together. Those of the standard library are
+   only among them if its code can call back into the program with types of its own.
 5. **Lower to Core.** Each declaration is lowered to Core (`code/`), along with traits,
    implementations, tests, top-level values, and the start of `main`. Code that is valid but
    cannot become Core yet is reported by `code/scans/unsupported.rs` instead of being dropped.
+   `Program::reach_of` then follows the calls into the standard library, whose functions are checked and
+   lowered on the way (`project/library/entry.rs`). Problems in them are reported with those of the
+   program. Those in the rest are found by the check of the library itself.
 6. **Produce extras.** The crate also builds the public surface and API description, the
    dependency audit, unused and array-copy warnings, and optional index/outline/completion data
    and inlay hints.
@@ -98,9 +104,11 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 
 - **Keep `Library` reusable and stateless.** It is shared across compilations and tests. A compile
   must not mutate it in a way another compile can see; tests run programs in different orders to
-  prove this.
+  prove this. What a declaration of the library becomes depends on the library alone, never on who asked
+  for it first. The programs of one library share its table of names, so the numbers of names differ from
+  one order to another, and nothing that comes out may depend on them.
 - **Reuse is an optimization with a correctness rule.** If a program can change what checking the
-  standard library would find, it must be checked again. Extend `project/reuse.rs` when adding
+  standard library would find, it must be checked again. Extend `project/library/reuse.rs` when adding
   such a way.
 - **Report unsupported features as diagnostics.** A language feature that has passed the checker
   but has no Core form yet gets a `PAT-17` "not supported yet" message, never an approximate

@@ -1,6 +1,7 @@
 //! Runs all steps from source files to Core.
 
 use std::mem;
+use std::sync::Arc;
 
 use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
@@ -228,7 +229,7 @@ fn run_with(
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Option<Compilation> {
-    let symbols = library.symbols.clone();
+    let symbols = &library.symbols;
     let mut compilation = Compilation {
         files: files.clone(),
         ..Compilation::default()
@@ -240,7 +241,7 @@ fn run_with(
     let parsed = library.prepared.as_ref().map(|prepared| {
         let project = parse(
             packages,
-            &symbols,
+            symbols,
             prepared,
             &mut compilation.files,
             &mut syntax,
@@ -250,7 +251,7 @@ fn run_with(
             project.map(|project| Project {
                 packed,
                 has_coverage: wanted == Wanted::Coverage,
-                left_out: library.left_out.clone(),
+                left_out: &library.left_out,
                 ..project
             }),
         )
@@ -274,7 +275,7 @@ fn run_with(
         compilation.add_files(&project);
         if let Some(kept) = &mut index.kept {
             kept.files = project.others;
-            kept.symbols = symbols;
+            kept.symbols = Arc::clone(symbols);
         }
         compilation.index = index;
     }
@@ -341,13 +342,12 @@ fn parse<'program>(
     }
     Ok(Project {
         symbols,
-        prelude: &library.prelude,
-        library: &library.modules,
+        library: &library.files,
         others,
         packages: links,
         packed: &no_files,
         has_coverage: false,
-        left_out: Vec::new(),
+        left_out: &[],
         looked_at: LookedAt::Program,
     })
 }
