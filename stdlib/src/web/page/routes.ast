@@ -1,7 +1,7 @@
 /// The pages of an app and their addresses.
 
+import std/encoding with Decode
 import std/http/fields
-import std/json with Decode
 import std/web/page/elements with h1, p, text
 import std/web/page/inner/effects with Drawing, View, wish
 import std/web/page/inner/paths with Step

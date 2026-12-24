@@ -1,10 +1,10 @@
 /// Data of a service: what the page shows while it is on its way, when it cannot be had, and while
 /// others change it.
 
-import std/clock with Duration
 import std/http with Http, Request, Response
 import std/remote with Api, Feed, Versioned
 import std/testing
+import std/time with Duration
 import std/web/page with
   Changes, PageRoute, View, button, changes, each, field, li, live, load, load_from, p, route, show,
   state, text, ul

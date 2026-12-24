@@ -76,13 +76,13 @@ pub type Step = Go(fn(i32) -> i32) | Stop deriving (Eq)
 /// YAML.
 
 /// Reading
-pub import std/yaml/parser with parse, parse_all
-pub(pkg) import std/yaml/parser as read
+pub import std/encoding/yaml/parser with parse, parse_all
+pub(pkg) import std/encoding/yaml/parser as read
   with Cursor
-import std/json
+import std/encoding
 
 /// Writing
-pub import std/yaml/writer with to_text
+pub import std/encoding/yaml/writer with to_text
 
 let pub_import: i32 = 1
 ----

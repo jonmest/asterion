@@ -70,7 +70,7 @@ fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
 test "a 200 or 422 answer that does not fit the operation is Unreadable" {
   assert(
     count_with(http.response(200, "not json"))
-      == Err(Unreadable("character 1: this is not a value. Did you mean `null`?")),
+      == Err(Unreadable("line 1, column 1: this is not a value. Did you mean `null`?")),
   )
 
   assert(
@@ -81,12 +81,12 @@ test "a 200 or 422 answer that does not fit the operation is Unreadable" {
   assert(amount_with(http.response(200, "0")) == Err(Unreadable("the quantity must be 1 to 99")))
   assert(
     add_with(http.response(422, "{\"wrong\":1}"))
-      == Err(Unreadable("the field `reason` is missing")),
+      == Err(Unreadable("reason: the field is missing")),
   )
 
   assert(
     count_with(http.response(200, ""))
-      == Err(Unreadable("character 1: the text ends where a value has to be")),
+      == Err(Unreadable("line 1, column 1: the text ends where a value has to be")),
   )
 }
 
@@ -96,16 +96,16 @@ test "a 500 answer is Refused, and a 200 with an HTML body is Unreadable" {
       == Err(Refused { status: 500, message: "the service answered 500" }),
   )
   let html = http.response(200, "<html>5</html>").with_header("content-type", "text/html")
-  assert(count_with(html) == Err(Unreadable("character 1: this is not a value")))
+  assert(count_with(html) == Err(Unreadable("line 1, column 1: this is not a value")))
 }
 
 test "a stream whose event is not JSON or not the value is Unreadable" {
   assert(
     next_change(stream_response("data: not json\n\n"))
-      == Err(Unreadable("character 1: this is not a value. Did you mean `null`?")),
+      == Err(Unreadable("line 1, column 1: this is not a value. Did you mean `null`?")),
   )
   assert(
     next_change(stream_response("data: {\"name\":1}\n\n"))
-      == Err(Unreadable("the field `title` is missing")),
+      == Err(Unreadable("title: the field is missing")),
   )
 }

@@ -1,7 +1,7 @@
 // A block after a call is a closure without parameters, passed as the last argument.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn twice(count: i32, body: fn() -> i32) -> i32 {
   count * (body() + body())

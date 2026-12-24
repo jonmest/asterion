@@ -1,8 +1,8 @@
 // A test answers `Http` from a table of URLs instead of calling the network.
 
 import std/async with Async
-import std/clock with Duration
 import std/http with Header, Http, HttpError, Request, Response
+import std/time with Duration
 
 type Route = {
   url: String,

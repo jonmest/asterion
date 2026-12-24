@@ -5,10 +5,10 @@
 /// the page, does the loads that the draw wants, and keeps open the streams that the loads follow.
 
 import std/async with Async, Scope, Task
-import std/clock with Duration
 import std/http with HttpError, Request, Response
 import std/random with Random
 import std/remote
+import std/time with Duration
 import std/web/page/inner/effects with Event
 import std/web/page/inner/flow with Flow, Now, Story
 import std/web/page/inner/session with Session
@@ -122,7 +122,7 @@ fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
   match async.timeout(longest(), fn() http.send(request.add_header("request-id", id))) {
     Some(result) => result
     None => {
-      let text = "no answer within ${longest().to_millis() / 1000}s, request ${id}"
+      let text = "no answer within ${longest().to_seconds()}s, request ${id}"
       Err(HttpError { url: request.url, problem: TimedOut(text) })
     }
   }

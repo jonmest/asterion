@@ -1,8 +1,8 @@
 /// Tests of the live list: what each change does to the list and the stats, and what the page says
 /// while it does not hear the changes. The pretend service answers the loads.
 
-import std/clock with Duration
 import std/remote with CallProblem
+import std/time with Duration
 import std/web/page/visit with Visit
 
 import app

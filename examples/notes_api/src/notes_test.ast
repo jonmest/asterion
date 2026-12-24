@@ -3,11 +3,12 @@
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
 import std/async with Async, Publisher
-import std/clock with Clock, Duration, from_unix_millis
+import std/encoding with DecodeError
+import std/encoding/json
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
-import std/json with DecodeError
 import std/remote with Answer, CallProblem, Versioned
+import std/time with Clock, Duration, Time
 import std/web/page/visit
 
 import forms
@@ -25,7 +26,7 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
   let mut now_ms = start_ms
   handle body() {
     Clock.now() => {
-      let now = from_unix_millis(now_ms)
+      let now = Time.from_unix_millis(now_ms)
       now_ms += 10
       resume(now)
     }
@@ -263,7 +264,7 @@ fn text_of(response: Response) -> String {
 }
 
 fn decode_import(response: Response) -> forms.ImportResult {
-  let decoded: Result[forms.ImportResult, DecodeError] = json.decode_text(text_of(response))
+  let decoded: Result[forms.ImportResult, DecodeError] = json.decode(text_of(response))
   match decoded {
     Ok(result) => result
     Err(error) => panic("not an import result: ${error.display()}")
@@ -272,7 +273,7 @@ fn decode_import(response: Response) -> forms.ImportResult {
 
 fn check_error(response: Response, status: u16) -> Unit {
   assert(response.status == status)
-  let decoded: Result[forms.ApiError, DecodeError] = json.decode_text(text_of(response))
+  let decoded: Result[forms.ApiError, DecodeError] = json.decode(text_of(response))
   match decoded {
     Ok(error) => assert(!error.error.is_empty())
     Err(error) => panic("not an error answer: ${error.display()}")
@@ -297,7 +298,7 @@ test "a search with spaces, signs, and letters outside ASCII finds its note" {
 }
 
 test "import uses the Http effect and a bad source gives 502" {
-  let remote = json.encode_text([
+  let remote = json.encode([
     NoteView { id: 40, title: "Remote one", text: "from far", created_ms: 5.0 },
     NoteView { id: 41, title: "Remote two", text: "far away", created_ms: 6.0 },
   ])
@@ -368,7 +369,7 @@ test "import uses the Http effect and a bad source gives 502" {
 }
 
 test "two calls and two imports at the same time do not lose a note" {
-  let body = json.encode_text([input("Concurrent remote", "imported")])
+  let body = json.encode([input("Concurrent remote", "imported")])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
 
   let notes = service_among(table) {

@@ -1,5 +1,5 @@
 import std/async with Async
-import std/clock
+import std/time with Duration, Time, Zone
 
 effect Log {
   fn write(entry: String) -> Unit
@@ -95,7 +95,7 @@ test "closures of such an implementation wait when the row waits" {
   let job: Job[(Async, Log)] = Job {
     name: "w",
     run: fn() {
-      Async.sleep(clock.millis(5))
+      Async.sleep(Duration.millis(5))
       Log.write("w")
     },
   }
@@ -122,16 +122,17 @@ test "derived implementations need nothing from a row parameter" {
   assert(Debug.debug(steps) == "[Work(Job(a)), Wait(2)]")
 }
 
-fn now_twice(job: Job[(Log, clock.Clock)]) -> Unit does (Log, clock.Clock) {
+fn now_twice(job: Job[(Log, time.Clock)]) -> Unit does (Log, time.Clock) {
   run_job(job.doubled())
 }
 
 test "an effect named with its module in a row argument" {
-  let job: Job[(Log, clock.Clock)] = Job { name: "c", run: fn() Log.write("c") }
+  let job: Job[(Log, time.Clock)] = Job { name: "c", run: fn() Log.write("c") }
   let ((), seen) = logged(fn() {
     handle now_twice(job) {
-      clock.Clock.now() => resume(clock.from_unix_millis(0))
-      clock.Clock.elapsed_nanos() => resume(0)
+      time.Clock.now() => resume(Time.from_unix_millis(0))
+      time.Clock.elapsed() => resume(time.Duration.zero())
+      time.Clock.zone() => resume(Ok(time.Zone.utc()))
     }
   })
   assert(seen == ["c", "c"])

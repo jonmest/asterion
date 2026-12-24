@@ -2,9 +2,9 @@
 //! the password, the salt, the rounds, the length of the key, and the key.
 
 import std/async
-import std/crypto with from_hex
 import std/crypto/digest with Hash
 import std/crypto/password
+import std/encoding/hex
 
 test "PBKDF2 makes the keys of Project Wycheproof" {
   for row in rows() {
@@ -39,7 +39,7 @@ fn bytes(field: String) -> Array[u8] {
   if field == "-" {
     []
   } else {
-    from_hex(field).expect("a field is not hexadecimal: ${field}")
+    hex.decode(field).expect("a field is not hexadecimal: ${field}")
   }
 }
 

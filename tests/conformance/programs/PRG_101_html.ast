@@ -1,9 +1,9 @@
 // `std/html`: what stands in a `${}` of `html"..."` cannot change what is around it.
 
 import std/core/decimal with Decimal
-import std/date with Date
 import std/html with Html, Part, ToHtml
 import std/testing with assert_panics
+import std/time with Date
 
 type Price = { cents: i64 }
 
@@ -44,7 +44,7 @@ test "HTML in HTML stays as it is, also from an array and an option" {
 }
 
 test "numbers, dates, and types of the program can stand in it" {
-  let day = Date.of(2026, 12, 22).expect("a day")
+  let day = Date.new(2026, 12, 22).expect("a day")
   let sum = Decimal.parse("1.25").expect("a number")
   assert("${html"${7} ${true} ${sum} ${day}"}" == "7 true 1.25 2026-12-22")
   assert("${html"<p>${Price { cents: 5 }}</p>"}" == "<p><b>5 ct</b></p>")

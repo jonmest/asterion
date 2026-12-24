@@ -1,0 +1,83 @@
+/// Escapes in the strings of JSON, TOML, and YAML, which differ only in the letters that they have.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source, digit
+
+/// What an escape stands for, and the position after it.
+pub(pkg) type Escaped = { text: String, end: usize }
+
+/// Reads the escape whose `\` is at `at`. `letters` are those that the format has, of `"`, `\`, `/`,
+/// `b`, `f`, `n`, `r`, `t`, and `e`, `x`, and `U` beside them. `\u` is always there.
+pub(pkg) fn escape(
+  text: local Source,
+  at: usize,
+  letters: local String,
+) -> Escaped does Fail[Wrong] {
+  let letter = Char.from_code(text.unit(at + 1)).unwrap_or(' ')
+  if letter == 'u' { return four_digits(text, at)? }
+
+  if !letters.contains("${letter}") {
+    return fail(at, "this is not an escape")
+  }
+
+  match letter {
+    'x' => coded(at, hex(text, at + 2, 2)?, at + 4)?
+    'U' => coded(at, hex(text, at + 2, 8)?, at + 10)?
+    'b' => Escaped { text: "\u{8}", end: at + 2 }
+    'f' => Escaped { text: "\u{c}", end: at + 2 }
+    'e' => Escaped { text: "\u{1b}", end: at + 2 }
+    'n' => Escaped { text: "\n", end: at + 2 }
+    'r' => Escaped { text: "\r", end: at + 2 }
+    't' => Escaped { text: "\t", end: at + 2 }
+    _ => Escaped { text: "${letter}", end: at + 2 }
+  }
+}
+
+/// `\u` and four digits, or two of them that are the halves of one character, as programs with
+/// UTF-16 write it.
+fn four_digits(text: local Source, at: usize) -> Escaped does Fail[Wrong] {
+  let first = hex(text, at + 2, 4)?
+  let is_half = first >= 0xD800 && first < 0xDC00
+  if !is_half || text.unit(at + 6) != 92 || text.unit(at + 7) != 117 {
+    return coded(at, first, at + 6)?
+  }
+
+  let second = hex(text, at + 8, 4)?
+  if second < 0xDC00 || second > 0xDFFF {
+    return coded(at, first, at + 6)?
+  }
+  coded(at, 0x10000 + (first - 0xD800) * 0x400 + (second - 0xDC00), at + 12)?
+}
+
+fn coded(at: usize, code: u32, end: usize) -> Escaped does Fail[Wrong] {
+  match Char.from_code(code) {
+    Some(character) => Escaped { text: "${character}", end }
+    None if code >= 0xD800 && code <= 0xDFFF => {
+      fail(at, "half of a character, without its other half")
+    }
+    None => fail(at, "there is no character with this number")
+  }
+}
+
+/// The number of `count` hexadecimal digits.
+fn hex(text: local Source, at: usize, count: usize) -> u32 does Fail[Wrong] {
+  let mut number: u32 = 0
+  for position in at..at + count {
+    let digit = match digit(text.unit(position)) {
+      Some(digit) => digit
+      None => fail(
+        position,
+        "expected ${count} of the digits `0` to `9` and `a` to `f`",
+      )
+    }
+
+    // Eight digits can be more than the type has, and no character has a number of more than six.
+    if number >= 0x1000000 {
+      fail(at, "there is no character with this number")
+    }
+
+    number = number * 16 + digit
+  }
+
+  number
+}

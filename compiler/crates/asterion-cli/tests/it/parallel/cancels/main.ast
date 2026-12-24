@@ -3,7 +3,7 @@
 // no value is let go of twice or kept.
 
 import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 
 fn round() -> Unit does Async {
   let _ = async.timeout(Duration.millis(1), fn() {

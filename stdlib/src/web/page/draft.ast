@@ -1,7 +1,7 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
+import std/encoding with Decode, Encode, Mistake, Shape, Value
 import std/http/fields
-import std/json with Decode, DecodeError, Encode, Json, Shape
 import std/remote with Problem
 import std/web/page/controls
 import std/web/page/inner/effects with Acting, Action, Drawing, Reading, View, wish
@@ -95,7 +95,7 @@ fn entered[T](draft: Draft[T]) -> Entered does Reading {
   read_entered(draft, Reading.cell(draft.place))
 }
 
-fn read_entered[T](draft: Draft[T], json: Option[Json]) -> Entered {
+fn read_entered[T](draft: Draft[T], json: Option[Value]) -> Entered {
   match json {
     Some(json) => decoded(json, draft.place)
     None => start(draft)
@@ -174,13 +174,13 @@ fn record_of[T: Decode](
     Ok(value) => value
 
     Err(error) => {
-      let wrong = json.mistakes(error)
+      let wrong = error.mistakes
       let reasons = draft.shape.filter_map(fn(field) {
-        let mistake = wrong.find(fn(mistake) mistake.at.first() == Some(field.0))
+        let mistake = wrong.find(fn(mistake) mistake.path.first() == Some(field.0))
         mistake.map(fn(mistake) (field.0, reason(mistake, field, given)))
       })
       // A check of the record as a whole belongs to no field.
-      let whole = wrong.filter(fn(mistake) mistake.at.is_empty())
+      let whole = wrong.filter(fn(mistake) mistake.path.is_empty())
       Fail.raise(reasons.concat(whole.map(fn(mistake) ("", mistake.problem))))
     }
   }
@@ -200,7 +200,7 @@ fn texts_for(field: (String, Shape), texts: Array[(String, String)]) -> Array[(S
 
 /// What a person reads about a mistake. A check says it itself; otherwise the text is not one of the
 /// type.
-fn reason(mistake: DecodeError, field: (String, Shape), texts: Array[(String, String)]) -> String {
+fn reason(mistake: Mistake, field: (String, Shape), texts: Array[(String, String)]) -> String {
   let is_empty = !texts.any(fn(text) text.0 == field.0 && !text.1.trim().is_empty())
   match field.1 {
     _ if mistake.by_check => mistake.problem

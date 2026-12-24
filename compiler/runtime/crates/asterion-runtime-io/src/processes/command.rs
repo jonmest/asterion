@@ -64,7 +64,7 @@ pub(super) fn read(command: u64) -> (Command, Use) {
     let rest = Use {
         input: bytes::to_vec(field(4)),
         most: field(7),
-        within: some(field(8)).map(Duration::from_millis),
+        within: some(field(8)).map(Duration::from_micros),
     };
     (start, rest)
 }

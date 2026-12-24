@@ -1,9 +1,9 @@
 /// Runs the code of a page in a test, where waiting takes no time.
 
 import std/async
-import std/clock with Clock, Duration, Time
 import std/http with Http, HttpError, Request, Response
 import std/random
+import std/time with Clock, Duration, Time
 import std/web/page/inner/flow with Flow, Now, Story
 import std/web/page/inner/session with Session
 

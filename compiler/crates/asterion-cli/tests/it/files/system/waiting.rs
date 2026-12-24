@@ -6,7 +6,7 @@ use std::process::Command;
 use crate::files::folder;
 
 const WAITING_EFFECT_HANDLER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 effect Db { fn load(id: i32) -> String }
@@ -232,7 +232,7 @@ fn build_and_run(name: &str, source: &str) -> (String, String) {
 fn a_waiting_handler_that_nothing_calls_leaves_function_values_alone() {
     // Nothing calls `slow`, so its handler that waits makes no function value with `Db` a pair.
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 effect Db { fn load(id: i32) -> String }
@@ -280,7 +280,7 @@ fn main() -> Unit does Async, Console {
 fn a_waiting_handler_for_one_type_argument_leaves_the_other_plain() {
     // Only `BoxCell[i32]` waits. `T.Item` is `String` here, so `read_item` stays ordinary.
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 
 effect BoxCell[T] { fn read() -> T }

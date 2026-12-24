@@ -1,0 +1,110 @@
+/// The dates in the headers of HTTP, as RFC 9110 says in part 5.6.7.
+
+import std/time/calendar
+import std/time/error with TimeProblem
+import std/time/pattern with Shown, months, short, weekdays
+import std/time/reading
+
+/// The text of the microseconds since 1970 in the form of today, without parts of a second.
+pub(pkg) fn text(micros: i64) -> String {
+  let form = pattern"${WeekdayShort}, ${Day} ${MonthShort} ${Year} ${Hour}:${Minute}:${Second} GMT"
+  let days = calendar.floor_div(micros, 86400000000)
+  form.text_of(Shown {
+    days,
+    micros: Some(micros.modulo(86400000000)),
+    offset: None,
+  })
+}
+
+/// The microseconds since 1970 of a text in one of the three forms.
+pub(pkg) fn read(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+  match characters.position(fn(one) one == ',') {
+    Some(3) => usual_date(characters)?
+    Some(_) => old_date(characters)?
+    None => date_of_c(characters)?
+  }
+}
+
+/// `Sun, 06 Nov 1994 08:49:37 GMT`
+fn usual_date(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+  let (weekday, at) = reading.name(characters, 0, short(weekdays))?
+  let (day, at) = reading.number(characters, reading.text(characters, at, ", ")?, 2, 2)?
+  let (month, at) = month_after(characters, at, " ")?
+  let (year, at) = reading.number(characters, reading.text(characters, at, " ")?, 4, 4)?
+  let of_day = last_clock(characters, at)?
+  moment([year], month, day, weekday, of_day)?
+}
+
+/// `Sunday, 06-Nov-94 08:49:37 GMT`
+fn old_date(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+  let (weekday, at) = reading.name(characters, 0, weekdays)?
+  let (day, at) = reading.number(characters, reading.text(characters, at, ", ")?, 2, 2)?
+  let (month, at) = month_after(characters, at, "-")?
+  let (year, at) = reading.number(characters, reading.text(characters, at, "-")?, 2, 2)?
+  let of_day = last_clock(characters, at)?
+  moment([1900 + year, 2000 + year, 2100 + year], month, day, weekday, of_day)?
+}
+
+/// `Sun Nov  6 08:49:37 1994`, as the function `asctime` of C writes it.
+fn date_of_c(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+  let (weekday, at) = reading.name(characters, 0, short(weekdays))?
+  let (month, at) = month_after(characters, at, " ")?
+  let at = reading.text(characters, at, " ")?
+
+  let (day, at) = if characters.get(at) == Some(' ') {
+    reading.number(characters, at + 1, 1, 1)?
+  } else {
+    reading.number(characters, at, 2, 2)?
+  }
+
+  let (of_day, at) = clock_after(characters, at)?
+  let (year, end) = reading.number(characters, reading.text(characters, at, " ")?, 4, 4)?
+  if end != characters.len() { Fail.raise(NotRead) }
+  moment([year], month, day, weekday, of_day)?
+}
+
+fn month_after(
+  characters: local Array[Char],
+  start: usize,
+  mark: String,
+) -> (i64, usize) does Fail[TimeProblem] {
+  let at = reading.text(characters, start, mark)?
+  let (position, end) = reading.name(characters, at, short(months))?
+  (position + 1, end)
+}
+
+/// A space and a time of day without a fraction.
+fn clock_after(characters: local Array[Char], start: usize) -> (i64, usize) does Fail[TimeProblem] {
+  let at = reading.text(characters, start, " ")?
+  let (micros, end) = reading.clock(characters, at, 60)?
+  if end != at + 8 { Fail.raise(NotRead) }
+  (micros, end)
+}
+
+/// `clock_after` with ` GMT` at the end of the text.
+fn last_clock(characters: local Array[Char], start: usize) -> i64 does Fail[TimeProblem] {
+  let (micros, at) = clock_after(characters, start)?
+  if reading.text(characters, at, " GMT")? != characters.len() {
+    Fail.raise(NotRead)
+  }
+  micros
+}
+
+/// The microseconds since 1970 in the first of `years` in which the date has the day of the week.
+fn moment(
+  years: Array[i64],
+  month: i64,
+  day: i64,
+  weekday: i64,
+  of_day: i64,
+) -> i64 does Fail[TimeProblem] {
+  for year in years {
+    if calendar.is_date(year, month, day) {
+      let days = calendar.days_of(year, month, day)
+      if calendar.weekday_of(days) == weekday {
+        return days * 86400000000 + of_day
+      }
+    }
+  }
+  Fail.raise(OutOfRange)
+}

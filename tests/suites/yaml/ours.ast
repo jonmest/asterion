@@ -1,7 +1,7 @@
 //! What the library has for YAML, for the harness of the suites.
 
-import std/json with Json
-import std/yaml
+import std/encoding with Value
+import std/encoding/yaml
 
 import cases
 import values
@@ -12,12 +12,12 @@ fn main() {
     let read = match cases.text(fields, 0) {
       "read" => yaml.parse(text).map(values.written)
       "read all" => yaml.parse_all(text).map(fn(all) values.written(List(all)))
-      "write" => Ok(yaml.to_text(value(text)))
-      "write and read" => yaml.parse(yaml.to_text(value(text))).map(values.written)
+      "write" => Ok(yaml.encode(value(text)))
+      "write and read" => yaml.parse(yaml.encode(value(text))).map(values.written)
       other => panic("there is no ${other}")
     }
     read.map_err(fn(error) "${error}")
   })
 }
 
-fn value(words: String) -> Json { values.read(words) }
+fn value(words: String) -> Value { values.read(words) }

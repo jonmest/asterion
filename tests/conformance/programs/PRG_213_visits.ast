@@ -1,9 +1,9 @@
 /// Tests that use a page as a person does.
 
 import std/async with Async
-import std/clock with Clock, Duration
 import std/http
 import std/testing
+import std/time with Clock, Duration
 import std/web/page with View, button, each, field, li, p, route, start, state, text, ul
 import std/web/page/visit with Visit
 

@@ -1,11 +1,11 @@
 /// A web service that keeps notes in one file. `README.md` says how to run it.
 
-import std/clock with Clock, Time
 import std/database with Database, DatabaseError
 import std/env with Env
 import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/sqlite
+import std/time with Clock, Time
 
 import notes with NewNote, Note
 
@@ -58,7 +58,7 @@ fn with_notes[T](body: fn() -> T does (Database, Clock, Fail[DatabaseError])) ->
     }
   }
 
-  let ended = clock.at(Time.from_unix_millis(1798104600250), with_tables)
+  let ended = time.clock_at(Time.from_unix_millis(1798104600250), with_tables)
   match ended {
     Ok(value) => value
     Err(error) => panic("${error}")
@@ -96,7 +96,7 @@ test "a note is kept once for each title, and found by the start of its words" {
 
     assert(
       text(tea)
-        == "{\"id\":\"1\",\"title\":\"Tea\",\"text\":\"Two spoons of green leaves\",\"tags\":[\"kitchen\"],\"changed_at\":\"2026-12-24T09:30:00.250Z\"}",
+        == "{\"id\":1,\"title\":\"Tea\",\"text\":\"Two spoons of green leaves\",\"tags\":[\"kitchen\"],\"changed_at\":\"2026-12-24T09:30:00.250000Z\"}",
     )
 
     let _ = posted("{\"title\":\"Cake\",\"text\":\"Green icing\",\"tags\":[]}")
@@ -111,7 +111,7 @@ test "a note is kept once for each title, and found by the start of its words" {
 test "what cannot be kept is refused with the reason, and what is gone is not there" {
   with_notes {
     assert(posted("{\"title\":\"\",\"text\":\"\",\"tags\":[]}").status == 422)
-    assert(text(posted("{}")).contains("the field `title` is missing"))
+    assert(text(posted("{}")).contains("\"at\":[\"title\"],\"problem\":\"the field is missing\""))
     let _ = posted("{\"title\":\"Tea\",\"text\":\"\",\"tags\":[]}")
     let remove = http.request(Delete, "/notes/1")
     assert(answered(remove).status == 204 && answered(remove).status == 404)

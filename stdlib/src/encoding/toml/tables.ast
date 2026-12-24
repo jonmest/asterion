@@ -1,0 +1,272 @@
+/// The tables of a TOML document while it is read. They know each other by their numbers, so that a
+/// line changes only one of them, however many are around it.
+
+import std/encoding/inner/document with Wrong, deepest, fail
+import std/encoding/inner/places with Inside, Place, list
+import std/encoding/value as shared with Value
+import std/map with Map
+
+/// How a table came to be, which says who may add to it.
+type MadeBy =
+  /// By a header further in, such as `[a.b]` for `a`. It may get a header of its own.
+  | Way
+  | Header
+  /// By a name with a point, such as `a.b = 1`. Only the lines of the same table add to it.
+  | Points
+  deriving (Eq)
+
+type Table = {
+  made_by: MadeBy,
+  at: usize,
+  fields: Map[String, Field],
+  /// The name of the last of its fields.
+  last: Option[String],
+  /// The table before it in an array of tables.
+  before: Option[usize],
+  depth: usize,
+}
+
+type Held =
+  | Single(Value)
+  | Inner(usize)
+  /// An array of tables, by its last one.
+  | Several(usize)
+
+/// `at` is where the value begins.
+type Field = {
+  name_at: usize,
+  held: Held,
+  at: usize,
+  /// The name of the field before it.
+  before: Option[String],
+}
+
+/// Each table by its number.
+pub(pkg) opaque type Tables = Map[usize, Table]
+
+/// How many tables are around the values of a table that are not at the top.
+pub(pkg) fn depth(all: Tables, table: usize) -> usize {
+  table_of(all, table).depth
+}
+
+pub(pkg) let too_deep: String = "lists and tables are more than ${deepest} deep"
+
+fn table(made_by: MadeBy, at: usize, depth: usize) -> Table {
+  Table { made_by, at, fields: Map.new(), last: None, before: None, depth }
+}
+
+/// Only the table at the top, which has the number 0.
+pub(pkg) let no_tables: Tables = Tables(Map.new().insert(0, table(Header, 0, 0)))
+
+/// The table with a number, which `with_table` gave.
+fn table_of(all: local Tables, number: usize) -> Table {
+  let Tables(tables) = all
+  tables.get(number).expect("a table of the document")
+}
+
+fn found(all: local Tables, of: usize, name: String) -> Option[Field] {
+  table_of(all, of).fields.get(name)
+}
+
+fn with_field(
+  all: Tables,
+  of: usize,
+  name: String,
+  name_at: usize,
+  at: usize,
+  held: Held,
+) -> Tables {
+  let table = table_of(all, of)
+  let field = Field { name_at, held, at, before: table.last }
+  put(all, of, { table with
+    fields: table.fields.insert(name, field),
+    last: Some(name),
+  })
+}
+
+/// The document with a table more, and the number of that one.
+pub(pkg) type Added = { all: Tables, table: usize }
+
+/// A new table in the field `name` of the table `of`.
+fn with_table(
+  all: Tables,
+  of: usize,
+  name: String,
+  at: usize,
+  made_by: MadeBy,
+) -> Added does Fail[Wrong] {
+  let depth = depth(all, of) + 1
+  if depth > deepest { fail(at, too_deep) }
+  let new = next_number(all)
+  let all = with_field(all, of, name, at, at, Inner(new))
+  Added { all: put(all, new, table(made_by, at, depth)), table: new }
+}
+
+/// The document with another table in the place of the one with a number, or with a new one.
+fn put(all: Tables, number: usize, table: Table) -> Tables {
+  let Tables(tables) = all
+  Tables(tables.insert(number, table))
+}
+
+/// The number of the next new table.
+fn next_number(all: local Tables) -> usize {
+  let Tables(tables) = all
+  tables.len()
+}
+
+/// The table that a header `[a.b.c]` names, or a new one of the array `[[a.b.c]]`.
+pub(pkg) fn with_header(
+  all: Tables,
+  name: Array[String],
+  at: usize,
+  is_array: Bool,
+) -> Added does Fail[Wrong] {
+  let mut all = all
+  let mut table: usize = 0
+  let last = name.len() - 1
+
+  for part in name.take(last) {
+    match found(all, table, part) {
+      Some({ held: Inner(inner) | Several(inner), .. }) => table = inner
+      Some({ held: Single(_), .. }) => fail(at, "`${part}` is a value already, and no table")
+      None => {
+        let added = with_table(all, table, part, at, Way)?
+        all = added.all
+        table = added.table
+      }
+    }
+  }
+
+  let part = name[last]
+  match found(all, table, part) {
+    None if is_array => {
+      let added = with_table(all, table, part, at, Header)?
+      { added with all: holding(added.all, table, part, Several(added.table)) }
+    }
+
+    None => with_table(all, table, part, at, Header)?
+    Some({ held: Several(before), .. }) if is_array => next_of_array(all, table, part, at, before)
+
+    Some({ held: Inner(inner), .. }) if !is_array && table_of(all, inner).made_by == Way => {
+      let named = { table_of(all, inner) with made_by: Header, at: at }
+      Added { all: put(all, inner, named), table: inner }
+    }
+
+    Some(_) => fail(at, "`${name.join(".")}` is there twice")
+  }
+}
+
+fn next_of_array(all: Tables, of: usize, name: String, at: usize, before: usize) -> Added {
+  let new = next_number(all)
+  let next = { table(Header, at, depth(all, of) + 1) with before: Some(before) }
+  Added {
+    all: holding(put(all, new, next), of, name, Several(new)),
+    table: new,
+  }
+}
+
+/// The document in which the field `name` of the table `of` holds something else.
+fn holding(all: Tables, of: usize, name: String, held: Held) -> Tables {
+  let table = table_of(all, of)
+  let Some(field) = table.fields.get(name) else { return all }
+  put(all, of, { table with fields: table.fields.insert(name, { field with held }) })
+}
+
+/// The document with the value of `a.b.c = value` in the table `of`.
+pub(pkg) fn with_value(
+  all: Tables,
+  of: usize,
+  name: Array[String],
+  at: usize,
+  value_at: usize,
+  value: Value,
+) -> Tables does Fail[Wrong] {
+  let mut all = all
+  let mut table = of
+  let last = name.len() - 1
+
+  for part in name.take(last) {
+    match found(all, table, part) {
+      Some({ held: Inner(inner), .. }) if table_of(all, inner).made_by == Points => table = inner
+      Some(_) => fail(
+        at,
+        "`${part}` is there already, and a name with a point cannot add to it",
+      )
+      None => {
+        let added = with_table(all, table, part, at, Points)?
+        all = added.all
+        table = added.table
+      }
+    }
+  }
+
+  let part = name[last]
+  if found(all, table, part).is_some() {
+    fail(at, "`${name.join(".")}` is there twice")
+  }
+
+  with_field(all, table, part, at, value_at, Single(value))
+}
+
+/// The value of a table with all that is inside.
+pub(pkg) fn value_of(all: Tables, table: usize) -> Value {
+  let table = table_of(all, table)
+  let mut fields: List[(String, Value)] = []
+  let mut next = table.last
+
+  while let Some(name) = next {
+    let Some(field) = table.fields.get(name) else { break }
+    let value = match field.held {
+      Single(value) => value
+      Inner(inner) => value_of(all, inner)
+      Several(last) => List(several(all, last).map(fn(table) value_of(all, table)))
+    }
+    fields = [(name, value), ..fields]
+    next = field.before
+  }
+
+  Object(fields.to_array())
+}
+
+/// The numbers of the tables of an array, from its last one.
+fn several(all: Tables, last: usize) -> Array[usize] {
+  let mut tables: List[usize] = [last]
+  let mut next = table_of(all, last).before
+  while let Some(table) = next {
+    tables = [table, ..tables]
+    next = table_of(all, table).before
+  }
+  tables.to_array()
+}
+
+/// Where a table and everything inside of it begin in the text. `place` says it of the value that
+/// begins at a position.
+pub(pkg) fn places_of(
+  all: Tables,
+  table: usize,
+  place: fn(usize) -> Place does Fail[Wrong],
+) -> Place does Fail[Wrong] {
+  let table = table_of(all, table)
+  let mut inside: List[Inside] = []
+  let mut next = table.last
+
+  while let Some(name) = next {
+    let Some({ name_at, held, at, before }) = table.fields.get(name) else { break }
+    let value = match held {
+      Single(_) => place(at)?
+      Inner(inner) => places_of(all, inner, place)?
+      Several(last) => {
+        let mut tables: Array[Place] = []
+        for table in several(all, last) {
+          tables = tables.push(places_of(all, table, place)?)
+        }
+        list(at, tables)
+      }
+    }
+
+    inside = [Inside { name, name_at, value }, ..inside]
+    next = before
+  }
+
+  Place { at: table.at, inside: inside.to_array() }
+}

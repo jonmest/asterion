@@ -1,7 +1,8 @@
 /// What a page remembers.
 
+import std/encoding with Decode, Encode, Value
+import std/encoding/json
 import std/http/fields
-import std/json with Decode, Encode, Json
 import std/web/page/inner/effects with Acting, Drawing, Reading, View, wish
 
 /// Something that a page remembers from draw to draw. Read it with `get`, in a draw and in the code
@@ -117,20 +118,20 @@ pub(pkg) fn query[T: Encode + Decode](name: String, first: T) -> State[T] does V
 /// it; the state is then as one of `state`.
 pub(pkg) fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View {
   let place = in_storage(name)
-  Drawing.tell(wish(Named { place, first: [json.encode_text(first)] }))
+  Drawing.tell(wish(Named { place, first: [json.encode(first)] }))
 
   // What another version of the page kept may not fit.
   let value = fn(found: Array[String]) -> T {
     found
       .first()
-      .and_then(fn(text) json.decode_text(text).ok())
+      .and_then(fn(text) json.decode(text).ok())
       .unwrap_or(first)
   }
 
   plain(
     place,
     fn() Some(value(Reading.outside(place))),
-    fn(next) Acting.change_outside(place, fn(found) [json.encode_text(next(Some(value(found))))]),
+    fn(next) Acting.change_outside(place, fn(found) [json.encode(next(Some(value(found))))]),
   )
 }
 
@@ -238,7 +239,7 @@ pub(pkg) fn keyed[E](
 }
 
 /// The value that `json` holds, which a state wrote, so that it has the type of the state.
-pub(pkg) fn decoded[T: Decode](json: Json, place: String) -> T {
+pub(pkg) fn decoded[T: Decode](json: Value, place: String) -> T {
   match Decode.decode(json) {
     Ok(value) => value
     Err(problem) => panic("the state at ${place} does not have its type: ${problem}")

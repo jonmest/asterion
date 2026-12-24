@@ -1,5 +1,5 @@
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/process with Command, ProcessError, Processes, Variables
 
 fn sh(script: String) -> Command { process.command("/bin/sh", ["-c", script]) }

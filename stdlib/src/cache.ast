@@ -2,7 +2,7 @@
 /// the longest time go first, and many callers that ask for one key at the same time share one computation.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration
 
 /// The answer of a cache to an ask.
 pub type Lookup[V] =
@@ -13,10 +13,10 @@ pub type Lookup[V] =
 
 /// What a cache keeps, wherever its handler keeps it.
 pub effect Cache[V] {
-  /// Looks for `key` at `now`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
-  fn begin(key: String, now: Time) -> Lookup[V]
+  /// Looks for `key` at `now`, which is `Clock.elapsed()`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
+  fn begin(key: String, now: Duration) -> Lookup[V]
   /// Keeps `value` under `key` until `ttl` after `now`.
-  fn finish(key: String, value: V, now: Time) -> Unit
+  fn finish(key: String, value: V, now: Duration) -> Unit
   /// Says that the computation of `key` did not finish, so another caller may try.
   fn fail(key: String) -> Unit
   /// Removes `key` from the cache, also if its value is still being computed.
@@ -25,7 +25,7 @@ pub effect Cache[V] {
   fn forget_all() -> Unit
 }
 
-type Entry[V] = { value: V, expires: Time, order: u64 }
+type Entry[V] = { value: V, expires: Duration, order: u64 }
 
 /// Runs `body` with a cache of at most `most` values, each kept for `ttl`. Panics if `most` is
 /// zero.
@@ -75,14 +75,20 @@ pub fn in_memory[V, T, E](
 
     Cache.finish(key, value, now) => {
       loading = loading.remove(key)
+
       let is_outdated = outdated.contains(key)
       outdated = outdated.remove(key)
       next_order += 1
 
       if !is_outdated {
-        let entry: Entry[V] = Entry { value, expires: plus_or_far(now, ttl), order: next_order }
+        let entry: Entry[V] = Entry {
+          value,
+          expires: now.try_add(ttl).unwrap_or(ttl),
+          order: next_order,
+        }
         entries = evict(entries.insert(key, entry), most, now)
       }
+
       resume(())
     }
 
@@ -106,16 +112,9 @@ pub fn in_memory[V, T, E](
   }
 }
 
-fn plus_or_far(time: Time, duration: Duration) -> Time {
-  match time.checked_plus(duration) {
-    Some(at) => at
-    None => Time.from_unix_millis(9223372036854775807)
-  }
-}
-
 /// `entries` with at most `most` of them: without those whose time has ended, and then without those
 /// that were used last the longest time ago.
-fn evict[V](entries: Map[String, Entry[V]], most: usize, now: Time) -> Map[String, Entry[V]] {
+fn evict[V](entries: Map[String, Entry[V]], most: usize, now: Duration) -> Map[String, Entry[V]] {
   if entries.len() <= most { return entries }
 
   let mut found = entries.filter(fn(_, entry) now < entry.expires)
@@ -160,7 +159,7 @@ pub fn get_or_compute[V, E](
   compute: fn() -> V does (Async, E),
 ) -> V does (Async, Clock, Cache[V], E) {
   while true {
-    let now = Clock.now()
+    let now = Clock.elapsed()
     match Cache.begin(key, now) {
       Hit(value) => return value
       Waiting => Async.sleep(Duration.millis(5))
@@ -169,7 +168,7 @@ pub fn get_or_compute[V, E](
         defer if !is_done { Cache.fail(key) }
         let value = compute()
         is_done = true
-        Cache.finish(key, value, Clock.now())
+        Cache.finish(key, value, Clock.elapsed())
         return value
       }
     }

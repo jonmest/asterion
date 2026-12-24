@@ -1,8 +1,9 @@
 /// URLs as values: read, put together, and written with everything escaped that has to be.
 
+import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
+import std/encoding/inner/reading with checked
 import std/http with HttpError
 import std/http/fields
-import std/json with Decode, DecodeError, Encode, Json, Shape
 
 /// A URL of the web. Its text is `"${url}"`.
 pub type Url = {
@@ -74,15 +75,15 @@ impl Debug for Url {
   fn debug(self) -> String { "${self}" }
 }
 
-impl Encode for Url { fn encode(self) -> Json { Text("${self}") } }
+impl Encode for Url { fn encode(self) -> Value { Text("${self}") } }
 
 impl Decode for Url {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(text) parse(text)?)?
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(text) parse(text)?)?
   }
-
-  fn shape() -> Shape { FormedText }
 }
+
+impl Shaped for Url { fn shape() -> Shape { FormedText } }
 
 /// The path with these steps, each escaped, so that no text can lead somewhere else:
 /// `url.path(["files", "a/b c"])` is `/files/a%2Fb%20c`. Fails with `BadUrl` if a step is empty, `.`,

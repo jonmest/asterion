@@ -1,6 +1,6 @@
 /// What a page has of one load, and how an answer or a change makes the next of it.
 
-import std/json with Json
+import std/encoding with Value
 import std/remote with CallProblem, Heard, Versioned
 import std/web/page/inner/effects with Got, LoadState, Question, Updates, key_of
 
@@ -44,18 +44,18 @@ pub(pkg) fn after_answer(
 
 /// `value` after `changes`, or `None` if one of them needs a new load.
 fn after_all(
-  value: Json,
-  changes: Array[Json],
-  apply: fn(Json, Json) -> Option[Json],
-) -> Option[Json] {
+  value: Value,
+  changes: Array[Value],
+  apply: fn(Value, Value) -> Option[Value],
+) -> Option[Value] {
   changes.fold(Some(value), fn(value, change) value.and_then(fn(value) apply(value, change)))
 }
 
 /// The load after something was heard on the stream that it follows.
 pub(pkg) fn after_change(
   load: LoadState,
-  apply: fn(Json, Json) -> Option[Json],
-  heard: Heard[Versioned[Json]],
+  apply: fn(Value, Value) -> Option[Value],
+  heard: Heard[Versioned[Value]],
 ) -> LoadState {
   let anew = { load with versions: remote.live(), round: load.round + 1 }
   match heard {
@@ -76,7 +76,7 @@ pub(pkg) fn after_change(
 }
 
 /// Whether the page hears a stream after it heard `heard`.
-pub(pkg) fn after_hearing(updates: Updates, heard: Heard[Versioned[Json]]) -> Updates {
+pub(pkg) fn after_hearing(updates: Updates, heard: Heard[Versioned[Value]]) -> Updates {
   match heard {
     Opened => Listening
     Next(_) => updates

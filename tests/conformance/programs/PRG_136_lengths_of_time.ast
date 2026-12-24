@@ -1,0 +1,232 @@
+//! Lengths of time: units, calculating, and text both ways.
+
+import std/encoding
+import std/encoding/json
+import std/testing with assert_panics
+import std/time with Duration, DurationParts, duration
+
+fn read(text: String) -> Option[i64] {
+  Duration.parse(text).ok().map(fn(length) length.to_micros())
+}
+
+/// The longest length of time.
+fn longest() -> Duration { Duration.micros(9223372036854775807) }
+
+test "each unit has a function" {
+  assert(Duration.minutes(90) == Duration.seconds(5400) && Duration.hours(24) == Duration.days(1))
+  assert(Duration.days(2).to_millis() == 172800000 && Duration.millis(5).to_micros() == 5000)
+  let short = duration"2.999999s"
+  assert((short.to_seconds(), short.to_millis(), short.to_micros()) == (2, 2999, 2999999))
+  assert(short.to_seconds_f64() == 2.999999 && duration"250ms".to_seconds_f64() == 0.25)
+}
+
+test "the units of a length of time" {
+  assert(
+    duration"2d 3h 4m 5.006007s".parts()
+      == DurationParts { days: 2, hours: 3, minutes: 4, seconds: 5, millis: 6, micros: 7 },
+  )
+  let parts = longest().parts()
+  assert((parts.days, parts.hours, parts.minutes, parts.seconds) == (106751991, 4, 0, 54))
+}
+
+test "calculating" {
+  let pause = duration"250ms"
+  assert(duration"1s" - pause == duration"750ms" && pause + pause == duration"0.5s")
+  assert(pause.times(2) == duration"500ms" && pause.times(0) == Duration.zero())
+  assert(
+    pause.try_sub(duration"1s") == None && duration"1s".try_sub(pause) == Some(duration"750ms"),
+  )
+  assert(pause - pause == Duration.zero() && pause < duration"1s")
+  assert(duration"1s".max(pause) == duration"1s" && duration"1s".clamp(pause, pause) == pause)
+}
+
+test "equal parts" {
+  assert(
+    duration"1h".divided_by(8) == duration"7m 30s" && duration"5us".divided_by(2) == duration"2us",
+  )
+
+  assert(
+    longest().divided_by(1) == longest()
+      && duration"1us".divided_by(9223372036854775807) == Duration.zero(),
+  )
+
+  for count in [0i64, -1] {
+    let message = assert_panics { let _ = duration"1s".divided_by(count) }
+    assert(message == "a length of time has no ${count} parts")
+  }
+}
+
+test "what does not fit is `None`, or a panic" {
+  let one = Duration.micros(1)
+  assert(longest().try_add(Duration.zero()) == Some(longest()) && longest().try_add(one) == None)
+  assert(one.try_times(-1) == None && duration"1s".try_times(9223372036855) == None)
+
+  assert(
+    duration"1s".try_times(9223372036854).is_some() && longest().try_times(1) == Some(longest()),
+  )
+
+  let negative = "a length of time cannot be negative, as -1 is: `time.minus(duration)` goes back"
+  let units = [
+    Duration.micros,
+    Duration.millis,
+    Duration.seconds,
+    Duration.minutes,
+    Duration.hours,
+    Duration.days,
+  ]
+
+  for make in units {
+    assert(assert_panics { let _ = make(-1) } == negative)
+  }
+
+  for make in units.skip(1) {
+    assert(assert_panics { let _ = make(9223372036854775807) } == "a length of time is too long")
+  }
+
+  assert(assert_panics { let _ = one.times(-1) } == negative)
+  assert(assert_panics { let _ = longest() + one } == "the sum of two lengths of time is too long")
+
+  let longer = assert_panics { let _ = one - duration"2us" }
+  assert(longer == "a longer length of time was taken from a shorter one")
+}
+
+test "rounding" {
+  let took = duration"2m 31.468203s"
+  assert(
+    took.round(duration"1ms") == duration"2m 31.468s" && took.round(duration"1m") == duration"3m",
+  )
+
+  assert(
+    duration"1.5s".round(duration"1s") == duration"2s"
+      && duration"1.4s".round(duration"1s") == duration"1s",
+  )
+
+  assert(Duration.zero().round(duration"1h") == Duration.zero())
+  assert(
+    longest().round(Duration.micros(1)) == longest()
+      && duration"1s".round(longest()) == Duration.zero(),
+  )
+
+  let none = assert_panics { let _ = took.round(Duration.zero()) }
+  assert(none == "a length of time cannot be rounded to multiples of 0")
+}
+
+test "the text has every unit" {
+  for (micros, text) in [
+    (0, "0s"),
+    (7, "7us"),
+    (999, "999us"),
+    (1000, "1ms"),
+    (1500, "1.5ms"),
+    (250000, "250ms"),
+    (999999, "999.999ms"),
+    (1000000, "1s"),
+    (1500000, "1.5s"),
+    (59999999, "59.999999s"),
+    (60000000, "1m"),
+    (3723000000, "1h 2m 3s"),
+    (3600500000, "1h 0.5s"),
+    (86400000001, "1d 0.000001s"),
+    (273600000000, "3d 4h"),
+    (9223372036854775807, "106751991d 4h 54.775807s"),
+  ] {
+    let length = Duration.micros(micros)
+    assert("${length}" == text && length.debug() == text && read(text) == Some(micros))
+  }
+}
+
+test "a length of time is read" {
+  assert(read("1h30m") == Some(5400000000) && read("1h 30m") == Some(5400000000))
+  assert(read("90m") == Some(5400000000) && read("0ms") == Some(0) && read("007s") == Some(7000000))
+  assert(read("2d4h3m1s5ms6us") == Some(187381005006))
+  assert(read("1.05s") == Some(1050000) && read("1.05ms") == Some(1050))
+  assert(read("5m 250ms") == Some(300250000))
+  assert(read("9223372036854775807us") == Some(9223372036854775807))
+  // Go, Java, and the JSON of protobuf write billionths of a second.
+  assert(read("1.234567891s") == Some(1234567) && read("PT0.0000009S") == Some(0))
+  assert(read("1.2345678ms") == Some(1234))
+}
+
+test "the form of ISO 8601" {
+  for (text, iso) in [
+    ("0s", "PT0S"),
+    ("1h 30m", "PT1H30M"),
+    ("45m", "PT45M"),
+    ("1.5s", "PT1.5S"),
+    ("7us", "PT0.000007S"),
+    ("2d 1s", "PT48H1S"),
+  ] {
+    let length = Duration.parse(text)?
+    assert(length.to_iso() == iso && Duration.parse(iso)? == length)
+  }
+
+  assert(read("P1D") == Some(86400000000) && read("P2W") == Some(1209600000000))
+  assert(read("P1DT12H") == Some(129600000000))
+  assert(Duration.parse(longest().to_iso())? == longest())
+}
+
+test "other text is not a length of time" {
+  for text in [
+    "",
+    " ",
+    "5",
+    "h",
+    "1h ",
+    " 1h",
+    "1h  5m",
+    "30m1h",
+    "1h1h",
+    "-5m",
+    "+5m",
+    "1.5h",
+    "1.s",
+    ".5s",
+    "1.5us",
+    "1.0000005h",
+    "1 h",
+    "1H",
+    "1,5s",
+    "1 hour",
+    "1min",
+    "٣s",
+    "9223372036854775807d",
+    "106751991d 4h 54.775808s",
+    "99999999999999999999s",
+    "P",
+    "PT",
+    "P1DT",
+    "P1Y",
+    "P1M",
+    "PT1M1H",
+    "P1H",
+    "PT1D",
+    "-PT1S",
+    "pt1s",
+    "PT1H 30M",
+  ] {
+    assert(read(text) == None)
+  }
+
+  let expected = "`5` is not a length of time such as `1h 30m` or `1.5s`"
+  assert(Duration.parse("5").map_err(fn(error) "${error}") == Err(expected))
+
+  for text in [
+    "9223372036854775d",
+    "9223372036854775808us",
+    "PT99999999999999999999S",
+  ] {
+    assert(Duration.parse(text).map_err(fn(error) error.problem) == Err(OutOfRange))
+  }
+}
+
+/// A setting whose usual value is a length of time.
+fn wait(limit: Duration = duration"5s") -> Duration { limit }
+
+test "a tag is a default value, and the JSON is the text" {
+  assert(wait() == duration"5s" && wait(limit: duration"1m") == duration"1m")
+  assert(json.encode(duration"1h 0.25s") == "\"1h 0.25s\"")
+  let read: Array[Duration] = json.decode("[\"1h 0.25s\", \"PT90M\"]")?
+  assert(read == [duration"1h 0.25s", duration"1h 30m"])
+  let wrong: Result[Duration, encoding.DecodeError] = json.decode("\"soon\"")
+  assert(wrong.is_err())
+}

@@ -1,14 +1,15 @@
 //! YAML 1.2 as people write it: flow values and scalars over lines, nested sequences, documents,
 //! quoted keys, empty values, comments, and merge keys from YAML 1.1.
 
-import std/json with Json
-import std/yaml
+import std/encoding with Number, Value
+import std/encoding/json
+import std/encoding/yaml
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
 }
 
-fn parsed(text: String) -> Json {
+fn parsed(text: String) -> Value {
   match yaml.parse(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
@@ -18,7 +19,7 @@ fn parsed(text: String) -> Json {
 fn failure(text: String) -> String {
   match yaml.parse(text) {
     Ok(_) => panic("there was no failure")
-    Err(error) => "${error.place}: ${error.problem}"
+    Err(error) => "${error}"
   }
 }
 
@@ -44,22 +45,22 @@ flow: [one
   two, three]
 """)
 
-  assert(json.field("plain") == Some(Json.Text("first second third")))
-  assert(json.field("next") == Some(Json.Number(3.0)))
+  assert(json.at(["plain"]) == Some(Value.Text("first second third")))
+  assert(json.at(["next"]) == Some(Value.Number(Number.new(3))))
 
   check(
-    json.field("spaced") == Some(Json.Text("first second\nthird")),
-    json.field("spaced").debug(),
+    json.at(["spaced"]) == Some(Value.Text("first second\nthird")),
+    json.at(["spaced"]).debug(),
   )
 
   check(
-    json.field("double") == Some(Json.Text("one two\nthree")),
-    json.field("double").debug(),
+    json.at(["double"]) == Some(Value.Text("one two\nthree")),
+    json.at(["double"]).debug(),
   )
 
-  assert(json.field("single") == Some(Json.Text("a b")))
-  assert(json.field("escaped") == Some(Json.Text("joinedline")))
-  assert(json.field("flow") == Some(Json.List([Json.Text("one two"), Json.Text("three")])))
+  assert(json.at(["single"]) == Some(Value.Text("a b")))
+  assert(json.at(["escaped"]) == Some(Value.Text("joinedline")))
+  assert(json.at(["flow"]) == Some(Value.List([Value.Text("one two"), Value.Text("three")])))
 }
 
 test "flow lists and maps over several lines, with comments and empty values" {
@@ -80,26 +81,26 @@ none:
 tilde: ~
 """)
 
-  let list = match json.field("list") {
-    Some(Json.List(items)) => items
+  let list = match json.at(["list"]) {
+    Some(Value.List(items)) => items
     other => panic("${other.debug()}")
   }
 
   check(list.len() == 3, "${list.len()}")
-  assert(list[0] == Json.Number(1.0) && list[1] == Json.Text("two"))
-  assert(list[2].field("b") == Some(Json.List([Json.Boolean(true), Json.Boolean(false)])))
+  assert(list[0] == Value.Number(Number.new(1)) && list[1] == Value.Text("two"))
+  assert(list[2].at(["b"]) == Some(Value.List([Value.Boolean(true), Value.Boolean(false)])))
 
-  let map = match json.field("map") {
+  let map = match json.at(["map"]) {
     Some(value) => value
     None => panic("no map")
   }
 
-  assert(map.field("host") == Some(Json.Text("localhost")))
-  assert(map.field("port") == Some(Json.Number(8080.0)))
-  assert(map.field("empty") == Some(Json.Null))
-  assert(map.field("quoted key") == Some(Json.Text("ok")))
-  assert(json.field("none") == Some(Json.Null))
-  assert(json.field("tilde") == Some(Json.Null))
+  assert(map.at(["host"]) == Some(Value.Text("localhost")))
+  assert(map.at(["port"]) == Some(Value.Number(Number.new(8080))))
+  assert(map.at(["empty"]) == Some(Value.Null))
+  assert(map.at(["quoted key"]) == Some(Value.Text("ok")))
+  assert(json.at(["none"]) == Some(Value.Null))
+  assert(json.at(["tilde"]) == Some(Value.Null))
 }
 
 test "nested sequences on one line, quoted keys, and comments everywhere" {
@@ -116,17 +117,17 @@ nested:
 ...
 """)
 
-  let nested = match json.field("nested") {
-    Some(Json.List(items)) => items
+  let nested = match json.at(["nested"]) {
+    Some(Value.List(items)) => items
     other => panic("${other.debug()}")
   }
 
   check(nested.len() == 3, nested.debug())
-  assert(nested[0] == Json.List([Json.Text("a"), Json.Text("b")]))
-  assert(nested[1] == Json.List([Json.List([Json.Text("deep")])]))
-  assert(nested[2] == Json.Text("last"))
-  assert(json.field("quoted: key") == Some(Json.Number(1.0)))
-  assert(json.field("single key") == Some(Json.Number(2.0)))
+  assert(nested[0] == Value.List([Value.Text("a"), Value.Text("b")]))
+  assert(nested[1] == Value.List([Value.List([Value.Text("deep")])]))
+  assert(nested[2] == Value.Text("last"))
+  assert(json.at(["quoted: key"]) == Some(Value.Number(Number.new(1))))
+  assert(json.at(["single key"]) == Some(Value.Number(Number.new(2))))
 }
 
 test "document start and end, and parse_all for several documents" {
@@ -136,7 +137,7 @@ test "document start and end, and parse_all for several documents" {
 name: one
 ... # end
 """)
-  assert(one.field("name") == Some(Json.Text("one")))
+  assert(one.at(["name"]) == Some(Value.Text("one")))
 
   let documents = match yaml.parse_all("---\n# first\nname: one\n---\nname: two\n...\n# after\n") {
     Ok(items) => items
@@ -144,17 +145,17 @@ name: one
   }
 
   check(documents.len() == 2, "${documents.len()}")
-  assert(documents[0].field("name") == Some(Json.Text("one")))
-  assert(documents[1].field("name") == Some(Json.Text("two")))
+  assert(documents[0].at(["name"]) == Some(Value.Text("one")))
+  assert(documents[1].at(["name"]) == Some(Value.Text("two")))
 
-  let empty: Array[Json] = match yaml.parse_all("# only a comment\n") {
+  let empty: Array[Value] = match yaml.parse_all("# only a comment\n") {
     Ok(items) => items
     Err(error) => panic("${error}")
   }
   assert(empty.len() == 0)
 
   check(
-    failure("---\na: 1\n---\nb: 2\n").contains("more than one document"),
+    failure("---\na: 1\n---\nb: 2\n").contains("a second document"),
     "two documents",
   )
 }
@@ -176,37 +177,37 @@ list_merge:
 flow_merge: { <<: *base, a: 5, d: 4 }
 """)
 
-  let merged = match json.field("merged") {
+  let merged = match json.at(["merged"]) {
     Some(value) => value
     None => panic("no merged")
   }
 
-  assert(merged.field("a") == Some(Json.Number(1.0)))
-  assert(merged.field("b") == Some(Json.Number(9.0)))
-  assert(merged.field("<<") == None)
+  assert(merged.at(["a"]) == Some(Value.Number(Number.new(1))))
+  assert(merged.at(["b"]) == Some(Value.Number(Number.new(9))))
+  assert(merged.at(["<<"]) == None)
 
-  let listed = match json.field("list_merge") {
+  let listed = match json.at(["list_merge"]) {
     Some(value) => value
     None => panic("no list_merge")
   }
 
-  assert(listed.field("a") == Some(Json.Number(1.0)))
-  assert(listed.field("b") == Some(Json.Number(2.0)))
-  assert(listed.field("c") == Some(Json.Number(99.0)))
+  assert(listed.at(["a"]) == Some(Value.Number(Number.new(1))))
+  assert(listed.at(["b"]) == Some(Value.Number(Number.new(2))))
+  assert(listed.at(["c"]) == Some(Value.Number(Number.new(99))))
 
-  let flow = match json.field("flow_merge") {
+  let flow = match json.at(["flow_merge"]) {
     Some(value) => value
     None => panic("no flow_merge")
   }
 
-  assert(flow.field("a") == Some(Json.Number(5.0)))
-  assert(flow.field("b") == Some(Json.Number(2.0)))
-  assert(flow.field("d") == Some(Json.Number(4.0)))
+  assert(flow.at(["a"]) == Some(Value.Number(Number.new(5))))
+  assert(flow.at(["b"]) == Some(Value.Number(Number.new(2))))
+  assert(flow.at(["d"]) == Some(Value.Number(Number.new(4))))
 }
 
 test "tags and complex keys stay clear failures" {
-  assert(failure("a: !tag value\n").contains("tags"))
-  assert(failure("? [a, b]\n: value\n").contains("complex"))
+  assert(failure("a: !tag value\n").contains("the tag `!tag` is not known"))
+  assert(failure("? [a, b]\n: value\n").contains("cannot be the name of a field"))
   assert(failure("a: 1\na: 2\n").contains("twice"))
   assert(failure("a: 1\n\tb: 2\n").contains("tab"))
   check(
@@ -214,4 +215,61 @@ test "tags and complex keys stay clear failures" {
     "unclosed flow",
   )
   assert(failure("a: \"open\n").contains("closed"))
+}
+
+fn told(text: String) -> String {
+  yaml.parse(text).map_err(fn(error) "${error}").err().unwrap_or("")
+}
+
+test "a comment with a colon after an anchor or a tag" {
+  let parsed = yaml.parse("base: &base # used below: twice\n  a: 1\nlist: !!seq # one: two\n- 1\n")?
+  assert(json.encode(parsed) == "{\"base\":{\"a\":1},\"list\":[1]}")
+}
+
+test "a name can be as long as it is, and a long one is written with a `?`" {
+  let name = "é".repeat(700)
+  let value = Value.Object([(name, List([Null])), ("a", Object([(name, Text("b"))]))])
+  let text = yaml.encode(value)
+  assert(text == "? ${name}\n:\n- null\na:\n  ? ${name}\n  : b\n")
+  assert(yaml.parse(text)? == value)
+  assert(yaml.parse("${name}: 1")? == Value.Object([(name, Number(Number.new(1)))]))
+}
+
+test "a tag is checked where it stands" {
+  let known = "only `!!str`, `!!int`, and the others of YAML are"
+  assert(told("a: !local 5") == "line 1, column 4: the tag `!local` is not known here: ${known}")
+
+  assert(
+    told("%TAG !e! tag:e.com,2000:\n---\n- !e!x\n  a: 1\n")
+      == "line 3, column 3: the tag `!e!x` is not known here: ${known}",
+  )
+
+  assert(told("a: !<! b") == "line 1, column 4: the tag is not closed with `>`")
+  assert(told("!!map [1]") == "line 1, column 7: this is a list, and its tag says something else")
+  assert(told("!!int 1.5") == "line 1, column 7: `1.5` is not what its tag says")
+
+  assert(
+    json.encode(
+      yaml.parse("%TAG !c! tag:yaml.org,2002:\n---\n[!c!str 1, !!float 2, !<tag:yaml.org,2002:int> 3]")?,
+    )
+      == "[\"1\",2.0,3]",
+  )
+}
+
+test "text from outside takes time and memory in proportion to its length" {
+  let handles = (0..20000)
+    .to_array()
+    .map(fn(number: i32) "%TAG !a${number}! x\n")
+    .join("")
+  assert(yaml.parse("${handles}---\na")? == Text("a"))
+  let long = "%TAG !a! ${"x".repeat(100000)}\n---\n[${"!a!x 1,".repeat(20000)}]"
+  assert(told(long).contains("the tag `!a!x` is not known here"))
+  let deep = (0..100).to_array().map(fn(depth) "${" ".repeat(depth)}k:\n").join("")
+  assert(yaml.parse("${deep}${"\n".repeat(300000)}").is_ok())
+}
+
+test "a name in quotes is on one line" {
+  assert(yaml.parse("- \"a \\\n  b\"")? == Value.List([Text("a b")]))
+  assert(yaml.parse("- \"a \\\n  b\": x").is_err())
+  assert(yaml.parse("- \"a\n  b\": x").is_err())
 }

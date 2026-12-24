@@ -1,6 +1,6 @@
 /// Stores orders in Postgres.
 
-import std/json
+import std/encoding/json
 import std/random with Random
 
 import app/orders with OrderStore, StoreError
@@ -25,7 +25,7 @@ fn load(id: OrderId) -> Array[Event] does Db, Fail[DbError] {
 fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[DbError] {
   postgres.transaction(fn(tx) {
     for (index, event) in events.enumerate() {
-      tx.run(sql"insert into order_events values (${id.display()}, ${seen + index}, ${json.encode_text(event)})")?
+      tx.run(sql"insert into order_events values (${id.display()}, ${seen + index}, ${json.encode(event)})")?
     }
   })?
 }

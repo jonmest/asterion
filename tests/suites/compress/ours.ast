@@ -1,6 +1,7 @@
 //! What the library has for bytes in a smaller form, for the harness of the suites.
 
-import std/compress with CompressError, Format
+import std/core/stream with Stream
+import std/encoding/compress with CompressError, Format
 
 import cases
 
@@ -11,7 +12,7 @@ fn main() {
 
     let answer = match cases.text(fields, 0) {
       "unpack" => compress.unpack(form, bytes)
-      "unpack 1000" => compress.unpack(form, bytes, most: 1000)
+      "unpack 1000" => compress.unpack(form, bytes, most_bytes: 1000)
       "unpack in parts" => in_parts(form, bytes)
       "pack" => compress.unpack(form, compress.pack(form, bytes))
       "pack fast" => compress.unpack(form, compress.pack(form, bytes, level: Fast))
@@ -36,13 +37,9 @@ fn form(name: String) -> Format {
 
 /// Unpacks bytes that come seven at a time.
 fn in_parts(form: Format, bytes: Array[u8]) -> Array[u8] does Fail[CompressError] {
-  let mut found: List[Array[u8]] = []
-  compress.unpack_parts(
-    form,
-    fn(part) { found = [part, ..found] },
-    body: fn(write) {
-      for part in bytes.chunks(7) { write(part)? }
-    },
-  )?
-  found.reverse().to_array().flatten()
+  let mut found: Array[Array[u8]] = []
+  for part in compress.unpack_stream(form, Stream.from_items(bytes.chunks(7)))? {
+    found = found.push(part)
+  }
+  found.flatten()
 }

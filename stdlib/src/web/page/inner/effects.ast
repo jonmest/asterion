@@ -2,11 +2,11 @@
 /// functions of `std/web/page` perform these effects, and whoever runs a page handles them.
 
 import std/async with Async
-import std/clock with Clock
+import std/encoding with Value
 import std/http with Http, HttpError, Request, Response
-import std/json with Json
 import std/random with Random
 import std/remote with CallProblem, Heard, Versioned
+import std/time with Clock
 
 /// Says what is on a page. Such a function runs again for every draw and changes nothing.
 pub(pkg) effect View = Drawing, Reading
@@ -77,7 +77,7 @@ pub(pkg) effect Drawing {
 /// What a draw and the code of an event can both read.
 pub(pkg) effect Reading {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn cell(place: String) -> Option[Json]
+  fn cell(place: String) -> Option[Value]
 
   /// The texts that the address or the browser has for the state at `place`.
   fn outside(place: String) -> Array[String]
@@ -92,7 +92,7 @@ pub(pkg) effect Reading {
 /// What only the code of an event can do.
 pub(pkg) effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
-  fn change(place: String, next: kept fn(Option[Json]) -> Option[Json]) -> Unit
+  fn change(place: String, next: kept fn(Option[Value]) -> Option[Value]) -> Unit
 
   /// The same for a state that the address or the browser keeps as texts.
   fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
@@ -211,7 +211,7 @@ pub(pkg) type Event =
   | Back { address: String, entry: String }
 
   /// The page heard something on the stream with this key.
-  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  | Streamed { stream: String, heard: Heard[Versioned[Value]] }
 
   /// The browser keeps another text under this name, or none, as another tab changed it.
   | Kept { name: String, content: Option[String] }
@@ -266,16 +266,16 @@ pub(pkg) type Question = {
 }
 
 /// A value that was loaded, with the version of the service that made it, if it has one.
-pub(pkg) type Got = { value: Json, version: Option[u64] }
+pub(pkg) type Got = { value: Value, version: Option[u64] }
 
 /// The stream whose changes a load follows, and how a change is applied to the value: `None` means
 /// that only a new load can say what the value is now.
-pub(pkg) type Follow = { stream: Listened, apply: fn(Json, Json) -> Option[Json] }
+pub(pkg) type Follow = { stream: Listened, apply: fn(Value, Value) -> Option[Value] }
 
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
 pub(pkg) type Listened = {
   request: Request,
-  heard: fn(remote.Event) -> Heard[Versioned[Json]],
+  heard: fn(remote.Event) -> Heard[Versioned[Value]],
 }
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
@@ -287,12 +287,12 @@ pub(pkg) type LoadState = {
   round: i32,
 
   /// The last value that came, and the key of the request that it is the answer to.
-  value: Option[Json],
+  value: Option[Value],
   value_of: String,
 
   /// Why the last load failed.
   problem: Option[CallProblem],
-  versions: remote.Live[Json],
+  versions: remote.Live[Value],
 }
 
 /// Whether the page hears the changes of a stream.

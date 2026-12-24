@@ -9,7 +9,7 @@ use super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
 
 const SOURCE: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/http with HttpError, HttpParts, HttpServer, Response, Route
 import std/http/route
 

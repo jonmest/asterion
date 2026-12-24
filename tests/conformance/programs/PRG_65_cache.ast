@@ -2,8 +2,8 @@
 
 import std/async with Async
 import std/cache
-import std/clock with Clock, Duration, Time
 import std/testing with assert_panics
+import std/time with Clock, Duration, Time, Zone
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
@@ -24,14 +24,15 @@ test "a cache keeps a value until its end" {
       (first, second, third)
     })
   } {
-    Clock.now() => {
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.elapsed() => {
       looks = looks + 1
-      resume(Time.from_unix_millis(looks * 6000))
+      resume(Duration.seconds(looks * 6))
     }
-    Clock.elapsed_nanos() => resume(0)
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
-  // The first ask starts at 0 ms and keeps the value until 16 s, so 12 s is a hit and 18 s is not.
+  // The first ask starts at 6 s and keeps the value until 16 s, so 12 s is a hit and 18 s is not.
   check(values == (1, 1, 777), values.debug())
 }
 
@@ -51,7 +52,8 @@ test "the least used value goes first when the cache is full" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
   let (a, a2, b, a3, c, again_a, again_b, again_c) = values
@@ -79,7 +81,8 @@ test "the least used value goes first when the cache is full" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
   check(after_forget == (1, 2, 3), after_forget.debug())
@@ -118,7 +121,8 @@ test "many callers for one key share one computation" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Count.made() => {
       computations = computations + 1
       resume(())
@@ -164,7 +168,8 @@ test "a computation that fails is tried again by a waiting caller" {
     })
   } {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Count.made() => {
       computations = computations + 1
       resume(())
@@ -182,7 +187,8 @@ test "a cache of zero is a panic" {
         cache.in_memory(0, Duration.seconds(1)) { () }
       }) {
         Clock.now() => resume(Time.from_unix_millis(0))
-        Clock.elapsed_nanos() => resume(0)
+        Clock.elapsed() => resume(Duration.zero())
+        Clock.zone() => resume(Ok(Zone.utc()))
       }
     }.contains("at least one value"),
   )

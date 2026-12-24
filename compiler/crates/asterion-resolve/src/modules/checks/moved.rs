@@ -190,7 +190,7 @@ fn sentence(needed: &[Needed<'_>]) -> String {
 }
 
 impl Needed<'_> {
-    /// Where the names are: "`Clock` and `Time` are in `std/clock` now".
+    /// Where the names are: "`Clock` and `Time` are in `std/time` now".
     fn says(&self) -> String {
         let shown = self.names.iter().map(|(old, new)| {
             if old == new {

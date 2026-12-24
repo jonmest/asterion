@@ -66,7 +66,7 @@ fn receive(stream: TcpStream, folder: &Path) -> Received {
 
 /// The program that sends two parts, and the second only when the raw server has the first.
 const SENDER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/files with Files
 import std/http with Http, HttpError, HttpParts

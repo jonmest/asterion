@@ -5,8 +5,8 @@
 /// draw the same components from the same start, so the page asks for the same requests in the same
 /// order, and each recorded answer is used once, for the first request that is the same.
 
+import std/encoding/json
 import std/http with Header, Method, Request, Response
-import std/json
 
 /// One header, as JSON can carry it.
 pub(pkg) type AnswerHeader = { name: String, value: String } deriving (Eq, Debug, Codec)
@@ -91,14 +91,14 @@ pub(pkg) fn take(
 /// reads as `<`: in JSON, it can only be inside of a string.
 pub(pkg) fn script(answers: Array[Answered]) -> String {
   if answers.is_empty() { return "" }
-  let text = json.encode_text(answers).replace("<", "\\u003c")
+  let text = json.encode(answers).replace("<", "\\u003c")
   "<script type=\"application/json\" id=\"${element_id()}\">${text}</script>"
 }
 
 /// The answers in the text of the element of `script`, or none if the text is empty or not theirs.
 pub(pkg) fn read(text: String) -> Array[Answered] {
   if text.is_empty() { return [] }
-  json.decode_text(text).unwrap_or([])
+  json.decode(text).unwrap_or([])
 }
 
 fn get(url: String) -> Request {

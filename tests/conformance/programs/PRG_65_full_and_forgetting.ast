@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/cache
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time
 
 fn timed[T](body: fn() -> T does (Async, Clock)) -> T {
   async.simulate_at(Time.from_unix_millis(0), body)

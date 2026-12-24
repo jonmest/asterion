@@ -9,6 +9,7 @@ mod numbers;
 mod pad;
 mod split;
 mod trim;
+mod units;
 
 pub use base::{
     TOO_LONG, bytes, find, join, join_three, new, quote, quote_character, replace, string,
@@ -22,3 +23,4 @@ pub use numbers::{char_code, char_from_code, char_is_letter, is_decimal_number, 
 pub use pad::{pad_end, pad_start, repeat};
 pub use split::{join_parts, lines, split, split_first, words};
 pub use trim::{trim_end, trim_start, without_end, without_start};
+pub use units::{part, stands_at, unit, until};

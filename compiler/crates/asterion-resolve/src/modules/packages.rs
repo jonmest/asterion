@@ -302,7 +302,7 @@ impl Modules {
     }
 
     /// The modules of its own that a type of the standard library can have for its functions, the one
-    /// that counts first, such as `std/time_of_day` for `TimeOfDay`: in the folder of its module, in the
+    /// that counts first, such as `std/option` for `Option`: in the folder of its module, in the
     /// folder that this module is, in `std/core`, or in `std` (MOD-41).
     pub fn of_library_type(&self, declared_in: FileId, name: &str) -> impl Iterator<Item = FileId> {
         let mut module = String::new();

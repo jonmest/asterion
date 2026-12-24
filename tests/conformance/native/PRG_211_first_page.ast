@@ -1,9 +1,9 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
+import std/encoding with Value
 import std/files
 import std/http with Request, Response
 import std/http/route
-import std/json with Json
 import std/remote with Api
 import std/web/page with
   PageRoute, View, each, field, h1, li, load, not_found, p, param, query, show, text, title, ul
@@ -96,7 +96,7 @@ test "a page has its elements, its title, and the answers to its calls in it" {
   assert(html.ends_with("</script>\n<script src=\"/main.js\"></script>\n"))
 
   let script = html.split_once("id=\"page-answers\">").expect("the answers").1
-  let answers = Json.parse(script.split_once("</script>").expect("its end").0).expect("JSON")
+  let answers = json.parse(script.split_once("</script>").expect("its end").0).expect("JSON")
   assert(answers.at(["0", "url"]) == Some(Text("/api/notes/all")))
   assert(answers.at(["1", "answer"]) == Some(Text("\"Ada\"")))
 }

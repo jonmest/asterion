@@ -2,7 +2,6 @@
 // what a real one checks.
 
 import std/async with Async
-import std/clock with Clock, Time
 import std/crypto with Key
 import std/crypto/keys
 import std/http with Response, Route
@@ -11,6 +10,7 @@ import std/oauth/pretend with Pretend
 import std/oauth/providers
 import std/oauth/sign_in with SignIn
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 fn key() -> Key {
   crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
@@ -42,7 +42,9 @@ fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
   async.simulate {
     handle body() {
       Clock.now() => resume(Time.from_unix_millis(1800000000000))
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
+
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
         while bytes.len() < count {

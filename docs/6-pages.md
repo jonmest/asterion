@@ -93,7 +93,7 @@ the first page of each in a service, and `std/web/page/visit` uses them in a tes
 /// What only the code of an event can do.
 pub effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
-  fn change(place: String, next: kept fn(Option[Json]) -> Option[Json]) -> Unit
+  fn change(place: String, next: kept fn(Option[Value]) -> Option[Value]) -> Unit
 
   /// The same for a state that the address or the browser keeps as texts.
   fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
@@ -192,7 +192,7 @@ pub type Handler[T] = kept fn(T) -> Unit does Action
 /// What a draw and the code of an event can both read.
 pub effect Reading {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn cell(place: String) -> Option[Json]
+  fn cell(place: String) -> Option[Value]
 
   /// The texts that the address or the browser has for the state at `place`.
   fn outside(place: String) -> Array[String]
@@ -889,7 +889,6 @@ fn go(address: String) -> Unit does Action
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock, Duration, Time
 /// import std/web/page with View, on_appear, p, state, text
 ///
 /// fn clock() -> Unit does View {
@@ -912,7 +911,7 @@ fn on_appear(at: String = caller, run: Run) -> Unit does View
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Duration
+/// import std/time with Clock, Duration, Time
 /// import std/web/page with View, button, notice, start, state
 ///
 /// fn save_part() -> Unit does View {

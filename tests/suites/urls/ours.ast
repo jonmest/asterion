@@ -1,8 +1,8 @@
 //! What the library has for URLs, queries, and forms, for the harness of the suites.
 
+import std/encoding with Value
 import std/http
 import std/http/url with Url, UrlError
-import std/json with Json
 
 import cases
 import values
@@ -33,22 +33,19 @@ fn shown(url: Result[Url, UrlError]) -> Result[String, String] {
     Ok(url) => Ok(values.written(Object([
       ("scheme", Text(url.scheme)),
       ("host", Text(url.host)),
-      ("port", url.port.map(fn(port) Json.Text("${port}")).unwrap_or(Null)),
-      ("path", List(url.path.map(Json.Text))),
+      ("port", url.port.map(fn(port) Value.Text("${port}")).unwrap_or(Null)),
+      ("path", List(url.path.map(Value.Text))),
       ("query", pairs(url.query)),
-      ("fragment", url.fragment.map(Json.Text).unwrap_or(Null)),
+      ("fragment", url.fragment.map(Value.Text).unwrap_or(Null)),
     ])))
     Err(problem) => Err("${problem}")
   }
 }
 
-fn pairs(pairs: Array[(String, String)]) -> Json {
-  List(pairs.map(fn(pair) Json.List([Text(pair.0), Text(pair.1)])))
+fn pairs(pairs: Array[(String, String)]) -> Value {
+  List(pairs.map(fn(pair) Value.List([Text(pair.0), Text(pair.1)])))
 }
 
-fn pairs_of(json: Json) -> Array[(String, String)] {
-  json.as_list().unwrap_or([]).map(fn(pair) match pair {
-    List([Text(name), Text(value)]) => (name, value)
-    _ => panic("no pair")
-  })
+fn pairs_of(value: Value) -> Array[(String, String)] {
+  value.read([]).expect("a list of pairs")
 }

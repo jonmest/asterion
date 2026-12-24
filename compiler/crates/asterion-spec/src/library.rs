@@ -67,18 +67,16 @@ pub mod paths {
         ASYNC = "std/async";
         BROWSER = "std/web/page/browser";
         CHAR = "std/char";
-        CLOCK = "std/clock";
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
-        CSV = "std/csv";
         DATABASE = "std/database";
         DATABASE_TYPES = "std/database/types";
-        DATE = "std/date";
-        DATE_TIME = "std/date_time";
         DEBUG = "std/debug";
         DECIMAL = "std/core/decimal/number";
-        DURATION = "std/duration";
         DYNAMO = "std/dynamo";
+        ENCODING = "std/encoding";
+        ENCODING_DERIVED = "std/encoding/inner/derived";
+        ENCODING_READING = "std/encoding/inner/reading";
         ENV = "std/env";
         FILES = "std/files";
         FLOAT = "std/core/float";
@@ -91,7 +89,7 @@ pub mod paths {
         INSPECT = "std/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
-        JSON = "std/json";
+        JSON_READ = "std/encoding/json/read";
         KAFKA = "std/kafka";
         LIST = "std/list";
         MAP = "std/map";
@@ -119,7 +117,7 @@ pub mod paths {
         STREAM = "std/core/stream";
         STRING = "std/string";
         TESTING = "std/testing";
-        TIME_OF_DAY = "std/time_of_day";
+        TIME = "std/time";
         VISIT = "std/web/page/visit";
     }
 }
@@ -136,17 +134,14 @@ pub mod names {
         ASYNC_SIMULATE = ASYNC "simulate";
         BROWSER = BROWSER "Browser";
         CHANNEL = ASYNC "Channel";
-        CLOCK = CLOCK "Clock";
+        CLOCK = TIME "Clock";
         CONSOLE = CONSOLE "Console";
         CONSOLE_COLLECTED = CONSOLE "collected";
-        DATE_PARSE = DATE "parse";
-        DATE_TAG = DATE "date";
-        DECIMAL_PARSE = DECIMAL "parse";
+        DATE_TAG = TIME "date";
         DECIMAL_TAG = DECIMAL "decimal";
-        DURATION_PARSE = DURATION "parse";
-        DURATION_TAG = DURATION "duration";
-        DECODE = JSON "Decode";
-        ENCODE = JSON "Encode";
+        DURATION_TAG = TIME "duration";
+        DECODE = ENCODING "Decode";
+        ENCODE = ENCODING "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
         FEED = REMOTE "Feed";
@@ -155,8 +150,6 @@ pub mod names {
         FORALL = PROPERTY "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE_TYPES "FromColumn";
-        FROM_CSV = CSV "FromCsv";
-        FROM_FIELD = CSV "FromField";
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
@@ -186,12 +179,14 @@ pub mod names {
         RESULT_OK_OR = RESULT "ok_or";
         SECRET = SECRET "Secret";
         SET = SET "Set";
+        SHAPED = ENCODING "Shaped";
         SPAWN = ASYNC "spawn";
         SQLITE = SQLITE "Sqlite";
         STANDARD_ERROR = CONSOLE "StandardError";
         START = ASYNC "start";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
+        TIME_TAG = TIME "time";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_PART = DATABASE "ToPart";
         VISIT_OPEN = VISIT "open";
@@ -234,10 +229,9 @@ pub const CALCULATING: &[&str] = &[
 pub const OF_NUMBERS: &[&str] = &["Float", "Integer", "Numeric"];
 
 /// The modules that all code can use without an import: those of the types and functions that every
-/// module knows (MOD-19), and `Async`, which `main` can need.
+/// module knows (MOD-19).
 pub const ALWAYS: &[&str] = &[
     paths::ARRAY,
-    paths::ASYNC,
     paths::CHAR,
     paths::COMPARE,
     paths::CONSOLE,
@@ -258,6 +252,23 @@ pub const ALWAYS: &[&str] = &[
     paths::TESTING,
 ];
 
+/// A module that only says what two others have to do with each other, such as how a date is
+/// written into JSON. No module imports it: a program gets it if it has both of the others, so none of these two brings
+/// the other one along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Between {
+    /// Its path.
+    pub module: &'static str,
+    /// The two others.
+    pub of: [&'static str; 2],
+}
+
+/// All modules of this kind.
+pub const BETWEEN: &[Between] = &[Between {
+    module: "std/encoding/times",
+    of: [paths::ENCODING, paths::TIME],
+}];
+
 /// What a name after `deriving` needs from the library, also without an import.
 pub const DERIVED: &[Known] = &[
     names::ARBITRARY,
@@ -266,13 +277,14 @@ pub const DERIVED: &[Known] = &[
     names::ENCODE,
     names::FROM_ATTRIBUTE,
     names::FROM_COLUMN,
-    names::FROM_CSV,
-    names::FROM_FIELD,
     names::FROM_ROW,
     names::TO_ATTRIBUTE,
     names::TO_PART,
     // The names that stand for several declarations.
-    derived("Codec", paths::JSON),
+    derived("Codec", paths::ENCODING),
+    derived("Codec", paths::ENCODING_DERIVED),
+    derived("Decode", paths::ENCODING_DERIVED),
+    derived("Encode", paths::ENCODING_DERIVED),
     derived("Remote", paths::ASYNC),
     derived("Remote", paths::HTTP),
     derived("Remote", paths::REMOTE),
@@ -306,10 +318,6 @@ pub const WRITTEN: &[Written] = &[
         names: &["Async"],
     },
     Written {
-        module: paths::CSV,
-        names: &["CsvError", "Row", "column", "unknown_variant"],
-    },
-    Written {
         module: paths::DATABASE,
         names: &["DatabaseError", "Part", "Row", "column"],
     },
@@ -336,27 +344,33 @@ pub const WRITTEN: &[Written] = &[
         ],
     },
     Written {
-        module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
+        module: paths::ENCODING,
+        names: &["DecodeError", "Shape", "Value"],
     },
     Written {
-        module: paths::JSON,
+        module: paths::ENCODING_DERIVED,
         names: &[
-            "DecodeError",
-            "Json",
-            "Shape",
             "as_object",
-            "checked",
             "decode_choice",
             "decode_field",
             "decode_value",
             "decode_variant",
-            "mistake",
+            "mistakes_with",
+            "no_mistakes",
             "shape_of",
             "try_field",
+            "try_value",
             "unknown_variant",
             "without",
         ],
+    },
+    Written {
+        module: paths::ENCODING_READING,
+        names: &["checked"],
+    },
+    Written {
+        module: paths::HTTP,
+        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
     },
     Written {
         module: paths::PROPERTY,
@@ -418,33 +432,6 @@ pub const NAMED_BY_REMOTE: &[Known] = &[
     derived("remote", paths::REMOTE),
     derived("http", paths::HTTP),
     derived("async", paths::ASYNC),
-];
-
-/// A module with the functions of a type that another module declares, and that programs reach by
-/// calls on a value, without an import (MOD-19).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OwnModule {
-    /// The module that declares the type.
-    pub declared_in: &'static str,
-    /// The module with its functions.
-    pub functions: &'static str,
-}
-
-/// The modules with the functions of a type, for types of modules that code imports. Those of
-/// [`FUNCTIONS_OF`] are always there.
-pub const OWN_MODULES: &[OwnModule] = &[
-    OwnModule {
-        declared_in: paths::CLOCK,
-        functions: paths::DURATION,
-    },
-    OwnModule {
-        declared_in: paths::DATE,
-        functions: paths::DATE_TIME,
-    },
-    OwnModule {
-        declared_in: paths::DATE,
-        functions: paths::TIME_OF_DAY,
-    },
 ];
 
 /// The types that every module knows and whose functions are in another module than the one that

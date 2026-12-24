@@ -1,7 +1,7 @@
 import std/async
-import std/clock with Duration
 import std/kafka with KafkaError, Message, Messages, Received
 import std/testing with assert_panics
+import std/time with Duration
 
 /// The next message of a member, which has to be there.
 fn next(member: kafka.Member) -> Received does Messages, Fail[KafkaError] {

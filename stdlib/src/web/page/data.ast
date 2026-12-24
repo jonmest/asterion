@@ -1,7 +1,8 @@
 /// Data that a part of a page asks a service for, and that stays current.
 
+import std/encoding with Decode, DecodeError, Encode, Value
+import std/encoding/json
 import std/http with HttpError, Request, Response
-import std/json with Decode, Encode, Json
 import std/remote with CallProblem, Heard, Versioned
 import std/web/page/action with Calls
 import std/web/page/controls
@@ -85,7 +86,7 @@ pub(pkg) fn load_from[T: Encode + Decode](
       }
 
       Ok(response) => {
-        let value: Result[T, json.DecodeError] = json.decode_bytes(response.body)
+        let value: Result[T, DecodeError] = json.decode_bytes(response.body)
         match value {
           Ok(value) => Ok(Got { value: value.encode(), version: None })
           Err(error) => Err(Unreadable("${error}"))
@@ -143,7 +144,7 @@ pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
   let (request, read) = api(call, fn(result) result)
   let place = Drawing.place(at)
 
-  let applied = fn(value: Json, change: Json) -> Option[Json] {
+  let applied = fn(value: Value, change: Value) -> Option[Value] {
     let current: T = decoded(value, place)
     let change: C = decoded(change, place)
     apply(current, change).map(fn(next) next.encode())
@@ -167,7 +168,7 @@ pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 pub(pkg) fn listened[C: Encode](changes: Changes[C]) -> Listened {
   let heard = changes.heard
-  let as_json = fn(event: remote.Event) -> Heard[Versioned[Json]] {
+  let as_json = fn(event: remote.Event) -> Heard[Versioned[Value]] {
     match heard(event) {
       Opened => Opened
       Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })

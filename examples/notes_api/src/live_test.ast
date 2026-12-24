@@ -3,8 +3,8 @@
 /// process without a network.
 
 import std/async with Async, Channel, Publisher
-import std/clock with from_unix_millis
 import std/remote with Versioned
+import std/time with Time
 import std/web/page/visit with Visit
 
 import notes_components/app
@@ -16,7 +16,7 @@ import storage with Store
 fn live_service[T](
   body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
 ) -> T {
-  with clock.at(from_unix_millis(1000))
+  with time.clock_at(Time.from_unix_millis(1000))
   with async.simulate
   with storage.memory_notes([])
   with routes.counting_requests

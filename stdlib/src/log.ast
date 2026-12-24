@@ -1,11 +1,12 @@
 /// What a program says about its work: entries with a level, a message, and fields.
 
-import std/clock with Clock, Time
 import std/console with StandardError
 import std/debug with DebugParts
+import std/encoding with Number, Value
+import std/encoding/json
 import std/http with Refusal, Request, Response
-import std/json with Json
 import std/remote
+import std/time with Clock, Duration, Time
 
 /// How much an entry matters. A later one matters more.
 pub type Level =
@@ -32,7 +33,7 @@ impl Display for Level {
 }
 
 /// A name and a value that belong to an entry. `field` makes one.
-pub opaque type Field = { name: String, value: fn() -> Json }
+pub opaque type Field = { name: String, value: fn() -> Value }
 
 /// One entry of a log.
 pub type Entry = { level: Level, message: String, fields: Array[Field] } deriving (Eq, Debug)
@@ -45,7 +46,7 @@ pub effect Log {
 
 /// How `to_standard_error` writes an entry.
 pub type Shape =
-  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
   | Readable
   /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
   | JsonLines
@@ -59,11 +60,15 @@ pub fn field[T: Debug](name: String, value: T) -> Field {
   Field { name, value: fn() json_of(value.debug_parts()) }
 }
 
-fn json_of(parts: DebugParts) -> Json {
+fn json_of(parts: DebugParts) -> Value {
   match parts {
     Null => Null
     Boolean(value) => Boolean(value)
-    Number(number) => Number(number)
+    // A whole number has no point in a log.
+    Number(number) => match number.try_to_i64() {
+      Some(whole) if whole.to_f64() == number => Number(Number.new(whole))
+      _ => Number(Number.from_f64(number))
+    }
     Text(text) => Text(text)
     List(items) => List(items.map(json_of))
     Object(fields) => Object(fields.map(fn(field) (field.0, json_of(field.1))))
@@ -74,7 +79,7 @@ fn json_of(parts: DebugParts) -> Json {
 pub fn name(field: local Field) -> String { field.name }
 
 /// The value of a field as JSON.
-pub fn value(field: local Field) -> Json { (field.value)() }
+pub fn value(field: local Field) -> Value { (field.value)() }
 
 /// Two fields are equal if their names and their values as JSON are.
 impl Eq for Field {
@@ -184,7 +189,7 @@ pub fn request[X: Display, E](
     None => []
   }
 
-  let start = Clock.elapsed_nanos()
+  let start = Clock.elapsed()
   with with_fields(id)
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
@@ -205,10 +210,13 @@ pub fn request[X: Display, E](
 /// How the work for a request ended.
 type Ending = { status: u16, failure: Option[String] }
 
-/// Writes the entry about a request, which was stopped if it has no ending. `start` is in
-/// nanoseconds.
-fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = ((Clock.elapsed_nanos() - start) / 1000).to_f64() / 1000.0
+/// Writes the entry about a request, which was stopped if it has no ending.
+fn write_request(
+  request: Request,
+  start: Duration,
+  ending: Option[Ending],
+) -> Unit does Log, Clock {
+  let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
     field("method", "${request.method}"),
     field("path", http.path(request)),
@@ -251,18 +259,18 @@ fn last_fields(fields: Array[Field]) -> Array[Field] {
 
 fn json_line(time: Time, entry: Entry) -> String {
   let fields = last_fields(entry.fields).map(fn(field) (field.name, value(field)))
-  let line = Json.Object([
+  let line = Value.Object([
     ("time", Text("${time}")),
     ("level", Text("${entry.level}")),
     ("message", Text(entry.message)),
     ("fields", Object(fields)),
   ])
-  line.to_text()
+  json.encode(line)
 }
 
 fn readable_line(time: Time, entry: Entry) -> String {
   let message = if entry.message.chars().any(changes_terminal) {
-    with_codes(json.encode_text(entry.message))
+    with_codes(json.encode(entry.message))
   } else {
     entry.message
   }
@@ -271,10 +279,10 @@ fn readable_line(time: Time, entry: Entry) -> String {
 }
 
 /// Text of plain characters stands for itself, and every other value is JSON.
-fn readable_value(value: Json) -> String {
+fn readable_value(value: Value) -> String {
   match value {
     Text(text) if !text.is_empty() && text.chars().all(is_plain) => text
-    _ => with_codes(value.to_text())
+    _ => with_codes(json.encode(value))
   }
 }
 

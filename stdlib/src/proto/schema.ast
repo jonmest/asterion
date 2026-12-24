@@ -2,7 +2,7 @@
 /// service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into
 /// each module that it makes.
 
-import std/crypto/encoding
+import std/encoding/base64
 import std/proto/wire with Field, ProtoError
 
 /// A `.proto` file.
@@ -77,7 +77,7 @@ let types: Array[String] = [
 /// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
 /// something else, because only `asterion proto` writes it.
 pub fn file(text: String, imports: Array[File]) -> File {
-  let bytes = encoding.from_base64(text).expect("the description of a `.proto` file is broken")
+  let bytes = base64.decode(text).expect("the description of a `.proto` file is broken")
   let read: Result[File, ProtoError] = read_file(bytes, imports)
   read.expect("the description of a `.proto` file is broken")
 }

@@ -3,14 +3,15 @@
 /// that somebody puts there is an object. One program at a time uses a folder.
 
 import std/async with Async
-import std/clock with Clock, Time
-import std/crypto/digest with hex, sha256
+import std/crypto/digest with sha256
+import std/encoding/hex
+import std/encoding/json
 import std/files with FileError, Files
 import std/http
-import std/json
 import std/objects with About, Condition, Info, Item, Object, ObjectError, Objects, Part, Upload
 import std/objects/links with Links
 import std/objects/memory
+import std/time with Clock, Time
 
 /// What the folder knows about an object besides its file.
 type Noted = {
@@ -42,7 +43,7 @@ pub fn keep[T, E](
     Objects.put(key, bytes, about, only) => {
       resume(async.alone(writing, fn() {
         check(path, key, only)?
-        write(path, key, bytes, about, Some(hex(sha256(bytes))))?
+        write(path, key, bytes, about, Some(hex.encode(sha256(bytes))))?
       }))
     }
 
@@ -71,10 +72,10 @@ pub fn keep[T, E](
     Objects.begin(key, about) => {
       count += 1
 
-      let id = "${Clock.now().unix_millis()}-${count}"
+      let id = "${Clock.now().to_unix_millis()}-${count}"
       resume(failing(key, fn() {
         let upload = Upload { key: objects.checked(key)?, id }
-        let about = json.encode_text(objects.checked_about(about)?)
+        let about = json.encode(objects.checked_about(about)?)
         Files.create_folder(parts_of(path, id))?
         Files.save_text("${parts_of(path, id)}/about", about)?
         upload
@@ -85,7 +86,7 @@ pub fn keep[T, E](
       Files.save_bytes("${folder}/${number}", bytes)?
       Part {
         number,
-        version: hex(sha256(bytes)).take(32),
+        version: hex.encode(sha256(bytes)).take(32),
         size: bytes.len().to_u64(),
       }
     }))
@@ -233,7 +234,7 @@ fn write(
 ) -> Unit does Disk, Fail[ObjectError] {
   let key = objects.checked(key)?
   let about = objects.checked_about(about)?
-  let version = sha256.unwrap_or("${Clock.now().unix_millis()}-${bytes.len()}").take(32)
+  let version = sha256.unwrap_or("${Clock.now().to_unix_micros()}-${bytes.len()}").take(32)
   failing(key, fn() {
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))?
@@ -261,7 +262,7 @@ fn note_about(
 
   let place = note_of(path, key)
   Files.create_folder(folder_of(place))?
-  Files.save_text(place, json.encode_text(noted))?
+  Files.save_text(place, json.encode(noted))?
 }
 
 fn info(path: String, key: String) -> Info does Disk, Fail[ObjectError] {
@@ -275,7 +276,7 @@ fn info_of(path: String, key: String) -> Info does Disk, Fail[FileError], Fail[O
   if file.kind == Folder { Fail.raise(ObjectError.NotFound(key)) }
 
   let text: Result[String, FileError] = Files.read_text(note_of(path, key))
-  let noted: Option[Noted] = json.decode_text(text.unwrap_or("")).ok()
+  let noted: Option[Noted] = json.decode(text.unwrap_or("")).ok()
 
   let about = match noted {
     Some(noted) => noted.about
@@ -286,7 +287,7 @@ fn info_of(path: String, key: String) -> Info does Disk, Fail[FileError], Fail[O
     key,
     size: file.size,
     changed: file.changed,
-    version: "${file.changed.unix_millis()}-${file.size}",
+    version: "${file.changed.to_unix_micros()}-${file.size}",
     about,
     sha256: None,
   }
@@ -372,7 +373,7 @@ fn part(folder: String, number: usize) -> Part does Disk, Fail[FileError] {
   let bytes = Files.read_bytes("${folder}/${number}")?
   Part {
     number,
-    version: hex(sha256(bytes)).take(32),
+    version: hex.encode(sha256(bytes)).take(32),
     size: bytes.len().to_u64(),
   }
 }
@@ -387,7 +388,7 @@ fn finish(
   let key = upload.key
   let folder = parts_of(path, checked_id(upload)?)
   let text: Result[String, FileError] = Files.read_text("${folder}/about")
-  let about: About = json.decode_text(text.unwrap_or("")).ok_or(unknown(upload))?
+  let about: About = json.decode(text.unwrap_or("")).ok_or(unknown(upload))?
   check(path, key, only)?
 
   let missing = ObjectError.Invalid("a part of the object `${key}` was not written")
@@ -401,7 +402,7 @@ fn finish(
       for wanted in parts {
         let bytes: Result[Array[u8], FileError] = Files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok_or(missing)?
-        if hex(sha256(bytes)).take(32) != wanted.version {
+        if hex.encode(sha256(bytes)).take(32) != wanted.version {
           Fail.raise(missing)
         }
         Files.write(file, bytes)?

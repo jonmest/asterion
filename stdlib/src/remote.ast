@@ -6,12 +6,13 @@
 /// and the problems of the way between the two programs.
 
 import std/async with Async
-import std/clock with Duration
 import std/core/stream with Stream
+import std/encoding with Decode, DecodeError, Encode, Value
+import std/encoding/json
 import std/http with
   HasHeaders, Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
 import std/http/events
-import std/json with Decode, DecodeError, Encode, Json
+import std/time with Duration
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
 /// same value, from the package that declares the effect.
@@ -25,9 +26,9 @@ pub type Api = {
 /// What the code of the service gave for one call: the result of the operation, the failure that
 /// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
 pub type Answer =
-  | Value(Json)
-  | Refusal(Json)
-  | Values(Feed[Json])
+  | Value(Value)
+  | Refusal(Value)
+  | Values(Feed[Value])
   deriving (Debug)
 
 /// What an operation gives that has many values over time (PRG-24), as `fn changes() -> Feed[Change]`.
@@ -38,14 +39,14 @@ pub opaque type Feed[T] =
   /// The values of a stream of this program.
   | Own(Stream[T, Async])
   /// Values in JSON, and how one of them is read.
-  | Read { source: Source, decode: fn(Json) -> Result[T, String] }
+  | Read { source: Source, decode: fn(Value) -> Result[T, String] }
 
 /// Where the JSON values of a feed come from.
 type Source =
   /// A stream of this program, as for a call that `serve` answers in the same process.
-  | Pulled(Stream[Json, Async])
+  | Pulled(Stream[Value, Async])
   /// The events of the body of a response.
-  | Body(Stream[Json, (Http, Async, Fail[CallProblem])])
+  | Body(Stream[Value, (Http, Async, Fail[CallProblem])])
 
 impl[T] Debug for Feed[T] {
   fn debug(local self) -> String { "Feed" }
@@ -186,7 +187,7 @@ pub fn reply_failing[T: Encode, X: Encode, E](body: fn() -> T does (Fail[X], E))
   }
 }
 
-fn decoded[T: Decode](json: Json) -> T does Fail[CallProblem] {
+fn decoded[T: Decode](json: Value) -> T does Fail[CallProblem] {
   match T.decode(json) {
     Ok(value) => value
     Err(error) => Fail.raise(Unreadable(error.display()))
@@ -245,7 +246,7 @@ fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
 }
 
 /// The JSON values in the events of a response, which ends when the service has ended it.
-fn events_of(body: http.Stream) -> Stream[Json, (Http, Async, Fail[CallProblem])] {
+fn events_of(body: http.Stream) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
   Stream.unfold(
     body,
     fn(body) match events.next(body) {
@@ -390,9 +391,9 @@ fn pascal(name: String) -> String {
 }
 
 /// The name of the operation of a call, and its arguments by name.
-fn parts(json: Json) -> (String, Array[(String, Json)]) {
+fn parts(json: Value) -> (String, Array[(String, Value)]) {
   let mut operation = ""
-  let mut arguments: Array[(String, Json)] = []
+  let mut arguments: Array[(String, Value)] = []
 
   match json {
     Object(fields) => for (name, value) in fields {
@@ -403,7 +404,7 @@ fn parts(json: Json) -> (String, Array[(String, Json)]) {
     }
     // No operation of the effect has arguments.
     Text(variant) => operation = snake(variant)
-    Null | Boolean(_) | Number(_) | List(_) => ()
+    _ => ()
   }
 
   (operation, arguments)
@@ -427,30 +428,30 @@ pub fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request 
   let read = if arguments.is_empty() {
     url
   } else {
-    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, argument.1.to_text())))}"
+    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, json.encode(argument.1))))}"
   }
 
   let request = if C.reads(operation) && read.byte_len() <= longest_url() {
     http.request(Get, read)
   } else {
     http.request(Post, url)
-      .with_text(Json.Object(arguments).to_text())
+      .with_text(json.encode(Value.Object(arguments)))
       .with_header("content-type", "application/json")
   }
 
   request.with_header("api-version", api.version)
 }
 
-fn json_response(status: u16, json: Json) -> Response {
+fn json_response(status: u16, value: Value) -> Response {
   http.with_header(
-    http.response(status, json.to_text()),
+    http.response(status, json.encode(value)),
     "content-type",
     "application/json",
   )
 }
 
 fn problem(status: u16, text: String) -> Response {
-  json_response(status, Json.Object([("problem", Json.Text(text))]))
+  json_response(status, Value.Object([("problem", Value.Text(text))]))
 }
 
 /// The answer of a service of `api` to `request` when its own call of another service did not
@@ -465,14 +466,18 @@ pub fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response {
 /// The answer 400 for arguments that cannot be read. When a function that checks an opaque type
 /// refused a value, the answer also has the place and the reason as data, in `invalid`.
 fn unreadable_arguments(error: DecodeError) -> Response {
-  if !error.by_check { return problem(400, error.display()) }
-  let invalid = Json.Object([
-    ("at", Json.List(error.at.map(fn(step) Json.Text(step)))),
-    ("reason", Json.Text(error.problem)),
+  let Some(refused) = error.mistakes.find(fn(mistake) mistake.by_check) else {
+    return problem(400, error.display())
+  }
+
+  let invalid = Value.Object([
+    ("at", Value.List(refused.path.map(fn(step) Value.Text(step)))),
+    ("reason", Value.Text(refused.problem)),
   ])
+
   json_response(
     400,
-    Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]),
+    Value.Object([("problem", Value.Text(error.display())), ("invalid", invalid)]),
   )
 }
 
@@ -529,8 +534,8 @@ fn call_or_refusal[C: Decode + Call](
     Fail.raise(problem(413, "the body is larger than ${limit} bytes"))
   }
 
-  let named = fn(arguments: Array[(String, Json)]) {
-    Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
+  let named = fn(arguments: Array[(String, Value)]) {
+    Value.Object([("type", Value.Text(pascal(operation)))].concat(arguments))
   }
 
   let arguments = match request.method {
@@ -541,7 +546,7 @@ fn call_or_refusal[C: Decode + Call](
       // Another method for an operation that does not exist is still 404.
       let only_named: Result[C, DecodeError] = C.decode(named([]))
       match only_named {
-        Err(error) if error.place == "type" => Fail.raise(missing())
+        Err(error) if is_about_the_operation(error) => Fail.raise(missing())
         Ok(_) | Err(_) => ()
       }
 
@@ -556,9 +561,14 @@ fn call_or_refusal[C: Decode + Call](
   let decoded: Result[C, DecodeError] = C.decode(named(arguments))
   match decoded {
     Ok(call) => call
-    Err(error) if error.place == "type" => Fail.raise(missing())
+    Err(error) if is_about_the_operation(error) => Fail.raise(missing())
     Err(error) => Fail.raise(unreadable_arguments(error))
   }
+}
+
+/// Whether the service has no operation with the name of the call.
+fn is_about_the_operation(error: DecodeError) -> Bool {
+  error.mistakes.any(fn(mistake) mistake.path == ["type"])
 }
 
 /// The answer 405 for a method that the operation is not sent with.
@@ -568,7 +578,7 @@ fn wrong_method(methods: String, allow: String) -> Response {
 
 /// The arguments in the body of a call with `POST`: a JSON object, or nothing for none. A body
 /// larger than the limit is refused before it is decoded (PRG-21).
-fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
+fn body_arguments(request: Request) -> Array[(String, Value)] does Fail[Response] {
   let text = match String.from_bytes(request.body) {
     Some(text) => if text.trim().is_empty() { "{}" } else { text }
     None => Fail.raise(problem(400, "the body is not text in UTF-8"))
@@ -582,9 +592,9 @@ fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response]
 
 /// The arguments in the query of a call with `GET`: each name with the JSON of its value, with `%`
 /// codes, and `+` for a space.
-fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
+fn query_arguments(request: Request) -> Array[(String, Value)] does Fail[Response] {
   let Some((_, query)) = request.url.split_once("?") else { return [] }
-  let mut arguments: Array[(String, Json)] = []
+  let mut arguments: Array[(String, Value)] = []
 
   for (name, value) in http.decode_query(query) {
     match json.parse(value) {
@@ -630,7 +640,7 @@ pub fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C] {
 /// How the service answers a call: with one whole response, or with the values of a stream.
 type Reply =
   | Whole(Response)
-  | Events(Feed[Json])
+  | Events(Feed[Value])
 
 /// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve`
 /// with `Caller` handled for this request.
@@ -852,11 +862,11 @@ fn event_headers(api: Api) -> Array[Header] {
 }
 
 /// The event with one value.
-fn event_text(json: Json) -> String { events.json(json).written() }
+fn event_text(json: Value) -> String { events.json(json).written() }
 
 /// Sends the values of `stream` as the events of the answer to the request of this task. The
 /// stream is closed however the answer ends, as when the caller goes away.
-fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Async {
+fn send_events(api: Api, feed: Feed[Value]) -> Response does Http, HttpParts, Async {
   let headers = event_headers(api)
   let sent = http.response_stream(200, headers, fn(out) {
     let values = feed.values()
@@ -868,7 +878,7 @@ fn send_events(api: Api, feed: Feed[Json]) -> Response does Http, HttpParts, Asy
 
 fn write_events(
   out: Writer,
-  values: Stream[Json, (Http, Async, Fail[CallProblem])],
+  values: Stream[Value, (Http, Async, Fail[CallProblem])],
 ) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
   let next_event = fn() values.next()?.map(fn(json) events.json(json))
   // What the feed reads broke off, so this answer breaks off too, and the caller learns it.
@@ -878,7 +888,7 @@ fn write_events(
 }
 
 /// The text of the field `problem` of a refusal, or one that names the status.
-fn problem_text(parsed: Result[Json, String], status: u16) -> String {
+fn problem_text(parsed: Result[Value, String], status: u16) -> String {
   match parsed {
     Ok(json) => match json.field("problem") {
       Some(Text(text)) => text
@@ -894,7 +904,7 @@ fn answered(status: u16) -> String {
 }
 
 /// The value that a check of the service refused, if a refusal with status 400 says so.
-fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
+fn invalid_in(parsed: local Result[Value, String]) -> Option[CallProblem] {
   let invalid = match parsed {
     Ok(json) => match json.field("invalid") {
       Some(invalid) => invalid
@@ -907,7 +917,7 @@ fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
   let at = match invalid.field("at") {
     Some(List(steps)) => steps.filter_map(fn(step) match step {
       Text(name) => Some(name)
-      Null | Boolean(_) | Number(_) | List(_) | Object(_) => None
+      _ => None
     })
     _ => []
   }
@@ -1106,7 +1116,7 @@ pub fn listen[C: Encode + Call, T, R, Msg](
     through(fn(_) Values(Own(Stream.from_items([]))), ask)?
   }
 
-  let decode = fn(json: Json) -> Result[T, String] {
+  let decode = fn(json: Value) -> Result[T, String] {
     match replayed {
       Ok(Ok(Read { source: _, decode })) => decode(json)
       _ => Err("the body of `listen` does not give the stream of its call")
@@ -1117,7 +1127,7 @@ pub fn listen[C: Encode + Call, T, R, Msg](
 }
 
 /// What `event` tells a page that listens to a stream whose values `decode` reads.
-fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> Heard[T] {
+fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> Heard[T] {
   match event {
     Answered(response) => if opens_stream(response.status, response.headers) {
       Opened
@@ -1176,11 +1186,15 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
 
 /// One answer of `api_service` that waits to be read: the bytes that are left of it, and the stream
 /// whose events come after them.
-type Open = { number: i32, bytes: Array[u8], events: Option[Stream[Json, Async]] }
+type Open = {
+  number: i32,
+  bytes: Array[u8],
+  events: Option[Stream[Value, Async]],
+}
 
 /// The JSON values of a feed of this program, without `Http`. One that cannot be read ends them.
 /// `None` for a feed that another service sends, because `Http` is what this module answers here.
-fn values_here(feed: Feed[Json]) -> Option[Stream[Json, Async]] {
+fn values_here(feed: Feed[Value]) -> Option[Stream[Value, Async]] {
   match feed {
     Own(values) => Some(values)
     Read { source: Pulled(values), decode } => {

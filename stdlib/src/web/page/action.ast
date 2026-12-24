@@ -53,7 +53,7 @@ pub(pkg) fn download(name: String, bytes: Array[u8]) -> Unit does Action {
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Duration
+/// import std/time with Clock, Duration, Time
 /// import std/web/page with View, button, notice, start, state
 ///
 /// fn save_part() -> Unit does View {
@@ -74,7 +74,6 @@ pub(pkg) fn start(run: Run) -> Unit does Action { Acting.begin(run) }
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock, Duration, Time
 /// import std/web/page with View, on_appear, p, state, text
 ///
 /// fn clock() -> Unit does View {

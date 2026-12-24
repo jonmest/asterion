@@ -2,10 +2,10 @@
 //! to a collector. The tests play the collector.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/http with Http, HttpError, Request, Response
 import std/log with Entry, Log
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 import std/trace with Span, Trace
 
 fn work() -> i32 does Trace {
@@ -132,7 +132,14 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
       looks = looks + 1
       resume(Time.from_unix_millis(1766000000000 + looks))
     }
-    Clock.elapsed_nanos() => resume(0)
+
+    Clock.elapsed() => {
+      looks = looks + 1
+      resume(Duration.millis(looks))
+    }
+
+    Clock.zone() => resume(Ok(Zone.utc()))
+
     Random.bytes(count) => {
       let mut bytes: Array[u8] = []
       for _ in 0..count { bytes = bytes.push(7) }

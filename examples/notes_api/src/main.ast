@@ -16,13 +16,13 @@
 /// query; `POST` with the arguments in the body works for them too.
 
 import std/async with Async, Publisher
-import std/clock with Clock
 import std/console with Console
 import std/env with Env
 import std/files with Files
 import std/http with Http, HttpParts, Request, Response, Route
 import std/http/route
 import std/remote with Versioned
+import std/time with Clock
 import std/web/page/server
 
 import notes_components/app
@@ -77,9 +77,9 @@ fn logged[E](
   request: Request,
   answer: fn() -> Response does (Fail[String], E),
 ) -> Response does Clock, Console, Fail[String], E {
-  let started = Clock.now().unix_millis()
+  let started = Clock.now().to_unix_millis()
   let response = answer()?
-  let elapsed = Clock.now().unix_millis() - started
+  let elapsed = Clock.now().to_unix_millis() - started
   let line =
     "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms"
 

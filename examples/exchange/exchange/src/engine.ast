@@ -13,9 +13,9 @@
 /// `clearing_room.memory`. The engine does not know the difference.
 
 import std/async with Async, Channel, Publisher
-import std/clock with Clock, Duration
 import std/map with Map
 import std/remote with Feed, Versioned
+import std/time with Clock, Duration
 
 import book
 import clearing_api with Clearing, ClearingProblem
@@ -309,7 +309,7 @@ fn serve(
           Some(result) => answer_on(reply, result)
 
           None => {
-            let at_ms = Clock.now().unix_millis().to_f64()
+            let at_ms = Clock.now().to_unix_millis().to_f64()
             match engine_plan.plan_order(
               input,
               books,

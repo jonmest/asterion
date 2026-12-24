@@ -1,6 +1,6 @@
 /// How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
 
-import std/crypto/encoding
+import std/encoding/base64
 import std/grpc/details
 import std/http with Header
 import std/proto with Message, ProtoError
@@ -178,7 +178,7 @@ pub fn received(number: u32, message: String, trailers: Array[Header]) -> Status
 
 /// The bytes in the value of a header whose name ends in `-bin`.
 pub fn binary(value: String) -> Option[Array[u8]] {
-  encoding.from_base64(value.split(",").first().unwrap_or("").trim())
+  base64.decode(value.split(",").first().unwrap_or("").trim())
 }
 
 /// The headers at the end of a call that failed.
@@ -190,5 +190,5 @@ pub fn sent(status: Status) -> Array[Header] {
     details: status.details,
   }
   let bytes = proto.encode(whole)
-  status.trailers.push(Header { name: details_header(), value: encoding.base64(bytes) })
+  status.trailers.push(Header { name: details_header(), value: base64.encode(bytes) })
 }

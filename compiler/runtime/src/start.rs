@@ -3,6 +3,7 @@
 use std::thread;
 
 use asterion_runtime_fibers::{stack, threads};
+use asterion_runtime_io::machine::clock;
 use asterion_runtime_objects::upward::{self, Upward};
 use asterion_runtime_panics::{console, failure};
 
@@ -25,6 +26,7 @@ pub(crate) fn run() -> ! {
         calls: threads::calls_here,
         native_freed: freeing::freed,
     });
+    clock::start();
     stopping::end_with_asterion();
     coverage::open();
     let image = match load::load() {

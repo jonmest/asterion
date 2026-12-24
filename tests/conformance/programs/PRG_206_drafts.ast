@@ -1,9 +1,9 @@
 /// Forms for a record: what is typed, why it is refused, and what a service says about it.
 
-import std/date with Date
 import std/http with Http, Request
 import std/remote with Api
 import std/testing
+import std/time with Date
 import std/web/page with
   Draft, PageRoute, View, ask, button, checkbox, choice, draft, draft_from, each, field, form, li,
   long_field, route, state, submit, text, ul

@@ -1,6 +1,6 @@
 //! The functions that make bytes smaller and back, which only the native target has (decision 0050).
 
-/// A function of `std/compress` (PRG-73).
+/// A function of `std/encoding/compress` (PRG-73).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompressOperation {
     /// Makes a value of the runtime library that packs or unpacks bytes, for a name such as `gzip`.

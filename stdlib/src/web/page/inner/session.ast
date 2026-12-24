@@ -4,7 +4,7 @@
 /// happens is a function from one session to the next, so whoever runs a page has nothing to keep
 /// but this value: the browser in `loop`, and a test in `std/web/page/visit`.
 
-import std/json with Json
+import std/encoding with Value
 import std/map with Map
 import std/remote with CallProblem, Heard, Versioned
 import std/set with Set
@@ -26,7 +26,7 @@ pub(pkg) type Session = {
   stored: Map[String, String],
 
   /// The states that were changed, by place. A state that is not here has its first value.
-  cells: Map[String, Json],
+  cells: Map[String, Value],
 
   /// What was loaded, by place.
   loads: Map[String, LoadState],
@@ -56,7 +56,7 @@ pub(pkg) type Session = {
 }
 
 /// What a page had when people left it, so that it is the same when they come back.
-pub(pkg) type Left = { cells: Map[String, Json], loads: Map[String, LoadState] }
+pub(pkg) type Left = { cells: Map[String, Value], loads: Map[String, LoadState] }
 
 /// Something that the browser does besides showing elements.
 pub(pkg) type Order =
@@ -215,7 +215,7 @@ pub(pkg) fn without_orders(session: Session) -> Session {
 pub(pkg) fn with_cell(
   session: Session,
   place: String,
-  next: fn(Option[Json]) -> Option[Json],
+  next: fn(Option[Value]) -> Option[Value],
 ) -> Session {
   if !session.drawn.places.contains(place) { return session }
   let cells = match next(session.cells.get(place)) {
@@ -376,7 +376,7 @@ pub(pkg) fn answered(session: Session, pending: Pending, got: Result[Got, CallPr
 pub(pkg) fn heard(
   session: Session,
   stream: String,
-  heard: fn(LoadState) -> Heard[Versioned[Json]],
+  heard: fn(LoadState) -> Heard[Versioned[Value]],
 ) -> Session {
   let streams = match loading.after_hearing(updates(session, stream), heard(loading.no_load())) {
     Listening => session.streams.remove(stream)

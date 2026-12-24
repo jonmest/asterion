@@ -1,7 +1,7 @@
 //! Reads 45 messages, each for a tenth of a second, and stops in the middle of the last one.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env, EnvError
 import std/kafka with Kafka, KafkaError, Messages
 
