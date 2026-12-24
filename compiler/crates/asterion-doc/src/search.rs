@@ -74,6 +74,10 @@ impl<'modules> Found<'modules> {
         }
     }
 
+    fn is_type(&self) -> bool {
+        matches!(self, Self::Item(_, item) if item.is_type())
+    }
+
     /// Whether `name` is another name for it, or a way to write its own name.
     fn is_known_as(&self, name: &str) -> bool {
         let last = name.rsplit_once('.').map_or(name, |(_, last)| last);
@@ -84,7 +88,7 @@ impl<'modules> Found<'modules> {
         is_it && self.is_called(&format!("{start}{own}"))
     }
 
-    /// Whether `name` is a way to name it: `map`, `list.map`, or `std/list.map`, and for a function
+    /// Whether `name` is a way to name it: `map`, `list.map`, or `std/core/list.map`, and for a function
     /// that is called on a value also `List.map`.
     fn is_called(&self, name: &str) -> bool {
         let module = self.module();
@@ -94,7 +98,7 @@ impl<'modules> Found<'modules> {
             Self::Member(_, _, member) => &member.name,
         };
         let Some((before, last)) = name.rsplit_once('.') else {
-            return name == own;
+            return name == own || (self.is_type() && is_module_of(name, own));
         };
         let of_type = before.to_lowercase() == module.name()
             && before.starts_with(|first: char| first.is_ascii_uppercase());
@@ -105,8 +109,8 @@ impl<'modules> Found<'modules> {
                 let mut types = item.types.iter();
                 of == item.name || types.any(|ty| ty == of || ty.to_lowercase() == of)
             }
-            Self::Item(_, item) if item.of.is_some() => {
-                item.of.as_deref() == Some(before.rsplit('.').next().unwrap_or(before))
+            Self::Item(_, Item { of: Some(of), .. }) => {
+                of == before.rsplit('.').next().unwrap_or(before) || is_module_of(before, of)
             }
             Self::Module(_) | Self::Item(..) => {
                 before == module.name() || before == module.path || of_type
@@ -148,6 +152,13 @@ impl<'modules> Found<'modules> {
     }
 }
 
+/// Whether `name` is the module with the functions of a type of the prelude, such as `map` or
+/// `std/core/map` for `Map`. Nobody imports it, but its path is what others call it.
+fn is_module_of(name: &str, ty: &str) -> bool {
+    library::module_with_functions_of(ty)
+        .is_some_and(|module| module == name || module.rsplit('/').next() == Some(name))
+}
+
 /// Everything in the modules, each module before what is in it.
 pub(crate) fn everything(modules: &[Module]) -> Vec<Found<'_>> {
     let mut all = Vec::new();
@@ -171,6 +182,12 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         having.copied().collect()
     };
     let mut named = having(&|found| found.is_called(name));
+    if named.is_empty() {
+        // `Array`, `String`, and `Char` are declared nowhere: what is said of them is in their module.
+        named = having(
+            &|found| matches!(found, Found::Module(module) if library::module_with_functions_of(name) == Some(&*module.path)),
+        );
+    }
     if named.is_empty() {
         named = having(&|found| found.is_known_as(name));
     }

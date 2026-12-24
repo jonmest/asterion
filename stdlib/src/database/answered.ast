@@ -5,7 +5,6 @@ import std/database/ask with Database
 import std/database/error with DatabaseError
 import std/database/handles with open_rows_of, transaction_of
 import std/database/query as queries with Query
-import std/map with Map
 
 /// Runs `body` with a database that is only a function from a statement to its answer, for a test that
 /// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an

@@ -43,7 +43,7 @@ pub fn place(
       order.lines.map(fn(line) NewLine { order_id: id, item: line.item, quantity: line.quantity })
     Database.insert_all("order_lines", lines)?
     // In the order of the items, so that two orders never wait for each other.
-    for line in order.lines.sort_by_key(fn(line) line.item) {
+    for line in order.lines.sort_by(fn(line) line.item) {
       Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
     }
     id

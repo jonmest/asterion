@@ -1,6 +1,7 @@
 //! Zip files: those of this module, and those that `zipfile` of Python made.
 
 import std/compress/zip with Archive, Entry, ZipError
+import std/core/list with List
 import std/encoding/hex
 import std/time with Time
 

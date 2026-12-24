@@ -323,7 +323,7 @@ fn copy_parts(
   defer if !is_done { let _ = cancel(options, upload) }
 
   let size: u64 = 1073741824
-  let mut parts: List[Part] = []
+  let mut parts: Array[Part] = []
   let mut from: u64 = 0
 
   while from < found.size {
@@ -331,11 +331,11 @@ fn copy_parts(
     let number = parts.len() + 1
     let headers = source.push(("x-amz-copy-source-range", "bytes=${from}-${end - 1}"))
     let request = request(options, Put, to, part_query(upload, number), headers)?
-    parts = [add(options, upload, number, request, 0)?, ..parts]
+    parts = parts.push(add(options, upload, number, request, 0)?)
     from = end
   }
 
-  finish(options, upload, parts.reverse().to_array(), Always)?
+  finish(options, upload, parts, Always)?
   is_done = true
 }
 

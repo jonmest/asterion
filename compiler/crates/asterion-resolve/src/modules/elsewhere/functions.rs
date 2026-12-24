@@ -123,7 +123,7 @@ impl Missing<'_> {
     }
 
     /// What to write for a function in the module of a type that every module knows, such as `sum`
-    /// of `std/array`. It needs no import.
+    /// of `std/core/array`. It needs no import.
     pub(super) fn function_of_a_type(&self) -> Option<String> {
         if self.is_upper() {
             return None;

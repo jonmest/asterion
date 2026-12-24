@@ -114,7 +114,7 @@ fn found(id: i32, note: Option[Note]) -> NoteView does Fail[NoteProblem] {
 
 fn listed(query: String) -> Array[NoteView] does Store {
   let wanted = query.to_lower()
-  let sorted = Store.all().sort_by(fn(a, b) Ord.compare(b.id, a.id))
+  let sorted = Store.all().sort_by(fn(note) note.id, descending: true)
   let hits = sorted.filter(fn(note) {
     note.title.to_lower().contains(wanted) || note.text.to_lower().contains(wanted)
   })

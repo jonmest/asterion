@@ -389,7 +389,7 @@ fn times(count: usize) -> String {
 }
 
 fn short(reason: String) -> String {
-  if reason.char_count() <= most_in_notice {
+  if reason.char_len() <= most_in_notice {
     reason
   } else {
     "${reason.take(most_in_notice)}.."

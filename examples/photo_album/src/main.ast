@@ -7,7 +7,6 @@
 
 import std/async with Async
 import std/env with Env
-import std/html with Html
 import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
@@ -15,6 +14,7 @@ import std/objects/links
 import std/objects/memory
 import std/objects/server
 import std/random with Random
+import std/text/html with Html
 import std/time with Clock, Duration
 import std/uuid
 
@@ -56,7 +56,7 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
 /// The page, with a link for each photo that lasts an hour.
 fn album() -> Response does Objects, Fail[ObjectError] {
   let found = Objects.page({ objects.search("photos/") with limit: 100 })?.items
-  let newest = found.sort_by_key(fn(photo) photo.changed).reverse()
+  let newest = found.sort_by(fn(photo) photo.changed, descending: true)
   let photos = newest.map(fn(photo) {
     let url = Objects.download_link(photo.key, Duration.seconds(3600))?
     html"<img src=\"${url}\" alt=\"\" width=\"240\">"

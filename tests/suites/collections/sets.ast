@@ -1,0 +1,59 @@
+//! Scripts on sets of numbers.
+
+import arrays with number
+
+pub fn run(steps: Array[Array[String]]) -> Array[String] {
+  let mut set: Set[i64] = Set.new()
+  let mut other: Set[i64] = Set.new()
+  let mut kept: Set[i64] = Set.new()
+  let mut answers: Array[String] = []
+
+  for step in steps {
+    let one = number(step, 1)
+    let two = number(step, 2)
+    let three = number(step, 3)
+    let mut answer = ""
+
+    match step[0] {
+      "keep" => kept = set
+      "kept" => answer = shown(kept)
+
+      "swap" => {
+        let first = set
+        set = other
+        other = first
+      }
+
+      "insert" => set = set.insert(one)
+      "remove" => set = set.remove(one)
+      "fill" => for at in 0..three { set = set.insert((one + at * two) % 503) }
+      "drain" => for at in 0..three { set = set.remove((one + at * two) % 503) }
+      "union" => set = set.union(other)
+      "intersection" => set = set.intersection(other)
+      "difference" => set = set.difference(other)
+      "filter" => set = set.filter(fn(item) item % 3 != one % 3)
+      "again" => set = Set.from_array(set.map(fn(item) item / 2))
+
+      "ask" => {
+        let ends = (set.first(), set.last(), set.contains(one), set.is_empty())
+        answer = (
+          ends,
+          set.is_subset(other),
+          other.is_subset(set),
+          set.is_disjoint(other),
+        ).debug()
+      }
+
+      "order" => answer = (set == other, set.compare(other)).debug()
+      other => panic("there is no step ${other}")
+    }
+
+    answers = answers.push(if answer.is_empty() { shown(set) } else { answer })
+  }
+
+  answers
+}
+
+fn shown(set: Set[i64]) -> String {
+  "${set.len()} ${set.to_array().debug()}"
+}

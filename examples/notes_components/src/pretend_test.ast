@@ -19,7 +19,10 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
     Notes.list(query) => {
       requests += 1
       let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
-      resume(Versioned { version: 0, value: found.sort_by(fn(a, b) Ord.compare(b.id, a.id)) })
+      resume(Versioned {
+        version: 0,
+        value: found.sort_by(fn(note) note.id, descending: true),
+      })
     }
 
     // The title and the text were checked when the call was read.

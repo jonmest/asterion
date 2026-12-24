@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Job[E] = { run: fn() -> Unit does E }
 fn a(job: Job[i32]) -> Unit {}
 fn b(job: Job[List[i32]]) -> Unit {}

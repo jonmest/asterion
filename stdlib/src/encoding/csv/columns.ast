@@ -4,7 +4,6 @@ import std/encoding/csv/rows with Header, Placed
 import std/encoding/error with DecodeError, Mistake, most_mistakes, together, wrong
 import std/encoding/inner/near with hint, nearest
 import std/encoding/shape with Shape
-import std/set with Set
 
 /// A field that a type wants, and which one of the row it is.
 pub(pkg) type Column = { name: String, shape: Shape, position: usize }

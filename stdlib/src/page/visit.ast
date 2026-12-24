@@ -211,7 +211,7 @@ fn usable(visit: Visit, row: Option[String], uses: Array[Use]) -> Array[Spot[Eve
         let there = if keys.is_empty() {
           "it has none"
         } else {
-          "it has ${", ".join(keys)}"
+          "it has ${keys.join(", ")}"
         }
         panic("the page has no element with the key `${key}`: ${there}")
       }
@@ -250,7 +250,7 @@ fn wanted(
       let there = if names.is_empty() {
         "it has none"
       } else {
-        "it has ${", ".join(names)}"
+        "it has ${names.join(", ")}"
       }
 
       panic("${place} has no ${what} `${label}`: ${there}")

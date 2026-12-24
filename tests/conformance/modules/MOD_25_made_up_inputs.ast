@@ -1,9 +1,8 @@
 //! Tests with inputs that the computer makes up: `[MOD-25]`.
 
 import std/core/decimal with Decimal
-import std/map with Map
+import std/core/list with List
 import std/property with Arbitrary, Choices, forall
-import std/set with Set
 import std/testing with assert_panics
 import std/time with Date, Duration, Time, Zone
 
@@ -42,7 +41,7 @@ test "what does not matter becomes the simplest value" {
     forall(fn(both: (String, Array[u64])) { assert(!both.1.any(fn(number) number > 9)) })
   }
   assert(input(message) == "(\"\", [10])")
-  let message = assert_panics { forall(fn(text: String) { assert(text.char_count() < 3) }) }
+  let message = assert_panics { forall(fn(text: String) { assert(text.char_len() < 3) }) }
   assert(input(message) == "\"aaa\"")
 }
 
@@ -165,7 +164,7 @@ test "values at the edges come" {
   assert(input(found) == "NaN")
 
   let found = assert_panics {
-    forall(fn(text: String) { assert(text.byte_len() == text.char_count()) })
+    forall(fn(text: String) { assert(text.byte_len() == text.char_len()) })
   }
 
   assert(input(found) == "\"é\"")

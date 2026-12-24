@@ -8,6 +8,7 @@
 
 use asterion_span::UnorderedSet;
 
+use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::exits::{self, Reorder};
 use crate::in_place::users::Region;
 use crate::in_place::variables::{Change, Code};
@@ -72,13 +73,16 @@ pub(super) fn plan(code: &Code<'_>, region: &Region<'_>) -> Planned {
         .collect();
     let mut changed: Vec<Path> = Vec::new();
     let all = rebuilds.iter().flat_map(|rebuilt| &rebuilt.changes);
-    for (path, _) in all {
-        if !changed.contains(path) {
+    for (path, change) in all {
+        // A text has no mark that a read could take away.
+        if change.owned != BuiltIn::Collection(CollectionOperation::TextAppendOwned)
+            && !changed.contains(path)
+        {
             changed.push(path.clone());
         }
     }
     let mut planned = Planned::default();
-    if changed.is_empty() {
+    if rebuilds.iter().all(|rebuilt| rebuilt.changes.is_empty()) {
         return planned;
     }
     let mut reads: Vec<(VariableId, Path)> = vec![(region.variable, Vec::new())];
@@ -190,7 +194,7 @@ fn rebuilt(code: &Code<'_>, region: &Region<'_>, assign: ExprId) -> Option<Rebui
     if !walk.record(create, &[]) {
         return None;
     }
-    walk.only_other_reads(*value)?;
+    walk.only_other_reads(*value, assign)?;
     let changes: Vec<Change> = rebuilt.changes.iter().map(|(_, change)| *change).collect();
     let step = exits::Step {
         body,
@@ -284,7 +288,7 @@ impl Walk<'_, '_> {
 
     /// Whether every read of the variable or of a copy, other than those that keep arrays where
     /// they are, is inside of the step and reads no field that the step changes.
-    fn only_other_reads(&self, value: ExprId) -> Option<()> {
+    fn only_other_reads(&self, value: ExprId, assign: ExprId) -> Option<()> {
         let code = self.code;
         let copies = self.rebuilt.copies.iter();
         let variables = [(self.region.variable, Vec::new())]
@@ -294,11 +298,13 @@ impl Walk<'_, '_> {
             for read in code.reads.get(&variable).into_iter().flatten() {
                 let is_inside = self.is_inside(*read, value);
                 // A copy that a closure reads later has to have the old arrays.
-                if variable != self.region.variable && !(is_inside && code.runs_here(*read, value))
-                {
+                let is_copy = variable != self.region.variable;
+                let is_later = is_copy && !(is_inside && code.runs_here(*read, value));
+                // The steps before it can look at the arrays, as those of `map_find` do.
+                if is_later && !self.is_look_before(*read, variable, &base, assign) {
                     return None;
                 }
-                if !is_inside || self.rebuilt.accounted.contains(read) {
+                if is_later || !is_inside || self.rebuilt.accounted.contains(read) {
                     continue;
                 }
                 // The arguments of a change are read before it.
@@ -312,6 +318,26 @@ impl Walk<'_, '_> {
             }
         }
         Some(())
+    }
+
+    /// Whether a read of a copy is in the block of the step, before it, and keeps no array that the step
+    /// changes.
+    fn is_look_before(
+        &self,
+        read: ExprId,
+        variable: VariableId,
+        base: &[String],
+        assign: ExprId,
+    ) -> bool {
+        let code = self.code;
+        let Some(block) = code.tree.parent(assign) else {
+            return false;
+        };
+        let place = place_of(code, read, variable, base);
+        let mut changes = self.rebuilt.changes.iter();
+        let is_other = !changes.any(|(changed, _)| overlaps(changed, &place.path));
+        code.runs_before(read, block, assign)
+            && (is_other || code.keeps_nothing(self.region, place.top))
     }
 
     /// Whether an expression is `outer` or inside of it.

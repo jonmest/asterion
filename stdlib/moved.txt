@@ -327,6 +327,84 @@ std/net.NetError -> std/net/tcp.TcpError
 std/net.NetProblem -> std/net/tcp.TcpProblem
 std/net.Net -> std/net/tcp.Tcp
 std/net.serve !> std/net/tcp.serve   # a failure of one connection no longer ends the server
+std/regex.Match.{start end text} -> std/text/regex.*
+std/regex.{RegexError Match ToRegex embed regex find find_all is_match replace split} -> std/text/regex.*
+std/regex.Part -> std/text/regex.RegexPart
+std/regex.named !> std/text/regex.named   # of a Match
+std/regex.Pattern -> std/text/regex.Regex
+std/regex.{Group Captures} -> -   # `Match`
+std/regex.compile -> std/text/regex.parse
+std/regex.text !> std/text/regex.text   # the text of a match; that of a pattern is not public
+std/regex.captures !> std/text/regex.find   # a Match has its groups
+std/list.{List len is_empty first reverse} -> std/core/list.*
+std/list.last !> std/core/array.last   # use an Array
+std/list.find !> std/core/array.find   # use an Array
+std/list.position !> std/core/array.position   # use an Array
+std/list.any !> std/core/array.any   # use an Array
+std/list.all !> std/core/array.all   # use an Array
+std/list.count !> std/core/array.count   # use an Array
+std/list.contains !> std/core/array.contains   # use an Array
+std/list.map !> std/core/array.map   # use an Array
+std/list.filter !> std/core/array.filter   # use an Array
+std/list.flat_map !> std/core/array.flat_map   # use an Array
+std/list.fold !> std/core/array.fold   # use an Array
+std/list.concat !> std/core/array.concat   # use an Array
+std/list.take !> std/core/array.take   # use an Array
+std/list.skip !> std/core/array.skip   # use an Array
+std/list.take_while !> std/core/array.take_while   # use an Array
+std/list.skip_while !> std/core/array.skip_while   # use an Array
+std/list.chunks !> std/core/array.chunks   # use an Array
+std/list.windows !> std/core/array.windows   # use an Array
+std/list.distinct !> std/core/array.distinct   # use an Array
+std/list.group_by !> std/core/array.group_by   # use an Array
+std/list.count_by !> std/core/array.count_by   # use an Array
+std/list.zip !> std/core/array.zip   # use an Array
+std/list.enumerate !> std/core/array.enumerate   # use an Array
+std/list.sort !> std/core/array.sort   # use an Array
+std/list.sort_by !> std/core/array.sort_with   # use an Array
+std/list.to_array -> std/core/iter.*
+std/list.find_map !> std/core/array.find_map   # use an Array
+std/list.filter_map !> std/core/array.filter_map   # use an Array
+std/list.flatten !> std/core/array.flatten   # use an Array
+std/list.partition !> std/core/array.partition   # use an Array
+std/list.sort_by_key !> std/core/array.sort_by   # use an Array
+std/list.min_by !> std/core/array.min_by   # use an Array
+std/list.max_by !> std/core/array.max_by   # use an Array
+std/list.join !> std/core/array.join   # use an Array
+std/array.{len is_empty get first last find position any all count contains map filter flat_map fold repeat concat reverse take skip take_while skip_while chunks windows distinct group_by count_by zip enumerate sort push set slice find_map filter_map flatten partition join} -> std/core/array.*
+std/array.sort_by !> std/core/array.sort_with   # if it compares one field of a and b: `sort_by(key)`, and `descending: true` if b stands first
+std/array.{checked_set checked_slice} -> -   # an `if` before it
+std/array.to_list !> std/core/list.from_array   # `items.to_list()` is `List.from_array(items)`
+std/array.sort_by_key -> std/core/array.sort_by
+std/array.min_by !> std/core/array.min_by   # takes a key now
+std/array.max_by !> std/core/array.max_by   # takes a key now
+std/char.{code from_code is_digit is_whitespace is_letter to_upper to_lower is_ascii_letter to_digit} -> std/core/char.*
+std/map.{Map new from_array insert get get_or update contains remove len is_empty first last merge merge_with to_array keys values} -> std/core/map.*
+std/map.get_or_else -> -   # `get(key).unwrap_or_else(make)`
+std/map.map_values !> std/core/map.map_values   # `fn(key, value)` is `fn(value)`
+std/map.filter !> std/core/map.filter   # `fn(key, value)` is `fn((key, value))`
+std/map.fold !> std/core/map.fold   # `fn(sum, key, value)` is `fn(sum, (key, value))`
+std/option.{is_some is_none map and_then filter or unwrap_or unwrap_or_else ok_or expect or_else flatten} -> std/core/option.*
+std/option.or_fail !> std/core/option.ok_or   # `x.or_fail(e)?` is `x.ok_or(e)?`
+std/option.to_array -> -   # a `match`, or `filter_map`
+std/option.ok_or_else -> -   # `ok_or`, or a `match`
+std/option.zip -> -   # a `match` of the pair
+std/result.{is_ok is_err map map_err and_then unwrap_or unwrap_or_else ok err expect} -> std/core/result.*
+std/result.or_fail -> -   # `?` does it
+std/result.or -> -   # `unwrap_or`, or a `match`
+std/result.or_else -> -   # a `match`
+std/secret.{Secret new reveal} -> std/core/secret.*
+std/set.{Set new from_array insert contains remove len is_empty first last union intersection difference is_subset is_disjoint filter to_array} -> std/core/set.*
+std/set.fold -> std/core/iter.*
+std/set.map !> std/core/set.map   # gives an Array: `Set.from_array(..)` around it if a Set is wanted
+std/string.{byte_len chars from_chars to_bytes from_bytes is_empty contains starts_with ends_with split split_once lines words trim trim_start trim_end replace repeat to_upper to_lower strip_prefix strip_suffix take skip pad_start pad_end} -> std/core/string.*
+std/string.{checked_split checked_split_once checked_replace checked_repeat checked_pad_start checked_pad_end} -> -   # an `if` before it
+std/string.join !> std/core/string.join   # `String.join(", ", names)` is `names.join(", ")`
+std/string.from_part -> -   # only the library uses it
+std/string.reverse -> -   # `String.from_chars(text.chars().reverse())`
+std/string.char_count -> std/core/string.char_len
+std/html.{Html ToHtml embed html trusted} -> std/text/html.*
+std/html.Part -> std/text/html.HtmlPart
 std/kafka.Messages.send !> std/net/kafka.send   # one message; `kafka.send_all` for several
 std/kafka.Messages.{join next done again leave} !> std/net/kafka.collected   # a handler by hand
 std/kafka.Kafka.* -> -   # only the library handles it

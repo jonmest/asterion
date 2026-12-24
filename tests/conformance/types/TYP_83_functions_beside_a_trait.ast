@@ -1,4 +1,5 @@
 import std/core/decimal with Decimal
+import std/core/list with List
 
 /// A trait of this module, with functions beside it.
 pub trait Shape { fn area(self) -> f64 }
@@ -12,7 +13,7 @@ type Square = { side: f64 }
 impl Shape for Square { fn area(self) -> f64 { self.side * self.side } }
 
 test "every type with the trait has the function" {
-  assert([1, 2, 3].sum() == 6 && [1, 2, 3].to_list().sum() == 6 && (1..4).sum() == 6)
+  assert([1, 2, 3].sum() == 6 && List.from_array([1, 2, 3]).sum() == 6 && (1..4).sum() == 6)
   assert(Set.from_array([3, 1, 3]).sum() == 4)
   assert(Square { side: 3.0 }.doubled() == 18.0)
 }

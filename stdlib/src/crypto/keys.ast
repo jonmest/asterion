@@ -331,7 +331,7 @@ fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
     if first == 128 || more > 3 { Fail.raise(()) }
 
     let mut length = if more == 0 { first } else { 0 }
-    for next in bytes.checked_slice(at + 2, at + 2 + more).ok_or(())? {
+    for next in part_of(bytes, at + 2, more)? {
       length = length * 256 + next.to_usize()
     }
 
@@ -339,12 +339,18 @@ fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
     if start != at + 2 + length_after(length) { Fail.raise(()) }
 
     // A piece can be a private key.
-    let content = crypto_hide(bytes.checked_slice(start, start + length).ok_or(())?)
+    let content = crypto_hide(part_of(bytes, start, length)?)
     items = items.push(Item { tag, content, whole: crypto_hide(bytes.slice(at, start + length)) })
     at = start + length
   }
 
   items
+}
+
+/// So many bytes from a position on, or a failure if there are not enough.
+fn part_of(bytes: local Array[u8], from: usize, count: usize) -> Array[u8] does Fail[Unit] {
+  if from > bytes.len() || count > bytes.len() - from { Fail.raise(()) }
+  bytes.slice(from, from + count)
 }
 
 /// How many bytes the length needs after its first one.

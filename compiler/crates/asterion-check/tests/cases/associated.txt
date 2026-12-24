@@ -1,3 +1,5 @@
+import std/core/list with List
+
 trait Container {
   type Item
   fn first(self) -> Option[Self.Item]
@@ -73,6 +75,8 @@ trait C: A + B {}
 fn unclear[T: C[Item = String]](x: T) -> String { x.b() }
 fn clear[T: C + B[Item = String]](x: T) -> String { x.b() }
 ----
+import std/core/list with List
+
 trait A { type Item; fn a(self) -> Self.Item }
 trait B { type Item; fn b(self) -> Self.Item }
 trait C: A + B { fn c(self) -> i32 }

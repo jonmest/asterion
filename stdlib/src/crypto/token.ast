@@ -463,7 +463,10 @@ fn verified(
 pub fn read_without_checking(token: local String) -> Option[(Value, Claims)] {
   match token.split(".") {
     [header, claims, _] => {
-      json_of(header).zip(json_of(claims).and_then(fn(json) claims_of(json)))
+      match (json_of(header), json_of(claims).and_then(claims_of)) {
+        (Some(header), Some(claims)) => Some((header, claims))
+        _ => None
+      }
     }
     _ => None
   }

@@ -206,7 +206,7 @@ fn part_text(part: local DatePart, number: i64) -> String {
     Offset => offset_text(number)
     _ => match names(part) {
       Some((names, first)) => names[(number - first).to_usize()]
-      None => "${number}".pad_start(digits(part).0, '0')
+      None => "${number}".pad_start(digits(part).0, fill: '0')
     }
   }
 }

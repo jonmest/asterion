@@ -49,7 +49,7 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
   kafka.send_all(given("both-a"))?
 
   let kept = all("both-a")?
-  for received in kept.sort_by_key(text) {
+  for received in kept.sort_by(text) {
     print_line("${text(received)} ${received.place}")
   }
 
@@ -75,7 +75,7 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
   })?
   print_line(ended.debug())
 
-  for received in all("both-b")?.sort_by_key(text) {
+  for received in all("both-b")?.sort_by(text) {
     let headers = received.headers.filter(fn(one) one.name != "failed-time")
     let shown = headers.map(fn(one) "${one.name}=${String.from_bytes(one.value).unwrap_or("?")}")
     print_line("${text(received)} ${shown.join(" ")}")

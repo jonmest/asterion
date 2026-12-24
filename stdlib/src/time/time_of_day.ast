@@ -92,9 +92,9 @@ impl Display for TimeOfDay {
     if micros == 0 {
       text
     } else if micros % 1000 == 0 {
-      "${text}.${"${micros / 1000}".pad_start(3, '0')}"
+      "${text}.${"${micros / 1000}".pad_start(3, fill: '0')}"
     } else {
-      "${text}.${"${micros}".pad_start(6, '0')}"
+      "${text}.${"${micros}".pad_start(6, fill: '0')}"
     }
   }
 }

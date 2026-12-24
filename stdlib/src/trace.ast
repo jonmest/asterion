@@ -99,9 +99,9 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
       last += 1
       let trace = match parent {
         Some(parent) => parent.trace
-        None => "${last}".pad_start(32, '0')
+        None => "${last}".pad_start(32, fill: '0')
       }
-      let place = Place { trace, span: "${last}".pad_start(16, '0'), is_kept: true }
+      let place = Place { trace, span: "${last}".pad_start(16, fill: '0'), is_kept: true }
       resume(Some((place, Time.from_unix_seconds(0), Duration.zero())))
     }
 

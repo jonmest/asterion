@@ -1,10 +1,10 @@
 //! What a log for a person shows of text that a stranger sends.
 
 import std/console with StandardError
+import std/core/secret with Secret
 import std/encoding with DecodeError
 import std/encoding/json
 import std/log with Field
-import std/secret with Secret
 import std/time with Clock, Duration, Time, Zone
 import std/uuid with Uuid
 

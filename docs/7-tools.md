@@ -63,19 +63,16 @@ Only the tests run whose code, or code that they call, is different, and those t
 <!-- in: examples/bill -->
 ```text
 $ ast doc array.partition
-std/array
+std/core/array
 
 fn partition[T, E](
   items: local Array[T],
   condition: fn(T) -> Bool does E,
 ) -> (Array[T], Array[T]) does E
 
-A pair of the elements for which `condition` is true and those for which it is false, each in
-order.
+The elements for which `condition` is true, and the others.
 
-    let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
-    assert(small == [1, 2])
-    assert(large == [9])
+    assert([1, 9, 2].partition(fn(number) number < 5) == ([1, 2], [9]))
 
 Also known as `split_by`.
 ```

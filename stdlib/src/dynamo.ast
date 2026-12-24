@@ -4,6 +4,7 @@
 import std/async with Async, CanRetry
 import std/aws with AwsError, AwsKeys, Source
 import std/core/decimal with Decimal
+import std/core/list with List
 import std/encoding with DecodeError, Number, Value
 import std/encoding/base64
 import std/encoding/error with problem
@@ -360,12 +361,12 @@ fn plain(number: String) -> String {
 
   let (whole, rest) = digits.split_once(".").unwrap_or((digits, ""))
   let (zeros, point) = match (power.try_to_usize(), (-power).try_to_usize()) {
-    (Some(up), _) => ("", whole.char_count() + up)
-    (None, Some(down)) => ("0".repeat(down), whole.char_count())
-    (None, None) => ("", whole.char_count())
+    (Some(up), _) => ("", whole.char_len() + up)
+    (None, Some(down)) => ("0".repeat(down), whole.char_len())
+    (None, None) => ("", whole.char_len())
   }
 
-  let all = "${zeros}${whole}${rest}".pad_end(point, '0')
+  let all = "${zeros}${whole}${rest}".pad_end(point, fill: '0')
   let (before, after) = (all.take(point), all.skip(point))
   "${sign}${before}${if after.is_empty() { "" } else { ".${after}" }}"
 }
@@ -1325,7 +1326,7 @@ fn places_json(places: Places) -> Array[(String, Value)] {
 fn create(options: Options, table: Table) -> Answer does Client, Fail[DynamoError] {
   let mut attributes: Map[String, KeyType] = Map.new()
   for shape in table.indexes.map(fn(index) index.1).push(table.key) {
-    for (name, kind) in shape.sort.to_array().push(shape.partition) {
+    for (name, kind) in [shape.sort, Some(shape.partition)].filter_map(fn(one) one) {
       attributes = attributes.insert(name, kind)
     }
   }
@@ -1340,7 +1341,7 @@ fn create(options: Options, table: Table) -> Answer does Client, Fail[DynamoErro
   })
 
   let shape = fn(key: KeyShape) {
-    let sort = key.sort.to_array().map(fn(sort) ("RANGE", sort.0))
+    let sort = [key.sort].filter_map(fn(sort) sort.map(fn(sort) ("RANGE", sort.0)))
     (
       "KeySchema",
       Value.List([("HASH", key.partition.0)].concat(sort).map(fn(part) {

@@ -26,13 +26,13 @@
 import std/async with Async
 import std/encoding with Decode, Encode, Value
 import std/encoding/json
-import std/html
 import std/net/http with HttpError, Request, Response
 import std/page with Page
 import std/page/intent with Intent, Kind, Ready
 import std/page/parts with Changes, Event, Parts, State
 import std/random with Random
 import std/remote with Problem
+import std/text/html
 import std/time with Clock
 
 /// What a component can do while it is drawn: say what is on the page, keep state, and load data.

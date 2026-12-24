@@ -1,7 +1,7 @@
 //! Lowers the built-in functions of `std/net/http` that know the request of a task (PRG-19).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{BuiltIn, Definition, Effects, ExprId, HttpOperation, Ty};
+use asterion_core::{BuiltIn, Definition, Effects, ExprId, HttpOperation, RunOperation, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
@@ -17,7 +17,9 @@ impl Lowering<'_, '_> {
         effects: &Effects,
     ) -> Option<Lowered<Valued>> {
         match (function, arguments) {
-            (BuiltIn::HttpCallHandler, _) => Some(self.http_call_handler(arguments, effects)),
+            (BuiltIn::Run(RunOperation::HttpCallHandler), _) => {
+                Some(self.http_call_handler(arguments, effects))
+            }
             (BuiltIn::Http(HttpOperation::Asked), _) => {
                 Some(self.http_asked(RuntimeFunction::HttpAsked))
             }

@@ -379,7 +379,7 @@ pub fn service[E](
   file: File,
   answer: kept fn(Call) -> Answered does (Caller, Async, E),
 ) -> Service[E] {
-  Service { name, file, answer }
+  Service { name: name, file, answer }
 }
 
 /// The same service under another whole name, for clients that know it by an older one.

@@ -3,6 +3,7 @@
 /// that somebody puts there is an object. One program at a time uses a folder.
 
 import std/async with Async, Lock
+import std/core/list with List
 import std/crypto/digest with sha256
 import std/encoding/hex
 import std/encoding/json
@@ -53,7 +54,7 @@ pub fn keep[T, E](
 
     Objects.list(search) => resume(failing(path, fn() {
       let items = walk(path, "")?
-      memory.page_of(items.sort_by_key(fn(item) item.key), search)
+      memory.page_of(items.sort_by(fn(item) item.key), search)
     }))
 
     Objects.copy(from, to, about) => {

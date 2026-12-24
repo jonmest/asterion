@@ -5,8 +5,8 @@
 /// /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
 /// in-memory handler of `Links`, without sockets.
 
-import std/char with from_code
 import std/console with Console
+import std/core/list with List
 import std/net/http with HttpError, HttpServer, Method, Refusal, Request, Response, Route
 
 /// A URL that a link may lead to, checked when the JSON is read.
@@ -14,7 +14,7 @@ pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
 
 /// Reads a target: a URL with `http` or `https` and at most 2,000 characters.
 pub fn target(url: String) -> Target does Fail[String] {
-  if url.char_count() > 2000 {
+  if url.char_len() > 2000 {
     Fail.raise("a URL can have at most 2000 characters")
   }
   if !url.starts_with("http://") && !url.starts_with("https://") {
@@ -51,7 +51,7 @@ fn short_code(number: u32) -> String {
   while rest > 0 {
     let digit = rest % 36
     let code = if digit < 10 { digit + 48 } else { digit + 87 }
-    match from_code(code) {
+    match Char.from_code(code) {
       Some(character) => {
         characters = [character, ..characters]
       }

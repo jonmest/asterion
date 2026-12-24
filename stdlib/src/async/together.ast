@@ -15,7 +15,7 @@ import std/async/scope with Async
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
 ///   Async.sleep(duration"1s")
-///   word.char_count()
+///   word.char_len()
 /// }
 /// assert(lengths == [3, 5])
 /// ```
@@ -48,7 +48,7 @@ pub(pkg) fn map[A, B, E](
     workers.flat_map(fn(worker) worker.wait())
   })
 
-  results.sort_by_key(fn(result) result.0).map(fn(result) result.1)
+  results.sort_by(fn(result) result.0).map(fn(result) result.1)
 }
 
 /// Runs two things at the same time and gives both results. If one fails, the other one is

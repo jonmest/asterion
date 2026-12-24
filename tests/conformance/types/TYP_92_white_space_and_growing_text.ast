@@ -1,0 +1,82 @@
+import std/testing with assert_panics
+
+type Page = { title: String, body: String }
+
+test "white space is that of Unicode" {
+  // A space that does not break a line, a wide space, and the one between paragraphs.
+  let spaces = [
+    '\t',
+    '\n',
+    '\r',
+    ' ',
+    '\u{85}',
+    '\u{A0}',
+    '\u{2003}',
+    '\u{2029}',
+    '\u{3000}',
+  ]
+
+  for space in spaces {
+    assert(space.is_whitespace())
+    let around = "${space}a${space}b${space}"
+    assert(around.trim() == "a${space}b")
+    assert(around.trim_start() == "a${space}b${space}" && around.trim_end() == "${space}a${space}b")
+    assert(around.words() == ["a", "b"])
+    assert("${space}${space}".is_blank())
+  }
+
+  // One without a width is no white space, and neither is the mark for the order of bytes.
+  for other in ['\u{200B}', '\u{FEFF}', 'a'] {
+    assert(!other.is_whitespace() && "${other}".trim() == "${other}" && !"${other}".is_blank())
+  }
+
+  assert("".is_blank() && "".words() == [] && "  ".words() == [])
+}
+
+test "the last separator" {
+  assert("a/b/c.txt".split_last("/") == Some(("a/b", "c.txt")))
+  assert("aaa".split_last("aa") == Some(("a", "")) && "aaa".split_once("aa") == Some(("", "a")))
+  assert("a😀b😀c".split_last("😀") == Some(("a😀b", "c")))
+  assert("abc".split_last("/") == None && "".split_last("/") == None)
+  assert(assert_panics { "abc".split_last("") }.contains("empty separator"))
+}
+
+test "a character in another base" {
+  assert('f'.to_digit(base: 16) == Some(15) && 'F'.to_digit(base: 16) == Some(15))
+  assert('g'.to_digit(base: 16) == None && '7'.to_digit() == Some(7) && 'a'.to_digit() == None)
+  assert('z'.to_digit(base: 36) == Some(35) && '2'.to_digit(base: 2) == None)
+  assert(assert_panics { 'a'.to_digit(base: 37) }.contains("37"))
+  assert(assert_panics { 'a'.to_digit(base: 1) }.contains("1"))
+}
+
+test "spaces when no other character is named" {
+  assert("a".pad_start(3) == "  a" && "a".pad_end(3) == "a  ")
+}
+
+test "a text that grows leaves the old ones" {
+  let mut text = "a"
+  let mut older: Array[String] = []
+
+  for number in 0..5 {
+    older = older.push(text)
+    text = "${text}${number}é"
+  }
+
+  assert(text == "a0é1é2é3é4é" && older == ["a", "a0é", "a0é1é", "a0é1é2é", "a0é1é2é3é"])
+
+  let mut page = Page { title: "t", body: "" }
+  let first = page
+  for _ in 0..3 { page.body = "${page.body}${page.body}x" }
+  page.title = "${page.title}${page.title}"
+  assert(page.body == "xxxxxxx" && page.title == "tt" && first.body == "" && first.title == "t")
+
+  let mut twice = "ab"
+  twice = "${twice}${twice}"
+  assert(twice == "abab")
+}
+
+test "a long text in parts takes no longer than its length" {
+  let mut text = ""
+  for _ in 0..300000 { text = "${text}0123456789" }
+  assert(text.byte_len() == 3000000 && text.ends_with("90123456789"))
+}

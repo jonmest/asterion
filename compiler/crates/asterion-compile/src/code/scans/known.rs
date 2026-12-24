@@ -1,7 +1,7 @@
 //! Finds the declarations of the standard library that targets know (EXP-19).
 
 use asterion_check::Context;
-use asterion_core::{Collection, Known, Program, Ty, Walk};
+use asterion_core::{Collection, Known, OrderOf, Program, Ty, Walk};
 use asterion_span::ItemId;
 use asterion_spec::library::{self, names};
 
@@ -9,6 +9,7 @@ use asterion_spec::library::{self, names};
 pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
     Known {
         ord: context.item_in_prelude("Ord"),
+        orders: orders(program, context),
         iter: context.item_in_prelude("Iter"),
         calculating: calculating(context),
         literals: literals(context),
@@ -18,6 +19,22 @@ pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
         enumerate: context.item_of(names::ENUMERATE),
         zip: context.item_of(names::ZIP),
     }
+}
+
+/// The functions `compare` of `Ord` for the types that a comparison in Core has.
+fn orders(program: &Program, context: &Context<'_>) -> Vec<OrderOf> {
+    let ord = context.item_in_prelude("Ord");
+    let all = program.implementations.iter();
+    let own = all.filter(|own| Some(own.of) == ord && own.type_parameters.is_empty());
+    let orders = own.filter_map(|own| {
+        let mut members = own.functions.iter();
+        let compare = members.find(|member| member.name == "compare")?;
+        Some(OrderOf {
+            ty: own.target.clone(),
+            compare: compare.used.function,
+        })
+    });
+    orders.collect()
 }
 
 /// The traits of the prelude whose functions compare and calculate with numbers.
@@ -41,7 +58,7 @@ fn walks(program: &Program, context: &Context<'_>) -> Vec<Walk> {
     };
     let collections = [
         (Collection::Range, context.item_in_prelude("Range")),
-        (Collection::List, context.item_in_prelude("List")),
+        (Collection::List, context.item_of(names::LIST)),
         (Collection::Map, context.item_of(names::MAP)),
         (Collection::Set, context.item_of(names::SET)),
     ];

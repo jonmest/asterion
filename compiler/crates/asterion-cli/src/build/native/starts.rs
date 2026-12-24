@@ -4,14 +4,14 @@
 //! the size of the plain one, so a program gets it only if code that it can reach performs
 //! `Http.ask` or `Http.begin_call`, which can send requests to `https` URLs, `Tcp.open_tls`, or an operation of
 //! `Postgres`, `Sqlite`, or `Grpc`, makes a `Tls`, without which no server has keys, or calls a function that makes
-//! bytes smaller or back, one of `std/regex`, or one for a database in memory. The third one is the full one with the client of
+//! bytes smaller or back, one of `std/text/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, Program};
-use asterion_core::{Body, BuiltIn, Expr, Ty};
+use asterion_core::{Body, BuiltIn, Expr, RunOperation, Ty};
 use asterion_spec::library::{Known, names};
 
 /// The operations that need TLS, with their effects.
@@ -161,7 +161,10 @@ fn needed_by(body: &Body, library: &Library) -> Start {
     let is_full = |function| {
         matches!(
             function,
-            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_) | BuiltIn::WithSystem
+            BuiltIn::Compress(_)
+                | BuiltIn::Regex(_)
+                | BuiltIn::Sqlite(_)
+                | BuiltIn::Run(RunOperation::WithSystem)
         )
     };
     let least = if calls(body, is_full) || makes_keys(body, library) {

@@ -102,10 +102,16 @@ fn main() {
 #[test]
 fn a_request_function_whose_client_left_is_cancelled() {
     let printed = same::printed_natively("native_left", LEFT);
-    assert_eq!(
-        printed,
-        "the client left: true\n\
-         the function of /left ended\n\
-         the scope ends\n"
-    );
+    let mut lines: Vec<_> = printed.lines().collect();
+    // The client and the function end at the same time, so either can be the first to say so. Both
+    // are over long before the scope is.
+    if let Some(ends) = lines.get_mut(..2) {
+        ends.sort_unstable();
+    }
+    let expected = [
+        "the client left: true",
+        "the function of /left ended",
+        "the scope ends",
+    ];
+    assert_eq!(lines, expected);
 }

@@ -1,3 +1,5 @@
+import std/core/list with List
+
 trait Size { fn size(self) -> i32 }
 
 trait Weight: Size {

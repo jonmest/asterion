@@ -12,15 +12,15 @@ mod trim;
 mod units;
 
 pub use base::{
-    TOO_LONG, bytes, find, join, join_three, new, quote, quote_character, replace, string,
-    try_replace,
+    TOO_LONG, append_owned, as_str, bytes, find, join, join_three, new, quote, quote_character,
+    replace, string,
 };
-pub use case::{reverse, to_lower, to_upper};
+pub use case::{to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
 pub use json::{json_escaped, json_text};
 pub use make::{none, some_object};
 pub use numbers::{char_code, char_from_code, char_is_letter, is_decimal_number, is_whole_number};
 pub use pad::{pad_end, pad_start, repeat};
-pub use split::{join_parts, lines, split, split_first, words};
+pub use split::{join_parts, lines, split, split_first, split_last, words};
 pub use trim::{trim_end, trim_start, without_end, without_start};
 pub use units::{part, stands_at, unit, until};

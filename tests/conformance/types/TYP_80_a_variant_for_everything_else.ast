@@ -1,6 +1,5 @@
 import std/encoding with Decode, DecodeError
 import std/encoding/json
-import std/map with Map
 
 /// A topic has twenty kinds of messages, and this program reads two.
 type Event as "camelCase" =

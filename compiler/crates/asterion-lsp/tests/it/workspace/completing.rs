@@ -74,12 +74,12 @@ fn a_type_brings_its_import() {
 fn a_name_joins_the_import_that_is_there() {
     let text = "\
 import std/async with Async
-import std/list
+import std/core/list
 import std/net/http with Http, Response
 
 pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request)? }
 
-pub fn none() -> usize { list.len([1].to_list()) }
+pub fn none() -> usize { list.len([1]) }
 ";
     let changed = chosen(&World::file(text), "Request");
     let main = changed.module("shop", "main");

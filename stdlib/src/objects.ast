@@ -4,6 +4,7 @@
 /// in memory for tests.
 
 import std/async with CanRetry
+import std/core/list with List
 import std/crypto/digest
 import std/encoding/hex
 import std/files with FileError, Files

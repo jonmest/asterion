@@ -2,7 +2,8 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Definition, Expr, ExprId, Item, Listing, Signature, SignatureKind, TypeId, TypeRef, Visibility,
+    Definition, Expr, ExprId, Item, Listing, Primitive, Signature, SignatureKind, TypeId, TypeRef,
+    Visibility,
 };
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -13,6 +14,7 @@ use super::found::conversion;
 use crate::checker::Checker;
 use crate::traits::calls::Form;
 use crate::traits::functions;
+use crate::traits::search::Search;
 use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
@@ -63,6 +65,11 @@ impl Checker<'_, '_> {
             let others = self.other_names(ty, &text);
             return asterion_resolve::with_names(report.note(advice), &text, &others);
         }
+        if form == Form::Value
+            && let Some(advice) = self.advice_from_elements(ty, name)
+        {
+            return report.note(advice);
+        }
         let with_traits = self.with_advice_about_traits(report.clone(), ty, name, form);
         if with_traits != report {
             return with_traits;
@@ -78,6 +85,12 @@ impl Checker<'_, '_> {
             let advice = "the text of a value for people is `value.display()`, or `\"${value}\"`";
             return Some(advice.to_owned());
         }
+        if ["clone", "copy", "deepcopy"].contains(&written) {
+            // [EXP-07]
+            let advice =
+                "a value never changes, so nothing has to be copied: write `let other = value`";
+            return Some(advice.to_owned());
+        }
         let others = self.other_names(ty, written);
         let called = asterion_resolve::called(written, &others);
         let called = called.map(|called| match &others[..] {
@@ -91,6 +104,46 @@ impl Checker<'_, '_> {
             let advice = foreign::advice(&self.name_of_type(ty), written);
             advice.filter(|_| is_of_library).map(str::to_owned)
         })
+    }
+
+    /// How a function that only arrays have is called for the elements of a set, or for the characters
+    /// of a text.
+    // [MOD-32]
+    fn advice_from_elements(&mut self, ty: TyId, name: Symbol) -> Option<String> {
+        let string = self.unifier.types.primitive(Primitive::String);
+        if matches!(self.unifier.get(ty), Ty::Array(_)) {
+            return None;
+        }
+        let (what, elements) = if ty == string {
+            ("the characters are an array", "value.chars()")
+        } else if self.can_implement(ty, "Iter") {
+            ("an array has it", "value.to_array()")
+        } else {
+            return None;
+        };
+        let array = self.unifier.types.add(Ty::Array(string));
+        let text = self.text(name);
+        let mut modules = self.modules_of(array);
+        let is_there = modules.any(|module| self.function_of_module(module, name).is_some())
+            || self.trait_function_named(array, &text).is_some();
+        let names = if is_there {
+            vec![text]
+        } else {
+            self.other_names(array, &text)
+        };
+        let call = self.example_call(array, names.first()?);
+        let after = call.strip_prefix("value")?;
+        Some(format!("{what}: `{elements}{after}`"))
+    }
+
+    /// Whether a type implements a trait of the prelude, or can once all of it is known, as the range in
+    /// `(0..9).take(2)`.
+    fn can_implement(&mut self, ty: TyId, trait_name: &str) -> bool {
+        let Some(of) = self.context.prelude_trait(trait_name) else {
+            return false;
+        };
+        let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+        matches!(search.is_possible(ty, of), Ok(true))
     }
 
     /// Adds the names of functions of the type `ty` that are close to `written`.

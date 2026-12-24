@@ -10,6 +10,10 @@ pub(crate) extern "C" fn ast_text_join(left: u64, right: u64) -> u64 {
     text::join(left, right)
 }
 
+pub(crate) extern "C" fn ast_text_append_owned(text: u64, more: u64) -> u64 {
+    text::append_owned(text, more)
+}
+
 pub(crate) extern "C" fn ast_text_join_three(first: u64, second: u64, third: u64) -> u64 {
     text::join_three(first, second, third)
 }
@@ -37,7 +41,7 @@ pub(crate) extern "C" fn ast_text_compare(left: u64, right: u64) -> u64 {
 }
 
 pub(crate) extern "C" fn ast_text_contains(text: u64, part: u64) -> u64 {
-    u64::from(text::find(text::bytes(text), text::bytes(part)).is_some())
+    u64::from(text::find(text::as_str(text), text::as_str(part)).is_some())
 }
 
 pub(crate) extern "C" fn ast_text_starts_with(text: u64, part: u64) -> u64 {
@@ -69,6 +73,10 @@ pub(crate) extern "C" fn ast_text_split(text: u64, separator: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_text_split_first(text: u64, separator: u64) -> u64 {
     text::split_first(text, separator)
+}
+
+pub(crate) extern "C" fn ast_text_split_last(text: u64, separator: u64) -> u64 {
+    text::split_last(text, separator)
 }
 
 pub(crate) extern "C" fn ast_text_lines(text: u64) -> u64 {
@@ -104,34 +112,6 @@ fn long_text(made: Option<u64>) -> Pair {
     }
 }
 
-/// `ast_text_replace`, but `None` when the text cannot be that long (TYP-62).
-pub(crate) extern "C" fn ast_text_replace_checked(text: u64, part: u64, by: u64) -> u64 {
-    text_option(text::try_replace(text, part, by))
-}
-
-/// `ast_text_repeat`, but `None` when the text cannot be that long (TYP-62).
-pub(crate) extern "C" fn ast_text_repeat_checked(text: u64, count: u64) -> u64 {
-    text_option(text::repeat(text, count))
-}
-
-/// `ast_text_pad_start`, but `None` when the text cannot be that long (TYP-62).
-pub(crate) extern "C" fn ast_text_pad_start_checked(text: u64, count: u64, fill: u64) -> u64 {
-    text_option(text::pad_start(text, count, fill))
-}
-
-/// `ast_text_pad_end`, but `None` when the text cannot be that long (TYP-62).
-pub(crate) extern "C" fn ast_text_pad_end_checked(text: u64, count: u64, fill: u64) -> u64 {
-    text_option(text::pad_end(text, count, fill))
-}
-
-/// `Some` with the text, or `None`.
-fn text_option(made: Option<u64>) -> u64 {
-    match made {
-        Some(text) => text::some_object(text),
-        None => text::none(),
-    }
-}
-
 pub(crate) extern "C" fn ast_json_text(json: u64) -> u64 {
     text::json_text(json)
 }
@@ -154,10 +134,6 @@ pub(crate) extern "C" fn ast_text_until(text: u64, at: u64, marks: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_text_stands_at(text: u64, at: u64, other: u64) -> u64 {
     u64::from(text::stands_at(text, at, other))
-}
-
-pub(crate) extern "C" fn ast_text_reverse(text: u64) -> u64 {
-    text::reverse(text)
 }
 
 pub(crate) extern "C" fn ast_text_to_upper(text: u64) -> u64 {

@@ -20,13 +20,8 @@ fn package(types: &str, operations: &str) -> String {
     } else {
         ""
     };
-    let map = if operations.contains("Map[") {
-        "import std/map with Map\n"
-    } else {
-        ""
-    };
     format!(
-        "{map}import std/remote with Api{stream}\n\
+        "import std/remote with Api{stream}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
