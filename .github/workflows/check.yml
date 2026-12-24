@@ -7,6 +7,9 @@ on:
   workflow_call:
 permissions:
   contents: read
+env:
+  # What an earlier run left of builds in small steps does not always fit to the new code.
+  CARGO_INCREMENTAL: 0
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
