@@ -13,8 +13,8 @@ pub(pkg) let epoch: Time = Time.from_unix_millis(0)
 
 /// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
 /// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
-/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can wake one, it panics
-/// and says where each of them waits.
+/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can
+/// wake one, it panics and says where each of them waits.
 /// also: fake_timers, virtual_time, run_test
 ///
 /// ```ml
