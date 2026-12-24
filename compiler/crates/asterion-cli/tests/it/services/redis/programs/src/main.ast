@@ -1,0 +1,43 @@
+//! Ten programs as people write them with `std/database/redis`. The argument is the address of a server,
+//! whose database is emptied, or `memory`. Both print the same.
+
+import std/async with Async
+import std/database/redis with Redis, RedisError, cmd
+import std/env with Env
+import std/time with Clock
+
+import board
+import bulk
+import cache
+import cart
+import chat
+import codes
+import later
+import limit
+import nightly
+import queue
+
+fn run(address: String) -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+  cache.run()?
+  codes.run()?
+  limit.run(address != "memory")?
+  board.run()?
+  queue.run()?
+  nightly.run()?
+  chat.run()?
+  cart.run()?
+  later.run()?
+  bulk.run()?
+}
+
+fn main() {
+  let address = Env.args().first().unwrap_or("memory")
+  if address == "memory" {
+    redis.in_memory { run(address)? }?
+  } else {
+    redis.connect(address) {
+      let _: Unit = redis.ask(cmd"flushdb")?
+      run(address)?
+    }?
+  }
+}

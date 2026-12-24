@@ -1,0 +1,18 @@
+//! 10. Ten thousand values in one go, and removing them again without stopping the server for others.
+
+import std/async with Async
+import std/database/redis with Redis, RedisError, cmd
+
+pub fn run() -> Unit does Redis, Async, Console, Fail[RedisError] {
+  for part in (0..10000).to_array().chunks(1000) {
+    let _ = redis.ask_all(part.map(fn(number: i32) cmd"set stock:${number} ${number * 2} ex 3600"))?
+  }
+  let some: Array[Option[i32]] = redis.get_all(["stock:0", "stock:9999", "stock:10000"])?
+  print_line(some.debug())
+
+  let mut removed: usize = 0
+  for keys in redis.keys("stock:*").chunks(1000)? {
+    removed += redis.remove_all(keys)?
+  }
+  print_line("removed ${removed}, ${redis.contains("stock:0")?}")
+}

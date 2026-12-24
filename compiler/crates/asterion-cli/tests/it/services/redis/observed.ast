@@ -1,0 +1,47 @@
+//! Five questions at once, each of which the server of the test answers after half a second, and a task
+//! that listens and never hears anything, while the log, the numbers, and the trace look at all of them.
+
+import std/async with Async
+import std/database/redis with Redis, RedisError, cmd
+import std/env with Env
+import std/observe/log
+import std/observe/metrics
+import std/observe/trace
+import std/time with Clock, Duration, duration
+
+/// How long the five take together.
+fn five() -> Duration does Redis, Async, Clock, Fail[RedisError] {
+  let start = Clock.elapsed()
+  async.scope(fn(scope) {
+    for _ in 0..5 {
+      scope.spawn { let _: String = redis.ask(cmd"get pause")? }
+    }
+  })?
+  Clock.elapsed() - start
+}
+
+fn main() {
+  with log.to_standard_error(least: Error)
+  with trace.ignored
+  with metrics.in_memory
+  with redis.connect(Env.args()[0], connections: 5)?
+  with redis.traced
+  with redis.measured
+  with redis.logged
+
+  let took = async.scope(fn(scope) {
+    let listening = scope.spawn {
+      for _ in redis.listen([Named("split")])? {}
+    }
+    Async.sleep(duration"200ms")
+    let took = async.timeout(duration"10s", fn() five()?)?
+    listening.cancel()
+    took
+  })?
+
+  print_line(match took {
+    Some(took) if took < duration"1500ms" => "at the same time"
+    Some(_) => "one after the other"
+    None => "never"
+  })
+}

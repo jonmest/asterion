@@ -10,7 +10,6 @@ std/aws.Source: another module has a type of this name
 std/aws.with_keys: what runs a block has no `with_` in its name
 std/aws: it begins without an example
 std/aws: it is in none of the folders of the library
-std/compress/zip.Entry: another module has a type of this name
 std/compress/zip: it begins without an example
 std/compress/zip: it is in none of the folders of the library
 std/compress/zip: the file has more than 500 lines
@@ -198,7 +197,6 @@ std/http/url: it is in none of the folders of the library
 std/http: it begins without an example
 std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
-std/net.Listener: another module has a type of this name
 std/net/http/observed: another module ends with the same word
 std/net/kafka/message.Message: another module has a type of this name
 std/net: it begins without an example
@@ -249,7 +247,6 @@ std/objects: it begins without an example
 std/objects: it is in none of the folders of the library
 std/objects: the file has more than 500 lines
 std/observe/log.Field: another module has a type of this name
-std/observe/log.Log: another module has a type of this name
 std/packed: it begins without an example
 std/packed: it is in none of the folders of the library
 std/page.Page.attribute: a function has the name of this operation
@@ -295,7 +292,6 @@ std/page/markup: it begins without an example
 std/page/markup: it is in none of the folders of the library
 std/page/named: it is in none of the folders of the library
 std/page/parts.Event: another module has a type of this name
-std/page/parts.Parts: another module has a type of this name
 std/page/parts.Run: another module has a type of this name
 std/page/parts.Stream: another module has a type of this name
 std/page/parts.Updates: another module has a type of this name
@@ -338,7 +334,6 @@ std/paths/pattern: it begins without an example
 std/paths/pattern: it is in none of the folders of the library
 std/paths: it begins without an example
 std/paths: it is in none of the folders of the library
-std/process.Command: another module has a type of this name
 std/process.Source: another module has a type of this name
 std/process.number: a parameter hides the module
 std/process.write_text: a parameter hides the module
@@ -370,78 +365,22 @@ std/proto/special: it begins without an example
 std/proto/special: it is in none of the folders of the library
 std/proto/wire.Field: another module has a type of this name
 std/proto/wire.ProtoError: another module has a type of this name
-std/proto/wire: another module ends with the same word
 std/proto/wire: it begins without an example
 std/proto/wire: it is in none of the folders of the library
 std/proto: it begins without an example
 std/proto: it is in none of the folders of the library
 std/random: it begins without an example
 std/random: it is in none of the folders of the library
-std/redis.Command: another module has a type of this name
-std/redis.Heard: another module has a type of this name
-std/redis.Listener: another module has a type of this name
-std/redis.Options: a setting is a parameter with a default value
-std/redis.Options: another module has a type of this name
-std/redis.Parts: another module has a type of this name
-std/redis.Redis.listen: a function has the name of this operation
-std/redis.connect_with: a setting is a parameter with a default value
-std/redis.options: a setting is a parameter with a default value
-std/redis/hashes: it begins without an example
-std/redis/hashes: it is in none of the folders of the library
-std/redis/lists: it begins without an example
-std/redis/lists: it is in none of the folders of the library
-std/redis/locks.alone: `ends` is a new word for a length of time
-std/redis/locks: it begins without an example
-std/redis/locks: it is in none of the folders of the library
-std/redis/memory: another module ends with the same word
-std/redis/memory: it begins without an example
-std/redis/memory: it is in none of the folders of the library
-std/redis/scores.between: a parameter hides the module
-std/redis/scores.get: a parameter hides the module
-std/redis/scores.increase: a parameter hides the module
-std/redis/scores.len: a parameter hides the module
-std/redis/scores.rank: a parameter hides the module
-std/redis/scores.remove: a parameter hides the module
-std/redis/scores.remove_between: a parameter hides the module
-std/redis/scores.set: a parameter hides the module
-std/redis/scores.top: a parameter hides the module
-std/redis/scores: it begins without an example
-std/redis/scores: it is in none of the folders of the library
-std/redis/sessions: it is in none of the folders of the library
-std/redis/sets.in_all: a parameter hides the module
-std/redis/sets.in_any: a parameter hides the module
-std/redis/sets: it begins without an example
-std/redis/sets: it is in none of the folders of the library
-std/redis/stock.Kept: another module has a type of this name
-std/redis/stock: it begins without an example
-std/redis/stock: it is in none of the folders of the library
-std/redis/stock: the file has more than 500 lines
-std/redis/stock_streams.Log: another module has a type of this name
-std/redis/stock_streams: it begins without an example
-std/redis/stock_streams: it is in none of the folders of the library
-std/redis/streams.Entry: another module has a type of this name
-std/redis/streams: it begins without an example
-std/redis/streams: it is in none of the folders of the library
-std/redis/values: it begins without an example
-std/redis/values: it is in none of the folders of the library
-std/redis/wire: another module ends with the same word
-std/redis/wire: it begins without an example
-std/redis/wire: it is in none of the folders of the library
-std/redis: it begins without an example
-std/redis: it is in none of the folders of the library
-std/redis: the file has more than 500 lines
 std/remote.Answer: another module has a type of this name
 std/remote.Call: another module has a type of this name
 std/remote.Caller: another module has a type of this name
 std/remote.Event: another module has a type of this name
-std/remote.Heard: another module has a type of this name
 std/remote.Load: another module has a type of this name
 std/remote.Problem: another module has a type of this name
 std/remote.send_within: `limit` is a new word for a length of time
 std/remote: it begins without an example
 std/remote: it is in none of the folders of the library
 std/remote: the file has more than 500 lines
-std/session.Kept: another module has a type of this name
 std/session.Session: another module has a type of this name
 std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name

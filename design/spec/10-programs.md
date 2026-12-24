@@ -1915,48 +1915,103 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
   - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
   - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
-- **[PRG-69]** **Redis:** `std/redis` has the application effect `Redis`, which code that uses Redis 7 or Valkey performs. `connect` handles it with `Net`:
+- **[PRG-250]** **Redis:** `std/database/redis` has the application effect `Redis`, which code performs that uses a server of Redis from version 6.2 on, or Valkey. `connect` handles it with `Net`:
   ```ml
   fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
-    redis.increase("visits:${name}")?
+    redis.increment("visits:${name}")?
   }
 
-  fn profile(id: i64) -> Profile does Redis, Database, Fail[RedisError], Fail[DatabaseError] {
+  fn profile(id: i64) -> Profile does Redis, Database, Fail[DatabaseError] {
     redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
   }
 
   fn main() {
     with redis.connect(Env.var("REDIS_URL")?)?
-    Console.print_line("visit ${visits("Ada")?}")
+    print_line("visit ${visits("Ada")?}")
   }
   ```
 
   | Function | What it does |
   |---|---|
-  | `connect[T, E]`, `connect_with[T, E]` | Handles `Redis` for the function after an address, or after `Options`: `url`, `connections`, `wait`, `limit`, and `most` |
-  | `get`, `get_all`, `set`, `set_if_absent`, `take`, `has`, `remove`, `remove_all` | Values by key. `set` and `set_if_absent` have `ends: Ends = Never` |
-  | `increase` | Adds `by: i64 = 1` to a number, and gives the sum |
-  | `set_end`, `time_left`, `each_key` | When a key is gone, and all keys that fit a pattern |
-  | `cached[T, E]` | The value of a key, or what the function gives, which is kept |
-  | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua |
-  | `publish`, `listen[E]`, `read` | Messages to those who listen now, and reading what is in one |
-  | `lists`, `sets`, `hashes`, `scores` | Modules below `std/redis` for these kinds of values |
-  | `streams.add`, `streams.consume[E]`, `streams.entries` | A log that the members of a group share out |
-  | `locks.alone[T, E]` | Code that one program at a time runs |
-  | `sessions.keep[T, E]` | Handles `SessionStore` of `std/session` (`[PRG-72]`) |
-  | `memory.keep[T, E]` | For tests: a server in memory |
+  | `connect[T, E]` | Handles `Redis` for the function after an address, with `connections: usize = 10`, `wait` and `within`, both `duration"5s"`, and `most_bytes: usize = 67108864` (`[PRG-253]`) |
+  | `get`, `get_all`, `set`, `set_if_absent`, `take`, `contains`, `remove`, `remove_all` | Values by key. `set` and `set_if_absent` have `expires: Expiry = Never` |
+  | `increment` | Adds `by: i64 = 1` to a number, and gives the sum |
+  | `expire`, `time_left`, `keys` | When a key is gone, and a `Stream` of all keys that fit a pattern |
+  | `cached[T, E]` | A value that is made if it is not there (`[PRG-254]`) |
+  | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua (`[PRG-251]`) |
+  | `publish`, `listen`, `read` | Messages to those who listen now (`[PRG-255]`), and reading what is in one |
+  | `logged`, `measured`, `traced`, `session_store` | What a program does with Redis in its log, its numbers, and its traces, and sessions in Redis (`[PRG-259]`) |
+  | `in_memory[T, E]` | For tests: a server in memory (`[PRG-258]`) |
 
-  - **Values** are of the types with `Encode` and `Decode`. A `String` is stored as it is, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`.
-  - **Commands:** `cmd` is a tag (`[EXP-29]`). Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command. A refusal of a single command fails with `Rejected`, which has the word of the server for the reason; in `ask_all` and `transaction`, it is a reply like the others.
-  - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `AsBefore`. `set` without `ends` takes the end of the old value away.
-  - **Connections:** At most `connections` (10) are open. Commands wait at most `wait` (5 seconds) for one, and take at most `limit` (5 seconds), and their replies have at most `most` bytes (64 MiB); then the connection is closed. After a lost connection, the next command opens a new one. One that was not used for a second is asked first whether it still works. Commands are never sent a second time on their own, because nobody knows whether they had an effect. `connect` opens the first connection, so that a wrong address or password fails there with `NotConnected`, whose text never has the address with the password.
-  - **Encryption:** An address with `rediss://` uses TLS, as `Net.connect_tls` does (`[PRG-17]`), and one with `redis://` does not. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
-  - **Listening:** `listen` calls its function with `Listening` and then with each `Message` to its topics, which are `Named` or `Like` a pattern. When the connection is lost, or nothing comes for 40 seconds although it is asked, it connects again, and `Listening` comes again, because messages from meanwhile are missing. It ends only when it is cancelled or its function fails. It has a connection of its own.
-  - **Streams:** `consume` makes the group if it is not there, and calls its function with each entry, one after the other. An entry is done when the function returned for it. One that is not comes again: to the same member when it starts again, or to another one after `again` (a minute). So none is lost, and one can come twice.
-  - **Locks:** `alone(name, ends, wait, body)` waits up to `wait`, and fails with `NotFree` after it. The lock ends after `ends` if the program stops without giving it back, and is kept while `body` runs. If it cannot be kept, `body` is cancelled before it ends, and `alone` fails with `Lost`. `body` gets a number that is larger for everybody who has the lock later, so that what it writes to can refuse somebody who is late.
-  - **Sessions:** With `sessions.keep` around `session.stored`, every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person. A change of a value and a note that the session was used do not take each other back.
-  - **In memory**, `keep` handles `Redis` with a server that has the commands behind all of these functions. Values end by `Clock`, so in `async.simulate` (`[EFF-24]`) they end with what the code sleeps. It refuses scripts, other than those of the locks.
-  - Clusters are not supported.
+  - The modules `hashes`, `lists`, `sets`, `sorted_sets`, `streams` (`[PRG-256]`), and `locks` (`[PRG-257]`) below it are for these kinds of values.
+  - **Values** are of the types with `Encode` and `Decode`. A `String` and an `Array[u8]` are kept as they are, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`. For a type that takes a text and a number, such as a `Value`, a text of digits is JSON with its quotes.
+  - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `Unchanged`. `set` without `expires` takes the end of the old value away.
+- **[PRG-251]** **Commands of Redis:** `cmd` is a tag (`[EXP-29]`), as in `redis.ask(cmd"strlen ${key}")`. Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command.
+  - **What is refused:** A command that changes the connection for whoever has it next is not sent, and fails with `BadValue`, whose text says what to use instead: `select`, `multi`, `exec`, `discard`, `watch`, `unwatch`, those for subscribing, `auth`, `hello`, `monitor`, `quit`, `reset`, and all of `client` but questions about it. So does a command without words.
+  - **Waiting:** `ask(command, wait: Duration = duration"0s")` lets the server wait, as `blpop` does.
+  - **A refusal** of the server fails with `Rejected`, with its word for the reason. In `ask_all`, the other commands are done all the same, and in `transaction` those that the server took. If any was, the failure is `Partly`, with their number. A `transaction` with something that is no command, or on a server that takes none now, does nothing, and fails with `Rejected`.
+  - **No values in texts:** `Debug` of a command and `command.text()` have `$1` where a value is. The text of a `RedisError` has no value of the command, although servers repeat them, and no address with its password.
+- **[PRG-252]** **What a failure of Redis says:** `RedisError` says what became of the commands:
+
+  | Variant | What happened | What is known |
+  |---|---|---|
+  | `NotConnected` | No connection could be opened, none was free, or it was lost while commands only read | Nothing was changed |
+  | `ConnectionLost` | It was lost, or no reply came within `within`, after a command that changes something was sent | Nobody knows |
+  | `TimedOut` | No reply came within `within`, and the commands only read | Nothing was changed |
+  | `Rejected`, `BadValue` | The server refused the command, or it was not sent | Nothing was changed, but for a script, which keeps what it did before |
+  | `Partly` | One of several commands was refused | The others were done |
+  | `Unreadable`, `TooLarge` | The reply has another type, or more than `most_bytes` | The command was done. After several that change something, replies that are too large are a `ConnectionLost`, because the server may not have come to the last ones |
+  | `Unhandled` | `streams.consume` gave up an entry (`[PRG-256]`) | The entry is not done |
+
+  - A command only reads if it is one of those that the library knows to change nothing, such as `get`, `hgetall`, and `zrange`. All others, and scripts, count as changing something.
+  - `CanRetry` (`[PRG-152]`) follows from this: another try is safe and can help after `NotConnected` and `TimedOut`, and after a `Rejected` of a server that starts, changes its role, or is busy, which began nothing.
+- **[PRG-253]** **Connections of Redis:** At most `connections` are used for commands at the same time, in the order in which tasks ask for them.
+  - **Beside them** are a connection for each subscription, and one for each command that waits at the server. So workers that wait for work do not stop those who only read a value.
+  - **Taking one:** One that was not used for a second, or not since another one was lost, is asked first whether it works. If a connection is lost although it was used before, and the commands only read, they are sent once more over a new one. Others are never sent a second time.
+  - **`wait`** is how long a task waits for a connection, also while the server refuses one, as when it starts again. If nobody reached the server for longer than that, everything fails at once with `NotConnected`, and does not wait again, until a task of `connect` reaches it. That one tries at least once a second.
+  - **Another server behind the address:** After a reply that says that a server only reads, or starts, the connections are closed, because a new one can lead to the server that took its place. A connection is replaced after half an hour.
+  - **`within`** is how long commands that are sent together can take, without what they let the server wait. Then their connection is closed. The same goes for replies with more than `most_bytes`, and for a task that is cancelled.
+  - **`connect`** opens the first connection, and tries for `wait`. A wrong password fails with `Rejected`, and an address that cannot be used with `BadValue`. The text of a failure names the host, and never the password.
+  - **The address** begins with `redis://`, or with `rediss://` for TLS, as `Net.connect_tls` has it (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
+  - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so.
+- **[PRG-254]** **A cache in Redis:** `redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
+  - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
+  - Several who ask at the same time may each make the value.
+- **[PRG-255]** **Listening:** `redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
+  - When the connection is lost, or nothing comes for 40 seconds although the server is asked, it connects again for as long as that takes, and `Listening` comes again, because messages from meanwhile are missing. It fails if the first connection does, or if the server refuses it.
+  - A task that is cancelled while it waits for the next one, as by a time limit, can go on afterwards. If it was in the middle of a message, the connection counts as lost.
+  - The end of the loop closes its connection.
+- **[PRG-256]** **Streams of Redis:** `std/database/redis/streams` has a log of entries: `add` puts a value at its end, `entries` reads some of it, `follow` is a `Stream` of what is there after an entry and of everything that comes, and `consume` works on it together with other programs:
+  ```ml
+  fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+    stream: String,
+    group: String,
+    start: GroupStart = Oldest,
+    at_once: usize = 10,
+    within: Duration = duration"1m",
+    retry_for: Duration = duration"15m",
+    set_aside: Option[String] = None,
+    each: kept fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+  ) -> Unit does Redis, Async, Clock, Fail[RedisError], E
+  ```
+  - **Done:** All programs with the same `group` share the entries of a stream. An entry is done when `each` has ended for it, and never before. So none is lost, and one can come twice.
+  - **One at a time:** A program has only entries that it works on, at most `at_once`. It says so every ten seconds, so that nobody else begins them, however long `each` takes. If it is not heard of for 30 seconds, others get them. If it hears that somebody else has an entry, it cancels its `each` for it. When it is cancelled, it gives its entries back at once.
+  - **Failing:** If `each` fails and the failure `is_temporary` (`[PRG-150]`), or if it takes longer than `within`, it runs again, after pauses that grow from 100 milliseconds to 30 seconds, until `retry_for` is over. It keeps its place of `at_once` meanwhile.
+  - **Setting aside:** After that, or at once if the failure is not temporary, the entry goes to the stream `set_aside` with its fields and `failed-stream`, `failed-id`, and `failed-problem`, and is done as soon as it is there. A program that ends in between sets it aside twice. The same happens to one that was begun five times by programs that ended in the middle. Without `set_aside`, `consume` fails with `Unhandled`, and the entry comes again after the next start.
+  - **Ten in a row:** If ten entries were set aside and none went well in between, the next one is not, and `consume` fails with `Unhandled`: the fault is most likely not in the entries.
+  - **While the server is away,** `consume` and `follow` try again for as long as it takes. If the server lost the group, `consume` makes it again.
+- **[PRG-257]** **Locks in Redis:** `locks.alone(name, lives: Duration = duration"30s", wait: Duration = duration"10s", body)` runs a function while no other program runs code under the lock with the name.
+  - It waits up to `wait`, and then fails with `NotFree`, and nothing ran. Meanwhile it also asks again if the server is away or only reads, and fails with the `RedisError` at the end.
+  - The lock ends `lives` after a program stopped without giving it back, and is kept while the function runs. If that does not work, the function is cancelled where it waits before the lock can end, and `alone` fails with `Lost`. It also fails with `Lost` if the lock turns out to be gone at the end, although the function is done then.
+  - `number` is larger for everybody who has the lock later, also after the server lost what it had, as long as its clock is not set back. So what the function writes to can refuse somebody who is late.
+  - If the reply to the question for the lock is lost, the program asks again, and finds out whether it has it.
+  - The lengths of time are those of the clock that never goes back (`[PRG-14]`).
+- **[PRG-258]** **Redis in memory:** `redis.in_memory` handles `Redis` for tests with a server that is empty at the beginning. It runs the commands behind all functions of these modules, and more that belong to them, and gives the replies that a real server gives, also the refusals. Values end by `Clock`, so in `async.simulate` (`[EFF-24]`) they end with what the code sleeps. It refuses other commands, and scripts of the program, and the text says so.
+- **[PRG-259]** **Seeing what happens with Redis:** Three functions handle `Redis` with the `Redis` around them. Questions of several tasks still run at the same time, also while one of them listens:
+  - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `redis.cached` made a value.
+  - `redis.measured` changes `redis_command_duration_seconds` and `redis_failures_total`, by the first word of the command, and `redis_wait_duration_seconds`.
+  - `redis.traced` puts a span around everything that is sent together, a part of the one around `traced`, so in a service it stands in the code of a request (`[PRG-174]`), and the other two after `connect`. It counts as failed if the server refused one of the commands.
+  - **Sessions:** With `redis.session_store` around `session.stored` (`[PRG-72]`), every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person, also one that began while an earlier `delete_all` ran. A change of a value and a note that the session was used do not take each other back.
 - **[PRG-70]** **SQLite:** `std/database/sqlite` runs SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
   fn main() {
@@ -2049,8 +2104,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | | `TimedOut`, `Closed`, `NoAnswer`, 502, 503, 504, if the request is `repeatable` | Nobody knows whether it was done, but twice is the same as once | the same, if it is not |
   | `EventError`, `SocketError` | `Broke`, as its `HttpError`; a socket is never `repeatable` | What went through a socket may have been done | `Broke`, as its `HttpError`, and `Cut` |
   | `DatabaseError` | `NotConnected`, `Conflict` | Nothing was kept | `ConnectionLost`, `TimedOut`: nobody knows; `Rejected`, unless it is about the values |
-  | `RedisError` | `NotConnected`, and what a server says that starts, changes its role, has no copies, or runs a script | No command ran | `ConnectionLost`, `TimedOut`, a login, no memory, no disk |
-  | `LockError` of `std/redis/locks` | `NotFree` | Nothing ran | `Lost` |
+  | `RedisError` | `NotConnected`, `TimedOut`, and `Rejected` by a server that starts, changes its role, has no copies, or runs a script | Nothing was changed (`[PRG-252]`) | `ConnectionLost`, a login, no memory, no disk |
+  | `LockError` of `std/database/redis/locks` | `NotFree` | Nothing ran | `Lost` |
   | `KafkaError` | `NotConnected` | No message was sent | `TimedOut`: a message may have been kept; `NoTopic`, and `Rejected`, unless the message is too large or not valid |
   | `Status` of `std/grpc` | `Aborted`; `Unavailable` and `ResourceExhausted`, if the status is `repeatable` or has a `RetryInfo`, which is its `retry_after` | No server began the call, or it asks for another try | the same two without that; `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
   | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
