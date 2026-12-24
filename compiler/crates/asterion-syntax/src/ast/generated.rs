@@ -1008,10 +1008,15 @@ impl AstNode for ForExpr {
 }
 
 impl ForExpr {
+    /// The annotation, if present.
+    #[must_use]
+    pub fn annotation(&self) -> Option<Type> {
+        support::child(&self.syntax, 0)
+    }
     /// The body, if present.
     #[must_use]
     pub fn body(&self) -> Option<Block> {
-        support::child_after(&self.syntax, 2, 0)
+        support::child_behind::<Expr, _>(&self.syntax)
     }
     /// The items, if present.
     #[must_use]

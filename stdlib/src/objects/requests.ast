@@ -87,16 +87,12 @@ pub fn call(
         let (code, message) = error.unwrap_or(("", ""))
         problem = failure(response.status, code, message)
 
-        let is_busy = response.status >= 500 && response.status != 501 ||
-          response.status == 429 ||
-          response.status == 408 ||
-          code == "InternalError" ||
-          code == "SlowDown"
-        if !is_busy && code != "ExpiredToken" { Fail.raise(problem) }
-
-        if code == "ExpiredToken" && !AwsKeys.refused(keys) {
-          Fail.raise(problem)
+        let can_pass = match problem {
+          NoAnswer(_) => true
+          _ => code == "ExpiredToken" && AwsKeys.refused(keys)
         }
+
+        if !can_pass { Fail.raise(problem) }
       }
 
       Err(Lost { error, can_pass }) => {
@@ -185,8 +181,11 @@ fn failure(status: u16, code: String, message: String) -> ObjectError {
 
   match code {
     "NoSuchBucket" => NotAllowed("the bucket does not exist")
+    "ExpiredToken" => NotAllowed(said)
+    // These also come with a status that says something else.
+    "InternalError" | "SlowDown" | "RequestTimeout" => NoAnswer(said)
     _ if status == 401 || status == 403 => NotAllowed(said)
-    _ if status == 408 || status == 429 || status >= 500 => NoAnswer(said)
+    _ if status == 408 || status == 429 || status >= 500 && status != 501 => NoAnswer(said)
     _ => Rejected {
       code: if code.is_empty() { "${status}" } else { code },
       message: said,

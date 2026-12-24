@@ -1225,7 +1225,8 @@ fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
 
 /// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
 /// time: the others wait, and get the same value or the same failure. A failure is not kept, so
-/// whoever asks later tries again.
+/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
+/// panic.
 ///
 /// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
 fn get[K: Ord, V, X, E](
@@ -1470,8 +1471,9 @@ pub effect Async {
 ```
 
 ```ml
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends. Panics if `capacity` is zero.
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
 fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
 
 /// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
@@ -3663,16 +3665,15 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// They are all as they were when the first one was read.
 ///
 /// ```ml
-/// import std/core/stream with Stream
 /// import std/database with Database, DatabaseError, sql
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
 /// fn total() -> i64 does Database, Fail[DatabaseError] {
-///   let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
-///     Database.query_stream(sql"select item, cents from sales order by id")
-///   let mut cents: i64 = 0
-///   for sale in sales? { cents += sale.cents }
+///   let mut cents = 0
+///   for sale: Sale in Database.query_stream(sql"select item, cents from sales order by id")? {
+///     cents += sale.cents
+///   }
 ///   cents
 /// }
 /// ```
@@ -5056,8 +5057,7 @@ fn decode[T: Decode](
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -5253,8 +5253,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")

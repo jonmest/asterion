@@ -1,14 +1,14 @@
 // What a sign-in does when somebody tries to get in with the account of another person, or to put
 // their own account into the browser of another one (RFC 9700): each attack is a test.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/core/list with List
 import std/crypto with Key
 import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
 import std/encoding with Value
 import std/encoding/base64
-import std/http with Http, Request, Response
+import std/http with Http, HttpError, Request, Response
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/pretend with Pretend
 import std/oauth/providers
@@ -136,6 +136,31 @@ test "a link to come back with works once, and in one browser" {
 
     let own = pretend.with_cookies_of(other, started(plan())?)
     assert(who(came(plan(), own)) == Err(NotStarted))
+  }
+}
+
+test "a sign-in whose code was used is not one that can be tried again" {
+  world {
+    let start = started(plan())?
+    let back = pretend.agree(start, "7")
+
+    let away = HttpError {
+      url: "https://id.test/keys",
+      problem: Refused("no"),
+      repeatable: true,
+    }
+
+    // The keys to check the ID token come after the code was sent.
+    let came = handle came(plan(), back) {
+      OAuth.addresses(provider) => resume(OAuth.addresses(provider))
+      OAuth.keys(_, _) => resume(Err(NoAnswer(away)))
+      OAuth.read(address, token) => resume(OAuth.read(address, token))
+      OAuth.send(app, address, form, keep) => resume(OAuth.send(app, address, form, keep))
+    }
+
+    let Err(problem) = came.found else { panic("nobody can be signed in without the keys") }
+    assert(away.can_retry())
+    assert(!problem.can_retry() && problem.is_temporary())
   }
 }
 

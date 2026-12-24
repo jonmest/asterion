@@ -41,6 +41,8 @@ pub(super) enum What {
     /// Waits for a task of the group around it.
     Wait(usize),
     Check,
+    /// Cancels the task of a group that it is in: the outermost one is 0. So it cancels itself.
+    Stop(usize),
 }
 
 /// The kinds, in the order of their numbers.
@@ -60,6 +62,7 @@ pub(super) const GROUP: i64 = 12;
 pub(super) const CANCEL: i64 = 13;
 pub(super) const WAIT: i64 = 14;
 pub(super) const CHECK: i64 = 15;
+pub(super) const STOP: i64 = 16;
 
 /// Reads a program, which is a block.
 pub(super) fn read(numbers: &[i64]) -> Block {
@@ -104,6 +107,7 @@ fn step(numbers: &[i64], at: &mut usize) -> Step {
         CANCEL => What::Cancel(place(numbers, at)),
         WAIT => What::Wait(place(numbers, at)),
         CHECK => What::Check,
+        STOP => What::Stop(place(numbers, at)),
         kind => panic!("no step has the number {kind}"),
     };
     Step { number, what }
@@ -144,7 +148,8 @@ fn blocks(what: &What) -> Vec<&Block> {
         | What::Fail
         | What::Cancel(_)
         | What::Wait(_)
-        | What::Check => Vec::new(),
+        | What::Check
+        | What::Stop(_) => Vec::new(),
     }
 }
 

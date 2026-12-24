@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::iter;
 use std::sync::OnceLock;
 
+use asterion_core::InPlace;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{Import, ItemKind, PackageId};
 use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
@@ -11,7 +12,7 @@ use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
 use crate::files::{File, Origin, Package, Read, Source, module_path};
 use crate::library::indexes::{self, PassedOn};
 use crate::library::{LeftOut, files, reached};
-use crate::project::Prepared;
+use crate::project::{Prepared, lower};
 
 /// The module whose names every other module knows.
 const PRELUDE: &str = "prelude";
@@ -90,6 +91,13 @@ impl Library {
         };
         library.whole();
         library
+    }
+
+    /// The Core of all of its modules after every step. A program only has what it reaches of it.
+    #[must_use]
+    pub fn core(&self) -> Option<InPlace> {
+        let prepared = self.whole().prepared.as_ref()?;
+        Some(lower::with_steps_for_all(prepared.program.clone()))
     }
 
     pub(crate) fn files(&self) -> &SourceFiles {

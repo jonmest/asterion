@@ -99,6 +99,14 @@ pub(crate) struct NewTask {
     pub(crate) held: bool,
 }
 
+/// Where a task stops that is cancelled.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Stops {
+    AtNextOperation,
+    /// It was cancelled in deferred code, and stops where that ends.
+    AfterDefers,
+}
+
 /// What changes while a task runs and waits.
 pub(super) struct Hot {
     pub(super) state: State,
@@ -108,6 +116,8 @@ pub(super) struct Hot {
     pub(super) cancel: Cancel,
     /// How deep in deferred code with effects it is, where it is not cancelled.
     pub(super) defers: u32,
+    /// Where it stops if it is cancelled.
+    pub(super) stops: Stops,
     /// The channel that gave it a value while it was ready (EFF-23).
     pub(super) handed: Option<Id>,
     /// Whether the task panics when it goes on, in its own code, so that a `catch_panic` around it
@@ -160,6 +170,19 @@ pub(super) struct Woken {
     place: Place,
 }
 
+impl Hot {
+    /// Stops the task if it was cancelled and runs no deferred code: gives back its signal. Whoever
+    /// notes that the task waits asks under the same lock, so that a cancel either finds what it waits
+    /// for or stops it here.
+    pub(super) fn stop(&mut self) -> Option<Pair> {
+        if self.cancel != Cancel::Asked || self.defers > 0 {
+            return None;
+        }
+        self.cancel = Cancel::Unwinding;
+        Some(cancelled(self.fiber))
+    }
+}
+
 impl Cell {
     /// A new task with the number `id`, which is ready to start.
     pub(super) fn new(id: Id, origin: &Origin, new: NewTask) -> Arc<Cell> {
@@ -181,6 +204,7 @@ impl Cell {
                 answer_results: Results::Numbers,
                 cancel: Cancel::No,
                 defers: 0,
+                stops: Stops::AtNextOperation,
                 handed: None,
                 pending: Pending::No,
                 thread: Thread::Off,
@@ -245,12 +269,22 @@ impl Cell {
         if !self.asked.load(Ordering::Acquire) {
             return None;
         }
-        let mut hot = self.hot();
-        if hot.cancel != Cancel::Asked || hot.defers > 0 {
+        self.hot().stop()
+    }
+
+    /// The task got its stop signal at a place where its code cannot stop: it does so at its next
+    /// operation of `Async`.
+    pub(super) fn stops_later(&self) {
+        self.hot().cancel = Cancel::Asked;
+    }
+
+    /// Stops the task where its deferred code ends if it was cancelled in there: gives back its signal.
+    /// One that was cancelled before stops at its next operation, as it does without deferred code.
+    pub(super) fn stop_after_defers(&self) -> Option<Pair> {
+        if !self.asked.load(Ordering::Acquire) || self.hot().stops != Stops::AfterDefers {
             return None;
         }
-        hot.cancel = Cancel::Unwinding;
-        Some(cancelled(hot.fiber))
+        self.stop_if_cancelled()
     }
 
     /// Makes the task ready with an answer that is a number if it waits, and gives it back if it
@@ -303,9 +337,8 @@ impl Cell {
     /// Both under one lock, so that a cancel either finds it waiting or makes it stop here.
     pub(super) fn waits_unless_cancelled(&self, reason: Reason) -> Result<(), Pair> {
         let mut hot = self.hot();
-        if hot.cancel == Cancel::Asked && hot.defers == 0 {
-            hot.cancel = Cancel::Unwinding;
-            return Err(cancelled(hot.fiber));
+        if let Some(stop) = hot.stop() {
+            return Err(stop);
         }
         hot.state = State::Waiting(reason);
         Ok(())

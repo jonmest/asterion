@@ -41,6 +41,23 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// The same for the numbers that a loop goes through, where the call would be in its block.
+    pub(super) fn advice_for_items(
+        &self,
+        report: Report,
+        found: TyId,
+        want: TyId,
+        node: NodeId,
+    ) -> Report {
+        if !self.is_number(want) || !self.is_number(found) {
+            return report;
+        }
+        self.where_fixed(report, found, node).note(
+            "numbers are never converted on their own: write the type that they have, and convert \
+             each one in the loop",
+        )
+    }
+
     /// The number without a suffix that a call such as `1.shift_left(3)` starts with.
     fn number_before_dots(&self, node: NodeId) -> Option<u64> {
         let mut expressions = self.body.expressions.iter();

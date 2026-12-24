@@ -118,8 +118,7 @@ fn noted(texts: Array[String]) -> Stream[Array[u8], Console] {
 test "a value comes as soon as its end is there, so a program can answer it" {
   let (_, told) = console.collected {
     let texts = ["{\"a long name\":", "1}\n", "[\"\\", "\"]\"", "]", "\n5", "6 "]
-    for value in json.decode_stream(noted(texts))? {
-      let value: Value = value
+    for value: Value in json.decode_stream(noted(texts))? {
       print_line(json.encode(value))
     }
   }?

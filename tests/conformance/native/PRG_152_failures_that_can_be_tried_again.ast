@@ -100,10 +100,11 @@ test "Kafka" {
     rejected("TOPIC_AUTHORIZATION_FAILED"),
     TooLarge { topic: "orders", bytes: 2000000 },
     rejected(""),
+    rejected("INVALID_TIMESTAMP"),
   ]
 
   // After `TimedOut`, the message may be there already.
-  assert(says(failures) == ["again", "later", "later", "later", "no", "no"])
+  assert(says(failures) == ["again", "later", "later", "later", "no", "no", "no"])
 }
 
 test "gRPC, and how long its server wants to be left alone" {

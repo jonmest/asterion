@@ -438,16 +438,17 @@ test "an order moves to somebody else" {
 - `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
 
 ```ml
-import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 
 type Sale = { item: String, cents: i64 } deriving (FromRow)
 
 /// All sales together, of which about 1 MiB is in memory at a time.
 fn total() -> i64 does Database, Fail[DatabaseError] {
-  let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
-    Database.query_stream(sql"select item, cents from sales")
-  sales.fold(0, fn(sum, sale) sum + sale.cents)?
+  let mut cents = 0
+  for sale: Sale in Database.query_stream(sql"select item, cents from sales")? {
+    cents += sale.cents
+  }
+  cents
 }
 ```
 
