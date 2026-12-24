@@ -3,7 +3,8 @@
 import std/encoding with Decode, Encode, Value
 import std/encoding/json
 import std/http/fields
-import std/web/page/inner/effects with Acting, Drawing, Reading, View, wish
+import std/web/page/inner/cell with Cell
+import std/web/page/inner/effects with Acting, Drawing, Held, Reading, View, wish
 
 /// Something that a page remembers from draw to draw. Read it with `get`, in a draw and in the code
 /// of an event alike: there it is the value at that moment, also after a wait.
@@ -59,19 +60,13 @@ fn plain[T](
 /// `first`. The items of a list are drawn with `each`, which gives each item states of its own.
 pub(pkg) fn state[T: Encode + Decode](first: T, at: String = caller) -> State[T] does View {
   let place = Drawing.place(at)
+  let read = reader(place)
+  let value = fn(held: Option[Held]) held.map(read).unwrap_or(first)
+
   plain(
     place,
-    fn() Some(match Reading.cell(place) {
-      Some(json) => decoded(json, place)
-      None => first
-    }),
-    fn(next) Acting.change(place, fn(old) {
-      let value = match old {
-        Some(json) => decoded(json, place)
-        None => first
-      }
-      Some(next(Some(value)).encode())
-    }),
+    fn() Some(value(Reading.cell(place))),
+    fn(next) Acting.change(place, fn(old) Some(next(Some(value(old))).encode())),
   )
 }
 
@@ -211,18 +206,20 @@ pub fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> 
 /// ```
 ///
 /// Two items with one key are a panic.
-pub(pkg) fn each[T, K: Display, E](
-  items: Array[T],
-  key: fn(T) -> K,
+pub(pkg) fn each[I: Iter, K: Display, E](
+  items: I,
+  key: fn(I.Item) -> K,
   at: String = caller,
-  body: fn(T) -> Unit does (View, E),
+  body: fn(I.Item) -> Unit does (View, E),
 ) -> Unit does View, E {
   let keys = items.map(fn(item) "${key(item)}")
   let place = Drawing.list(at, keys)
-  for (item, key) in items.zip(keys) {
-    Drawing.enter(place, key)
+  let mut position: usize = 0
+  for item in items {
+    Drawing.enter(place, keys[position])
     body(item)
     Drawing.leave()
+    position += 1
   }
 }
 
@@ -236,6 +233,26 @@ pub(pkg) fn keyed[E](
   Drawing.enter(Drawing.list(at, [key]), key)
   body()
   Drawing.leave()
+}
+
+/// A value that was read, and its stamp.
+type Known[T] =
+  | Nothing
+  | Known { stamp: u64, value: T }
+
+/// Reads what the page has for the state at `place`. The last value is kept, because a list asks its
+/// state for the same one in each of its rows.
+pub(pkg) fn reader[T: Decode](place: String) -> fn(Held) -> T {
+  let last: Cell[Known[T]] = cell.new(Nothing)
+  fn(held) {
+    let { json, stamp: now } = effects.stamped(held)
+    let value: T = match last.now() {
+      Known { stamp, value } if stamp == now => value
+      _ => decoded(json, place)
+    }
+    let _ = last.swap(Known { stamp: now, value })
+    value
+  }
 }
 
 /// The value that `json` holds, which a state wrote, so that it has the type of the state.

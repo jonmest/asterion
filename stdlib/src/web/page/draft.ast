@@ -1,11 +1,11 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
-import std/encoding with Decode, Encode, Mistake, Shape, Value
+import std/encoding with Decode, Encode, Mistake, Shape
 import std/http/fields
 import std/remote with Problem
 import std/web/page/controls
-import std/web/page/inner/effects with Acting, Action, Drawing, Reading, View, wish
-import std/web/page/state with State, decoded
+import std/web/page/inner/effects with Acting, Action, Drawing, Held, Reading, View, wish
+import std/web/page/state with State
 
 /// What people typed into the fields of a form for a record `T`. `draft` makes it.
 pub(pkg) opaque type Draft[T] = {
@@ -14,6 +14,7 @@ pub(pkg) opaque type Draft[T] = {
 
   /// The texts that the fields begin with.
   first: Array[(String, String)],
+  reader: fn(Held) -> Entered,
 }
 
 /// The texts of the fields by name, and what is wrong with them.
@@ -75,7 +76,8 @@ fn made[T: Encode + Decode](at: String, texts: Array[(String, String)]) -> Draft
 
   let shape = shape()
   let first = texts.filter(fn(text) shape.any(fn(field) field.0 == text.0))
-  let draft = Draft { place: Drawing.place(at), shape, first }
+  let place = Drawing.place(at)
+  let draft = Draft { place, shape, first, reader: state.reader(place) }
 
   let entered = entered(draft)
   Drawing.tell(wish(Drafted {
@@ -95,15 +97,12 @@ fn entered[T](draft: Draft[T]) -> Entered does Reading {
   read_entered(draft, Reading.cell(draft.place))
 }
 
-fn read_entered[T](draft: Draft[T], json: Option[Value]) -> Entered {
-  match json {
-    Some(json) => decoded(json, draft.place)
-    None => start(draft)
-  }
+fn read_entered[T](draft: Draft[T], held: Option[Held]) -> Entered {
+  held.map(draft.reader).unwrap_or_else(fn() start(draft))
 }
 
 fn change[T](draft: Draft[T], next: kept fn(Entered) -> Entered) -> Unit does Acting {
-  Acting.change(draft.place, fn(json) Some(next(read_entered(draft, json)).encode()))
+  Acting.change(draft.place, fn(held) Some(next(read_entered(draft, held)).encode()))
 }
 
 /// The field `name` of the record as a state. The reason why its value is refused stands beside the
@@ -187,26 +186,54 @@ fn record_of[T: Decode](
 }
 
 /// What the page has for a field, with its name. A field for text that nobody touched is empty, and an
-/// empty one is nothing where the record can do without.
+/// empty one is nothing where the record can do without. Spaces around a number are no mistake.
 fn texts_for(field: (String, Shape), texts: Array[(String, String)]) -> Array[(String, String)] {
   let own = texts.filter(fn(text) text.0 == field.0)
   let is_empty = own.all(fn(text) text.1.trim().is_empty())
   match field.1 {
     Nullable(_) | Flag | Elements(_) if is_empty => []
     _ if own.is_empty() => [(field.0, "")]
+    shape if is_number(shape) => own.map(fn(text) (text.0, text.1.trim()))
     _ => own
+  }
+}
+
+fn is_number(shape: Shape) -> Bool {
+  match shape {
+    Numeric => true
+    Nullable(inside) => is_number(inside())
+    _ => false
   }
 }
 
 /// What a person reads about a mistake. A check says it itself; otherwise the text is not one of the
 /// type.
 fn reason(mistake: Mistake, field: (String, Shape), texts: Array[(String, String)]) -> String {
-  let is_empty = !texts.any(fn(text) text.0 == field.0 && !text.1.trim().is_empty())
-  match field.1 {
-    _ if mistake.by_check => mistake.problem
-    _ if is_empty => "This is needed."
-    Numeric => "This is not a number."
-    _ => mistake.problem
+  let (name, shape) = field
+  let text = texts
+    .find(fn(text) text.0 == name)
+    .map(fn(text) text.1.trim())
+    .unwrap_or("")
+
+  if mistake.by_check {
+    mistake.problem
+  } else if text.is_empty() {
+    "This is needed."
+  } else if is_number(shape) {
+    reason_of_number(text)
+  } else {
+    mistake.problem
+  }
+}
+
+/// Why `text` is no number of the type of its field, which can be one for whole numbers or have an
+/// end.
+fn reason_of_number(text: String) -> String {
+  match f64.parse(text) {
+    Err(_) => "This is not a number."
+    Ok(number) if number.trunc() != number => "This has to be a whole number."
+    Ok(number) if number < 0.0 => "This number is too small."
+    Ok(_) => "This number is too large."
   }
 }
 
@@ -241,7 +268,7 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 /// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
 /// import std/remote with Api
 ///
-/// type Name = { name: String } deriving (Codec)
+/// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
 /// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
 ///

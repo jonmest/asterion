@@ -162,7 +162,7 @@ fn a_new_page_builds_and_its_test_passes() {
     assert_eq!(built.code, Some(0), "{}", built.errors);
     let page = fs::read_to_string(hello.join("dist/index.html")).unwrap();
     assert!(
-        page.contains("<script type=\"module\" src=\"main.js\"></script>"),
+        page.contains("<script type=\"module\" src=\"/main.js\"></script>"),
         "{page}"
     );
 }

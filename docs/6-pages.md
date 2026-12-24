@@ -86,6 +86,7 @@ the first page of each in a service, and `std/web/page/visit` uses them in a tes
 ### What a page and its code can do
 
 - `Detail`, an opaque type. Something of an element besides its name and what is in it.
+- `Held`, an opaque type. What the page has for a state.
 - `Slot`, an opaque type. What the page knows of a load.
 - `Wish`, an opaque type. Something of a page that is no element.
 
@@ -93,7 +94,7 @@ the first page of each in a service, and `std/web/page/visit` uses them in a tes
 /// What only the code of an event can do.
 pub effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
-  fn change(place: String, next: kept fn(Option[Value]) -> Option[Value]) -> Unit
+  fn change(place: String, next: kept fn(Option[Held]) -> Option[Value]) -> Unit
 
   /// The same for a state that the address or the browser keeps as texts.
   fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
@@ -192,7 +193,7 @@ pub type Handler[T] = kept fn(T) -> Unit does Action
 /// What a draw and the code of an event can both read.
 pub effect Reading {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn cell(place: String) -> Option[Value]
+  fn cell(place: String) -> Option[Held]
 
   /// The texts that the address or the browser has for the state at `place`.
   fn outside(place: String) -> Array[String]
@@ -540,7 +541,7 @@ fn choice[T: Eq + Display](
 /// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
 ///
 /// ```ml
-/// import std/web/page with View, button, dialog, focus, p, state, text
+/// import std/web/page with View, button, dialog, p, state, text
 ///
 /// fn delete_part() -> Unit does View {
 ///   let is_asking = state(false)
@@ -659,11 +660,11 @@ fn submit(
 /// ```
 ///
 /// Two items with one key are a panic.
-fn each[T, K: Display, E](
-  items: Array[T],
-  key: fn(T) -> K,
+fn each[I: Iter, K: Display, E](
+  items: I,
+  key: fn(I.Item) -> K,
   at: String = caller,
-  body: fn(T) -> Unit does (View, E),
+  body: fn(I.Item) -> Unit does (View, E),
 ) -> Unit does View, E
 
 /// Draws `body` with states of its own for each `key`: with another key, everything in it starts
@@ -1016,7 +1017,7 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 /// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
 /// import std/remote with Api
 ///
-/// type Name = { name: String } deriving (Codec)
+/// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
 /// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
 ///

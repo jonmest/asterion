@@ -3,8 +3,8 @@
 
 import std/testing
 import std/web/page with
-  PageRoute, State, View, button, choice, each, field, go, keyed, li, link, p, query, route, state,
-  stored, text, ul
+  PageRoute, State, View, button, checkbox, choice, each, field, go, keyed, li, link, p, query,
+  route, state, stored, text, ul
 import std/web/page/visit with Visit
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
@@ -182,4 +182,29 @@ test "one name with two first values is a panic" {
 test "a list is an element with rows" {
   let page = opened(fn() ul { each(["a", "b"], fn(name) name, fn(name) li { text(name) }) })
   assert(page.html() == "<ul><li>a</li><li>b</li></ul>")
+}
+
+/// Boxes for a list that is one state, with a part of it for each box.
+fn boxes() -> Unit does View {
+  let all: State[Array[Bool]] = state([false, false, false])
+  ul {
+    each(0..all.get().len(), fn(at) at, fn(at) {
+      let is_on = all.piece(fn(all) all[at], fn(all, is_on) all.set(at, is_on))
+      li { checkbox("Box ${at}", is_on) }
+    })
+  }
+  p {
+    text(all.get().map(fn(is_on) if is_on { "x" } else { "." }).join(""))
+  }
+}
+
+test "a page goes on in two ways, and neither knows the other" {
+  visit.without_calls {
+    let page = opened(boxes).click("Box 1")
+    assert(page.shows(".x."))
+    let (first, last) = (page.click("Box 0"), page.click("Box 2"))
+    assert(first.shows("xx.") && last.shows(".xx"))
+    assert(first.click("Box 2").shows("xxx") && last.click("Box 1").shows("..x"))
+    assert(page.click("Box 1").shows("...") && page.shows(".x."))
+  }
 }

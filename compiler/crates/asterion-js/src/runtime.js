@@ -4044,7 +4044,19 @@ const $ = (() => {
     const first = node.nodeName === "SELECT" ? firstChoice(node) : node.defaultValue;
     const heard = attributeOf(node, "OnInput");
     if (adopting && node.value !== first && heard) post(heard._0(node.value));
-    else node.value = value;
+    else setText(node, value);
+  };
+
+  // Another text moves the cursor to the end. If a person types into the field and the page writes it
+  // in another way, as in capital letters, the cursor stays before what it was before.
+  const setText = (node, value) => {
+    const isOpen = node === document.activeElement && isTyped(node) && node.selectionEnd !== null;
+    const after = isOpen ? node.value.length - node.selectionEnd : 0;
+    node.value = value;
+    if (after > 0) {
+      const cursor = Math.max(0, value.length - after);
+      node.setSelectionRange(cursor, cursor);
+    }
   };
 
   const nameOf = (html) => (html.tag === "Text" ? "#text" : html.name);
@@ -4084,7 +4096,7 @@ const $ = (() => {
 
   // Puts `node` before `next`. Moving an element takes the focus from what is inside of it, unless the
   // browser can move it whole, so the focus and the selected part of a field are given back.
-  const place = (parent, node, next) => {
+  const putBefore = (parent, node, next) => {
     if (node.parentNode === parent && parent.isConnected && parent.moveBefore !== undefined) {
       parent.moveBefore(node, next);
       return;
@@ -4179,7 +4191,7 @@ const $ = (() => {
           // All of it is there before it is seen.
           show(node, html, false);
           parent.insertBefore(node, next);
-        } else if (!stays.has(index)) place(parent, node, next);
+        } else if (!stays.has(index)) putBefore(parent, node, next);
         nodes[start + index] = node;
         next = node;
       }
@@ -4232,26 +4244,32 @@ const $ = (() => {
     isDrawing = false;
     isFirst = false;
     document.title = title.tag === "Some" ? title._0 : ownTitle;
-    for (const order of orders) obey[order.tag](order);
+    for (const order of orders) {
+      try {
+        obey[order.tag](order);
+      } catch (error) {
+        // An address that is none, or a browser that has enough of new addresses. The page goes on.
+        console.warn(`the browser refused what the page asked for: ${error.message}`);
+      }
+    }
     if (wantedFocus !== null && wantedFocus()) wantedFocus = null;
     scrollBack();
   };
 
   // What the page orders besides showing elements, by the variants of `Order` of `inner/session`.
   const obey = {
-    Rename: ({ _0: address }) => globalThis.history.replaceState({ asterion: entry }, "", address),
+    Rename: ({ _0: address }) => globalThis.history.replaceState({ asterion: atEntry }, "", address),
     Arrive: ({ address, entry: name }) => {
-      entry = name;
-      globalThis.history.pushState({ asterion: entry }, "", address);
+      atEntry = name;
+      globalThis.history.pushState({ asterion: atEntry }, "", address);
       wantedScroll = null;
-      const place = decodeURIComponent(globalThis.location.hash.slice(1));
-      const target = place === "" ? null : document.getElementById(place);
+      const target = placeOf(globalThis.location.hash.slice(1));
       if (target === null) globalThis.scrollTo(0, 0);
       else target.scrollIntoView();
       tellArrival();
     },
     Return: () => {
-      wantedScroll = scrolled.get(entry) ?? [0, 0];
+      wantedScroll = scrolled.get(atEntry) ?? [0, 0];
       tellArrival();
     },
     Leave: ({ _0: address }) => globalThis.location.assign(address),
@@ -4279,6 +4297,19 @@ const $ = (() => {
     },
   };
 
+  // The element that the last part of an address names, as a browser finds it: by the text as it is, or
+  // with its percent signs decoded.
+  const placeOf = (name) => {
+    if (name === "") return null;
+    const found = document.getElementById(name);
+    if (found !== null) return found;
+    try {
+      return document.getElementById(decodeURIComponent(name));
+    } catch {
+      return null;
+    }
+  };
+
   // After another page of the app appeared, the focus is on its heading, so that people who do not see
   // it hear where they are, and the next Tab begins there. Where a browser loads a page, it does that.
   const tellArrival = () => {
@@ -4290,7 +4321,7 @@ const $ = (() => {
   // Where people were on the pages of the history, by the name of its entry, and where they were on the
   // one that they come back to.
   const SCROLLED = "asterion-scrolled";
-  let entry = "";
+  let atEntry = "";
   let scrolled = new Map();
   let wantedScroll = null;
 
@@ -4316,36 +4347,39 @@ const $ = (() => {
   const startHistory = () => {
     const known = globalThis.history.state?.asterion;
     // Entries of one visit are sorted by their names in the order in which they were made.
-    entry = known ?? `${Date.now().toString(36)}-00000000`;
-    globalThis.history.replaceState({ asterion: entry }, "");
+    atEntry = known ?? `${Date.now().toString(36)}-00000000`;
+    globalThis.history.replaceState({ asterion: atEntry }, "");
     globalThis.history.scrollRestoration = "manual";
     scrolled = readScrolled();
-    wantedScroll = known === undefined ? null : scrolled.get(entry) ?? null;
-    return [pageAddress(), entry];
+    wantedScroll = known === undefined ? null : scrolled.get(atEntry) ?? null;
+    return [pageAddress(), atEntry];
   };
 
   const listenToHistory = () => {
     let address = pageAddress();
     globalThis.addEventListener("scroll", () => {
-      scrolled.delete(entry);
-      scrolled.set(entry, [globalThis.scrollX, globalThis.scrollY]);
+      scrolled.delete(atEntry);
+      scrolled.set(atEntry, [globalThis.scrollX, globalThis.scrollY]);
     }, { passive: true });
-    // A person who scrolls is where that person wants to be.
-    for (const name of ["wheel", "touchmove", "keydown"]) {
+    // A person who goes on is where that person wants to be.
+    for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
       globalThis.addEventListener(name, () => {
         wantedScroll = null;
-      }, { passive: true });
+        wantedFocus = null;
+      }, { passive: true, capture: true });
     }
     globalThis.addEventListener("popstate", ({ state }) => {
       const before = address;
       address = pageAddress();
       if (state?.asterion === undefined) {
         // A link to a place on this page, which the browser went to.
-        globalThis.history.replaceState({ asterion: entry }, "");
+        globalThis.history.replaceState({ asterion: atEntry }, "");
       } else {
-        entry = state.asterion;
+        atEntry = state.asterion;
       }
-      if (address !== before || state?.asterion !== undefined) post({ tag: "Back", address, entry });
+      if (address !== before || state?.asterion !== undefined) {
+        post({ tag: "Back", address, entry: atEntry });
+      }
     });
     globalThis.addEventListener("pagehide", () => {
       globalThis.history.scrollRestoration = "auto";
@@ -4381,14 +4415,16 @@ const $ = (() => {
   // A click with a key held or with another button opens a link in another tab, and so do some links.
   const isForPage = (event, link) =>
     event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
-    !link.hasAttribute("download") && ["", "_self"].includes(link.target);
+    !link.hasAttribute("download") && [null, "", "_self"].includes(link.getAttribute("target"));
 
   // Passes a click on to the innermost element that hears one.
   const hearClick = (event) => {
     if (event.defaultPrevented) return;
     for (const node of upFrom(event.target)) {
       const heard = attributeOf(node, "OnClick");
-      const isLink = node.nodeName === "A" && node.hasAttribute("href");
+      const isLink = node.localName === "a" && node.hasAttribute("href");
+      // What an address becomes that is code. The browser would show an empty page.
+      if (isLink && node.getAttribute("href") === "about:invalid") event.preventDefault();
       if (heard !== undefined) {
         if (isLink && !isForPage(event, node)) return;
         if (isLink) event.preventDefault();
@@ -4416,7 +4452,7 @@ const $ = (() => {
   };
 
   // The files that people chose, by their number.
-  const files = [];
+  const chosenFiles = [];
 
   const hearChange = ({ target }) => {
     const ticked = attributeOf(target, "OnCheck");
@@ -4424,7 +4460,7 @@ const $ = (() => {
     const chosen = attributeOf(target, "OnFiles");
     if (chosen === undefined) return;
     post(chosen._0([...target.files].map((file) => ({
-      number: files.push(file) - 1,
+      number: chosenFiles.push(file) - 1,
       name: file.name,
       media_type: file.type,
       size: BigInt(file.size),
@@ -4551,7 +4587,7 @@ const $ = (() => {
   };
 
   const bytesOfFile = waiting(function* (number) {
-    const read = files[number].arrayBuffer().catch(() => null);
+    const read = chosenFiles[number].arrayBuffer().catch(() => null);
     const buffer = yield new PromiseWait(read);
     return buffer === null ? { tag: "None" } : { tag: "Some", _0: Array.from(new Uint8Array(buffer)) };
   });

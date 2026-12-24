@@ -402,7 +402,7 @@ pub(pkg) fn file_field(
 /// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
 ///
 /// ```ml
-/// import std/web/page with View, button, dialog, focus, p, state, text
+/// import std/web/page with View, button, dialog, p, state, text
 ///
 /// fn delete_part() -> Unit does View {
 ///   let is_asking = state(false)

@@ -1147,7 +1147,8 @@ What people fill in is a **form**. This part of a page adds a task when a person
 
 <!-- with
 import std/web/page with
-  State, View, choice, each, field, focus, form, li, on_key, state, submit, text, ul
+  State, View, choice, each, field, focus, form, li, on_key, route, state, submit, text, ul
+import std/web/page/visit
 
 type Stage = | Planned | Active | Done
   deriving (Eq, Debug, Codec)
@@ -1186,9 +1187,6 @@ A test uses the page as a person does, without a browser, and then asks what it 
 
 <!-- goes on -->
 ```ml
-import std/web/page with route
-import std/web/page/visit
-
 test "Enter adds a task" {
   visit.without_calls {
     let page = visit.open([route("/", tasks_part)])

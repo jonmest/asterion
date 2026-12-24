@@ -83,6 +83,15 @@ try {
   await page.type("k");
   await page.press("Enter");
   await page.shows("raw k");
+  // A text that the page writes in another way leaves the cursor where it was.
+  await page.focus(field("capitals"));
+  await page.type("ade");
+  await until(() => page.run(`return ${field("capitals")}.value === "ADE"`), "the capitals");
+  await page.run(`${field("capitals")}.setSelectionRange(1, 1)`);
+  await page.type("n");
+  await until(() => page.run(`return ${field("capitals")}.value === "ANDE"`), "another capital");
+  await page.type("k");
+  await until(() => page.run(`return ${field("capitals")}.value === "ANKDE"`), "the cursor");
   await page.run(`const chosen = new DataTransfer();
     chosen.items.add(new File(["abc"], "a.txt")); chosen.items.add(new File(["defgh"], "b.txt"));
     const field = document.querySelector('[name="files"]'); field.files = chosen.files;
@@ -90,6 +99,25 @@ try {
   await page.shows("files a.txt:3:3 b.txt:5:5");
   await stays();
   console.log("the fields showed the state");
+
+  // An address that is none, or that is code, leads nowhere, and the page goes on.
+  await page.press_button("Go nowhere");
+  await page.press_button("Code");
+  await page.press_button("Half");
+  await page.shows("Home");
+  is(await page.run("return location.pathname + location.hash"), "/other#100%", "an address with half a sign");
+  await page.run("history.back()");
+  await page.shows("raw k");
+  // Whoever goes on somewhere else is not brought back.
+  await page.press_button("Wait for a field");
+  await new Promise((done) => setTimeout(done, 100));
+  await page.focus(field("raw"));
+  await page.press("Shift+Tab");
+  await page.click(field("show_the_field"));
+  await until(() => page.run(`return ${field("late")} !== null`), "the field that came late");
+  is(await page.focused(), "show_the_field", "the focus");
+  await stays();
+  console.log("what a browser refuses did not end the page");
 
   await page.press_button("Basket");
   await page.shows("show basket");

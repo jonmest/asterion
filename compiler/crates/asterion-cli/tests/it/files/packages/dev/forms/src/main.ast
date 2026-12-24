@@ -4,8 +4,8 @@ import std/async with Async
 import std/time with Duration
 import std/web/page with
   View, attribute, button, checkbox, choice, copy, dialog, div, download, each, element, field,
-  file_field, focus, form, h1, h2, input, li, link, long_field, notice, on_appear, on_input, on_key,
-  on_leave, p, param, query, route, section, start, state, stored, submit, text, title, ul
+  file_field, focus, form, go, h1, h2, input, li, link, long_field, notice, on_appear, on_input,
+  on_key, on_leave, p, param, query, route, section, start, state, stored, submit, text, title, ul
 import std/web/page/browser
 
 /// Tasks, and the form that adds one, which takes a moment as a service would.
@@ -70,6 +70,7 @@ fn fields() -> Unit does View {
   let is_never = state(false)
   let raw = state("")
   let chosen = state("")
+  let capitals = state("")
 
   section {
     h2 { text("Fields") }
@@ -96,6 +97,8 @@ fn fields() -> Unit does View {
     }
 
     p { text("raw ${raw.get()}") }
+    field("Capitals", capitals.piece(fn(now) now, fn(_, new) new.to_upper()))
+
     file_field("Files", several: true, run: fn(files) {
       for file in files {
         let bytes = file.bytes().unwrap_or([])
@@ -112,6 +115,8 @@ fn kept() -> Unit does View {
   let show = query("show", "all")
   let me = stored("me", "nobody")
   let message = state("")
+  let is_late = state(false)
+  let late = state("")
 
   section {
     h2 { text("Kept") }
@@ -135,6 +140,13 @@ fn kept() -> Unit does View {
       let numbers = [1]
       message.set("${numbers[numbers.len() + 1]}")
     }
+
+    button("Go nowhere") { go("http://[") }
+    link("Code", "javascript:document.title = 'code'")
+    link("Half", "/other#100%")
+    button("Wait for a field") { focus("Late") }
+    checkbox("Show the field", is_late)
+    if is_late.get() { field("Late", late) }
 
     link("Other", "/other?show=all")
     link("Service", "/index.html")

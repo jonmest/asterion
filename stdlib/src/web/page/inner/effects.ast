@@ -77,7 +77,7 @@ pub(pkg) effect Drawing {
 /// What a draw and the code of an event can both read.
 pub(pkg) effect Reading {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn cell(place: String) -> Option[Value]
+  fn cell(place: String) -> Option[Held]
 
   /// The texts that the address or the browser has for the state at `place`.
   fn outside(place: String) -> Array[String]
@@ -92,7 +92,7 @@ pub(pkg) effect Reading {
 /// What only the code of an event can do.
 pub(pkg) effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
-  fn change(place: String, next: kept fn(Option[Value]) -> Option[Value]) -> Unit
+  fn change(place: String, next: kept fn(Option[Held]) -> Option[Value]) -> Unit
 
   /// The same for a state that the address or the browser keeps as texts.
   fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
@@ -128,6 +128,13 @@ pub(pkg) effect Acting {
   fn begin(run: Run) -> Unit
 }
 
+/// What the page has for a state.
+pub(pkg) opaque type Held = Stamped
+
+/// The value of a state as JSON, and a number that no other value of a state has, so that whoever
+/// read it before knows whether it is still the same.
+pub(pkg) type Stamped = { json: Value, stamp: u64 }
+
 /// What a link leads to.
 pub(pkg) type LinkTarget =
   /// The page that is shown.
@@ -161,6 +168,15 @@ pub(pkg) fn wish(wanted: Wanted) -> Wish { Wish(wanted) }
 pub(pkg) fn wanted_of(wish: Wish) -> Wanted {
   let Wish(wanted) = wish
   wanted
+}
+
+pub(pkg) fn held(json: Value, stamp: u64) -> Held {
+  Held(Stamped { json, stamp })
+}
+
+pub(pkg) fn stamped(held: Held) -> Stamped {
+  let Held(stamped) = held
+  stamped
 }
 
 pub(pkg) fn slot(load: LoadState) -> Slot { Slot(load) }

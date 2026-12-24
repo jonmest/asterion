@@ -2,7 +2,7 @@
 //! (PKG-21), and the script that `asterion dev` adds to every page that it serves (PKG-22).
 
 /// The page of a package without an `index.html`. `#app` is where a page of `std/web/page` draws
-/// itself.
+/// itself. The script has its path from the root, because a page has addresses such as `/notes/3` too.
 const INDEX: &str = "<!doctype html>
 <html lang=\"en\">
   <head>
@@ -12,7 +12,7 @@ const INDEX: &str = "<!doctype html>
   </head>
   <body>
     <main id=\"app\"></main>
-    <script type=\"module\" src=\"main.js\"></script>
+    <script type=\"module\" src=\"/main.js\"></script>
   </body>
 </html>
 ";
@@ -59,13 +59,13 @@ pub(crate) fn index(name: Option<&str>) -> String {
 pub(crate) fn index_of_app() -> String {
     INDEX
         .replace("TITLE", "The title")
-        .replace("\"main.js\"", "\"/dist/main.js\"")
+        .replace("\"/main.js\"", "\"/dist/main.js\"")
 }
 
 /// The page that a build made, for the root of the folder of its package, while `asterion dev` serves
 /// that folder (PKG-22).
 pub(crate) fn index_at_root(html: &str) -> String {
-    html.replace("src=\"main.js\"", "src=\"/dist/main.js\"")
+    html.replace("src=\"/main.js\"", "src=\"/dist/main.js\"")
 }
 
 /// `html` with the script of `asterion dev` before its `</body>`, or at its end.
@@ -102,6 +102,6 @@ mod tests {
     #[test]
     fn the_page_is_named_after_the_program() {
         assert!(index(Some("hello")).contains("<title>hello</title>"));
-        assert!(index(None).contains("src=\"main.js\""));
+        assert!(index(None).contains("src=\"/main.js\""));
     }
 }

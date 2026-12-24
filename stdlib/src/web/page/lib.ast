@@ -20,7 +20,8 @@
 
 /// What a page and its code can do
 pub import std/web/page/inner/effects with
-  Acting, Action, Detail, Drawing, Handler, Reading, Run, Slot, LinkTarget, Updates, View, Wish
+  Acting, Action, Detail, Drawing, Handler, Held, Reading, Run, Slot, LinkTarget, Updates, View,
+  Wish
 
 /// What is on the page
 pub import std/web/page/elements with

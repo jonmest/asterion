@@ -132,6 +132,25 @@ test "a form that is wrong sends nothing, says why beside each field, and goes t
   }
 }
 
+test "a person reads what is wrong with a number, and spaces around it are no mistake" {
+  visit.without_calls {
+    let page = visit.open(app()).type_into("Title", "Tea").choose("Color", "Blue")
+    for (typed, reason) in [
+      ("", "This is needed."),
+      ("1.5.2", "This is not a number."),
+      ("1,5", "This is not a number."),
+      ("1.5", "This has to be a whole number."),
+      ("99999999999", "This number is too large."),
+      ("-99999999999", "This number is too small."),
+    ] {
+      assert(page.type_into("Stars", typed).click("Add").shows(reason))
+    }
+
+    let (_, call) = page.type_into("Stars", " 4 ").click_until_call("Add")
+    assert(call.is_some())
+  }
+}
+
 test "a form that is right is sent as its record, and is empty again" {
   served {
     let page = filled(visit.open(app())).type_into("Due", "2027-01-31").click("Public")
