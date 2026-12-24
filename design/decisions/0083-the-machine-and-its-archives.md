@@ -37,6 +37,7 @@ What a program needs of its machine was in thirteen modules at the top of the li
 - 13 modules at the top are gone. `stdlib/moved.txt` says where each name is now.
 - Two public suites pass whole: those of Go for zip and for tar, and files that Info-ZIP, 7-Zip, `jar`, GNU tar, and Python made.
 - Copying a file takes a quarter of the processor time that it took, because bytes are read as whole words. An array still has eight bytes for each byte, so `tar` of 1.4 GB takes 14 s and GNU `tar` 2 s. Compression takes most of the time for `.tar.gz` and zip.
+- `Console.input()` and `Console.output()` need no import, so every program reads the 500 lines of `std/core/stream`. Checking a program of one line takes an eighth longer than before (0.26 s for 0.23 s with the compiler that tests use), and one that reads options and files a sixth less (0.60 s for 0.71 s).
 - The runtime library passes on `PATH`, folders, and arguments as bytes, and has new operations for `Console`, `Env`, and replacing a file.
 
 ## Reconsider if
