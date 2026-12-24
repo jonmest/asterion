@@ -70,7 +70,7 @@ fn main() -> Unit does Console, Env, Random {
   let arguments = Env.args()
   let bound = i32.parse(arguments.first().unwrap_or("0")).unwrap_or(0)
   let shift = usize.parse(arguments.last().unwrap_or("0")).unwrap_or(0)
-  print_line("${5.clamp(bound, 10)} ${random.between(0, bound)} ${1.shift_left(shift)}")
+  print_line("${5.clamp(bound, 10)} ${Random.between(0, bound)} ${1.shift_left(shift)}")
   print_line("${100 / arguments.len()}")
 }
 ----
@@ -138,7 +138,7 @@ import std/system/random with Random
 pub fn talk(connection: local Connection) -> Unit does Console, Net, Random, Fail[NetError] {
   let line = net.read_line(connection)?.unwrap_or("-")
   print_line("a-b".replace(line, "+"))
-  print_line(random.text(4, line))
+  print_line(Random.text(4, line))
   let (left, right) = ("a-b".split_once(line).unwrap_or(("", "")), 0)
   print_line("${left.0} ${right}")
 }

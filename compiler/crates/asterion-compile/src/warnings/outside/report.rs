@@ -31,7 +31,10 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
                 name(through.caller)
             )),
     };
-    report.note(format!("`{}` gives `None` instead", sink.safe))
+    report.note(match &sink.safe {
+        Some(safe) => format!("`{safe}` gives `None` instead"),
+        None => "compare it with `if` before the call".to_owned(),
+    })
 }
 
 /// Whether a report is a warning about a value from outside, which the language server shows

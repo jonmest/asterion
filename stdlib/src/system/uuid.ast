@@ -17,8 +17,6 @@
 /// }
 /// ```
 
-import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
-import std/encoding/inner/reading with formed
 import std/system/random with Random
 import std/time with Clock
 
@@ -44,16 +42,6 @@ impl Display for Uuid {
 /// The same text, as for `Time`.
 impl Debug for Uuid {
   fn debug(self) -> String { "${self}" }
-}
-
-impl Shaped for Uuid { fn shape() -> Shape { FormedText } }
-
-impl Encode for Uuid { fn encode(self) -> Value { Text("${self}") } }
-
-impl Decode for Uuid {
-  fn decode(value: Value) -> Self does Fail[DecodeError] {
-    formed(value, "a UUID", Uuid.parse)?
-  }
 }
 
 /// Text that is not a UUID.

@@ -53,6 +53,8 @@ pub(crate) enum Does {
     Splits(usize),
     /// It panics for some values of the parameter at this position.
     Stops(usize, Danger),
+    /// The same, and no other function gives `None` instead.
+    Panics(usize, Danger),
     /// It calls the function at this position with a value from outside.
     Calls(usize, Source),
 }
@@ -204,9 +206,9 @@ const ROWS: &[Row] = &[
     row(STRING, "pad_end", Does::Stops(1, Danger::Large)),
     row(COMPARE, "Ord.clamp", Does::Stops(1, Danger::Low)),
     row(COMPARE, "Ord.clamp", Does::Stops(2, Danger::High)),
-    row(RANDOM, "between", Does::Stops(0, Danger::Low)),
-    row(RANDOM, "between", Does::Stops(1, Danger::High)),
-    row(RANDOM, "text", Does::Stops(1, Danger::Empty)),
+    row(RANDOM, "between", Does::Panics(0, Danger::Low)),
+    row(RANDOM, "between", Does::Panics(1, Danger::High)),
+    row(RANDOM, "text", Does::Panics(1, Danger::Empty)),
     row(INTEGER, "Integer.shift_left", Does::Stops(1, Danger::Width)),
     row(
         INTEGER,

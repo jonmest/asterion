@@ -1,0 +1,23 @@
+/// `Arguments` for the types of `std/time`: their text. No module imports this one. A program gets it
+/// if it has both `std/system/args` and `std/time`, so a command without dates does not read them.
+
+import std/system/args/reader with Arguments, Reader, value
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+
+/// A time in ISO 8601, as `Time.parse` reads it.
+impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
+
+/// A length of time such as `1h30m` or `1.5s`.
+impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
+
+/// A date such as `2026-12-22`.
+impl Arguments for Date { fn reader() -> Reader[Self] { value(Date.parse) } }
+
+/// A time such as `09:30`.
+impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
+
+/// A date with a time, such as `2026-12-22T09:30`.
+impl Arguments for LocalDateTime { fn reader() -> Reader[Self] { value(LocalDateTime.parse) } }
+
+/// The name of a zone, such as `Europe/Stockholm`.
+impl Arguments for Zone { fn reader() -> Reader[Self] { value(Zone.parse) } }

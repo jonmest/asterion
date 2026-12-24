@@ -39,11 +39,11 @@ pub fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
 }
 
 pub fn between(low: i32, high: i32) -> i32 does Random {
-  random.between(low, high)
+  Random.between(low, high)
 }
 
 pub fn random_text(length: usize, characters: String) -> String does Random {
-  random.text(length, characters)
+  Random.text(length, characters)
 }
 
 pub fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
@@ -164,14 +164,14 @@ const EXPECTED: [(&str, &str, &str); 14] = [
         "stops the program when low is above high; `try_clamp` gives `None` instead",
     ),
     (
-        "random.between(low, high)",
+        "Random.between(low, high)",
         "between",
-        "stops the program when low is above high; `checked_between` gives `None` instead",
+        "stops the program when low is above high",
     ),
     (
-        "random.text(length, characters)",
+        "Random.text(length, characters)",
         "text",
-        "stops the program when there are no characters; `checked_text` gives `None` instead",
+        "stops the program when there are no characters",
     ),
     (
         "i32.clamp(value, low, high)",
@@ -494,7 +494,7 @@ struct CallFix {
     new: &'static str,
 }
 
-const CALL_FIXES: [CallFix; 9] = [
+const CALL_FIXES: [CallFix; 7] = [
     CallFix {
         context: "items.slice(from, to)",
         part: "slice",
@@ -529,20 +529,6 @@ const CALL_FIXES: [CallFix; 9] = [
         name: "try_clamp",
         old: "value.clamp(low, high)",
         new: "value.try_clamp(low, high)",
-    },
-    CallFix {
-        context: "random.between(low, high)",
-        part: "between",
-        name: "checked_between",
-        old: "random.between(low, high)",
-        new: "random.checked_between(low, high)",
-    },
-    CallFix {
-        context: "random.text(length, characters)",
-        part: "text",
-        name: "checked_text",
-        old: "random.text(length, characters)",
-        new: "random.checked_text(length, characters)",
     },
     CallFix {
         context: "i32.clamp(value, low, high)",

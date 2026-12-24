@@ -123,6 +123,7 @@ pub mod paths {
         TESTING_ARBITRARY = "std/testing/arbitrary";
         TESTING_COMPARED = "std/testing/compared";
         TIME = "std/time";
+        UUID = "std/system/uuid";
         VISIT = "std/page/visit";
     }
 }
@@ -269,10 +270,20 @@ pub struct Between {
 }
 
 /// All modules of this kind.
-pub const BETWEEN: &[Between] = &[Between {
-    module: "std/encoding/times",
-    of: [paths::ENCODING, paths::TIME],
-}];
+pub const BETWEEN: &[Between] = &[
+    between("std/encoding/times", paths::ENCODING, paths::TIME),
+    between("std/encoding/uuids", paths::ENCODING, paths::UUID),
+    between("std/system/args/secrets", paths::ARGS, paths::SECRET),
+    between("std/system/args/times", paths::ARGS, paths::TIME),
+    between("std/system/args/uuids", paths::ARGS, paths::UUID),
+];
+
+const fn between(module: &'static str, one: &'static str, other: &'static str) -> Between {
+    Between {
+        module,
+        of: [one, other],
+    }
+}
 
 /// What a name after `deriving` needs from the library, also without an import.
 pub const DERIVED: &[Known] = &[

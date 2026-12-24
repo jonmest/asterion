@@ -102,6 +102,9 @@
     | `std/system/args/program` | `native` |
     | `std/system/args/reader` | `native` |
     | `std/system/args/running` | `native` |
+    | `std/system/args/secrets` | `native` |
+    | `std/system/args/times` | `native` |
+    | `std/system/args/uuids` | `native` |
     | `std/system/args/values` | `native` |
     | `std/system/env` | `native` |
     | `std/system/files` | `native` |

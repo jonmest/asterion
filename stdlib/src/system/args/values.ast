@@ -1,12 +1,9 @@
 /// The types whose values a command line can have, for `std/system/args`.
 
 import std/core/decimal with Decimal
-import std/secret with Secret
 import std/system/args/reader with
   Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
   word_of
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 
 /// `true` if the option is there.
 impl Arguments for Bool {
@@ -44,49 +41,11 @@ impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
 impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
 impl Arguments for Decimal { fn reader() -> Reader[Self] { value(Decimal.parse) } }
 
-/// A time in ISO 8601, as `Time.parse` reads it.
-impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
-
-/// A length of time such as `1h30m` or `1.5s`.
-impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
-
-/// A date such as `2026-12-22`.
-impl Arguments for Date { fn reader() -> Reader[Self] { value(Date.parse) } }
-
-/// A time such as `09:30`.
-impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
-
-/// A date with a time, such as `2026-12-22T09:30`.
-impl Arguments for LocalDateTime { fn reader() -> Reader[Self] { value(LocalDateTime.parse) } }
-
-/// The name of a zone, such as `Europe/Stockholm`.
-impl Arguments for Zone { fn reader() -> Reader[Self] { value(Zone.parse) } }
-
-impl Arguments for Uuid { fn reader() -> Reader[Self] { value(Uuid.parse) } }
-
 impl Arguments for Char {
   fn reader() -> Reader[Self] {
     value(fn(text) match text.chars() {
       [character] => character
       _ => Fail.raise("it is one character")
-    })
-  }
-}
-
-/// Give it a variable with `Program.variable`: other programs can read the arguments of this one.
-/// What is wrong with it is told without its text.
-impl[T: Arguments] Arguments for Secret[T] {
-  fn reader() -> Reader[Self] {
-    let inside: Reader[T] = T.reader()
-    let shape = match as_field(shape_of(inside)) {
-      Single(kind) if kind.count == Once && !kind.is_flag => Shape.Single(kind)
-      Impossible(why) => Impossible(why)
-      _ => Impossible("a `Secret` holds what is read from one text")
-    }
-
-    reader_of(shape, fn(given) match inside.read_from(given) {
-      Ok(value) => Secret.new(value)
-      Err(_) => Fail.raise("${word_of(given).from} does not have the right form")
     })
   }
 }
