@@ -1,10 +1,10 @@
-//! The partitions of a member: one line of messages for each, of which at most one is in work, so the
-//! order within a partition is kept.
+//! The partitions of a member: one line of messages for each, of which one task works on the first one, or
+//! on the first ones together, so the order within a partition is kept.
 //!
 //! A message whose function has to be tried again goes back to the head of its line and waits there, so
 //! nothing of its partition overtakes it, and the task that had it is free for other partitions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::ops::Bound;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ pub(crate) struct Lines<Q, M> {
 struct Line<Q, M> {
     /// It is there while the partition belongs to the member.
     waiting: Option<Q>,
-    /// A message that comes before those that wait.
+    /// Messages that come before those that wait.
     back: Option<Back<M>>,
     in_work: Option<InWork>,
     trouble: Option<Trouble>,
@@ -42,20 +42,31 @@ struct Line<Q, M> {
     rests: bool,
 }
 
-/// A message that goes to the program again.
+/// The offsets of the first and of the last one of some messages of a partition.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ends {
+    pub(crate) first: i64,
+    pub(crate) last: i64,
+}
+
+/// Messages that go to the program again, of which there is at least one.
 struct Back<M> {
-    message: M,
-    /// It waits until then.
+    messages: VecDeque<M>,
+    /// They wait until then.
     from: Instant,
 }
 
-/// The message of a line that the program works on.
+/// The messages of a line that the program works on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct InWork {
+    /// The first one that is not done, and the last one.
     pub(crate) offset: i64,
+    pub(crate) last: i64,
     /// The task that got it, or 0 outside of every task.
     pub(crate) task: u64,
     pub(crate) since: Instant,
+    /// When the program asked about them last, as it does after each try.
+    pub(crate) asked: Instant,
     /// Whether the partition has belonged to the member since the message came. If not, another
     /// member gets the message as well, and only that one says that it is done.
     pub(crate) is_ours: bool,
@@ -137,13 +148,16 @@ impl<Q: Clone, M> Lines<Q, M> {
             let mut lines = self.lines.range_mut(range);
             found = lines.find_map(|(partition, line)| {
                 let next = line.next(partition, asking.now, &has_some)?;
+                let first = match &next {
+                    Next::Message(message) => offset(message),
+                    Next::Line(..) => LOOKING,
+                };
                 line.in_work = Some(InWork {
-                    offset: match &next {
-                        Next::Message(message) => offset(message),
-                        Next::Line(..) => LOOKING,
-                    },
+                    offset: first,
+                    last: first,
                     task: asking.task,
                     since: asking.now,
+                    asked: asking.now,
                     is_ours: true,
                 });
                 Some((partition.clone(), next))
@@ -166,7 +180,7 @@ impl<Q: Clone, M> Lines<Q, M> {
         let is_ours = line.waiting.is_some();
         match &mut line.in_work {
             Some(work) if is_ours && work.is_ours => {
-                work.offset = offset;
+                (work.offset, work.last) = (offset, offset);
                 true
             }
             _ => {
@@ -174,6 +188,60 @@ impl<Q: Clone, M> Lines<Q, M> {
                 false
             }
         }
+    }
+
+    /// A task looks for more messages of a line, whose first ones it has already. `None` if its partition
+    /// is on its way to another member.
+    pub(crate) fn more(&mut self, partition: &Partition) -> Option<Next<Q, M>> {
+        let line = self.lines.get_mut(partition)?;
+        let waiting = line.waiting.clone()?;
+        let work = line.in_work.as_mut().filter(|work| work.is_ours)?;
+        (work.offset, work.last) = (LOOKING, LOOKING);
+        let next = line.take_back();
+        Some(next.map_or(Next::Line(partition.clone(), waiting), Next::Message))
+    }
+
+    /// The program gets the messages of a line from `first` to `last`, for which a task looked. The
+    /// answer is how often the first one was tried before.
+    pub(crate) fn give(
+        &mut self,
+        partition: &Partition,
+        Ends { first, last }: Ends,
+        now: Instant,
+    ) -> u32 {
+        let Some(line) = self.lines.get_mut(partition) else {
+            return 0;
+        };
+        if let Some(work) = &mut line.in_work {
+            (work.offset, work.last) = (first, last);
+            // Collecting them took time that is not that of the program.
+            (work.since, work.asked) = (now, now);
+        }
+        self.tries(partition, first)
+    }
+
+    /// How often a message was tried before.
+    pub(crate) fn tries(&self, partition: &Partition, offset: i64) -> u32 {
+        let trouble = self.lines.get(partition).and_then(|line| line.trouble);
+        let trouble = trouble.filter(|trouble| trouble.offset == offset);
+        trouble.map_or(0, |trouble| trouble.tries)
+    }
+
+    /// Since when a message that is in work has been tried. `None` if it belongs to another member by now.
+    /// It is asked for at `now`.
+    pub(crate) fn tried_since(
+        &mut self,
+        partition: &Partition,
+        offset: i64,
+        now: Instant,
+    ) -> Option<Instant> {
+        let line = self.lines.get_mut(partition)?;
+        let work = line.in_work.as_mut().filter(|work| work.has(offset))?;
+        work.asked = now;
+        let work = *work;
+        let trouble = line.trouble.filter(|trouble| trouble.offset == work.offset);
+        line.keeps(work)
+            .then(|| trouble.map_or(work.since, |trouble| trouble.since))
     }
 
     /// No message was found in a line.
@@ -191,53 +259,68 @@ impl<Q: Clone, M> Lines<Q, M> {
         backs.map(|back| back.from).min()
     }
 
-    /// Puts a message back that the program never got.
-    pub(crate) fn put_back(&mut self, partition: &Partition, message: M) {
+    /// Puts messages back that the program never got.
+    pub(crate) fn put_back(&mut self, partition: &Partition, messages: Vec<M>) {
         let Some(line) = self.lines.get_mut(partition) else {
             return;
         };
         if let Some(work) = line.in_work.take()
             && line.keeps(work)
         {
-            let from = work.since;
-            line.back = Some(Back { message, from });
+            line.add_back(messages, work.since);
         }
         self.tidy(partition);
     }
 
-    /// Ends the work on the message with this offset, which comes again at `from`, before every other
-    /// one of its partition. If the partition goes to another member, that one gets it.
-    pub(crate) fn again(&mut self, partition: &Partition, offset: i64, message: M, from: Instant) {
+    /// Puts a message back for which there was no room, while its line is in work.
+    pub(crate) fn leave_for_later(&mut self, partition: &Partition, message: M, now: Instant) {
+        if let Some(line) = self.lines.get_mut(partition)
+            && line.waiting.is_some()
+        {
+            line.add_back(vec![message], now);
+        }
+    }
+
+    /// Ends the work on messages, of which these are the offsets of the first and the last one. They come
+    /// again at `from`, before every other one of their partition. If the partition goes to another
+    /// member, that one gets them.
+    pub(crate) fn again(
+        &mut self,
+        partition: &Partition,
+        Ends { first, last }: Ends,
+        messages: Vec<M>,
+        from: Instant,
+    ) {
         let Some(line) = self.lines.get_mut(partition) else {
             return;
         };
-        let work = line.in_work.take_if(|work| work.offset == offset);
+        let work = line.in_work.take_if(|work| work.last == last);
         if let Some(work) = work
             && line.keeps(work)
         {
-            let before = line.trouble.filter(|trouble| trouble.offset == offset);
+            let before = line.trouble.filter(|trouble| trouble.offset == first);
             line.trouble = Some(Trouble {
-                offset,
+                offset: first,
                 tries: before.map_or(0, |trouble| trouble.tries).saturating_add(1),
                 since: before.map_or(work.since, |trouble| trouble.since),
             });
-            line.back = Some(Back { message, from });
+            line.add_back(messages, from);
         }
         self.tidy(partition);
     }
 
-    /// Ends the work on the message with this offset. The answer is whether to tell the servers that
-    /// it is done.
-    pub(crate) fn end(&mut self, partition: &Partition, offset: i64) -> bool {
-        let Some(line) = self.lines.get_mut(partition) else {
-            return false;
-        };
-        let work = line.in_work.take_if(|work| work.offset == offset);
-        if work.is_some() {
-            line.trouble = None;
-        }
+    /// Ends the work on the message with this offset, and on those before it. Those after it stay in work
+    /// if there are some. Gives back the work as it was, or nothing if there was none.
+    pub(crate) fn end(&mut self, partition: &Partition, offset: i64) -> Option<InWork> {
+        let line = self.lines.get_mut(partition)?;
+        let work = line.in_work.filter(|work| work.has(offset))?;
+        line.trouble = None;
+        line.in_work = (offset < work.last).then_some(InWork {
+            offset: offset.saturating_add(1),
+            ..work
+        });
         self.tidy(partition);
-        work.is_some_and(|work| work.is_ours)
+        Some(work)
     }
 
     /// Gives no more messages of partitions that are about to go to another member. The one that is in
@@ -307,6 +390,15 @@ impl<Q: Clone, M> Lines<Q, M> {
         lines.filter_map(|(partition, line)| Some((partition, line.trouble?)))
     }
 
+    /// Whether a partition belongs to the member, and is not on its way to another one.
+    pub(crate) fn is_ours(&self, partition: &Partition) -> bool {
+        let line = self.lines.get(partition);
+        let is_ours = |line: &Line<Q, M>| {
+            line.waiting.is_some() && line.in_work.is_none_or(|work| work.is_ours)
+        };
+        line.is_some_and(is_ours)
+    }
+
     /// The task that works on a message of this partition, or 0.
     pub(crate) fn worker(&self, partition: &Partition) -> u64 {
         let work = self.lines.get(partition).and_then(|line| line.in_work);
@@ -346,16 +438,43 @@ impl<Q: Clone, M> Line<Q, M> {
         if self.in_work.is_some() {
             return None;
         }
-        if self.back.is_some() {
-            let back = self.back.take_if(|back| back.from <= now);
-            return back.map(|back| Next::Message(back.message));
+        if let Some(back) = &self.back {
+            let is_due = back.from <= now;
+            let message = if is_due { self.take_back() } else { None };
+            return message.map(Next::Message);
         }
         let waiting = self.waiting.as_ref().filter(|waiting| has_some(waiting))?;
         Some(Next::Line(partition.clone(), waiting.clone()))
     }
 }
 
+impl InWork {
+    /// Whether the message with this offset is one of those in work.
+    const fn has(&self, offset: i64) -> bool {
+        self.offset != LOOKING && self.offset <= offset && offset <= self.last
+    }
+}
+
 impl<Q, M> Line<Q, M> {
+    /// The first message that comes again, whenever it may.
+    fn take_back(&mut self) -> Option<M> {
+        let back = self.back.as_mut()?;
+        let message = back.messages.pop_front();
+        if back.messages.is_empty() {
+            self.back = None;
+        }
+        message
+    }
+
+    /// Adds messages before all others that wait.
+    fn add_back(&mut self, messages: Vec<M>, from: Instant) {
+        let mut messages = VecDeque::from(messages);
+        if let Some(back) = &mut self.back {
+            messages.append(&mut back.messages);
+        }
+        self.back = (!messages.is_empty()).then_some(Back { messages, from });
+    }
+
     /// Whether a message that was in work comes again to this member.
     fn keeps(&self, work: InWork) -> bool {
         work.is_ours && self.waiting.is_some()
@@ -369,9 +488,13 @@ mod tests {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use super::{Asking, Lines, Next, Partition, Rest};
+    use super::{Asking, Ends, Lines, Next, Partition, Rest};
 
     type Waiting = Rc<RefCell<VecDeque<i64>>>;
+
+    fn from_to(first: i64, last: i64) -> Ends {
+        Ends { first, last }
+    }
 
     fn partition(number: i32) -> Partition {
         Partition {
@@ -401,6 +524,45 @@ mod tests {
         take_at(lines, Instant::now())
     }
 
+    /// Whether to tell the servers that a message is done.
+    fn end(lines: &mut Lines<Waiting, i64>, partition: &Partition, offset: i64) -> bool {
+        lines
+            .end(partition, offset)
+            .is_some_and(|work| work.is_ours)
+    }
+
+    // [PRG-230]
+    #[test]
+    fn messages_that_are_in_work_together_end_in_parts_and_come_again_in_order() {
+        let now = Instant::now();
+        let mut lines = Lines::new();
+        lines.open(partition(0), waiting([5, 6, 8, 9]));
+        assert_eq!(take_at(&mut lines, now), Some(5));
+        assert!(matches!(lines.more(&partition(0)), Some(Next::Line(..))));
+        assert_eq!(
+            lines.in_work().count(),
+            0,
+            "the program does not have them yet"
+        );
+        assert_eq!(lines.give(&partition(0), from_to(5, 9), now), 0);
+        assert!(end(&mut lines, &partition(0), 6));
+        assert!(
+            lines.tried_since(&partition(0), 6, now).is_none(),
+            "it is done"
+        );
+        assert_eq!(lines.tried_since(&partition(0), 9, now), Some(now));
+        lines.again(&partition(0), from_to(8, 9), vec![8, 9], now);
+        assert_eq!(take_at(&mut lines, now), Some(8));
+        assert_eq!(lines.more(&partition(0)), Some(Next::Message(9)));
+        assert_eq!(
+            lines.give(&partition(0), from_to(8, 9), now),
+            1,
+            "it was tried once"
+        );
+        assert!(end(&mut lines, &partition(0), 9));
+        assert_eq!(lines.in_work().count(), 0);
+    }
+
     // [PRG-31]
     #[test]
     fn a_partition_gives_its_next_message_when_the_last_one_ended() {
@@ -410,10 +572,10 @@ mod tests {
         assert_eq!(take(&mut lines), Some(5));
         assert_eq!(take(&mut lines), Some(50));
         assert_eq!(take(&mut lines), None);
-        assert!(!lines.end(&partition(0), 9));
-        assert!(lines.end(&partition(1), 50));
+        assert!(!end(&mut lines, &partition(0), 9));
+        assert!(end(&mut lines, &partition(1), 50));
         assert_eq!(take(&mut lines), Some(51));
-        assert!(lines.end(&partition(0), 5));
+        assert!(end(&mut lines, &partition(0), 5));
         assert_eq!(take(&mut lines), Some(6));
     }
 
@@ -426,7 +588,7 @@ mod tests {
         let mut order = Vec::new();
         while let Some(offset) = take(&mut lines) {
             order.push(offset);
-            lines.end(&partition(i32::from(offset >= 10)), offset);
+            end(&mut lines, &partition(i32::from(offset >= 10)), offset);
         }
         assert_eq!(order, [0, 10, 1, 11]);
     }
@@ -437,7 +599,7 @@ mod tests {
         let mut lines = Lines::new();
         lines.open(partition(0), waiting([5, 6]));
         assert_eq!(take(&mut lines), Some(5));
-        lines.put_back(&partition(0), 5);
+        lines.put_back(&partition(0), vec![5]);
         assert_eq!(take(&mut lines), Some(5));
         assert_eq!(lines.troubles().count(), 0);
     }
@@ -450,7 +612,7 @@ mod tests {
         assert_eq!(take(&mut lines), Some(5));
         lines.close(&[partition(0)]);
         assert!(lines.is_working_on(&[partition(0)]));
-        assert!(lines.end(&partition(0), 5));
+        assert!(end(&mut lines, &partition(0), 5));
         assert!(!lines.is_working_on(&[partition(0)]));
         assert_eq!(take(&mut lines), None);
     }
@@ -466,7 +628,10 @@ mod tests {
         // Another member was done with 5 and 6 meanwhile.
         lines.open(partition(0), waiting([7]));
         assert_eq!(take(&mut lines), None);
-        assert!(!lines.end(&partition(0), 5), "the servers must not go back");
+        assert!(
+            !end(&mut lines, &partition(0), 5),
+            "the servers must not go back"
+        );
         assert_eq!(take(&mut lines), Some(7));
     }
 
@@ -479,16 +644,16 @@ mod tests {
         lines.open(partition(0), waiting([5, 6]));
         lines.open(partition(1), waiting([50, 51]));
         assert_eq!(take_at(&mut lines, start), Some(5));
-        lines.again(&partition(0), 5, 5, later);
+        lines.again(&partition(0), from_to(5, 5), vec![5], later);
         // The other partition goes on, and nothing overtakes the message in its own.
         assert_eq!(take_at(&mut lines, start), Some(50));
-        assert!(lines.end(&partition(1), 50));
+        assert!(end(&mut lines, &partition(1), 50));
         assert_eq!(take_at(&mut lines, start), Some(51));
         assert_eq!(take_at(&mut lines, start), None);
         assert_eq!(lines.next_try(), Some(later));
         assert_eq!(take_at(&mut lines, later), Some(5));
         assert_eq!(lines.next_try(), None);
-        assert!(lines.end(&partition(0), 5));
+        assert!(end(&mut lines, &partition(0), 5));
         assert_eq!(take_at(&mut lines, later), Some(6));
     }
 
@@ -501,12 +666,12 @@ mod tests {
         lines.open(partition(0), waiting([5, 6]));
         for now in [start, later] {
             assert_eq!(take_at(&mut lines, now), Some(5));
-            lines.again(&partition(0), 5, 5, now);
+            lines.again(&partition(0), from_to(5, 5), vec![5], now);
         }
         let troubles: Vec<_> = lines.troubles().map(|(_, found)| found).collect();
         assert!(matches!(&troubles[..], [found] if (found.tries, found.since) == (2, start)));
         assert_eq!(take_at(&mut lines, later), Some(5));
-        assert!(lines.end(&partition(0), 5));
+        assert!(end(&mut lines, &partition(0), 5));
         assert_eq!(lines.troubles().count(), 0);
     }
 
@@ -518,11 +683,16 @@ mod tests {
         lines.open(partition(0), waiting([5]));
         lines.open(partition(1), waiting([50]));
         assert_eq!((take(&mut lines), take(&mut lines)), (Some(5), Some(50)));
-        lines.again(&partition(0), 5, 5, now + Duration::from_secs(9));
+        lines.again(
+            &partition(0),
+            from_to(5, 5),
+            vec![5],
+            now + Duration::from_secs(9),
+        );
         lines.close(&[partition(0), partition(1)]);
         assert!(!lines.is_working_on(&[partition(0)]));
         // One that ends like that after its partition was asked for is not kept either.
-        lines.again(&partition(1), 50, 50, now);
+        lines.again(&partition(1), from_to(50, 50), vec![50], now);
         assert!(!lines.is_working_on(&[partition(1)]));
         assert_eq!((lines.next_try(), take(&mut lines)), (None, None));
     }
@@ -571,7 +741,7 @@ mod tests {
         };
         assert_eq!(lines.changes_of_rest(Some(long), later), begins);
         assert_eq!(lines.changes_of_rest(None, later), Rest::default());
-        lines.end(&partition(0), 5);
+        end(&mut lines, &partition(0), 5);
         let ends = Rest {
             begin: Vec::new(),
             end: vec![partition(0)],
@@ -580,7 +750,7 @@ mod tests {
 
         // The same for one that is tried again much later.
         assert_eq!(take_at(&mut lines, start), Some(50));
-        lines.again(&partition(1), 50, 50, start + long * 2);
+        lines.again(&partition(1), from_to(50, 50), vec![50], start + long * 2);
         let changes = lines.changes_of_rest(Some(long), start);
         assert_eq!(changes.begin, [partition(1)]);
     }

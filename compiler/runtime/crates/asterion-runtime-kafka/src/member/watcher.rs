@@ -13,12 +13,10 @@ use rdkafka::{ClientContext, TopicPartitionList};
 use super::shared::{Shared, lock};
 use crate::client::reports::CONNECTION;
 use crate::native;
-use crate::notices;
+use crate::notices::Notice;
+use crate::notices::gone::{self, Gone, PLACE};
 
 pub(super) type Consumer = BaseConsumer<Watcher>;
-
-/// What `librdkafka` calls the lines in its log about places that are not there any more.
-const PLACE: &str = "OFFSET";
 
 /// What `librdkafka` calls when something happens to a member.
 pub(super) struct Watcher {
@@ -34,7 +32,11 @@ impl ClientContext for Watcher {
             && let Some(gone) = Gone::read(line)
         {
             let Gone { topic, text } = gone;
-            self.shared.notices.say(&deleted(topic), &text);
+            let notice = Notice::warning(&gone::deleted(topic), &text);
+            let group = &self.shared.group.name;
+            self.shared
+                .notices
+                .say(notice.of_group(group).of_topic(topic));
         }
     }
 
@@ -78,73 +80,5 @@ impl ConsumerContext for Watcher {
         let refused = elements.iter().find(|one| one.error().is_err());
         let topic = refused.map_or("", |one| one.topic());
         self.shared.fail_if_lasting(topic, &error);
-    }
-}
-
-/// What a notice about deleted messages of a topic is about.
-pub(super) fn deleted(topic: &str) -> String {
-    format!("deleted {topic}")
-}
-
-/// Messages that were deleted before the member read them.
-struct Gone<'line> {
-    topic: &'line str,
-    text: String,
-}
-
-impl Gone<'_> {
-    /// Reads a line such as `orders [3]: offset reset (at offset 5 (leader epoch 0), broker 1) to
-    /// cached BEGINNING offset 9 (leader epoch -1): fetch failed due to requested offset not available`.
-    fn read(line: &str) -> Option<Gone<'_>> {
-        let line = match line.strip_prefix("[thrd:") {
-            Some(rest) => rest.split_once("]: ")?.1,
-            None => line,
-        };
-        let (partition, rest) = line.split_once(": offset reset (at ")?;
-        let (topic, partition) = partition.split_once(" [")?;
-        let partition = partition.trim_end_matches(']');
-        let number = |text: &str| {
-            let digits = text.split(|sign: char| !sign.is_ascii_digit()).next()?;
-            digits.parse::<i64>().ok()
-        };
-        let from = rest.strip_prefix("offset ").and_then(number)?;
-        let to = rest
-            .split_once("BEGINNING offset ")
-            .and_then(|(_, rest)| number(rest));
-        let text = match to {
-            Some(to) if to >= from => format!(
-                "{} from {topic}/{partition}/{from} on were deleted before this member read them: \
-                 the topic keeps them for too short a time",
-                notices::messages(to - from)
-            ),
-            _ => format!(
-                "there is no message {topic}/{partition}/{from}, where the group was, so it goes on \
-                 with the first one that is there"
-            ),
-        };
-        Some(Gone { topic, text })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Gone;
-
-    // [PRG-130]
-    #[test]
-    fn a_line_says_how_many_messages_are_gone() {
-        let read = |line| Gone::read(line).map(|gone| gone.text);
-        let line = "[thrd:main]: orders [3]: offset reset (at offset 5 (leader epoch 0), broker 1) to \
-                    cached BEGINNING offset 9 (leader epoch -1): fetch failed: Broker: Offset out of \
-                    range";
-        let text = read(line).unwrap_or_default();
-        assert!(
-            text.starts_with("4 messages from orders/3/5 on were deleted"),
-            "{text}"
-        );
-        let line = "orders [3]: offset reset (at offset 5, broker 1) to BEGINNING: fetch failed";
-        let text = read(line).unwrap_or_default();
-        assert!(text.starts_with("there is no message orders/3/5"), "{text}");
-        assert_eq!(read("something else"), None);
     }
 }

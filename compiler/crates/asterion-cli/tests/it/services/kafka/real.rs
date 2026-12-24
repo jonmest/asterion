@@ -1,5 +1,7 @@
 //! Programs that use a real server of Kafka. They run only when `ASTERION_TEST_KAFKA` holds its address,
-//! such as `plaintext://127.0.0.1:9092`, and it has a topic `asterion-test` with several partitions.
+//! such as `plaintext://127.0.0.1:9092`, and it has a topic `asterion-test` with several partitions. Two of
+//! them need other topics, which have three partitions and no messages, as `with-servers.sh` makes them:
+//! they leave out a server on which these are not empty.
 //! `KAFKA_USER` and `KAFKA_PASSWORD` are for a login with SCRAM-SHA-256. `just check-kafka-servers` starts
 //! some servers and runs these tests with each.
 
@@ -9,7 +11,7 @@ use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
 use std::process::{self, Child, ChildStdout, Command, Stdio};
 
-use super::programs::{built, has_client};
+use super::programs::{built, has_client, text};
 
 /// The program of these tests and the servers that it uses, if there are some.
 struct Real {
@@ -137,4 +139,39 @@ fn another_member_gets_a_message_whose_function_does_not_end() {
         held.any(|line| *line == moved),
         "{moved} was in work before"
     );
+}
+
+/// Runs a program with topics that nobody used before, and gives what it printed.
+fn printed(name: &str, source: &str, arguments: &[&str]) -> Option<String> {
+    let servers = env::var_os("ASTERION_TEST_KAFKA").filter(|_| has_client())?;
+    env::var_os("ASTERION_TEST_KAFKA_IS_NEW")?;
+    let output = Command::new(built(name, source))
+        .args(arguments)
+        .env("KAFKA_SERVERS", servers)
+        .output()
+        .unwrap();
+    let printed = text(&output.stdout);
+    assert!(output.status.success(), "{printed}{}", text(&output.stderr));
+    Some(printed)
+}
+
+// [PRG-234]
+#[test]
+fn topics_in_memory_act_as_a_real_server_does() {
+    let source = include_str!("both/main.ast");
+    let Some(real) = printed("kafka_both", source, &["server"]) else {
+        return;
+    };
+    let memory = printed("kafka_both_memory", source, &["memory"]).unwrap();
+    assert!(memory.lines().count() > 60, "{memory}");
+    assert_eq!(memory, real);
+}
+
+// [PRG-31]
+#[test]
+fn ten_programs_do_what_people_want() {
+    let Some(printed) = printed("kafka_ten", include_str!("ten/main.ast"), &[]) else {
+        return;
+    };
+    assert_eq!(printed, include_str!("ten/expected.txt"));
 }

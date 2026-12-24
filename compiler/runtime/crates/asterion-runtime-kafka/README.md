@@ -1,19 +1,21 @@
 # `asterion-runtime-kafka`
 
 The client of Kafka of the runtime library of the native target, on `rdkafka` and the C library
-`librdkafka` under it (PRG-31, PRG-130 to PRG-134, decisions 0036 and 0077). Only the start program
+`librdkafka` under it (PRG-31, PRG-130 to PRG-134, decisions 0036, 0077, and 0088). What programs
+call is written in Asterion over it, in `stdlib/src/net/kafka/`: whose fault a failure is, how long to wait
+for the next try, and setting messages aside. Only the start program
 `asterion-start-kafka` has it. It uses `asterion-abi`, `asterion-runtime-objects`,
 `asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`,
 `rdkafka`, and `tokio`.
 
 ## What is in it
 
-- **`operations.rs`.** The operations of the effect `Kafka`: what comes from the program and goes back
-  to it, and `finish`, which the start program calls when the system asks the program to stop.
-  **`open.rs`** has the clients and members that are open, by their numbers.
-- **`settings.rs`.** The options and the group of the program as settings of `librdkafka`. TLS is off
+- **`operations/`.** The operations of the effect `KafkaClient`: what comes from the program and goes
+  back to it, and `finish`, which the start program calls when the system asks the program to stop.
+  `operations/open.rs` has the clients, members, and readers that are open, by their numbers.
+- **`settings.rs`.** What the program asks for as settings of `librdkafka`. TLS is off
   only with `plaintext://`. The root certificates are those of `SSL_CERT_FILE`, of `SSL_CERT_DIR`, or
-  of the usual places of the system.
+  of the usual places of the system, or only those that the program gives.
 - **`client/`.** `connection.rs` connects and sends messages: acknowledged by every replica, and kept
   once also when they are sent again. `reports.rs` is what `librdkafka` says to it: which messages are
   kept, and why connections end. `topics.rs` asks about topics, also for the members: whether they are
@@ -22,7 +24,7 @@ The client of Kafka of the runtime library of the native target, on `rdkafka` an
   what its thread does. The messages of each partition wait in a queue of `librdkafka` (`queue.rs`),
   and the program takes them from there without waiting. `lines.rs` says which partition gives the
   next message: at most one message of a partition is in work, which keeps their order, and one that is
-  tried again waits at the head of its line. `moves.rs` is what happens when partitions come and go,
+  tried again waits at the head of its line. `batch.rs` collects many messages for one task. `moves.rs` is what happens when partitions come and go,
   and cuts off functions that take too long then. `notes.rs` is what the servers do not know yet: it is
   sent until they take it, and while it is late, no new message begins. `starts.rs` gives a group that
   wants the newest messages, or those since a time, its first places, before it reads. `counted.rs`
@@ -30,25 +32,32 @@ The client of Kafka of the runtime library of the native target, on `rdkafka` an
   hold up a partition, and what is wrong now. `stalls.rs` finds a damaged batch that `librdkafka` asks
   for again and again. `news.rs` says where a group begins and who shares its partitions. `watcher.rs`
   is what `librdkafka` calls.
-- **`notices/`.** The lines on the standard error (`said.rs`). `servers.rs` reads the log of `librdkafka`
+- **`reader/`.** Someone who reads a topic without a group. `reading.rs` is its thread, `ends.rs` knows
+  when everything came that was there at the beginning, and `steps.rs` keeps what the program did not
+  take yet.
+- **`notices/`.** What a person should hear of (`said.rs`): lines on the standard error, or entries for
+  the log of the program if it takes them. `writing.rs` writes the lines, and `gone.rs` reads that
+  messages were deleted. `servers.rs` reads the log of `librdkafka`
   for the servers that are away.
 - **`problems/`.** The variants of `KafkaError` (`variants.rs`) for the errors of `librdkafka`
   (`codes.rs`), and the words that say what to do when a server cannot be reached (`reasons.rs`).
 - **`blocking.rs`.** Calls that block, on threads that may.
-- **`messages.rs`.** `Message`, `Place`, and `Received` of `std/kafka` as Rust values and as objects.
+- **`messages.rs`.** `Message`, `KafkaPlace`, `Received`, and `KafkaNotice` of `std/net/kafka` as Rust
+  values and as objects.
 - **`native.rs`.** Headers, lists of partitions, and names, read from the memory of `librdkafka`
   itself. `rdkafka` panics for a name that is not UTF-8, and anyone may send one.
 
 ## What callers rely on
 
-- The order of the variants of `KafkaError`, `Login`, and `Start`, and of the fields of `Options`,
-  `Group`, `Message`, `Header`, `Place`, and `Received`, is that of `stdlib/src/kafka.ast`.
+- The order of the variants of `KafkaError`, `Login`, `KafkaStart`, and `Followed`, and of the fields of
+  `KafkaMembership`, `KafkaMember`, `KafkaNotice`, `Message`, `KafkaHeader`, `KafkaPlace`, and `Received`, is
+  that of `stdlib/src/net/kafka/`.
 - A message is told as done only after `done`, and never before an earlier one of its partition.
-- A message that `next` took and whose task was cancelled before it got it is given again.
+- A message that `next`, `next_batch`, or `next_read` took and whose task was cancelled before it got it is given again.
 - `leave` waits, also in a `defer` of a task that was cancelled, but not longer than 15 seconds, and
   `close` not longer than 4.
-- A function can be cut off only if the task that called `next` runs it inside of an `async.timeout`, as
-  `consume` does. That limit ends, and the task has to call `again` or `done` then.
+- A block can be cut off only if the task that called `next` runs it inside of an `async.timeout`, as
+  `consume` does. That limit ends. Then `age` gives `None`, and the task has to call `again`.
 
 ## Heads-up when changing it
 

@@ -84,7 +84,7 @@ impl Queue {
 
 /// Whether an error in the queue of a partition means that messages of it cannot be read. After any
 /// other one, `librdkafka` tries again on its own.
-fn is_damage(code: RDKafkaErrorCode) -> bool {
+pub(crate) fn is_damage(code: RDKafkaErrorCode) -> bool {
     use RDKafkaErrorCode as Code;
     matches!(
         code,

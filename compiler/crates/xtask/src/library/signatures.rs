@@ -11,6 +11,7 @@ use crate::library::modules::Module;
 const LENGTHS: [&str; 18] = [
     "within",
     "wait",
+    "retry_for",
     "lives",
     "idle",
     "longest",
@@ -25,7 +26,6 @@ const LENGTHS: [&str; 18] = [
     "keeps",
     "quiet",
     "ends_within",
-    "retry_for",
     "slower_than",
 ];
 
